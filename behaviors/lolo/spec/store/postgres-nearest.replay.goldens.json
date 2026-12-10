@@ -1,0 +1,654 @@
+{
+  "atom": "spec/store/row-store-postgres-nearest-fixture.lolo",
+  "trait": "RowStoreDriver",
+  "spec": "spec/store/row-store-postgres.lolo",
+  "source": "std-row-store-postgres nearest push-down (G-CROSS-1092, owner 2026-12-10)",
+  "note": "nearest declared: ranked in SQL by pgvector over a side table kept in step by a trigger",
+  "cases": [
+    {
+      "id": "good-nearest-ranks-in-sql-over-the-side-table-after-the-filter",
+      "steps": [
+        {
+          "event": "ROWS_QUERY",
+          "payload": {
+            "key": "k",
+            "entityType": "GraphNode",
+            "query": {
+              "filter": {
+                "kind": "compare",
+                "field": "graphId",
+                "op": "==",
+                "value": "g1"
+              },
+              "nearest": {
+                "field": "embedding",
+                "vector": [
+                  1,
+                  0.5,
+                  0
+                ],
+                "k": 2
+              }
+            },
+            "project": "rows"
+          },
+          "from": "ready",
+          "entity": {
+            "id": "f",
+            "sock": 3,
+            "schema": {
+              "graph_nodes": {
+                "id": "text",
+                "created_at": "other",
+                "updated_at": "other",
+                "graphId": "text",
+                "name": "text",
+                "embedding": "jsonb",
+                "layer": "other"
+              }
+            }
+          },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "PG_WIRE_SENT",
+                "payload": {
+                  "stage": "statement",
+                  "sql": "SELECT \"graph_nodes\".* FROM \"graph_nodes\" JOIN \"graph_nodes__embedding__nearest\" ON \"graph_nodes__embedding__nearest\".\"__nearest_id\" = \"graph_nodes\".\"id\" WHERE \"graphId\" = $1 AND (vector_dims(\"graph_nodes__embedding__nearest\".\"__nearest_v\") <> $2::int OR vector_norm(\"graph_nodes__embedding__nearest\".\"__nearest_v\") > 0) ORDER BY \"graph_nodes__embedding__nearest\".\"__nearest_v\" <=> $3::vector, \"graph_nodes\".\"id\" COLLATE \"C\" ASC LIMIT $4",
+                  "params": [
+                    {
+                      "kind": "text",
+                      "text": "g1"
+                    },
+                    {
+                      "kind": "text",
+                      "text": "3"
+                    },
+                    {
+                      "kind": "text",
+                      "text": "[1,0.5,0]"
+                    },
+                    {
+                      "kind": "text",
+                      "text": "2"
+                    }
+                  ]
+                }
+              }
+            ],
+            "neverEmits": [
+              "STORE_FAILED",
+              "STORE_UNSUPPORTED"
+            ]
+          }
+        },
+        {
+          "event": "PG_RECEIVED",
+          "payload": {
+            "data": "MQAAAAQyAAAABFQAAABoAARpZAAAAAAAAAAAAAAZ////////AABncmFwaElkAAAAAAAAAAAAABn///////8AAG5hbWUAAAAAAAAAAAAAGf///////wAAZW1iZWRkaW5nAAAAAAAAAAAADtr///////8AAEQAAAAoAAQAAAACbjIAAAACZzEAAAAFTGV4ZXIAAAAJWzEsMC40LDBdRAAAACcABAAAAAJuMQAAAAJnMQAAAAZQYXJzZXIAAAAHWzAsMSwwXUMAAAANU0VMRUNUIDIAWgAAAAVJ",
+            "eof": false
+          },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "ROWS_PAGE",
+                "payload": {
+                  "key": "k",
+                  "rows": [
+                    {
+                      "id": "n2",
+                      "graphId": "g1",
+                      "name": "Lexer",
+                      "embedding": [
+                        1,
+                        0.4,
+                        0
+                      ]
+                    },
+                    {
+                      "id": "n1",
+                      "graphId": "g1",
+                      "name": "Parser",
+                      "embedding": [
+                        0,
+                        1,
+                        0
+                      ]
+                    }
+                  ],
+                  "total": 2
+                }
+              }
+            ],
+            "neverEmits": [
+              "STORE_FAILED",
+              "STORE_UNSUPPORTED"
+            ]
+          }
+        }
+      ],
+      "note": "EXEC-FETCH-2 pushed down: the filter admits rows first, the side table's vectors rank them by cosine distance with ties by id, k is the LIMIT, and total is the count returned"
+    },
+    {
+      "id": "good-nearest-ids-only-selects-the-id-and-no-filter-adds-no-and",
+      "steps": [
+        {
+          "event": "ROWS_QUERY",
+          "payload": {
+            "key": "k",
+            "entityType": "GraphNode",
+            "query": {
+              "nearest": {
+                "field": "embedding",
+                "vector": [
+                  0.25,
+                  1
+                ],
+                "k": 5
+              }
+            },
+            "project": "ids"
+          },
+          "from": "ready",
+          "entity": {
+            "id": "f",
+            "sock": 3,
+            "schema": {
+              "graph_nodes": {
+                "id": "text",
+                "created_at": "other",
+                "updated_at": "other",
+                "graphId": "text",
+                "name": "text",
+                "embedding": "jsonb",
+                "layer": "other"
+              }
+            }
+          },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "PG_WIRE_SENT",
+                "payload": {
+                  "stage": "statement",
+                  "sql": "SELECT \"graph_nodes\".\"id\" FROM \"graph_nodes\" JOIN \"graph_nodes__embedding__nearest\" ON \"graph_nodes__embedding__nearest\".\"__nearest_id\" = \"graph_nodes\".\"id\" WHERE (vector_dims(\"graph_nodes__embedding__nearest\".\"__nearest_v\") <> $1::int OR vector_norm(\"graph_nodes__embedding__nearest\".\"__nearest_v\") > 0) ORDER BY \"graph_nodes__embedding__nearest\".\"__nearest_v\" <=> $2::vector, \"graph_nodes\".\"id\" COLLATE \"C\" ASC LIMIT $3",
+                  "params": [
+                    {
+                      "kind": "text",
+                      "text": "2"
+                    },
+                    {
+                      "kind": "text",
+                      "text": "[0.25,1]"
+                    },
+                    {
+                      "kind": "text",
+                      "text": "5"
+                    }
+                  ]
+                }
+              }
+            ],
+            "neverEmits": [
+              "STORE_FAILED",
+              "STORE_UNSUPPORTED"
+            ]
+          }
+        },
+        {
+          "event": "PG_RECEIVED",
+          "payload": {
+            "data": "MQAAAAQyAAAABFQAAAAbAAFpZAAAAAAAAAAAAAAZ////////AABEAAAADAABAAAAAm43QwAAAA1TRUxFQ1QgMQBaAAAABUk=",
+            "eof": false
+          },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "ROWS_IDS",
+                "payload": {
+                  "key": "k",
+                  "ids": [
+                    "n7"
+                  ],
+                  "total": 1
+                }
+              }
+            ],
+            "neverEmits": [
+              "STORE_FAILED"
+            ]
+          }
+        }
+      ],
+      "note": "an ids projection keeps the same ranking and answers the ids with the count returned"
+    },
+    {
+      "id": "bad-nearest-a-zero-norm-query-is-left-to-the-kernel",
+      "steps": [
+        {
+          "event": "ROWS_QUERY",
+          "payload": {
+            "key": "k",
+            "entityType": "GraphNode",
+            "query": {
+              "nearest": {
+                "field": "embedding",
+                "vector": [
+                  0,
+                  0
+                ],
+                "k": 3
+              }
+            },
+            "project": "rows"
+          },
+          "from": "ready",
+          "entity": {
+            "id": "f",
+            "sock": 3,
+            "schema": {
+              "graph_nodes": {
+                "id": "text",
+                "created_at": "other",
+                "updated_at": "other",
+                "graphId": "text",
+                "name": "text",
+                "embedding": "jsonb",
+                "layer": "other"
+              }
+            }
+          },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "STORE_UNSUPPORTED",
+                "payload": {
+                  "key": "k",
+                  "reason": "nearest with a zero-norm query or a k that is not a positive integer is left to the kernel"
+                }
+              }
+            ],
+            "neverEmits": [
+              "PG_WIRE_SENT",
+              "STORE_FAILED",
+              "ROWS_PAGE"
+            ]
+          }
+        }
+      ],
+      "note": "the kernel fails a zero-norm query with its own message (EXEC-FETCH-2); the store declines before any ask"
+    },
+    {
+      "id": "bad-nearest-a-fractional-k-is-left-to-the-kernel",
+      "steps": [
+        {
+          "event": "ROWS_QUERY",
+          "payload": {
+            "key": "k",
+            "entityType": "GraphNode",
+            "query": {
+              "nearest": {
+                "field": "embedding",
+                "vector": [
+                  1,
+                  0
+                ],
+                "k": 1.5
+              }
+            },
+            "project": "rows"
+          },
+          "from": "ready",
+          "entity": {
+            "id": "f",
+            "sock": 3,
+            "schema": {
+              "graph_nodes": {
+                "id": "text",
+                "created_at": "other",
+                "updated_at": "other",
+                "graphId": "text",
+                "name": "text",
+                "embedding": "jsonb",
+                "layer": "other"
+              }
+            }
+          },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "STORE_UNSUPPORTED",
+                "payload": {
+                  "key": "k",
+                  "reason": "nearest with a zero-norm query or a k that is not a positive integer is left to the kernel"
+                }
+              }
+            ],
+            "neverEmits": [
+              "PG_WIRE_SENT",
+              "STORE_FAILED",
+              "ROWS_PAGE"
+            ]
+          }
+        }
+      ],
+      "note": "k must be a positive integer; the kernel refuses it, so the store declines"
+    },
+    {
+      "id": "bad-nearest-a-zero-k-is-left-to-the-kernel",
+      "steps": [
+        {
+          "event": "ROWS_QUERY",
+          "payload": {
+            "key": "k",
+            "entityType": "GraphNode",
+            "query": {
+              "nearest": {
+                "field": "embedding",
+                "vector": [
+                  1,
+                  0
+                ],
+                "k": 0
+              }
+            },
+            "project": "rows"
+          },
+          "from": "ready",
+          "entity": {
+            "id": "f",
+            "sock": 3,
+            "schema": {
+              "graph_nodes": {
+                "id": "text",
+                "created_at": "other",
+                "updated_at": "other",
+                "graphId": "text",
+                "name": "text",
+                "embedding": "jsonb",
+                "layer": "other"
+              }
+            }
+          },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "STORE_UNSUPPORTED",
+                "payload": {
+                  "key": "k",
+                  "reason": "nearest with a zero-norm query or a k that is not a positive integer is left to the kernel"
+                }
+              }
+            ],
+            "neverEmits": [
+              "PG_WIRE_SENT",
+              "STORE_FAILED",
+              "ROWS_PAGE"
+            ]
+          }
+        }
+      ],
+      "note": "k of 0 is refused by the kernel, so the store declines"
+    },
+    {
+      "id": "good-ensure-a-nearest-path-keeps-a-side-table-of-vectors-in-step",
+      "steps": [
+        {
+          "event": "ROWS_ENSURE_INDEXES",
+          "payload": {
+            "key": "k",
+            "entityType": "GraphNode",
+            "indexes": [
+              {
+                "fields": [
+                  "graphId"
+                ],
+                "nearest": {
+                  "field": "embedding",
+                  "dimension": 3
+                }
+              }
+            ]
+          },
+          "from": "ready",
+          "entity": {
+            "id": "f",
+            "sock": 3,
+            "schema": {
+              "graph_nodes": {
+                "id": "text",
+                "created_at": "other",
+                "updated_at": "other",
+                "graphId": "text",
+                "name": "text",
+                "embedding": "jsonb",
+                "layer": "other"
+              }
+            }
+          },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "PG_WIRE_SENT",
+                "payload": {
+                  "stage": "statement",
+                  "sql": "CREATE EXTENSION IF NOT EXISTS vector",
+                  "params": []
+                }
+              }
+            ],
+            "neverEmits": [
+              "STORE_FAILED"
+            ]
+          }
+        },
+        {
+          "event": "PG_RECEIVED",
+          "payload": {
+            "data": "MQAAAAQyAAAABG4AAAAEQwAAAAtDUkVBVEUAWgAAAAVJ",
+            "eof": false
+          },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "PG_WIRE_SENT",
+                "payload": {
+                  "stage": "statement",
+                  "sql": "CREATE OR REPLACE FUNCTION \"graph_nodes__embedding__nearest_of\"(x jsonb) RETURNS vector LANGUAGE sql IMMUTABLE AS $nearest$ SELECT CASE WHEN x IS NULL OR jsonb_typeof(x) = 'null' THEN NULL WHEN jsonb_typeof(x) = 'array' AND jsonb_array_length(x) > 0 AND NOT jsonb_path_exists(x, '$[*] ? (@.type() != \"number\" || @ > 3.4e38 || @ < -3.4e38)') THEN (x::text)::vector ELSE '[1]'::vector END $nearest$",
+                  "params": []
+                }
+              }
+            ],
+            "neverEmits": [
+              "ROWS_INDEXES_ENSURED",
+              "STORE_FAILED"
+            ]
+          }
+        },
+        {
+          "event": "PG_RECEIVED",
+          "payload": {
+            "data": "MQAAAAQyAAAABG4AAAAEQwAAAAtDUkVBVEUAWgAAAAVJ",
+            "eof": false
+          },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "PG_WIRE_SENT",
+                "payload": {
+                  "stage": "statement",
+                  "sql": "CREATE TABLE IF NOT EXISTS \"graph_nodes__embedding__nearest\" (\"__nearest_id\" text PRIMARY KEY REFERENCES \"graph_nodes\" (\"id\") ON DELETE CASCADE, \"__nearest_v\" vector NOT NULL)",
+                  "params": []
+                }
+              }
+            ],
+            "neverEmits": [
+              "ROWS_INDEXES_ENSURED",
+              "STORE_FAILED"
+            ]
+          }
+        },
+        {
+          "event": "PG_RECEIVED",
+          "payload": {
+            "data": "MQAAAAQyAAAABG4AAAAEQwAAAAtDUkVBVEUAWgAAAAVJ",
+            "eof": false
+          },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "PG_WIRE_SENT",
+                "payload": {
+                  "stage": "statement",
+                  "sql": "CREATE OR REPLACE FUNCTION \"graph_nodes__embedding__nearest_sync\"() RETURNS trigger LANGUAGE plpgsql AS $nearest$ DECLARE v vector := \"graph_nodes__embedding__nearest_of\"(NEW.\"embedding\"); BEGIN IF v IS NULL THEN DELETE FROM \"graph_nodes__embedding__nearest\" WHERE \"__nearest_id\" = NEW.\"id\"; ELSE INSERT INTO \"graph_nodes__embedding__nearest\" VALUES (NEW.\"id\", v) ON CONFLICT (\"__nearest_id\") DO UPDATE SET \"__nearest_v\" = EXCLUDED.\"__nearest_v\"; END IF; RETURN NULL; END $nearest$",
+                  "params": []
+                }
+              }
+            ],
+            "neverEmits": [
+              "ROWS_INDEXES_ENSURED",
+              "STORE_FAILED"
+            ]
+          }
+        },
+        {
+          "event": "PG_RECEIVED",
+          "payload": {
+            "data": "MQAAAAQyAAAABG4AAAAEQwAAAAtDUkVBVEUAWgAAAAVJ",
+            "eof": false
+          },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "PG_WIRE_SENT",
+                "payload": {
+                  "stage": "statement",
+                  "sql": "CREATE OR REPLACE TRIGGER \"graph_nodes__embedding__nearest_sync\" AFTER INSERT OR UPDATE OF \"embedding\" ON \"graph_nodes\" FOR EACH ROW EXECUTE FUNCTION \"graph_nodes__embedding__nearest_sync\"()",
+                  "params": []
+                }
+              }
+            ],
+            "neverEmits": [
+              "ROWS_INDEXES_ENSURED",
+              "STORE_FAILED"
+            ]
+          }
+        },
+        {
+          "event": "PG_RECEIVED",
+          "payload": {
+            "data": "MQAAAAQyAAAABG4AAAAEQwAAAAtDUkVBVEUAWgAAAAVJ",
+            "eof": false
+          },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "PG_WIRE_SENT",
+                "payload": {
+                  "stage": "statement",
+                  "sql": "INSERT INTO \"graph_nodes__embedding__nearest\" SELECT r.\"id\", \"graph_nodes__embedding__nearest_of\"(r.\"embedding\") FROM \"graph_nodes\" r WHERE \"graph_nodes__embedding__nearest_of\"(r.\"embedding\") IS NOT NULL AND NOT EXISTS (SELECT 1 FROM \"graph_nodes__embedding__nearest\" s WHERE s.\"__nearest_id\" = r.\"id\")",
+                  "params": []
+                }
+              }
+            ],
+            "neverEmits": [
+              "ROWS_INDEXES_ENSURED",
+              "STORE_FAILED"
+            ]
+          }
+        },
+        {
+          "event": "PG_RECEIVED",
+          "payload": {
+            "data": "MQAAAAQyAAAABG4AAAAEQwAAAA9JTlNFUlQgMCAwAFoAAAAFSQ==",
+            "eof": false
+          },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "ROWS_INDEXES_ENSURED",
+                "payload": {
+                  "key": "k"
+                }
+              }
+            ],
+            "neverEmits": [
+              "STORE_FAILED"
+            ]
+          }
+        }
+      ],
+      "note": "no btree for a nearest path (the entity's other paths declare those); pgvector first, the jsonb-to-vector function (null and json null are no vector; anything not a non-empty list of float4 numbers becomes a one-dimension vector so a nearest over it fails on its dimensions, as EXEC-FETCH-2 requires), the side table, the trigger that keeps it in step, and the backfill of rows it lacks"
+    },
+    {
+      "id": "bad-ensure-a-nearest-path-on-a-field-not-stored-as-jsonb-is-refused",
+      "steps": [
+        {
+          "event": "ROWS_ENSURE_INDEXES",
+          "payload": {
+            "key": "k",
+            "entityType": "GraphNode",
+            "indexes": [
+              {
+                "fields": [
+                  "graphId"
+                ],
+                "nearest": {
+                  "field": "name",
+                  "dimension": 3
+                }
+              }
+            ]
+          },
+          "from": "ready",
+          "entity": {
+            "id": "f",
+            "sock": 3,
+            "schema": {
+              "graph_nodes": {
+                "id": "text",
+                "created_at": "other",
+                "updated_at": "other",
+                "graphId": "text",
+                "name": "text",
+                "embedding": "jsonb",
+                "layer": "other"
+              }
+            }
+          },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "STORE_FAILED",
+                "payload": {
+                  "key": "k",
+                  "message": "a nearest index path names a field the table does not store as jsonb"
+                }
+              }
+            ],
+            "neverEmits": [
+              "PG_WIRE_SENT",
+              "ROWS_INDEXES_ENSURED"
+            ]
+          }
+        }
+      ],
+      "note": "a nearest field must be a stored number list (jsonb); a text column is refused before any statement"
+    }
+  ]
+}

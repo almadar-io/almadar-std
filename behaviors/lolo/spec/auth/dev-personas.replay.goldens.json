@@ -1,1364 +1,1191 @@
 {
- "atom": "auth/atoms/std-dev-personas.lolo",
- "trait": "DevPersonas",
- "note": "Playground persona HTTP contract (register-unregister-lifecycle.test.ts, persona-auth.test.ts server side): list gate, rows filter, sign-in id validation, not-found and failure answers. Emulator http legs are not played.",
- "cases": [
-  {
-   "id": "list-404-without-emulator",
-   "steps": [
+  "atom": "auth/atoms/std-dev-personas.lolo",
+  "trait": "DevPersonas",
+  "note": "Dev personas through the development issuer: list gate, rows filter, sign-in id validation, the issuer call and its answers keyed by purpose, act-as and verify gated by ALMADAR_DEV_ISSUER. The issuer HTTP legs and the key fetch are not played.",
+  "cases": [
     {
-     "event": "PERSONAS_HOST",
-     "payload": {
-      "value": ""
-     },
-     "expect": {
-      "emits": [
-       {
-        "event": "PERSONAS_ANSWERED",
-        "payload": {
-         "status": 404
-        }
-       }
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "list-filters-rows-without-id",
-   "steps": [
-    {
-     "event": "PERSONAS_ROWS",
-     "payload": {
-      "data": [
-       {
-        "id": "ada",
-        "name": "Ada"
-       },
-       {
-        "id": "",
-        "name": "Ghost"
-       }
-      ],
-      "totalCount": 2
-     },
-     "expect": {
-      "emits": [
-       {
-        "event": "PERSONAS_ANSWERED",
-        "payload": {
-         "status": 200
-        }
-       }
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "list-empty-source-none",
-   "steps": [
-    {
-     "event": "PERSONAS_ROWS",
-     "payload": {
-      "data": [],
-      "totalCount": 0
-     },
-     "expect": {
-      "emits": [
-       {
-        "event": "PERSONAS_ANSWERED",
-        "payload": {
-         "status": 200
-        }
-       }
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "list-over-the-cap-is-500",
-   "steps": [
-    {
-     "event": "PERSONAS_ROWS",
-     "payload": {
-      "data": [
-       {
-        "id": "ada",
-        "name": "Ada"
-       }
-      ],
-      "totalCount": 201
-     },
-     "expect": {
-      "emits": [
-       {
-        "event": "PERSONAS_FAILED"
-       }
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "sign-in-without-id-is-400",
-   "steps": [
-    {
-     "event": "SIGN_IN_CALLED",
-     "payload": {
-      "rawBody": "{}"
-     },
-     "expect": {
-      "emits": [
-       {
-        "event": "PERSONA_SIGN_IN_ANSWERED",
-        "payload": {
-         "status": 400
-        }
-       }
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "sign-in-404-without-emulator",
-   "steps": [
-    {
-     "event": "SIGN_IN_HOST",
-     "payload": {
-      "value": "",
-      "key": "ada"
-     },
-     "expect": {
-      "emits": [
-       {
-        "event": "PERSONA_SIGN_IN_ANSWERED",
-        "payload": {
-         "status": 404
-        }
-       }
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "sign-in-unknown-id-is-404",
-   "steps": [
-    {
-     "event": "SIGN_IN_ROW_MISSED",
-     "payload": {
-      "error": "missing",
-      "code": "not-found"
-     },
-     "expect": {
-      "emits": [
-       {
-        "event": "PERSONA_SIGN_IN_ANSWERED",
-        "payload": {
-         "status": 404
-        }
-       }
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "sign-in-store-failure-is-500",
-   "steps": [
-    {
-     "event": "SIGN_IN_ROW_MISSED",
-     "payload": {
-      "error": "boom",
-      "code": "unavailable"
-     },
-     "expect": {
-      "emits": [
-       {
-        "event": "PERSONA_SIGN_IN_ANSWERED",
-        "payload": {
-         "status": 500
-        }
-       }
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "sign-in-reserved-claim-is-500",
-   "steps": [
-    {
-     "event": "SIGN_IN_ROW",
-     "payload": {
-      "data": {
-       "id": "ada",
-       "iss": "x"
-      }
-     },
-     "expect": {
-      "emits": [
-       {
-        "event": "PERSONA_SIGN_IN_ANSWERED",
-        "payload": {
-         "status": 500
-        }
-       }
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "sign-in-row-creates-the-emulator-user-through-the-http-client",
-   "steps": [
-    {
-     "from": "ready",
-     "event": "SIGN_IN_ROW",
-     "payload": {
-      "data": {
-       "id": "p1",
-       "name": "Ada",
-       "role": "admin"
-      }
-     },
-     "expect": {
-      "emits": [
-       {
-        "event": "DP_POST",
-        "payload": {
-         "key": "create:p1",
-         "method": "POST",
-         "target": "/identitytoolkit.googleapis.com/v1/projects/demo-almadar/accounts",
-         "headers": [
-          {
-           "name": "Content-Type",
-           "value": "application/json"
+      "id": "list-404-without-the-dev-issuer",
+      "steps": [
+        {
+          "event": "PERSONAS_HOST",
+          "payload": {
+            "value": ""
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "PERSONAS_ANSWERED",
+                "payload": {
+                  "status": 404
+                }
+              }
+            ]
           }
-         ],
-         "stream": "none",
-         "body": "eyJsb2NhbElkIjoicDEiLCJkaXNwbGF5TmFtZSI6IkFkYSJ9"
         }
-       }
       ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "control-a-row-without-a-name-creates-the-user-by-id-only",
-   "steps": [
+    },
     {
-     "from": "ready",
-     "event": "SIGN_IN_ROW",
-     "payload": {
-      "data": {
-       "id": "p2",
-       "role": "admin"
-      }
-     },
-     "expect": {
-      "emits": [
-       {
-        "event": "DP_POST",
-        "payload": {
-         "key": "create:p2",
-         "body": "eyJsb2NhbElkIjoicDIifQ=="
-        }
-       }
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "the-claims-call-sets-the-custom-attributes",
-   "steps": [
-    {
-     "from": "ready",
-     "event": "SIGN_IN_CLAIMS",
-     "payload": {
-      "data": {
-       "id": "p1",
-       "name": "Ada",
-       "email": "a@x.test",
-       "role": "admin"
-      }
-     },
-     "expect": {
-      "emits": [
-       {
-        "event": "DP_POST",
-        "payload": {
-         "key": "update:p1",
-         "method": "POST",
-         "target": "/identitytoolkit.googleapis.com/v1/projects/demo-almadar/accounts:update",
-         "headers": [
-          {
-           "name": "Content-Type",
-           "value": "application/json"
+      "id": "list-filters-rows-without-id",
+      "steps": [
+        {
+          "event": "PERSONAS_ROWS",
+          "payload": {
+            "data": [
+              {
+                "id": "ada",
+                "name": "Ada"
+              },
+              {
+                "id": "",
+                "name": "Ghost"
+              }
+            ],
+            "totalCount": 2
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "PERSONAS_ANSWERED",
+                "payload": {
+                  "status": 200
+                }
+              }
+            ]
           }
-         ],
-         "stream": "none",
-         "body": "eyJsb2NhbElkIjoicDEiLCJkaXNwbGF5TmFtZSI6IkFkYSIsImN1c3RvbUF0dHJpYnV0ZXMiOiJ7XCJyb2xlXCI6XCJhZG1pblwifSJ9"
         }
-       }
       ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "a-create-reply-is-read-as-text-and-routed-by-its-key",
-   "steps": [
+    },
     {
-     "from": "ready",
-     "event": "PERSONA_REPLIED",
-     "payload": {
-      "key": "create:p1",
-      "status": 200,
-      "headers": {},
-      "body": "eyJsb2NhbElkIjoicDEifQ=="
-     },
-     "expect": {
-      "emits": [
-       {
-        "event": "SIGN_IN_CREATED",
-        "payload": {
-         "key": "p1",
-         "status": 200,
-         "body": "{\"localId\":\"p1\"}"
+      "id": "list-empty-source-none",
+      "steps": [
+        {
+          "event": "PERSONAS_ROWS",
+          "payload": {
+            "data": [],
+            "totalCount": 0
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "PERSONAS_ANSWERED",
+                "payload": {
+                  "status": 200
+                }
+              }
+            ]
+          }
         }
-       }
+      ]
+    },
+    {
+      "id": "list-over-the-cap-is-500",
+      "steps": [
+        {
+          "event": "PERSONAS_ROWS",
+          "payload": {
+            "data": [
+              {
+                "id": "ada",
+                "name": "Ada"
+              }
+            ],
+            "totalCount": 201
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "PERSONAS_FAILED"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "sign-in-without-id-is-400",
+      "steps": [
+        {
+          "event": "SIGN_IN_CALLED",
+          "payload": {
+            "rawBody": "{}"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "PERSONA_SIGN_IN_ANSWERED",
+                "payload": {
+                  "status": 400
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "sign-in-404-without-the-dev-issuer",
+      "steps": [
+        {
+          "event": "SIGN_IN_HOST",
+          "payload": {
+            "value": "",
+            "key": "ada"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "PERSONA_SIGN_IN_ANSWERED",
+                "payload": {
+                  "status": 404
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "sign-in-unknown-id-is-404",
+      "steps": [
+        {
+          "event": "SIGN_IN_ROW_MISSED",
+          "payload": {
+            "error": "missing",
+            "code": "not-found"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "PERSONA_SIGN_IN_ANSWERED",
+                "payload": {
+                  "status": 404
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "sign-in-store-failure-is-500",
+      "steps": [
+        {
+          "event": "SIGN_IN_ROW_MISSED",
+          "payload": {
+            "error": "boom",
+            "code": "unavailable"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "PERSONA_SIGN_IN_ANSWERED",
+                "payload": {
+                  "status": 500
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-no-auto-sign-in-persona-asks-for-nothing-at-start",
+      "steps": [
+        {
+          "from": "ready",
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "neverEmits": [
+              "TOKEN_MINT"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-list-request-by-event-runs-the-list-arm",
+      "steps": [
+        {
+          "event": "PERSONAS_REQUESTED",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "PERSONAS_CALLED"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-sign-in-request-by-event-runs-the-sign-in-arm",
+      "steps": [
+        {
+          "event": "PERSONA_SIGN_IN_REQUESTED",
+          "payload": {
+            "id": "ada"
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "SIGN_IN_CALLED"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "sign-in-row-asks-the-dev-issuer-for-a-session",
+      "config": {
+        "maxRows": 200,
+        "autoSignIn": "ada",
+        "issuer": "http://auth-dev.localhost:8088",
+        "issuerApp": "almadar-dev",
+        "keySeparator": "\u001f"
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "SIGN_IN_ROW",
+          "payload": {
+            "data": {
+              "id": "p1",
+              "name": "Ada",
+              "role": "admin"
+            }
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "DP_POST",
+                "payload": {
+                  "key": "answer\u001f\u001fp1",
+                  "method": "POST",
+                  "target": "/apps/almadar-auth-dev/api/hooks/persona-sign-in",
+                  "headers": [
+                    {
+                      "name": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "body": "eyJhcHAiOiJhbG1hZGFyLWRldiIsImlkIjoicDEifQ==",
+                  "stream": "none"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "an-issuer-reply-is-read-as-text-and-split-by-its-key",
+      "config": {
+        "maxRows": 200,
+        "autoSignIn": "ada",
+        "issuer": "http://auth-dev.localhost:8088",
+        "issuerApp": "almadar-dev",
+        "keySeparator": "\u001f"
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "PERSONA_REPLIED",
+          "payload": {
+            "key": "act\u001fc9\u001fp1",
+            "status": 200,
+            "headers": {},
+            "body": "eyJpZFRva2VuIjoiaC5wLnMiLCJyZWZyZXNoVG9rZW4iOiJydCIsImV4cGlyZXNJbiI6MzYwMH0="
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "ISSUER_REPLIED",
+                "payload": {
+                  "purpose": "act",
+                  "clientId": "c9",
+                  "id": "p1",
+                  "status": 200,
+                  "body": "{\"idToken\":\"h.p.s\",\"refreshToken\":\"rt\",\"expiresIn\":3600}"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "an-answer-session-is-the-hook-answer",
+      "config": {
+        "maxRows": 200,
+        "autoSignIn": "ada",
+        "issuer": "http://auth-dev.localhost:8088",
+        "issuerApp": "almadar-dev",
+        "keySeparator": "\u001f"
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "ISSUER_REPLIED",
+          "payload": {
+            "purpose": "answer",
+            "clientId": "",
+            "id": "p1",
+            "status": 200,
+            "body": "{\"idToken\":\"h.p.s\",\"refreshToken\":\"rt\",\"expiresIn\":3600}"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "PERSONA_SIGN_IN_ANSWERED",
+                "payload": {
+                  "status": 200,
+                  "body": "{\"success\":true,\"idToken\":\"h.p.s\",\"refreshToken\":\"rt\",\"expiresIn\":3600,\"issuer\":\"http://auth-dev.localhost:8088\"}"
+                }
+              }
+            ],
+            "neverEmits": [
+              "PERSONA_BEARER"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "an-act-session-asks-the-binder-for-that-client",
+      "config": {
+        "maxRows": 200,
+        "autoSignIn": "ada",
+        "issuer": "http://auth-dev.localhost:8088",
+        "issuerApp": "almadar-dev",
+        "keySeparator": "\u001f"
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "ISSUER_REPLIED",
+          "payload": {
+            "purpose": "act",
+            "clientId": "c9",
+            "id": "p1",
+            "status": 200,
+            "body": "{\"idToken\":\"h.p.s\",\"refreshToken\":\"rt\",\"expiresIn\":3600}"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "PERSONA_BEARER",
+                "payload": {
+                  "requestId": 0,
+                  "authorization": "Bearer h.p.s",
+                  "clientId": "c9",
+                  "self": false
+                }
+              }
+            ],
+            "neverEmits": [
+              "PERSONA_SIGN_IN_ANSWERED"
+            ]
+          }
+        }
       ],
-      "neverEmits": [
-       "SIGN_IN_UPDATED"
+      "defaults": [
+        "PersonaBinding"
       ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "an-update-reply-is-routed-as-the-update-answer",
-   "steps": [
+    },
     {
-     "from": "ready",
-     "event": "PERSONA_REPLIED",
-     "payload": {
-      "key": "update:p1",
-      "status": 200,
-      "headers": {},
-      "body": "e30="
-     },
-     "expect": {
-      "emits": [
-       {
-        "event": "SIGN_IN_UPDATED",
-        "payload": {
-         "key": "p1",
-         "status": 200,
-         "body": "{}"
+      "id": "control-an-issuer-refusal-on-the-hook-is-a-500",
+      "config": {
+        "maxRows": 200,
+        "autoSignIn": "ada",
+        "issuer": "http://auth-dev.localhost:8088",
+        "issuerApp": "almadar-dev",
+        "keySeparator": "\u001f"
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "ISSUER_REPLIED",
+          "payload": {
+            "purpose": "answer",
+            "clientId": "",
+            "id": "p1",
+            "status": 404,
+            "body": "{\"error\":\"not-found\"}"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "PERSONA_SIGN_IN_ANSWERED",
+                "payload": {
+                  "status": 500,
+                  "body": "{\"success\":false,\"error\":\"the development issuer refused p1: 404 {\\\"error\\\":\\\"not-found\\\"}\"}"
+                }
+              }
+            ]
+          }
         }
-       },
-       {
-        "event": "ANSWER_TOKEN_MINT",
-        "payload": {
-         "key": "p1"
+      ]
+    },
+    {
+      "id": "control-an-issuer-refusal-on-act-as-refuses-the-sign-in",
+      "config": {
+        "maxRows": 200,
+        "autoSignIn": "ada",
+        "issuer": "http://auth-dev.localhost:8088",
+        "issuerApp": "almadar-dev",
+        "keySeparator": "\u001f"
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "ISSUER_REPLIED",
+          "payload": {
+            "purpose": "act",
+            "clientId": "",
+            "id": "p1",
+            "status": 404,
+            "body": "{\"error\":\"not-found\"}"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "PERSONA_SIGN_IN_REFUSED",
+                "payload": {
+                  "kind": "issuer"
+                }
+              }
+            ],
+            "neverEmits": [
+              "PERSONA_BEARER"
+            ]
+          }
         }
-       },
-       {
-        "event": "ANSWER_TOKEN_MINTED",
-        "payload": {
-         "key": "p1"
+      ]
+    },
+    {
+      "id": "control-an-unreadable-2xx-body-is-not-a-session",
+      "config": {
+        "maxRows": 200,
+        "autoSignIn": "ada",
+        "issuer": "http://auth-dev.localhost:8088",
+        "issuerApp": "almadar-dev",
+        "keySeparator": "\u001f"
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "ISSUER_REPLIED",
+          "payload": {
+            "purpose": "answer",
+            "clientId": "",
+            "id": "p1",
+            "status": 200,
+            "body": "not json"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "PERSONA_SIGN_IN_ANSWERED",
+                "payload": {
+                  "status": 500
+                }
+              }
+            ]
+          }
         }
-       },
-       {
-        "event": "PERSONA_SIGN_IN_ANSWERED",
-        "payload": {
-         "status": 200
+      ]
+    },
+    {
+      "id": "an-unreachable-issuer-on-the-hook-is-a-500",
+      "config": {
+        "maxRows": 200,
+        "autoSignIn": "ada",
+        "issuer": "http://auth-dev.localhost:8088",
+        "issuerApp": "almadar-dev",
+        "keySeparator": "\u001f"
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "ISSUER_UNREACHED",
+          "payload": {
+            "key": "answer\u001f\u001fp1",
+            "error": "connection refused",
+            "kind": "refused"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "PERSONA_SIGN_IN_ANSWERED",
+                "payload": {
+                  "status": 500,
+                  "body": "{\"success\":false,\"error\":\"the development issuer could not be reached: connection refused\"}"
+                }
+              }
+            ]
+          }
         }
-       }
+      ]
+    },
+    {
+      "id": "control-an-unreachable-issuer-on-act-as-refuses",
+      "config": {
+        "maxRows": 200,
+        "autoSignIn": "ada",
+        "issuer": "http://auth-dev.localhost:8088",
+        "issuerApp": "almadar-dev",
+        "keySeparator": "\u001f"
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "ISSUER_UNREACHED",
+          "payload": {
+            "key": "act\u001f\u001fp1",
+            "error": "connection refused",
+            "kind": "refused"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "PERSONA_SIGN_IN_REFUSED",
+                "payload": {
+                  "kind": "issuer"
+                }
+              }
+            ],
+            "neverEmits": [
+              "PERSONA_SIGN_IN_ANSWERED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "auto-sign-in-asks-for-the-dev-issuer-at-start",
+      "config": {
+        "maxRows": 200,
+        "autoSignIn": "ada",
+        "issuer": "http://auth-dev.localhost:8088",
+        "issuerApp": "almadar-dev",
+        "keySeparator": "\u001f"
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "ready"
+          }
+        }
+      ]
+    },
+    {
+      "id": "auto-sign-in-reads-the-identity-rows-when-the-env-names-the-issuer",
+      "config": {
+        "maxRows": 200,
+        "autoSignIn": "ada",
+        "issuer": "http://auth-dev.localhost:8088",
+        "issuerApp": "almadar-dev",
+        "keySeparator": "\u001f"
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "AUTO_HOST",
+          "payload": {
+            "value": "http://auth-dev.localhost:8088",
+            "key": "auto"
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready"
+          }
+        }
+      ]
+    },
+    {
+      "id": "auto-sign-in-asks-the-issuer-for-the-row-with-that-id",
+      "config": {
+        "maxRows": 200,
+        "autoSignIn": "ada",
+        "issuer": "http://auth-dev.localhost:8088",
+        "issuerApp": "almadar-dev",
+        "keySeparator": "\u001f"
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "AUTO_RESOLVED",
+          "payload": {
+            "id": "ada"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "DP_POST",
+                "payload": {
+                  "key": "act\u001f\u001fada",
+                  "method": "POST",
+                  "target": "/apps/almadar-auth-dev/api/hooks/persona-sign-in",
+                  "headers": [
+                    {
+                      "name": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "body": "eyJhcHAiOiJhbG1hZGFyLWRldiIsImlkIjoiYWRhIn0=",
+                  "stream": "none"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "auto-sign-in-resolves-a-role-to-the-first-row-of-that-role",
+      "config": {
+        "maxRows": 200,
+        "autoSignIn": "admin",
+        "issuer": "http://auth-dev.localhost:8088",
+        "issuerApp": "almadar-dev",
+        "keySeparator": "\u001f"
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "AUTO_ROWS",
+          "payload": {
+            "data": [
+              {
+                "id": "bob",
+                "name": "Bob",
+                "role": "viewer"
+              },
+              {
+                "id": "ada",
+                "name": "Ada",
+                "role": "admin"
+              },
+              {
+                "id": "cy",
+                "name": "Cy",
+                "role": "admin"
+              }
+            ],
+            "totalCount": 3
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "AUTO_RESOLVED",
+                "payload": {
+                  "id": "ada"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "auto-sign-in-prefers-an-id-match-over-a-role-match",
+      "config": {
+        "maxRows": 200,
+        "autoSignIn": "cy",
+        "issuer": "http://auth-dev.localhost:8088",
+        "issuerApp": "almadar-dev",
+        "keySeparator": "\u001f"
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "AUTO_ROWS",
+          "payload": {
+            "data": [
+              {
+                "id": "bob",
+                "name": "Bob",
+                "role": "viewer"
+              },
+              {
+                "id": "ada",
+                "name": "Ada",
+                "role": "admin"
+              },
+              {
+                "id": "cy",
+                "name": "Cy",
+                "role": "admin"
+              }
+            ],
+            "totalCount": 3
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "AUTO_RESOLVED",
+                "payload": {
+                  "id": "cy"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-an-unresolvable-spec-is-refused-naming-it-not-left-silent",
+      "config": {
+        "maxRows": 200,
+        "autoSignIn": "ada",
+        "issuer": "http://auth-dev.localhost:8088",
+        "issuerApp": "almadar-dev",
+        "keySeparator": "\u001f"
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "AUTO_RESOLVED",
+          "payload": {
+            "id": ""
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "PERSONA_SIGN_IN_REFUSED",
+                "payload": {
+                  "error": "persona sign-in refused: no identity row has the id or the role ada",
+                  "kind": "no-persona"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-an-unreadable-identity-store-is-refused-naming-the-spec",
+      "config": {
+        "maxRows": 200,
+        "autoSignIn": "ada",
+        "issuer": "http://auth-dev.localhost:8088",
+        "issuerApp": "almadar-dev",
+        "keySeparator": "\u001f"
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "AUTO_ROWS_FAILED",
+          "payload": {
+            "error": "down",
+            "code": "store"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "PERSONA_SIGN_IN_REFUSED",
+                "payload": {
+                  "error": "persona sign-in refused: the identity rows could not be read to resolve ada: down",
+                  "kind": "no-persona"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-auto-sign-in-does-nothing-when-the-env-does-not-name-the-issuer",
+      "config": {
+        "maxRows": 200,
+        "autoSignIn": "ada",
+        "issuer": "http://auth-dev.localhost:8088",
+        "issuerApp": "almadar-dev",
+        "keySeparator": "\u001f"
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "AUTO_HOST",
+          "payload": {
+            "value": "",
+            "key": "auto"
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [],
+            "neverEmits": [
+              "DP_POST",
+              "AUTO_ROWS"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "act-as-reads-the-dev-issuer-env",
+      "config": {
+        "maxRows": 200,
+        "autoSignIn": "ada",
+        "issuer": "http://auth-dev.localhost:8088",
+        "issuerApp": "almadar-dev",
+        "keySeparator": "\u001f"
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "PERSONA_ACT_AS",
+          "payload": {
+            "persona": "ada"
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "neverEmits": [
+              "DP_POST",
+              "PERSONA_BEARER"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "act-as-asks-the-issuer-when-the-env-names-it",
+      "config": {
+        "maxRows": 200,
+        "autoSignIn": "ada",
+        "issuer": "http://auth-dev.localhost:8088",
+        "issuerApp": "almadar-dev",
+        "keySeparator": "\u001f"
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "ACT_HOST",
+          "payload": {
+            "value": "http://auth-dev.localhost:8088",
+            "key": "act\u001f\u001fada"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "DP_POST",
+                "payload": {
+                  "key": "act\u001f\u001fada",
+                  "method": "POST",
+                  "target": "/apps/almadar-auth-dev/api/hooks/persona-sign-in",
+                  "headers": [
+                    {
+                      "name": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "body": "eyJhcHAiOiJhbG1hZGFyLWRldiIsImlkIjoiYWRhIn0=",
+                  "stream": "none"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "act-as-with-a-client-id-keeps-it-in-the-call-key",
+      "config": {
+        "maxRows": 200,
+        "autoSignIn": "ada",
+        "issuer": "http://auth-dev.localhost:8088",
+        "issuerApp": "almadar-dev",
+        "keySeparator": "\u001f"
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "ACT_HOST",
+          "payload": {
+            "value": "http://auth-dev.localhost:8088",
+            "key": "act\u001fc9\u001fada"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "DP_POST",
+                "payload": {
+                  "key": "act\u001fc9\u001fada",
+                  "method": "POST",
+                  "target": "/apps/almadar-auth-dev/api/hooks/persona-sign-in",
+                  "headers": [
+                    {
+                      "name": "Content-Type",
+                      "value": "application/json"
+                    }
+                  ],
+                  "body": "eyJhcHAiOiJhbG1hZGFyLWRldiIsImlkIjoiYWRhIn0=",
+                  "stream": "none"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-act-as-is-refused-when-the-env-does-not-name-the-issuer",
+      "config": {
+        "maxRows": 200,
+        "autoSignIn": "ada",
+        "issuer": "http://auth-dev.localhost:8088",
+        "issuerApp": "almadar-dev",
+        "keySeparator": "\u001f"
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "ACT_HOST",
+          "payload": {
+            "value": "",
+            "key": "act\u001f\u001fada"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "PERSONA_SIGN_IN_REFUSED",
+                "payload": {
+                  "kind": "no-dev-issuer"
+                }
+              }
+            ],
+            "neverEmits": [
+              "DP_POST"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-act-as-is-refused-when-the-env-cannot-be-read",
+      "config": {
+        "maxRows": 200,
+        "autoSignIn": "ada",
+        "issuer": "http://auth-dev.localhost:8088",
+        "issuerApp": "almadar-dev",
+        "keySeparator": "\u001f"
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "ACT_HOST_FAILED",
+          "payload": {
+            "error": "denied",
+            "kind": "denied"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "PERSONA_SIGN_IN_REFUSED",
+                "payload": {
+                  "kind": "no-dev-issuer"
+                }
+              }
+            ],
+            "neverEmits": [
+              "DP_POST"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "verify-goes-to-the-bearer-verifier-when-the-env-names-the-issuer",
+      "config": {
+        "maxRows": 200,
+        "autoSignIn": "ada",
+        "issuer": "http://auth-dev.localhost:8088",
+        "issuerApp": "almadar-dev",
+        "keySeparator": "\u001f"
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "VERIFY_HOST",
+          "payload": {
+            "value": "http://auth-dev.localhost:8088",
+            "key": "Bearer h.p.s"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "PERSONA_VERIFY_ASK",
+                "payload": {
+                  "requestId": 0,
+                  "authorization": "Bearer h.p.s"
+                }
+              },
+              {
+                "event": "PERSONA_REFUSED",
+                "payload": {
+                  "requestId": 0,
+                  "reason": "malformed"
+                }
+              }
+            ]
+          }
+        }
       ],
-      "neverEmits": [
-       "SIGN_IN_CREATED",
-       "TOKEN_MINT",
-       "TOKEN_MINTED"
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "control-an-emulator-refusal-on-create-is-a-500",
-   "steps": [
-    {
-     "from": "ready",
-     "event": "PERSONA_REPLIED",
-     "payload": {
-      "key": "create:p1",
-      "status": 400,
-      "headers": {},
-      "body": "eyJlcnJvciI6eyJtZXNzYWdlIjoiSU5WQUxJRCJ9fQ=="
-     },
-     "expect": {
-      "emits": [
-       {
-        "event": "PERSONA_SIGN_IN_ANSWERED",
-        "payload": {
-         "status": 500
-        }
-       }
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "control-a-duplicate-local-id-on-create-goes-on-to-read-the-row-not-a-500",
-   "steps": [
-    {
-     "from": "ready",
-     "event": "PERSONA_REPLIED",
-     "payload": {
-      "key": "create:p1",
-      "status": 400,
-      "headers": {},
-      "body": "eyJlcnJvciI6eyJtZXNzYWdlIjoiRFVQTElDQVRFX0xPQ0FMX0lEIn19"
-     },
-     "expect": {
-      "emits": [
-       {
-        "event": "SIGN_IN_ROW_MISSED",
-        "payload": {
-         "code": "not-found"
-        }
-       }
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "an-unreadable-refusal-body-on-create-is-a-500",
-   "steps": [
-    {
-     "from": "ready",
-     "event": "PERSONA_REPLIED",
-     "payload": {
-      "key": "create:p1",
-      "status": 502,
-      "headers": {},
-      "body": "PGh0bWw+"
-     },
-     "expect": {
-      "emits": [
-       {
-        "event": "PERSONA_SIGN_IN_ANSWERED",
-        "payload": {
-         "status": 500
-        }
-       }
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "control-an-unreadable-body-on-a-2xx-create-goes-on-to-read-the-row",
-   "steps": [
-    {
-     "from": "ready",
-     "event": "PERSONA_REPLIED",
-     "payload": {
-      "key": "create:p1",
-      "status": 200,
-      "headers": {},
-      "body": "PGh0bWw+"
-     },
-     "expect": {
-      "emits": [
-       {
-        "event": "SIGN_IN_ROW_MISSED",
-        "payload": {
-         "code": "not-found"
-        }
-       }
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "auto-sign-in-asks-for-the-emulator-host-at-start",
-   "config": {
-    "maxRows": 200,
-    "authEmulatorHost": "127.0.0.1:9099",
-    "projectId": "demo-almadar",
-    "epoch": "1970-01-01T00:00:00.000Z",
-    "reservedClaims": [
-     "sub"
-    ],
-    "autoSignIn": "ada",
-    "emulatorIssuer": "firebase-auth-emulator@example.com",
-    "emulatorAudience": "https://identitytoolkit.googleapis.com/google.identity.identitytoolkit.v1.IdentityToolkit"
-   },
-   "steps": [
-    {
-     "from": "ready",
-     "event": "INIT",
-     "payload": {},
-     "expect": {
-      "fired": true,
-      "state": "ready"
-     }
-    }
-   ]
-  },
-  {
-   "id": "auto-sign-in-reads-the-identity-rows-when-the-host-is-the-emulator",
-   "config": {
-    "maxRows": 200,
-    "authEmulatorHost": "127.0.0.1:9099",
-    "projectId": "demo-almadar",
-    "epoch": "1970-01-01T00:00:00.000Z",
-    "reservedClaims": [
-     "sub"
-    ],
-    "autoSignIn": "ada",
-    "emulatorIssuer": "firebase-auth-emulator@example.com",
-    "emulatorAudience": "https://identitytoolkit.googleapis.com/google.identity.identitytoolkit.v1.IdentityToolkit"
-   },
-   "steps": [
-    {
-     "from": "ready",
-     "event": "AUTO_HOST",
-     "payload": {
-      "value": "127.0.0.1:9099",
-      "key": "auto"
-     },
-     "expect": {
-      "emits": [
-       {
-        "event": "AUTO_ROWS",
-        "payload": {
-         "data": [],
-         "totalCount": 0
-        }
-       }
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "auto-sign-in-mints-the-token-of-the-row-with-that-id",
-   "note": "The resolved persona's token is one ask to PersonaBinding (self: the session the step runs in); the binder's verify ask then reads the emulator host.",
-   "config": {
-    "maxRows": 200,
-    "authEmulatorHost": "127.0.0.1:9099",
-    "projectId": "demo-almadar",
-    "epoch": "1970-01-01T00:00:00.000Z",
-    "reservedClaims": [
-     "sub"
-    ],
-    "autoSignIn": "ada",
-    "emulatorIssuer": "firebase-auth-emulator@example.com",
-    "emulatorAudience": "https://identitytoolkit.googleapis.com/google.identity.identitytoolkit.v1.IdentityToolkit"
-   },
-   "steps": [
-    {
-     "from": "ready",
-     "event": "AUTO_ROWS",
-     "payload": {
-      "data": [
-       {
-        "id": "ada",
-        "name": "ada",
-        "email": "ada@example.com",
-        "role": "owner"
-       },
-       {
-        "id": "bob",
-        "name": "bob",
-        "email": "bob@example.com",
-        "role": "admin"
-       }
+      "defaults": [
+        "PersonaBearer",
+        "PersonaBinding"
       ],
-      "totalCount": 2
-     },
-     "expect": {
-      "emits": [
-       {
-        "event": "AUTO_RESOLVED",
-        "payload": {
-         "id": "ada"
+      "note": "A token that is not three base64url JSON segments reaches the bearer verifier and comes back refused malformed."
+    },
+    {
+      "id": "control-verify-is-refused-when-the-env-does-not-name-the-issuer",
+      "config": {
+        "maxRows": 200,
+        "autoSignIn": "ada",
+        "issuer": "http://auth-dev.localhost:8088",
+        "issuerApp": "almadar-dev",
+        "keySeparator": "\u001f"
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "VERIFY_HOST",
+          "payload": {
+            "value": "http://auth.localhost:8088",
+            "key": "Bearer h.p.s"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "PERSONA_REFUSED",
+                "payload": {
+                  "requestId": 0,
+                  "reason": "no-dev-issuer"
+                }
+              }
+            ],
+            "neverEmits": [
+              "PERSONA_VERIFY_ASK",
+              "PERSONA_VERIFIED"
+            ]
+          }
         }
-       },
-       {
-        "event": "TOKEN_MINT",
-        "payload": {
-         "key": "ada",
-         "purpose": "sign-in",
-         "clientId": ""
+      ]
+    },
+    {
+      "id": "control-verify-is-refused-when-the-env-cannot-be-read",
+      "config": {
+        "maxRows": 200,
+        "autoSignIn": "ada",
+        "issuer": "http://auth-dev.localhost:8088",
+        "issuerApp": "almadar-dev",
+        "keySeparator": "\u001f"
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "VERIFY_HOST_FAILED",
+          "payload": {
+            "error": "denied",
+            "kind": "denied"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "PERSONA_REFUSED",
+                "payload": {
+                  "requestId": 0,
+                  "reason": "no-dev-issuer"
+                }
+              }
+            ],
+            "neverEmits": [
+              "PERSONA_VERIFY_ASK"
+            ]
+          }
         }
-       },
-       {
-        "event": "TOKEN_MINTED",
-        "payload": {
-         "key": "ada",
-         "purpose": "sign-in",
-         "clientId": ""
+      ]
+    },
+    {
+      "id": "a-bearer-refusal-is-the-persona-refusal",
+      "config": {
+        "maxRows": 200,
+        "autoSignIn": "ada",
+        "issuer": "http://auth-dev.localhost:8088",
+        "issuerApp": "almadar-dev",
+        "keySeparator": "\u001f"
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "BEARER_NO",
+          "payload": {
+            "requestId": 0,
+            "reason": "signature"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "PERSONA_REFUSED",
+                "payload": {
+                  "requestId": 0,
+                  "reason": "signature"
+                }
+              }
+            ],
+            "neverEmits": [
+              "PERSONA_VERIFIED"
+            ]
+          }
         }
-       },
-       {
-        "event": "PERSONA_BEARER",
-        "payload": {
-         "requestId": 0,
-         "clientId": "",
-         "self": true
+      ]
+    },
+    {
+      "id": "a-token-sign-in-asks-the-binder",
+      "config": {
+        "maxRows": 200,
+        "autoSignIn": "ada",
+        "issuer": "http://auth-dev.localhost:8088",
+        "issuerApp": "almadar-dev",
+        "keySeparator": "\u001f"
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "TOKEN_SIGN_IN_REQUESTED",
+          "payload": {
+            "token": "h.p.s"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "PERSONA_BEARER",
+                "payload": {
+                  "requestId": 0,
+                  "authorization": "Bearer h.p.s",
+                  "clientId": "",
+                  "self": true
+                }
+              }
+            ]
+          }
         }
-       }
       ],
-      "neverEmits": [
-       "PERSONA_SIGNED_IN",
-       "PERSONA_SIGN_IN_REFUSED"
+      "defaults": [
+        "PersonaBinding"
       ]
-     }
     }
-   ],
-   "defaults": [
-    "PersonaBinding"
-   ]
-  },
-  {
-   "id": "auto-sign-in-resolves-a-role-to-the-first-row-of-that-role",
-   "config": {
-    "maxRows": 200,
-    "authEmulatorHost": "127.0.0.1:9099",
-    "projectId": "demo-almadar",
-    "epoch": "1970-01-01T00:00:00.000Z",
-    "reservedClaims": [
-     "sub"
-    ],
-    "autoSignIn": "owner",
-    "emulatorIssuer": "firebase-auth-emulator@example.com",
-    "emulatorAudience": "https://identitytoolkit.googleapis.com/google.identity.identitytoolkit.v1.IdentityToolkit"
-   },
-   "steps": [
-    {
-     "from": "ready",
-     "event": "AUTO_ROWS",
-     "payload": {
-      "data": [
-       {
-        "id": "u1",
-        "name": "u1",
-        "email": "u1@example.com",
-        "role": "manager"
-       },
-       {
-        "id": "u2",
-        "name": "u2",
-        "email": "u2@example.com",
-        "role": "owner"
-       },
-       {
-        "id": "u3",
-        "name": "u3",
-        "email": "u3@example.com",
-        "role": "owner"
-       }
-      ],
-      "totalCount": 3
-     },
-     "expect": {
-      "emits": [
-       {
-        "event": "AUTO_RESOLVED",
-        "payload": {
-         "id": "u2"
-        }
-       },
-       {
-        "event": "TOKEN_MINT",
-        "payload": {
-         "key": "u2",
-         "purpose": "sign-in"
-        }
-       }
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "auto-sign-in-prefers-an-id-match-over-a-role-match",
-   "config": {
-    "maxRows": 200,
-    "authEmulatorHost": "127.0.0.1:9099",
-    "projectId": "demo-almadar",
-    "epoch": "1970-01-01T00:00:00.000Z",
-    "reservedClaims": [
-     "sub"
-    ],
-    "autoSignIn": "owner",
-    "emulatorIssuer": "firebase-auth-emulator@example.com",
-    "emulatorAudience": "https://identitytoolkit.googleapis.com/google.identity.identitytoolkit.v1.IdentityToolkit"
-   },
-   "steps": [
-    {
-     "from": "ready",
-     "event": "AUTO_ROWS",
-     "payload": {
-      "data": [
-       {
-        "id": "x",
-        "name": "x",
-        "email": "x@example.com",
-        "role": "owner"
-       },
-       {
-        "id": "owner",
-        "name": "owner",
-        "email": "owner@example.com",
-        "role": "admin"
-       }
-      ],
-      "totalCount": 2
-     },
-     "expect": {
-      "emits": [
-       {
-        "event": "AUTO_RESOLVED",
-        "payload": {
-         "id": "owner"
-        }
-       },
-       {
-        "event": "TOKEN_MINT",
-        "payload": {
-         "key": "owner",
-         "purpose": "sign-in"
-        }
-       }
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "control-an-unresolvable-spec-is-refused-naming-it-not-left-silent",
-   "config": {
-    "maxRows": 200,
-    "authEmulatorHost": "127.0.0.1:9099",
-    "projectId": "demo-almadar",
-    "epoch": "1970-01-01T00:00:00.000Z",
-    "reservedClaims": [
-     "sub"
-    ],
-    "autoSignIn": "ghost",
-    "emulatorIssuer": "firebase-auth-emulator@example.com",
-    "emulatorAudience": "https://identitytoolkit.googleapis.com/google.identity.identitytoolkit.v1.IdentityToolkit"
-   },
-   "steps": [
-    {
-     "from": "ready",
-     "event": "AUTO_ROWS",
-     "payload": {
-      "data": [
-       {
-        "id": "u1",
-        "name": "u1",
-        "email": "u1@example.com",
-        "role": "owner"
-       }
-      ],
-      "totalCount": 1
-     },
-     "expect": {
-      "emits": [
-       {
-        "event": "AUTO_RESOLVED",
-        "payload": {
-         "id": ""
-        }
-       },
-       {
-        "event": "PERSONA_SIGN_IN_REFUSED",
-        "payload": {
-         "error": "persona sign-in refused: no identity row has the id or the role ghost",
-         "kind": "no-persona"
-        }
-       }
-      ],
-      "neverEmits": [
-       "TOKEN_MINT"
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "control-an-unreadable-identity-store-is-refused-naming-the-spec",
-   "config": {
-    "maxRows": 200,
-    "authEmulatorHost": "127.0.0.1:9099",
-    "projectId": "demo-almadar",
-    "epoch": "1970-01-01T00:00:00.000Z",
-    "reservedClaims": [
-     "sub"
-    ],
-    "autoSignIn": "ada",
-    "emulatorIssuer": "firebase-auth-emulator@example.com",
-    "emulatorAudience": "https://identitytoolkit.googleapis.com/google.identity.identitytoolkit.v1.IdentityToolkit"
-   },
-   "steps": [
-    {
-     "from": "ready",
-     "event": "AUTO_ROWS_FAILED",
-     "payload": {
-      "error": "down",
-      "code": "store"
-     },
-     "expect": {
-      "emits": [
-       {
-        "event": "PERSONA_SIGN_IN_REFUSED",
-        "payload": {
-         "kind": "no-persona"
-        }
-       }
-      ],
-      "neverEmits": [
-       "TOKEN_MINT"
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "control-auto-sign-in-does-nothing-when-the-host-is-not-the-emulator",
-   "config": {
-    "maxRows": 200,
-    "authEmulatorHost": "127.0.0.1:9099",
-    "projectId": "demo-almadar",
-    "epoch": "1970-01-01T00:00:00.000Z",
-    "reservedClaims": [
-     "sub"
-    ],
-    "autoSignIn": "ada",
-    "emulatorIssuer": "firebase-auth-emulator@example.com",
-    "emulatorAudience": "https://identitytoolkit.googleapis.com/google.identity.identitytoolkit.v1.IdentityToolkit"
-   },
-   "steps": [
-    {
-     "from": "ready",
-     "event": "AUTO_HOST",
-     "payload": {
-      "value": "",
-      "key": "auto"
-     },
-     "expect": {
-      "neverEmits": [
-       "TOKEN_MINT",
-       "TOKEN_MINTED",
-       "PERSONA_SIGNED_IN",
-       "PERSONA_SIGN_IN_REFUSED"
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "control-no-auto-sign-in-persona-asks-for-nothing-at-start",
-   "steps": [
-    {
-     "from": "ready",
-     "event": "INIT",
-     "payload": {},
-     "expect": {
-      "fired": true,
-      "neverEmits": [
-       "TOKEN_MINT"
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "a-token-that-is-not-a-verified-credential-is-refused",
-   "config": {
-    "maxRows": 200,
-    "authEmulatorHost": "127.0.0.1:9099",
-    "projectId": "demo-almadar",
-    "epoch": "1970-01-01T00:00:00.000Z",
-    "reservedClaims": [
-     "sub"
-    ],
-    "autoSignIn": "ada",
-    "emulatorIssuer": "firebase-auth-emulator@example.com",
-    "emulatorAudience": "https://identitytoolkit.googleapis.com/google.identity.identitytoolkit.v1.IdentityToolkit"
-   },
-   "steps": [
-    {
-     "from": "ready",
-     "event": "VERIFY_HOST",
-     "payload": {
-      "value": "127.0.0.1:9099",
-      "key": "Bearer a.b.c"
-     },
-     "expect": {
-      "emits": [
-       {
-        "event": "PERSONA_REFUSED",
-        "payload": {
-         "requestId": 0
-        }
-       }
-      ],
-      "neverEmits": [
-       "PERSONA_VERIFIED"
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "an-emulator-token-is-verified-for-the-binder",
-   "note": "jws/verify accepts it (unsigned, the emulator issuer) and the Verified goes to PersonaBinding, which signs it in.",
-   "config": {
-    "maxRows": 200,
-    "authEmulatorHost": "127.0.0.1:9099",
-    "projectId": "demo-almadar",
-    "epoch": "1970-01-01T00:00:00.000Z",
-    "reservedClaims": [
-     "sub"
-    ],
-    "autoSignIn": "ada",
-    "emulatorIssuer": "firebase-auth-emulator@example.com",
-    "emulatorAudience": "https://identitytoolkit.googleapis.com/google.identity.identitytoolkit.v1.IdentityToolkit"
-   },
-   "steps": [
-    {
-     "from": "ready",
-     "event": "VERIFY_HOST",
-     "payload": {
-      "value": "127.0.0.1:9099",
-      "key": "Bearer eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.eyJpc3MiOiJmaXJlYmFzZS1hdXRoLWVtdWxhdG9yQGV4YW1wbGUuY29tIiwiYXVkIjoiaHR0cHM6Ly9pZGVudGl0eXRvb2xraXQuZ29vZ2xlYXBpcy5jb20vZ29vZ2xlLmlkZW50aXR5LmlkZW50aXR5dG9vbGtpdC52MS5JZGVudGl0eVRvb2xraXQiLCJzdWIiOiJhZGEiLCJ1aWQiOiJhZGEiLCJleHAiOjQxMDI0NDQ4MDB9."
-     },
-     "expect": {
-      "emits": [
-       {
-        "event": "PERSONA_VERIFIED",
-        "payload": {
-         "requestId": 0
-        }
-       }
-      ],
-      "neverEmits": [
-       "PERSONA_REFUSED"
-      ]
-     }
-    }
-   ],
-   "defaults": [
-    "PersonaBinding"
-   ]
-  },
-  {
-   "id": "control-a-token-of-another-issuer-is-refused",
-   "config": {
-    "maxRows": 200,
-    "authEmulatorHost": "127.0.0.1:9099",
-    "projectId": "demo-almadar",
-    "epoch": "1970-01-01T00:00:00.000Z",
-    "reservedClaims": [
-     "sub"
-    ],
-    "autoSignIn": "ada",
-    "emulatorIssuer": "firebase-auth-emulator@example.com",
-    "emulatorAudience": "https://identitytoolkit.googleapis.com/google.identity.identitytoolkit.v1.IdentityToolkit"
-   },
-   "steps": [
-    {
-     "from": "ready",
-     "event": "VERIFY_HOST",
-     "payload": {
-      "value": "127.0.0.1:9099",
-      "key": "Bearer eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.eyJpc3MiOiJodHRwczovL290aGVyLmV4YW1wbGUiLCJhdWQiOiJodHRwczovL2lkZW50aXR5dG9vbGtpdC5nb29nbGVhcGlzLmNvbS9nb29nbGUuaWRlbnRpdHkuaWRlbnRpdHl0b29sa2l0LnYxLklkZW50aXR5VG9vbGtpdCIsInN1YiI6ImFkYSIsImV4cCI6NDEwMjQ0NDgwMH0."
-     },
-     "expect": {
-      "emits": [
-       {
-        "event": "PERSONA_REFUSED",
-        "payload": {
-         "requestId": 0
-        }
-       }
-      ],
-      "neverEmits": [
-       "PERSONA_VERIFIED"
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "a-list-request-by-event-runs-the-list-arm",
-   "steps": [
-    {
-     "event": "PERSONAS_REQUESTED",
-     "payload": {},
-     "expect": {
-      "fired": true,
-      "emits": [
-       {
-        "event": "PERSONAS_CALLED"
-       }
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "a-sign-in-request-by-event-runs-the-sign-in-arm",
-   "steps": [
-    {
-     "event": "PERSONA_SIGN_IN_REQUESTED",
-     "payload": {
-      "id": "ada"
-     },
-     "expect": {
-      "fired": true,
-      "emits": [
-       {
-        "event": "SIGN_IN_CALLED"
-       }
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "act-as-asks-the-binder-to-sign-the-session-in",
-   "config": {
-    "maxRows": 200,
-    "authEmulatorHost": "127.0.0.1:9099",
-    "projectId": "demo-almadar",
-    "epoch": "1970-01-01T00:00:00.000Z",
-    "reservedClaims": [
-     "sub"
-    ],
-    "autoSignIn": "ada",
-    "emulatorIssuer": "firebase-auth-emulator@example.com",
-    "emulatorAudience": "https://identitytoolkit.googleapis.com/google.identity.identitytoolkit.v1.IdentityToolkit"
-   },
-   "steps": [
-    {
-     "from": "ready",
-     "event": "PERSONA_ACT_AS",
-     "payload": {
-      "persona": "ada"
-     },
-     "expect": {
-      "fired": true,
-      "state": "ready",
-      "emits": [
-       {
-        "event": "TOKEN_MINT",
-        "payload": {
-         "key": "ada",
-         "purpose": "sign-in",
-         "clientId": ""
-        }
-       },
-       {
-        "event": "PERSONA_BEARER",
-        "payload": {
-         "requestId": 0,
-         "clientId": "",
-         "self": true
-        }
-       }
-      ],
-      "neverEmits": [
-       "PERSONA_SIGNED_IN",
-       "PERSONA_SIGN_IN_REFUSED",
-       "PERSONA_VERIFIED"
-      ]
-     }
-    }
-   ],
-   "defaults": [
-    "PersonaBinding"
-   ]
-  },
-  {
-   "id": "act-as-with-a-client-id-asks-for-that-client-session",
-   "config": {
-    "maxRows": 200,
-    "authEmulatorHost": "127.0.0.1:9099",
-    "projectId": "demo-almadar",
-    "epoch": "1970-01-01T00:00:00.000Z",
-    "reservedClaims": [
-     "sub"
-    ],
-    "autoSignIn": "ada",
-    "emulatorIssuer": "firebase-auth-emulator@example.com",
-    "emulatorAudience": "https://identitytoolkit.googleapis.com/google.identity.identitytoolkit.v1.IdentityToolkit"
-   },
-   "steps": [
-    {
-     "from": "ready",
-     "event": "PERSONA_ACT_AS",
-     "payload": {
-      "persona": "ada",
-      "clientId": "tab-1"
-     },
-     "expect": {
-      "fired": true,
-      "state": "ready",
-      "emits": [
-       {
-        "event": "TOKEN_MINT",
-        "payload": {
-         "key": "ada",
-         "purpose": "sign-in",
-         "clientId": "tab-1"
-        }
-       },
-       {
-        "event": "PERSONA_BEARER",
-        "payload": {
-         "requestId": 0,
-         "clientId": "tab-1",
-         "self": false
-        }
-       }
-      ],
-      "neverEmits": [
-       "PERSONA_SIGNED_IN",
-       "PERSONA_SIGN_IN_REFUSED",
-       "PERSONA_VERIFIED"
-      ]
-     }
-    }
-   ],
-   "defaults": [
-    "PersonaBinding"
-   ]
-  },
-  {
-   "id": "verify-is-refused-without-the-emulator-host",
-   "note": "Production: FIREBASE_AUTH_EMULATOR_HOST is unset, so an alg:none token is refused before jws/verify runs and never reaches the binder as a Verified.",
-   "config": {
-    "maxRows": 200,
-    "authEmulatorHost": "127.0.0.1:9099",
-    "projectId": "demo-almadar",
-    "epoch": "1970-01-01T00:00:00.000Z",
-    "reservedClaims": [
-     "sub"
-    ],
-    "autoSignIn": "ada",
-    "emulatorIssuer": "firebase-auth-emulator@example.com",
-    "emulatorAudience": "https://identitytoolkit.googleapis.com/google.identity.identitytoolkit.v1.IdentityToolkit"
-   },
-   "steps": [
-    {
-     "from": "ready",
-     "event": "VERIFY_HOST",
-     "payload": {
-      "value": "",
-      "key": "Bearer eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.eyJpc3MiOiJmaXJlYmFzZS1hdXRoLWVtdWxhdG9yQGV4YW1wbGUuY29tIiwiYXVkIjoiaHR0cHM6Ly9pZGVudGl0eXRvb2xraXQuZ29vZ2xlYXBpcy5jb20vZ29vZ2xlLmlkZW50aXR5LmlkZW50aXR5dG9vbGtpdC52MS5JZGVudGl0eVRvb2xraXQiLCJzdWIiOiJhZGEiLCJ1aWQiOiJhZGEiLCJleHAiOjQxMDI0NDQ4MDB9."
-     },
-     "expect": {
-      "emits": [
-       {
-        "event": "PERSONA_REFUSED",
-        "payload": {
-         "requestId": 0,
-         "reason": "no-emulator"
-        }
-       }
-      ],
-      "neverEmits": [
-       "PERSONA_VERIFIED",
-       "PERSONA_SIGNED_IN"
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "verify-is-refused-when-the-host-is-not-the-emulator",
-   "config": {
-    "maxRows": 200,
-    "authEmulatorHost": "127.0.0.1:9099",
-    "projectId": "demo-almadar",
-    "epoch": "1970-01-01T00:00:00.000Z",
-    "reservedClaims": [
-     "sub"
-    ],
-    "autoSignIn": "ada",
-    "emulatorIssuer": "firebase-auth-emulator@example.com",
-    "emulatorAudience": "https://identitytoolkit.googleapis.com/google.identity.identitytoolkit.v1.IdentityToolkit"
-   },
-   "steps": [
-    {
-     "from": "ready",
-     "event": "VERIFY_HOST",
-     "payload": {
-      "value": "auth.example.com:443",
-      "key": "Bearer eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.eyJpc3MiOiJmaXJlYmFzZS1hdXRoLWVtdWxhdG9yQGV4YW1wbGUuY29tIiwiYXVkIjoiaHR0cHM6Ly9pZGVudGl0eXRvb2xraXQuZ29vZ2xlYXBpcy5jb20vZ29vZ2xlLmlkZW50aXR5LmlkZW50aXR5dG9vbGtpdC52MS5JZGVudGl0eVRvb2xraXQiLCJzdWIiOiJhZGEiLCJ1aWQiOiJhZGEiLCJleHAiOjQxMDI0NDQ4MDB9."
-     },
-     "expect": {
-      "emits": [
-       {
-        "event": "PERSONA_REFUSED",
-        "payload": {
-         "requestId": 0,
-         "reason": "no-emulator"
-        }
-       }
-      ],
-      "neverEmits": [
-       "PERSONA_VERIFIED",
-       "PERSONA_SIGNED_IN"
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "verify-is-refused-when-the-environment-cannot-be-read",
-   "config": {
-    "maxRows": 200,
-    "authEmulatorHost": "127.0.0.1:9099",
-    "projectId": "demo-almadar",
-    "epoch": "1970-01-01T00:00:00.000Z",
-    "reservedClaims": [
-     "sub"
-    ],
-    "autoSignIn": "ada",
-    "emulatorIssuer": "firebase-auth-emulator@example.com",
-    "emulatorAudience": "https://identitytoolkit.googleapis.com/google.identity.identitytoolkit.v1.IdentityToolkit"
-   },
-   "steps": [
-    {
-     "from": "ready",
-     "event": "VERIFY_HOST_FAILED",
-     "payload": {
-      "error": "denied",
-      "kind": "os"
-     },
-     "expect": {
-      "emits": [
-       {
-        "event": "PERSONA_REFUSED",
-        "payload": {
-         "requestId": 0,
-         "reason": "no-emulator"
-        }
-       }
-      ],
-      "neverEmits": [
-       "PERSONA_VERIFIED",
-       "PERSONA_SIGNED_IN"
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "control-verify-accepts-the-persona-token-when-the-host-is-the-emulator",
-   "note": "The paired control of the three refusals: the emulator host lets jws/verify run and the Verified goes to the binder.",
-   "config": {
-    "maxRows": 200,
-    "authEmulatorHost": "127.0.0.1:9099",
-    "projectId": "demo-almadar",
-    "epoch": "1970-01-01T00:00:00.000Z",
-    "reservedClaims": [
-     "sub"
-    ],
-    "autoSignIn": "ada",
-    "emulatorIssuer": "firebase-auth-emulator@example.com",
-    "emulatorAudience": "https://identitytoolkit.googleapis.com/google.identity.identitytoolkit.v1.IdentityToolkit"
-   },
-   "steps": [
-    {
-     "from": "ready",
-     "event": "VERIFY_HOST",
-     "payload": {
-      "value": "127.0.0.1:9099",
-      "key": "Bearer eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.eyJpc3MiOiJmaXJlYmFzZS1hdXRoLWVtdWxhdG9yQGV4YW1wbGUuY29tIiwiYXVkIjoiaHR0cHM6Ly9pZGVudGl0eXRvb2xraXQuZ29vZ2xlYXBpcy5jb20vZ29vZ2xlLmlkZW50aXR5LmlkZW50aXR5dG9vbGtpdC52MS5JZGVudGl0eVRvb2xraXQiLCJzdWIiOiJhZGEiLCJ1aWQiOiJhZGEiLCJleHAiOjQxMDI0NDQ4MDB9."
-     },
-     "expect": {
-      "emits": [
-       {
-        "event": "PERSONA_VERIFIED",
-        "payload": {
-         "requestId": 0
-        }
-       }
-      ],
-      "neverEmits": [
-       "PERSONA_REFUSED"
-      ]
-     }
-    }
-   ],
-   "defaults": [
-    "PersonaBinding"
-   ]
-  },
-  {
-   "id": "a-token-sign-in-asks-the-binder",
-   "config": {
-    "maxRows": 200,
-    "authEmulatorHost": "127.0.0.1:9099",
-    "projectId": "demo-almadar",
-    "epoch": "1970-01-01T00:00:00.000Z",
-    "reservedClaims": [
-     "sub"
-    ],
-    "autoSignIn": "ada",
-    "emulatorIssuer": "firebase-auth-emulator@example.com",
-    "emulatorAudience": "https://identitytoolkit.googleapis.com/google.identity.identitytoolkit.v1.IdentityToolkit"
-   },
-   "steps": [
-    {
-     "from": "ready",
-     "event": "TOKEN_SIGN_IN_REQUESTED",
-     "payload": {
-      "token": "eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.eyJpc3MiOiJmaXJlYmFzZS1hdXRoLWVtdWxhdG9yQGV4YW1wbGUuY29tIiwiYXVkIjoiaHR0cHM6Ly9pZGVudGl0eXRvb2xraXQuZ29vZ2xlYXBpcy5jb20vZ29vZ2xlLmlkZW50aXR5LmlkZW50aXR5dG9vbGtpdC52MS5JZGVudGl0eVRvb2xraXQiLCJzdWIiOiJhZGEiLCJ1aWQiOiJhZGEiLCJleHAiOjQxMDI0NDQ4MDB9."
-     },
-     "expect": {
-      "fired": true,
-      "state": "ready",
-      "emits": [
-       {
-        "event": "PERSONA_BEARER",
-        "payload": {
-         "requestId": 0,
-         "authorization": "Bearer eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.eyJpc3MiOiJmaXJlYmFzZS1hdXRoLWVtdWxhdG9yQGV4YW1wbGUuY29tIiwiYXVkIjoiaHR0cHM6Ly9pZGVudGl0eXRvb2xraXQuZ29vZ2xlYXBpcy5jb20vZ29vZ2xlLmlkZW50aXR5LmlkZW50aXR5dG9vbGtpdC52MS5JZGVudGl0eVRvb2xraXQiLCJzdWIiOiJhZGEiLCJ1aWQiOiJhZGEiLCJleHAiOjQxMDI0NDQ4MDB9.",
-         "clientId": "",
-         "self": true
-        }
-       }
-      ],
-      "neverEmits": [
-       "PERSONA_SIGNED_IN",
-       "PERSONA_SIGN_IN_REFUSED"
-      ]
-     }
-    }
-   ],
-   "defaults": [
-    "PersonaBinding"
-   ]
-  }
- ]
+  ]
 }

@@ -2,11 +2,10 @@ app std-identity [
   version: "1.0.0",
   locales: [en, ar, sl],
   inbound: ["personas", "persona-sign-in"],
-  egress: ["http://127.0.0.1:9099"],
-  description: "std-identity — the people who sign in to an app (name, email, role) and an Account page that shows the signed-in person their own details. In development (FIREBASE_AUTH_EMULATOR_HOST set to the local Auth emulator) the rows are the dev personas, listed and signed in through std-dev-personas at the hooks personas and persona-sign-in; an importing program restates the inbound and egress lines; the env grant travels with the orbital. The one shared identity every app imports under its own noun: Customer, Member, Student, Patient."
+  description: "std-identity — the people who sign in to an app (name, email, role) and an Account page that shows the signed-in person their own details. In development (ALMADAR_DEV_ISSUER naming the development issuer, almadar-auth-dev on the local box) the rows are the dev personas, listed and signed in through std-dev-personas at the hooks personas and persona-sign-in; an importing program restates the inbound line; the env and net grants travel with the orbital. The one shared identity every app imports under its own noun: Customer, Member, Student, Patient."
 ]
 ;; @capabilities "signed-in user, user account, my account, profile details, app users and roles"
-orbital IdentityOrbital [env: ["FIREBASE_AUTH_EMULATOR_HOST"]] {
+orbital IdentityOrbital [env: ["ALMADAR_DEV_ISSUER", "ALMADAR_API_KEY_SALT", "AUTH_PROVIDER", "OIDC_ISSUER_URL", "OIDC_AUDIENCE"], net: { "127.0.0.1:8088": [tcp] }] {
   uses Browse from "std/behaviors/std-browse"
   uses Personas from "std/behaviors/std-dev-personas"
 
@@ -54,6 +53,12 @@ orbital IdentityOrbital [env: ["FIREBASE_AUTH_EMULATOR_HOST"]] {
     }
   }
 
+  trait PersonaHttp = Personas.traits.PersonaHttp { }
+  trait PersonaHttpFrame = Personas.traits.PersonaHttpFrame { }
+  trait PersonaBearer = Personas.traits.PersonaBearer { }
+  trait PersonaKeys = Personas.traits.PersonaKeys { }
+  trait PersonaKeysFrame = Personas.traits.PersonaKeysFrame { }
+
   page "/account" as AccountPage -> MyAccount
-  page boot as IdentityPersonasStart -> DevPersonas, PersonaBinding
+  page boot as IdentityPersonasStart -> DevPersonas, PersonaBinding, PersonaHttp, PersonaHttpFrame, PersonaBearer, PersonaKeys, PersonaKeysFrame
 }

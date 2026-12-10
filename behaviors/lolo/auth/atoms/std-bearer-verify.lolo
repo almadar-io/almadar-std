@@ -1,7 +1,7 @@
 app std-bearer-verify [
   version: "1.0.0",
-  description: "std-bearer-verify — turns a raw Authorization header (the exact-case Bearer prefix, as Rust) into a sealed Verified through the native jws/verify operator. BEARER_VERIFY { requestId?, authorization? }: no header answers BEARER_ANONYMOUS; a header that is not Bearer <three-segment token> refuses malformed. Keys are fetched from the jwksPath knob with one GET asked of a composed std-http-client trait (BV_GET out; its HTTP_REPLIED routes to JWKS_RAW and its HTTP_FAILED to JWKS_UNREACHABLE; the host, port and TLS name are that trait's knobs), as a JWK Set or as x509 certificates (each read through std-x509 and converted to a base64url JWK), kept until now plus the response max-age, and refetched on expiry or when the token kid is absent from the cache. jws/verify checks the signature (the kid picks the key), exp, nbf, iss, aud and sub against the issuer, audience and clockSkewSeconds knobs; a failure refuses with its kind (malformed, algorithm, key, signature, claim, expired, not-yet-valid, issuer, audience). The atom then applies the claim policy over Verified.claims (knobs requireAuthTime, allowedTenants): issued-in-future, auth-time, tenant. Success is BEARER_VERIFIED { requestId, verified } carrying the sealed Verified; the role is never read from a claim. A bearer starting with the keyPrefix knob goes only to std-api-key-verifier (VERIFY_KEY, answers API_KEY_VERIFIED/API_KEY_REFUSED, correlated by requestId) when ALMADAR_API_KEY_SALT is set (read at boot), else is refused keys-disabled; it never falls back to the JWT path, and a non-key bearer never reaches the key path. A verified key is BEARER_KEY_VERIFIED with the owner and the key claims (an API key makes no Verified). With FIREBASE_AUTH_EMULATOR_HOST set, an unsigned (alg none) token is verified by jws/verify against the emulatorIssuer and emulatorAudience knobs (the issuer and audience when empty) with allowUnsigned. Declare the JWKS host as a net grant on the program that composes the HTTP client.",
-  env: ["ALMADAR_API_KEY_SALT", "FIREBASE_AUTH_EMULATOR_HOST", "AUTH_PROVIDER", "FIREBASE_PROJECT_ID", "OIDC_ISSUER_URL", "OIDC_AUDIENCE"]
+  description: "std-bearer-verify — turns a raw Authorization header (the exact-case Bearer prefix, as Rust) into a sealed Verified through the native jws/verify operator. BEARER_VERIFY { requestId?, authorization? }: no header answers BEARER_ANONYMOUS; a header that is not Bearer <three-segment token> refuses malformed. Keys are fetched from the jwksPath knob with one GET asked of a composed std-http-client trait (BV_GET out; its HTTP_REPLIED routes to JWKS_RAW and its HTTP_FAILED to JWKS_UNREACHABLE; the host, port and TLS name are that trait's knobs), as a JWK Set or as x509 certificates (each read through std-x509 and converted to a base64url JWK), kept until now plus the response max-age, and refetched on expiry or when the token kid is absent from the cache. jws/verify checks the signature (the kid picks the key), exp, nbf, iss, aud and sub against the issuer, audience and clockSkewSeconds knobs; a failure refuses with its kind (malformed, algorithm, key, signature, claim, expired, not-yet-valid, issuer, audience). The atom then applies the claim policy over Verified.claims (knobs requireAuthTime, allowedTenants): issued-in-future, auth-time, tenant. Success is BEARER_VERIFIED { requestId, verified } carrying the sealed Verified; the role is never read from a claim. A bearer starting with the keyPrefix knob goes only to std-api-key-verifier (VERIFY_KEY, answers API_KEY_VERIFIED/API_KEY_REFUSED, correlated by requestId) when ALMADAR_API_KEY_SALT is set (read at boot), else is refused keys-disabled; it never falls back to the JWT path, and a non-key bearer never reaches the key path. A verified key is BEARER_KEY_VERIFIED with the owner and the key claims (an API key makes no Verified). An unsigned (alg none) token is always refused. Declare the JWKS host as a net grant on the program that composes the HTTP client.",
+  env: ["ALMADAR_API_KEY_SALT", "AUTH_PROVIDER", "FIREBASE_PROJECT_ID", "OIDC_ISSUER_URL", "OIDC_AUDIENCE"]
 ]
 uses Spec from "almadar-std/bearer-verify"
 type HttpHeader = { name : string!, value : string! }
@@ -25,12 +25,10 @@ orbital BearerVerifyOrbital {
     keys : [BearerJwk] @description "The cached key set." = []
     expiresAt : instant @description "When the cached key set stops being fresh."
     keysEnabled : boolean @description "Whether ALMADAR_API_KEY_SALT is set, read at boot; keys are accepted only then." = false
-    emulator : boolean @description "Whether FIREBASE_AUTH_EMULATOR_HOST is set, read at boot; an unsigned (alg none) token is accepted only then." = false
     issuer : string @description "The iss every token must carry: the issuer knob, or with issuerFromEnv the one the environment names." = ""
     audience : string @description "The aud every token must carry: the audience knob, or with issuerFromEnv the one the environment names." = ""
     certQueue : [BearerCert] @description "Certificates of the fetched document still to be read for their keys, in document order." = []
     certKeys : [BearerJwk] @description "Keys read so far from the fetched certificates." = []
-    unsigned : boolean @description "Whether the token in hand is an unsigned emulator token, verified against the emulator issuer with no key." = false
     reading : boolean @description "Whether this instance has asked the environment for its settings." = false
     ready : boolean @description "Whether this instance holds its settings: every environment read it asked for has answered. A bearer that arrives before then is held, never judged against defaults." = false
     pendingReads : number @description "Environment reads still to answer." = 0
@@ -43,11 +41,10 @@ orbital BearerVerifyOrbital {
     state idle {
       SETTINGS_READ -> idle when (not @entity.reading)
         (set @entity.reading true)
-        (set @entity.pendingReads (if @config.issuerFromEnv 3 2))
+        (set @entity.pendingReads (if @config.issuerFromEnv 2 1))
         (set @entity.issuer @config.issuer)
         (set @entity.audience @config.audience)
         (os/getenv "ALMADAR_API_KEY_SALT" { emit: { success: KEY_SALT_READ failure: KEY_SALT_UNREAD } })
-        (os/getenv "FIREBASE_AUTH_EMULATOR_HOST" { emit: { success: EMULATOR_READ failure: EMULATOR_UNREAD } })
         (when @config.issuerFromEnv (os/getenv "AUTH_PROVIDER" { emit: { success: PROVIDER_READ failure: ISSUER_UNREAD } }))
       SETTINGS_READ -> idle when @entity.reading
       SETTINGS_CHECK -> idle when (and (<= @entity.pendingReads 0) (not @entity.ready))
@@ -74,14 +71,6 @@ orbital BearerVerifyOrbital {
         (emit SETTINGS_CHECK {})
       KEY_SALT_UNREAD -> idle
         (set @entity.keysEnabled false)
-        (set @entity.pendingReads (- @entity.pendingReads 1))
-        (emit SETTINGS_CHECK {})
-      EMULATOR_READ -> idle
-        (set @entity.emulator (!= (default @payload.value "") ""))
-        (set @entity.pendingReads (- @entity.pendingReads 1))
-        (emit SETTINGS_CHECK {})
-      EMULATOR_UNREAD -> idle
-        (set @entity.emulator false)
         (set @entity.pendingReads (- @entity.pendingReads 1))
         (emit SETTINGS_CHECK {})
       INIT -> idle
@@ -146,15 +135,6 @@ orbital BearerVerifyOrbital {
         (emit BEARER_REFUSED { requestId: (default (default (object/get (array/first @entity.queue) "requestId") 0) 0), reason: "malformed" })
         (set @entity.queue (array/slice @entity.queue 1))
         (emit BEARER_NEXT {})
-      BEARER_PUMP -> verifying when (and @entity.emulator (> (array/len @entity.queue) 0) (str/startsWith (default (object/get (array/first @entity.queue) "authorization") "") "Bearer ") (= (array/len (str/split (str/slice (default (object/get (array/first @entity.queue) "authorization") "") 7 (str/len (default (object/get (array/first @entity.queue) "authorization") ""))) ".")) 3) (let ((hd (base64/decode (let ((x (str/replaceAll (str/replaceAll (default (array/nth (str/split (str/slice (default (object/get (array/first @entity.queue) "authorization") "") 7 (str/len (default (object/get (array/first @entity.queue) "authorization") ""))) ".") 0) "") "-" "+") "_" "/"))) (str/concat @x (str/repeat "=" (math/mod (- 4 (math/mod (str/len @x) 4)) 4))))))) (and (!= @hd null) (= (object/get (default (json/parse @hd BearerJwsHeader) { alg: "" typ: "" kid: "" }) "alg" "") "none"))))
-        (let ((token (str/slice (default (object/get (array/first @entity.queue) "authorization") "") 7 (str/len (default (object/get (array/first @entity.queue) "authorization") "")))))
-          (do
-            (set @entity.token @token)
-            (set @entity.requestId (default (default (object/get (array/first @entity.queue) "requestId") 0) 0))
-            (set @entity.attempt (default (object/get (array/first @entity.queue) "attempt") 1))
-            (set @entity.unsigned true)
-            (set @entity.queue (array/slice @entity.queue 1))
-            (emit BEARER_CHECK {})))
       BEARER_PUMP -> verifying when (and (> (array/len @entity.queue) 0) (and (!= (default (object/get (array/first @entity.queue) "authorization") "") "") (str/startsWith (default (object/get (array/first @entity.queue) "authorization") "") "Bearer ") (= (array/len (str/split (str/slice (default (object/get (array/first @entity.queue) "authorization") "") 7 (str/len (default (object/get (array/first @entity.queue) "authorization") ""))) ".")) 3) (time/isAfter (default @entity.expiresAt @now) @now) (> (array/len @entity.keys) 0) (let ((hd (base64/decode (let ((x (str/replaceAll (str/replaceAll (default (array/nth (str/split (str/slice (default (object/get (array/first @entity.queue) "authorization") "") 7 (str/len (default (object/get (array/first @entity.queue) "authorization") ""))) ".") 0) "") "-" "+") "_" "/"))) (str/concat @x (str/repeat "=" (math/mod (- 4 (math/mod (str/len @x) 4)) 4))))))) (and (!= @hd null) (let ((kid (object/get (default (json/parse @hd BearerHeader) { kid: "" alg: "" }) "kid" ""))) (or (= @kid "") (array/some @entity.keys (fn k (= (object/get @k "kid" "") @kid)))))))))
         (let ((token (str/slice (default (object/get (array/first @entity.queue) "authorization") "") 7 (str/len (default (object/get (array/first @entity.queue) "authorization") "")))))
           (let ((hd (base64/decode (let ((x (str/replaceAll (str/replaceAll (default (array/nth (str/split @token ".") 0) "") "-" "+") "_" "/"))) (str/concat @x (str/repeat "=" (math/mod (- 4 (math/mod (str/len @x) 4)) 4))))))) (if (= @hd null) (emit BEARER_REFUSED { requestId: (default (default (object/get (array/first @entity.queue) "requestId") 0) 0), reason: "malformed" }) (let ((kid (object/get (default (json/parse @hd BearerHeader) { kid: "" alg: "" }) "kid" "")))
@@ -163,14 +143,12 @@ orbital BearerVerifyOrbital {
               (set @entity.requestId (default (default (object/get (array/first @entity.queue) "requestId") 0) 0))
             (set @entity.attempt (default (object/get (array/first @entity.queue) "attempt") 1))
               (set @entity.kid @kid)
-              (set @entity.unsigned false)
               (emit BEARER_CHECK {}))))))
         (set @entity.queue (array/slice @entity.queue 1))
       BEARER_PUMP -> fetching when (and (> (array/len @entity.queue) 0) (!= (base64/decode (let ((x (str/replaceAll (str/replaceAll (default (array/nth (str/split (str/slice (default (object/get (array/first @entity.queue) "authorization") "") 7 (str/len (default (object/get (array/first @entity.queue) "authorization") ""))) ".") 0) "") "-" "+") "_" "/"))) (str/concat @x (str/repeat "=" (math/mod (- 4 (math/mod (str/len @x) 4)) 4))))) null) (and (!= (default (object/get (array/first @entity.queue) "authorization") "") "") (str/startsWith (default (object/get (array/first @entity.queue) "authorization") "") "Bearer ") (= (array/len (str/split (str/slice (default (object/get (array/first @entity.queue) "authorization") "") 7 (str/len (default (object/get (array/first @entity.queue) "authorization") ""))) ".")) 3) (not (and (time/isAfter (default @entity.expiresAt @now) @now) (> (array/len @entity.keys) 0) (let ((hd (base64/decode (let ((x (str/replaceAll (str/replaceAll (default (array/nth (str/split (str/slice (default (object/get (array/first @entity.queue) "authorization") "") 7 (str/len (default (object/get (array/first @entity.queue) "authorization") ""))) ".") 0) "") "-" "+") "_" "/"))) (str/concat @x (str/repeat "=" (math/mod (- 4 (math/mod (str/len @x) 4)) 4))))))) (let ((kid (object/get (default (json/parse @hd BearerHeader) { kid: "" alg: "" }) "kid" ""))) (or (= @kid "") (array/some @entity.keys (fn k (= (object/get @k "kid" "") @kid))))))))))
         (let ((token (str/slice (default (object/get (array/first @entity.queue) "authorization") "") 7 (str/len (default (object/get (array/first @entity.queue) "authorization") "")))))
           (do
             (set @entity.token @token)
-            (set @entity.unsigned false)
                 (set @entity.requestId (default (default (object/get (array/first @entity.queue) "requestId") 0) 0))
             (set @entity.attempt (default (object/get (array/first @entity.queue) "attempt") 1))
             (let ((hd (base64/decode (let ((x (str/replaceAll (str/replaceAll (default (array/nth (str/split @token ".") 0) "") "-" "+") "_" "/"))) (str/concat @x (str/repeat "=" (math/mod (- 4 (math/mod (str/len @x) 4)) 4))))))) (if (= @hd null) (emit BEARER_REFUSED { requestId: (default (default (object/get (array/first @entity.queue) "requestId") 0) 0), reason: "malformed" }) (do (set @entity.kid (object/get (default (json/parse @hd BearerHeader) { kid: "" alg: "" }) "kid" "")) (emit BV_GET { key: "jwks", method: @config.jwksMethod, target: @config.jwksPath, headers: [{ name: "Accept", value: "application/json" }], body: (bytes/from-string ""), stream: "none" }))))))
@@ -179,7 +157,7 @@ orbital BearerVerifyOrbital {
         (emit BEARER_PUMP {})
       TOKEN_VERIFIED -> idle
         (let ((nowS (time/diff @now @config.epoch "s")) (skew @config.clockSkewSeconds) (iat (let ((f (array/find @payload.verified.claims (fn c (= @c.name "iat"))))) (if (= @f null) 0 (default (as @f.value number) 0)))) (authTime (let ((f (array/find @payload.verified.claims (fn c (= @c.name "auth_time"))))) (if (= @f null) 0 (default (as @f.value number) 0)))) (tenant (let ((f (array/find @payload.verified.claims (fn c (= @c.name "firebase.tenant"))))) (if (= @f null) "" (default (as @f.value string) "")))))
-          (let ((why (if (and (> @iat 0) (> @iat (+ @nowS @skew))) "issued-in-future"
+          (let ((why (if (and @config.refuseFutureIssue (> @iat 0) (> @iat (+ @nowS @skew))) "issued-in-future"
                        (if (and @config.requireAuthTime (or (<= @authTime 0) (> @authTime @nowS))) "auth-time"
                          (if (and (> (array/len @config.allowedTenants) 0) (not (array/includes @config.allowedTenants @tenant))) "tenant" "")))))
             (if (= @why "")
@@ -193,10 +171,6 @@ orbital BearerVerifyOrbital {
         (set @entity.keysEnabled (!= (default @payload.value "") ""))
       KEY_SALT_UNREAD -> fetching
         (set @entity.keysEnabled false)
-      EMULATOR_READ -> fetching
-        (set @entity.emulator (!= (default @payload.value "") ""))
-      EMULATOR_UNREAD -> fetching
-        (set @entity.emulator false)
       BEARER_VERIFY -> fetching when (and (and (str/startsWith (default @payload.authorization "") "Bearer ") (str/startsWith (str/slice (default @payload.authorization "") 7 (str/len (default @payload.authorization ""))) @config.keyPrefix)) @entity.keysEnabled)
         (emit VERIFY_KEY { requestId: (default @payload.requestId 0), token: (str/slice (default @payload.authorization "") 7 (str/len (default @payload.authorization ""))) })
       BEARER_VERIFY -> fetching when (and (and (str/startsWith (default @payload.authorization "") "Bearer ") (str/startsWith (str/slice (default @payload.authorization "") 7 (str/len (default @payload.authorization ""))) @config.keyPrefix)) (not @entity.keysEnabled))
@@ -229,7 +203,6 @@ orbital BearerVerifyOrbital {
           (do
             (set @entity.keys @keys)
             (set @entity.expiresAt (time/add @now (* 1000 (let ((hdrs : BearerCerts (default @payload.headers {})) (cc (array/find (object/keys @hdrs) (fn h (= (str/lower @h) "cache-control"))))) (if (= @cc null) @config.keysMaxAgeSeconds (let ((parts (str/split (default (object/get @hdrs @cc) "") "max-age="))) (if (< (array/len @parts) 2) @config.keysMaxAgeSeconds (str/to-number (default (array/nth (str/split (default (array/nth @parts 1) "") ",") 0) "0"))))))) "ms"))
-            (set @entity.unsigned false)
             (emit BEARER_CHECK {})))
       JWKS_REPLIED -> idle when (and (= @payload.status 200) (json/valid @payload.body) (= @config.keysFormat "x509") (let ((none : BearerCerts {})) (= (array/len (object/keys (default (json/parse @payload.body BearerCerts) @none))) 0)))
         (emit BEARER_REFUSED { requestId: @entity.requestId, reason: "keys-unavailable" })
@@ -251,10 +224,6 @@ orbital BearerVerifyOrbital {
         (set @entity.keysEnabled (!= (default @payload.value "") ""))
       KEY_SALT_UNREAD -> certifying
         (set @entity.keysEnabled false)
-      EMULATOR_READ -> certifying
-        (set @entity.emulator (!= (default @payload.value "") ""))
-      EMULATOR_UNREAD -> certifying
-        (set @entity.emulator false)
       BEARER_VERIFY -> certifying when (and (and (str/startsWith (default @payload.authorization "") "Bearer ") (str/startsWith (str/slice (default @payload.authorization "") 7 (str/len (default @payload.authorization ""))) @config.keyPrefix)) @entity.keysEnabled)
         (emit VERIFY_KEY { requestId: (default @payload.requestId 0), token: (str/slice (default @payload.authorization "") 7 (str/len (default @payload.authorization ""))) })
       BEARER_VERIFY -> certifying when (and (and (str/startsWith (default @payload.authorization "") "Bearer ") (str/startsWith (str/slice (default @payload.authorization "") 7 (str/len (default @payload.authorization ""))) @config.keyPrefix)) (not @entity.keysEnabled))
@@ -280,7 +249,6 @@ orbital BearerVerifyOrbital {
             (set @entity.keys @all)
             (set @entity.certKeys [])
             (set @entity.certQueue [])
-            (set @entity.unsigned false)
             (emit BEARER_CHECK {})))
       X509_PARSED -> idle when (and (= (array/len @entity.certQueue) 1) (= (array/len (let ((all (array/append @entity.certKeys { kty: "RSA", n: (str/replaceAll (str/replaceAll (str/replaceAll (str/template "{{value}}" { value: @payload.n }) "+" "-") "/" "_") "=" ""), e: (str/replaceAll (str/replaceAll (str/replaceAll (str/template "{{value}}" { value: @payload.e }) "+" "-") "/" "_") "=" ""), kid: (object/get (default (array/first @entity.certQueue) { kid: "" pem: "" }) "kid"), alg: "RS256", use: "sig" }))) (array/filter @all (fn k (and (or (= @entity.kid "") (= (object/get @k "kid" "") @entity.kid)) (or (= (object/get @k "use" "") "") (= (object/get @k "use" "") "sig"))))))) 0))
         (set @entity.keys (array/append @entity.certKeys { kty: "RSA", n: (str/replaceAll (str/replaceAll (str/replaceAll (str/template "{{value}}" { value: @payload.n }) "+" "-") "/" "_") "=" ""), e: (str/replaceAll (str/replaceAll (str/replaceAll (str/template "{{value}}" { value: @payload.e }) "+" "-") "/" "_") "=" ""), kid: (object/get (default (array/first @entity.certQueue) { kid: "" pem: "" }) "kid"), alg: "RS256", use: "sig" }))
@@ -300,10 +268,6 @@ orbital BearerVerifyOrbital {
         (set @entity.keysEnabled (!= (default @payload.value "") ""))
       KEY_SALT_UNREAD -> verifying
         (set @entity.keysEnabled false)
-      EMULATOR_READ -> verifying
-        (set @entity.emulator (!= (default @payload.value "") ""))
-      EMULATOR_UNREAD -> verifying
-        (set @entity.emulator false)
       BEARER_VERIFY -> verifying when (and (and (str/startsWith (default @payload.authorization "") "Bearer ") (str/startsWith (str/slice (default @payload.authorization "") 7 (str/len (default @payload.authorization ""))) @config.keyPrefix)) @entity.keysEnabled)
         (emit VERIFY_KEY { requestId: (default @payload.requestId 0), token: (str/slice (default @payload.authorization "") 7 (str/len (default @payload.authorization ""))) })
       BEARER_VERIFY -> verifying when (and (and (str/startsWith (default @payload.authorization "") "Bearer ") (str/startsWith (str/slice (default @payload.authorization "") 7 (str/len (default @payload.authorization ""))) @config.keyPrefix)) (not @entity.keysEnabled))
@@ -318,13 +282,13 @@ orbital BearerVerifyOrbital {
       BEARER_VERIFY -> verifying when (and (not (and (str/startsWith (default @payload.authorization "") "Bearer ") (str/startsWith (str/slice (default @payload.authorization "") 7 (str/len (default @payload.authorization ""))) @config.keyPrefix))) (>= (array/len @entity.queue) @config.maxQueue))
         (emit BEARER_REFUSED { requestId: (default @payload.requestId 0), reason: "busy" })
       INIT -> idle
-      BEARER_CHECK -> idle when (or (= (if @entity.unsigned (if (!= @config.emulatorIssuer "") @config.emulatorIssuer @entity.issuer) @entity.issuer) "") (= (if @entity.unsigned (if (!= @config.emulatorAudience "") @config.emulatorAudience @entity.audience) @entity.audience) ""))
+      BEARER_CHECK -> idle when (or (= @entity.issuer "") (= @entity.audience ""))
         (emit BEARER_REFUSED { requestId: @entity.requestId, reason: "unconfigured" })
         (emit BEARER_PUMP {})
-      BEARER_CHECK -> idle when (not (or (= (if @entity.unsigned (if (!= @config.emulatorIssuer "") @config.emulatorIssuer @entity.issuer) @entity.issuer) "") (= (if @entity.unsigned (if (!= @config.emulatorAudience "") @config.emulatorAudience @entity.audience) @entity.audience) "")))
-        (let ((first (jws/verify @entity.token (if @entity.unsigned [] (array/filter @entity.keys (fn k (or (= (object/get @k "use" "") "") (= (object/get @k "use" "") "sig"))))) { issuer: (if @entity.unsigned (if (!= @config.emulatorIssuer "") @config.emulatorIssuer @entity.issuer) @entity.issuer), audience: (if @entity.unsigned (if (!= @config.emulatorAudience "") @config.emulatorAudience @entity.audience) @entity.audience), allowUnsigned: @entity.unsigned, clockSkewMs: (* @config.clockSkewSeconds 1000) })))
+      BEARER_CHECK -> idle when (not (or (= @entity.issuer "") (= @entity.audience "")))
+        (let ((first (jws/verify @entity.token (array/filter @entity.keys (fn k (or (= (object/get @k "use" "") "") (= (object/get @k "use" "") "sig")))) { issuer: @entity.issuer, audience: @entity.audience, clockSkewMs: (* @config.clockSkewSeconds 1000) })))
         (let ((r (if (and (object/has @first "kind") (= (object/get (default (as @first BearerFailure) { error: "", kind: "" }) "kind") "audience") (> (array/len @config.audiences) 0))
-                   (default (array/find (array/map @config.audiences (fn aud (jws/verify @entity.token (if @entity.unsigned [] (array/filter @entity.keys (fn k (or (= (object/get @k "use" "") "") (= (object/get @k "use" "") "sig"))))) { issuer: (if @entity.unsigned (if (!= @config.emulatorIssuer "") @config.emulatorIssuer @entity.issuer) @entity.issuer), audience: @aud, allowUnsigned: @entity.unsigned, clockSkewMs: (* @config.clockSkewSeconds 1000) }))) (fn v (not (object/has @v "kind")))) @first)
+                   (default (array/find (array/map @config.audiences (fn aud (jws/verify @entity.token (array/filter @entity.keys (fn k (or (= (object/get @k "use" "") "") (= (object/get @k "use" "") "sig")))) { issuer: @entity.issuer, audience: @aud, clockSkewMs: (* @config.clockSkewSeconds 1000) }))) (fn v (not (object/has @v "kind")))) @first)
                    @first)))
           (if (object/has @r "kind")
             (do
@@ -376,11 +340,6 @@ orbital BearerVerifyOrbital {
       }
         @description "Internal: ask std-x509 for the RSA key of one fetched certificate."
         @tier "internal"
-      EMULATOR_READ {
-        value : string
-      }
-        @description "Internal: the os/getenv answer for FIREBASE_AUTH_EMULATOR_HOST."
-        @tier "internal"
       PROVIDER_READ {
         value : string
       }
@@ -406,12 +365,6 @@ orbital BearerVerifyOrbital {
         kind : string
       }
         @description "Internal: an os/getenv of the issuer environment failed; the knobs stand."
-        @tier "internal"
-      EMULATOR_UNREAD {
-        error : string
-        kind : string
-      }
-        @description "Internal: FIREBASE_AUTH_EMULATOR_HOST is not set."
         @tier "internal"
       VERIFY_KEY -> external {
         requestId : number
@@ -549,14 +502,6 @@ orbital BearerVerifyOrbital {
         @description "Other aud values a token may carry instead of the audience (another OAuth client of the same issuer, such as a native app's): a token refused audience is accepted when it names one of these."
         @synonyms "extra audiences, other client ids"
         @tier "domain"
-      emulatorIssuer : string = ""
-        @label "Emulator issuer"
-        @description "The iss an unsigned (alg none) Auth emulator token must carry when FIREBASE_AUTH_EMULATOR_HOST is set; empty uses the issuer, so an emulator ID token (https://securetoken.google.com/<project>) verifies. jws/verify accepts an unsigned token only when its iss equals this call's issuer."
-        @tier "infra"
-      emulatorAudience : string = ""
-        @label "Emulator audience"
-        @description "The aud an unsigned Auth emulator token must carry; empty uses the audience."
-        @tier "infra"
       epoch : instant = "1970-01-01T00:00:00.000Z"
         @description "The Unix epoch; token exp, nbf and iat are NumericDate seconds counted from it."
         @tier "infra"
@@ -565,6 +510,10 @@ orbital BearerVerifyOrbital {
         @description "Seconds of tolerance on exp, nbf and iat."
         @synonyms "leeway"
         @tier "domain"
+      refuseFutureIssue : boolean = true
+        @label "Refuse a future iat"
+        @description "Refuse a token whose iat is later than now plus clockSkewSeconds (issued-in-future). A verifier whose @now is a mocked clock, checking tokens a real-time issuer signed, turns it off; exp, nbf and the signature are still checked."
+        @tier "infra"
       requireAuthTime : boolean = false
         @label "Require auth_time"
         @description "Refuse a token whose auth_time is absent or in the future."

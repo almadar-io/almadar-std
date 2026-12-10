@@ -3,7 +3,7 @@ app std-guest-session [
   description: "std-guest-session — runs a program picked at run time as a guest session on the kernel, and paints it. GuestSession (server) resolves std-mock-page-seed as it mounts, and takes GUEST_OPEN { program, route? } (a resolved program value, closing any guest already open; a non-empty route is opened in the guest with program/navigate as soon as it is open), resolves std-mock-page-seed once, composes it with the program (program/compose, unless the program already declares the mock_seed_marks store) and opens the composed program with program/open, so the guest seeds each routed page's entities on its first visit inside its own kernel (EXEC-SEED-7), keeps the latest paint of every trait per slot (embedded children included) and emits GUEST_PAINTS { guest, paints } and GUEST_MOVED { guest, moves } (the transitions its traits took); a failed open is GUEST_ERROR { message }, a failed step is GUEST_NOTICE { message }, and GUEST_FAIL { message } lets the host that could not obtain a program say so the same way. GUEST_NAVIGATE { guest, route } opens that route in the guest with program/navigate. GUEST_SEND { guest, address, event, payload } (from the stage, or from a composer through GuestOpener STAGE_SEND) steps the guest with program/dispatch when guest is the open one and is ignored for any other; GUEST_RESET closes it. GUEST_CLEARED tells the painter the guest is gone. GuestStage (client) keeps the paint, shows one guest-view for the configured slot holding the paint of every page-root trait in paint order (never an embedded child's; its source is the first root), and hands it every paint of the guest so an embedded @trait.X resolves to the guest's trait (a skeleton until the guest has painted, an alert when it failed) and turns a control of the guest it shows into GUEST_SEND. The host composes the traits under these names, supplies the program value, and embeds GuestStage inside its own chrome with @trait.GuestStage. Knob runs (server by default, on GuestSession and GuestLocal, keep them equal): with runs client, meant only for mock integrations, GuestSession ignores GUEST_OPEN and GuestLocal (client) opens the guest inside the viewer's browser kernel with program/open local, steps it with program/dispatch, navigates it with program/navigate and closes it with program/close, each carrying local, and emits the same GUEST_PAINTS, GUEST_MOVED, GUEST_ERROR, GUEST_NOTICE and GUEST_CLEARED GuestStage paints. program/compose runs only on the server, so under runs client the caller must pass an already composed program (std-mock-page-seed composed in) with GUEST_OPEN, and its seed trait is GuestLocal seedTrait. A local guest keeps its rows in its own in-memory store; persisting them to IndexedDB across reloads is not built. A split guest's host-run dispatches and pushed emits for its viewer (the dispatches of a GUEST_TICKED: a dispatch for this viewer, a push to this viewer as origin, or a push to the peers of another viewer) reach the stage as GUEST_DISPATCHED, and the view folds them into the viewer's kernel as host-run dispatches and pushes.",
   egress: [],
   kernel: { "guest": [spawn, declared, program, step] },
-  env: ["FIREBASE_AUTH_EMULATOR_HOST", "FIREBASE_PROJECT_ID", "AUTH_PROVIDER", "ALMADAR_PERSONA_OWNS", "ORB_LAUNCHPAD_HOST"],
+  env: ["ALMADAR_DEV_ISSUER", "AUTH_PROVIDER", "ALMADAR_PERSONA_OWNS", "ORB_LAUNCHPAD_HOST"],
   fs: { "~/.almadar/launchpad/live/**": [read, write, create, remove, meta], "~/.almadar": [create], "~/.almadar/launchpad": [create], "~/.almadar/launchpad/live": [create], cwd: "node_modules": [read] }
 ]
 ;; @capabilities "run a program chosen at run time as a live guest, paint it, forward its controls, close it"
@@ -138,6 +138,8 @@ orbital GuestSessionOrbital {
     guestPage : [string] @description "The traits of the page the guest shows: its page-root paints are the ones drawn." = []
     guestError : string = ""
     guestSigningIn : boolean @description "A credential was handed to the guest and its IDENTITY_BOUND or IDENTITY_AL_REFUSED has not arrived yet." = false
+    guestPersonaActing : boolean @description "A persona sign-in was asked of the guest and settles on a later tick: the issuer answers over the network, so neither PERSONA_SIGNED_IN nor PERSONA_SIGN_IN_REFUSED is in the asking step." = false
+    guestViewerActing : boolean @description "The split viewer's persona sign-in was asked and settles on a later tick, as guestPersonaActing." = false
     guestReturnTo : string @description "The page a denied guest asked for, opened again once it has signed in." = ""
     guestPendingToken : string @description "A split guest's credential handed before its browser opened a session: its first leg signs that session in with it." = ""
     guestProgram : GuestProgram? @description "The program value being opened, held only until program/compose or program/open takes it: the entity rides every request a stateless host's client posts."
@@ -246,8 +248,9 @@ orbital GuestSessionOrbital {
         @label "Reveal refused"
         @description "Shown when the viewer asks to reveal an environment value on a launchpad bound beyond loopback."
         @tier "domain"
-      mockAuthHost : string = "127.0.0.1:9099"
-        @label "Auth emulator a mocked guest signs its personas in through"
+      mockDevIssuer : string = "http://auth-dev.localhost:8088"
+        @label "Development issuer a mocked guest signs its personas in through"
+        @description "The ALMADAR_DEV_ISSUER a mocked guest is opened with: its std-dev-personas lists and signs in personas only when this names the development issuer."
         @tier "policy"
       liveAuthProvider : string = ""
         @label "Sign-in provider a live guest verifies its viewers against (AUTH_PROVIDER)"
@@ -257,12 +260,9 @@ orbital GuestSessionOrbital {
         @label "Audience a live guest accepts sign-ins for (OIDC_AUDIENCE)"
         @description "Set, it is the OIDC_AUDIENCE a live guest is opened with, over the env GUEST_OPEN carried: an opener whose guest reuses the opener's own sign-in names its own app here, so the guest accepts that session. Empty keeps the audience the guest's env names."
         @tier "policy"
-      mockAuthProject : string = "demo-almadar"
-        @label "Auth project of a mocked guest"
-        @tier "policy"
       mockSignIn : "persona" | "session" = "persona"
         @label "How a mocked guest denied a page signs in"
-        @description "persona: the viewer picks a persona (signInNeeded says so); session: the guest is signed in with the viewer's own sign-in, as a live guest is, which holds only when the opener signs in on the Auth project mockAuthProject names. A picked persona is used either way."
+        @description "persona: the viewer picks a persona (signInNeeded says so); session: the guest is signed in with the viewer's own sign-in, as a live guest is, which holds only when the opener signs in on the development issuer mockDevIssuer names. A picked persona is used either way."
         @tier "policy"
       signInNeeded : string = "This page needs a signed-in viewer. Pick a persona to open it."
         @label "Notice when a mocked guest is denied a page"
@@ -297,9 +297,9 @@ orbital GuestSessionOrbital {
         @label "Live guest folders"
         @description "The directory holding one folder per program opened with real integrations; that folder is the guest's working directory, so its relative file stores never meet another program's. A composer that sets it points it at its own data folder and grants it in the same form (program/open checks the guest's cwd against the opener's plain fs grants): read, write, create, remove and meta under it, and create on each parent the first open makes."
         @tier "policy"
-      guestEnv : [string] = ["FIREBASE_AUTH_EMULATOR_HOST", "FIREBASE_PROJECT_ID", "ALMADAR_PERSONA_OWNS"]
+      guestEnv : [string] = ["ALMADAR_DEV_ISSUER", "ALMADAR_PERSONA_OWNS"]
         @label "Guest environment"
-        @description "The environment variables a guest may read, passed as its env grant at program/open: the Auth emulator host its persona sign-in checks and the persona-owns list its seeder reads. The orbital's own env grant covers them."
+        @description "The environment variables a guest may read, passed as its env grant at program/open: the development issuer its persona sign-in checks and the persona-owns list its seeder reads. The orbital's own env grant covers them."
         @tier "policy"
     }
 
@@ -486,14 +486,14 @@ orbital GuestSessionOrbital {
         (emit GUEST_SEED_ASK { program: @entity.guestProgram })
       GUEST_SEED_MARKED -> opening when (and @payload.marked (= @config.runs "server"))
         (set @entity.guestPersonaTrait (default @payload.personaTrait ""))
-        (program/open @entity.guestProgram { split: @config.split, mount: (= @entity.guestKernel "native"), kernel: @entity.guestKernel, clientKernel: (if (= @entity.guestKernel "lolo") { trait: "ClientKernel", mount: ["ClientKernelMachine", "ClientKernel", "ClientKernelSelf"], program: @entity.guestKernelClient } null), program: @config.program, grants: { env: @config.guestEnv }, env: { FIREBASE_AUTH_EMULATOR_HOST: @config.mockAuthHost, FIREBASE_PROJECT_ID: @config.mockAuthProject }, declared: true, integrations: @entity.guestIntegrations } { emit: { success: GUEST_OPENED, failure: GUEST_FAILED } })
+        (program/open @entity.guestProgram { split: @config.split, mount: (= @entity.guestKernel "native"), kernel: @entity.guestKernel, clientKernel: (if (= @entity.guestKernel "lolo") { trait: "ClientKernel", mount: ["ClientKernelMachine", "ClientKernel", "ClientKernelSelf"], program: @entity.guestKernelClient } null), program: @config.program, grants: { env: @config.guestEnv }, env: { ALMADAR_DEV_ISSUER: @config.mockDevIssuer }, declared: true, integrations: @entity.guestIntegrations } { emit: { success: GUEST_OPENED, failure: GUEST_FAILED } })
         (set @entity.guestProgram null)
         (set @entity.guestKernelClient null)
         (set @entity.guestSeed null)
       GUEST_SEED_MARKED -> opening when (and @payload.marked (= @config.runs "client"))
         (set @entity.guestPersonaTrait (default @payload.personaTrait ""))
         (set @entity.guestLocal true)
-        (emit GUEST_LOCAL_OP { kind: "open", marked: @entity.guestProgram, route: @entity.guestStartRoute, seed: "", env: { FIREBASE_AUTH_EMULATOR_HOST: @config.mockAuthHost, FIREBASE_PROJECT_ID: @config.mockAuthProject } })
+        (emit GUEST_LOCAL_OP { kind: "open", marked: @entity.guestProgram, route: @entity.guestStartRoute, seed: "", env: { ALMADAR_DEV_ISSUER: @config.mockDevIssuer } })
         (set @entity.guestProgram null)
         (set @entity.guestSeed null)
       GUEST_SEED_MARKED -> opening when (and (not @payload.marked) (and (!= @entity.guestComposed null) (= @entity.guestComposedKey @entity.guestOpenKey)))
@@ -525,13 +525,13 @@ orbital GuestSessionOrbital {
       GUEST_COMPOSED -> opening when (= @config.runs "server")
         (set @entity.guestComposed ?result)
         (set @entity.guestComposedKey @entity.guestOpenKey)
-        (program/open ?result { split: @config.split, mount: (= @entity.guestKernel "native"), kernel: @entity.guestKernel, clientKernel: (if (= @entity.guestKernel "lolo") { trait: "ClientKernel", mount: ["ClientKernelMachine", "ClientKernel", "ClientKernelSelf"], program: @entity.guestKernelClient } null), program: @config.program, grants: { env: @config.guestEnv }, env: { FIREBASE_AUTH_EMULATOR_HOST: @config.mockAuthHost, FIREBASE_PROJECT_ID: @config.mockAuthProject }, declared: true, integrations: @entity.guestIntegrations, seed: @config.seedTrait } { emit: { success: GUEST_OPENED, failure: GUEST_FAILED } })
+        (program/open ?result { split: @config.split, mount: (= @entity.guestKernel "native"), kernel: @entity.guestKernel, clientKernel: (if (= @entity.guestKernel "lolo") { trait: "ClientKernel", mount: ["ClientKernelMachine", "ClientKernel", "ClientKernelSelf"], program: @entity.guestKernelClient } null), program: @config.program, grants: { env: @config.guestEnv }, env: { ALMADAR_DEV_ISSUER: @config.mockDevIssuer }, declared: true, integrations: @entity.guestIntegrations, seed: @config.seedTrait } { emit: { success: GUEST_OPENED, failure: GUEST_FAILED } })
         (set @entity.guestKernelClient null)
       GUEST_COMPOSED -> opening when (= @config.runs "client")
         (set @entity.guestComposed ?result)
         (set @entity.guestComposedKey @entity.guestOpenKey)
         (set @entity.guestLocal true)
-        (emit GUEST_LOCAL_OP { kind: "open", program: ?result, route: @entity.guestStartRoute, seed: @config.seedTrait, env: { FIREBASE_AUTH_EMULATOR_HOST: @config.mockAuthHost, FIREBASE_PROJECT_ID: @config.mockAuthProject } })
+        (emit GUEST_LOCAL_OP { kind: "open", program: ?result, route: @entity.guestStartRoute, seed: @config.seedTrait, env: { ALMADAR_DEV_ISSUER: @config.mockDevIssuer } })
       GUEST_FAIL -> idle
         (emit GUEST_ERROR { message: ?message })
       GUEST_RESET -> idle
@@ -662,7 +662,7 @@ orbital GuestSessionOrbital {
         (set @entity.guestIdentitySeeded true)
         (if @entity.guestLocal (emit GUEST_LOCAL_OP { kind: "identity-seed", guest: @entity.guestHandle, address: (str/concat @config.seedTrait ".SEED_PAGE"), entities: [@entity.guestIdentityEntity] }) (if (= @entity.guestKernel "lolo") (emit GUEST_KERNEL_WORK { work: { kind: "plain", then: "identity-seeded", address: (str/concat @config.seedTrait ".SEED_PAGE"), payload: { page: "", route: "", traits: [], entities: [@entity.guestIdentityEntity] } } }) (program/dispatch (str/concat @config.seedTrait ".SEED_PAGE") { page: "", route: "", traits: [], entities: [@entity.guestIdentityEntity] } { guest: @entity.guestHandle, emit: { success: GUEST_IDENTITY_SEEDED, failure: GUEST_IDENTITY_SEED_FAILED } })))
       GUEST_PERSONAS_ASK -> live when (not (and @entity.guestSeeded (!= @entity.guestIdentityEntity "") (not @entity.guestIdentitySeeded)))
-        (if @entity.guestLocal (emit GUEST_LOCAL_OP { kind: "persona-list", guest: @entity.guestHandle, address: (if @entity.guestSeeded (str/concat @config.seedTrait ".SEED_PERSONAS_ASK") (if (= @entity.guestPersonaTrait "") "PERSONAS_REQUESTED" (str/concat @entity.guestPersonaTrait ".PERSONAS_REQUESTED"))) }) (if (= @entity.guestKernel "lolo") (emit GUEST_KERNEL_WORK { work: { kind: "plain", then: "personas", address: (if @entity.guestSeeded (str/concat @config.seedTrait ".SEED_PERSONAS_ASK") (if (= @entity.guestPersonaTrait "") "PERSONAS_REQUESTED" (str/concat @entity.guestPersonaTrait ".PERSONAS_REQUESTED"))), payload: {} } }) (program/dispatch (if @entity.guestSeeded (str/concat @config.seedTrait ".SEED_PERSONAS_ASK") (if (= @entity.guestPersonaTrait "") "PERSONAS_REQUESTED" (str/concat @entity.guestPersonaTrait ".PERSONAS_REQUESTED"))) {} { guest: @entity.guestHandle, emit: { success: GUEST_PERSONAS_STEPPED, failure: GUEST_PERSONAS_FAILED } })))
+        (if @entity.guestLocal (emit GUEST_LOCAL_OP { kind: "persona-list", guest: @entity.guestHandle, address: (if (= @entity.guestPersonaTrait "") "PERSONAS_REQUESTED" (str/concat @entity.guestPersonaTrait ".PERSONAS_REQUESTED")) }) (if (= @entity.guestKernel "lolo") (emit GUEST_KERNEL_WORK { work: { kind: "plain", then: "personas", address: (if (= @entity.guestPersonaTrait "") "PERSONAS_REQUESTED" (str/concat @entity.guestPersonaTrait ".PERSONAS_REQUESTED")), payload: {} } }) (program/dispatch (if (= @entity.guestPersonaTrait "") "PERSONAS_REQUESTED" (str/concat @entity.guestPersonaTrait ".PERSONAS_REQUESTED")) {} { guest: @entity.guestHandle, emit: { success: GUEST_PERSONAS_STEPPED, failure: GUEST_PERSONAS_FAILED } })))
       GUEST_IDENTITY_SEEDED -> live
         (emit GUEST_PERSONAS_ASK {})
       GUEST_IDENTITY_SEED_FAILED -> live
@@ -752,7 +752,10 @@ orbital GuestSessionOrbital {
         (when (!= @entity.guestViewer "") (emit GUEST_VIEW_RESET { guest: @entity.guestHandle }))
         (when (!= @entity.guestReturnTo "") (program/navigate { mount: (= @entity.guestKernel "native"), guest: @entity.guestHandle, route: @entity.guestReturnTo } { emit: { success: GUEST_FOLLOWED, failure: GUEST_NAVIGATE_FAILED } }))
         (set @entity.guestReturnTo "")
-      GUEST_PERSONA_ACTED -> live when (not (array/some (default ?result.emitted []) (fn e (= @e.event "PERSONA_SIGNED_IN"))))
+      GUEST_PERSONA_ACTED -> live when (and (not (array/some (default ?result.emitted []) (fn e (= @e.event "PERSONA_SIGNED_IN")))) (not (array/some (default ?result.emitted []) (fn e (= @e.event "PERSONA_SIGN_IN_REFUSED")))))
+        (set @entity.guestPersonaActing true)
+      GUEST_PERSONA_ACTED -> live when (and (not (array/some (default ?result.emitted []) (fn e (= @e.event "PERSONA_SIGNED_IN")))) (array/some (default ?result.emitted []) (fn e (= @e.event "PERSONA_SIGN_IN_REFUSED"))))
+        (set @entity.guestPersonaActing false)
         (emit GUEST_NOTICE { message: (default (object/get (default (as (object/get (default (array/find (default ?result.emitted []) (fn e (= @e.event "PERSONA_SIGN_IN_REFUSED"))) {}) "payload") GuestTextPayload) {}) "error") "The persona could not be signed in") })
         (when (!= @entity.guestClientHeld null) (emit GUEST_CLIENT { guest: @entity.guestHandle, program: @entity.guestClientHeld, signedIn: (!= @entity.guestPersona "") }))
         (set @entity.guestClientHeld null)
@@ -831,7 +834,11 @@ orbital GuestSessionOrbital {
             framesSince: (object/get @b "framesSince" null)
           } { emit: { success: GUEST_LEG_ANSWERED, failure: GUEST_LEG_FAILED } }))
       GUEST_VIEWER_SIGNED -> live when (array/some (default (object/get (default (as ?result GuestWireAnswer) { emittedEvents: [] }) "emittedEvents") []) (fn e (= @e.event "PERSONA_SIGNED_IN")))
-      GUEST_VIEWER_SIGNED -> live when (not (array/some (default (object/get (default (as ?result GuestWireAnswer) { emittedEvents: [] }) "emittedEvents") []) (fn e (= @e.event "PERSONA_SIGNED_IN"))))
+        (set @entity.guestViewerActing false)
+      GUEST_VIEWER_SIGNED -> live when (and (not (array/some (default (object/get (default (as ?result GuestWireAnswer) { emittedEvents: [] }) "emittedEvents") []) (fn e (= @e.event "PERSONA_SIGNED_IN")))) (not (array/some (default (object/get (default (as ?result GuestWireAnswer) { emittedEvents: [] }) "emittedEvents") []) (fn e (= @e.event "PERSONA_SIGN_IN_REFUSED")))))
+        (set @entity.guestViewerActing true)
+      GUEST_VIEWER_SIGNED -> live when (and (not (array/some (default (object/get (default (as ?result GuestWireAnswer) { emittedEvents: [] }) "emittedEvents") []) (fn e (= @e.event "PERSONA_SIGNED_IN")))) (array/some (default (object/get (default (as ?result GuestWireAnswer) { emittedEvents: [] }) "emittedEvents") []) (fn e (= @e.event "PERSONA_SIGN_IN_REFUSED"))))
+        (set @entity.guestViewerActing false)
         (emit GUEST_NOTICE { message: (str/concat "The persona could not be signed in for this viewer: " (default (object/get (default (array/find (default (object/get (default (as ?result GuestWireAnswer) { emittedEvents: [] }) "emittedEvents") []) (fn e (= @e.event "PERSONA_SIGN_IN_REFUSED"))) { event: "", payload: { reason: "" } }) "payload.error") "no trait signed it in")) })
       GUEST_LEG -> live when (!= ?guest @entity.guestHandle)
         (emit GUEST_LEG_DONE { guest: ?guest, leg: ?leg, error: "The guest this leg was sent to is closed" })
@@ -977,6 +984,8 @@ orbital GuestSessionOrbital {
         (emit GUEST_PAINTS { guest: @entity.guestHandle, route: @entity.guestRoute, page: @entity.guestPage, paints: @entity.guestPaints, seq: @entity.guestPaintSeq })
         (when (> (array/len (default ?hostAsks [])) 0) (emit GUEST_HOST_ASKS { guest: @entity.guestHandle, asks: (default ?hostAsks []) }))
         (when (and @config.split @entity.guestSigningIn) (emit GUEST_VIEWER_SETTLE { emitted: (default ?emitted []) }))
+        (when (and @entity.guestViewerActing (not @entity.guestPersonaActing) (array/some (default ?emitted []) (fn e (array/includes ["PERSONA_SIGNED_IN", "PERSONA_SIGN_IN_REFUSED"] @e.event)))) (do (set @entity.guestViewerActing false) (when (not (array/some (default ?emitted []) (fn e (= @e.event "PERSONA_SIGNED_IN")))) (emit GUEST_NOTICE { message: (str/concat "The persona could not be signed in for this viewer: " (default (object/get (default (array/find (default ?emitted []) (fn e (= @e.event "PERSONA_SIGN_IN_REFUSED"))) { event: "", payload: { reason: "" } }) "payload.error") "no trait signed it in")) }))))
+        (when (and @entity.guestPersonaActing (array/some (default ?emitted []) (fn e (array/includes ["PERSONA_SIGNED_IN", "PERSONA_SIGN_IN_REFUSED"] @e.event)))) (do (set @entity.guestPersonaActing false) (emit GUEST_PERSONA_ACTED { result: { emitted: (default ?emitted []) } })))
         (let ((mine : [GuestHostDispatch] (array/filter (default ?dispatches []) (fn d (or (and (= @d.kind "dispatch") (= @d.clientId @entity.guestViewer)) (and (= @d.kind "push") (or (and (= @d.target "origin") (= @d.clientId @entity.guestViewer)) (and (= @d.target "peers") (!= @d.clientId @entity.guestViewer)))))))))
           (when (and @config.split (> (array/len @mine) 0)) (emit GUEST_DISPATCHED { guest: @entity.guestHandle, dispatches: @mine })))
         (when (and (not @config.split) @entity.guestSigningIn (array/some (default ?emitted []) (fn e (= @e.event "IDENTITY_BOUND")))) (do (set @entity.guestSigningIn false) (program/navigate { mount: (= @entity.guestKernel "native"), guest: @entity.guestHandle, route: @entity.guestReturnTo, remount: true } { emit: { success: GUEST_NAVIGATED, failure: GUEST_NAVIGATE_FAILED } })))
@@ -1213,7 +1222,7 @@ orbital GuestSessionOrbital {
         personas : [GuestPersonaOption]!
         current : string!
       }
-        @description "The development personas the open guest lists (its std-dev-personas answers PERSONAS_REQUESTED, which a program without one or outside the Auth emulator answers with none), and the persona picked as the guest's viewer; empty current while the default persona is."
+        @description "The development personas the open guest lists (its std-dev-personas answers PERSONAS_REQUESTED, which a program without one or outside the development issuer answers with none), and the persona picked as the guest's viewer; empty current while the default persona is."
       GUEST_INTEGRATIONS -> external {
         guest : string!
         integrations : "mock" | "live"!

@@ -8474,6 +8474,83 @@
       "note": "path = equality fields, the order column (default createdAt) with the C collation and NULLS LAST the query uses, then id; the name is table_fields[_by_orderfield_dir]_idx so two paths over the same fields never share a name"
     },
     {
+      "id": "control-ensure-without-nearest-declared-builds-only-the-paths-btree",
+      "steps": [
+        {
+          "event": "ROWS_ENSURE_INDEXES",
+          "payload": {
+            "key": "k",
+            "entityType": "Ticket",
+            "indexes": [
+              {
+                "fields": [
+                  "status"
+                ],
+                "nearest": {
+                  "field": "tags",
+                  "dimension": 3
+                }
+              }
+            ]
+          },
+          "from": "ready",
+          "entity": {
+            "id": "f",
+            "sock": 3,
+            "schema": {
+              "tickets": {
+                "id": "text",
+                "created_at": "other",
+                "updated_at": "other",
+                "title": "text",
+                "status": "text",
+                "priority": "other",
+                "tags": "jsonb"
+              }
+            }
+          },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "PG_WIRE_SENT",
+                "payload": {
+                  "stage": "statement",
+                  "sql": "CREATE INDEX IF NOT EXISTS \"tickets_status_idx\" ON \"tickets\" (\"status\", \"created_at\" ASC NULLS LAST, \"id\" COLLATE \"C\" ASC)",
+                  "params": []
+                }
+              }
+            ],
+            "neverEmits": [
+              "STORE_FAILED"
+            ]
+          }
+        },
+        {
+          "event": "PG_RECEIVED",
+          "payload": {
+            "data": "MQAAAAQyAAAABG4AAAAEQwAAABFDUkVBVEUgSU5ERVgAWgAAAAVJ",
+            "eof": false
+          },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "ROWS_INDEXES_ENSURED",
+                "payload": {
+                  "key": "k"
+                }
+              }
+            ],
+            "neverEmits": [
+              "STORE_FAILED"
+            ]
+          }
+        }
+      ],
+      "note": "a store that does not declare nearest keeps no vectors: the nearest part of a path adds no statement (the kernel ranks nearest itself)"
+    },
+    {
       "id": "good-ensure-reads-the-column-kinds-first-when-they-are-not-cached",
       "steps": [
         {

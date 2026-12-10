@@ -1,9 +1,9 @@
 app std-firestore [
   version: "1.1.0",
-  description: "std-firestore — a row-store driver over the Firestore REST API, the std twin of runtime/src/stores/firestore.rs (contract: spec/store/firestore.lolo). It answers the same typed row verbs as every RowStoreDriver (spec/store/row-store.lolo): ROW_READ, ROW_LIST, ROWS_QUERY and ROWS_WRITE in, ROW_FOUND, ROWS_LISTED, ROWS_PAGE, ROWS_IDS, ROWS_WRITTEN, STORE_UNSUPPORTED or STORE_FAILED out, each carrying the asked key. Layout: with a root document path (an even number of segments) rows live at <root>/entities/<key>/rows/<id>, with an empty root at the top-level collection <key>/<id>, where <key> is the collection the kernel names on the verb (the entity's declared [persistent: tbl], per entity type on a write) else the entity type name; a document holds the row's fields and its id and a read stamps the document name's id over it. Wire (POST <origin>/v1/projects/<project>/databases/<database>/documents<suffix>?$alt=json%3Benum-encoding=int, JSON in and out, Authorization Bearer): a read is :batchGet with documents [<document name>], a list is <parent>:runQuery with from [{collectionId}], a query is <parent>:runQuery with the structured query the plan builds, a count is <parent>:runAggregationQuery, a write batch is one transaction (:batchGet with newTransaction {readWrite: {}} over every touched document, then :commit with the net change and the transaction id). The parent path segments are URI-encoded. Values use Firestore's typed encoding: stringValue, integerValue (a decimal string, whole numbers below 2^63), doubleValue, booleanValue, nullValue, arrayValue ({} when empty), mapValue {fields}; timestampValue and referenceValue read back as text. Query push-down: == and the four range operators, member (IN, at most 30 values), hasElement (ARRAY_CONTAINS), all, and an any over one field and one leaf kind (IN or ARRAY_CONTAINS_ANY); an id comparison is a referenceValue on __name__. A not is pushed onto its leaves first (not all is any of the negations, not any is all of them, not == v is != v, not != v is == v, not == null is true, not != null is isNull, not isNull flips it, not of a constant is the other constant); a not left over a range, member, hasElement or contains declines (combinator-unsupported). The carried fields are the id, config.orderableFields and the order fields of the verb's index paths: every document holds them non-null. != of a scalar is NOT_EQUAL on a carried field and declines (leaf-unsupported) on any other, since Firestore skips documents lacking the field; != null and isNull false are IS_NOT_NULL; != of an array or object holds on every row; isNull true matches nothing on a carried field and declines on any other. NOT_EQUAL and IS_NOT_NULL are inequalities (the first sort is on their field) and a query holds at most one of them. Index paths: the kernel sends each entity's declared `@index` paths on every query and write verb (indexes); an orderBy path's field is orderable, and a nearest path (`@index { fields, nearest: { field, dimension } }`) declares a vector field; ROWS_ENSURE_INDEXES is answered without learning anything, since a driver ask runs on a fresh row. a write stores such a field as a Firestore vector (mapValue {__type__: \"__vector__\", value: arrayValue of doubleValue}), a read answers every Firestore vector as its numbers, and a nearest query over such a field is the plan's where plus findNearest (COSINE, limit k, distance in __orb_distance) with no orderBy, its rows ordered by distance then id with the distance field dropped and its total the rows returned; a nearest over any other field declines. The vector index itself is the deployment's (orb firestore-indexes). A query Firestore cannot run answers STORE_UNSUPPORTED with the plan's reason word (leaf-unsupported, combinator-unsupported, value-kind-unsupported, order-field, nearest) and so does a Firestore refusal with status FAILED_PRECONDITION or INVALID_ARGUMENT (the reason is that status); a query that can match nothing answers an empty page without a request. The total is settled from the window when it can be (a non-empty window that ended before its limit, an empty first page), else counted. Writes: every touched document is read inside the transaction, the ops run over those rows with the reference semantics (create on a taken id is duplicate-id, update or delete of a miss is not-found, a guard that does not hold is refused, an id-less create or upsert fails with 'create needs a string id' or 'upsert needs a string id'), an atomic batch that fails commits nothing and reports rolled-back for the earlier ops, a stop batch commits what was applied; only changed documents are written, deletes before sets per entity type. A commit that Firestore aborts (ABORTED) repeats the whole transaction from its read, at most config.transactionAttempts times, then STORE_FAILED 'the Firestore transaction kept aborting: <last error text>'. A rekey op is STORE_FAILED 'rekey is unsupported by this store' before any request. Failures: a non-2xx reply is STORE_FAILED with the reply text, a transport failure with the transport's error text, a 2xx reply that is not JSON 'Firestore answered an unreadable reply', a count reply with no result 'Firestore answered a count with no result'. A root with an odd number of segments is STORE_FAILED. Auth: config.auth emulator sends Bearer owner, token sends Bearer <the access-token credential>, service-account mints an RS256 service-account bearer through the http jwt-bearer auth (scope https://www.googleapis.com/auth/datastore, audience https://oauth2.googleapis.com/token, refreshed a minute before expiry), and metadata asks the credential store's metadata grant for the token of the account the process runs as, with the same scope and no key, renewed by the store when it expires). One request is in flight per frame: the store seam asks the driver in a frame keyed by the ask (EXEC-STORE-4), and orb validate refuses a trait outside the driver that emits a row verb (ORB_STORE_VERB_OUTSIDE_SEAM).",
+  description: "std-firestore — a row-store driver over the Firestore REST API, the std twin of runtime/src/stores/firestore.rs (contract: spec/store/firestore.lolo). It answers the same typed row verbs as every RowStoreDriver (spec/store/row-store.lolo): ROW_READ, ROW_LIST, ROWS_QUERY and ROWS_WRITE in, ROW_FOUND, ROWS_LISTED, ROWS_PAGE, ROWS_IDS, ROWS_WRITTEN, STORE_UNSUPPORTED or STORE_FAILED out, each carrying the asked key. Layout: with a root document path (an even number of segments) rows live at <root>/entities/<key>/rows/<id>, with an empty root at the top-level collection <key>/<id>, where <key> is the collection the kernel names on the verb (the entity's declared [persistent: tbl], per entity type on a write) else the entity type name; a document holds the row's fields and its id and a read stamps the document name's id over it. Wire (POST <origin>/v1/projects/<project>/databases/<database>/documents<suffix>?$alt=json%3Benum-encoding=int, JSON in and out, Authorization Bearer): a read is :batchGet with documents [<document name>], a list is <parent>:runQuery with from [{collectionId}], a query is <parent>:runQuery with the structured query the plan builds, a count is <parent>:runAggregationQuery, a write batch is one transaction (:batchGet with newTransaction {readWrite: {}} over every touched document, then :commit with the net change and the transaction id). The parent path segments are URI-encoded. Values use Firestore's typed encoding: stringValue, integerValue (a decimal string, whole numbers below 2^63), doubleValue, booleanValue, nullValue, arrayValue ({} when empty), mapValue {fields}; timestampValue and referenceValue read back as text. Query push-down: == and the four range operators, member (IN, at most 30 values), hasElement (ARRAY_CONTAINS), all, and an any over one field and one leaf kind (IN or ARRAY_CONTAINS_ANY); an id comparison is a referenceValue on __name__. A not is pushed onto its leaves first (not all is any of the negations, not any is all of them, not == v is != v, not != v is == v, not == null is true, not != null is isNull, not isNull flips it, not of a constant is the other constant); a not left over a range, member, hasElement or contains declines (combinator-unsupported). The carried fields are the id, config.orderableFields and the order fields of the verb's index paths: every document holds them non-null. != of a scalar is NOT_EQUAL on a carried field and declines (leaf-unsupported) on any other, since Firestore skips documents lacking the field; != null and isNull false are IS_NOT_NULL; != of an array or object holds on every row; isNull true matches nothing on a carried field and declines on any other. NOT_EQUAL and IS_NOT_NULL are inequalities (the first sort is on their field) and a query holds at most one of them. Index paths: the kernel sends each entity's declared `@index` paths on every query and write verb (indexes); an orderBy path's field is orderable, and a nearest path (`@index { fields, nearest: { field, dimension } }`) declares a vector field; ROWS_ENSURE_INDEXES is answered without learning anything, since a driver ask runs on a fresh row. a write stores such a field as a Firestore vector (mapValue {__type__: \"__vector__\", value: arrayValue of doubleValue}), a read answers every Firestore vector as its numbers, and a nearest query over such a field is the plan's where plus findNearest (COSINE, limit k, distance in __orb_distance) with no orderBy, its rows ordered by distance then id with the distance field dropped and its total the rows returned; a nearest over any other field declines. The vector index itself is the deployment's (orb firestore-indexes). A query Firestore cannot run answers STORE_UNSUPPORTED with the plan's reason word (leaf-unsupported, combinator-unsupported, value-kind-unsupported, order-field, nearest) and so does a Firestore refusal with status FAILED_PRECONDITION or INVALID_ARGUMENT (the reason is that status); a query that can match nothing answers an empty page without a request. The total is settled from the window when it can be (a non-empty window that ended before its limit, an empty first page), else counted. Writes: every touched document is read inside the transaction, the ops run over those rows with the reference semantics (create on a taken id is duplicate-id, update or delete of a miss is not-found, a guard that does not hold is refused, an id-less create or upsert fails with 'create needs a string id' or 'upsert needs a string id'), an atomic batch that fails commits nothing and reports rolled-back for the earlier ops, a stop batch commits what was applied; only changed documents are written, deletes before sets per entity type. A commit that Firestore aborts (ABORTED) repeats the whole transaction from its read, at most config.transactionAttempts times, then STORE_FAILED 'the Firestore transaction kept aborting: <last error text>'. A rekey op is STORE_FAILED 'rekey is unsupported by this store' before any request. Failures: a non-2xx reply is STORE_FAILED with the reply text, a transport failure with the transport's error text, a 2xx reply that is not JSON 'Firestore answered an unreadable reply', a count reply with no result 'Firestore answered a count with no result'. A root with an odd number of segments is STORE_FAILED. Auth: config.auth token sends Bearer <the access-token credential>, service-account mints an RS256 service-account bearer through the http jwt-bearer auth (scope https://www.googleapis.com/auth/datastore, audience https://oauth2.googleapis.com/token, refreshed a minute before expiry), and metadata asks the credential store's metadata grant for the token of the account the process runs as, with the same scope and no key, renewed by the store when it expires). One request is in flight per frame: the store seam asks the driver in a frame keyed by the ask (EXEC-STORE-4), and orb validate refuses a trait outside the driver that emits a row verb (ORB_STORE_VERB_OUTSIDE_SEAM).",
   egress: ["https://oauth2.googleapis.com"],
-  env: ["FIRESTORE_PROJECT_ID", "FIRESTORE_DATABASE_ID", "FIRESTORE_AUTH", "FIRESTORE_EMULATOR_HOSTNAME"],
-  net: { "firestore.googleapis.com:443": [tcp], "127.0.0.1:8080": [tcp], env FIRESTORE_EMULATOR_HOSTNAME, 8080: [tcp] },
+  env: ["FIRESTORE_PROJECT_ID", "FIRESTORE_DATABASE_ID", "FIRESTORE_AUTH"],
+  net: { "firestore.googleapis.com:443": [tcp] },
   kv: { firestoreSockets: [read, write] }
 ]
 uses Spec from "almadar-std/firestore"
@@ -64,7 +64,7 @@ orbital FirestoreOrbital {
   type RolledBackOutcome = { kind : "rolled-back" }
   type RowWriteOutcome = CreatedOutcome | UpdatedOutcome | DeletedOutcome | NotFoundOutcome | DuplicateIdOutcome | RefusedOutcome | FailedOutcome | RolledBackOutcome
 
-  type FirestoreAuth = "emulator" | "token" | "service-account" | "metadata"
+  type FirestoreAuth = "token" | "service-account" | "metadata"
   type Wire = string | number | boolean | [Wire?] | Map string Wire?
   type FsFound = { name : string!, fields : Map string Wire? }
   type FsResult = { aggregateFields : Map string Wire? }
@@ -147,8 +147,7 @@ orbital FirestoreOrbital {
     askDatabase : string @description "The database the query ask in flight names in place of the databaseId knob; empty when it names none" = ""
     projectId : string @description "The project this ask uses: the knob, or FIRESTORE_PROJECT_ID under fromEnv" = ""
     databaseId : string @description "The database this ask uses: the knob, or FIRESTORE_DATABASE_ID under fromEnv" = ""
-    authMode : FirestoreAuth @description "The auth mode this ask uses: the knob, or FIRESTORE_AUTH under fromEnv" = "emulator"
-    emuHost : string @description "The emulator host this ask connects to on port 8080: 127.0.0.1, or FIRESTORE_EMULATOR_HOSTNAME under fromEnv" = ""
+    authMode : FirestoreAuth @description "The auth mode this ask uses: the knob, or FIRESTORE_AUTH under fromEnv" = "service-account"
   }
 
   trait FirestoreHttpFrame = Frame.traits.HttpFrame {
@@ -175,37 +174,6 @@ orbital FirestoreOrbital {
       FirestoreHttpFrame.FRAME_EVENT -> HC_FRAME_EVENT
       FirestoreHttpFrame.FRAME_DRAINED -> HC_DRAINED
       FirestoreHttpFrame.FRAME_FAILED -> HC_FRAME_FAILED
-    }
-  }
-
-  trait FirestoreEmulatorHttpFrame = Frame.traits.HttpFrame {
-    listens {
-      FirestoreEmulatorHttp.HC_FRAME -> FRAME_RUN
-    }
-  }
-
-  trait FirestoreEmulatorHttp = Http.traits.HttpClient {
-    events {
-      HTTP_REPLIED: FS_EMU_HTTP_REPLIED
-      HTTP_FAILED: FS_EMU_HTTP_FAILED
-      HTTP_CANCEL: FS_EMU_HTTP_CANCEL
-    }
-    config {
-      keepAlive: true
-      pool: "firestoreSockets"
-      host: "127.0.0.1"
-      port: 8080
-      tls: false
-      serverName: "127.0.0.1"
-      dynamicHost: true
-      signatureHeaders: ["authorization"]
-    }
-    listens {
-      RowStoreDriver.FS_EMU_SEND -> HTTP_SEND
-      FirestoreTimeout.TIMED_OUT -> FS_EMU_HTTP_CANCEL with { key: ?key }
-      FirestoreEmulatorHttpFrame.FRAME_EVENT -> HC_FRAME_EVENT
-      FirestoreEmulatorHttpFrame.FRAME_DRAINED -> HC_DRAINED
-      FirestoreEmulatorHttpFrame.FRAME_FAILED -> HC_FRAME_FAILED
     }
   }
 
@@ -248,12 +216,9 @@ orbital FirestoreOrbital {
     }
     listens {
       RowStoreDriver.FS_HTTP_SEND -> START with { key: (as ?key CallKey) }
-      RowStoreDriver.FS_EMU_SEND -> START with { key: (as ?key CallKey) }
       RowStoreDriver.FS_TOKEN_SEND -> START with { key: (as ?key CallKey) }
       FirestoreHttp.HTTP_REPLIED -> SUCCEEDED with { key: (as ?key CallKey) }
       FirestoreHttp.HTTP_FAILED -> FAILED with { key: (as ?key CallKey), error: ?error }
-      FirestoreEmulatorHttp.FS_EMU_HTTP_REPLIED -> SUCCEEDED with { key: (as ?key CallKey) }
-      FirestoreEmulatorHttp.FS_EMU_HTTP_FAILED -> FAILED with { key: (as ?key CallKey), error: ?error }
       FirestoreTokenHttp.FS_TOKEN_HTTP_REPLIED -> SUCCEEDED with { key: (as ?key CallKey) }
       FirestoreTokenHttp.FS_TOKEN_HTTP_FAILED -> FAILED with { key: (as ?key CallKey), error: ?error }
     }
@@ -265,7 +230,7 @@ orbital FirestoreOrbital {
     config {
       projectId : string = "demo-almadar"
         @label "Project id"
-        @description "The Firebase project the documents live in (the emulator accepts any)."
+        @description "The Firebase project the documents live in."
         @synonyms "firebase project, gcp project"
         @tier "infra"
       databaseId : string = "(default)"
@@ -275,7 +240,7 @@ orbital FirestoreOrbital {
         @tier "infra"
       fromEnv : boolean = false
         @label "Settings from the environment"
-        @description "On: each ask reads FIRESTORE_PROJECT_ID, FIRESTORE_DATABASE_ID, FIRESTORE_AUTH and FIRESTORE_EMULATOR_HOSTNAME (the emulator host, on port 8080) from the environment, each blank or unset one keeping its knob (the emulator host keeps 127.0.0.1), so one build serves the emulator and a real project; an unreadable variable or an unknown FIRESTORE_AUTH fails the ask. Off: the knobs alone."
+        @description "On: each ask reads FIRESTORE_PROJECT_ID, FIRESTORE_DATABASE_ID, and FIRESTORE_AUTH from the environment, each blank or unset one keeping its knob; an unreadable variable or an unknown FIRESTORE_AUTH fails the ask. Off: the knobs alone."
         @synonyms "env config, deployment settings, project from env"
         @tier "infra"
       root : string = ""
@@ -288,9 +253,9 @@ orbital FirestoreOrbital {
         @description "The fields (besides id) every document carries, non-null and indexed with the document id as tie-break: only these can order a pushed-down query, since Firestore drops documents lacking the ordered field."
         @synonyms "sortable fields, indexed fields"
         @tier "domain"
-      auth : FirestoreAuth = "emulator"
+      auth : FirestoreAuth = "service-account"
         @label "Authentication"
-        @description "emulator sends Bearer owner; token sends the access-token credential as the bearer; service-account mints an RS256 bearer from the service-account key credential; metadata asks the runtime's metadata server for the access token of the service account the process runs as (Cloud Run, App Hosting), with no key to store."
+        @description "token sends the access-token credential as the bearer; service-account mints an RS256 bearer from the service-account key credential; metadata asks the runtime's metadata server for the access token of the service account the process runs as (Cloud Run, App Hosting), with no key to store."
         @synonyms "credentials mode, bearer mode"
         @tier "infra"
       serviceAccountCredential : secret = "FIREBASE_SERVICE_ACCOUNT"
@@ -374,7 +339,6 @@ orbital FirestoreOrbital {
         (set @entity.projectId (if (= @entity.askProject "") @config.projectId @entity.askProject))
         (set @entity.databaseId (if (= @entity.askDatabase "") @config.databaseId @entity.askDatabase))
         (set @entity.authMode @config.auth)
-        (set @entity.emuHost "127.0.0.1")
         (emit FS_GO { })
       FS_ENV -> busy when @config.fromEnv
         (os/getenv "FIRESTORE_PROJECT_ID" { emit: { success: FS_ENV_PROJECT, failure: FS_ENV_FAILED } })
@@ -384,14 +348,11 @@ orbital FirestoreOrbital {
       FS_ENV_DATABASE -> busy
         (set @entity.databaseId (if (= (str/trim (default @payload.value "")) "") (if (= @entity.askDatabase "") @config.databaseId @entity.askDatabase) (str/trim (default @payload.value ""))))
         (os/getenv "FIRESTORE_AUTH" { emit: { success: FS_ENV_AUTH, failure: FS_ENV_FAILED } })
-      FS_ENV_AUTH -> busy when (array/includes ["", "emulator", "token", "service-account", "metadata"] (str/trim (default @payload.value "")))
+      FS_ENV_AUTH -> busy when (array/includes ["", "token", "service-account", "metadata"] (str/trim (default @payload.value "")))
         (set @entity.authMode (if (= (str/trim (default @payload.value "")) "") @config.auth (as (str/trim (default @payload.value "")) FirestoreAuth)))
-        (os/getenv "FIRESTORE_EMULATOR_HOSTNAME" { emit: { success: FS_ENV_EMULATOR, failure: FS_ENV_FAILED } })
-      FS_ENV_AUTH -> ready when (not (array/includes ["", "emulator", "token", "service-account", "metadata"] (str/trim (default @payload.value ""))))
-        (emit STORE_FAILED { key: @entity.key, message: (str/concat "FIRESTORE_AUTH \"" (str/trim (default @payload.value "")) "\" is not emulator, token, service-account or metadata") })
-      FS_ENV_EMULATOR -> busy
-        (set @entity.emuHost (if (= (str/trim (default @payload.value "")) "") "127.0.0.1" (str/trim (default @payload.value ""))))
         (emit FS_GO { })
+      FS_ENV_AUTH -> ready when (not (array/includes ["", "token", "service-account", "metadata"] (str/trim (default @payload.value ""))))
+        (emit STORE_FAILED { key: @entity.key, message: (str/concat "FIRESTORE_AUTH \"" (str/trim (default @payload.value "")) "\" is not token, service-account or metadata") })
       FS_ENV_FAILED -> ready
         (emit STORE_FAILED { key: @entity.key, message: (str/concat "the Firestore settings could not be read from the environment: " @payload.error) })
 
@@ -478,9 +439,6 @@ orbital FirestoreOrbital {
         (set @entity.readBody { documents: (array/map @entity.touched (fn t (str/concat "projects/" @entity.projectId "/databases/" @entity.databaseId "/documents/" (str/concat (let ((ck (let ((dc (object/get @entity.writeCollections @t.entityType ""))) (if (!= @dc "") @dc @t.entityType)))) (if (= @config.root "") @ck (str/concat @config.root "/entities/" @ck "/rows"))) "/" (str/replaceAll (str/replaceAll @t.id "%" "%25") "/" "%2F"))))), newTransaction: { readWrite: { } } })
         (emit FS_BEGIN { })
 
-      FS_SEND -> busy when (= @entity.authMode "emulator")
-        (emit FS_WIRE { phase: @entity.phase, path: @entity.suffix, body: @entity.body })
-        (emit FS_EMU_SEND { key: "fs", method: "POST", target: (str/concat "/v1/projects/" @entity.projectId "/databases/" @entity.databaseId "/documents" @entity.suffix "?$alt=json%3Benum-encoding=int"), headers: [{ name: "accept", value: "*/*" }, { name: "content-type", value: "application/json" }, { name: "authorization", value: "Bearer owner" }], body: (bytes/from-string (json/stringify @entity.body)), stream: "none", host: @entity.emuHost })
       FS_SEND -> busy when (= @entity.authMode "token")
         (emit FS_WIRE { phase: @entity.phase, path: @entity.suffix, body: @entity.body })
         (emit FS_TOKEN_SEND { key: "fs", method: "POST", target: (str/concat "/v1/projects/" @entity.projectId "/databases/" @entity.databaseId "/documents" @entity.suffix "?$alt=json%3Benum-encoding=int"), headers: [{ name: "accept", value: "*/*" }, { name: "content-type", value: "application/json" }], body: (bytes/from-string (json/stringify @entity.body)), stream: "none" })
@@ -742,16 +700,6 @@ orbital FirestoreOrbital {
         total : number!
       }
         @tier "internal"
-      FS_EMU_SEND {
-        key : string!
-        method : string!
-        target : string!
-        headers : [HttpHeader]!
-        body : bytes!
-        stream : string!
-        host : string!
-      }
-        @tier "internal"
       FS_TOKEN_SEND {
         key : string!
         method : string!
@@ -805,10 +753,6 @@ orbital FirestoreOrbital {
         value : string?
       }
         @tier "internal"
-      FS_ENV_EMULATOR {
-        value : string?
-      }
-        @tier "internal"
       FS_ENV_FAILED {
         error : string!
         kind : string
@@ -837,8 +781,6 @@ orbital FirestoreOrbital {
       }
       FirestoreHttp.HTTP_REPLIED -> FS_REPLIED with { status: ?status, headers: ?headers, body: (default (bytes/to-string ?body) ""), key: ?key }
       FirestoreHttp.HTTP_FAILED -> FS_SA_FAILED with { error: ?error, kind: ?kind, key: ?key }
-      FirestoreEmulatorHttp.FS_EMU_HTTP_REPLIED -> FS_REPLIED with { status: ?status, headers: ?headers, body: (default (bytes/to-string ?body) ""), key: ?key }
-      FirestoreEmulatorHttp.FS_EMU_HTTP_FAILED -> FS_UNREACHABLE with { error: ?error, kind: ?kind, key: ?key }
       FirestoreTokenHttp.FS_TOKEN_HTTP_REPLIED -> FS_REPLIED with { status: ?status, headers: ?headers, body: (default (bytes/to-string ?body) ""), key: ?key }
       FirestoreTokenHttp.FS_TOKEN_HTTP_FAILED -> FS_UNREACHABLE with { error: ?error, kind: ?kind, key: ?key }
       FirestoreTimeout.TIMED_OUT -> FS_UNREACHABLE with { error: (str/concat "timeout of " ?timeoutMs "ms exceeded"), kind: "timeout", key: ?key }
@@ -889,5 +831,5 @@ orbital FirestoreOrbital {
     }
   }
 
-  page boot as FirestoreStart -> RowStoreDriver, FirestoreHttp, FirestoreHttpFrame, FirestoreEmulatorHttp, FirestoreEmulatorHttpFrame, FirestoreTokenHttp, FirestoreTokenHttpFrame, FirestoreTimeout
+  page boot as FirestoreStart -> RowStoreDriver, FirestoreHttp, FirestoreHttpFrame, FirestoreTokenHttp, FirestoreTokenHttpFrame, FirestoreTimeout
 }

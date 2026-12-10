@@ -349,6 +349,425 @@
       ]
     },
     {
+      "id": "good-canonical-nearest-asks-the-store-once-per-item-with-a-vector",
+      "note": "canonicalNearest on: one nearest (k 1) fetch per item with a vector, over the other graphs and the canonical types; an item with no vector is unadopted without a fetch; the replay answers each fetch from an empty store",
+      "entity": {
+        "id": "r",
+        "semPhase": "embed",
+        "semOp": "canonical",
+        "semKey": "k1",
+        "semItems": [
+          {
+            "id": "a"
+          },
+          {
+            "id": "b"
+          },
+          {
+            "id": "c"
+          }
+        ],
+        "semVectors": [],
+        "semGraphIds": [
+          "g2"
+        ],
+        "semNodeTypes": [
+          "Concept"
+        ],
+        "semAnyType": false,
+        "semTexts": [
+          {
+            "id": "a",
+            "text": "A"
+          },
+          {
+            "id": "b",
+            "text": "B"
+          },
+          {
+            "id": "c",
+            "text": "C"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "working",
+          "event": "SemanticResume",
+          "payload": {
+            "embeddings": [
+              [
+                1,
+                0
+              ],
+              [
+                0,
+                1
+              ],
+              []
+            ]
+          },
+          "expect": {
+            "state": "working",
+            "emits": [
+              {
+                "event": "SemanticCanonicalNext",
+                "payload": {
+                  "at": 0
+                }
+              },
+              {
+                "event": "SemanticFetched",
+                "payload": {
+                  "data": [],
+                  "totalCount": 0
+                }
+              },
+              {
+                "event": "SemanticCanonicalNext",
+                "payload": {
+                  "at": 1
+                }
+              },
+              {
+                "event": "SemanticFetched",
+                "payload": {
+                  "data": [],
+                  "totalCount": 0
+                }
+              },
+              {
+                "event": "SemanticCanonicalNext",
+                "payload": {
+                  "at": 2
+                }
+              },
+              {
+                "event": "SemanticCanonicalNext",
+                "payload": {
+                  "at": 3
+                }
+              },
+              {
+                "event": "SEMANTIC_CANONICAL_RESOLVED",
+                "payload": {
+                  "key": "k1",
+                  "resolutions": [
+                    {
+                      "id": "a",
+                      "adopted": false,
+                      "matchId": "",
+                      "matchName": "",
+                      "score": 0
+                    },
+                    {
+                      "id": "b",
+                      "adopted": false,
+                      "matchId": "",
+                      "matchName": "",
+                      "score": 0
+                    },
+                    {
+                      "id": "c",
+                      "adopted": false,
+                      "matchId": "",
+                      "matchName": "",
+                      "score": 0
+                    }
+                  ]
+                }
+              }
+            ],
+            "neverEmits": [
+              "SEMANTIC_FAILED"
+            ]
+          }
+        }
+      ],
+      "config": {
+        "canonicalNearest": true
+      }
+    },
+    {
+      "id": "good-canonical-nearest-adopts-the-ranked-row-at-the-threshold",
+      "config": {
+        "canonicalNearest": true
+      },
+      "entity": {
+        "id": "r",
+        "semPhase": "canonical-nearest",
+        "semOp": "canonical",
+        "semKey": "k1",
+        "semAt": 0,
+        "semResolved": [],
+        "semItems": [
+          {
+            "id": "a"
+          },
+          {
+            "id": "b"
+          },
+          {
+            "id": "c"
+          }
+        ],
+        "semVectors": [
+          [
+            1,
+            0
+          ],
+          [
+            0,
+            1
+          ],
+          []
+        ],
+        "semGraphIds": [
+          "g2"
+        ],
+        "semNodeTypes": [
+          "Concept"
+        ],
+        "semAnyType": false
+      },
+      "steps": [
+        {
+          "from": "working",
+          "event": "SemanticFetched",
+          "payload": {
+            "data": [
+              {
+                "id": "x1",
+                "name": "X1",
+                "embedding": [
+                  1,
+                  0
+                ]
+              }
+            ],
+            "totalCount": 1
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "SemanticCanonicalNext",
+                "payload": {
+                  "at": 1
+                }
+              },
+              {
+                "event": "SEMANTIC_CANONICAL_RESOLVED",
+                "payload": {
+                  "key": "k1",
+                  "resolutions": [
+                    {
+                      "id": "a",
+                      "adopted": true,
+                      "matchId": "x1",
+                      "matchName": "X1",
+                      "score": 1
+                    },
+                    {
+                      "id": "b",
+                      "adopted": false,
+                      "matchId": "",
+                      "matchName": "",
+                      "score": 0
+                    },
+                    {
+                      "id": "c",
+                      "adopted": false,
+                      "matchId": "",
+                      "matchName": "",
+                      "score": 0
+                    }
+                  ]
+                }
+              }
+            ],
+            "neverEmits": [
+              "SEMANTIC_FAILED"
+            ]
+          }
+        }
+      ],
+      "note": "the store's nearest row is the item's best match; its cosine reaches canonicalThreshold, so it is adopted; the rest of the items continue one fetch at a time"
+    },
+    {
+      "id": "good-canonical-nearest-reports-a-match-under-the-threshold-unadopted",
+      "config": {
+        "canonicalNearest": true
+      },
+      "entity": {
+        "id": "r",
+        "semPhase": "canonical-nearest",
+        "semOp": "canonical",
+        "semKey": "k1",
+        "semAt": 0,
+        "semResolved": [],
+        "semItems": [
+          {
+            "id": "a"
+          },
+          {
+            "id": "b"
+          },
+          {
+            "id": "c"
+          }
+        ],
+        "semVectors": [
+          [
+            1,
+            0
+          ],
+          [
+            0,
+            1
+          ],
+          []
+        ],
+        "semGraphIds": [
+          "g2"
+        ],
+        "semNodeTypes": [
+          "Concept"
+        ],
+        "semAnyType": false
+      },
+      "steps": [
+        {
+          "from": "working",
+          "event": "SemanticFetched",
+          "payload": {
+            "data": [
+              {
+                "id": "y",
+                "name": "Y",
+                "embedding": [
+                  0.6,
+                  0.8
+                ]
+              }
+            ],
+            "totalCount": 1
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "SemanticCanonicalNext",
+                "payload": {
+                  "at": 1
+                }
+              },
+              {
+                "event": "SEMANTIC_CANONICAL_RESOLVED",
+                "payload": {
+                  "key": "k1",
+                  "resolutions": [
+                    {
+                      "id": "a",
+                      "adopted": false,
+                      "matchId": "y",
+                      "matchName": "Y",
+                      "score": 0.6
+                    },
+                    {
+                      "id": "b",
+                      "adopted": false,
+                      "matchId": "",
+                      "matchName": "",
+                      "score": 0
+                    },
+                    {
+                      "id": "c",
+                      "adopted": false,
+                      "matchId": "",
+                      "matchName": "",
+                      "score": 0
+                    }
+                  ]
+                }
+              }
+            ],
+            "neverEmits": [
+              "SEMANTIC_FAILED"
+            ]
+          }
+        }
+      ],
+      "note": "a nearest row under canonicalThreshold is reported with its score and not adopted"
+    },
+    {
+      "id": "bad-canonical-nearest-a-store-failure-fails-the-request",
+      "config": {
+        "canonicalNearest": true
+      },
+      "entity": {
+        "id": "r",
+        "semPhase": "canonical-nearest",
+        "semOp": "canonical",
+        "semKey": "k1",
+        "semAt": 0,
+        "semResolved": [],
+        "semItems": [
+          {
+            "id": "a"
+          },
+          {
+            "id": "b"
+          },
+          {
+            "id": "c"
+          }
+        ],
+        "semVectors": [
+          [
+            1,
+            0
+          ],
+          [
+            0,
+            1
+          ],
+          []
+        ],
+        "semGraphIds": [
+          "g2"
+        ],
+        "semNodeTypes": [
+          "Concept"
+        ],
+        "semAnyType": false
+      },
+      "steps": [
+        {
+          "from": "working",
+          "event": "SemanticStoreFailed",
+          "payload": {
+            "error": "nearest: field `embedding` of row `x` has 3 dimensions, the query has 2"
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "SEMANTIC_FAILED",
+                "payload": {
+                  "op": "canonical",
+                  "key": "k1",
+                  "message": "nearest: field `embedding` of row `x` has 3 dimensions, the query has 2"
+                }
+              }
+            ],
+            "neverEmits": [
+              "SEMANTIC_CANONICAL_RESOLVED"
+            ]
+          }
+        }
+      ],
+      "note": "a nearest the store or kernel refuses (other dimensions, a zero vector) fails the request as the single read does"
+    },
+    {
       "id": "control-canonical-with-no-vector-resolves-every-item-unadopted-without-a-read",
       "entity": {
         "id": "r",

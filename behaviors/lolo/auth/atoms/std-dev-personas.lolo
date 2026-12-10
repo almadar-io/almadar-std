@@ -1,27 +1,26 @@
 app std-dev-personas [
   version: "1.0.0",
   inbound: ["personas", "persona-sign-in"],
-  env: ["FIREBASE_AUTH_EMULATOR_HOST"],
-  description: "std-dev-personas — sign in as a development persona against the local Firebase Auth emulator. Compose it with linkedEntity set to the app's identity entity: its rows are the personas. POST /api/hooks/personas answers 200 { success, personas, source } (every row with a non-empty id; source identity-entity, or none when there are no rows). POST /api/hooks/persona-sign-in with { id } makes that row an emulator user (uid = id, display name = name, every other non-null field but email a custom claim) and answers 200 { success, customToken, authEmulatorHost, projectId }, the token unsigned (alg none), which only the emulator accepts. A composed client may also ask by event (PERSONAS_REQUESTED, PERSONA_SIGN_IN_REQUESTED { id }) and read the same answers (PERSONAS_ANSWERED, PERSONA_SIGN_IN_ANSWERED); the sign-in token it carries is the emulator's unsigned alg-none token, accepted only by the local emulator, and this dev-only path is the one exception to tokens-never-in-payloads. Both answer 404 unless FIREBASE_AUTH_EMULATOR_HOST is 127.0.0.1:9099, so a deployment lists and signs in nobody; a body without an id is 400, an unknown id 404, a field named like a reserved token claim or an emulator refusal 500. The emulator calls go through the composed std-http-client trait PersonaHttp (127.0.0.1:9099 over plain TCP, net grant); its authorization header is the declared credential FIREBASE_AUTH_EMULATOR_OWNER (Bearer prefix), filled by the host at the send, so no token is written in the program. A persona sign-in (PERSONA_ACT_AS { persona, clientId? }, TOKEN_SIGN_IN_REQUESTED { token, clientId? }, autoSignIn) is one ask to the composed std-identity-binding trait PersonaBinding (docs/Almadar_Orbital_Core.md §11): the binder signs the clientId's session in, or with no clientId the session the step runs in; this atom only answers the binder's verify ask, reading FIREBASE_AUTH_EMULATOR_HOST before it accepts the unsigned token. The sign-in ask to PersonaBinding is its own keyed row (bind-<requestId>, std-identity-binding), routed by the listens of PersonaBinding with per."
+  env: ["ALMADAR_DEV_ISSUER", "ALMADAR_API_KEY_SALT", "AUTH_PROVIDER", "OIDC_ISSUER_URL", "OIDC_AUDIENCE"],
+  description: "std-dev-personas — sign in as a development persona through the development issuer (a std-auth-issuer with its personas knob on, almadar-auth-dev on the local box). Compose it with linkedEntity set to the app's identity entity: its rows are the personas. POST /api/hooks/personas answers 200 { success, personas, source } (every row with a non-empty id; source identity-entity, or none when there are no rows). POST /api/hooks/persona-sign-in with { id } asks the issuer's persona-sign-in hook for a session of that row (uid = the row id, app = the app knob) and answers 200 { success, idToken, refreshToken, expiresIn, issuer }, a session the page signs in with as with any sign-in of that issuer. A composed client may also ask by event (PERSONAS_REQUESTED, PERSONA_SIGN_IN_REQUESTED { id }) and read the same answers (PERSONAS_ANSWERED, PERSONA_SIGN_IN_ANSWERED); this dev-only path is the one exception to tokens-never-in-payloads. Both answer 404 unless the environment variable ALMADAR_DEV_ISSUER equals the issuer knob, so a deployment, which never sets it, lists and signs in nobody; a body without an id is 400, an unknown id 404, an issuer refusal or an unreachable issuer 500. The issuer calls go through the composed std-http-client trait PersonaHttp (the issuerHost and issuerPort knobs, plain TCP; the orbital grants auth-dev.localhost:8088, and a program that moves the issuer restates its net grant). A persona sign-in (PERSONA_ACT_AS { persona, clientId? }, TOKEN_SIGN_IN_REQUESTED { token, clientId? }, autoSignIn) is one ask to the composed std-identity-binding trait PersonaBinding (docs/Almadar_Orbital_Core.md §11): the binder signs the clientId's session in, or with no clientId the session the step runs in; this atom answers the binder's verify ask, after reading ALMADAR_DEV_ISSUER, through the composed std-bearer-verify trait PersonaBearer, which checks the ES256 signature against the issuer's JWKS (jwksPath, POST) and the issuer and app as iss and aud. The sign-in ask to PersonaBinding is its own keyed row (bind-<requestId>, std-identity-binding), routed by the listens of PersonaBinding with per."
 ]
 uses Spec from "almadar-std/dev-personas"
 uses Http from "std/behaviors/std-http-client"
 uses Frame from "std/behaviors/std-http-frame"
 uses Binding from "std/behaviors/std-identity-binding"
+uses Bearer from "std/behaviors/std-bearer-verify"
 type HttpHeader = { name : string!, value : string! }
 type PersonaSignInBody = { id : string }
-type EmulatorError = { message : string }
-type EmulatorReply = { error : EmulatorError }
-type PersonaVerifyFailure = { error : string!, kind : string! }
+type IssuerSession = { idToken : string!, refreshToken : string!, expiresIn : number! }
 
-orbital DevPersonasOrbital {
+orbital DevPersonasOrbital [env: ["ALMADAR_DEV_ISSUER", "ALMADAR_API_KEY_SALT", "AUTH_PROVIDER", "OIDC_ISSUER_URL", "OIDC_AUDIENCE"], net: { "127.0.0.1:8088": [tcp] }] {
   entity DevPersona [persistent: dev_personas] {
     @create none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no creator of its own."
     @read none "This program declares no identity entity, so it has no signed-in viewer to scope reads to: every visitor may read these rows."
     id : string!
-    name : string @description "Shown on the persona switcher and set as the emulator user's display name."
-    email : email @description "Kept off the token claims."
-    role : string @description "What a guard on the viewer's role reads; travels as a custom claim so the persona is the same viewer after sign-in."
+    name : string @description "Shown on the persona switcher."
+    email : email @description "Shown on the persona switcher; never sent to the issuer."
+    role : string @description "What a guard on the viewer's role reads, from the identity row the session binds to."
   }
 
   trait PersonaHttpFrame = Frame.traits.HttpFrame {
@@ -32,19 +31,53 @@ orbital DevPersonasOrbital {
 
   trait PersonaHttp = Http.traits.HttpClient {
     config {
-      host: "127.0.0.1"
-      port: 9099
+      host: @config.issuerHost
+      port: @config.issuerPort
       tls: false
-      serverName: "127.0.0.1"
-      credential: "FIREBASE_AUTH_EMULATOR_OWNER"
-      credentialHeader: "authorization"
-      credentialPrefix: "Bearer "
+      serverName: @config.issuerHost
     }
     listens {
       DevPersonas.DP_POST -> HTTP_SEND
       PersonaHttpFrame.FRAME_EVENT -> HC_FRAME_EVENT
       PersonaHttpFrame.FRAME_DRAINED -> HC_DRAINED
       PersonaHttpFrame.FRAME_FAILED -> HC_FRAME_FAILED
+    }
+  }
+
+  trait PersonaKeysFrame = Frame.traits.HttpFrame {
+    listens {
+      PersonaKeys.HC_FRAME -> FRAME_RUN
+    }
+  }
+
+  trait PersonaKeys = Http.traits.HttpClient {
+    config {
+      host: @config.issuerHost
+      port: @config.issuerPort
+      tls: false
+      serverName: @config.issuerHost
+    }
+    listens {
+      PersonaBearer.BV_GET -> HTTP_SEND
+      PersonaKeysFrame.FRAME_EVENT -> HC_FRAME_EVENT
+      PersonaKeysFrame.FRAME_DRAINED -> HC_DRAINED
+      PersonaKeysFrame.FRAME_FAILED -> HC_FRAME_FAILED
+    }
+  }
+
+  trait PersonaBearer = Bearer.traits.BearerVerifier {
+    config {
+      issuer: @config.devIssuer
+      audience: @config.devIssuerApp
+      jwksPath: @config.jwksPath
+      jwksMethod: "POST"
+      keysFormat: "jwks"
+      refuseFutureIssue: false
+    }
+    listens {
+      DevPersonas.PERSONA_VERIFY_ASK -> BEARER_VERIFY
+      PersonaKeys.HTTP_REPLIED -> JWKS_RAW
+      PersonaKeys.HTTP_FAILED -> JWKS_UNREACHABLE
     }
   }
 
@@ -69,56 +102,57 @@ orbital DevPersonasOrbital {
     state ready {
       INIT -> ready when (= @config.autoSignIn "")
       INIT -> ready when (!= @config.autoSignIn "")
-        (os/getenv "FIREBASE_AUTH_EMULATOR_HOST" { key: "auto" emit: { success: AUTO_HOST failure: AUTO_FAILED } })
-      AUTO_HOST -> ready when (= (default @payload.value "") @config.authEmulatorHost)
+        (os/getenv "ALMADAR_DEV_ISSUER" { key: "auto" emit: { success: AUTO_HOST failure: AUTO_FAILED } })
+      AUTO_HOST -> ready when (= (default @payload.value "") @config.issuer)
         (fetch DevPersona { limit: @config.maxRows emit: { success: AUTO_ROWS failure: AUTO_ROWS_FAILED } })
-      AUTO_HOST -> ready when (!= (default @payload.value "") @config.authEmulatorHost)
+      AUTO_HOST -> ready when (!= (default @payload.value "") @config.issuer)
       AUTO_FAILED -> ready
       AUTO_ROWS -> ready
         (emit AUTO_RESOLVED { id: (let ((byId (array/find @payload.data (fn r (= (default @r.id "") @config.autoSignIn)))) (byRole (array/find @payload.data (fn r (= (default @r.role "") @config.autoSignIn))))) (default (object/get (default @byId (default @byRole {})) "id") "")) })
       AUTO_RESOLVED -> ready when (!= @payload.id "")
-        (emit TOKEN_MINT { key: @payload.id, purpose: "sign-in", clientId: "" })
+        (emit DP_POST { key: (str/concat "act" @config.keySeparator "" @config.keySeparator @payload.id), method: "POST", target: @config.personaPath, headers: [{ name: "Content-Type", value: "application/json" }], body: (bytes/from-string (json/stringify { app: @config.issuerApp, id: @payload.id })), stream: "none" })
       AUTO_RESOLVED -> ready when (= @payload.id "")
         (emit PERSONA_SIGN_IN_REFUSED { error: (str/concat "persona sign-in refused: no identity row has the id or the role " @config.autoSignIn), kind: "no-persona" })
       AUTO_ROWS_FAILED -> ready
         (emit PERSONA_SIGN_IN_REFUSED { error: (str/concat "persona sign-in refused: the identity rows could not be read to resolve " @config.autoSignIn ": " (default @payload.error "")), kind: "no-persona" })
-      TOKEN_MINT -> ready
-        (emit TOKEN_MINTED { key: @payload.key, purpose: @payload.purpose, clientId: @payload.clientId, token: (str/concat (str/replace-pattern (str/replace-pattern (str/replace-pattern (base64/encode (json/stringify { alg: "none", typ: "JWT" })) "\\+" "-") "/" "_") "=+$" "") "." (str/replace-pattern (str/replace-pattern (str/replace-pattern (base64/encode (json/stringify { aud: (if (!= @config.emulatorAudience "") @config.emulatorAudience @config.projectId), iat: (time/diff @now @config.epoch "s"), exp: (+ (time/diff @now @config.epoch "s") 3600), iss: (if (!= @config.emulatorIssuer "") @config.emulatorIssuer (str/concat "https://securetoken.google.com/" @config.projectId)), sub: @payload.key, uid: @payload.key })) "\\+" "-") "/" "_") "=+$" "") ".") })
-      ANSWER_TOKEN_MINT -> ready
-        (emit ANSWER_TOKEN_MINTED { key: @payload.key, token: (str/concat (str/replace-pattern (str/replace-pattern (str/replace-pattern (base64/encode (json/stringify { alg: "none", typ: "JWT" })) "\\+" "-") "/" "_") "=+$" "") "." (str/replace-pattern (str/replace-pattern (str/replace-pattern (base64/encode (json/stringify { aud: (if (!= @config.emulatorAudience "") @config.emulatorAudience @config.projectId), iat: (time/diff @now @config.epoch "s"), exp: (+ (time/diff @now @config.epoch "s") 3600), iss: (if (!= @config.emulatorIssuer "") @config.emulatorIssuer (str/concat "https://securetoken.google.com/" @config.projectId)), sub: @payload.key, uid: @payload.key })) "\\+" "-") "/" "_") "=+$" "") ".") })
-      ANSWER_TOKEN_MINTED -> ready
-        (emit PERSONA_SIGN_IN_ANSWERED { status: 200, body: (json/stringify { success: true, customToken: @payload.token, authEmulatorHost: @config.authEmulatorHost, projectId: @config.projectId }) })
-      TOKEN_MINTED -> ready when (= @payload.purpose "sign-in")
-        (emit PERSONA_BEARER { requestId: 0, authorization: (str/concat "Bearer " @payload.token), clientId: @payload.clientId, self: (= @payload.clientId "") })
+
       PERSONA_ACT_AS -> ready
-        (emit TOKEN_MINT { key: @payload.persona, purpose: "sign-in", clientId: (default @payload.clientId "") })
+        (os/getenv "ALMADAR_DEV_ISSUER" { key: (str/concat "act" @config.keySeparator (default @payload.clientId "") @config.keySeparator @payload.persona) emit: { success: ACT_HOST failure: ACT_HOST_FAILED } })
+      ACT_HOST -> ready when (= (default @payload.value "") @config.issuer)
+        (emit DP_POST { key: @payload.key, method: "POST", target: @config.personaPath, headers: [{ name: "Content-Type", value: "application/json" }], body: (bytes/from-string (json/stringify { app: @config.issuerApp, id: (default (array/nth (str/split @payload.key @config.keySeparator) 2) "") })), stream: "none" })
+      ACT_HOST -> ready when (!= (default @payload.value "") @config.issuer)
+        (emit PERSONA_SIGN_IN_REFUSED { error: "persona sign-in refused: ALMADAR_DEV_ISSUER does not name the development issuer", kind: "no-dev-issuer" })
+      ACT_HOST_FAILED -> ready
+        (emit PERSONA_SIGN_IN_REFUSED { error: "persona sign-in refused: ALMADAR_DEV_ISSUER could not be read", kind: "no-dev-issuer" })
+
       TOKEN_SIGN_IN_REQUESTED -> ready
         (emit PERSONA_BEARER { requestId: 0, authorization: (str/concat "Bearer " @payload.token), clientId: (default @payload.clientId ""), self: (= (default @payload.clientId "") "") })
-      ;; jws/verify allowUnsigned accepts an alg:none token, so the verify ask reads the emulator host first
       PERSONA_VERIFY -> ready
-        (os/getenv "FIREBASE_AUTH_EMULATOR_HOST" { key: (default @payload.authorization "") emit: { success: VERIFY_HOST failure: VERIFY_HOST_FAILED } })
-      VERIFY_HOST -> ready when (= (default @payload.value "") @config.authEmulatorHost)
-        (let ((r (jws/verify (str/slice (default @payload.key "") 7 (str/len (default @payload.key ""))) [] { issuer: (if (!= @config.emulatorIssuer "") @config.emulatorIssuer (str/concat "https://securetoken.google.com/" @config.projectId)), audience: (if (!= @config.emulatorAudience "") @config.emulatorAudience @config.projectId), allowUnsigned: true })))
-          (if (object/has @r "kind")
-            (emit PERSONA_REFUSED { requestId: 0, reason: (object/get (default (as @r PersonaVerifyFailure) { error: "", kind: "" }) "kind") })
-            (emit PERSONA_VERIFIED { requestId: 0, verified: @r })))
-      VERIFY_HOST -> ready when (!= (default @payload.value "") @config.authEmulatorHost)
-        (emit PERSONA_REFUSED { requestId: 0, reason: "no-emulator" })
+        (os/getenv "ALMADAR_DEV_ISSUER" { key: (default @payload.authorization "") emit: { success: VERIFY_HOST failure: VERIFY_HOST_FAILED } })
+      VERIFY_HOST -> ready when (= (default @payload.value "") @config.issuer)
+        (emit PERSONA_VERIFY_ASK { requestId: 0, authorization: (default @payload.key "") })
+      VERIFY_HOST -> ready when (!= (default @payload.value "") @config.issuer)
+        (emit PERSONA_REFUSED { requestId: 0, reason: "no-dev-issuer" })
       VERIFY_HOST_FAILED -> ready
-        (emit PERSONA_REFUSED { requestId: 0, reason: "no-emulator" })
+        (emit PERSONA_REFUSED { requestId: 0, reason: "no-dev-issuer" })
+      BEARER_OK -> ready
+        (emit PERSONA_VERIFIED { requestId: 0, verified: @payload.verified })
+      BEARER_NO -> ready
+        (emit PERSONA_REFUSED { requestId: 0, reason: @payload.reason })
       PERSONA_BOUND -> ready
         (emit PERSONA_SIGNED_IN { subject: (default @payload.subject "") })
       PERSONA_UNBOUND -> ready
         (emit PERSONA_SIGN_IN_REFUSED { error: (str/concat "persona sign-in refused: " @payload.reason), kind: @payload.reason })
       PERSONA_SIGNED_IN -> ready
       PERSONA_SIGN_IN_REFUSED -> ready
+
       PERSONAS_REQUESTED -> ready
         (emit PERSONAS_CALLED { rawBody: "" })
       PERSONAS_CALLED -> ready
-        (os/getenv "FIREBASE_AUTH_EMULATOR_HOST" { key: "list" emit: { success: PERSONAS_HOST failure: PERSONAS_FAILED } })
-      PERSONAS_HOST -> ready when (!= (default @payload.value "") @config.authEmulatorHost)
-        (emit PERSONAS_ANSWERED { status: 404, body: (json/stringify { success: false, error: "no dev personas: the Auth emulator is not configured" }) })
-      PERSONAS_HOST -> ready when (= (default @payload.value "") @config.authEmulatorHost)
+        (os/getenv "ALMADAR_DEV_ISSUER" { key: "list" emit: { success: PERSONAS_HOST failure: PERSONAS_FAILED } })
+      PERSONAS_HOST -> ready when (!= (default @payload.value "") @config.issuer)
+        (emit PERSONAS_ANSWERED { status: 404, body: (json/stringify { success: false, error: "no dev personas: no development issuer is configured" }) })
+      PERSONAS_HOST -> ready when (= (default @payload.value "") @config.issuer)
         (fetch DevPersona { limit: @config.maxRows emit: { success: PERSONAS_ROWS failure: PERSONAS_FAILED } })
       PERSONAS_ROWS -> ready when (> @payload.totalCount (array/len @payload.data))
         (emit PERSONAS_FAILED { error: (str/concat "DevPersona has " @payload.totalCount " rows, over the maxRows cap of " @config.maxRows) })
@@ -133,35 +167,35 @@ orbital DevPersonasOrbital {
       SIGN_IN_CALLED -> ready when (= (default (object/get (default (json/parse (default @payload.rawBody "{}") PersonaSignInBody) {}) "id") "") "")
         (emit PERSONA_SIGN_IN_ANSWERED { status: 400, body: (json/stringify { success: false, error: "expected { id }" }) })
       SIGN_IN_CALLED -> ready when (!= (default (object/get (default (json/parse (default @payload.rawBody "{}") PersonaSignInBody) {}) "id") "") "")
-        (os/getenv "FIREBASE_AUTH_EMULATOR_HOST" { key: (object/get (default (json/parse (default @payload.rawBody "{}") PersonaSignInBody) {}) "id") emit: { success: SIGN_IN_HOST failure: SIGN_IN_FAILED } })
-      SIGN_IN_HOST -> ready when (!= (default @payload.value "") @config.authEmulatorHost)
-        (emit PERSONA_SIGN_IN_ANSWERED { status: 404, body: (json/stringify { success: false, error: "no dev personas: the Auth emulator is not configured" }) })
-      SIGN_IN_HOST -> ready when (= (default @payload.value "") @config.authEmulatorHost)
+        (os/getenv "ALMADAR_DEV_ISSUER" { key: (object/get (default (json/parse (default @payload.rawBody "{}") PersonaSignInBody) {}) "id") emit: { success: SIGN_IN_HOST failure: SIGN_IN_FAILED } })
+      SIGN_IN_HOST -> ready when (!= (default @payload.value "") @config.issuer)
+        (emit PERSONA_SIGN_IN_ANSWERED { status: 404, body: (json/stringify { success: false, error: "no dev personas: no development issuer is configured" }) })
+      SIGN_IN_HOST -> ready when (= (default @payload.value "") @config.issuer)
         (fetch DevPersona { id: @payload.key emit: { success: SIGN_IN_ROW failure: SIGN_IN_ROW_MISSED } })
-      SIGN_IN_ROW -> ready when (> (array/len (array/filter (object/keys @payload.data) (fn k (array/includes @config.reservedClaims @k)))) 0)
-        (emit PERSONA_SIGN_IN_ANSWERED { status: 500, body: (json/stringify { success: false, error: (str/concat "persona " @payload.data.id " has fields named like reserved token claims: " (str/join (array/filter (object/keys @payload.data) (fn k (array/includes @config.reservedClaims @k))) ", ")) }) })
-      SIGN_IN_ROW -> ready when (= (array/len (array/filter (object/keys @payload.data) (fn k (array/includes @config.reservedClaims @k)))) 0)
-        (emit DP_POST { key: (str/concat "create:" @payload.data.id), method: "POST", target: (str/concat "/identitytoolkit.googleapis.com/v1/projects/" @config.projectId "/accounts"), headers: [{ name: "Content-Type", value: "application/json" }], body: (bytes/from-string (json/stringify (if (!= (default @payload.data.name "") "") { localId: @payload.data.id, displayName: @payload.data.name } { localId: @payload.data.id }))), stream: "none" })
-      PERSONA_REPLIED -> ready when (str/startsWith @payload.key "create:")
-        (emit SIGN_IN_CREATED { key: (str/slice @payload.key 7), status: @payload.status, body: (default (bytes/to-string @payload.body) "") })
-      PERSONA_REPLIED -> ready when (str/startsWith @payload.key "update:")
-        (emit SIGN_IN_UPDATED { key: (str/slice @payload.key 7), status: @payload.status, body: (default (bytes/to-string @payload.body) "") })
-      SIGN_IN_CREATED -> ready when (and (or (< @payload.status 200) (>= @payload.status 300)) (not (and (!= (json/parse @payload.body EmulatorReply) null) (str/startsWith (object/get (json/parse @payload.body EmulatorReply) "error.message" "") "DUPLICATE_LOCAL_ID"))))
-        (emit PERSONA_SIGN_IN_ANSWERED { status: 500, body: (json/stringify { success: false, error: (str/concat "the Auth emulator refused to create " @payload.key ": " (str/concat @payload.status) " " @payload.body) }) })
-      SIGN_IN_CREATED -> ready when (or (and (>= @payload.status 200) (< @payload.status 300)) (and (!= (json/parse @payload.body EmulatorReply) null) (str/startsWith (object/get (json/parse @payload.body EmulatorReply) "error.message" "") "DUPLICATE_LOCAL_ID")))
-        (fetch DevPersona { id: @payload.key emit: { success: SIGN_IN_CLAIMS failure: SIGN_IN_ROW_MISSED } })
-      SIGN_IN_CLAIMS -> ready
-        (emit DP_POST { key: (str/concat "update:" @payload.data.id), method: "POST", target: (str/concat "/identitytoolkit.googleapis.com/v1/projects/" @config.projectId "/accounts:update"), headers: [{ name: "Content-Type", value: "application/json" }], body: (bytes/from-string (json/stringify (object/merge (if (!= (default @payload.data.name "") "") { localId: @payload.data.id, displayName: @payload.data.name } { localId: @payload.data.id }) { customAttributes: (json/stringify (object/omit @payload.data ["id", "email", "name"])) }))), stream: "none" })
-      SIGN_IN_UPDATED -> ready when (or (< @payload.status 200) (>= @payload.status 300))
-        (emit PERSONA_SIGN_IN_ANSWERED { status: 500, body: (json/stringify { success: false, error: (str/concat "the Auth emulator refused to update " @payload.key ": " (str/concat @payload.status) " " @payload.body) }) })
-      SIGN_IN_UPDATED -> ready when (and (>= @payload.status 200) (< @payload.status 300))
-        (emit ANSWER_TOKEN_MINT { key: @payload.key })
+      SIGN_IN_ROW -> ready
+        (emit DP_POST { key: (str/concat "answer" @config.keySeparator "" @config.keySeparator @payload.data.id), method: "POST", target: @config.personaPath, headers: [{ name: "Content-Type", value: "application/json" }], body: (bytes/from-string (json/stringify { app: @config.issuerApp, id: @payload.data.id })), stream: "none" })
       SIGN_IN_ROW_MISSED -> ready when (= @payload.code "not-found")
         (emit PERSONA_SIGN_IN_ANSWERED { status: 404, body: (json/stringify { success: false, error: "no persona with that id" }) })
       SIGN_IN_ROW_MISSED -> ready when (!= @payload.code "not-found")
         (emit PERSONA_SIGN_IN_ANSWERED { status: 500, body: (json/stringify { success: false, error: @payload.error }) })
       SIGN_IN_FAILED -> ready
         (emit PERSONA_SIGN_IN_ANSWERED { status: 500, body: (json/stringify { success: false, error: (default @payload.error "") }) })
+
+      PERSONA_REPLIED -> ready
+        (emit ISSUER_REPLIED { purpose: (default (array/nth (str/split @payload.key @config.keySeparator) 0) ""), clientId: (default (array/nth (str/split @payload.key @config.keySeparator) 1) ""), id: (default (array/nth (str/split @payload.key @config.keySeparator) 2) ""), status: @payload.status, body: (default (bytes/to-string @payload.body) "") })
+      ISSUER_REPLIED -> ready when (and (= @payload.status 200) (!= (json/parse @payload.body IssuerSession) null) (= @payload.purpose "answer"))
+        (let ((s (default (json/parse @payload.body IssuerSession) { idToken: "", refreshToken: "", expiresIn: 0 })))
+          (emit PERSONA_SIGN_IN_ANSWERED { status: 200, body: (json/stringify { success: true, idToken: @s.idToken, refreshToken: @s.refreshToken, expiresIn: @s.expiresIn, issuer: @config.issuer }) }))
+      ISSUER_REPLIED -> ready when (and (= @payload.status 200) (!= (json/parse @payload.body IssuerSession) null) (= @payload.purpose "act"))
+        (emit PERSONA_BEARER { requestId: 0, authorization: (str/concat "Bearer " (object/get (default (json/parse @payload.body IssuerSession) { idToken: "", refreshToken: "", expiresIn: 0 }) "idToken")), clientId: @payload.clientId, self: (= @payload.clientId "") })
+      ISSUER_REPLIED -> ready when (and (not (and (= @payload.status 200) (!= (json/parse @payload.body IssuerSession) null))) (= @payload.purpose "answer"))
+        (emit PERSONA_SIGN_IN_ANSWERED { status: 500, body: (json/stringify { success: false, error: (str/concat "the development issuer refused " @payload.id ": " (str/concat @payload.status) " " @payload.body) }) })
+      ISSUER_REPLIED -> ready when (and (not (and (= @payload.status 200) (!= (json/parse @payload.body IssuerSession) null))) (!= @payload.purpose "answer"))
+        (emit PERSONA_SIGN_IN_REFUSED { error: (str/concat "persona sign-in refused: the development issuer answered " (str/concat @payload.status) " " @payload.body), kind: "issuer" })
+      ISSUER_UNREACHED -> ready when (str/startsWith @payload.key (str/concat "answer" @config.keySeparator))
+        (emit PERSONA_SIGN_IN_ANSWERED { status: 500, body: (json/stringify { success: false, error: (str/concat "the development issuer could not be reached: " @payload.error) }) })
+      ISSUER_UNREACHED -> ready when (not (str/startsWith @payload.key (str/concat "answer" @config.keySeparator)))
+        (emit PERSONA_SIGN_IN_REFUSED { error: (str/concat "persona sign-in refused: the development issuer could not be reached: " @payload.error), kind: "issuer" })
     }
 
     emits {
@@ -190,7 +224,7 @@ orbital DevPersonasOrbital {
       PERSONAS_HOST -> internal {
         value : string
       }
-        @description "Internal: the os/getenv answer for FIREBASE_AUTH_EMULATOR_HOST on a list."
+        @description "Internal: the os/getenv answer for ALMADAR_DEV_ISSUER on a list."
         @tier "internal"
       PERSONAS_ROWS -> internal {
         data : [DevPersona]!
@@ -207,7 +241,7 @@ orbital DevPersonasOrbital {
         value : string
         key : string!
       }
-        @description "Internal: the os/getenv answer for FIREBASE_AUTH_EMULATOR_HOST on a sign-in, keyed by the persona id."
+        @description "Internal: the os/getenv answer for ALMADAR_DEV_ISSUER on a sign-in, keyed by the persona id."
         @tier "internal"
       DP_POST -> external {
         key : string!
@@ -217,31 +251,12 @@ orbital DevPersonasOrbital {
         body : bytes!
         stream : string!
       }
-        @description "Internal: one call to the Auth emulator, for the HTTP client."
+        @description "Internal: one call to the development issuer's persona-sign-in hook, for the HTTP client; its key is the purpose, the clientId and the persona id joined by the keySeparator knob."
         @tier "internal"
       SIGN_IN_ROW -> internal {
         data : DevPersona!
       }
         @description "Internal: the persona row to sign in as."
-        @tier "internal"
-      SIGN_IN_CLAIMS -> internal {
-        data : DevPersona!
-      }
-        @description "Internal: the persona row read again for its claims."
-        @tier "internal"
-      SIGN_IN_CREATED -> internal {
-        status : number!
-        body : string!
-        key : string!
-      }
-        @description "Internal: the Auth emulator's answer to creating the user."
-        @tier "internal"
-      SIGN_IN_UPDATED -> internal {
-        status : number!
-        body : string!
-        key : string!
-      }
-        @description "Internal: the Auth emulator's answer to setting the display name and claims."
         @tier "internal"
       SIGN_IN_ROW_MISSED -> internal {
         error : string!
@@ -249,11 +264,20 @@ orbital DevPersonasOrbital {
       }
         @description "Internal: the persona row could not be read; code not-found when no row has that id."
         @tier "internal"
+      ISSUER_REPLIED -> internal {
+        purpose : string!
+        clientId : string!
+        id : string!
+        status : number!
+        body : string!
+      }
+        @description "Internal: the development issuer's answer to one persona-sign-in call, with the purpose (answer: the hook; act: a session sign-in), the clientId and the persona id its key carried."
+        @tier "internal"
       AUTO_HOST -> internal {
         value : string
         key : string
       }
-        @description "Internal: the os/getenv answer for FIREBASE_AUTH_EMULATOR_HOST at a session's start (autoSignIn)."
+        @description "Internal: the os/getenv answer for ALMADAR_DEV_ISSUER at a session's start (autoSignIn)."
         @tier "internal"
       AUTO_FAILED -> internal {
         error : string
@@ -278,31 +302,18 @@ orbital DevPersonasOrbital {
       }
         @description "Internal: the id of the identity row autoSignIn resolved to (an id match, else the first row of that role), or empty when none matched."
         @tier "internal"
-      TOKEN_MINT -> internal {
+      ACT_HOST -> internal {
+        value : string
         key : string!
-        purpose : string!
-        clientId : string!
       }
-        @description "Internal: build the emulator's unsigned custom token for the persona key, to sign in the clientId's session (empty: the session the step runs in)."
+        @description "Internal: the os/getenv answer for ALMADAR_DEV_ISSUER on an act-as, keyed by the call key."
         @tier "internal"
-      ANSWER_TOKEN_MINT -> internal {
-        key : string!
+      ACT_HOST_FAILED -> internal {
+        error : string
+        kind : string
       }
-        @description "Internal: build the emulator's unsigned custom token for the persona key a sign-in update answered; the answer carries it back to the caller and never signs a session in."
+        @description "Internal: the environment could not be read for an act-as; the sign-in is refused no-dev-issuer."
         @tier "internal"
-      ANSWER_TOKEN_MINTED -> internal {
-        key : string!
-        token : string!
-      }
-        @description "Internal: the unsigned custom token a sign-in update answered, on its way back to the caller."
-        @tier "internal"
-      TOKEN_MINTED -> internal {
-        key : string!
-        purpose : string!
-        clientId : string!
-        token : string!
-      }
-        @description "Internal: the unsigned custom token of one persona, on its way to the binder as an ask."
       PERSONA_BEARER -> external {
         requestId : number
         authorization : string
@@ -311,89 +322,83 @@ orbital DevPersonasOrbital {
       }
         @description "Internal: the persona's ask to PersonaBinding, the one owner of a sign-in: sign the clientId's session in (self: the session the step runs in) with this bearer."
         @tier "internal"
+      PERSONA_VERIFY_ASK -> external {
+        requestId : number
+        authorization : string
+      }
+        @description "Internal: the binder's verify ask, handed to PersonaBearer once ALMADAR_DEV_ISSUER names the development issuer."
+        @tier "internal"
       PERSONA_VERIFIED -> external {
         requestId : number
         verified : Verified!
       }
-        @description "Internal: the emulator token verified (jws/verify, allowUnsigned, the emulator issuer); the binder signs it in."
+        @description "Internal: the development issuer's token verified (PersonaBearer); the binder signs it in."
         @tier "internal"
       PERSONA_REFUSED -> external {
         requestId : number
         reason : string!
       }
-        @description "Internal: the emulator token was refused: no-emulator when FIREBASE_AUTH_EMULATOR_HOST does not name the Auth emulator, else the jws/verify failure kind."
+        @description "Internal: the token was refused: no-dev-issuer when ALMADAR_DEV_ISSUER does not name the development issuer, else PersonaBearer's reason."
         @tier "internal"
       VERIFY_HOST -> internal {
         value : string
         key : string
       }
-        @description "Internal: the os/getenv answer for FIREBASE_AUTH_EMULATOR_HOST on the binder's verify ask, keyed by the authorization header."
+        @description "Internal: the os/getenv answer for ALMADAR_DEV_ISSUER on the binder's verify ask, keyed by the authorization header."
         @tier "internal"
       VERIFY_HOST_FAILED -> internal {
         error : string
         kind : string
       }
-        @description "Internal: the environment could not be read for the verify ask; the token is refused no-emulator."
-        @tier "internal"
+        @description "Internal: the environment could not be read for the verify ask; the token is refused no-dev-issuer."
         @tier "internal"
       PERSONA_SIGNED_IN -> external {
         subject : string
       }
-        @description "The session is signed in as the persona: PersonaBinding bound the subject its emulator token verified as."
+        @description "The session is signed in as the persona: PersonaBinding bound the subject its token verified as."
         @synonyms "persona signed in"
         @tier "primary"
       PERSONA_SIGN_IN_REFUSED -> external {
         error : string
         kind : string
       }
-        @description "The sign-in was refused; kind is the binder's reason: no-emulator when FIREBASE_AUTH_EMULATOR_HOST does not name the Auth emulator (or cannot be read), a jws/verify failure kind, identity-<kind> when the kernel refused the sign-in (identity-no-identity: the persona has no identity row), no-client-session or anonymous."
+        @description "The sign-in was refused; kind is no-dev-issuer when ALMADAR_DEV_ISSUER does not name the development issuer (or cannot be read), issuer when the issuer refused or could not be reached, a std-bearer-verify reason, identity-<kind> when the kernel refused the sign-in (identity-no-identity: the persona has no identity row), no-client-session, anonymous or no-persona."
         @synonyms "persona sign-in refused"
         @tier "primary"
       SIGN_IN_FAILED -> internal {
         error : string
       }
-        @description "Internal: the environment, the row or the Auth emulator could not be reached."
+        @description "Internal: the environment could not be read on a sign-in."
         @tier "internal"
     }
 
     config {
+      issuer : string = @config.devIssuer
+        @label "Development issuer"
+        @description "The orbital devIssuer knob, read by this trait."
+        @tier "infra"
+      issuerApp : string = @config.devIssuerApp
+        @label "Issuer app"
+        @description "The orbital devIssuerApp knob, read by this trait."
+        @tier "infra"
       maxRows : number = 200
         @label "Personas listed"
         @description "Most persona rows the personas hook may read. The hook answers the whole list for the switcher, so a partial list would hide personas; an identity entity with more rows is refused with a 500 instead of listing part of it."
         @synonyms "persona limit, list cap"
         @tier "policy"
-      authEmulatorHost : string = "127.0.0.1:9099"
-        @label "Auth emulator host"
-        @description "The host:port FIREBASE_AUTH_EMULATOR_HOST must name for the hooks to answer; anything else, or unset, answers 404."
-        @synonyms "auth emulator, emulator host"
+      personaPath : string = "/apps/almadar-auth-dev/api/hooks/persona-sign-in"
+        @label "Persona sign-in path"
+        @description "The path of the issuer's persona-sign-in hook."
         @tier "infra"
-      projectId : string = "demo-almadar"
-        @label "Project"
-        @description "The demo project the Auth emulator runs under, the same one std-firebase-emulators starts."
-        @synonyms "firebase project"
-        @tier "infra"
-      epoch : instant = "1970-01-01T00:00:00.000Z"
-        @label "Epoch"
-        @description "The instant token times (iat, exp) count seconds from."
+      keySeparator : string = "\u{1F}"
+        @label "Call key separator"
+        @description "Joins the purpose, the clientId and the persona id into one HTTP call key."
         @tier "infra"
       autoSignIn : string = ""
         @label "Auto sign-in persona"
-        @description "The ALMADAR_PERSONA spec of the persona to sign in as: an identity row id, else the first row whose role is this value; empty signs nobody in. A new session of an app running against the Auth emulator (FIREBASE_AUTH_EMULATOR_HOST equal to authEmulatorHost) reads the identity rows at its start, resolves the spec and signs in as that row: its unsigned emulator token is one ask to PersonaBinding, the same path as the persona picker. A spec no row matches answers PERSONA_SIGN_IN_REFUSED naming it and leaves the session signed out. Never signs in anywhere else."
-        @synonyms "default persona, dev user, emulator user"
+        @description "The ALMADAR_PERSONA spec of the persona to sign in as: an identity row id, else the first row whose role is this value; empty signs nobody in. A new session of an app running with ALMADAR_DEV_ISSUER equal to the issuer knob reads the identity rows at its start, resolves the spec and signs in as that row: the issuer's token is one ask to PersonaBinding, the same path as the persona picker. A spec no row matches answers PERSONA_SIGN_IN_REFUSED naming it and leaves the session signed out. Never signs in anywhere else."
+        @synonyms "default persona, dev user"
         @tier "policy"
-      emulatorIssuer : string = ""
-        @label "Emulator issuer"
-        @description "The iss of the emulator custom tokens this atom mints and verifies; empty uses https://securetoken.google.com/<projectId>, the issuer of the emulator's ID tokens, so the same tokens verify in std-bearer-verify when its issuer is that. jws/verify accepts an unsigned token only when its iss equals the call's issuer."
-        @tier "infra"
-      emulatorAudience : string = ""
-        @label "Emulator audience"
-        @description "The aud of the emulator custom tokens; empty uses the projectId."
-        @tier "infra"
-      reservedClaims : [string] = ["acr", "amr", "at_hash", "aud", "auth_time", "azp", "cnf", "c_hash", "exp", "firebase", "iat", "iss", "jti", "nbf", "nonce", "sub"]
-        @label "Reserved claims"
-        @description "Token claim names Firebase reserves; a persona field named like one refuses the sign-in."
-        @synonyms "reserved token claims"
-        @tier "infra"
     }
 
     listens {
@@ -403,27 +408,47 @@ orbital DevPersonasOrbital {
         headers : Map string string
         body : bytes!
       }
-        @description "Internal: the HTTP client's reply from the Auth emulator, before its body is read as text."
+        @description "Internal: the HTTP client's reply from the development issuer, before its body is read as text."
+      ISSUER_UNREACHED {
+        key : string!
+        error : string!
+        kind : string!
+      }
+        @description "Internal: the development issuer could not be reached for one call."
       PERSONA_ACT_AS -> input {
         persona : string!
         clientId : string?
       }
-        @description "Sign a session in as the persona with this id: the clientId's session, or with none the session the step runs in (the seeder dispatches it into each per-owner session). Its unsigned emulator token is one ask to PersonaBinding; answers PERSONA_SIGNED_IN { subject } or PERSONA_SIGN_IN_REFUSED { error, kind }."
+        @description "Sign a session in as the persona with this id: the clientId's session, or with none the session the step runs in (the seeder dispatches it into each per-owner session). The development issuer's token is one ask to PersonaBinding; answers PERSONA_SIGNED_IN { subject } or PERSONA_SIGN_IN_REFUSED { error, kind }."
         @synonyms "act as persona, seed as persona"
       TOKEN_SIGN_IN_REQUESTED {
         token : string!
         clientId : string?
       }
-        @description "Sign a session in (the clientId's, or the one the step runs in) with an emulator custom token a persona sign-in answered, as one ask to PersonaBinding; answers PERSONA_SIGNED_IN or PERSONA_SIGN_IN_REFUSED."
+        @description "Sign a session in (the clientId's, or the one the step runs in) with an idToken a persona sign-in answered, as one ask to PersonaBinding; answers PERSONA_SIGNED_IN or PERSONA_SIGN_IN_REFUSED."
+        @synonyms "sign in with persona token"
       PersonaBinding.BEARER_VERIFY -> PERSONA_VERIFY
       PersonaBinding.IDENTITY_BOUND -> PERSONA_BOUND
       PersonaBinding.IDENTITY_REFUSED -> PERSONA_UNBOUND
       PersonaBinding.IDENTITY_ANONYMOUS -> PERSONA_UNBOUND with { requestId: ?requestId, reason: "anonymous" }
+      PersonaBearer.BEARER_VERIFIED -> BEARER_OK
+      PersonaBearer.BEARER_REFUSED -> BEARER_NO
+      PersonaBearer.BEARER_ANONYMOUS -> BEARER_NO with { requestId: ?requestId, reason: "anonymous" }
       PERSONA_VERIFY {
         requestId : number
         authorization : string
       }
         @description "Internal: the binder asks this atom to verify a persona's bearer."
+      BEARER_OK {
+        requestId : number
+        verified : Verified!
+      }
+        @description "Internal: PersonaBearer verified the persona's bearer."
+      BEARER_NO {
+        requestId : number
+        reason : string!
+      }
+        @description "Internal: PersonaBearer refused the persona's bearer."
       PERSONA_BOUND {
         requestId : number
         subject : string
@@ -434,9 +459,8 @@ orbital DevPersonasOrbital {
         reason : string!
       }
         @description "Internal: the binder refused the persona's ask, with its reason."
-        @synonyms "sign in with persona token"
       PersonaHttp.HTTP_REPLIED -> PERSONA_REPLIED
-      PersonaHttp.HTTP_FAILED -> SIGN_IN_FAILED
+      PersonaHttp.HTTP_FAILED -> ISSUER_UNREACHED
       PERSONAS_REQUESTED {
       }
         @description "A client asks for the persona list; answered by PERSONAS_ANSWERED, as the hook is."
@@ -454,10 +478,34 @@ orbital DevPersonasOrbital {
         headers : Map string string
         rawBody : string
       }
-        @description "Sign in as one persona on the Auth emulator and answer its custom token."
+        @description "Sign in as one persona through the development issuer and answer its session."
         @synonyms "sign in as persona, impersonate"
     }
   }
 
-  page boot as DevPersonasOrbitalStart -> DevPersonas, PersonaBinding, PersonaHttp, PersonaHttpFrame
+  config {
+    devIssuer : string = "http://auth-dev.localhost:8088"
+      @label "Development issuer"
+      @description "The development issuer's origin: the iss its tokens carry, and the value ALMADAR_DEV_ISSUER must hold for the hooks to answer and a persona to sign in; anything else, or unset, answers 404 and refuses."
+      @synonyms "dev issuer, persona issuer"
+      @tier "infra"
+    issuerHost : string = "127.0.0.1"
+      @label "Development issuer host"
+      @description "The address the persona-sign-in and JWKS calls connect to, and their host header: a literal IP, because os/tcp-connect refuses a name that resolves to a private address (auth-dev.localhost is loopback)."
+      @tier "infra"
+    issuerPort : number = 8088
+      @label "Development issuer port"
+      @description "The port of the development issuer, plain TCP."
+      @tier "infra"
+    jwksPath : string = "/apps/almadar-auth-dev/api/hooks/jwks"
+      @label "Keys path"
+      @description "The path of the issuer's JWKS hook, asked with POST."
+      @tier "infra"
+    devIssuerApp : string = "almadar-dev"
+      @label "Issuer app"
+      @description "The app id the issuer signs persona sessions for: the aud of their tokens."
+      @tier "infra"
+  }
+
+  page boot as DevPersonasOrbitalStart -> DevPersonas, PersonaBinding, PersonaBearer, PersonaKeys, PersonaKeysFrame, PersonaHttp, PersonaHttpFrame
 }

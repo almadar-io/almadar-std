@@ -4361,6 +4361,293 @@
           }
         }
       ]
+    },
+    {
+      "id": "control-deployTo-a-box-deploy-leaves-out-an-app-that-names-only-local",
+      "config": {
+        "apps": [
+          {
+            "name": "shop",
+            "program": "p/shop.lolo",
+            "site": "shop-site",
+            "staticDir": "",
+            "env": {
+              "FIRESTORE_DATABASE_ID": "shopdb",
+              "X": "1"
+            },
+            "firestoreDatabase": "shopdb"
+          },
+          {
+            "name": "blog",
+            "program": "p/blog.lolo",
+            "site": "",
+            "staticDir": "",
+            "env": {},
+            "firestoreDatabase": ""
+          },
+          {
+            "name": "dev",
+            "program": "p/dev.lolo",
+            "site": "",
+            "staticDir": "",
+            "env": {},
+            "firestoreDatabase": "",
+            "deployTo": [
+              "local"
+            ]
+          }
+        ],
+        "targets": [
+          {
+            "name": "box",
+            "env": {},
+            "indexes": true
+          },
+          {
+            "name": "local",
+            "env": {
+              "FIRESTORE_AUTH": "emulator",
+              "FIRESTORE_DATABASE_ID": "(default)"
+            },
+            "indexes": false
+          }
+        ],
+        "defaultTarget": "local"
+      },
+      "steps": [
+        {
+          "event": "FLEET_ARGS_DONE",
+          "from": "ready",
+          "payload": {
+            "stage": "fleet",
+            "flags": {
+              "target": [
+                "box"
+              ]
+            },
+            "positionals": [
+              "deploy"
+            ],
+            "errors": [],
+            "words": []
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "FLEET_DEPLOY",
+                "payload": {
+                  "target": "box",
+                  "only": [],
+                  "apps": [
+                    {
+                      "name": "shop",
+                      "program": "p/shop.lolo",
+                      "site": "shop-site",
+                      "staticDir": "",
+                      "env": {
+                        "FIRESTORE_DATABASE_ID": "shopdb",
+                        "X": "1"
+                      },
+                      "firestoreDatabase": "shopdb"
+                    },
+                    {
+                      "name": "blog",
+                      "program": "p/blog.lolo",
+                      "site": "",
+                      "staticDir": "",
+                      "env": {},
+                      "firestoreDatabase": ""
+                    }
+                  ]
+                }
+              }
+            ],
+            "entity": {
+              "busy": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-deployTo-asking-for-the-app-on-another-target-is-refused",
+      "config": {
+        "apps": [
+          {
+            "name": "shop",
+            "program": "p/shop.lolo",
+            "site": "shop-site",
+            "staticDir": "",
+            "env": {
+              "FIRESTORE_DATABASE_ID": "shopdb",
+              "X": "1"
+            },
+            "firestoreDatabase": "shopdb"
+          },
+          {
+            "name": "blog",
+            "program": "p/blog.lolo",
+            "site": "",
+            "staticDir": "",
+            "env": {},
+            "firestoreDatabase": ""
+          },
+          {
+            "name": "dev",
+            "program": "p/dev.lolo",
+            "site": "",
+            "staticDir": "",
+            "env": {},
+            "firestoreDatabase": "",
+            "deployTo": [
+              "local"
+            ]
+          }
+        ],
+        "targets": [
+          {
+            "name": "box",
+            "env": {},
+            "indexes": true
+          },
+          {
+            "name": "local",
+            "env": {
+              "FIRESTORE_AUTH": "emulator",
+              "FIRESTORE_DATABASE_ID": "(default)"
+            },
+            "indexes": false
+          }
+        ],
+        "defaultTarget": "local"
+      },
+      "steps": [
+        {
+          "event": "FLEET_ARGS_DONE",
+          "from": "ready",
+          "payload": {
+            "stage": "fleet",
+            "flags": {
+              "target": [
+                "box"
+              ],
+              "only": [
+                "dev"
+              ]
+            },
+            "positionals": [
+              "deploy"
+            ],
+            "errors": [],
+            "words": []
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "FLEET_ANSWERED",
+                "payload": {
+                  "status": 400,
+                  "body": "error: dev does not deploy to target box"
+                }
+              }
+            ],
+            "neverEmits": [
+              "FLEET_DEPLOY"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "deployTo-the-named-target-places-the-app",
+      "config": {
+        "apps": [
+          {
+            "name": "shop",
+            "program": "p/shop.lolo",
+            "site": "shop-site",
+            "staticDir": "",
+            "env": {
+              "FIRESTORE_DATABASE_ID": "shopdb",
+              "X": "1"
+            },
+            "firestoreDatabase": "shopdb"
+          },
+          {
+            "name": "blog",
+            "program": "p/blog.lolo",
+            "site": "",
+            "staticDir": "",
+            "env": {},
+            "firestoreDatabase": ""
+          },
+          {
+            "name": "dev",
+            "program": "p/dev.lolo",
+            "site": "",
+            "staticDir": "",
+            "env": {},
+            "firestoreDatabase": "",
+            "deployTo": [
+              "local"
+            ]
+          }
+        ],
+        "targets": [
+          {
+            "name": "box",
+            "env": {},
+            "indexes": true
+          },
+          {
+            "name": "local",
+            "env": {
+              "FIRESTORE_AUTH": "emulator",
+              "FIRESTORE_DATABASE_ID": "(default)"
+            },
+            "indexes": false
+          }
+        ],
+        "defaultTarget": "local"
+      },
+      "steps": [
+        {
+          "event": "FLEET_ARGS_DONE",
+          "from": "ready",
+          "payload": {
+            "stage": "fleet",
+            "flags": {
+              "target": [
+                "local"
+              ],
+              "only": [
+                "dev"
+              ]
+            },
+            "positionals": [
+              "deploy"
+            ],
+            "errors": [],
+            "words": []
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "FLEET_DEPLOY",
+                "payload": {
+                  "target": "local",
+                  "only": [
+                    "dev"
+                  ]
+                }
+              }
+            ],
+            "entity": {
+              "busy": true
+            }
+          }
+        }
+      ]
     }
   ]
 }

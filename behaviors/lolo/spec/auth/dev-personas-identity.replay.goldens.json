@@ -1,235 +1,415 @@
 {
- "atom": "spec/auth/dev-personas-identity.lolo",
- "trait": "DevPersonas",
- "note": "PERSONA_ACT_AS over a runtime [identity] entity: the persona token is one ask to PersonaBinding, which signs the dispatching session in (the next step reads it as @user); a session that never acted stays the anonymous viewer.",
- "cases": [
-  {
-   "id": "act-as-signs-the-session-in-with-subject-the-persona",
-   "steps": [
+  "atom": "spec/auth/dev-personas-identity.lolo",
+  "trait": "DevPersonas",
+  "note": "DevPersonas over a runtime [identity] entity: the development issuer's session for a persona is one ask to PersonaBinding, which signs the dispatching session in once PersonaBearer verifies it (the next step reads it as @user); a session that never acted stays the anonymous viewer.",
+  "cases": [
     {
-     "trait": "DevPersonas",
-     "from": "ready",
-     "event": "PERSONA_ACT_AS",
-     "payload": {
-      "persona": "ada"
-     },
-     "expect": {
-      "fired": true,
-      "neverEmits": [
-       "PERSONA_SIGNED_IN",
-       "PERSONA_SIGN_IN_REFUSED"
-      ]
-     }
-    },
-    {
-     "trait": "DevPersonas",
-     "from": "ready",
-     "event": "VERIFY_HOST",
-     "payload": {
-      "value": "127.0.0.1:9099",
-      "key": "Bearer eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.eyJpc3MiOiJmaXJlYmFzZS1hdXRoLWVtdWxhdG9yQGV4YW1wbGUuY29tIiwiYXVkIjoiZGVtby1hbG1hZGFyIiwic3ViIjoiYWRhIiwidWlkIjoiYWRhIiwiZXhwIjo0MTAyNDQ0ODAwfQ."
-     },
-     "expect": {
-      "emits": [
-       {
-        "event": "PERSONA_SIGNED_IN",
-        "payload": {
-         "subject": "ada"
+      "id": "act-as-signs-the-session-in-with-subject-the-persona",
+      "steps": [
+        {
+          "trait": "PersonaBearer",
+          "from": "idle",
+          "event": "HELD_DRAIN",
+          "payload": {},
+          "entity": {
+            "id": "bearer",
+            "keys": [
+              {
+                "kty": "EC",
+                "crv": "P-256",
+                "x": "6mjXtv7fC3GHiTjVHXH4cp4Ky4wsbfiz156KS5CUnuA",
+                "y": "KidEyXLJ_OeHAUqWSo6gyE1xT-qk3oI_6FoiSk3QSPo",
+                "kid": "k1",
+                "alg": "ES256",
+                "use": "sig"
+              }
+            ],
+            "expiresAt": "2100-01-01T00:00:00.000Z",
+            "issuer": "http://auth-dev.localhost:8088",
+            "audience": "almadar-dev",
+            "queue": [],
+            "held": [],
+            "ready": true,
+            "reading": true,
+            "pendingReads": 0,
+            "unsigned": false,
+            "keysEnabled": false,
+            "emulator": false
+          },
+          "expect": {}
+        },
+        {
+          "trait": "DevPersonas",
+          "from": "ready",
+          "event": "ISSUER_REPLIED",
+          "payload": {
+            "purpose": "act",
+            "clientId": "",
+            "id": "ada",
+            "status": 200,
+            "body": "{\"idToken\":\"h.p.s\",\"refreshToken\":\"rt\",\"expiresIn\":3600}"
+          },
+          "expect": {
+            "fired": true,
+            "neverEmits": [
+              "PERSONA_SIGNED_IN",
+              "PERSONA_SIGN_IN_REFUSED"
+            ]
+          }
+        },
+        {
+          "trait": "DevPersonas",
+          "from": "ready",
+          "event": "VERIFY_HOST",
+          "payload": {
+            "value": "http://auth-dev.localhost:8088",
+            "key": "Bearer eyJhbGciOiJFUzI1NiIsImtpZCI6ImsxIiwidHlwIjoiSldUIn0.eyJpc3MiOiJodHRwOi8vYXV0aC1kZXYubG9jYWxob3N0OjgwODgiLCJhdWQiOiJhbG1hZGFyLWRldiIsInN1YiI6ImFkYSIsImlhdCI6MTcwMDAwMDAwMCwiZXhwIjo0MTAyNDQ0ODAwfQ.xYXm1GHRzc5bxLGcd8usQzr0SxXQla_gZwrnP2wwdAFE-1a6k0y6okmYgmA2ZHReMliRR6pK6TbaIhcRtVdGUg"
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "PERSONA_SIGNED_IN",
+                "payload": {
+                  "subject": "ada"
+                }
+              }
+            ],
+            "neverEmits": [
+              "PERSONA_SIGN_IN_REFUSED"
+            ]
+          }
+        },
+        {
+          "trait": "Who",
+          "from": "idle",
+          "event": "WHO",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "WHOAMI",
+                "payload": {
+                  "id": "ada",
+                  "role": "member"
+                }
+              }
+            ]
+          }
         }
-       }
       ],
-      "neverEmits": [
-       "PERSONA_SIGN_IN_REFUSED"
+      "defaults": [
+        "PersonaBinding"
+      ]
+    },
+    {
+      "id": "control-a-second-session-that-never-acted-has-no-identity",
+      "steps": [
+        {
+          "trait": "DevPersonas",
+          "from": "ready",
+          "event": "PERSONAS_HOST",
+          "payload": {
+            "value": ""
+          },
+          "expect": {
+            "fired": true
+          }
+        },
+        {
+          "trait": "Who",
+          "from": "idle",
+          "event": "WHO",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "WHOAMI",
+                "payload": {
+                  "id": "anonymous",
+                  "role": "anonymous"
+                }
+              }
+            ]
+          }
+        }
       ],
-      "fired": true
-     }
+      "defaults": [
+        "PersonaBinding"
+      ]
     },
     {
-     "trait": "Who",
-     "from": "idle",
-     "event": "WHO",
-     "payload": {},
-     "expect": {
-      "fired": true,
-      "emits": [
-       {
-        "event": "WHOAMI",
-        "payload": {
-         "id": "ada",
-         "role": "member"
+      "id": "act-as-another-persona-binds-that-subject",
+      "steps": [
+        {
+          "trait": "PersonaBearer",
+          "from": "idle",
+          "event": "HELD_DRAIN",
+          "payload": {},
+          "entity": {
+            "id": "bearer",
+            "keys": [
+              {
+                "kty": "EC",
+                "crv": "P-256",
+                "x": "6mjXtv7fC3GHiTjVHXH4cp4Ky4wsbfiz156KS5CUnuA",
+                "y": "KidEyXLJ_OeHAUqWSo6gyE1xT-qk3oI_6FoiSk3QSPo",
+                "kid": "k1",
+                "alg": "ES256",
+                "use": "sig"
+              }
+            ],
+            "expiresAt": "2100-01-01T00:00:00.000Z",
+            "issuer": "http://auth-dev.localhost:8088",
+            "audience": "almadar-dev",
+            "queue": [],
+            "held": [],
+            "ready": true,
+            "reading": true,
+            "pendingReads": 0,
+            "unsigned": false,
+            "keysEnabled": false,
+            "emulator": false
+          },
+          "expect": {}
+        },
+        {
+          "trait": "DevPersonas",
+          "from": "ready",
+          "event": "ISSUER_REPLIED",
+          "payload": {
+            "purpose": "act",
+            "clientId": "",
+            "id": "bob",
+            "status": 200,
+            "body": "{\"idToken\":\"h.p.s\",\"refreshToken\":\"rt\",\"expiresIn\":3600}"
+          },
+          "expect": {
+            "fired": true,
+            "neverEmits": [
+              "PERSONA_SIGNED_IN",
+              "PERSONA_SIGN_IN_REFUSED"
+            ]
+          }
+        },
+        {
+          "trait": "DevPersonas",
+          "from": "ready",
+          "event": "VERIFY_HOST",
+          "payload": {
+            "value": "http://auth-dev.localhost:8088",
+            "key": "Bearer eyJhbGciOiJFUzI1NiIsImtpZCI6ImsxIiwidHlwIjoiSldUIn0.eyJpc3MiOiJodHRwOi8vYXV0aC1kZXYubG9jYWxob3N0OjgwODgiLCJhdWQiOiJhbG1hZGFyLWRldiIsInN1YiI6ImJvYiIsImlhdCI6MTcwMDAwMDAwMCwiZXhwIjo0MTAyNDQ0ODAwfQ.6CUUV1lmasPwJsKnijTrJR42MUmEQSjgn4OpWxj8LNFnPcA5jVt302Nd4paiToOi4YgLUOWkCHv5YrpJ_Aw6bA"
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "PERSONA_SIGNED_IN",
+                "payload": {
+                  "subject": "bob"
+                }
+              }
+            ],
+            "neverEmits": [
+              "PERSONA_SIGN_IN_REFUSED"
+            ]
+          }
+        },
+        {
+          "trait": "Who",
+          "from": "idle",
+          "event": "WHO",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "WHOAMI",
+                "payload": {
+                  "id": "bob"
+                }
+              }
+            ]
+          }
         }
-       }
-      ]
-     }
-    }
-   ],
-   "defaults": [
-    "PersonaBinding"
-   ]
-  },
-  {
-   "id": "control-a-second-session-that-never-acted-has-no-identity",
-   "steps": [
-    {
-     "trait": "DevPersonas",
-     "from": "ready",
-     "event": "PERSONAS_HOST",
-     "payload": {
-      "value": ""
-     },
-     "expect": {
-      "fired": true
-     }
-    },
-    {
-     "trait": "Who",
-     "from": "idle",
-     "event": "WHO",
-     "payload": {},
-     "expect": {
-      "fired": true,
-      "emits": [
-       {
-        "event": "WHOAMI",
-        "payload": {
-         "id": "anonymous",
-         "role": "anonymous"
-        }
-       }
-      ]
-     }
-    }
-   ],
-   "defaults": [
-    "PersonaBinding"
-   ]
-  },
-  {
-   "id": "act-as-another-persona-binds-that-subject",
-   "steps": [
-    {
-     "trait": "DevPersonas",
-     "from": "ready",
-     "event": "PERSONA_ACT_AS",
-     "payload": {
-      "persona": "bob"
-     },
-     "expect": {
-      "fired": true,
-      "neverEmits": [
-       "PERSONA_SIGNED_IN",
-       "PERSONA_SIGN_IN_REFUSED"
-      ]
-     }
-    },
-    {
-     "trait": "DevPersonas",
-     "from": "ready",
-     "event": "VERIFY_HOST",
-     "payload": {
-      "value": "127.0.0.1:9099",
-      "key": "Bearer eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.eyJpc3MiOiJmaXJlYmFzZS1hdXRoLWVtdWxhdG9yQGV4YW1wbGUuY29tIiwiYXVkIjoiZGVtby1hbG1hZGFyIiwic3ViIjoiYm9iIiwidWlkIjoiYm9iIiwiZXhwIjo0MTAyNDQ0ODAwfQ."
-     },
-     "expect": {
-      "emits": [
-       {
-        "event": "PERSONA_SIGNED_IN",
-        "payload": {
-         "subject": "bob"
-        }
-       }
       ],
-      "fired": true
-     }
-    },
-    {
-     "trait": "Who",
-     "from": "idle",
-     "event": "WHO",
-     "payload": {},
-     "expect": {
-      "fired": true,
-      "emits": [
-       {
-        "event": "WHOAMI",
-        "payload": {
-         "id": "bob"
-        }
-       }
+      "defaults": [
+        "PersonaBinding"
       ]
-     }
-    }
-   ],
-   "defaults": [
-    "PersonaBinding"
-   ]
-  },
-  {
-   "id": "control-act-as-without-the-emulator-host-leaves-the-session-anonymous",
-   "note": "Production: the host is unset, so the dev persona sign-in is refused and the session keeps the anonymous viewer.",
-   "steps": [
-    {
-     "trait": "DevPersonas",
-     "from": "ready",
-     "event": "PERSONA_ACT_AS",
-     "payload": {
-      "persona": "ada"
-     },
-     "expect": {
-      "fired": true
-     }
     },
     {
-     "trait": "DevPersonas",
-     "from": "ready",
-     "event": "VERIFY_HOST",
-     "payload": {
-      "value": "",
-      "key": "Bearer eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.eyJpc3MiOiJmaXJlYmFzZS1hdXRoLWVtdWxhdG9yQGV4YW1wbGUuY29tIiwiYXVkIjoiZGVtby1hbG1hZGFyIiwic3ViIjoiYWRhIiwidWlkIjoiYWRhIiwiZXhwIjo0MTAyNDQ0ODAwfQ."
-     },
-     "expect": {
-      "fired": true,
-      "emits": [
-       {
-        "event": "PERSONA_REFUSED",
-        "payload": {
-         "reason": "no-emulator"
+      "id": "control-verify-without-the-dev-issuer-env-leaves-the-session-anonymous",
+      "note": "Production: ALMADAR_DEV_ISSUER is unset, so the persona token is refused and the session keeps the anonymous viewer.",
+      "steps": [
+        {
+          "trait": "DevPersonas",
+          "from": "ready",
+          "event": "ISSUER_REPLIED",
+          "payload": {
+            "purpose": "act",
+            "clientId": "",
+            "id": "ada",
+            "status": 200,
+            "body": "{\"idToken\":\"h.p.s\",\"refreshToken\":\"rt\",\"expiresIn\":3600}"
+          },
+          "expect": {
+            "fired": true,
+            "neverEmits": [
+              "PERSONA_SIGNED_IN",
+              "PERSONA_SIGN_IN_REFUSED"
+            ]
+          }
+        },
+        {
+          "trait": "DevPersonas",
+          "from": "ready",
+          "event": "VERIFY_HOST",
+          "payload": {
+            "value": "",
+            "key": "Bearer h.p.s"
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "PERSONA_REFUSED",
+                "payload": {
+                  "reason": "no-dev-issuer"
+                }
+              },
+              {
+                "event": "PERSONA_SIGN_IN_REFUSED",
+                "payload": {
+                  "kind": "no-dev-issuer"
+                }
+              }
+            ],
+            "neverEmits": [
+              "PERSONA_SIGNED_IN"
+            ]
+          }
+        },
+        {
+          "trait": "Who",
+          "from": "idle",
+          "event": "WHO",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "WHOAMI",
+                "payload": {
+                  "id": "anonymous",
+                  "role": "anonymous"
+                }
+              }
+            ]
+          }
         }
-       },
-       {
-        "event": "PERSONA_SIGN_IN_REFUSED",
-        "payload": {
-         "kind": "no-emulator"
-        }
-       }
       ],
-      "neverEmits": [
-       "PERSONA_SIGNED_IN"
+      "defaults": [
+        "PersonaBinding"
       ]
-     }
     },
     {
-     "trait": "Who",
-     "from": "idle",
-     "event": "WHO",
-     "payload": {},
-     "expect": {
-      "fired": true,
-      "emits": [
-       {
-        "event": "WHOAMI",
-        "payload": {
-         "id": "anonymous",
-         "role": "anonymous"
+      "id": "control-a-token-with-a-broken-signature-is-refused",
+      "steps": [
+        {
+          "trait": "PersonaBearer",
+          "from": "idle",
+          "event": "HELD_DRAIN",
+          "payload": {},
+          "entity": {
+            "id": "bearer",
+            "keys": [
+              {
+                "kty": "EC",
+                "crv": "P-256",
+                "x": "6mjXtv7fC3GHiTjVHXH4cp4Ky4wsbfiz156KS5CUnuA",
+                "y": "KidEyXLJ_OeHAUqWSo6gyE1xT-qk3oI_6FoiSk3QSPo",
+                "kid": "k1",
+                "alg": "ES256",
+                "use": "sig"
+              }
+            ],
+            "expiresAt": "2100-01-01T00:00:00.000Z",
+            "issuer": "http://auth-dev.localhost:8088",
+            "audience": "almadar-dev",
+            "queue": [],
+            "held": [],
+            "ready": true,
+            "reading": true,
+            "pendingReads": 0,
+            "unsigned": false,
+            "keysEnabled": false,
+            "emulator": false
+          },
+          "expect": {}
+        },
+        {
+          "trait": "DevPersonas",
+          "from": "ready",
+          "event": "ISSUER_REPLIED",
+          "payload": {
+            "purpose": "act",
+            "clientId": "",
+            "id": "ada",
+            "status": 200,
+            "body": "{\"idToken\":\"h.p.s\",\"refreshToken\":\"rt\",\"expiresIn\":3600}"
+          },
+          "expect": {
+            "fired": true,
+            "neverEmits": [
+              "PERSONA_SIGNED_IN",
+              "PERSONA_SIGN_IN_REFUSED"
+            ]
+          }
+        },
+        {
+          "trait": "DevPersonas",
+          "from": "ready",
+          "event": "VERIFY_HOST",
+          "payload": {
+            "value": "http://auth-dev.localhost:8088",
+            "key": "Bearer eyJhbGciOiJFUzI1NiIsImtpZCI6ImsxIiwidHlwIjoiSldUIn0.eyJpc3MiOiJodHRwOi8vYXV0aC1kZXYubG9jYWxob3N0OjgwODgiLCJhdWQiOiJhbG1hZGFyLWRldiIsInN1YiI6ImFkYSIsImlhdCI6MTcwMDAwMDAwMCwiZXhwIjo0MTAyNDQ0ODAwfQ.xYXm1GHRzc5bxLGcd8usQzr0SxXQla_gZwrnP2wwdAFE-1a6k0y6okmYgmA2ZHReMliRR6pK6TbaIhcRtVAAAA"
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "PERSONA_SIGN_IN_REFUSED"
+              }
+            ],
+            "neverEmits": [
+              "PERSONA_SIGNED_IN"
+            ]
+          }
+        },
+        {
+          "trait": "Who",
+          "from": "idle",
+          "event": "WHO",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "WHOAMI",
+                "payload": {
+                  "id": "anonymous",
+                  "role": "anonymous"
+                }
+              }
+            ]
+          }
         }
-       }
+      ],
+      "defaults": [
+        "PersonaBinding"
       ]
-     }
     }
-   ],
-   "defaults": [
-    "PersonaBinding"
-   ]
-  }
- ]
+  ]
 }

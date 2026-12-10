@@ -1,8 +1,7 @@
 app std-orb-serve-handoff [
   version: "1.0.0",
-  env: ["FIREBASE_AUTH_EMULATOR_HOST", "FIREBASE_PROJECT_ID", "FIREBASE_WEB_CONFIG"],
   fs: { env HOME: ".almadar/serve/**": [write, create], "/**": [read] },
-  description: "std-orb-serve-handoff — the half of `orb serve` that turns a resolved app and its server into the bootloader hand-off, composed by std-orb-serve and std-orb-launchpad. It hears the serve engine's SERVE_DECLARED_READY (an app that declares its own http endpoint, composed alone with the serve options set on that orbital) or SERVE_COMPOSE_READY (the app and the std-http-server program that wraps it, composed with the listen grant for host:port and, when a client is served, the anchored cwd read grant of its folder) and composes them with program/compose. Without a client to prepare it answers at once; with one (prepare) it writes the composed program to ~/.almadar/serve/<source>.web/program.orb, compiles it client-mode with program/eval generate { mode: client, webClient: true } so the typescript shell's prebuilt web client, with the app's runtime files over it, is laid out in ~/.almadar/serve/<source>.web/web-client, and, when FIREBASE_AUTH_EMULATOR_HOST and FIREBASE_PROJECT_ID are both set, writes that folder's __/firebase/init.json naming the Auth emulator for the page. The answer is SERVE_ANSWERED: status 200 with headers orb-run: server and orb-app: the resolved app its lazy files and locale catalogs sit beside, and the composed program's JSON as the body; a refused composition or a client that could not be prepared answers status 500 on stderr `Error: <reason>`.",
+  description: "std-orb-serve-handoff — the half of `orb serve` that turns a resolved app and its server into the bootloader hand-off, composed by std-orb-serve and std-orb-launchpad. It hears the serve engine's SERVE_DECLARED_READY (an app that declares its own http endpoint, composed alone with the serve options set on that orbital) or SERVE_COMPOSE_READY (the app and the std-http-server program that wraps it, composed with the listen grant for host:port and, when a client is served, the anchored cwd read grant of its folder) and composes them with program/compose. Without a client to prepare it answers at once; with one (prepare) it writes the composed program to ~/.almadar/serve/<source>.web/program.orb, compiles it client-mode with program/eval generate { mode: client, webClient: true } so the typescript shell's prebuilt web client, with the app's runtime files over it, is laid out in ~/.almadar/serve/<source>.web/web-client; the page finds its sign-in issuer at /__/auth.json, which the app's own server answers from the OIDC_ISSUER_URL and OIDC_AUDIENCE it declares. The answer is SERVE_ANSWERED: status 200 with headers orb-run: server and orb-app: the resolved app its lazy files and locale catalogs sit beside, and the composed program's JSON as the body; a refused composition or a client that could not be prepared answers status 500 on stderr `Error: <reason>`.",
   egress: []
 ]
 type HandoffPage = { protocol : string }
@@ -18,9 +17,6 @@ orbital ServeHandoffOrbital {
     prepare : boolean @description "The client is prepared here (no --client-dir), from the composed program." = false
     appName : string = ""
     cwd : string = ""
-    webConfig : string @description "The Firebase web config this page signs in with, as text, when the environment names one." = ""
-    emulatorHost : string = ""
-    emulatorProject : string = ""
     composed : behavior?
     source : string @description "The app file itself, whose folder holds its locales/ and public/." = ""
     locales : [string] @description "The composed program's declared locales, whose catalogs, as the app file's folder holds them, are copied beside program.orb." = []
@@ -112,29 +108,6 @@ orbital ServeHandoffOrbital {
       SERVE_CATALOG_NEXT -> preparing when (>= @entity.localeCursor (array/len @entity.locales))
         (program/eval null { generate: { path: (os/path-join @entity.serveDir "program.orb"), output: @entity.serveDir, shell: "typescript", mode: "client", webClient: true, source: @entity.source } } { key: "client" emit: { success: SERVE_CLIENT_BUILT, failure: SERVE_GENERATE_FAILED } })
       SERVE_CLIENT_BUILT -> preparing
-        (os/getenv "FIREBASE_WEB_CONFIG" { key: "webConfig" emit: { success: SERVE_WEB_CONFIG, failure: SERVE_EMU_UNSET } })
-      SERVE_WEB_CONFIG -> preparing when (!= (default @payload.value "") "")
-        (set @entity.webConfig @payload.value)
-        (os/mkdir { anchor: { env: "HOME" } path: (str/concat ".almadar/serve/" @entity.serveKey "/web-client/__/firebase") } true { key: "hosting" emit: { success: SERVE_HOSTING_DIR, failure: SERVE_PREP_FAILED } })
-      SERVE_WEB_CONFIG -> preparing when (= (default @payload.value "") "")
-        (os/getenv "FIREBASE_AUTH_EMULATOR_HOST" { key: "emuHost" emit: { success: SERVE_EMU_HOST, failure: SERVE_EMU_UNSET } })
-      SERVE_EMU_UNSET -> preparing
-        (emit SERVE_CLIENT_READY { })
-      SERVE_EMU_HOST -> preparing when (= (default @payload.value "") "")
-        (emit SERVE_CLIENT_READY { })
-      SERVE_EMU_HOST -> preparing when (!= (default @payload.value "") "")
-        (set @entity.emulatorHost @payload.value)
-        (os/getenv "FIREBASE_PROJECT_ID" { key: "emuProject" emit: { success: SERVE_EMU_PROJECT, failure: SERVE_EMU_UNSET } })
-      SERVE_EMU_PROJECT -> preparing when (= (default @payload.value "") "")
-        (emit SERVE_CLIENT_READY { })
-      SERVE_EMU_PROJECT -> preparing when (!= (default @payload.value "") "")
-        (set @entity.emulatorProject @payload.value)
-        (os/mkdir { anchor: { env: "HOME" } path: (str/concat ".almadar/serve/" @entity.serveKey "/web-client/__/firebase") } true { key: "hosting" emit: { success: SERVE_HOSTING_DIR, failure: SERVE_PREP_FAILED } })
-      SERVE_HOSTING_DIR -> preparing when (!= @entity.webConfig "")
-        (os/write-file { anchor: { env: "HOME" } path: (str/concat ".almadar/serve/" @entity.serveKey "/web-client/__/firebase/init.json") } (bytes/from-string @entity.webConfig) { key: "hostingConfig" emit: { success: SERVE_HOSTING_WRITTEN, failure: SERVE_PREP_FAILED } })
-      SERVE_HOSTING_DIR -> preparing when (= @entity.webConfig "")
-        (os/write-file { anchor: { env: "HOME" } path: (str/concat ".almadar/serve/" @entity.serveKey "/web-client/__/firebase/init.json") } (bytes/from-string (json/stringify { apiKey: "emulator", projectId: @entity.emulatorProject, authEmulatorHost: @entity.emulatorHost })) { key: "hostingConfig" emit: { success: SERVE_HOSTING_WRITTEN, failure: SERVE_PREP_FAILED } })
-      SERVE_HOSTING_WRITTEN -> preparing
         (emit SERVE_CLIENT_READY { })
       SERVE_CLIENT_READY -> idle
         (emit SERVE_ANSWERED { status: 200, body: (json/stringify @entity.composed), headers: { "orb-run": "server", "orb-app": @entity.path } })
@@ -158,31 +131,6 @@ orbital ServeHandoffOrbital {
         result : HandoffGenerated!
       }
         @description "program/eval generate: the app compiled client-mode with the shell's prebuilt web client laid out under ~/.almadar/serve/<source>.web/web-client."
-        @tier "internal"
-      SERVE_EMU_HOST {
-        value : string
-      }
-        @description "os/getenv: FIREBASE_AUTH_EMULATOR_HOST, which the served page reads from /__/firebase/init.json."
-        @tier "internal"
-      SERVE_EMU_PROJECT {
-        value : string
-      }
-        @description "os/getenv: FIREBASE_PROJECT_ID, the Auth emulator's project."
-        @tier "internal"
-      SERVE_EMU_UNSET {
-        error : string
-        kind : string
-      }
-        @description "os/getenv: an emulator variable is not set, so the page gets no Firebase config."
-        @tier "internal"
-      SERVE_WEB_CONFIG {
-        value : string
-      }
-      SERVE_HOSTING_DIR { }
-        @description "os/mkdir: the web client's __/firebase folder exists."
-        @tier "internal"
-      SERVE_HOSTING_WRITTEN { bytes : number }
-        @description "os/write-file: __/firebase/init.json names the Auth emulator for the page."
         @tier "internal"
       SERVE_PREP_DIR { }
         @description "os/mkdir: ~/.almadar/serve/<source>.web exists."

@@ -15220,7 +15220,7 @@
    "note": "With no persona trait known the leg is forwarded as it came: no PERSONA_ACT_AS with an empty trait (the 2026-11-13 4790 run answered that no-dispatchable-traits and read it as signed in)."
   },
   {
-   "id": "split-a-viewer-sign-in-that-signed-nobody-in-is-a-notice",
+   "id": "split-a-viewer-sign-in-not-yet-settled-waits-for-a-tick",
    "config": {
     "split": true
    },
@@ -15258,11 +15258,298 @@
      "expect": {
       "fired": true,
       "state": "live",
+      "neverEmits": [
+       "GUEST_NOTICE"
+      ],
+      "entity": {
+       "guestViewerActing": true
+      }
+     }
+    }
+   ],
+   "now": 1760531445678
+  },
+  {
+   "id": "split-a-viewer-sign-in-refused-in-its-answer-is-a-notice",
+   "config": {
+    "split": true
+   },
+   "steps": [
+    {
+     "trait": "GuestSession",
+     "event": "GUEST_VIEWER_SIGNED",
+     "payload": {
+      "result": {
+       "success": true,
+       "emittedEvents": [
+        {
+         "event": "PERSONA_SIGN_IN_REFUSED",
+         "payload": {
+          "error": "persona sign-in refused: issued-in-future",
+          "kind": "issued-in-future"
+         }
+        }
+       ]
+      }
+     },
+     "entity": {
+      "id": "g",
+      "guestHandle": "guest-1",
+      "guestPaints": [],
+      "guestError": "",
+      "guestPersona": "u1",
+      "guestPersonaTrait": "DevLoginDevPersonas",
+      "guestViewer": "tab-1",
+      "guestViewerOrbital": "RasmPanel",
+      "guestPersonas": [
+       {
+        "id": "u1",
+        "name": "Ada"
+       },
+       {
+        "id": "u2",
+        "name": "Bo"
+       }
+      ]
+     },
+     "from": "live",
+     "expect": {
+      "fired": true,
+      "state": "live",
       "emits": [
        {
         "event": "GUEST_NOTICE"
        }
+      ],
+      "entity": {
+       "guestViewerActing": false
+      }
+     }
+    }
+   ],
+   "now": 1760531445678
+  },
+  {
+   "id": "a-tick-that-carries-the-viewer-refusal-is-a-notice",
+   "config": {
+    "split": true
+   },
+   "steps": [
+    {
+     "trait": "GuestSession",
+     "event": "GUEST_TICKED",
+     "from": "live",
+     "payload": {
+      "guest": "guest-1",
+      "rendered": [],
+      "emitted": [
+       {
+        "event": "PERSONA_SIGN_IN_REFUSED",
+        "payload": {
+         "error": "persona sign-in refused: issued-in-future",
+         "kind": "issued-in-future"
+        }
+       }
       ]
+     },
+     "entity": {
+      "id": "g",
+      "guestHandle": "guest-1",
+      "guestPaints": [],
+      "guestPage": [],
+      "guestRoute": "/x",
+      "guestPaintSeq": 0,
+      "guestKernel": "lolo",
+      "guestKernelThen": "leg",
+      "guestKernelQueue": [],
+      "guestViewerActing": true
+     },
+     "expect": {
+      "fired": true,
+      "state": "live",
+      "emits": [
+       {
+        "event": "GUEST_NOTICE"
+       }
+      ],
+      "entity": {
+       "guestViewerActing": false
+      }
+     }
+    }
+   ],
+   "now": 1760531445678
+  },
+  {
+   "id": "control-a-tick-that-carries-the-viewer-sign-in-ends-the-wait-without-a-notice",
+   "config": {
+    "split": true
+   },
+   "steps": [
+    {
+     "trait": "GuestSession",
+     "event": "GUEST_TICKED",
+     "from": "live",
+     "payload": {
+      "guest": "guest-1",
+      "rendered": [],
+      "emitted": [
+       {
+        "event": "PERSONA_SIGNED_IN",
+        "payload": {
+         "subject": "person-2"
+        }
+       }
+      ]
+     },
+     "entity": {
+      "id": "g",
+      "guestHandle": "guest-1",
+      "guestPaints": [],
+      "guestPage": [],
+      "guestRoute": "/x",
+      "guestPaintSeq": 0,
+      "guestKernel": "lolo",
+      "guestKernelThen": "leg",
+      "guestKernelQueue": [],
+      "guestViewerActing": true
+     },
+     "expect": {
+      "fired": true,
+      "state": "live",
+      "neverEmits": [
+       "GUEST_NOTICE"
+      ],
+      "entity": {
+       "guestViewerActing": false
+      }
+     }
+    }
+   ],
+   "now": 1760531445678
+  },
+  {
+   "id": "a-persona-act-not-yet-settled-waits-without-a-notice",
+   "steps": [
+    {
+     "trait": "GuestSession",
+     "event": "GUEST_PERSONA_ACTED",
+     "payload": {
+      "result": {
+       "emitted": []
+      }
+     },
+     "entity": {
+      "id": "g",
+      "guestHandle": "guest-1",
+      "guestPaints": [],
+      "guestError": "",
+      "guestPersonas": [
+       {
+        "id": "u1",
+        "name": "Ada"
+       },
+       {
+        "id": "u2",
+        "name": "Bo"
+       }
+      ]
+     },
+     "from": "live",
+     "expect": {
+      "fired": true,
+      "state": "live",
+      "neverEmits": [
+       "GUEST_NOTICE"
+      ],
+      "entity": {
+       "guestPersonaActing": true
+      }
+     }
+    }
+   ],
+   "now": 1760531445678
+  },
+  {
+   "id": "a-tick-that-carries-the-persona-sign-in-replays-the-act",
+   "steps": [
+    {
+     "trait": "GuestSession",
+     "event": "GUEST_TICKED",
+     "from": "live",
+     "payload": {
+      "guest": "guest-1",
+      "rendered": [],
+      "emitted": [
+       {
+        "event": "PERSONA_SIGNED_IN",
+        "payload": {
+         "subject": "person-2"
+        }
+       }
+      ]
+     },
+     "entity": {
+      "id": "g",
+      "guestHandle": "guest-1",
+      "guestPaints": [],
+      "guestPage": [],
+      "guestRoute": "/x",
+      "guestPaintSeq": 0,
+      "guestKernel": "lolo",
+      "guestKernelThen": "leg",
+      "guestKernelQueue": [],
+      "guestPersonaActing": true
+     },
+     "expect": {
+      "fired": true,
+      "state": "live",
+      "emits": [
+       {
+        "event": "GUEST_PERSONA_ACTED"
+       }
+      ],
+      "entity": {
+       "guestPersonaActing": false
+      }
+     }
+    }
+   ],
+   "now": 1760531445678
+  },
+  {
+   "id": "control-a-tick-without-a-persona-outcome-keeps-waiting",
+   "steps": [
+    {
+     "trait": "GuestSession",
+     "event": "GUEST_TICKED",
+     "from": "live",
+     "payload": {
+      "guest": "guest-1",
+      "rendered": [],
+      "emitted": []
+     },
+     "entity": {
+      "id": "g",
+      "guestHandle": "guest-1",
+      "guestPaints": [],
+      "guestPage": [],
+      "guestRoute": "/x",
+      "guestPaintSeq": 0,
+      "guestKernel": "lolo",
+      "guestKernelThen": "leg",
+      "guestKernelQueue": [],
+      "guestPersonaActing": true
+     },
+     "expect": {
+      "fired": true,
+      "state": "live",
+      "neverEmits": [
+       "GUEST_PERSONA_ACTED"
+      ],
+      "entity": {
+       "guestPersonaActing": true
+      }
      }
     }
    ],

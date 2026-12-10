@@ -476,6 +476,252 @@
           }
         }
       ]
+    },
+    {
+      "id": "auth.json with the declaration on asks the environment, not the disk",
+      "config": {
+        "authDeclaration": true
+      },
+      "steps": [
+        {
+          "from": "serving",
+          "event": "STATIC_PLAN",
+          "payload": {
+            "requestId": 7,
+            "headers": [
+              {
+                "name": "vary",
+                "value": "origin"
+              }
+            ],
+            "ifNoneMatch": "",
+            "decodedOk": true,
+            "decoded": "/__/auth.json"
+          },
+          "expect": {
+            "fired": true,
+            "neverEmits": [
+              "STATIC_TRY"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: auth.json with the declaration off is served as a file",
+      "config": {
+        "authDeclaration": false
+      },
+      "steps": [
+        {
+          "from": "serving",
+          "event": "STATIC_PLAN",
+          "payload": {
+            "requestId": 7,
+            "headers": [
+              {
+                "name": "vary",
+                "value": "origin"
+              }
+            ],
+            "ifNoneMatch": "",
+            "decodedOk": true,
+            "decoded": "/__/auth.json"
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "STATIC_TRY"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "auth.json answers the declared issuer, app and Google client",
+      "config": {
+        "authDeclaration": true
+      },
+      "entity": {
+        "id": "static-7",
+        "requestId": 7,
+        "headers": [
+          {
+            "name": "vary",
+            "value": "origin"
+          }
+        ],
+        "candidates": [],
+        "cursor": 0,
+        "ifNoneMatch": "",
+        "etag": "",
+        "authIssuer": "http://auth.localhost:8088",
+        "authApp": "almadar-local-launchpad"
+      },
+      "steps": [
+        {
+          "from": "serving",
+          "event": "AUTH_ENV_GOOGLE",
+          "payload": {
+            "value": "cid"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "RESPOND",
+                "payload": {
+                  "requestId": 7,
+                  "status": 200,
+                  "headers": [
+                    {
+                      "name": "vary",
+                      "value": "origin"
+                    },
+                    {
+                      "name": "content-type",
+                      "value": "application/json"
+                    },
+                    {
+                      "name": "cache-control",
+                      "value": "no-cache"
+                    }
+                  ],
+                  "body": "eyJpc3N1ZXIiOiJodHRwOi8vYXV0aC5sb2NhbGhvc3Q6ODA4OCIsImFwcCI6ImFsbWFkYXItbG9jYWwtbGF1bmNocGFkIiwiZ29vZ2xlQ2xpZW50SWQiOiJjaWQifQ=="
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: auth.json is a 404 when AUTH_PROVIDER is not oidc",
+      "config": {
+        "authDeclaration": true
+      },
+      "entity": {
+        "id": "static-7",
+        "requestId": 7,
+        "headers": [
+          {
+            "name": "vary",
+            "value": "origin"
+          }
+        ],
+        "candidates": [],
+        "cursor": 0,
+        "ifNoneMatch": "",
+        "etag": "",
+        "authIssuer": "",
+        "authApp": ""
+      },
+      "steps": [
+        {
+          "from": "serving",
+          "event": "AUTH_ENV_PROVIDER",
+          "payload": {
+            "value": "firebase"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "RESPOND",
+                "payload": {
+                  "requestId": 7,
+                  "status": 404
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: auth.json is a 404 without an issuer",
+      "config": {
+        "authDeclaration": true
+      },
+      "entity": {
+        "id": "static-7",
+        "requestId": 7,
+        "headers": [
+          {
+            "name": "vary",
+            "value": "origin"
+          }
+        ],
+        "candidates": [],
+        "cursor": 0,
+        "ifNoneMatch": "",
+        "etag": "",
+        "authIssuer": "",
+        "authApp": ""
+      },
+      "steps": [
+        {
+          "from": "serving",
+          "event": "AUTH_ENV_ISSUER",
+          "payload": {
+            "value": ""
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "RESPOND",
+                "payload": {
+                  "requestId": 7,
+                  "status": 404
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: auth.json is a 404 without a Google client",
+      "config": {
+        "authDeclaration": true
+      },
+      "entity": {
+        "id": "static-7",
+        "requestId": 7,
+        "headers": [
+          {
+            "name": "vary",
+            "value": "origin"
+          }
+        ],
+        "candidates": [],
+        "cursor": 0,
+        "ifNoneMatch": "",
+        "etag": "",
+        "authIssuer": "i",
+        "authApp": "a"
+      },
+      "steps": [
+        {
+          "from": "serving",
+          "event": "AUTH_ENV_GOOGLE",
+          "payload": {
+            "value": ""
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "RESPOND",
+                "payload": {
+                  "requestId": 7,
+                  "status": 404
+                }
+              }
+            ],
+            "neverEmits": []
+          }
+        }
+      ]
     }
   ]
 }

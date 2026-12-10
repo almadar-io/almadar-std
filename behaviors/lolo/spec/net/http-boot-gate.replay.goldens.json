@@ -1,1978 +1,1854 @@
 {
- "atom": "net/atoms/std-http-boot-gate.lolo",
- "trait": "BootGate",
- "source": "orbital-rust/crates/orbital-shell-rust/src/host/boot.rs (boot_env_problems and the production refusal) and orbital-server lib.rs boot_env_tests",
- "note": "Twin of the host boot path: production with a problem refuses the boot, elsewhere the problem only warns. The os/getenv effects of INIT and of each READ_<NAME> step are not played (the replay would run them with no grant); READ_ALMADAR_INTEGRATIONS_MODE, the last read, has no effect and is played, and ENV_COLLECTED stands for the nine answers. The replay ignores a case-level entity. The credential-list effect (ENV_COLLECTED with services and no mock) is not played; its answer is stubbed as CRED_LISTED / CRED_UNLISTED, and the services reach the replay in the ENV_COLLECTED payload because the replay ignores case-level config. The Rust twin is boot_env_tests (missing credential and unreadable catalog lines); the line texts come from std-boot-env-check and std-credential-admin, whose own goldens pin them. held is the store entry names plus the credential-list env names; a required credential in neither is owed (CRED_ADMIN_OWED, played through std-credential-admin's own goldens) and reaches the refusal route as missingCredentials. The effects that ask the host (os/stderr-write, os/pid, os/kill) are answered with each step's answers; a step whose asks have no answer emits nothing.",
- "cases": [
-  {
-   "id": "last-variable-collects-all-reads",
-   "steps": [
+  "atom": "net/atoms/std-http-boot-gate.lolo",
+  "trait": "BootGate",
+  "source": "orbital-rust/crates/orbital-shell-rust/src/host/boot.rs (boot_env_problems and the production refusal) and orbital-server lib.rs boot_env_tests",
+  "note": "Twin of the host boot path: production with a problem refuses the boot, elsewhere the problem only warns. The os/getenv effects of INIT and of each READ_<NAME> step are not played (the replay would run them with no grant); READ_ALMADAR_INTEGRATIONS_MODE, the last read, has no effect and is played, and ENV_COLLECTED stands for the nine answers. The replay ignores a case-level entity. The credential-list effect (ENV_COLLECTED with services and no mock) is not played; its answer is stubbed as CRED_LISTED / CRED_UNLISTED, and the services reach the replay in the ENV_COLLECTED payload because the replay ignores case-level config. The Rust twin is boot_env_tests (missing credential and unreadable catalog lines); the line texts come from std-boot-env-check and std-credential-admin, whose own goldens pin them. held is the store entry names plus the credential-list env names; a required credential in neither is owed (CRED_ADMIN_OWED, played through std-credential-admin's own goldens) and reaches the refusal route as missingCredentials. The effects that ask the host (os/stderr-write, os/pid, os/kill) are answered with each step's answers; a step whose asks have no answer emits nothing.",
+  "cases": [
     {
-     "event": "READ_ALMADAR_INTEGRATIONS_MODE",
-     "payload": {
-      "value": "mock"
-     },
-     "expect": {
-      "emits": [
-       {
-        "event": "ENV_COLLECTED",
-        "payload": {
-         "vars": [
-          {
-           "name": "ALMADAR_INTEGRATIONS_MODE",
-           "value": "mock"
+      "id": "last-variable-collects-all-reads",
+      "steps": [
+        {
+          "event": "READ_ALMADAR_INTEGRATIONS_MODE",
+          "payload": {
+            "value": "mock"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "ENV_COLLECTED",
+                "payload": {
+                  "vars": [
+                    {
+                      "name": "ALMADAR_INTEGRATIONS_MODE",
+                      "value": "mock"
+                    }
+                  ],
+                  "services": []
+                }
+              }
+            ]
           }
-         ],
-         "services": []
         }
-       }
       ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "unset-last-variable-reads-blank",
-   "steps": [
+    },
     {
-     "event": "READ_ALMADAR_INTEGRATIONS_MODE",
-     "payload": {},
-     "expect": {
-      "emits": [
-       {
-        "event": "ENV_COLLECTED",
-        "payload": {
-         "vars": [
-          {
-           "name": "ALMADAR_INTEGRATIONS_MODE",
-           "value": ""
+      "id": "unset-last-variable-reads-blank",
+      "steps": [
+        {
+          "event": "READ_ALMADAR_INTEGRATIONS_MODE",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "ENV_COLLECTED",
+                "payload": {
+                  "vars": [
+                    {
+                      "name": "ALMADAR_INTEGRATIONS_MODE",
+                      "value": ""
+                    }
+                  ],
+                  "services": []
+                }
+              }
+            ]
           }
-         ],
-         "services": []
         }
-       }
       ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "production-with-integrations-mock-asks-the-check",
-   "steps": [
-    {
-     "event": "ENV_COLLECTED",
-     "payload": {
-      "vars": [
-       {
-        "name": "NODE_ENV",
-        "value": "production"
-       },
-       {
-        "name": "AUTH_PROVIDER",
-        "value": "oidc"
-       },
-       {
-        "name": "OIDC_ISSUER_URL",
-        "value": "https://i"
-       },
-       {
-        "name": "OIDC_AUDIENCE",
-        "value": "a"
-       },
-       {
-        "name": "FIREBASE_PROJECT_ID",
-        "value": ""
-       },
-       {
-        "name": "FIREBASE_SERVICE_ACCOUNT_PATH",
-        "value": ""
-       },
-       {
-        "name": "FIREBASE_AUTH_EMULATOR_HOST",
-        "value": ""
-       },
-       {
-        "name": "FIRESTORE_EMULATOR_HOST",
-        "value": "h:1"
-       },
-       {
-        "name": "ALMADAR_INTEGRATIONS_MODE",
-        "value": "mock"
-       }
-      ],
-      "services": []
-     },
-     "expect": {
-      "emits": [
-       {
-        "event": "ENV_ASK",
-        "payload": {
-         "missing": [],
-         "error": ""
-        }
-       }
-      ]
-     }
     },
     {
-     "event": "ENV_ASK",
-     "payload": {
-      "missing": [],
-      "error": ""
-     },
-     "expect": {
-      "emits": [
-       {
-        "event": "ENV_CHECK",
-        "payload": {
-         "env": {
-          "authProvider": "oidc",
-          "oidcIssuerUrl": "https://i",
-          "oidcAudience": "a",
-          "firebaseProjectId": "",
-          "firebaseServiceAccountPath": "",
-          "firebaseAuthEmulatorHost": "",
-          "firestoreEmulatorHost": "h:1"
-         },
-         "production": true,
-         "mock": true,
-         "missingCredentials": [],
-         "catalogError": ""
+      "id": "production-with-integrations-mock-asks-the-check",
+      "steps": [
+        {
+          "event": "ENV_COLLECTED",
+          "payload": {
+            "vars": [
+              {
+                "name": "NODE_ENV",
+                "value": "production"
+              },
+              {
+                "name": "AUTH_PROVIDER",
+                "value": "oidc"
+              },
+              {
+                "name": "OIDC_ISSUER_URL",
+                "value": "https://i"
+              },
+              {
+                "name": "OIDC_AUDIENCE",
+                "value": "a"
+              },
+              {
+                "name": "FIREBASE_PROJECT_ID",
+                "value": ""
+              },
+              {
+                "name": "FIREBASE_SERVICE_ACCOUNT_PATH",
+                "value": ""
+              },
+              {
+                "name": "ALMADAR_INTEGRATIONS_MODE",
+                "value": "mock"
+              }
+            ],
+            "services": []
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "ENV_ASK",
+                "payload": {
+                  "missing": [],
+                  "error": ""
+                }
+              }
+            ]
+          }
+        },
+        {
+          "event": "ENV_ASK",
+          "payload": {
+            "missing": [],
+            "error": ""
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "ENV_CHECK",
+                "payload": {
+                  "env": {
+                    "authProvider": "oidc",
+                    "oidcIssuerUrl": "https://i",
+                    "oidcAudience": "a",
+                    "firebaseProjectId": "",
+                    "firebaseServiceAccountPath": ""
+                  },
+                  "production": true,
+                  "mock": true,
+                  "missingCredentials": [],
+                  "catalogError": ""
+                }
+              }
+            ]
+          }
         }
-       }
       ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "control-real-mode-development-is-neither",
-   "steps": [
-    {
-     "event": "ENV_COLLECTED",
-     "payload": {
-      "vars": [
-       {
-        "name": "NODE_ENV",
-        "value": "development"
-       },
-       {
-        "name": "AUTH_PROVIDER",
-        "value": "firebase"
-       },
-       {
-        "name": "OIDC_ISSUER_URL",
-        "value": ""
-       },
-       {
-        "name": "OIDC_AUDIENCE",
-        "value": ""
-       },
-       {
-        "name": "FIREBASE_PROJECT_ID",
-        "value": "p"
-       },
-       {
-        "name": "FIREBASE_SERVICE_ACCOUNT_PATH",
-        "value": ""
-       },
-       {
-        "name": "FIREBASE_AUTH_EMULATOR_HOST",
-        "value": ""
-       },
-       {
-        "name": "FIRESTORE_EMULATOR_HOST",
-        "value": ""
-       },
-       {
-        "name": "ALMADAR_INTEGRATIONS_MODE",
-        "value": "real"
-       }
-      ],
-      "services": []
-     },
-     "expect": {
-      "emits": [
-       {
-        "event": "ENV_ASK",
-        "payload": {
-         "missing": [],
-         "error": ""
-        }
-       }
-      ]
-     }
     },
     {
-     "event": "ENV_ASK",
-     "payload": {
-      "missing": [],
-      "error": ""
-     },
-     "expect": {
-      "emits": [
-       {
-        "event": "ENV_CHECK",
-        "payload": {
-         "env": {
-          "authProvider": "firebase",
-          "oidcIssuerUrl": "",
-          "oidcAudience": "",
-          "firebaseProjectId": "p",
-          "firebaseServiceAccountPath": "",
-          "firebaseAuthEmulatorHost": "",
-          "firestoreEmulatorHost": ""
-         },
-         "production": false,
-         "mock": false,
-         "missingCredentials": [],
-         "catalogError": ""
+      "id": "control-real-mode-development-is-neither",
+      "steps": [
+        {
+          "event": "ENV_COLLECTED",
+          "payload": {
+            "vars": [
+              {
+                "name": "NODE_ENV",
+                "value": "development"
+              },
+              {
+                "name": "AUTH_PROVIDER",
+                "value": "firebase"
+              },
+              {
+                "name": "OIDC_ISSUER_URL",
+                "value": ""
+              },
+              {
+                "name": "OIDC_AUDIENCE",
+                "value": ""
+              },
+              {
+                "name": "FIREBASE_PROJECT_ID",
+                "value": "p"
+              },
+              {
+                "name": "FIREBASE_SERVICE_ACCOUNT_PATH",
+                "value": ""
+              },
+              {
+                "name": "ALMADAR_INTEGRATIONS_MODE",
+                "value": "real"
+              }
+            ],
+            "services": []
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "ENV_ASK",
+                "payload": {
+                  "missing": [],
+                  "error": ""
+                }
+              }
+            ]
+          }
+        },
+        {
+          "event": "ENV_ASK",
+          "payload": {
+            "missing": [],
+            "error": ""
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "ENV_CHECK",
+                "payload": {
+                  "env": {
+                    "authProvider": "firebase",
+                    "oidcIssuerUrl": "",
+                    "oidcAudience": "",
+                    "firebaseProjectId": "p",
+                    "firebaseServiceAccountPath": ""
+                  },
+                  "production": false,
+                  "mock": false,
+                  "missingCredentials": [],
+                  "catalogError": ""
+                }
+              }
+            ]
+          }
         }
-       }
       ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "integrations-mode-mock-is-mock",
-   "steps": [
-    {
-     "event": "ENV_COLLECTED",
-     "payload": {
-      "vars": [
-       {
-        "name": "NODE_ENV",
-        "value": "development"
-       },
-       {
-        "name": "AUTH_PROVIDER",
-        "value": ""
-       },
-       {
-        "name": "OIDC_ISSUER_URL",
-        "value": ""
-       },
-       {
-        "name": "OIDC_AUDIENCE",
-        "value": ""
-       },
-       {
-        "name": "FIREBASE_PROJECT_ID",
-        "value": ""
-       },
-       {
-        "name": "FIREBASE_SERVICE_ACCOUNT_PATH",
-        "value": ""
-       },
-       {
-        "name": "FIREBASE_AUTH_EMULATOR_HOST",
-        "value": ""
-       },
-       {
-        "name": "FIRESTORE_EMULATOR_HOST",
-        "value": ""
-       },
-       {
-        "name": "ALMADAR_INTEGRATIONS_MODE",
-        "value": "mock"
-       }
-      ],
-      "services": []
-     },
-     "expect": {
-      "emits": [
-       {
-        "event": "ENV_ASK",
-        "payload": {
-         "missing": [],
-         "error": ""
-        }
-       }
-      ]
-     }
     },
     {
-     "event": "ENV_ASK",
-     "payload": {
-      "missing": [],
-      "error": ""
-     },
-     "expect": {
-      "emits": [
-       {
-        "event": "ENV_CHECK",
-        "payload": {
-         "env": {
-          "authProvider": "",
-          "oidcIssuerUrl": "",
-          "oidcAudience": "",
-          "firebaseProjectId": "",
-          "firebaseServiceAccountPath": "",
-          "firebaseAuthEmulatorHost": "",
-          "firestoreEmulatorHost": ""
-         },
-         "production": false,
-         "mock": true,
-         "missingCredentials": [],
-         "catalogError": ""
+      "id": "integrations-mode-mock-is-mock",
+      "steps": [
+        {
+          "event": "ENV_COLLECTED",
+          "payload": {
+            "vars": [
+              {
+                "name": "NODE_ENV",
+                "value": "development"
+              },
+              {
+                "name": "AUTH_PROVIDER",
+                "value": ""
+              },
+              {
+                "name": "OIDC_ISSUER_URL",
+                "value": ""
+              },
+              {
+                "name": "OIDC_AUDIENCE",
+                "value": ""
+              },
+              {
+                "name": "FIREBASE_PROJECT_ID",
+                "value": ""
+              },
+              {
+                "name": "FIREBASE_SERVICE_ACCOUNT_PATH",
+                "value": ""
+              },
+              {
+                "name": "ALMADAR_INTEGRATIONS_MODE",
+                "value": "mock"
+              }
+            ],
+            "services": []
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "ENV_ASK",
+                "payload": {
+                  "missing": [],
+                  "error": ""
+                }
+              }
+            ]
+          }
+        },
+        {
+          "event": "ENV_ASK",
+          "payload": {
+            "missing": [],
+            "error": ""
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "ENV_CHECK",
+                "payload": {
+                  "env": {
+                    "authProvider": "",
+                    "oidcIssuerUrl": "",
+                    "oidcAudience": "",
+                    "firebaseProjectId": "",
+                    "firebaseServiceAccountPath": ""
+                  },
+                  "production": false,
+                  "mock": true,
+                  "missingCredentials": [],
+                  "catalogError": ""
+                }
+              }
+            ]
+          }
         }
-       }
       ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "clean-check-then-origins-clears",
-   "steps": [
-    {
-     "event": "ENV_CHECKED",
-     "payload": {
-      "problems": [],
-      "ok": true
-     },
-     "expect": {
-      "neverEmits": [
-       "BOOT_CLEARED"
-      ]
-     }
     },
     {
-     "event": "CORS_CONFIGURED",
-     "payload": {
-      "corsOrigins": []
-     },
-     "expect": {
-      "emits": [
-       {
-        "event": "BOOT_CLEARED"
-       }
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "origins-first-then-check-clears",
-   "steps": [
-    {
-     "event": "CORS_CONFIGURED",
-     "payload": {
-      "corsOrigins": [
-       "https://a.app"
-      ]
-     },
-     "expect": {
-      "neverEmits": [
-       "BOOT_CLEARED"
-      ]
-     }
-    },
-    {
-     "event": "ENV_CHECKED",
-     "payload": {
-      "problems": [],
-      "ok": true
-     },
-     "expect": {
-      "emits": [
-       {
-        "event": "BOOT_CLEARED"
-       }
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "production-problem-refuses-and-never-clears",
-   "steps": [
-    {
-     "event": "ENV_COLLECTED",
-     "payload": {
-      "vars": [
-       {
-        "name": "NODE_ENV",
-        "value": "production"
-       },
-       {
-        "name": "AUTH_PROVIDER",
-        "value": "oidc"
-       },
-       {
-        "name": "OIDC_ISSUER_URL",
-        "value": "https://i"
-       },
-       {
-        "name": "OIDC_AUDIENCE",
-        "value": "a"
-       },
-       {
-        "name": "FIREBASE_PROJECT_ID",
-        "value": ""
-       },
-       {
-        "name": "FIREBASE_SERVICE_ACCOUNT_PATH",
-        "value": ""
-       },
-       {
-        "name": "FIREBASE_AUTH_EMULATOR_HOST",
-        "value": ""
-       },
-       {
-        "name": "FIRESTORE_EMULATOR_HOST",
-        "value": "h:1"
-       },
-       {
-        "name": "ALMADAR_INTEGRATIONS_MODE",
-        "value": "mock"
-       }
-      ],
-      "services": []
-     },
-     "expect": {
-      "emits": [
-       {
-        "event": "ENV_ASK",
-        "payload": {
-         "missing": [],
-         "error": ""
+      "id": "clean-check-then-origins-clears",
+      "steps": [
+        {
+          "event": "ENV_CHECKED",
+          "payload": {
+            "problems": [],
+            "ok": true
+          },
+          "expect": {
+            "neverEmits": [
+              "BOOT_CLEARED"
+            ]
+          }
+        },
+        {
+          "event": "CORS_CONFIGURED",
+          "payload": {
+            "corsOrigins": []
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "BOOT_CLEARED"
+              }
+            ]
+          }
         }
-       }
       ]
-     }
     },
     {
-     "event": "ENV_ASK",
-     "payload": {
-      "missing": [],
-      "error": ""
-     },
-     "expect": {
-      "emits": [
-       {
-        "event": "ENV_CHECK",
-        "payload": {
-         "env": {
-          "authProvider": "oidc",
-          "oidcIssuerUrl": "https://i",
-          "oidcAudience": "a",
-          "firebaseProjectId": "",
-          "firebaseServiceAccountPath": "",
-          "firebaseAuthEmulatorHost": "",
-          "firestoreEmulatorHost": "h:1"
-         },
-         "production": true,
-         "mock": true,
-         "missingCredentials": [],
-         "catalogError": ""
+      "id": "origins-first-then-check-clears",
+      "steps": [
+        {
+          "event": "CORS_CONFIGURED",
+          "payload": {
+            "corsOrigins": [
+              "https://a.app"
+            ]
+          },
+          "expect": {
+            "neverEmits": [
+              "BOOT_CLEARED"
+            ]
+          }
+        },
+        {
+          "event": "ENV_CHECKED",
+          "payload": {
+            "problems": [],
+            "ok": true
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "BOOT_CLEARED"
+              }
+            ]
+          }
         }
-       }
       ]
-     }
     },
     {
-     "event": "ENV_CHECKED",
-     "payload": {
-      "problems": [
-       "FIRESTORE_EMULATOR_HOST is set: the Firestore emulator is for local dev only"
-      ],
-      "ok": false
-     },
-     "expect": {
-      "state": "refused",
-      "emits": [
-       {
-        "event": "BOOT_REFUSED",
-        "payload": {
-         "problems": [
-          "FIRESTORE_EMULATOR_HOST is set: the Firestore emulator is for local dev only"
-         ]
-        }
-       }
-      ],
-      "neverEmits": [
-       "BOOT_CLEARED",
-       "BOOT_WARNED"
-      ]
-     },
-     "answers": [
-      {
-       "operator": "os/stderr-write",
-       "ok": null
-      },
-      {
-       "operator": "os/pid",
-       "ok": {
-        "pid": 4242
-       }
-      }
-     ]
-    },
-    {
-     "event": "CORS_CONFIGURED",
-     "payload": {
-      "corsOrigins": []
-     },
-     "expect": {
-      "neverEmits": [
-       "BOOT_CLEARED"
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "development-problem-warns-and-clears",
-   "steps": [
-    {
-     "event": "ENV_COLLECTED",
-     "payload": {
-      "vars": [
-       {
-        "name": "NODE_ENV",
-        "value": "development"
-       },
-       {
-        "name": "AUTH_PROVIDER",
-        "value": "firebase"
-       },
-       {
-        "name": "OIDC_ISSUER_URL",
-        "value": ""
-       },
-       {
-        "name": "OIDC_AUDIENCE",
-        "value": ""
-       },
-       {
-        "name": "FIREBASE_PROJECT_ID",
-        "value": "p"
-       },
-       {
-        "name": "FIREBASE_SERVICE_ACCOUNT_PATH",
-        "value": ""
-       },
-       {
-        "name": "FIREBASE_AUTH_EMULATOR_HOST",
-        "value": ""
-       },
-       {
-        "name": "FIRESTORE_EMULATOR_HOST",
-        "value": ""
-       },
-       {
-        "name": "ALMADAR_INTEGRATIONS_MODE",
-        "value": "real"
-       }
-      ],
-      "services": []
-     },
-     "expect": {
-      "emits": [
-       {
-        "event": "ENV_ASK",
-        "payload": {
-         "missing": [],
-         "error": ""
-        }
-       }
-      ]
-     }
-    },
-    {
-     "event": "ENV_ASK",
-     "payload": {
-      "missing": [],
-      "error": ""
-     },
-     "expect": {
-      "emits": [
-       {
-        "event": "ENV_CHECK",
-        "payload": {
-         "env": {
-          "authProvider": "firebase",
-          "oidcIssuerUrl": "",
-          "oidcAudience": "",
-          "firebaseProjectId": "p",
-          "firebaseServiceAccountPath": "",
-          "firebaseAuthEmulatorHost": "",
-          "firestoreEmulatorHost": ""
-         },
-         "production": false,
-         "mock": false,
-         "missingCredentials": [],
-         "catalogError": ""
-        }
-       }
-      ]
-     }
-    },
-    {
-     "event": "CORS_CONFIGURED",
-     "payload": {
-      "corsOrigins": []
-     },
-     "expect": {
-      "neverEmits": [
-       "BOOT_CLEARED"
-      ]
-     }
-    },
-    {
-     "event": "ENV_CHECKED",
-     "payload": {
-      "problems": [
-       "FIRESTORE_EMULATOR_HOST is set: the Firestore emulator is for local dev only"
-      ],
-      "ok": false
-     },
-     "expect": {
-      "state": "reading",
-      "emits": [
-       {
-        "event": "BOOT_WARNED",
-        "payload": {
-         "problems": [
-          "FIRESTORE_EMULATOR_HOST is set: the Firestore emulator is for local dev only"
-         ]
-        }
-       },
-       {
-        "event": "BOOT_CLEARED"
-       }
-      ],
-      "neverEmits": [
-       "BOOT_REFUSED"
-      ]
-     },
-     "answers": [
-      {
-       "operator": "os/stderr-write",
-       "ok": null
-      }
-     ]
-    }
-   ]
-  },
-  {
-   "id": "development-problem-then-origins-warns-then-clears",
-   "steps": [
-    {
-     "event": "ENV_COLLECTED",
-     "payload": {
-      "vars": [
-       {
-        "name": "NODE_ENV",
-        "value": "development"
-       },
-       {
-        "name": "AUTH_PROVIDER",
-        "value": "firebase"
-       },
-       {
-        "name": "OIDC_ISSUER_URL",
-        "value": ""
-       },
-       {
-        "name": "OIDC_AUDIENCE",
-        "value": ""
-       },
-       {
-        "name": "FIREBASE_PROJECT_ID",
-        "value": "p"
-       },
-       {
-        "name": "FIREBASE_SERVICE_ACCOUNT_PATH",
-        "value": ""
-       },
-       {
-        "name": "FIREBASE_AUTH_EMULATOR_HOST",
-        "value": ""
-       },
-       {
-        "name": "FIRESTORE_EMULATOR_HOST",
-        "value": ""
-       },
-       {
-        "name": "ALMADAR_INTEGRATIONS_MODE",
-        "value": "real"
-       }
-      ],
-      "services": []
-     },
-     "expect": {
-      "emits": [
-       {
-        "event": "ENV_ASK",
-        "payload": {
-         "missing": [],
-         "error": ""
-        }
-       }
-      ]
-     }
-    },
-    {
-     "event": "ENV_ASK",
-     "payload": {
-      "missing": [],
-      "error": ""
-     },
-     "expect": {
-      "emits": [
-       {
-        "event": "ENV_CHECK",
-        "payload": {
-         "env": {
-          "authProvider": "firebase",
-          "oidcIssuerUrl": "",
-          "oidcAudience": "",
-          "firebaseProjectId": "p",
-          "firebaseServiceAccountPath": "",
-          "firebaseAuthEmulatorHost": "",
-          "firestoreEmulatorHost": ""
-         },
-         "production": false,
-         "mock": false,
-         "missingCredentials": [],
-         "catalogError": ""
-        }
-       }
-      ]
-     }
-    },
-    {
-     "event": "ENV_CHECKED",
-     "payload": {
-      "problems": [
-       "FIRESTORE_EMULATOR_HOST is set: the Firestore emulator is for local dev only"
-      ],
-      "ok": false
-     },
-     "expect": {
-      "emits": [
-       {
-        "event": "BOOT_WARNED"
-       }
-      ],
-      "neverEmits": [
-       "BOOT_CLEARED",
-       "BOOT_REFUSED"
-      ]
-     },
-     "answers": [
-      {
-       "operator": "os/stderr-write",
-       "ok": null
-      }
-     ]
-    },
-    {
-     "event": "CORS_CONFIGURED",
-     "payload": {
-      "corsOrigins": []
-     },
-     "expect": {
-      "emits": [
-       {
-        "event": "BOOT_CLEARED"
-       }
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "unreadable-variable-refuses",
-   "steps": [
-    {
-     "event": "ENV_UNREAD",
-     "payload": {
-      "error": "env ALMADAR_INTEGRATIONS_MODE is not granted",
-      "kind": "grant"
-     },
-     "expect": {
-      "state": "refused",
-      "emits": [
-       {
-        "event": "BOOT_REFUSED",
-        "payload": {
-         "problems": [
-          "env ALMADAR_INTEGRATIONS_MODE is not granted"
-         ]
-        }
-       }
-      ],
-      "neverEmits": [
-       "BOOT_CLEARED"
-      ]
-     },
-     "answers": [
-      {
-       "operator": "os/stderr-write",
-       "ok": null
-      },
-      {
-       "operator": "os/pid",
-       "ok": {
-        "pid": 4242
-       }
-      }
-     ]
-    }
-   ]
-  },
-  {
-   "id": "services-are-kept-and-a-mocked-deployment-skips-the-credentials",
-   "steps": [
-    {
-     "event": "ENV_COLLECTED",
-     "payload": {
-      "vars": [
-       {
-        "name": "NODE_ENV",
-        "value": "production"
-       },
-       {
-        "name": "AUTH_PROVIDER",
-        "value": ""
-       },
-       {
-        "name": "OIDC_ISSUER_URL",
-        "value": ""
-       },
-       {
-        "name": "OIDC_AUDIENCE",
-        "value": ""
-       },
-       {
-        "name": "FIREBASE_PROJECT_ID",
-        "value": ""
-       },
-       {
-        "name": "FIREBASE_SERVICE_ACCOUNT_PATH",
-        "value": ""
-       },
-       {
-        "name": "FIREBASE_AUTH_EMULATOR_HOST",
-        "value": ""
-       },
-       {
-        "name": "FIRESTORE_EMULATOR_HOST",
-        "value": ""
-       },
-       {
-        "name": "ALMADAR_INTEGRATIONS_MODE",
-        "value": "mock"
-       }
-      ],
-      "services": [
-       "stripe"
-      ]
-     },
-     "expect": {
-      "emits": [
-       {
-        "event": "ENV_ASK",
-        "payload": {
-         "missing": [],
-         "error": ""
-        }
-       }
-      ],
-      "neverEmits": [
-       "CRED_ADMIN_BOOT_CHECK"
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "stored-credential-is-held-and-the-catalog-comes-from-the-registry",
-   "steps": [
-    {
-     "event": "ENV_COLLECTED",
-     "payload": {
-      "vars": [
-       {
-        "name": "NODE_ENV",
-        "value": "production"
-       },
-       {
-        "name": "AUTH_PROVIDER",
-        "value": ""
-       },
-       {
-        "name": "OIDC_ISSUER_URL",
-        "value": ""
-       },
-       {
-        "name": "OIDC_AUDIENCE",
-        "value": ""
-       },
-       {
-        "name": "FIREBASE_PROJECT_ID",
-        "value": ""
-       },
-       {
-        "name": "FIREBASE_SERVICE_ACCOUNT_PATH",
-        "value": ""
-       },
-       {
-        "name": "FIREBASE_AUTH_EMULATOR_HOST",
-        "value": ""
-       },
-       {
-        "name": "FIRESTORE_EMULATOR_HOST",
-        "value": ""
-       },
-       {
-        "name": "ALMADAR_INTEGRATIONS_MODE",
-        "value": ""
-       }
-      ],
-      "services": [
-       "stripe"
-      ]
-     }
-    },
-    {
-     "event": "CRED_LISTED",
-     "payload": {
-      "enabled": true,
-      "entries": [
-       {
-        "service": "llm",
-        "name": "LLM_KEY",
-        "last4": "1234"
-       },
-       {
-        "service": "stripe",
-        "name": "STRIPE_SECRET_KEY"
-       }
-      ],
-      "declared": [],
-      "services": [
-       {
-        "name": "stripe",
-        "backend": "production",
-        "credentials": [
-         {
-          "envVar": "STRIPE_SECRET_KEY",
-          "required": true,
-          "description": "API key"
-         },
-         {
-          "envVar": "STRIPE_WEBHOOK",
-          "required": false,
-          "description": "hook"
-         }
-        ]
-       },
-       {
-        "name": "llm",
-        "credentials": [
-         {
-          "envVar": "LLM_KEY",
-          "required": true,
-          "description": "key"
-         }
-        ]
-       }
-      ],
-      "env": []
-     },
-     "expect": {
-      "emits": [
-       {
-        "event": "CRED_ADMIN_BOOT_CHECK",
-        "payload": {
-         "services": [
-          "stripe"
-         ],
-         "held": [
-          "LLM_KEY",
-          "STRIPE_SECRET_KEY"
-         ],
-         "catalog": [
-          {
-           "service": "stripe",
-           "backend": "production",
-           "listed": true,
-           "credentials": [
+      "id": "production-problem-refuses-and-never-clears",
+      "steps": [
+        {
+          "event": "ENV_COLLECTED",
+          "payload": {
+            "vars": [
+              {
+                "name": "NODE_ENV",
+                "value": "production"
+              },
+              {
+                "name": "AUTH_PROVIDER",
+                "value": "oidc"
+              },
+              {
+                "name": "OIDC_ISSUER_URL",
+                "value": "https://i"
+              },
+              {
+                "name": "OIDC_AUDIENCE",
+                "value": "a"
+              },
+              {
+                "name": "FIREBASE_PROJECT_ID",
+                "value": ""
+              },
+              {
+                "name": "FIREBASE_SERVICE_ACCOUNT_PATH",
+                "value": ""
+              },
+              {
+                "name": "ALMADAR_INTEGRATIONS_MODE",
+                "value": "mock"
+              }
+            ],
+            "services": []
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "ENV_ASK",
+                "payload": {
+                  "missing": [],
+                  "error": ""
+                }
+              }
+            ]
+          }
+        },
+        {
+          "event": "ENV_ASK",
+          "payload": {
+            "missing": [],
+            "error": ""
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "ENV_CHECK",
+                "payload": {
+                  "env": {
+                    "authProvider": "oidc",
+                    "oidcIssuerUrl": "https://i",
+                    "oidcAudience": "a",
+                    "firebaseProjectId": "",
+                    "firebaseServiceAccountPath": ""
+                  },
+                  "production": true,
+                  "mock": true,
+                  "missingCredentials": [],
+                  "catalogError": ""
+                }
+              }
+            ]
+          }
+        },
+        {
+          "event": "ENV_CHECKED",
+          "payload": {
+            "problems": [
+              "AUTH_PROVIDER=oidc needs OIDC_AUDIENCE"
+            ],
+            "ok": false
+          },
+          "expect": {
+            "state": "refused",
+            "emits": [
+              {
+                "event": "BOOT_REFUSED",
+                "payload": {
+                  "problems": [
+                    "AUTH_PROVIDER=oidc needs OIDC_AUDIENCE"
+                  ]
+                }
+              }
+            ],
+            "neverEmits": [
+              "BOOT_CLEARED",
+              "BOOT_WARNED"
+            ]
+          },
+          "answers": [
             {
-             "envVar": "STRIPE_SECRET_KEY",
-             "required": true,
-             "description": "API key"
+              "operator": "os/stderr-write",
+              "ok": null
             },
             {
-             "envVar": "STRIPE_WEBHOOK",
-             "required": false,
-             "description": "hook"
+              "operator": "os/pid",
+              "ok": {
+                "pid": 4242
+              }
             }
-           ]
+          ]
+        },
+        {
+          "event": "CORS_CONFIGURED",
+          "payload": {
+            "corsOrigins": []
           },
-          {
-           "service": "llm",
-           "backend": "",
-           "listed": true,
-           "credentials": [
-            {
-             "envVar": "LLM_KEY",
-             "required": true,
-             "description": "key"
-            }
-           ]
+          "expect": {
+            "neverEmits": [
+              "BOOT_CLEARED"
+            ]
           }
-         ]
         }
-       }
       ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "owed-credentials-become-missingCredentials",
-   "steps": [
-    {
-     "event": "ENV_COLLECTED",
-     "payload": {
-      "vars": [
-       {
-        "name": "NODE_ENV",
-        "value": "production"
-       },
-       {
-        "name": "AUTH_PROVIDER",
-        "value": "oidc"
-       },
-       {
-        "name": "OIDC_ISSUER_URL",
-        "value": "https://i"
-       },
-       {
-        "name": "OIDC_AUDIENCE",
-        "value": "a"
-       },
-       {
-        "name": "FIREBASE_PROJECT_ID",
-        "value": ""
-       },
-       {
-        "name": "FIREBASE_SERVICE_ACCOUNT_PATH",
-        "value": ""
-       },
-       {
-        "name": "FIREBASE_AUTH_EMULATOR_HOST",
-        "value": ""
-       },
-       {
-        "name": "FIRESTORE_EMULATOR_HOST",
-        "value": ""
-       },
-       {
-        "name": "ALMADAR_INTEGRATIONS_MODE",
-        "value": ""
-       }
-      ],
-      "services": []
-     }
     },
     {
-     "event": "CRED_ADMIN_OWED",
-     "payload": {
-      "owed": [
-       "stripe: STRIPE_SECRET_KEY (API key)"
-      ]
-     },
-     "expect": {
-      "emits": [
-       {
-        "event": "ENV_ASK",
-        "payload": {
-         "missing": [
-          "stripe: STRIPE_SECRET_KEY (API key)"
-         ],
-         "error": ""
-        }
-       }
-      ]
-     }
-    },
-    {
-     "event": "ENV_ASK",
-     "payload": {
-      "missing": [
-       "stripe: STRIPE_SECRET_KEY (API key)"
-      ],
-      "error": ""
-     },
-     "expect": {
-      "emits": [
-       {
-        "event": "ENV_CHECK",
-        "payload": {
-         "production": true,
-         "mock": false,
-         "missingCredentials": [
-          "stripe: STRIPE_SECRET_KEY (API key)"
-         ],
-         "catalogError": ""
-        }
-       }
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "unreadable-catalog-becomes-catalogError",
-   "steps": [
-    {
-     "event": "ENV_COLLECTED",
-     "payload": {
-      "vars": [
-       {
-        "name": "NODE_ENV",
-        "value": "production"
-       },
-       {
-        "name": "AUTH_PROVIDER",
-        "value": "oidc"
-       },
-       {
-        "name": "OIDC_ISSUER_URL",
-        "value": "https://i"
-       },
-       {
-        "name": "OIDC_AUDIENCE",
-        "value": "a"
-       },
-       {
-        "name": "FIREBASE_PROJECT_ID",
-        "value": ""
-       },
-       {
-        "name": "FIREBASE_SERVICE_ACCOUNT_PATH",
-        "value": ""
-       },
-       {
-        "name": "FIREBASE_AUTH_EMULATOR_HOST",
-        "value": ""
-       },
-       {
-        "name": "FIRESTORE_EMULATOR_HOST",
-        "value": ""
-       },
-       {
-        "name": "ALMADAR_INTEGRATIONS_MODE",
-        "value": ""
-       }
-      ],
-      "services": []
-     }
-    },
-    {
-     "event": "CRED_UNLISTED",
-     "payload": {
-      "error": "no registry"
-     },
-     "expect": {
-      "emits": [
-       {
-        "event": "ENV_ASK",
-        "payload": {
-         "missing": [],
-         "error": "no registry"
-        }
-       }
-      ]
-     }
-    },
-    {
-     "event": "ENV_ASK",
-     "payload": {
-      "missing": [],
-      "error": "no registry"
-     },
-     "expect": {
-      "emits": [
-       {
-        "event": "ENV_CHECK",
-        "payload": {
-         "missingCredentials": [],
-         "catalogError": "no registry"
-        }
-       }
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "required-credential-held-in-the-environment-is-held",
-   "steps": [
-    {
-     "event": "ENV_COLLECTED",
-     "payload": {
-      "vars": [
-       {
-        "name": "NODE_ENV",
-        "value": "production"
-       },
-       {
-        "name": "AUTH_PROVIDER",
-        "value": ""
-       },
-       {
-        "name": "OIDC_ISSUER_URL",
-        "value": ""
-       },
-       {
-        "name": "OIDC_AUDIENCE",
-        "value": ""
-       },
-       {
-        "name": "FIREBASE_PROJECT_ID",
-        "value": ""
-       },
-       {
-        "name": "FIREBASE_SERVICE_ACCOUNT_PATH",
-        "value": ""
-       },
-       {
-        "name": "FIREBASE_AUTH_EMULATOR_HOST",
-        "value": ""
-       },
-       {
-        "name": "FIRESTORE_EMULATOR_HOST",
-        "value": ""
-       },
-       {
-        "name": "ALMADAR_INTEGRATIONS_MODE",
-        "value": ""
-       }
-      ],
-      "services": [
-       "stripe"
-      ]
-     }
-    },
-    {
-     "event": "CRED_LISTED",
-     "payload": {
-      "enabled": true,
-      "entries": [],
-      "env": [
-       {
-        "name": "STRIPE_SECRET_KEY",
-        "last4": "abcd"
-       }
-      ],
-      "declared": [],
-      "services": [
-       {
-        "name": "stripe",
-        "backend": "production",
-        "credentials": [
-         {
-          "envVar": "STRIPE_SECRET_KEY",
-          "required": true,
-          "description": "API key"
-         },
-         {
-          "envVar": "STRIPE_WEBHOOK",
-          "required": false,
-          "description": "hook"
-         }
-        ]
-       },
-       {
-        "name": "llm",
-        "credentials": [
-         {
-          "envVar": "LLM_KEY",
-          "required": true,
-          "description": "key"
-         }
-        ]
-       }
-      ]
-     },
-     "expect": {
-      "emits": [
-       {
-        "event": "CRED_ADMIN_BOOT_CHECK",
-        "payload": {
-         "services": [
-          "stripe"
-         ],
-         "held": [
-          "STRIPE_SECRET_KEY"
-         ],
-         "catalog": [
-          {
-           "service": "stripe",
-           "backend": "production",
-           "listed": true,
-           "credentials": [
+      "id": "development-problem-warns-and-clears",
+      "steps": [
+        {
+          "event": "ENV_COLLECTED",
+          "payload": {
+            "vars": [
+              {
+                "name": "NODE_ENV",
+                "value": "development"
+              },
+              {
+                "name": "AUTH_PROVIDER",
+                "value": "firebase"
+              },
+              {
+                "name": "OIDC_ISSUER_URL",
+                "value": ""
+              },
+              {
+                "name": "OIDC_AUDIENCE",
+                "value": ""
+              },
+              {
+                "name": "FIREBASE_PROJECT_ID",
+                "value": "p"
+              },
+              {
+                "name": "FIREBASE_SERVICE_ACCOUNT_PATH",
+                "value": ""
+              },
+              {
+                "name": "ALMADAR_INTEGRATIONS_MODE",
+                "value": "real"
+              }
+            ],
+            "services": []
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "ENV_ASK",
+                "payload": {
+                  "missing": [],
+                  "error": ""
+                }
+              }
+            ]
+          }
+        },
+        {
+          "event": "ENV_ASK",
+          "payload": {
+            "missing": [],
+            "error": ""
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "ENV_CHECK",
+                "payload": {
+                  "env": {
+                    "authProvider": "firebase",
+                    "oidcIssuerUrl": "",
+                    "oidcAudience": "",
+                    "firebaseProjectId": "p",
+                    "firebaseServiceAccountPath": ""
+                  },
+                  "production": false,
+                  "mock": false,
+                  "missingCredentials": [],
+                  "catalogError": ""
+                }
+              }
+            ]
+          }
+        },
+        {
+          "event": "CORS_CONFIGURED",
+          "payload": {
+            "corsOrigins": []
+          },
+          "expect": {
+            "neverEmits": [
+              "BOOT_CLEARED"
+            ]
+          }
+        },
+        {
+          "event": "ENV_CHECKED",
+          "payload": {
+            "problems": [
+              "AUTH_PROVIDER=oidc needs OIDC_AUDIENCE"
+            ],
+            "ok": false
+          },
+          "expect": {
+            "state": "reading",
+            "emits": [
+              {
+                "event": "BOOT_WARNED",
+                "payload": {
+                  "problems": [
+                    "AUTH_PROVIDER=oidc needs OIDC_AUDIENCE"
+                  ]
+                }
+              },
+              {
+                "event": "BOOT_CLEARED"
+              }
+            ],
+            "neverEmits": [
+              "BOOT_REFUSED"
+            ]
+          },
+          "answers": [
             {
-             "envVar": "STRIPE_SECRET_KEY",
-             "required": true,
-             "description": "API key"
+              "operator": "os/stderr-write",
+              "ok": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "development-problem-then-origins-warns-then-clears",
+      "steps": [
+        {
+          "event": "ENV_COLLECTED",
+          "payload": {
+            "vars": [
+              {
+                "name": "NODE_ENV",
+                "value": "development"
+              },
+              {
+                "name": "AUTH_PROVIDER",
+                "value": "firebase"
+              },
+              {
+                "name": "OIDC_ISSUER_URL",
+                "value": ""
+              },
+              {
+                "name": "OIDC_AUDIENCE",
+                "value": ""
+              },
+              {
+                "name": "FIREBASE_PROJECT_ID",
+                "value": "p"
+              },
+              {
+                "name": "FIREBASE_SERVICE_ACCOUNT_PATH",
+                "value": ""
+              },
+              {
+                "name": "ALMADAR_INTEGRATIONS_MODE",
+                "value": "real"
+              }
+            ],
+            "services": []
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "ENV_ASK",
+                "payload": {
+                  "missing": [],
+                  "error": ""
+                }
+              }
+            ]
+          }
+        },
+        {
+          "event": "ENV_ASK",
+          "payload": {
+            "missing": [],
+            "error": ""
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "ENV_CHECK",
+                "payload": {
+                  "env": {
+                    "authProvider": "firebase",
+                    "oidcIssuerUrl": "",
+                    "oidcAudience": "",
+                    "firebaseProjectId": "p",
+                    "firebaseServiceAccountPath": ""
+                  },
+                  "production": false,
+                  "mock": false,
+                  "missingCredentials": [],
+                  "catalogError": ""
+                }
+              }
+            ]
+          }
+        },
+        {
+          "event": "ENV_CHECKED",
+          "payload": {
+            "problems": [
+              "AUTH_PROVIDER=oidc needs OIDC_AUDIENCE"
+            ],
+            "ok": false
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "BOOT_WARNED"
+              }
+            ],
+            "neverEmits": [
+              "BOOT_CLEARED",
+              "BOOT_REFUSED"
+            ]
+          },
+          "answers": [
+            {
+              "operator": "os/stderr-write",
+              "ok": null
+            }
+          ]
+        },
+        {
+          "event": "CORS_CONFIGURED",
+          "payload": {
+            "corsOrigins": []
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "BOOT_CLEARED"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "unreadable-variable-refuses",
+      "steps": [
+        {
+          "event": "ENV_UNREAD",
+          "payload": {
+            "error": "env ALMADAR_INTEGRATIONS_MODE is not granted",
+            "kind": "grant"
+          },
+          "expect": {
+            "state": "refused",
+            "emits": [
+              {
+                "event": "BOOT_REFUSED",
+                "payload": {
+                  "problems": [
+                    "env ALMADAR_INTEGRATIONS_MODE is not granted"
+                  ]
+                }
+              }
+            ],
+            "neverEmits": [
+              "BOOT_CLEARED"
+            ]
+          },
+          "answers": [
+            {
+              "operator": "os/stderr-write",
+              "ok": null
             },
             {
-             "envVar": "STRIPE_WEBHOOK",
-             "required": false,
-             "description": "hook"
+              "operator": "os/pid",
+              "ok": {
+                "pid": 4242
+              }
             }
-           ]
-          },
-          {
-           "service": "llm",
-           "backend": "",
-           "listed": true,
-           "credentials": [
-            {
-             "envVar": "LLM_KEY",
-             "required": true,
-             "description": "key"
-            }
-           ]
-          }
-         ]
+          ]
         }
-       }
       ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "required-credential-in-neither-is-not-held",
-   "steps": [
-    {
-     "event": "ENV_COLLECTED",
-     "payload": {
-      "vars": [
-       {
-        "name": "NODE_ENV",
-        "value": "production"
-       },
-       {
-        "name": "AUTH_PROVIDER",
-        "value": ""
-       },
-       {
-        "name": "OIDC_ISSUER_URL",
-        "value": ""
-       },
-       {
-        "name": "OIDC_AUDIENCE",
-        "value": ""
-       },
-       {
-        "name": "FIREBASE_PROJECT_ID",
-        "value": ""
-       },
-       {
-        "name": "FIREBASE_SERVICE_ACCOUNT_PATH",
-        "value": ""
-       },
-       {
-        "name": "FIREBASE_AUTH_EMULATOR_HOST",
-        "value": ""
-       },
-       {
-        "name": "FIRESTORE_EMULATOR_HOST",
-        "value": ""
-       },
-       {
-        "name": "ALMADAR_INTEGRATIONS_MODE",
-        "value": ""
-       }
-      ],
-      "services": [
-       "stripe"
-      ]
-     }
     },
     {
-     "event": "CRED_LISTED",
-     "payload": {
-      "enabled": true,
-      "entries": [],
-      "env": [],
-      "declared": [],
-      "services": [
-       {
-        "name": "stripe",
-        "backend": "production",
-        "credentials": [
-         {
-          "envVar": "STRIPE_SECRET_KEY",
-          "required": true,
-          "description": "API key"
-         },
-         {
-          "envVar": "STRIPE_WEBHOOK",
-          "required": false,
-          "description": "hook"
-         }
-        ]
-       },
-       {
-        "name": "llm",
-        "credentials": [
-         {
-          "envVar": "LLM_KEY",
-          "required": true,
-          "description": "key"
-         }
-        ]
-       }
+      "id": "services-are-kept-and-a-mocked-deployment-skips-the-credentials",
+      "steps": [
+        {
+          "event": "ENV_COLLECTED",
+          "payload": {
+            "vars": [
+              {
+                "name": "NODE_ENV",
+                "value": "production"
+              },
+              {
+                "name": "AUTH_PROVIDER",
+                "value": ""
+              },
+              {
+                "name": "OIDC_ISSUER_URL",
+                "value": ""
+              },
+              {
+                "name": "OIDC_AUDIENCE",
+                "value": ""
+              },
+              {
+                "name": "FIREBASE_PROJECT_ID",
+                "value": ""
+              },
+              {
+                "name": "FIREBASE_SERVICE_ACCOUNT_PATH",
+                "value": ""
+              },
+              {
+                "name": "ALMADAR_INTEGRATIONS_MODE",
+                "value": "mock"
+              }
+            ],
+            "services": [
+              "stripe"
+            ]
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "ENV_ASK",
+                "payload": {
+                  "missing": [],
+                  "error": ""
+                }
+              }
+            ],
+            "neverEmits": [
+              "CRED_ADMIN_BOOT_CHECK"
+            ]
+          }
+        }
       ]
-     },
-     "expect": {
-      "emits": [
-       {
-        "event": "CRED_ADMIN_BOOT_CHECK",
-        "payload": {
-         "services": [
-          "stripe"
-         ],
-         "held": [],
-         "catalog": [
-          {
-           "service": "stripe",
-           "backend": "production",
-           "listed": true,
-           "credentials": [
+    },
+    {
+      "id": "stored-credential-is-held-and-the-catalog-comes-from-the-registry",
+      "steps": [
+        {
+          "event": "ENV_COLLECTED",
+          "payload": {
+            "vars": [
+              {
+                "name": "NODE_ENV",
+                "value": "production"
+              },
+              {
+                "name": "AUTH_PROVIDER",
+                "value": ""
+              },
+              {
+                "name": "OIDC_ISSUER_URL",
+                "value": ""
+              },
+              {
+                "name": "OIDC_AUDIENCE",
+                "value": ""
+              },
+              {
+                "name": "FIREBASE_PROJECT_ID",
+                "value": ""
+              },
+              {
+                "name": "FIREBASE_SERVICE_ACCOUNT_PATH",
+                "value": ""
+              },
+              {
+                "name": "ALMADAR_INTEGRATIONS_MODE",
+                "value": ""
+              }
+            ],
+            "services": [
+              "stripe"
+            ]
+          }
+        },
+        {
+          "event": "CRED_LISTED",
+          "payload": {
+            "enabled": true,
+            "entries": [
+              {
+                "service": "llm",
+                "name": "LLM_KEY",
+                "last4": "1234"
+              },
+              {
+                "service": "stripe",
+                "name": "STRIPE_SECRET_KEY"
+              }
+            ],
+            "declared": [],
+            "services": [
+              {
+                "name": "stripe",
+                "backend": "production",
+                "credentials": [
+                  {
+                    "envVar": "STRIPE_SECRET_KEY",
+                    "required": true,
+                    "description": "API key"
+                  },
+                  {
+                    "envVar": "STRIPE_WEBHOOK",
+                    "required": false,
+                    "description": "hook"
+                  }
+                ]
+              },
+              {
+                "name": "llm",
+                "credentials": [
+                  {
+                    "envVar": "LLM_KEY",
+                    "required": true,
+                    "description": "key"
+                  }
+                ]
+              }
+            ],
+            "env": []
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "CRED_ADMIN_BOOT_CHECK",
+                "payload": {
+                  "services": [
+                    "stripe"
+                  ],
+                  "held": [
+                    "LLM_KEY",
+                    "STRIPE_SECRET_KEY"
+                  ],
+                  "catalog": [
+                    {
+                      "service": "stripe",
+                      "backend": "production",
+                      "listed": true,
+                      "credentials": [
+                        {
+                          "envVar": "STRIPE_SECRET_KEY",
+                          "required": true,
+                          "description": "API key"
+                        },
+                        {
+                          "envVar": "STRIPE_WEBHOOK",
+                          "required": false,
+                          "description": "hook"
+                        }
+                      ]
+                    },
+                    {
+                      "service": "llm",
+                      "backend": "",
+                      "listed": true,
+                      "credentials": [
+                        {
+                          "envVar": "LLM_KEY",
+                          "required": true,
+                          "description": "key"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "owed-credentials-become-missingCredentials",
+      "steps": [
+        {
+          "event": "ENV_COLLECTED",
+          "payload": {
+            "vars": [
+              {
+                "name": "NODE_ENV",
+                "value": "production"
+              },
+              {
+                "name": "AUTH_PROVIDER",
+                "value": "oidc"
+              },
+              {
+                "name": "OIDC_ISSUER_URL",
+                "value": "https://i"
+              },
+              {
+                "name": "OIDC_AUDIENCE",
+                "value": "a"
+              },
+              {
+                "name": "FIREBASE_PROJECT_ID",
+                "value": ""
+              },
+              {
+                "name": "FIREBASE_SERVICE_ACCOUNT_PATH",
+                "value": ""
+              },
+              {
+                "name": "ALMADAR_INTEGRATIONS_MODE",
+                "value": ""
+              }
+            ],
+            "services": []
+          }
+        },
+        {
+          "event": "CRED_ADMIN_OWED",
+          "payload": {
+            "owed": [
+              "stripe: STRIPE_SECRET_KEY (API key)"
+            ]
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "ENV_ASK",
+                "payload": {
+                  "missing": [
+                    "stripe: STRIPE_SECRET_KEY (API key)"
+                  ],
+                  "error": ""
+                }
+              }
+            ]
+          }
+        },
+        {
+          "event": "ENV_ASK",
+          "payload": {
+            "missing": [
+              "stripe: STRIPE_SECRET_KEY (API key)"
+            ],
+            "error": ""
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "ENV_CHECK",
+                "payload": {
+                  "production": true,
+                  "mock": false,
+                  "missingCredentials": [
+                    "stripe: STRIPE_SECRET_KEY (API key)"
+                  ],
+                  "catalogError": ""
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "unreadable-catalog-becomes-catalogError",
+      "steps": [
+        {
+          "event": "ENV_COLLECTED",
+          "payload": {
+            "vars": [
+              {
+                "name": "NODE_ENV",
+                "value": "production"
+              },
+              {
+                "name": "AUTH_PROVIDER",
+                "value": "oidc"
+              },
+              {
+                "name": "OIDC_ISSUER_URL",
+                "value": "https://i"
+              },
+              {
+                "name": "OIDC_AUDIENCE",
+                "value": "a"
+              },
+              {
+                "name": "FIREBASE_PROJECT_ID",
+                "value": ""
+              },
+              {
+                "name": "FIREBASE_SERVICE_ACCOUNT_PATH",
+                "value": ""
+              },
+              {
+                "name": "ALMADAR_INTEGRATIONS_MODE",
+                "value": ""
+              }
+            ],
+            "services": []
+          }
+        },
+        {
+          "event": "CRED_UNLISTED",
+          "payload": {
+            "error": "no registry"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "ENV_ASK",
+                "payload": {
+                  "missing": [],
+                  "error": "no registry"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "event": "ENV_ASK",
+          "payload": {
+            "missing": [],
+            "error": "no registry"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "ENV_CHECK",
+                "payload": {
+                  "missingCredentials": [],
+                  "catalogError": "no registry"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "required-credential-held-in-the-environment-is-held",
+      "steps": [
+        {
+          "event": "ENV_COLLECTED",
+          "payload": {
+            "vars": [
+              {
+                "name": "NODE_ENV",
+                "value": "production"
+              },
+              {
+                "name": "AUTH_PROVIDER",
+                "value": ""
+              },
+              {
+                "name": "OIDC_ISSUER_URL",
+                "value": ""
+              },
+              {
+                "name": "OIDC_AUDIENCE",
+                "value": ""
+              },
+              {
+                "name": "FIREBASE_PROJECT_ID",
+                "value": ""
+              },
+              {
+                "name": "FIREBASE_SERVICE_ACCOUNT_PATH",
+                "value": ""
+              },
+              {
+                "name": "ALMADAR_INTEGRATIONS_MODE",
+                "value": ""
+              }
+            ],
+            "services": [
+              "stripe"
+            ]
+          }
+        },
+        {
+          "event": "CRED_LISTED",
+          "payload": {
+            "enabled": true,
+            "entries": [],
+            "env": [
+              {
+                "name": "STRIPE_SECRET_KEY",
+                "last4": "abcd"
+              }
+            ],
+            "declared": [],
+            "services": [
+              {
+                "name": "stripe",
+                "backend": "production",
+                "credentials": [
+                  {
+                    "envVar": "STRIPE_SECRET_KEY",
+                    "required": true,
+                    "description": "API key"
+                  },
+                  {
+                    "envVar": "STRIPE_WEBHOOK",
+                    "required": false,
+                    "description": "hook"
+                  }
+                ]
+              },
+              {
+                "name": "llm",
+                "credentials": [
+                  {
+                    "envVar": "LLM_KEY",
+                    "required": true,
+                    "description": "key"
+                  }
+                ]
+              }
+            ]
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "CRED_ADMIN_BOOT_CHECK",
+                "payload": {
+                  "services": [
+                    "stripe"
+                  ],
+                  "held": [
+                    "STRIPE_SECRET_KEY"
+                  ],
+                  "catalog": [
+                    {
+                      "service": "stripe",
+                      "backend": "production",
+                      "listed": true,
+                      "credentials": [
+                        {
+                          "envVar": "STRIPE_SECRET_KEY",
+                          "required": true,
+                          "description": "API key"
+                        },
+                        {
+                          "envVar": "STRIPE_WEBHOOK",
+                          "required": false,
+                          "description": "hook"
+                        }
+                      ]
+                    },
+                    {
+                      "service": "llm",
+                      "backend": "",
+                      "listed": true,
+                      "credentials": [
+                        {
+                          "envVar": "LLM_KEY",
+                          "required": true,
+                          "description": "key"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "required-credential-in-neither-is-not-held",
+      "steps": [
+        {
+          "event": "ENV_COLLECTED",
+          "payload": {
+            "vars": [
+              {
+                "name": "NODE_ENV",
+                "value": "production"
+              },
+              {
+                "name": "AUTH_PROVIDER",
+                "value": ""
+              },
+              {
+                "name": "OIDC_ISSUER_URL",
+                "value": ""
+              },
+              {
+                "name": "OIDC_AUDIENCE",
+                "value": ""
+              },
+              {
+                "name": "FIREBASE_PROJECT_ID",
+                "value": ""
+              },
+              {
+                "name": "FIREBASE_SERVICE_ACCOUNT_PATH",
+                "value": ""
+              },
+              {
+                "name": "ALMADAR_INTEGRATIONS_MODE",
+                "value": ""
+              }
+            ],
+            "services": [
+              "stripe"
+            ]
+          }
+        },
+        {
+          "event": "CRED_LISTED",
+          "payload": {
+            "enabled": true,
+            "entries": [],
+            "env": [],
+            "declared": [],
+            "services": [
+              {
+                "name": "stripe",
+                "backend": "production",
+                "credentials": [
+                  {
+                    "envVar": "STRIPE_SECRET_KEY",
+                    "required": true,
+                    "description": "API key"
+                  },
+                  {
+                    "envVar": "STRIPE_WEBHOOK",
+                    "required": false,
+                    "description": "hook"
+                  }
+                ]
+              },
+              {
+                "name": "llm",
+                "credentials": [
+                  {
+                    "envVar": "LLM_KEY",
+                    "required": true,
+                    "description": "key"
+                  }
+                ]
+              }
+            ]
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "CRED_ADMIN_BOOT_CHECK",
+                "payload": {
+                  "services": [
+                    "stripe"
+                  ],
+                  "held": [],
+                  "catalog": [
+                    {
+                      "service": "stripe",
+                      "backend": "production",
+                      "listed": true,
+                      "credentials": [
+                        {
+                          "envVar": "STRIPE_SECRET_KEY",
+                          "required": true,
+                          "description": "API key"
+                        },
+                        {
+                          "envVar": "STRIPE_WEBHOOK",
+                          "required": false,
+                          "description": "hook"
+                        }
+                      ]
+                    },
+                    {
+                      "service": "llm",
+                      "backend": "",
+                      "listed": true,
+                      "credentials": [
+                        {
+                          "envVar": "LLM_KEY",
+                          "required": true,
+                          "description": "key"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "store-and-environment-holding-the-same-name-list-it-once",
+      "steps": [
+        {
+          "event": "ENV_COLLECTED",
+          "payload": {
+            "vars": [
+              {
+                "name": "NODE_ENV",
+                "value": "production"
+              },
+              {
+                "name": "AUTH_PROVIDER",
+                "value": ""
+              },
+              {
+                "name": "OIDC_ISSUER_URL",
+                "value": ""
+              },
+              {
+                "name": "OIDC_AUDIENCE",
+                "value": ""
+              },
+              {
+                "name": "FIREBASE_PROJECT_ID",
+                "value": ""
+              },
+              {
+                "name": "FIREBASE_SERVICE_ACCOUNT_PATH",
+                "value": ""
+              },
+              {
+                "name": "ALMADAR_INTEGRATIONS_MODE",
+                "value": ""
+              }
+            ],
+            "services": [
+              "stripe"
+            ]
+          }
+        },
+        {
+          "event": "CRED_LISTED",
+          "payload": {
+            "enabled": true,
+            "entries": [
+              {
+                "service": "stripe",
+                "name": "STRIPE_SECRET_KEY"
+              }
+            ],
+            "env": [
+              {
+                "name": "STRIPE_SECRET_KEY"
+              }
+            ],
+            "declared": [],
+            "services": [
+              {
+                "name": "stripe",
+                "backend": "production",
+                "credentials": [
+                  {
+                    "envVar": "STRIPE_SECRET_KEY",
+                    "required": true,
+                    "description": "API key"
+                  },
+                  {
+                    "envVar": "STRIPE_WEBHOOK",
+                    "required": false,
+                    "description": "hook"
+                  }
+                ]
+              },
+              {
+                "name": "llm",
+                "credentials": [
+                  {
+                    "envVar": "LLM_KEY",
+                    "required": true,
+                    "description": "key"
+                  }
+                ]
+              }
+            ]
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "CRED_ADMIN_BOOT_CHECK",
+                "payload": {
+                  "services": [
+                    "stripe"
+                  ],
+                  "held": [
+                    "STRIPE_SECRET_KEY"
+                  ],
+                  "catalog": [
+                    {
+                      "service": "stripe",
+                      "backend": "production",
+                      "listed": true,
+                      "credentials": [
+                        {
+                          "envVar": "STRIPE_SECRET_KEY",
+                          "required": true,
+                          "description": "API key"
+                        },
+                        {
+                          "envVar": "STRIPE_WEBHOOK",
+                          "required": false,
+                          "description": "hook"
+                        }
+                      ]
+                    },
+                    {
+                      "service": "llm",
+                      "backend": "",
+                      "listed": true,
+                      "credentials": [
+                        {
+                          "envVar": "LLM_KEY",
+                          "required": true,
+                          "description": "key"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "an-environment-name-no-called-service-requires-is-only-held",
+      "steps": [
+        {
+          "event": "ENV_COLLECTED",
+          "payload": {
+            "vars": [
+              {
+                "name": "NODE_ENV",
+                "value": "production"
+              },
+              {
+                "name": "AUTH_PROVIDER",
+                "value": ""
+              },
+              {
+                "name": "OIDC_ISSUER_URL",
+                "value": ""
+              },
+              {
+                "name": "OIDC_AUDIENCE",
+                "value": ""
+              },
+              {
+                "name": "FIREBASE_PROJECT_ID",
+                "value": ""
+              },
+              {
+                "name": "FIREBASE_SERVICE_ACCOUNT_PATH",
+                "value": ""
+              },
+              {
+                "name": "ALMADAR_INTEGRATIONS_MODE",
+                "value": ""
+              }
+            ],
+            "services": [
+              "stripe"
+            ]
+          }
+        },
+        {
+          "event": "CRED_LISTED",
+          "payload": {
+            "enabled": true,
+            "entries": [],
+            "env": [
+              {
+                "name": "LLM_KEY"
+              }
+            ],
+            "declared": [],
+            "services": [
+              {
+                "name": "stripe",
+                "backend": "production",
+                "credentials": [
+                  {
+                    "envVar": "STRIPE_SECRET_KEY",
+                    "required": true,
+                    "description": "API key"
+                  },
+                  {
+                    "envVar": "STRIPE_WEBHOOK",
+                    "required": false,
+                    "description": "hook"
+                  }
+                ]
+              },
+              {
+                "name": "llm",
+                "credentials": [
+                  {
+                    "envVar": "LLM_KEY",
+                    "required": true,
+                    "description": "key"
+                  }
+                ]
+              }
+            ]
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "CRED_ADMIN_BOOT_CHECK",
+                "payload": {
+                  "services": [
+                    "stripe"
+                  ],
+                  "held": [
+                    "LLM_KEY"
+                  ],
+                  "catalog": [
+                    {
+                      "service": "stripe",
+                      "backend": "production",
+                      "listed": true,
+                      "credentials": [
+                        {
+                          "envVar": "STRIPE_SECRET_KEY",
+                          "required": true,
+                          "description": "API key"
+                        },
+                        {
+                          "envVar": "STRIPE_WEBHOOK",
+                          "required": false,
+                          "description": "hook"
+                        }
+                      ]
+                    },
+                    {
+                      "service": "llm",
+                      "backend": "",
+                      "listed": true,
+                      "credentials": [
+                        {
+                          "envVar": "LLM_KEY",
+                          "required": true,
+                          "description": "key"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "production-refusal-writes-the-lines-and-asks-to-end-the-process",
+      "steps": [
+        {
+          "event": "ENV_COLLECTED",
+          "payload": {
+            "vars": [
+              {
+                "name": "NODE_ENV",
+                "value": "production"
+              }
+            ],
+            "services": []
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "ENV_ASK",
+                "payload": {
+                  "missing": [],
+                  "error": ""
+                }
+              }
+            ]
+          }
+        },
+        {
+          "event": "ENV_CHECKED",
+          "payload": {
+            "problems": [
+              "AUTH_PROVIDER=oidc needs OIDC_AUDIENCE",
+              "AUTH_PROVIDER is not set"
+            ],
+            "ok": false
+          },
+          "answers": [
             {
-             "envVar": "STRIPE_SECRET_KEY",
-             "required": true,
-             "description": "API key"
+              "operator": "os/stderr-write",
+              "ok": null
             },
             {
-             "envVar": "STRIPE_WEBHOOK",
-             "required": false,
-             "description": "hook"
+              "operator": "os/pid",
+              "ok": {
+                "pid": 4242
+              }
             }
-           ]
-          },
-          {
-           "service": "llm",
-           "backend": "",
-           "listed": true,
-           "credentials": [
-            {
-             "envVar": "LLM_KEY",
-             "required": true,
-             "description": "key"
-            }
-           ]
+          ],
+          "expect": {
+            "state": "refused",
+            "emits": [
+              {
+                "event": "BOOT_REFUSED",
+                "payload": {
+                  "problems": [
+                    "AUTH_PROVIDER=oidc needs OIDC_AUDIENCE",
+                    "AUTH_PROVIDER is not set"
+                  ]
+                }
+              }
+            ],
+            "neverEmits": [
+              "BOOT_CLEARED",
+              "BOOT_WARNED"
+            ],
+            "effects": [
+              {
+                "type": "os/stderr-write"
+              },
+              {
+                "type": "os/pid"
+              }
+            ]
           }
-         ]
-        }
-       }
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "store-and-environment-holding-the-same-name-list-it-once",
-   "steps": [
-    {
-     "event": "ENV_COLLECTED",
-     "payload": {
-      "vars": [
-       {
-        "name": "NODE_ENV",
-        "value": "production"
-       },
-       {
-        "name": "AUTH_PROVIDER",
-        "value": ""
-       },
-       {
-        "name": "OIDC_ISSUER_URL",
-        "value": ""
-       },
-       {
-        "name": "OIDC_AUDIENCE",
-        "value": ""
-       },
-       {
-        "name": "FIREBASE_PROJECT_ID",
-        "value": ""
-       },
-       {
-        "name": "FIREBASE_SERVICE_ACCOUNT_PATH",
-        "value": ""
-       },
-       {
-        "name": "FIREBASE_AUTH_EMULATOR_HOST",
-        "value": ""
-       },
-       {
-        "name": "FIRESTORE_EMULATOR_HOST",
-        "value": ""
-       },
-       {
-        "name": "ALMADAR_INTEGRATIONS_MODE",
-        "value": ""
-       }
-      ],
-      "services": [
-       "stripe"
-      ]
-     }
-    },
-    {
-     "event": "CRED_LISTED",
-     "payload": {
-      "enabled": true,
-      "entries": [
-       {
-        "service": "stripe",
-        "name": "STRIPE_SECRET_KEY"
-       }
-      ],
-      "env": [
-       {
-        "name": "STRIPE_SECRET_KEY"
-       }
-      ],
-      "declared": [],
-      "services": [
-       {
-        "name": "stripe",
-        "backend": "production",
-        "credentials": [
-         {
-          "envVar": "STRIPE_SECRET_KEY",
-          "required": true,
-          "description": "API key"
-         },
-         {
-          "envVar": "STRIPE_WEBHOOK",
-          "required": false,
-          "description": "hook"
-         }
-        ]
-       },
-       {
-        "name": "llm",
-        "credentials": [
-         {
-          "envVar": "LLM_KEY",
-          "required": true,
-          "description": "key"
-         }
-        ]
-       }
-      ]
-     },
-     "expect": {
-      "emits": [
-       {
-        "event": "CRED_ADMIN_BOOT_CHECK",
-        "payload": {
-         "services": [
-          "stripe"
-         ],
-         "held": [
-          "STRIPE_SECRET_KEY"
-         ],
-         "catalog": [
-          {
-           "service": "stripe",
-           "backend": "production",
-           "listed": true,
-           "credentials": [
-            {
-             "envVar": "STRIPE_SECRET_KEY",
-             "required": true,
-             "description": "API key"
-            },
-            {
-             "envVar": "STRIPE_WEBHOOK",
-             "required": false,
-             "description": "hook"
-            }
-           ]
+        },
+        {
+          "event": "GATE_PID",
+          "payload": {
+            "pid": 4242
           },
-          {
-           "service": "llm",
-           "backend": "",
-           "listed": true,
-           "credentials": [
+          "answers": [
             {
-             "envVar": "LLM_KEY",
-             "required": true,
-             "description": "key"
+              "operator": "os/kill",
+              "ok": null
             }
-           ]
+          ],
+          "expect": {
+            "state": "refused",
+            "effects": [
+              {
+                "type": "os/kill"
+              }
+            ]
           }
-         ]
         }
-       }
       ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "an-environment-name-no-called-service-requires-is-only-held",
-   "steps": [
-    {
-     "event": "ENV_COLLECTED",
-     "payload": {
-      "vars": [
-       {
-        "name": "NODE_ENV",
-        "value": "production"
-       },
-       {
-        "name": "AUTH_PROVIDER",
-        "value": ""
-       },
-       {
-        "name": "OIDC_ISSUER_URL",
-        "value": ""
-       },
-       {
-        "name": "OIDC_AUDIENCE",
-        "value": ""
-       },
-       {
-        "name": "FIREBASE_PROJECT_ID",
-        "value": ""
-       },
-       {
-        "name": "FIREBASE_SERVICE_ACCOUNT_PATH",
-        "value": ""
-       },
-       {
-        "name": "FIREBASE_AUTH_EMULATOR_HOST",
-        "value": ""
-       },
-       {
-        "name": "FIRESTORE_EMULATOR_HOST",
-        "value": ""
-       },
-       {
-        "name": "ALMADAR_INTEGRATIONS_MODE",
-        "value": ""
-       }
-      ],
-      "services": [
-       "stripe"
-      ]
-     }
     },
     {
-     "event": "CRED_LISTED",
-     "payload": {
-      "enabled": true,
-      "entries": [],
-      "env": [
-       {
-        "name": "LLM_KEY"
-       }
-      ],
-      "declared": [],
-      "services": [
-       {
-        "name": "stripe",
-        "backend": "production",
-        "credentials": [
-         {
-          "envVar": "STRIPE_SECRET_KEY",
-          "required": true,
-          "description": "API key"
-         },
-         {
-          "envVar": "STRIPE_WEBHOOK",
-          "required": false,
-          "description": "hook"
-         }
-        ]
-       },
-       {
-        "name": "llm",
-        "credentials": [
-         {
-          "envVar": "LLM_KEY",
-          "required": true,
-          "description": "key"
-         }
-        ]
-       }
-      ]
-     },
-     "expect": {
-      "emits": [
-       {
-        "event": "CRED_ADMIN_BOOT_CHECK",
-        "payload": {
-         "services": [
-          "stripe"
-         ],
-         "held": [
-          "LLM_KEY"
-         ],
-         "catalog": [
-          {
-           "service": "stripe",
-           "backend": "production",
-           "listed": true,
-           "credentials": [
-            {
-             "envVar": "STRIPE_SECRET_KEY",
-             "required": true,
-             "description": "API key"
-            },
-            {
-             "envVar": "STRIPE_WEBHOOK",
-             "required": false,
-             "description": "hook"
-            }
-           ]
+      "id": "control-outside-production-writes-warning-lines-and-never-asks-to-kill",
+      "steps": [
+        {
+          "event": "ENV_COLLECTED",
+          "payload": {
+            "vars": [
+              {
+                "name": "NODE_ENV",
+                "value": "development"
+              }
+            ],
+            "services": []
           },
-          {
-           "service": "llm",
-           "backend": "",
-           "listed": true,
-           "credentials": [
-            {
-             "envVar": "LLM_KEY",
-             "required": true,
-             "description": "key"
-            }
-           ]
+          "expect": {
+            "emits": [
+              {
+                "event": "ENV_ASK",
+                "payload": {
+                  "missing": [],
+                  "error": ""
+                }
+              }
+            ]
           }
-         ]
+        },
+        {
+          "event": "ENV_CHECKED",
+          "payload": {
+            "problems": [
+              "AUTH_PROVIDER=oidc needs OIDC_AUDIENCE",
+              "AUTH_PROVIDER is not set"
+            ],
+            "ok": false
+          },
+          "answers": [
+            {
+              "operator": "os/stderr-write",
+              "ok": null
+            }
+          ],
+          "expect": {
+            "state": "reading",
+            "emits": [
+              {
+                "event": "BOOT_WARNED",
+                "payload": {
+                  "problems": [
+                    "AUTH_PROVIDER=oidc needs OIDC_AUDIENCE",
+                    "AUTH_PROVIDER is not set"
+                  ]
+                }
+              }
+            ],
+            "neverEmits": [
+              "BOOT_REFUSED"
+            ],
+            "effects": [
+              {
+                "type": "os/stderr-write"
+              }
+            ]
+          }
         }
-       }
       ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "production-refusal-writes-the-lines-and-asks-to-end-the-process",
-   "steps": [
-    {
-     "event": "ENV_COLLECTED",
-     "payload": {
-      "vars": [
-       {
-        "name": "NODE_ENV",
-        "value": "production"
-       }
-      ],
-      "services": []
-     },
-     "expect": {
-      "emits": [
-       {
-        "event": "ENV_ASK",
-        "payload": {
-         "missing": [],
-         "error": ""
-        }
-       }
-      ]
-     }
     },
     {
-     "event": "ENV_CHECKED",
-     "payload": {
-      "problems": [
-       "FIRESTORE_EMULATOR_HOST is set: the Firestore emulator is for local dev only",
-       "AUTH_PROVIDER is not set"
-      ],
-      "ok": false
-     },
-     "answers": [
-      {
-       "operator": "os/stderr-write",
-       "ok": null
-      },
-      {
-       "operator": "os/pid",
-       "ok": {
-        "pid": 4242
-       }
-      }
-     ],
-     "expect": {
-      "state": "refused",
-      "emits": [
-       {
-        "event": "BOOT_REFUSED",
-        "payload": {
-         "problems": [
-          "FIRESTORE_EMULATOR_HOST is set: the Firestore emulator is for local dev only",
-          "AUTH_PROVIDER is not set"
-         ]
+      "id": "control-a-withheld-self-signal-leaves-the-gate-refused-and-says-so",
+      "steps": [
+        {
+          "event": "GATE_PID",
+          "payload": {
+            "pid": 4242
+          },
+          "from": "refused",
+          "answers": [
+            {
+              "operator": "os/kill",
+              "error": {
+                "kind": "denied",
+                "message": "self-signal is not granted"
+              }
+            }
+          ],
+          "expect": {
+            "state": "refused",
+            "neverEmits": [
+              "BOOT_CLEARED"
+            ]
+          }
+        },
+        {
+          "event": "GATE_END_FAILED",
+          "payload": {
+            "error": "self-signal is not granted"
+          },
+          "answers": [
+            {
+              "operator": "os/stderr-write",
+              "ok": null
+            }
+          ],
+          "expect": {
+            "state": "refused",
+            "effects": [
+              {
+                "type": "os/stderr-write"
+              }
+            ]
+          }
         }
-       }
-      ],
-      "neverEmits": [
-       "BOOT_CLEARED",
-       "BOOT_WARNED"
-      ],
-      "effects": [
-       {
-        "type": "os/stderr-write"
-       },
-       {
-        "type": "os/pid"
-       }
       ]
-     }
-    },
-    {
-     "event": "GATE_PID",
-     "payload": {
-      "pid": 4242
-     },
-     "answers": [
-      {
-       "operator": "os/kill",
-       "ok": null
-      }
-     ],
-     "expect": {
-      "state": "refused",
-      "effects": [
-       {
-        "type": "os/kill"
-       }
-      ]
-     }
     }
-   ]
-  },
-  {
-   "id": "control-outside-production-writes-warning-lines-and-never-asks-to-kill",
-   "steps": [
-    {
-     "event": "ENV_COLLECTED",
-     "payload": {
-      "vars": [
-       {
-        "name": "NODE_ENV",
-        "value": "development"
-       }
-      ],
-      "services": []
-     },
-     "expect": {
-      "emits": [
-       {
-        "event": "ENV_ASK",
-        "payload": {
-         "missing": [],
-         "error": ""
-        }
-       }
-      ]
-     }
-    },
-    {
-     "event": "ENV_CHECKED",
-     "payload": {
-      "problems": [
-       "FIRESTORE_EMULATOR_HOST is set: the Firestore emulator is for local dev only",
-       "AUTH_PROVIDER is not set"
-      ],
-      "ok": false
-     },
-     "answers": [
-      {
-       "operator": "os/stderr-write",
-       "ok": null
-      }
-     ],
-     "expect": {
-      "state": "reading",
-      "emits": [
-       {
-        "event": "BOOT_WARNED",
-        "payload": {
-         "problems": [
-          "FIRESTORE_EMULATOR_HOST is set: the Firestore emulator is for local dev only",
-          "AUTH_PROVIDER is not set"
-         ]
-        }
-       }
-      ],
-      "neverEmits": [
-       "BOOT_REFUSED"
-      ],
-      "effects": [
-       {
-        "type": "os/stderr-write"
-       }
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "control-a-withheld-self-signal-leaves-the-gate-refused-and-says-so",
-   "steps": [
-    {
-     "event": "GATE_PID",
-     "payload": {
-      "pid": 4242
-     },
-     "from": "refused",
-     "answers": [
-      {
-       "operator": "os/kill",
-       "error": {
-        "kind": "denied",
-        "message": "self-signal is not granted"
-       }
-      }
-     ],
-     "expect": {
-      "state": "refused",
-      "neverEmits": [
-       "BOOT_CLEARED"
-      ]
-     }
-    },
-    {
-     "event": "GATE_END_FAILED",
-     "payload": {
-      "error": "self-signal is not granted"
-     },
-     "answers": [
-      {
-       "operator": "os/stderr-write",
-       "ok": null
-      }
-     ],
-     "expect": {
-      "state": "refused",
-      "effects": [
-       {
-        "type": "os/stderr-write"
-       }
-      ]
-     }
-    }
-   ]
-  }
- ]
+  ]
 }

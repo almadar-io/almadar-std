@@ -5,7 +5,7 @@ app std-static-files [
 ]
 uses Spec from "almadar-std/static-files"
 type RouterHeader = { name : string!, value : string! }
-orbital StaticFilesOrbital {
+orbital StaticFilesOrbital [env: ["AUTH_PROVIDER", "OIDC_ISSUER_URL", "OIDC_AUDIENCE", "GOOGLE_CLIENT_ID"]] {
   entity StaticServe [runtime] {
     id : string!
     requestId : number @description "The request this row serves; 0 while the row is idle." = 0
@@ -14,6 +14,8 @@ orbital StaticFilesOrbital {
     cursor : number @description "Index of the candidate being tried." = 0
     ifNoneMatch : string @description "The request's If-None-Match." = ""
     etag : string @description "The weak ETag of the file being read." = ""
+    authIssuer : string @description "An /__/auth.json request: the OIDC_ISSUER_URL read." = ""
+    authApp : string @description "An /__/auth.json request: the OIDC_AUDIENCE read." = ""
   }
 
   trait StaticFiles -> StaticServe [optimistic] {
@@ -42,7 +44,15 @@ orbital StaticFilesOrbital {
         @tier "infra"
       hostingPrefix : string = "/__"
         @label "Hosting prefix"
-        @description "Firebase Hosting's reserved path; handled as apiPrefix."
+        @description "The reserved hosting path (/__/auth.json and the like); handled as apiPrefix."
+        @tier "infra"
+      authDeclaration : boolean = false
+        @label "Sign-in declaration"
+        @description "On, a request for authPath is answered from the environment: 200 { issuer, app, googleClientId } from OIDC_ISSUER_URL, OIDC_AUDIENCE and GOOGLE_CLIENT_ID when AUTH_PROVIDER is oidc and all three are set, else an empty 404 (the page signs nobody in). Off, authPath is served as any file. The page's shell reads it to find its issuer."
+        @tier "policy"
+      authPath : string = "/__/auth.json"
+        @label "Sign-in declaration path"
+        @description "The path the page's shell asks for its sign-in declaration."
         @tier "infra"
     }
 
@@ -53,7 +63,11 @@ orbital StaticFilesOrbital {
       STATIC_PLAN -> serving when (or (not @payload.decodedOk) (str/includes @payload.decoded "\u{0}") (str/includes @payload.decoded "\\") (not (str/startsWith @payload.decoded "/")) (str/startsWith @payload.decoded "//") (array/includes (str/split @payload.decoded "/") ".."))
         (emit RESPOND { requestId: @payload.requestId, status: 404, headers: @payload.headers, body: (bytes/from-string "") })
         (emit REQUEST_ANSWERED { requestId: @payload.requestId, status: 404, headers: @payload.headers, body: "" })
-      STATIC_PLAN -> serving when (not (or (not @payload.decodedOk) (str/includes @payload.decoded "\u{0}") (str/includes @payload.decoded "\\") (not (str/startsWith @payload.decoded "/")) (str/startsWith @payload.decoded "//") (array/includes (str/split @payload.decoded "/") "..")))
+      STATIC_PLAN -> serving when (and (not (or (not @payload.decodedOk) (str/includes @payload.decoded "\u{0}") (str/includes @payload.decoded "\\") (not (str/startsWith @payload.decoded "/")) (str/startsWith @payload.decoded "//") (array/includes (str/split @payload.decoded "/") ".."))) (and @config.authDeclaration (= @payload.decoded @config.authPath)))
+        (set @entity.requestId @payload.requestId)
+        (set @entity.headers @payload.headers)
+        (os/getenv "AUTH_PROVIDER" { emit: { success: AUTH_ENV_PROVIDER, failure: STATIC_MISSING } })
+      STATIC_PLAN -> serving when (and (not (or (not @payload.decodedOk) (str/includes @payload.decoded "\u{0}") (str/includes @payload.decoded "\\") (not (str/startsWith @payload.decoded "/")) (str/startsWith @payload.decoded "//") (array/includes (str/split @payload.decoded "/") ".."))) (not (and @config.authDeclaration (= @payload.decoded @config.authPath))))
         (set @entity.requestId @payload.requestId)
         (set @entity.headers @payload.headers)
         (set @entity.ifNoneMatch @payload.ifNoneMatch)
@@ -91,7 +105,29 @@ orbital StaticFilesOrbital {
         (emit RESPOND { requestId: @entity.requestId, status: 404, headers: @entity.headers, body: (bytes/from-string "") })
         (emit REQUEST_ANSWERED { requestId: @entity.requestId, status: 404, headers: @entity.headers, body: "" })
         (emit STATIC_DONE { })
+      AUTH_ENV_PROVIDER -> serving when (= (default @payload.value "") "oidc")
+        (os/getenv "OIDC_ISSUER_URL" { emit: { success: AUTH_ENV_ISSUER, failure: STATIC_MISSING } })
+      AUTH_ENV_PROVIDER -> serving when (!= (default @payload.value "") "oidc")
+        (emit STATIC_MISSING { })
+      AUTH_ENV_ISSUER -> serving when (!= (default @payload.value "") "")
+        (set @entity.authIssuer (default @payload.value ""))
+        (os/getenv "OIDC_AUDIENCE" { emit: { success: AUTH_ENV_APP, failure: STATIC_MISSING } })
+      AUTH_ENV_ISSUER -> serving when (= (default @payload.value "") "")
+        (emit STATIC_MISSING { })
+      AUTH_ENV_APP -> serving when (!= (default @payload.value "") "")
+        (set @entity.authApp (default @payload.value ""))
+        (os/getenv "GOOGLE_CLIENT_ID" { emit: { success: AUTH_ENV_GOOGLE, failure: STATIC_MISSING } })
+      AUTH_ENV_APP -> serving when (= (default @payload.value "") "")
+        (emit STATIC_MISSING { })
+      AUTH_ENV_GOOGLE -> serving when (!= (default @payload.value "") "")
+        (emit RESPOND { requestId: @entity.requestId, status: 200, headers: (array/concat @entity.headers [{ name: "content-type", value: "application/json" }, { name: "cache-control", value: "no-cache" }]), body: (bytes/from-string (json/stringify { issuer: @entity.authIssuer, app: @entity.authApp, googleClientId: (default @payload.value "") })) })
+        (emit REQUEST_ANSWERED { requestId: @entity.requestId, status: 200, headers: @entity.headers, body: "" })
+        (emit STATIC_DONE { })
+      AUTH_ENV_GOOGLE -> serving when (= (default @payload.value "") "")
+        (emit STATIC_MISSING { })
       STATIC_DONE -> serving
+        (set @entity.authIssuer "")
+        (set @entity.authApp "")
         (set @entity.requestId 0)
         (set @entity.headers [])
         (set @entity.ifNoneMatch "")
@@ -154,6 +190,26 @@ orbital StaticFilesOrbital {
       STATIC_ADVANCE -> internal { }
         @tier "internal"
       STATIC_DONE -> internal { }
+      AUTH_ENV_PROVIDER -> internal {
+        value : string
+      }
+        @description "Internal: the os/getenv answer for AUTH_PROVIDER on a sign-in declaration request."
+        @tier "internal"
+      AUTH_ENV_ISSUER -> internal {
+        value : string
+      }
+        @description "Internal: the os/getenv answer for OIDC_ISSUER_URL."
+        @tier "internal"
+      AUTH_ENV_APP -> internal {
+        value : string
+      }
+        @description "Internal: the os/getenv answer for OIDC_AUDIENCE."
+        @tier "internal"
+      AUTH_ENV_GOOGLE -> internal {
+        value : string
+      }
+        @description "Internal: the os/getenv answer for GOOGLE_CLIENT_ID."
+        @tier "internal"
         @tier "internal"
       STATIC_MISSING -> internal { }
         @tier "internal"

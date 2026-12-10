@@ -640,6 +640,212 @@
      }
     }
    ]
+  },
+  {
+   "id": "ask-each-query-asks-on-every-typed-text-with-the-text",
+   "config": {
+    "askEachQuery": true
+   },
+   "steps": [
+    {
+     "trait": "QuickSearch",
+     "from": "idle",
+     "event": "QUICK_SEARCH_TYPED",
+     "entity": {
+      "id": "e",
+      "query": "a",
+      "hits": [],
+      "asked": true
+     },
+     "payload": {
+      "searchTerm": " ac "
+     },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "entity": {
+       "query": " ac "
+      },
+      "emits": [
+       {
+        "event": "QUICK_SEARCH_LOAD",
+        "payload": {
+         "searchTerm": "ac"
+        }
+       }
+      ],
+      "emitCounts": {
+       "QUICK_SEARCH_LOAD": 1,
+       "QUICK_SEARCH_PAINT": 1
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-ask-each-query-clearing-the-box-asks-for-nothing-and-drops-the-rows",
+   "config": {
+    "askEachQuery": true
+   },
+   "steps": [
+    {
+     "trait": "QuickSearch",
+     "from": "idle",
+     "event": "QUICK_SEARCH_TYPED",
+     "entity": {
+      "id": "e",
+      "query": "ac",
+      "hits": [
+       {
+        "key": "clients",
+        "value": "/clients/c1",
+        "label": "Acme",
+        "description": "Client",
+        "detail": "",
+        "tone": "neutral"
+       }
+      ],
+      "asked": false
+     },
+     "payload": {
+      "searchTerm": "  "
+     },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "entity": {
+       "query": "",
+       "hits": []
+      },
+      "neverEmits": [
+       "QUICK_SEARCH_LOAD"
+      ],
+      "emitCounts": {
+       "QUICK_SEARCH_PAINT": 1
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "ask-each-query-holds-rows-that-answer-the-current-text",
+   "config": {
+    "askEachQuery": true
+   },
+   "steps": [
+    {
+     "trait": "QuickSearch",
+     "from": "idle",
+     "event": "QUICK_SEARCH_ROWS",
+     "entity": {
+      "id": "e",
+      "query": "ac ",
+      "hits": []
+     },
+     "payload": {
+      "sourceKey": "clients",
+      "kindLabel": "Client",
+      "hrefPrefix": "/clients/",
+      "rows": [
+       {
+        "id": "c1",
+        "label": "Acme"
+       }
+      ],
+      "searchTerm": "ac"
+     },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "entity": {
+       "hits": [
+        {
+         "key": "clients",
+         "value": "/clients/c1",
+         "label": "Acme",
+         "description": "Client",
+         "detail": "",
+         "tone": "neutral"
+        }
+       ]
+      },
+      "emitCounts": {
+       "QUICK_SEARCH_PAINT": 1
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-ask-each-query-ignores-rows-for-an-earlier-text",
+   "config": {
+    "askEachQuery": true
+   },
+   "steps": [
+    {
+     "trait": "QuickSearch",
+     "from": "idle",
+     "event": "QUICK_SEARCH_ROWS",
+     "entity": {
+      "id": "e",
+      "query": "acm",
+      "hits": []
+     },
+     "payload": {
+      "sourceKey": "clients",
+      "kindLabel": "Client",
+      "hrefPrefix": "/clients/",
+      "rows": [
+       {
+        "id": "c1",
+        "label": "Acme"
+       }
+      ],
+      "searchTerm": "ac"
+     },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "entity": {
+       "hits": []
+      },
+      "neverEmits": [
+       "QUICK_SEARCH_PAINT"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-load-once-asks-with-an-empty-search-term",
+   "steps": [
+    {
+     "trait": "QuickSearch",
+     "from": "idle",
+     "event": "QUICK_SEARCH_TYPED",
+     "entity": {
+      "id": "e",
+      "query": "",
+      "hits": [],
+      "asked": false
+     },
+     "payload": {
+      "searchTerm": "ac"
+     },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "emits": [
+       {
+        "event": "QUICK_SEARCH_LOAD",
+        "payload": {
+         "searchTerm": ""
+        }
+       }
+      ]
+     }
+    }
+   ]
   }
  ]
 }

@@ -1,7 +1,7 @@
 app std-quick-search [
   version: "1.0.0",
   locales: [en, ar, sl],
-  description: "std-quick-search — a search box that suggests as the viewer types, for a top bar: the first suggestion opens the full results page for the typed text, the rest are records (each with a badge naming its kind, in the colour the app gives that kind) matched on the text. The records arrive from the app as QUICK_SEARCH_ROWS events, one per kind, after the box asks for them with QUICK_SEARCH_LOAD on the first text typed since it mounted (a page that is only looked at reads nothing); the box holds them, narrows them to the typed text and never reads app data itself. Typing navigates nowhere; picking a suggestion opens it, and Enter with no suggestion highlighted opens the results page for the typed text."
+  description: "std-quick-search — a search box that suggests as the viewer types, for a top bar: the first suggestion opens the full results page for the typed text, the rest are records (each with a badge naming its kind, in the colour the app gives that kind) matched on the text. The records arrive from the app as QUICK_SEARCH_ROWS events, one per kind, after the box asks for them with QUICK_SEARCH_LOAD on the first text typed since it mounted (a page that is only looked at reads nothing); the box holds them, narrows them to the typed text and never reads app data itself. With askEachQuery on, the box asks on every typed text instead, carrying it, and keeps only rows answering its current text, for a library too large to hold in the page. Typing navigates nowhere; picking a suggestion opens it, and Enter with no suggestion highlighted opens the results page for the typed text."
 ]
 type QuickSearchRow = { id : string!, label : string, detail : string }
 type QuickSearchTone = "default" | "primary" | "secondary" | "success" | "warning" | "danger" | "info" | "neutral"
@@ -23,15 +23,24 @@ orbital QuickSearchOrbital {
         (emit QUICK_SEARCH_PAINT { })
       INIT -> idle when (not @config.enabled)
         (render-ui main null)
-      QUICK_SEARCH_TYPED -> idle when (and (not @entity.asked) (!= (str/trim (default ?searchTerm "")) ""))
+      QUICK_SEARCH_TYPED -> idle when (and @config.askEachQuery (!= (str/trim (default ?searchTerm "")) ""))
+        (set @entity.query (default ?searchTerm ""))
+        (emit QUICK_SEARCH_LOAD { searchTerm: (str/trim (default ?searchTerm "")) })
+        (emit QUICK_SEARCH_PAINT { })
+      QUICK_SEARCH_TYPED -> idle when (and @config.askEachQuery (= (str/trim (default ?searchTerm "")) ""))
+        (set @entity.query "")
+        (set @entity.hits [])
+        (emit QUICK_SEARCH_PAINT { })
+      QUICK_SEARCH_TYPED -> idle when (and (not @config.askEachQuery) (not @entity.asked) (!= (str/trim (default ?searchTerm "")) ""))
         (set @entity.query (default ?searchTerm ""))
         (set @entity.asked true)
-        (emit QUICK_SEARCH_LOAD { })
+        (emit QUICK_SEARCH_LOAD { searchTerm: "" })
         (emit QUICK_SEARCH_PAINT { })
-      QUICK_SEARCH_TYPED -> idle
+      QUICK_SEARCH_TYPED -> idle when (not (and (not @config.askEachQuery) (not @entity.asked) (!= (str/trim (default ?searchTerm "")) "")))
         (set @entity.query (default ?searchTerm ""))
         (emit QUICK_SEARCH_PAINT { })
-      QUICK_SEARCH_ROWS -> idle
+      QUICK_SEARCH_ROWS -> idle when (and @config.askEachQuery (!= (default ?searchTerm "") (str/trim @entity.query)))
+      QUICK_SEARCH_ROWS -> idle when (or (not @config.askEachQuery) (= (default ?searchTerm "") (str/trim @entity.query)))
         (set @entity.hits (array/concat (array/reject @entity.hits (fn h (= @h.key ?sourceKey))) (array/map (default ?rows []) (fn r { key: ?sourceKey, value: (str/concat ?hrefPrefix @r.id), label: (default @r.label ""), description: ?kindLabel, detail: (default @r.detail ""), tone: (default ?kindTone "neutral") }))))
         (emit QUICK_SEARCH_PAINT { })
       QUICK_SEARCH_PAINT -> idle when @config.enabled
@@ -52,8 +61,8 @@ orbital QuickSearchOrbital {
     }
 
     emits {
-      QUICK_SEARCH_LOAD -> external { }
-        @description "The viewer typed their first text since the box mounted, and the box asks the app for the records it can suggest; the app answers with one QUICK_SEARCH_ROWS per kind."
+      QUICK_SEARCH_LOAD -> external { searchTerm : string }
+        @description "The box asks the app for the records it can suggest; the app answers with one QUICK_SEARCH_ROWS per kind. With askEachQuery off it asks once, on the first text typed since it mounted, with an empty searchTerm (every record); on, it asks on every typed text with that text, and the app answers only the records matching it, echoing searchTerm in its rows."
         @tier "domain"
       QUICK_SEARCH_PAINT
         @description "Internal: draw the box with the text and records held now."
@@ -68,6 +77,7 @@ orbital QuickSearchOrbital {
         hrefPrefix : string!
         kindTone : QuickSearchTone
         rows : [QuickSearchRow]
+        searchTerm : string
       }
         @description "The app's records of one kind: their ids and labels, the kind's name, the colour of the kind's badge (neutral when left out) and the address prefix a record opens at. A row's optional `detail` is a second line under its label (where the record lives, such as the path a concept belongs to)."
         @tier "domain"
@@ -113,6 +123,11 @@ orbital QuickSearchOrbital {
         @label "Kind tags"
         @description "The tag each kind's records carry, by the kind's sourceKey, in the page's language (the box translates it when it draws); a kind not named here shows the kindLabel its rows arrived with."
         @tier "presentation"
+      askEachQuery : boolean = false
+        @label "Ask the app on every typed text?"
+        @description "Off, the box asks the app once for every record and narrows them itself as the viewer types. On, every typed text is a QUICK_SEARCH_LOAD carrying it, and rows whose searchTerm is not the box's current text are ignored, so a large library is matched by the app's store instead of being held in the page."
+        @synonyms "server search, search as you type, remote suggestions"
+        @tier "policy"
       debounceMs : number = 200
         @label "Typing pause"
         @description "How long the box waits after a keystroke before suggesting, in milliseconds."

@@ -8500,116 +8500,6 @@
       ]
     },
     {
-      "id": "control-the-emulator-mode-never-asks-the-http-client-or-the-store",
-      "steps": [
-        {
-          "event": "ROW_READ",
-          "payload": {
-            "key": "k",
-            "entityType": "Task",
-            "id": "t1"
-          },
-          "from": "ready",
-          "expect": {
-            "emits": [
-              {
-                "event": "FS_WIRE",
-                "payload": {
-                  "phase": "read",
-                  "path": ":batchGet",
-                  "body": {
-                    "documents": [
-                      "projects/demo-almadar/databases/(default)/documents/Task/t1"
-                    ]
-                  }
-                }
-              }
-            ],
-            "neverEmits": [
-              "FS_HTTP_SEND"
-            ]
-          }
-        }
-      ],
-      "config": {}
-    },
-    {
-      "id": "http-emulator-read-asks-the-emulator-client-for-one-batch-get-post",
-      "defaults": [
-        "FirestoreEmulatorHttp",
-        "FirestoreTimeout"
-      ],
-      "steps": [
-        {
-          "event": "ROW_READ",
-          "payload": {
-            "key": "k",
-            "entityType": "Task",
-            "id": "t1"
-          },
-          "from": "ready",
-          "expect": {
-            "emits": [
-              {
-                "event": "FS_EMU_SEND",
-                "payload": {
-                  "key": "fs",
-                  "method": "POST",
-                  "target": "/v1/projects/demo-almadar/databases/(default)/documents:batchGet?$alt=json%3Benum-encoding=int",
-                  "stream": "none"
-                }
-              }
-            ],
-            "neverEmits": [
-              "FS_HTTP_SEND",
-              "FS_TOKEN_SEND"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "http-emulator-read-sends-the-owner-bearer-the-emulator-accepts",
-      "defaults": [
-        "FirestoreEmulatorHttp",
-        "FirestoreTimeout"
-      ],
-      "steps": [
-        {
-          "event": "ROW_READ",
-          "payload": {
-            "key": "k",
-            "entityType": "Task",
-            "id": "t1"
-          },
-          "from": "ready",
-          "expect": {
-            "emits": [
-              {
-                "event": "FS_EMU_SEND",
-                "payload": {
-                  "headers": [
-                    {
-                      "name": "accept",
-                      "value": "*/*"
-                    },
-                    {
-                      "name": "content-type",
-                      "value": "application/json"
-                    },
-                    {
-                      "name": "authorization",
-                      "value": "Bearer owner"
-                    }
-                  ]
-                }
-              }
-            ]
-          }
-        }
-      ]
-    },
-    {
       "id": "http-token-read-asks-the-token-client-for-one-batch-get-post",
       "config": {
         "auth": "token"
@@ -10379,7 +10269,7 @@
       "note": "A null nested in a map or a list is written as nullValue like a top-level one: Firestore refuses a bare null (type unset). Seen 2026-11-12 on an accessibility result whose statement could not be checked."
     },
     {
-      "id": "from-env-a-read-takes-its-project-and-emulator-host-from-the-environment",
+      "id": "from-env-a-read-takes-its-project-database-and-auth-from-the-environment",
       "config": {
         "fromEnv": true
       },
@@ -10436,17 +10326,7 @@
         {
           "event": "FS_ENV_AUTH",
           "payload": {
-            "value": "emulator"
-          },
-          "from": "busy",
-          "expect": {
-            "fired": true
-          }
-        },
-        {
-          "event": "FS_ENV_EMULATOR",
-          "payload": {
-            "value": "firestore"
+            "value": "token"
           },
           "from": "busy",
           "expect": {
@@ -10463,16 +10343,15 @@
                     ]
                   }
                 }
-              },
-              {
-                "event": "FS_EMU_SEND",
-                "payload": {
-                  "host": "firestore"
-                }
               }
             ]
           }
         }
+      ],
+      "defaults": [
+        "FirestoreTokenHttp",
+        "FirestoreHttp",
+        "FirestoreTimeout"
       ]
     },
     {
@@ -10530,14 +10409,6 @@
           "payload": {},
           "from": "busy",
           "expect": {
-            "fired": true
-          }
-        },
-        {
-          "event": "FS_ENV_EMULATOR",
-          "payload": {},
-          "from": "busy",
-          "expect": {
             "fired": true,
             "emits": [
               {
@@ -10551,16 +10422,15 @@
                     ]
                   }
                 }
-              },
-              {
-                "event": "FS_EMU_SEND",
-                "payload": {
-                  "host": "127.0.0.1"
-                }
               }
             ]
           }
         }
+      ],
+      "defaults": [
+        "FirestoreTokenHttp",
+        "FirestoreHttp",
+        "FirestoreTimeout"
       ]
     },
     {
@@ -10815,7 +10685,7 @@
                 }
               },
               {
-                "event": "FS_EMU_SEND",
+                "event": "FS_HTTP_SEND",
                 "payload": {
                   "target": "/v1/projects/p1/databases/d1/documents/hosted/app/entities/Task:runQuery?$alt=json%3Benum-encoding=int"
                 }
@@ -10824,7 +10694,11 @@
           }
         }
       ],
-      "note": "P-062 store copy: the root, projectId and databaseId a query names stand in for the knobs for that ask"
+      "note": "P-062 store copy: the root, projectId and databaseId a query names stand in for the knobs for that ask",
+      "defaults": [
+        "FirestoreHttp",
+        "FirestoreTimeout"
+      ]
     },
     {
       "id": "control-a-query-naming-no-location-reads-the-knobs",
@@ -10847,7 +10721,7 @@
           "expect": {
             "emits": [
               {
-                "event": "FS_EMU_SEND",
+                "event": "FS_HTTP_SEND",
                 "payload": {
                   "target": "/v1/projects/demo-almadar/databases/(default)/documents:runQuery?$alt=json%3Benum-encoding=int"
                 }
@@ -10855,6 +10729,10 @@
             ]
           }
         }
+      ],
+      "defaults": [
+        "FirestoreHttp",
+        "FirestoreTimeout"
       ]
     },
     {

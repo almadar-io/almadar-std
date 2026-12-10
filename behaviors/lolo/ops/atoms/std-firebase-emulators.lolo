@@ -2,9 +2,9 @@ app std-firebase-emulators [
   version: "1.0.0",
   exec: ["firebase"],
   env: ["NODE_ENV", "JAVA21_HOME", "PATH", "HOME"],
-  net: { "127.0.0.1:8080": [tcp], "127.0.0.1:9099": [tcp] },
+  net: { "127.0.0.1:8080": [tcp] },
   fs: { "~/.almadar/emulator-data/**": [read, write, create], "/opt/homebrew/opt/openjdk@21/bin/java": [read], "/usr/local/opt/openjdk@21/bin/java": [read], "/usr/lib/jvm/java-21-openjdk-amd64/bin/java": [read], "/usr/lib/jvm/java-21-openjdk/bin/java": [read] },
-  description: "std-firebase-emulators — starts the local Firebase emulator suite (Firestore on 127.0.0.1:8080, Auth on 127.0.0.1:9099) a development host stores rows and signs personas in against. EMULATORS_START reuses a suite already listening on both ports, refuses when only one of them is taken (emulators_port_split), refuses under NODE_ENV=production (emulators_production) and a project that does not start with demo- (emulators_not_demo). Otherwise it finds Java 21 (JAVA21_HOME, else the first of the usual install locations that has bin/java; emulators_no_java when none), writes firebase.json and open Firestore rules under ~/.almadar/emulator-data/, starts `firebase emulators:start` detached through std-daemon (so the suite outlives the program and every host on the machine reuses it; its data is exported there on exit and imported on the next start; the daemon waits for the Firestore port), then polls both ports until they listen (emulators_timeout after 120 seconds). The answer is EMULATORS_READY { projectId, firestoreHost, authHost, reused }, or EMULATORS_FAILED { code, message }."
+  description: "std-firebase-emulators — starts the local Firebase emulator suite (Firestore on 127.0.0.1:8080) a development host stores rows against; sign-in is the development issuer (std-auth-issuer), never an emulator. EMULATORS_START reuses a suite already listening, refuses under NODE_ENV=production (emulators_production) and a project that does not start with demo- (emulators_not_demo). Otherwise it finds Java 21 (JAVA21_HOME, else the first of the usual install locations that has bin/java; emulators_no_java when none), writes firebase.json and open Firestore rules under ~/.almadar/emulator-data/, starts `firebase emulators:start` detached through std-daemon (so the suite outlives the program and every host on the machine reuses it; its data is exported there on exit and imported on the next start; the daemon waits for the Firestore port), then polls the port until it listens (emulators_timeout after 120 seconds). The answer is EMULATORS_READY { projectId, firestoreHost, authHost, reused }, or EMULATORS_FAILED { code, message }."
 ]
 uses Spec from "almadar-std/firebase-emulators"
 
@@ -16,7 +16,6 @@ orbital FirebaseEmulatorsOrbital {
     projectId : string @description "The demo project the suite runs under." = "demo-almadar"
     reused : boolean @description "True when the suite was already listening and nothing was started." = false
     firestoreUp : boolean @description "The Firestore port answered the last probe." = false
-    authUp : boolean @description "The Auth port answered the last probe." = false
     javaHome : string @description "The Java 21 home the suite runs on." = ""
     javaCandidate : number @description "Index of the next usual Java location to check." = 0
     hostPath : string @description "The host's PATH, with Java 21 put first for the child." = ""
@@ -72,30 +71,21 @@ orbital FirebaseEmulatorsOrbital {
       EMULATORS_FIRESTORE_UP -> starting
         (set @entity.firestoreUp true)
         (os/close @payload.sock { emit: { failure: EMULATORS_HOST_FAILED } })
-        (os/tcp-connect "127.0.0.1" 9099 { emit: { success: EMULATORS_AUTH_UP failure: EMULATORS_AUTH_DOWN } })
+        (emit EMULATORS_PROBED { })
       EMULATORS_FIRESTORE_DOWN -> starting
         (set @entity.firestoreUp false)
-        (os/tcp-connect "127.0.0.1" 9099 { emit: { success: EMULATORS_AUTH_UP failure: EMULATORS_AUTH_DOWN } })
-      EMULATORS_AUTH_UP -> starting
-        (set @entity.authUp true)
-        (os/close @payload.sock { emit: { failure: EMULATORS_HOST_FAILED } })
         (emit EMULATORS_PROBED { })
-      EMULATORS_AUTH_DOWN -> starting
-        (set @entity.authUp false)
-        (emit EMULATORS_PROBED { })
-      EMULATORS_PROBED -> idle when (and @entity.firestoreUp @entity.authUp)
+      EMULATORS_PROBED -> idle when @entity.firestoreUp
         (set @entity.reused (not @entity.started))
         (set @entity.pollDueAt null)
-        (emit EMULATORS_READY { projectId: @entity.projectId firestoreHost: "127.0.0.1:8080" authHost: "127.0.0.1:9099" reused: (not @entity.started) })
-      EMULATORS_PROBED -> idle when (and (not @entity.started) (!= @entity.firestoreUp @entity.authUp))
-        (emit EMULATORS_FAILED { code: "emulators_port_split" message: (if @entity.firestoreUp "port 8080 is in use but 9099 is not, so this is not one emulator suite; stop what holds 8080" "port 9099 is in use but 8080 is not, so this is not one emulator suite; stop what holds 9099") })
-      EMULATORS_PROBED -> starting when (and (not @entity.started) (not @entity.firestoreUp) (not @entity.authUp))
+        (emit EMULATORS_READY { projectId: @entity.projectId firestoreHost: "127.0.0.1:8080" reused: (not @entity.started) })
+      EMULATORS_PROBED -> starting when (and (not @entity.started) (not @entity.firestoreUp))
         (os/getenv "JAVA21_HOME" { emit: { success: EMULATORS_JAVA_HOME failure: EMULATORS_HOST_FAILED } })
-      EMULATORS_PROBED -> starting when (and @entity.started (not (and @entity.firestoreUp @entity.authUp)) (time/isBefore @now (default @entity.deadline @now)))
+      EMULATORS_PROBED -> starting when (and @entity.started (not @entity.firestoreUp) (time/isBefore @now (default @entity.deadline @now)))
         (set @entity.pollDueAt (time/add @now 500 "ms"))
-      EMULATORS_PROBED -> idle when (and @entity.started (not (and @entity.firestoreUp @entity.authUp)) (not (time/isBefore @now (default @entity.deadline @now))))
+      EMULATORS_PROBED -> idle when (and @entity.started (not @entity.firestoreUp) (not (time/isBefore @now (default @entity.deadline @now))))
         (set @entity.pollDueAt null)
-        (emit EMULATORS_FAILED { code: "emulators_timeout" message: "the Firebase emulators did not listen on 8080 and 9099 within 120 seconds; see ~/.almadar/emulator-data/*-debug.log" })
+        (emit EMULATORS_FAILED { code: "emulators_timeout" message: "the Firebase emulators did not listen on 8080 within 120 seconds; see ~/.almadar/emulator-data/*-debug.log" })
       EMULATORS_JAVA_HOME -> starting when (!= @payload.value null)
         (set @entity.javaHome (default @payload.value ""))
         (os/getenv "PATH" { emit: { success: EMULATORS_PATH failure: EMULATORS_HOST_FAILED } })
@@ -125,7 +115,7 @@ orbital FirebaseEmulatorsOrbital {
         (set @entity.hostPath (str/concat @entity.javaHome "/bin:" (default @payload.value "")))
         (os/mkdir "~/.almadar/emulator-data/" true { emit: { success: EMULATORS_DIR_READY failure: EMULATORS_HOST_FAILED } })
       EMULATORS_DIR_READY -> starting
-        (os/write-file "~/.almadar/emulator-data/firebase.json" (bytes/from-string (json/stringify { emulators: { ui: { enabled: false } singleProjectMode: { enabled: true } firestore: { host: "127.0.0.1" port: 8080 } auth: { host: "127.0.0.1" port: 9099 } } firestore: { rules: "firestore.rules" } })) { emit: { success: EMULATORS_CONFIG_WRITTEN failure: EMULATORS_HOST_FAILED } })
+        (os/write-file "~/.almadar/emulator-data/firebase.json" (bytes/from-string (json/stringify { emulators: { ui: { enabled: false } singleProjectMode: { enabled: true } firestore: { host: "127.0.0.1" port: 8080 } } firestore: { rules: "firestore.rules" } })) { emit: { success: EMULATORS_CONFIG_WRITTEN failure: EMULATORS_HOST_FAILED } })
       EMULATORS_CONFIG_WRITTEN -> starting
         (os/write-file "~/.almadar/emulator-data/firestore.rules" (bytes/from-string "rules_version = '2';\nservice cloud.firestore { match /databases/{db}/documents { match /{doc=**} { allow read, write: if true; } } }\n") { emit: { success: EMULATORS_RULES_WRITTEN failure: EMULATORS_HOST_FAILED } })
       EMULATORS_RULES_WRITTEN -> starting
@@ -133,11 +123,11 @@ orbital FirebaseEmulatorsOrbital {
       EMULATORS_EXPORT_CHECKED -> starting when @payload.ok
         (set @entity.imports true)
         (set @entity.deadline (time/add @now 120000 "ms"))
-        (emit EMULATORS_DAEMON_START { argv: ["emulators:start", "--only", "firestore,auth", "--project", @entity.projectId, "--config", "firebase.json", "--export-on-exit", "export", "--import", "export"] env: { JAVA_HOME: @entity.javaHome PATH: @entity.hostPath } })
+        (emit EMULATORS_DAEMON_START { argv: ["emulators:start", "--only", "firestore", "--project", @entity.projectId, "--config", "firebase.json", "--export-on-exit", "export", "--import", "export"] env: { JAVA_HOME: @entity.javaHome PATH: @entity.hostPath } })
       EMULATORS_EXPORT_CHECKED -> starting when (not @payload.ok)
         (set @entity.imports false)
         (set @entity.deadline (time/add @now 120000 "ms"))
-        (emit EMULATORS_DAEMON_START { argv: ["emulators:start", "--only", "firestore,auth", "--project", @entity.projectId, "--config", "firebase.json", "--export-on-exit", "export"] env: { JAVA_HOME: @entity.javaHome PATH: @entity.hostPath } })
+        (emit EMULATORS_DAEMON_START { argv: ["emulators:start", "--only", "firestore", "--project", @entity.projectId, "--config", "firebase.json", "--export-on-exit", "export"] env: { JAVA_HOME: @entity.javaHome PATH: @entity.hostPath } })
       EMULATORS_DAEMON_START -> starting
       EMULATORS_DAEMON_READY -> starting
         (set @entity.started (not @payload.reused))
@@ -146,7 +136,7 @@ orbital FirebaseEmulatorsOrbital {
         (emit EMULATORS_FAILED { code: "emulators_spawn_failed" message: (str/concat "firebase did not start (it needs firebase-tools on the PATH): " @payload.message) })
       EMULATORS_DAEMON_FAILED -> idle when (= @payload.code "daemon_timeout")
         (set @entity.pollDueAt null)
-        (emit EMULATORS_FAILED { code: "emulators_timeout" message: "the Firebase emulators did not listen on 8080 and 9099 within 120 seconds; see ~/.almadar/emulator-data/*-debug.log" })
+        (emit EMULATORS_FAILED { code: "emulators_timeout" message: "the Firebase emulators did not listen on 8080 within 120 seconds; see ~/.almadar/emulator-data/*-debug.log" })
       EMULATORS_DAEMON_FAILED -> idle when (and (!= @payload.code "daemon_spawn_failed") (!= @payload.code "daemon_timeout"))
         (set @entity.pollDueAt null)
         (emit EMULATORS_FAILED { code: "emulators_host_failed" message: @payload.message })
@@ -167,10 +157,9 @@ orbital FirebaseEmulatorsOrbital {
       EMULATORS_READY -> external {
         projectId : string!
         firestoreHost : string!
-        authHost : string!
         reused : boolean!
       }
-        @description "The suite listens: its demo project and the host:port of Firestore and Auth (what FIRESTORE_EMULATOR_HOST and FIREBASE_AUTH_EMULATOR_HOST name), and whether it was already running."
+        @description "The suite listens: its demo project and the host:port of Firestore (what FIRESTORE_EMULATOR_HOST names), and whether it was already running."
         @synonyms "emulators ready, emulators running"
         @tier "domain"
       EMULATORS_FAILED -> external {
@@ -207,17 +196,6 @@ orbital FirebaseEmulatorsOrbital {
         kind : string
       }
         @description "Internal: the Firestore port refused a connection."
-        @tier "internal"
-      EMULATORS_AUTH_UP -> internal {
-        sock : number!
-      }
-        @description "Internal: the Auth port accepted a connection."
-        @tier "internal"
-      EMULATORS_AUTH_DOWN -> internal {
-        error : string
-        kind : string
-      }
-        @description "Internal: the Auth port refused a connection."
         @tier "internal"
       EMULATORS_JAVA_HOME -> internal {
         value : string?
