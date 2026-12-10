@@ -7175,7 +7175,7 @@
         "event": "REFERENCE_ANSWERED",
         "payload": {
          "status": 200,
-         "body": "{\"behavior\":\"std/behaviors/std-browse\",\"description\":\"std-browse lists rows.\",\"compose\":\"uses Alias from \\\"std/behaviors/std-browse\\\", then trait Name = Alias.traits.<Trait> -> YourEntity { config { knob: value } }\",\"traits\":[{\"trait\":\"MasterListView\",\"orbital\":\"BrowseItemOrbital\",\"knobs\":[],\"emits\":[]},{\"trait\":\"BrowseItemBrowse\",\"orbital\":\"BrowseItemOrbital\",\"knobs\":[\"fields: [BrowseFieldSpec]\",\"browseLook: string\"],\"emits\":[]}],\"types\":[]}"
+         "body": "{\"behavior\":\"std/behaviors/std-browse\",\"description\":\"std-browse lists rows.\",\"compose\":\"uses Alias from \\\"std/behaviors/std-browse\\\", then trait Name = Alias.traits.<Trait> -> YourEntity { config { knob: value } }\",\"traits\":[{\"trait\":\"MasterListView\",\"orbital\":\"BrowseItemOrbital\",\"knobs\":[],\"emits\":[]},{\"trait\":\"BrowseItemBrowse\",\"orbital\":\"BrowseItemOrbital\",\"knobs\":[\"fields: [BrowseFieldSpec] = []\",\"browseLook: string = \\\"table\\\"\"],\"emits\":[]}],\"types\":[]}"
         }
        }
       ]
@@ -7394,7 +7394,7 @@
    ]
   },
   {
-   "id": "an effect topic answers its syntax, parts and one example",
+   "id": "the render-ui topic reads the pattern registry before it answers",
    "steps": [
     {
      "trait": "ReferenceEngine",
@@ -7972,15 +7972,9 @@
      },
      "expect": {
       "fired": true,
-      "state": "idle",
-      "emits": [
-       {
-        "event": "REFERENCE_ANSWERED",
-        "payload": {
-         "status": 200,
-         "body": "{\"name\":\"render-ui\",\"kind\":\"effect\",\"syntax\":\"(render-ui main { type: <pattern>, ...props })\",\"parts\":[\"an effect inside a transition; main is the slot\",\"type names a UI pattern; its props: orb reference <pattern>, e.g. orb reference data-list\",\"?data reads the event payload; an event prop (itemClickEvent, submitEvent, itemActions[].event) names an event the trait listens to\",\"a stack composes traits: (render-ui main { type: stack, direction: vertical, children: [@trait.A, @trait.B] })\",\"a link to another page is a button with href: { type: button, label: \\\"Open notes\\\", href: \\\"/notes\\\", variant: link }\"],\"example\":\"(render-ui main { type: data-list, entity: ?data, itemClickEvent: MARK_READ, fields: [{ name: \\\"title\\\", label: \\\"Title\\\", variant: h3 }, { name: \\\"shelf\\\", label: \\\"Shelf\\\", variant: badge }], itemActions: [{ label: \\\"Mark read\\\", event: MARK_READ }] })\"}"
-        }
-       }
+      "state": "patterning",
+      "neverEmits": [
+       "REFERENCE_ANSWERED"
       ]
      }
     }
@@ -8580,7 +8574,7 @@
    ]
   },
   {
-   "id": "a behavior answers each trait's external emits with their payloads, its knobs with their labels, and its record types",
+   "id": "a behavior answers each trait's external emits with their payloads, its knobs with their scalar defaults and labels, and its record types",
    "steps": [
     {
      "trait": "ReferenceEngine",
@@ -8630,6 +8624,46 @@
              "default": "",
              "label": "Cache key",
              "tier": "internal"
+            },
+            "stageBinding": {
+             "type": "string",
+             "default": "@item.stage",
+             "label": "Card stage binding",
+             "tier": "presentation"
+            },
+            "draggable": {
+             "type": "boolean",
+             "default": true,
+             "tier": "presentation"
+            },
+            "formFields": {
+             "type": "[field]",
+             "default": [
+              "title",
+              "stage"
+             ],
+             "tier": "presentation"
+            },
+            "body": {
+             "type": "render-ui",
+             "default": {
+              "type": "stack",
+              "children": []
+             },
+             "tier": "presentation"
+            },
+            "columns": {
+             "type": "[ColumnSpec]",
+             "default": [
+              {
+               "key": "todo"
+              }
+             ],
+             "tier": "presentation"
+            },
+            "scopeField": {
+             "type": "field",
+             "tier": "policy"
             }
            },
            "emits": [
@@ -8705,7 +8739,7 @@
         "event": "REFERENCE_ANSWERED",
         "payload": {
          "status": 200,
-         "body": "{\"behavior\":\"std/behaviors/std-browse\",\"description\":\"d\",\"compose\":\"uses Alias from \\\"std/behaviors/std-browse\\\", then trait Name = Alias.traits.<Trait> -> YourEntity { config { knob: value } }\",\"traits\":[{\"trait\":\"Browse\",\"orbital\":\"O\",\"knobs\":[\"fields: [FieldSpec] — Which fields?\",\"pageSize: number\"],\"emits\":[\"VIEW { id: string!, row: object! }\",\"DELETE { id: string! }\"]}],\"types\":[\"FieldSpec { name: field!, variant: h3|body }\"]}"
+         "body": "{\"behavior\":\"std/behaviors/std-browse\",\"description\":\"d\",\"compose\":\"uses Alias from \\\"std/behaviors/std-browse\\\", then trait Name = Alias.traits.<Trait> -> YourEntity { config { knob: value } }\",\"traits\":[{\"trait\":\"Browse\",\"orbital\":\"O\",\"knobs\":[\"fields: [FieldSpec] = [] — Which fields?\",\"pageSize: number = 20\",\"stageBinding: string = \\\"@item.stage\\\" — Card stage binding\",\"draggable: boolean = true\",\"formFields: [field] = [\\\"title\\\",\\\"stage\\\"]\",\"body: render-ui\",\"columns: [ColumnSpec]\",\"scopeField: field\"],\"emits\":[\"VIEW { id: string!, row: object! }\",\"DELETE { id: string! }\"]}],\"types\":[\"FieldSpec { name: field!, variant: h3|body }\"]}"
         }
        }
       ]
@@ -9892,6 +9926,36 @@
         "payload": {
          "status": 200,
          "body": "{\"name\":\"set\",\"kind\":\"effect\",\"syntax\":\"(set @entity.field value)\",\"parts\":[\"writes one field of the trait's own entity; @entity.field reads it back, in this arm's later effects and in a render-ui\",\"the field is a bare name declared on the entity: @entity.note, never Entity.note\",\"on a stored entity this changes the row on screen; (persist update Entity row) is what saves it\"],\"example\":\"(set @entity.note (str/concat \\\"Looked at \\\" ?row.name))\"}"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "the render-ui topic lists the core atom and molecule patterns by category",
+   "steps": [
+    {
+     "trait": "ReferenceEngine",
+     "from": "patterning",
+     "event": "PATTERNS_TEXT",
+     "payload": {
+      "text": "{\"version\": \"1\", \"patterns\": {\"typography\": {\"type\": \"typography\", \"category\": \"component\", \"tier\": \"atoms\", \"family\": \"core\", \"propsSchema\": {}}, \"button\": {\"type\": \"button\", \"category\": \"component\", \"tier\": \"atoms\", \"family\": \"core\", \"propsSchema\": {}}, \"data-list\": {\"type\": \"data-list\", \"category\": \"display\", \"tier\": \"molecules\", \"family\": \"core\", \"propsSchema\": {}}, \"game-icon\": {\"type\": \"game-icon\", \"category\": \"game\", \"tier\": \"atoms\", \"family\": \"game\", \"propsSchema\": {}}, \"page-header\": {\"type\": \"page-header\", \"category\": \"header\", \"tier\": \"organisms\", \"family\": \"core\", \"propsSchema\": {}}}}"
+     },
+     "entity": {
+      "id": "r",
+      "topic": "render-ui"
+     },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "emits": [
+       {
+        "event": "REFERENCE_ANSWERED",
+        "payload": {
+         "status": 200,
+         "body": "{\"name\":\"render-ui\",\"kind\":\"effect\",\"syntax\":\"(render-ui main { type: <pattern>, ...props })\",\"parts\":[\"an effect inside a transition; main is the slot\",\"type names a UI pattern; its props: orb reference <pattern>, e.g. orb reference data-list\",\"?data reads the event payload; an event prop (itemClickEvent, submitEvent, itemActions[].event) names an event the trait listens to\",\"a stack composes traits: (render-ui main { type: stack, direction: vertical, children: [@trait.A, @trait.B] })\",\"a link to another page is a button with href: { type: button, label: \\\"Open notes\\\", href: \\\"/notes\\\", variant: link }\"],\"example\":\"(render-ui main { type: data-list, entity: ?data, itemClickEvent: MARK_READ, fields: [{ name: \\\"title\\\", label: \\\"Title\\\", variant: h3 }, { name: \\\"shelf\\\", label: \\\"Shelf\\\", variant: badge }], itemActions: [{ label: \\\"Mark read\\\", event: MARK_READ }] })\",\"patterns\":[\"component: button, typography\",\"display: data-list\"]}"
         }
        }
       ]
