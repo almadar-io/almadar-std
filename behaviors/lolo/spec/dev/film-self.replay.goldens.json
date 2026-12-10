@@ -1,0 +1,301 @@
+{
+  "atom": "dev/atoms/std-film.lolo",
+  "trait": "FilmSelf",
+  "store": "memory",
+  "note": "FilmSelf opens the running program itself as the film's live guest, leaving out the orbitals omit names.",
+  "cases": [
+    {
+      "id": "self-open-reads-the-running-program-and-shows-it-with-the-env",
+      "steps": [
+        {
+          "trait": "FilmSelf",
+          "event": "FILM_SELF_OPEN",
+          "payload": {
+            "env": {
+              "AUTH_PROVIDER": "oidc",
+              "OIDC_ISSUER_URL": "https://issuer.test",
+              "OIDC_AUDIENCE": "app"
+            },
+            "route": "/lesson"
+          },
+          "from": "idle",
+          "entity": {
+            "id": "p",
+            "film": "",
+            "route": "",
+            "guest": "",
+            "page": [],
+            "cues": [],
+            "lastAt": 0,
+            "played": 0
+          },
+          "expect": {
+            "state": "idle",
+            "entity": {
+              "env": {
+                "AUTH_PROVIDER": "oidc",
+                "OIDC_ISSUER_URL": "https://issuer.test",
+                "OIDC_AUDIENCE": "app"
+              },
+              "route": "/lesson"
+            },
+            "effects": [
+              {
+                "type": "program/self"
+              }
+            ],
+            "emits": [
+              {
+                "event": "FILM_STAGE_ROUTE",
+                "payload": {
+                  "route": "/lesson"
+                }
+              },
+              {
+                "event": "FILM_STAGE_SHOW",
+                "payload": {
+                  "integrations": "live",
+                  "env": {
+                    "AUTH_PROVIDER": "oidc",
+                    "OIDC_ISSUER_URL": "https://issuer.test",
+                    "OIDC_AUDIENCE": "app"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "FilmGuestOpener",
+        "FilmGuestSession"
+      ]
+    },
+    {
+      "id": "the-running-program-is-shown-as-the-live-guest-with-the-env",
+      "steps": [
+        {
+          "trait": "FilmSelf",
+          "event": "FILM_SELF_READ",
+          "payload": {
+            "result": {
+              "name": "demo",
+              "orbitals": []
+            }
+          },
+          "from": "idle",
+          "entity": {
+            "id": "p",
+            "film": "",
+            "route": "/lesson",
+            "guest": "",
+            "page": [],
+            "cues": [],
+            "lastAt": 0,
+            "played": 0,
+            "env": {
+              "AUTH_PROVIDER": "oidc",
+              "OIDC_ISSUER_URL": "https://issuer.test",
+              "OIDC_AUDIENCE": "app"
+            }
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "FILM_STAGE_ROUTE",
+                "payload": {
+                  "route": "/lesson"
+                }
+              },
+              {
+                "event": "FILM_STAGE_SHOW",
+                "payload": {
+                  "program": {
+                    "name": "demo",
+                    "orbitals": []
+                  },
+                  "integrations": "live",
+                  "env": {
+                    "AUTH_PROVIDER": "oidc",
+                    "OIDC_ISSUER_URL": "https://issuer.test",
+                    "OIDC_AUDIENCE": "app"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "the-orbitals-named-in-omit-are-left-out-of-the-guest",
+      "steps": [
+        {
+          "trait": "FilmSelf",
+          "event": "FILM_SELF_READ",
+          "payload": {
+            "result": {
+              "name": "demo",
+              "orbitals": [
+                {
+                  "name": "Lesson"
+                },
+                {
+                  "name": "Replay"
+                }
+              ]
+            }
+          },
+          "from": "idle",
+          "entity": {
+            "id": "p",
+            "film": "",
+            "route": "/lesson",
+            "guest": "",
+            "page": [],
+            "cues": [],
+            "lastAt": 0,
+            "played": 0,
+            "env": {
+              "AUTH_PROVIDER": "oidc",
+              "OIDC_ISSUER_URL": "https://issuer.test",
+              "OIDC_AUDIENCE": "app"
+            }
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "FILM_STAGE_ROUTE",
+                "payload": {
+                  "route": "/lesson"
+                }
+              },
+              {
+                "event": "FILM_STAGE_SHOW",
+                "payload": {
+                  "program": {
+                    "name": "demo",
+                    "orbitals": [
+                      {
+                        "name": "Lesson"
+                      }
+                    ]
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "config": {
+        "omit": [
+          "Replay"
+        ]
+      }
+    },
+    {
+      "id": "control-with-nothing-omitted-every-orbital-is-opened",
+      "steps": [
+        {
+          "trait": "FilmSelf",
+          "event": "FILM_SELF_READ",
+          "payload": {
+            "result": {
+              "name": "demo",
+              "orbitals": [
+                {
+                  "name": "Lesson"
+                },
+                {
+                  "name": "Replay"
+                }
+              ]
+            }
+          },
+          "from": "idle",
+          "entity": {
+            "id": "p",
+            "film": "",
+            "route": "/lesson",
+            "guest": "",
+            "page": [],
+            "cues": [],
+            "lastAt": 0,
+            "played": 0,
+            "env": {
+              "AUTH_PROVIDER": "oidc",
+              "OIDC_ISSUER_URL": "https://issuer.test",
+              "OIDC_AUDIENCE": "app"
+            }
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "FILM_STAGE_ROUTE",
+                "payload": {
+                  "route": "/lesson"
+                }
+              },
+              {
+                "event": "FILM_STAGE_SHOW",
+                "payload": {
+                  "program": {
+                    "name": "demo",
+                    "orbitals": [
+                      {
+                        "name": "Lesson"
+                      },
+                      {
+                        "name": "Replay"
+                      }
+                    ]
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-program-that-cannot-be-read-is-refused-by-name",
+      "steps": [
+        {
+          "trait": "FilmSelf",
+          "event": "FILM_SELF_FAILED",
+          "payload": {
+            "error": "no program port"
+          },
+          "from": "idle",
+          "entity": {
+            "id": "p",
+            "film": "",
+            "route": "",
+            "guest": "",
+            "page": [],
+            "cues": [],
+            "lastAt": 0,
+            "played": 0
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "FILM_SELF_REFUSED",
+                "payload": {
+                  "message": "no program port"
+                }
+              }
+            ],
+            "neverEmits": [
+              "FILM_STAGE_SHOW"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

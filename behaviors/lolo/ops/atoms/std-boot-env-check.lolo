@@ -1,9 +1,9 @@
 app std-boot-env-check [
   version: "1.0.0",
-  description: "std-boot-env-check — what keeps a deployment's declared environment from working in production, one line per problem. ENV_CHECK { requestId?, env, production, mock, missingCredentials?, catalogError? } answers ENV_CHECKED { requestId, problems, ok }. Auth problems first (unknown provider alone; auth emulator host set; firebase needs a project or service account path; demo- project; oidc needs issuer and audience), then under production a Firestore emulator host, then unless mocked each missing integration credential and an unreadable catalog. The host computes missingCredentials from the credential catalog."
+  description: "std-boot-env-check — what keeps a deployment's declared environment from working in production, one line per problem. ENV_CHECK { requestId?, env, production, mock, missingCredentials?, catalogError? } answers ENV_CHECKED { requestId, problems, ok }. Auth problems first (unknown provider alone; firebase needs a project or service account path; demo- project; oidc needs issuer and audience), then unless mocked each missing integration credential and an unreadable catalog. The host computes missingCredentials from the credential catalog."
 ]
 uses Spec from "almadar-std/boot-env-check"
-type BootEnv = { authProvider : string, oidcIssuerUrl : string, oidcAudience : string, firebaseProjectId : string, firebaseServiceAccountPath : string, firebaseAuthEmulatorHost : string, firestoreEmulatorHost : string, integrationsMock : boolean }
+type BootEnv = { authProvider : string, oidcIssuerUrl : string, oidcAudience : string, firebaseProjectId : string, firebaseServiceAccountPath : string, integrationsMock : boolean }
 orbital BootEnvCheckOrbital {
   type ENV_CHECK = Event { requestId : number, env : BootEnv!, production : boolean!, mock : boolean!, missingCredentials : [string], catalogError : string } "Check one declared environment."
 
@@ -22,21 +22,18 @@ orbital BootEnvCheckOrbital {
         (let ((e @payload.env) (provider (default @payload.env.authProvider "firebase")))
           (let ((auth (if (not (array/includes ["firebase", "oidc"] @provider))
                         [(str/concat "AUTH_PROVIDER must be one of firebase, oidc, got '" @provider "'")]
-                        (array/concat
-                          (if (!= (default @e.firebaseAuthEmulatorHost "") "") ["FIREBASE_AUTH_EMULATOR_HOST is set: the Auth emulator is for local dev only"] [])
                           (if (= @provider "firebase")
                             (array/concat
                               (if (and (= (default @e.firebaseProjectId "") "") (= (default @e.firebaseServiceAccountPath "") "")) ["AUTH_PROVIDER=firebase needs FIREBASE_PROJECT_ID (with FIREBASE_CLIENT_EMAIL + FIREBASE_PRIVATE_KEY or application-default credentials) or FIREBASE_SERVICE_ACCOUNT_PATH"] [])
                               (if (str/startsWith (default @e.firebaseProjectId "") "demo-") [(str/concat "FIREBASE_PROJECT_ID=" (default @e.firebaseProjectId "") " is an emulator-only demo project")] []))
                             (array/concat
                               (if (= (default @e.oidcIssuerUrl "") "") ["AUTH_PROVIDER=oidc needs OIDC_ISSUER_URL"] [])
-                              (if (= (default @e.oidcAudience "") "") ["AUTH_PROVIDER=oidc needs OIDC_AUDIENCE"] []))))))
-                (fire (if (and @payload.production (!= (default @e.firestoreEmulatorHost "") "")) ["FIRESTORE_EMULATOR_HOST is set: the Firestore emulator is for local dev only"] []))
+                              (if (= (default @e.oidcAudience "") "") ["AUTH_PROVIDER=oidc needs OIDC_AUDIENCE"] [])))))
                 (mocked (or @payload.mock (default @e.integrationsMock false))))
             (let ((creds (if @mocked [] (array/concat
                             (array/map (default @payload.missingCredentials []) (fn m (str/concat "missing required integration credential " @m)))
                             (if (!= (default @payload.catalogError "") "") [(str/concat "the declared integration credentials could not be read: " (default @payload.catalogError ""))] [])))))
-              (let ((all (array/concat @auth @fire @creds)))
+              (let ((all (array/concat @auth @creds)))
                 (do
                   (set @entity.problems @all)
                   (emit ENV_CHECKED { requestId: (default @payload.requestId 0), problems: @all, ok: (= (array/len @all) 0) }))))))

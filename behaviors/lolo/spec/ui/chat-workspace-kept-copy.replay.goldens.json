@@ -1,0 +1,127 @@
+{
+  "atom": "ui/core/atoms/std-chat-workspace.lolo",
+  "trait": "ChannelRailCache",
+  "note": "2026-12-10: a kept answer comes back typed as the atom's answer (rows of records), so the browser can paint it.",
+  "cases": [
+    {
+      "id": "a-kept-rail-answer-is-shown",
+      "entity": {
+        "id": "x",
+        "fresh": []
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "CACHE_READ",
+          "payload": {
+            "found": true,
+            "key": "chat-rail",
+            "value": {
+              "key": "chat-rail",
+              "rows": [
+                {
+                  "id": "c1:u1",
+                  "channel": "c1",
+                  "channelName": "general",
+                  "member": "u1",
+                  "lastReadAt": null
+                }
+              ]
+            }
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "RailCached"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-kept-answer-older-than-the-host-s-is-not-shown",
+      "entity": {
+        "id": "x",
+        "fresh": [
+          "chat-rail"
+        ]
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "CACHE_READ",
+          "payload": {
+            "found": true,
+            "key": "chat-rail",
+            "value": {
+              "key": "chat-rail",
+              "rows": [
+                {
+                  "id": "c1:u1",
+                  "channel": "c1",
+                  "channelName": "general",
+                  "member": "u1",
+                  "lastReadAt": null
+                }
+              ]
+            }
+          },
+          "expect": {
+            "fired": true,
+            "neverEmits": [
+              "RailCached"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "edge-a-kept-message-with-the-consumer-s-own-fields-is-shown",
+      "entity": {
+        "id": "x",
+        "fresh": []
+      },
+      "steps": [
+        {
+          "trait": "MessageFeedCache",
+          "from": "idle",
+          "event": "CACHE_READ",
+          "payload": {
+            "found": true,
+            "key": "chat-feed:c1",
+            "value": {
+              "key": "chat-feed:c1",
+              "channel": "c1",
+              "rows": [
+                {
+                  "id": "m1",
+                  "channel": "c1",
+                  "content": "hi",
+                  "attachment": "https://x.test/f.pdf",
+                  "tags": [
+                    {
+                      "kind": "task",
+                      "id": "t1",
+                      "label": "T"
+                    }
+                  ]
+                }
+              ],
+              "moderator": false
+            }
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "FeedCached"
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

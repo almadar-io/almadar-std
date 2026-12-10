@@ -1,0 +1,317 @@
+{
+ "atom": "net/atoms/std-cdp-screencast.lolo",
+ "trait": "CdpScreencast",
+ "store": "memory",
+ "note": "Frames are a real Page.screencastFrame event shape carrying a 64x48 JPEG.",
+ "cases": [
+  {
+   "id": "connect-names-the-target-and-opens-the-connection",
+   "steps": [
+    {
+     "event": "SCREENCAST_CONNECT",
+     "payload": {
+      "targetId": "T1"
+     },
+     "from": "idle",
+     "entity": {
+      "id": "c",
+      "targetId": "",
+      "sessionId": "",
+      "frames": 0
+     },
+     "expect": {
+      "state": "connecting",
+      "entity": {
+       "targetId": "T1"
+      },
+      "emits": [
+       {
+        "event": "CDP_CONNECT",
+        "payload": {}
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "start-before-attach-is-refused-not-connected",
+   "steps": [
+    {
+     "event": "SCREENCAST_START",
+     "payload": {
+      "maxWidth": 1280,
+      "maxHeight": 720
+     },
+     "from": "idle",
+     "entity": {
+      "id": "c",
+      "targetId": "",
+      "sessionId": "",
+      "frames": 0
+     },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       {
+        "event": "SCREENCAST_FAILED",
+        "payload": {
+         "code": "not-connected"
+        }
+       }
+      ],
+      "neverEmits": [
+       "CDP_COMMAND"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "the-attached-session-enables-page-then-is-ready",
+   "steps": [
+    {
+     "event": "SCREENCAST_CDP_REPLY",
+     "payload": {
+      "key": "cast-page",
+      "method": "Page.enable",
+      "frame": "{\"id\":2,\"result\":{}}"
+     },
+     "from": "connecting",
+     "entity": {
+      "id": "c",
+      "targetId": "T1",
+      "sessionId": "S1",
+      "frames": 0
+     },
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "SCREENCAST_READY",
+        "payload": {}
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "start-answers-started-and-takes-the-first-shot-at-the-size-and-quality",
+   "steps": [
+    {
+     "event": "SCREENCAST_START",
+     "payload": {
+      "maxWidth": 1280,
+      "maxHeight": 720
+     },
+     "from": "ready",
+     "entity": {
+      "id": "c",
+      "targetId": "T1",
+      "sessionId": "S1",
+      "frames": 0,
+      "width": 0,
+      "height": 0
+     },
+     "expect": {
+      "state": "casting",
+      "entity": {
+       "width": 1280,
+       "height": 720,
+       "frames": 0
+      },
+      "emits": [
+       {
+        "event": "SCREENCAST_STARTED"
+       },
+       {
+        "event": "CDP_COMMAND",
+        "payload": {
+         "key": "cast-shot",
+         "method": "Page.captureScreenshot",
+         "sessionId": "S1",
+         "paramsJson": "{\"format\":\"jpeg\",\"quality\":90,\"optimizeForSpeed\":true,\"clip\":{\"x\":0,\"y\":0,\"width\":1280,\"height\":720,\"scale\":1}}"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-shot-is-answered-as-jpeg-bytes-with-its-count-as-ack",
+   "steps": [
+    {
+     "event": "SCREENCAST_CDP_REPLY",
+     "payload": {
+      "key": "cast-shot",
+      "method": "Page.captureScreenshot",
+      "frame": "{\"id\":5,\"result\":{\"data\":\"/9j/4AAQSkZJRgABAgAAAQABAAD//gAPTGF2YzYwLjMuMTAwAP/bAEMACAoKCwoLDQ0NDQ0NEA8QEBAQEBAQEBAQEBISEhUVFRISEhAQEhIUFBUVFxcXFRUVFRcXGRkZHh4cHCMjJCsrM//EAE0AAQEAAAAAAAAAAAAAAAAAAAAGAQEBAQAAAAAAAAAAAAAAAAAABgcQAQAAAAAAAAAAAAAAAAAAAAARAQAAAAAAAAAAAAAAAAAAAAD/wAARCAAwAEADASIAAhEAAxEA/9oADAMBAAIRAxEAPwCLASjfwAAAAAAAAAAAAAAAAAAAAAH/2Q==\"}}"
+     },
+     "from": "casting",
+     "entity": {
+      "id": "c",
+      "targetId": "T1",
+      "sessionId": "S1",
+      "frames": 2,
+      "width": 1280,
+      "height": 720
+     },
+     "expect": {
+      "state": "casting",
+      "entity": {
+       "frames": 3
+      },
+      "emits": [
+       {
+        "event": "SCREENCAST_FRAME",
+        "payload": {
+         "jpeg": "/9j/4AAQSkZJRgABAgAAAQABAAD//gAPTGF2YzYwLjMuMTAwAP/bAEMACAoKCwoLDQ0NDQ0NEA8QEBAQEBAQEBAQEBISEhUVFRISEhAQEhIUFBUVFxcXFRUVFRcXGRkZHh4cHCMjJCsrM//EAE0AAQEAAAAAAAAAAAAAAAAAAAAGAQEBAQAAAAAAAAAAAAAAAAAABgcQAQAAAAAAAAAAAAAAAAAAAAARAQAAAAAAAAAAAAAAAAAAAAD/wAARCAAwAEADASIAAhEAAxEA/9oADAMBAAIRAxEAPwCLASjfwAAAAAAAAAAAAAAAAAAAAAH/2Q==",
+         "ack": 3
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-shot-with-no-jpeg-data-is-refused",
+   "steps": [
+    {
+     "event": "SCREENCAST_CDP_REPLY",
+     "payload": {
+      "key": "cast-shot",
+      "method": "Page.captureScreenshot",
+      "frame": "{\"id\":5,\"result\":{}}"
+     },
+     "from": "casting",
+     "entity": {
+      "id": "c",
+      "targetId": "T1",
+      "sessionId": "S1",
+      "frames": 0,
+      "width": 1280,
+      "height": 720
+     },
+     "expect": {
+      "state": "casting",
+      "entity": {
+       "frames": 0
+      },
+      "emits": [
+       {
+        "event": "SCREENCAST_FAILED",
+        "payload": {
+         "code": "bad-frame"
+        }
+       }
+      ],
+      "neverEmits": [
+       "SCREENCAST_FRAME"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "ack-takes-the-next-shot",
+   "steps": [
+    {
+     "event": "SCREENCAST_ACK",
+     "payload": {
+      "ack": 3
+     },
+     "from": "casting",
+     "entity": {
+      "id": "c",
+      "targetId": "T1",
+      "sessionId": "S1",
+      "frames": 3,
+      "width": 1280,
+      "height": 720
+     },
+     "expect": {
+      "state": "casting",
+      "emits": [
+       {
+        "event": "CDP_COMMAND",
+        "payload": {
+         "key": "cast-shot",
+         "method": "Page.captureScreenshot",
+         "sessionId": "S1",
+         "paramsJson": "{\"format\":\"jpeg\",\"quality\":90,\"optimizeForSpeed\":true,\"clip\":{\"x\":0,\"y\":0,\"width\":1280,\"height\":720,\"scale\":1}}"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "stop-answers-the-frame-count",
+   "steps": [
+    {
+     "event": "SCREENCAST_STOP",
+     "payload": {},
+     "from": "casting",
+     "entity": {
+      "id": "c",
+      "targetId": "T1",
+      "sessionId": "S1",
+      "frames": 42,
+      "width": 1280,
+      "height": 720
+     },
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "SCREENCAST_STOPPED",
+        "payload": {
+         "frames": 42
+        }
+       }
+      ],
+      "neverEmits": [
+       "CDP_COMMAND"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-shot-answered-after-stop-is-dropped",
+   "steps": [
+    {
+     "event": "SCREENCAST_CDP_REPLY",
+     "payload": {
+      "key": "cast-shot",
+      "method": "Page.captureScreenshot",
+      "frame": "{\"id\":6,\"result\":{\"data\":\"/9j/4AAQSkZJRgABAgAAAQABAAD//gAPTGF2YzYwLjMuMTAwAP/bAEMACAoKCwoLDQ0NDQ0NEA8QEBAQEBAQEBAQEBISEhUVFRISEhAQEhIUFBUVFxcXFRUVFRcXGRkZHh4cHCMjJCsrM//EAE0AAQEAAAAAAAAAAAAAAAAAAAAGAQEBAQAAAAAAAAAAAAAAAAAABgcQAQAAAAAAAAAAAAAAAAAAAAARAQAAAAAAAAAAAAAAAAAAAAD/wAARCAAwAEADASIAAhEAAxEA/9oADAMBAAIRAxEAPwCLASjfwAAAAAAAAAAAAAAAAAAAAAH/2Q==\"}}"
+     },
+     "from": "ready",
+     "entity": {
+      "id": "c",
+      "targetId": "T1",
+      "sessionId": "S1",
+      "frames": 42,
+      "width": 1280,
+      "height": 720
+     },
+     "expect": {
+      "state": "ready",
+      "entity": {
+       "frames": 42
+      },
+      "neverEmits": [
+       "SCREENCAST_FRAME",
+       "SCREENCAST_FAILED"
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}

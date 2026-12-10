@@ -1,0 +1,343 @@
+{
+ "atom": "../ui/core/atoms/std-browse-kept.lolo",
+ "trait": "BrowseKeptView",
+ "note": "2026-12-10: BrowseKeptCache keeps a list's arrival rows per viewer and BrowseKeptView draws them until the live rows land; a kept list read after the live one is never drawn.",
+ "cases": [
+  {
+   "id": "the-cache-shows-a-kept-list-with-the-consumer-s-own-row-fields",
+   "entity": {
+    "id": "x",
+    "fresh": []
+   },
+   "steps": [
+    {
+     "trait": "BrowseKeptCache",
+     "from": "idle",
+     "event": "CACHE_READ",
+     "payload": {
+      "found": true,
+      "key": "approvals-queue",
+      "value": {
+       "key": "approvals-queue",
+       "rows": [
+        {
+         "id": "a1",
+         "title": "Week 7",
+         "kind": "approval",
+         "status": "submitted"
+        }
+       ]
+      }
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "BrowseKeptRead"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-kept-list-older-than-the-live-one-is-not-shown",
+   "entity": {
+    "id": "x",
+    "fresh": [
+     "approvals-queue"
+    ]
+   },
+   "steps": [
+    {
+     "trait": "BrowseKeptCache",
+     "from": "idle",
+     "event": "CACHE_READ",
+     "payload": {
+      "found": true,
+      "key": "approvals-queue",
+      "value": {
+       "key": "approvals-queue",
+       "rows": [
+        {
+         "id": "a1",
+         "title": "Week 7",
+         "kind": "approval",
+         "status": "submitted"
+        }
+       ]
+      }
+     },
+     "expect": {
+      "fired": true,
+      "neverEmits": [
+       "BrowseKeptRead"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "the-kept-view-draws-the-kept-rows",
+   "entity": {
+    "id": "v",
+    "name": "n"
+   },
+   "steps": [
+    {
+     "trait": "BrowseKeptView",
+     "from": "waiting",
+     "event": "BROWSE_KEPT",
+     "payload": {
+      "key": "approvals-queue:",
+      "rows": [
+       {
+        "id": "a1",
+        "title": "Week 7",
+        "kind": "approval",
+        "status": "submitted"
+       }
+      ]
+     },
+     "expect": {
+      "fired": true,
+      "state": "kept",
+      "effects": [
+       {
+        "type": "if"
+       }
+      ]
+     }
+    }
+   ],
+   "config": {
+    "keptKey": "approvals-queue:"
+   }
+  },
+  {
+   "id": "the-kept-view-gives-way-when-the-live-list-lands",
+   "entity": {
+    "id": "v",
+    "name": "n"
+   },
+   "steps": [
+    {
+     "trait": "BrowseKeptView",
+     "from": "kept",
+     "event": "BROWSE_LIVE",
+     "payload": {
+      "key": "approvals-queue:",
+      "rows": [
+       {
+        "id": "a1",
+        "title": "Week 7",
+        "kind": "approval",
+        "status": "submitted"
+       }
+      ]
+     },
+     "expect": {
+      "fired": true,
+      "state": "live",
+      "effects": [
+       {
+        "type": "render-ui",
+        "arg0": "main",
+        "arg1": null
+       }
+      ]
+     }
+    }
+   ],
+   "config": {
+    "keptKey": "approvals-queue:"
+   }
+  },
+  {
+   "id": "control-a-kept-list-arriving-after-the-live-one-is-not-drawn",
+   "entity": {
+    "id": "v",
+    "name": "n"
+   },
+   "steps": [
+    {
+     "trait": "BrowseKeptView",
+     "from": "live",
+     "event": "BROWSE_KEPT",
+     "payload": {
+      "key": "approvals-queue:",
+      "rows": [
+       {
+        "id": "a1",
+        "title": "Week 7",
+        "kind": "approval",
+        "status": "submitted"
+       }
+      ]
+     },
+     "expect": {
+      "fired": false,
+      "state": "live"
+     }
+    }
+   ],
+   "config": {
+    "keptKey": "approvals-queue:"
+   }
+  },
+  {
+   "id": "the-kept-view-draws-rows-whose-relation-fields-hold-the-included-row",
+   "note": "An include puts the related row (an object) where the entity declares its id (a string); the kept rows are the fetched rows, so the view must take them as they were stored.",
+   "entity": {
+    "id": "v",
+    "name": "n"
+   },
+   "steps": [
+    {
+     "trait": "BrowseKeptView",
+     "from": "waiting",
+     "event": "BROWSE_KEPT",
+     "payload": {
+      "key": "approvals-queue:",
+      "rows": [
+       {
+        "id": "a1",
+        "name": {
+         "id": "p6",
+         "name": "Mia"
+        }
+       }
+      ]
+     },
+     "expect": {
+      "fired": true,
+      "state": "kept",
+      "effects": [
+       {
+        "type": "if"
+       }
+      ]
+     }
+    }
+   ],
+   "config": {
+    "keptKey": "approvals-queue:"
+   }
+  },
+  {
+   "id": "control-a-kept-row-without-an-id-is-refused",
+   "entity": {
+    "id": "v",
+    "name": "n"
+   },
+   "steps": [
+    {
+     "trait": "BrowseKeptView",
+     "from": "waiting",
+     "event": "BROWSE_KEPT",
+     "payload": {
+      "key": "approvals-queue:",
+      "rows": [
+       {
+        "name": "Mia"
+       }
+      ]
+     },
+     "expect": {
+      "fired": false,
+      "state": "waiting"
+     }
+    }
+   ],
+   "config": {
+    "keptKey": "approvals-queue:"
+   }
+  },
+  {
+   "id": "control-a-kept-read-under-another-list-s-key-is-not-drawn",
+   "config": {
+    "keptKey": "approvals-queue:"
+   },
+   "entity": {
+    "id": "v",
+    "name": "n"
+   },
+   "steps": [
+    {
+     "trait": "BrowseKeptView",
+     "from": "waiting",
+     "event": "BROWSE_KEPT",
+     "payload": {
+      "key": "budgets:client-7",
+      "rows": [
+       {
+        "id": "b1"
+       }
+      ]
+     },
+     "expect": {
+      "fired": false,
+      "state": "waiting"
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-feed-list-keeps-its-skeleton-instead-of-drawing-kept-rows",
+   "config": {
+    "keptKey": "approvals-queue:",
+    "browseLook": "feed"
+   },
+   "entity": {
+    "id": "v",
+    "name": "n"
+   },
+   "steps": [
+    {
+     "trait": "BrowseKeptView",
+     "from": "waiting",
+     "event": "BROWSE_KEPT",
+     "payload": {
+      "key": "approvals-queue:",
+      "rows": [
+       {
+        "id": "a1"
+       }
+      ]
+     },
+     "expect": {
+      "fired": false,
+      "state": "waiting"
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-remounted-view-left-showing-kept-rows-starts-over",
+   "config": {
+    "keptKey": "approvals-queue:"
+   },
+   "entity": {
+    "id": "v",
+    "name": "n"
+   },
+   "steps": [
+    {
+     "trait": "BrowseKeptView",
+     "from": "kept",
+     "event": "INIT",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "state": "waiting",
+      "effects": [
+       {
+        "type": "if"
+       }
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}

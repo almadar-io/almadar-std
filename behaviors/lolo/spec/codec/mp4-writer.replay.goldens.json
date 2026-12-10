@@ -1,0 +1,432 @@
+{
+ "atom": "codec/atoms/std-mp4.lolo",
+ "trait": "Mp4JpegWriter",
+ "store": "memory",
+ "note": "The expected movie index is the moov of a two-frame file this writer wrote (64x48 Photo-JPEG frames at 1000 and 1500 ms, last 700 ms) that ffprobe reads as mjpeg, two frames at 0 and 0.5 s, 1.2 s, whose frames decode, and that macOS AVFoundation opens and converts (avconvert).",
+ "cases": [
+  {
+   "id": "open-starts-the-movie-in-the-output-folder",
+   "steps": [
+    {
+     "event": "MP4_WRITE_OPEN",
+     "payload": {
+      "name": "film.mov",
+      "width": 1280,
+      "height": 720
+     },
+     "from": "idle",
+     "entity": {
+      "id": "w",
+      "name": "",
+      "width": 0,
+      "height": 0,
+      "sizes": [],
+      "stamps": [],
+      "fd": 0,
+      "durationMs": 0
+     },
+     "expect": {
+      "state": "making",
+      "entity": {
+       "name": "film.mov",
+       "width": 1280,
+       "height": 720,
+       "sizes": [],
+       "stamps": []
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-frame-before-open-is-refused-not-open",
+   "steps": [
+    {
+     "event": "MP4_WRITE_FRAME",
+     "payload": {
+      "jpeg": "/9j/4AAQSkZJRgABAgAAAQABAAD//gAPTGF2YzYwLjMuMTAwAP/bAEMACAoKCwoLDQ0NDQ0NEA8QEBAQEBAQEBAQEBISEhUVFRISEhAQEhIUFBUVFxcXFRUVFRcXGRkZHh4cHCMjJCsrM//EAE0AAQEAAAAAAAAAAAAAAAAAAAAGAQEBAQAAAAAAAAAAAAAAAAAABgcQAQAAAAAAAAAAAAAAAAAAAAARAQAAAAAAAAAAAAAAAAAAAAD/wAARCAAwAEADASIAAhEAAxEA/9oADAMBAAIRAxEAPwCLASjfwAAAAAAAAAAAAAAAAAAAAAH/2Q==",
+      "atMs": 0
+     },
+     "from": "idle",
+     "entity": {
+      "id": "w",
+      "name": "",
+      "width": 0,
+      "height": 0,
+      "sizes": [],
+      "stamps": [],
+      "fd": 0,
+      "durationMs": 0
+     },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       {
+        "event": "MP4_WRITE_FAILED",
+        "payload": {
+         "code": "not-open"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-frame-is-appended-with-its-size-and-stamp",
+   "steps": [
+    {
+     "event": "MP4_WRITE_FRAME",
+     "payload": {
+      "jpeg": "/9j/4AAQSkZJRgABAgAAAQABAAD//gAPTGF2YzYwLjMuMTAwAP/bAEMACAoKCwoLDQ0NDQ0NEA8QEBAQEBAQEBAQEBISEhUVFRISEhAQEhIUFBUVFxcXFRUVFRcXGRkZHh4cHCMjJCsrM//EAE0AAQEAAAAAAAAAAAAAAAAAAAAGAQEBAQAAAAAAAAAAAAAAAAAABgcQAQAAAAAAAAAAAAAAAAAAAAARAQAAAAAAAAAAAAAAAAAAAAD/wAARCAAwAEADASIAAhEAAxEA/9oADAMBAAIRAxEAPwCLASjfwAAAAAAAAAAAAAAAAAAAAAH/2Q==",
+      "atMs": 1000
+     },
+     "from": "open",
+     "entity": {
+      "id": "w",
+      "name": "film.mov",
+      "width": 64,
+      "height": 48,
+      "sizes": [],
+      "stamps": [],
+      "fd": 0,
+      "durationMs": 0
+     },
+     "expect": {
+      "state": "appending",
+      "entity": {
+       "sizes": [
+        241
+       ],
+       "stamps": [
+        1000
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-frame-stamped-before-the-last-one-is-refused",
+   "steps": [
+    {
+     "event": "MP4_WRITE_FRAME",
+     "payload": {
+      "jpeg": "/9j/4AAQSkZJRgABAgAAAQABAAD//gAPTGF2YzYwLjMuMTAwAP/bAEMACAoKCwoLDQ0NDQ0NEA8QEBAQEBAQEBAQEBISEhUVFRISEhAQEhIUFBUVFxcXFRUVFRcXGRkZHh4cHCMjJCsrM//EAE0AAQEAAAAAAAAAAAAAAAAAAAAGAQEBAQAAAAAAAAAAAAAAAAAABgcQAQAAAAAAAAAAAAAAAAAAAAARAQAAAAAAAAAAAAAAAAAAAAD/wAARCAAwAEADASIAAhEAAxEA/9oADAMBAAIRAxEAPwCLASjfwAAAAAAAAAAAAAAAAAAAAAH/2Q==",
+      "atMs": 900
+     },
+     "from": "open",
+     "entity": {
+      "id": "w",
+      "name": "film.mov",
+      "width": 64,
+      "height": 48,
+      "sizes": [
+       241
+      ],
+      "stamps": [
+       1000
+      ],
+      "fd": 0,
+      "durationMs": 0
+     },
+     "expect": {
+      "state": "open",
+      "entity": {
+       "sizes": [
+        241
+       ],
+       "stamps": [
+        1000
+       ]
+      },
+      "emits": [
+       {
+        "event": "MP4_WRITE_FAILED",
+        "payload": {
+         "code": "bad-frame"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-second-frame-while-one-is-being-written-is-refused-busy",
+   "steps": [
+    {
+     "event": "MP4_WRITE_FRAME",
+     "payload": {
+      "jpeg": "/9j/4AAQSkZJRgABAgAAAQABAAD//gAPTGF2YzYwLjMuMTAwAP/bAEMACAoKCwoLDQ0NDQ0NEA8QEBAQEBAQEBAQEBISEhUVFRISEhAQEhIUFBUVFxcXFRUVFRcXGRkZHh4cHCMjJCsrM//EAE0AAQEAAAAAAAAAAAAAAAAAAAAGAQEBAQAAAAAAAAAAAAAAAAAABgcQAQAAAAAAAAAAAAAAAAAAAAARAQAAAAAAAAAAAAAAAAAAAAD/wAARCAAwAEADASIAAhEAAxEA/9oADAMBAAIRAxEAPwCLASjfwAAAAAAAAAAAAAAAAAAAAAH/2Q==",
+      "atMs": 1100
+     },
+     "from": "appending",
+     "entity": {
+      "id": "w",
+      "name": "film.mov",
+      "width": 0,
+      "height": 0,
+      "sizes": [
+       241
+      ],
+      "stamps": [
+       1000
+      ],
+      "fd": 0,
+      "durationMs": 0
+     },
+     "expect": {
+      "state": "appending",
+      "entity": {
+       "sizes": [
+        241
+       ]
+      },
+      "emits": [
+       {
+        "event": "MP4_WRITE_FAILED",
+        "payload": {
+         "code": "busy"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "an-appended-frame-is-answered-with-the-frame-count",
+   "steps": [
+    {
+     "event": "MP4_FRAME_APPENDED",
+     "payload": {
+      "bytes": 241
+     },
+     "from": "appending",
+     "entity": {
+      "id": "w",
+      "name": "film.mov",
+      "width": 0,
+      "height": 0,
+      "sizes": [
+       241,
+       241
+      ],
+      "stamps": [
+       1000,
+       1500
+      ],
+      "fd": 0,
+      "durationMs": 0
+     },
+     "expect": {
+      "state": "open",
+      "emits": [
+       {
+        "event": "MP4_FRAME_WRITTEN",
+        "payload": {
+         "name": "film.mov",
+         "frames": 2
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "close-builds-the-movie-index-a-player-reads",
+   "steps": [
+    {
+     "event": "MP4_WRITE_CLOSE",
+     "payload": {
+      "lastMs": 700
+     },
+     "from": "open",
+     "entity": {
+      "id": "w",
+      "name": "golden-writer.mov",
+      "width": 64,
+      "height": 48,
+      "sizes": [
+       241,
+       241
+      ],
+      "stamps": [
+       1000,
+       1500
+      ],
+      "fd": 0,
+      "durationMs": 0
+     },
+     "expect": {
+      "state": "closing",
+      "emits": [
+       {
+        "event": "MP4_MOOV_BUILT",
+        "payload": {
+         "data": "AAACXG1vb3YAAABsbXZoZAAAAAAAAAAAAAAAAAAAA+gAAASwAAEAAAEAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIAAAHodHJhawAAAFx0a2hkAAAADwAAAAAAAAAAAAAAAQAAAAAAAASwAAAAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAQAAAAABAAAAAMAAAAAABhG1kaWEAAAAgbWRoZAAAAAAAAAAAAAAAAAAAA+gAAASwVcQAAAAAACFoZGxyAAAAAG1obHJ2aWRlAAAAAAAAAAAAAAAAAAAAATttaW5mAAAAFHZtaGQAAAABAEAAAAAAAAAAAAAhaGRscgAAAABkaGxyYWxpcwAAAAAAAAAAAAAAAAAAAAAkZGluZgAAABxkcmVmAAAAAAAAAAEAAAAMYWxpcwAAAAEAAADac3RibAAAAGZzdHNkAAAAAAAAAAEAAABWanBlZwAAAAAAAAABAAAAAAAAAAAAAAAAAAACAABAADAASAAAAEgAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABj//wAAACBzdHRzAAAAAAAAAAIAAAABAAAB9AAAAAEAAAK8AAAAHHN0c2MAAAAAAAAAAQAAAAEAAAACAAAAAQAAABxzdHN6AAAAAAAAAAAAAAACAAAA8QAAAPEAAAAUc3RjbwAAAAAAAAABAAAAJA==",
+         "durationMs": 1200
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "close-with-no-frames-is-refused-empty",
+   "steps": [
+    {
+     "event": "MP4_WRITE_CLOSE",
+     "payload": {
+      "lastMs": 700
+     },
+     "from": "open",
+     "entity": {
+      "id": "w",
+      "name": "film.mov",
+      "width": 64,
+      "height": 48,
+      "sizes": [],
+      "stamps": [],
+      "fd": 0,
+      "durationMs": 0
+     },
+     "expect": {
+      "state": "open",
+      "emits": [
+       {
+        "event": "MP4_WRITE_FAILED",
+        "payload": {
+         "code": "empty"
+        }
+       }
+      ],
+      "neverEmits": [
+       "MP4_MOOV_BUILT"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "the-patched-file-answers-written-with-frames-and-duration",
+   "steps": [
+    {
+     "event": "MP4_PATCH_CLOSED",
+     "payload": {},
+     "from": "closing",
+     "entity": {
+      "id": "w",
+      "name": "film.mov",
+      "width": 0,
+      "height": 0,
+      "sizes": [
+       241,
+       241
+      ],
+      "stamps": [
+       1000,
+       1500
+      ],
+      "fd": 0,
+      "durationMs": 1200
+     },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       {
+        "event": "MP4_WRITTEN",
+        "payload": {
+         "name": "film.mov",
+         "frames": 2,
+         "durationMs": 1200
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-write-error-while-closing-is-answered-io",
+   "steps": [
+    {
+     "event": "MP4_IO_FAILED",
+     "payload": {
+      "error": "disk full",
+      "kind": "io"
+     },
+     "from": "closing",
+     "entity": {
+      "id": "w",
+      "name": "film.mov",
+      "width": 0,
+      "height": 0,
+      "sizes": [],
+      "stamps": [],
+      "fd": 0,
+      "durationMs": 0
+     },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       {
+        "event": "MP4_WRITE_FAILED",
+        "payload": {
+         "code": "io",
+         "message": "disk full"
+        }
+       }
+      ],
+      "neverEmits": [
+       "MP4_WRITTEN"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "fractional-stamps-are-rounded-to-whole-milliseconds",
+   "steps": [
+    {
+     "event": "MP4_WRITE_CLOSE",
+     "payload": {
+      "lastMs": 699.6
+     },
+     "from": "open",
+     "entity": {
+      "id": "w",
+      "name": "golden-writer.mov",
+      "width": 64,
+      "height": 48,
+      "sizes": [
+       241,
+       241
+      ],
+      "stamps": [
+       1000.4,
+       1499.8
+      ],
+      "fd": 0,
+      "durationMs": 0
+     },
+     "expect": {
+      "state": "closing",
+      "emits": [
+       {
+        "event": "MP4_MOOV_BUILT",
+        "payload": {
+         "data": "AAACXG1vb3YAAABsbXZoZAAAAAAAAAAAAAAAAAAAA+gAAASwAAEAAAEAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIAAAHodHJhawAAAFx0a2hkAAAADwAAAAAAAAAAAAAAAQAAAAAAAASwAAAAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAQAAAAABAAAAAMAAAAAABhG1kaWEAAAAgbWRoZAAAAAAAAAAAAAAAAAAAA+gAAASwVcQAAAAAACFoZGxyAAAAAG1obHJ2aWRlAAAAAAAAAAAAAAAAAAAAATttaW5mAAAAFHZtaGQAAAABAEAAAAAAAAAAAAAhaGRscgAAAABkaGxyYWxpcwAAAAAAAAAAAAAAAAAAAAAkZGluZgAAABxkcmVmAAAAAAAAAAEAAAAMYWxpcwAAAAEAAADac3RibAAAAGZzdHNkAAAAAAAAAAEAAABWanBlZwAAAAAAAAABAAAAAAAAAAAAAAAAAAACAABAADAASAAAAEgAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABj//wAAACBzdHRzAAAAAAAAAAIAAAABAAAB9AAAAAEAAAK8AAAAHHN0c2MAAAAAAAAAAQAAAAEAAAACAAAAAQAAABxzdHN6AAAAAAAAAAAAAAACAAAA8QAAAPEAAAAUc3RjbwAAAAAAAAABAAAAJA==",
+         "durationMs": 1200
+        }
+       }
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}

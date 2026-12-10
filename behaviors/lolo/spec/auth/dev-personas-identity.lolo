@@ -1,14 +1,14 @@
 app dev-personas-identity-fixture [
   version: "1.0.0",
   inbound: ["personas", "persona-sign-in"],
-  env: ["FIREBASE_AUTH_EMULATOR_HOST"],
-  net: { "127.0.0.1:9099": [tcp] },
+  env: ["ALMADAR_DEV_ISSUER", "ALMADAR_API_KEY_SALT", "AUTH_PROVIDER", "OIDC_ISSUER_URL", "OIDC_AUDIENCE"],
+  net: { "127.0.0.1:8088": [tcp] },
   description: "Fixture for the goldens of std-dev-personas that need a real [identity] entity: Person is a runtime identity, DevPersonas is composed over it, and Who answers WHOAMI with the session's @user so a golden can read who a session is. PERSONA_ACT_AS signs the session in as the persona; a session that never acted stays the anonymous viewer."
 ]
 uses Personas from "std/behaviors/std-dev-personas"
 uses Binding from "std/behaviors/std-identity-binding"
 
-orbital PersonaIdentityFixture [env: ["FIREBASE_AUTH_EMULATOR_HOST"], net: { "127.0.0.1:9099": [tcp] }] {
+orbital PersonaIdentityFixture [env: ["ALMADAR_DEV_ISSUER", "ALMADAR_API_KEY_SALT", "AUTH_PROVIDER", "OIDC_ISSUER_URL", "OIDC_AUDIENCE"], net: { "127.0.0.1:8088": [tcp] }] {
   entity Person [runtime, identity] {
     id : string!
     name : string
@@ -21,11 +21,7 @@ orbital PersonaIdentityFixture [env: ["FIREBASE_AUTH_EMULATOR_HOST"], net: { "12
     seen : string @description "The id of the last @user asked about." = ""
   }
 
-  trait DevPersonas = Personas.traits.DevPersonas -> Person {
-    config {
-      emulatorIssuer: "firebase-auth-emulator@example.com"
-    }
-  }
+  trait DevPersonas = Personas.traits.DevPersonas -> Person { }
 
   trait PersonaBinding = Binding.traits.IdentityBinder {
     events {
@@ -42,6 +38,10 @@ orbital PersonaIdentityFixture [env: ["FIREBASE_AUTH_EMULATOR_HOST"], net: { "12
   }
 
   trait PersonaHttp = Personas.traits.PersonaHttp { }
+  trait PersonaHttpFrame = Personas.traits.PersonaHttpFrame { }
+  trait PersonaBearer = Personas.traits.PersonaBearer { }
+  trait PersonaKeys = Personas.traits.PersonaKeys { }
+  trait PersonaKeysFrame = Personas.traits.PersonaKeysFrame { }
 
   trait Who -> WhoRow {
     initial: idle
@@ -71,5 +71,5 @@ orbital PersonaIdentityFixture [env: ["FIREBASE_AUTH_EMULATOR_HOST"], net: { "12
     }
   }
 
-  page boot as PersonaIdentityFixturePage -> DevPersonas, PersonaBinding, PersonaHttp, Who
+  page boot as PersonaIdentityFixturePage -> DevPersonas, PersonaBinding, PersonaHttp, PersonaHttpFrame, PersonaBearer, PersonaKeys, PersonaKeysFrame, Who
 }

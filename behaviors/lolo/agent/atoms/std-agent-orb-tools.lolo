@@ -1,16 +1,20 @@
 app std-agent-orb-tools [
   version: "1.0.0",
-  description: "std-agent-orb-tools — the Orb language's read-only lookups as tools an agent loop offers, for an assistant that teaches or checks the language. Each tool is a declared input std-agent-tool-loop dispatches; the atom hears the loop's TOOL_PENDING for the call id, asks std-orb-lookup under that call id (ORB_LOOKUP { key, tool, args }) and ends the call with TOOL_RESULT (the lookup's answer as JSON text) or TOOL_FAILED (its reason). ORB_REFERENCE { topic } reads the language reference; ORB_OPERATORS and ORB_PATTERNS { name, category } list the operators or UI patterns, or give one entry; ORB_BEHAVIORS { scopes } lists the installed behaviors (scopes narrow it to registry folders); ORB_DESCRIBE_BEHAVIOR { spec } gives one behavior's contract; ORB_READ_BEHAVIOR { spec } gives its source, a worked example (a documentation page is a behavior too); ORB_VALIDATE { source } checks .lolo program text and answers its errors and warnings. Nothing is written: validate reads only the text it is given. An answer under another key is ignored. Headless: the composer composes std-orb-lookup and wires ORB_LOOKUP to it and ORB_LOOKUP_FOUND, ORB_LOOKUP_FAILED back."
+  description: "std-agent-orb-tools — the Orb language's read-only lookups as tools an agent loop offers, for an assistant that teaches or checks the language. Each tool is a declared input std-agent-tool-loop dispatches; the atom hears the loop's TOOL_PENDING for the call id, asks std-orb-lookup under that call id (ORB_LOOKUP { key, tool, args, cwd }, cwd the one ORB_TOOLS_CWD { cwd } set, empty until then) and ends the call with TOOL_RESULT (the lookup's answer as JSON text) or TOOL_FAILED (its reason). ORB_REFERENCE { topic } reads the language reference; ORB_OPERATORS and ORB_PATTERNS { name, category } list the operators or UI patterns, or give one entry; ORB_BEHAVIORS { scopes } lists the installed behaviors (scopes narrow it to registry folders); ORB_DESCRIBE_BEHAVIOR { spec } gives one behavior's contract; ORB_READ_BEHAVIOR { spec, from?, to? } gives its source, a worked example (a documentation page is a behavior too), as JSON, or with from and to the file path, its line count and those lines numbered like read_lines; ORB_VALIDATE { source } checks .lolo program text and answers its errors and warnings. Nothing is written: validate reads only the text it is given. An answer under another key is ignored. Headless: the composer composes std-orb-lookup and wires ORB_LOOKUP to it and ORB_LOOKUP_FOUND, ORB_LOOKUP_FAILED back."
 ]
 ;; @capabilities "read the Orb language reference, list operators, patterns and installed behaviors, describe or read a behavior, check .lolo program text, as agent tools"
 
 type OrbToolLookupArgs = { source : string?, name : string?, category : string?, scopes : [string]?, spec : string?, topic : string? }
+type OrbSourceFile = { path : string!, source : string! }
 type OrbToolJson = string | number | boolean | [OrbToolJson?] | Map string OrbToolJson?
 
 orbital AgentOrbToolsOrbital {
   entity AgentOrbCall [runtime] {
     id : string!
     callId : string @description "The tool call the loop waits on; the lookup is asked under it." = ""
+    cwd : string @description "The working directory each lookup runs in; empty lets the lookup read its own." = ""
+    fromLine : number @description "First source line a ranged read_behavior answers; 0 answers the whole JSON." = 0
+    toLine : number @description "Last source line a ranged read_behavior answers; 0 answers the whole JSON." = 0
   }
 
   trait AgentOrbTools -> AgentOrbCall [server] {
@@ -20,34 +24,43 @@ orbital AgentOrbToolsOrbital {
       INIT -> ready
       TOOL_PENDING -> ready
         (set @entity.callId @payload.callId)
+      ORB_TOOLS_CWD -> ready
+        (set @entity.cwd ?cwd)
 
       ORB_REFERENCE -> waiting
-        (emit ORB_LOOKUP { key: @entity.callId, tool: "reference", args: { topic: (default ?topic "") } })
+        (emit ORB_LOOKUP { key: @entity.callId, tool: "reference", args: { topic: (default ?topic "") }, cwd: @entity.cwd })
       ORB_OPERATORS -> waiting
-        (emit ORB_LOOKUP { key: @entity.callId, tool: "operators", args: { name: ?name, category: ?category } })
+        (emit ORB_LOOKUP { key: @entity.callId, tool: "operators", args: { name: ?name, category: ?category }, cwd: @entity.cwd })
       ORB_PATTERNS -> waiting
-        (emit ORB_LOOKUP { key: @entity.callId, tool: "patterns", args: { name: ?name, category: ?category } })
+        (emit ORB_LOOKUP { key: @entity.callId, tool: "patterns", args: { name: ?name, category: ?category }, cwd: @entity.cwd })
       ORB_BEHAVIORS -> waiting
-        (emit ORB_LOOKUP { key: @entity.callId, tool: "behaviors", args: { scopes: (default ?scopes []) } })
+        (emit ORB_LOOKUP { key: @entity.callId, tool: "behaviors", args: { scopes: (default ?scopes []) }, cwd: @entity.cwd })
       ORB_DESCRIBE_BEHAVIOR -> ready when (= (str/trim ?spec) "")
         (emit TOOL_FAILED { callId: @entity.callId, error: "the behavior spec is empty" })
       ORB_DESCRIBE_BEHAVIOR -> waiting when (!= (str/trim ?spec) "")
-        (emit ORB_LOOKUP { key: @entity.callId, tool: "describe_behavior", args: { spec: ?spec } })
+        (emit ORB_LOOKUP { key: @entity.callId, tool: "describe_behavior", args: { spec: ?spec }, cwd: @entity.cwd })
       ORB_READ_BEHAVIOR -> ready when (= (str/trim ?spec) "")
         (emit TOOL_FAILED { callId: @entity.callId, error: "the behavior spec is empty" })
       ORB_READ_BEHAVIOR -> waiting when (!= (str/trim ?spec) "")
-        (emit ORB_LOOKUP { key: @entity.callId, tool: "read_behavior", args: { spec: ?spec } })
+        (set @entity.fromLine (default ?from 0))
+        (set @entity.toLine (default ?to 0))
+        (emit ORB_LOOKUP { key: @entity.callId, tool: "read_behavior", args: { spec: ?spec }, cwd: @entity.cwd })
       ORB_VALIDATE -> ready when (= (str/trim ?source) "")
         (emit TOOL_FAILED { callId: @entity.callId, error: "the program text is empty" })
       ORB_VALIDATE -> waiting when (!= (str/trim ?source) "")
-        (emit ORB_LOOKUP { key: @entity.callId, tool: "validate", args: { source: ?source } })
+        (emit ORB_LOOKUP { key: @entity.callId, tool: "validate", args: { source: ?source }, cwd: @entity.cwd })
     }
 
     state waiting {
       INIT -> ready
       TOOL_PENDING -> waiting
-      OrbLookupFound -> ready when (= ?key @entity.callId)
+      OrbLookupFound -> ready when (and (= ?key @entity.callId) (= @entity.toLine 0))
         (emit TOOL_RESULT { callId: @entity.callId, result: (json/stringify ?result) })
+      OrbLookupFound -> ready when (and (= ?key @entity.callId) (> @entity.toLine 0))
+        (let ((file (as ?result OrbSourceFile)) (lines (str/split (default @file.source "") "\n")))
+          (emit TOOL_RESULT { callId: @entity.callId, result: (str/concat (default @file.path "") " (" (array/len @lines) " lines)\n" (str/join (array/map (array/range (if (< @entity.fromLine 1) 0 (- @entity.fromLine 1)) (if (< @entity.toLine (array/len @lines)) @entity.toLine (array/len @lines))) (fn i (str/concat (+ @i 1) ": " (default (array/nth @lines @i) "")))) "\n")) }))
+        (set @entity.fromLine 0)
+        (set @entity.toLine 0)
       OrbLookupFailed -> ready when (= ?key @entity.callId)
         (emit TOOL_FAILED { callId: @entity.callId, error: ?error })
     }
@@ -69,12 +82,18 @@ orbital AgentOrbToolsOrbital {
         key : string!
         tool : string!
         args : OrbToolLookupArgs!
+        cwd : string!
       }
         @description "Ask std-orb-lookup, under the call id."
         @tier "secondary"
     }
 
     listens {
+      ORB_TOOLS_CWD -> input {
+        cwd : string! @description "The working directory the lookups run in"
+      }
+        @description "Set the working directory every later lookup runs in, for a composer that knows it (a CLI program has no os/cwd)."
+        @tier "internal"
       ORB_REFERENCE -> input {
         topic : string? @description "A construct name, `vocabulary`, or `codes/<category>`; leave out for the index of every topic"
       }
@@ -104,8 +123,10 @@ orbital AgentOrbToolsOrbital {
         @synonyms "describe behavior, behavior contract, knobs, events"
       ORB_READ_BEHAVIOR -> input {
         spec : string! @description "The behavior or documentation page, for example std/behaviors/std-delay"
+        from : number? @description "First line to read (counted from 1); with to, the answer is the file path, its line count and those lines numbered"
+        to : number? @description "Last line to read (included); leave out from and to for the whole source as JSON"
       }
-        @description "Give a behavior's .lolo source to read as a worked example; a documentation page is a behavior too, so this also reads a docs page in full."
+        @description "Give a behavior's .lolo source to read as a worked example; a documentation page is a behavior too, so this also reads a docs page in full. With from and to it answers only those lines, numbered, after the file's path and line count."
         @synonyms "read behavior, source, example, read docs page"
       ORB_VALIDATE -> input {
         source : string! @description "The whole .lolo program text to check"

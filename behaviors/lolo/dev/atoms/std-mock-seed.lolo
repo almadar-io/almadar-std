@@ -137,6 +137,7 @@ orbital MockSeedOrbital {
     dsCountExplicit : boolean @description "Whether the request named its own count, which then fixes every entity's row count." = false
     dsRuntime : boolean @description "Whether this request also samples [runtime] entities, count rows each." = false
     dsMinted : number @description "Ids minted so far for id-less authored instances." = 0
+    pageMarked : [string] @description "The seed-mark ids the last page seed read: a page whose entities are all among them (by name, or as <entity>#<viewer>) is answered seeded with no store read. Marks are only ever added, so the list never claims a mark the store lacks unless the store is emptied while the program runs." = []
     dsLockedAt : instant? @description "When the page seed that holds dsActive took the lock; a lock older than seedDeadlineMs is lost and the next page seed takes it over." = null
     dsNowIso : string @description "The clock as an ISO timestamp, for authored instances." = ""
   }
@@ -309,14 +310,16 @@ orbital MockSeedOrbital {
         (set @entity.dsStamps (if (or (= @entity.dsViewer "") (= @entity.dsViewer (object/get ?journal "viewerId"))) [] (array/concat (array/map @entity.rsJournal.stamped (fn c { store: (object/get @c "store"), id: (object/get @c "id"), col: (object/get @c "column"), wasDeferred: false, i: (array/findIndex (object/get @entity.dsStores (object/get @c "store") []) (fn r (= (object/get @r "id") (object/get @c "id")))) })) (array/map @entity.rsJournal.deferred (fn c { store: (object/get @c "store"), id: (object/get @c "id"), col: (object/get @c "column"), wasDeferred: true, i: (array/findIndex (object/get @entity.dsStores (object/get @c "store") []) (fn r (= (object/get @r "id") (object/get @c "id")))) })))))
         (if (> (array/len @entity.words) 0) (emit DS_PROGRAM_READ { value: ?program }) (do (set @entity.dsHeld ?program) (emit CORPUS_ASK { })))
       SEED_PAGE -> ready when (= (array/len ?entities) 0)
-      SEED_PAGE -> ready when (and @entity.dsActive (> (array/len ?entities) 0) (not (and (!= @entity.dsLockedAt null) (> (time/diff @now @entity.dsLockedAt "ms") @config.seedDeadlineMs))))
+      SEED_PAGE -> ready when (and (> (array/len ?entities) 0) (array/every ?entities (fn kn (or (array/includes @entity.pageMarked @kn) (array/includes @entity.pageMarked (str/concat @kn "#" (if (!= @user.id "anonymous") @user.id "")))))))
+        (emit DATASET_DONE { stores: {}, journal: { viewerId: (if (!= @user.id "anonymous") @user.id ""), stamped: [], deferred: [] }, defaultPersona: @config.defaultPersona })
+      SEED_PAGE -> ready when (and @entity.dsActive (> (array/len ?entities) 0) (not (array/every ?entities (fn kn (or (array/includes @entity.pageMarked @kn) (array/includes @entity.pageMarked (str/concat @kn "#" (if (!= @user.id "anonymous") @user.id ""))))))) (not (and (!= @entity.dsLockedAt null) (> (time/diff @now @entity.dsLockedAt "ms") @config.seedDeadlineMs))))
         (set @entity.dsWaiting (object/set @entity.dsWaiting (str/join ?entities ",") ?entities))
         (emit WAIT_ARM { key: (str/join ?entities ","), delayMs: @config.seedWaitMs })
       WAIT_DUE -> ready when (not (array/some (object/keys @entity.dsWaiting) (fn k (= @k ?key))))
       WAIT_DUE -> ready when (array/some (object/keys @entity.dsWaiting) (fn k (= @k ?key)))
         (if (and (validate/required @config.seedOrbital) (validate/required @config.seedTrait)) (program/dispatch (str/concat @config.seedOrbital "." @config.seedTrait ".DS_WAIT") { entities: (object/get @entity.dsWaiting ?key []) } { orbital: @config.seedOrbital, targetTrait: @config.seedTrait, event: "DS_WAIT" } { key: (str/concat "mock-seed-wait:" ?key), emit: { success: DS_WAITED, failure: DS_WAITED } }) (emit DATASET_FAILED { error: "mock-seed: the seedOrbital and seedTrait knobs must both be set to re-ask a waiting page seed" }))
         (set @entity.dsWaiting (object/omit @entity.dsWaiting [?key]))
-      SEED_PAGE -> ready when (and (or (not @entity.dsActive) (and (!= @entity.dsLockedAt null) (> (time/diff @now @entity.dsLockedAt "ms") @config.seedDeadlineMs))) (> (array/len ?entities) 0))
+      SEED_PAGE -> ready when (and (or (not @entity.dsActive) (and (!= @entity.dsLockedAt null) (> (time/diff @now @entity.dsLockedAt "ms") @config.seedDeadlineMs))) (> (array/len ?entities) 0) (not (array/every ?entities (fn kn (or (array/includes @entity.pageMarked @kn) (array/includes @entity.pageMarked (str/concat @kn "#" (if (!= @user.id "anonymous") @user.id ""))))))))
         (when @entity.dsActive (log (str/template "mock-seed: the seed lock was held past {{ms}} ms with no answer; taking it over" { ms: @config.seedDeadlineMs }) "warn"))
         (set @entity.dsActive true)
         (set @entity.dsLockedAt @now)
@@ -350,8 +353,10 @@ orbital MockSeedOrbital {
         (set @entity.dsRefusals {})
         (fetch MockSeedMark { limit: @config.maxRows, emit: { success: PAGE_MARKS_READ, failure: DS_MARKS_FAILED } })
       PAGE_MARKS_READ -> ready when (and (!= @entity.dsMode "failed") (array/every @entity.dsEntities (fn n (array/includes (array/map (array/filter ?data (fn m (let ((mid (str/template "{{v}}" { v: (object/get @m "id") }))) (or (not (str/includes @mid "#")) (str/endsWith @mid (str/concat "#" @entity.dsViewer)))))) (fn m (default (array/first (str/split (str/template "{{v}}" { v: (object/get @m "id") }) "#")) ""))) @n))))
+        (set @entity.pageMarked (array/map ?data (fn pm (str/template "{{v}}" { v: (object/get @pm "id") }))))
         (emit DATASET_DONE { stores: {}, journal: { viewerId: @entity.dsViewer, stamped: [], deferred: [] }, defaultPersona: @config.defaultPersona })
       PAGE_MARKS_READ -> ready when (and (!= @entity.dsMode "failed") (not (array/every @entity.dsEntities (fn n (array/includes (array/map (array/filter ?data (fn m (let ((mid (str/template "{{v}}" { v: (object/get @m "id") }))) (or (not (str/includes @mid "#")) (str/endsWith @mid (str/concat "#" @entity.dsViewer)))))) (fn m (default (array/first (str/split (str/template "{{v}}" { v: (object/get @m "id") }) "#")) ""))) @n)))))
+        (set @entity.pageMarked (array/map ?data (fn pm (str/template "{{v}}" { v: (object/get @pm "id") }))))
         (program/self { emit: { success: PAGE_SELF_READ, failure: DS_PROGRAM_FAILED } })
       PAGE_SELF_READ -> ready when (!= @entity.dsMode "failed")
         (let ((shapes { orbitals: (array/map (object/get ?value "orbitals" []) (fn o { name: (object/get @o "name" ""), entity: (object/get @o "entity"), auxiliaryEntities: (object/get @o "auxiliaryEntities" []) })) })) (if (> (array/len @entity.words) 0) (emit DS_PROGRAM_READ { value: @shapes }) (do (set @entity.dsHeld @shapes) (emit CORPUS_ASK { }))))

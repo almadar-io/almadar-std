@@ -1,6 +1,6 @@
 app std-http-server [
   version: "1.0.0",
-  env: ["CORS_ORIGIN", "PORT", "VAPID_PUBLIC_KEY", "ORB_TICK_INVOKER", "ALMADAR_API_KEY_SALT", "NODE_ENV", "AUTH_PROVIDER", "OIDC_ISSUER_URL", "OIDC_AUDIENCE", "FIREBASE_PROJECT_ID", "FIREBASE_SERVICE_ACCOUNT_PATH", "FIREBASE_AUTH_EMULATOR_HOST", "FIRESTORE_EMULATOR_HOST", "ALMADAR_INTEGRATIONS_MODE"],
+  env: ["CORS_ORIGIN", "PORT", "VAPID_PUBLIC_KEY", "ORB_TICK_INVOKER", "ALMADAR_API_KEY_SALT", "NODE_ENV", "AUTH_PROVIDER", "OIDC_ISSUER_URL", "OIDC_AUDIENCE", "GOOGLE_CLIENT_ID", "FIREBASE_PROJECT_ID", "FIREBASE_SERVICE_ACCOUNT_PATH", "ALMADAR_INTEGRATIONS_MODE"],
   fs: { cwd: "dist/client/**": [read] },
   net: { "127.0.0.1:3000": [listen], "127.0.0.1", env PORT: [listen], "www.googleapis.com:443": [tcp] },
   description: "std-http-server — the HTTP server program that replaces orbital-server, first slice, composed from atoms and owning no topology of its own. std-http-boot-gate reads the declared environment at boot and asks std-boot-env-check what keeps it from working in production: under NODE_ENV=production a problem refuses the boot (BOOT_REFUSED, the listener never starts), elsewhere it only warns (BOOT_WARNED); the missing-credential lines of the host's boot check are not asked yet, no operator hands the credential catalog or store to a program. std-http-policy reads CORS_ORIGIN at boot (a comma list, trimmed, blanks dropped) and answers CORS_CONFIGURED; once the gate has heard that and a cleared check it answers BOOT_CLEARED, which tells std-http1 to bind the host and port knobs. std-http1 reads each connection and delivers one typed request; std-http-router asks std-http-policy to decide it (a preflight and a 413 are answered at once), counts an /api request in std-rate-limiter unless the rateLimit knob is false (ADMITTED or THROTTLED, a throttled one is 429 with ratelimit-* headers), routes it by method and path (GET /api/health answers 200 { status, version }, every other path 404 { error, code }) and hands the answer back to std-http1 as RESPOND. Requests are correlated by requestId, so any number are in flight at once. Bound to spec/net/server.lolo. GET /api/events?ticket=<t> is the live stream: the router asks std-stream-ticket to spend the ticket, TICKET_TAKEN opens the stream through std-sse and std-http1 (RESPOND_HEAD/RESPOND_CHUNK/RESPOND_END, heartbeats, close on client disconnect), a missing or bad ticket is 401 { error, code }. POST /api/events/ticket mints a ticket for the anonymous viewer and answers 200 { ticket } (503 if the mint fails). std-live-feed then subscribes the opened stream to the host's live broadcast (a keyed program/live for the ticket's viewer and the ?clientId= tab) and writes each item as a { type: bus, event, payload?, source, timestamp } frame, so a change made in one tab reaches the others; the stream's close cancels the subscription. A bearer starting with the API key prefix goes only to std-api-key-verifier (prefix-exclusive, as the Rust WithApiKeys), anything else only to the JWT path (std-bearer-verify over the native jws/verify operator); neither falls back. Each dispatch request's bearer is presented to its own client session by std-identity-binding (a program/dispatch of CREDENTIAL_PRESENTED, so jws/verify and identity/sign-in run in that session and the request event then runs with @user the identity row; no bearer signs that session out), with the identityEntity and createIdentity knobs. The program session never signs in. POST/GET under /api/orbitals (events, entity events, inputs, resolve-rows) are left by the router (externalPrefix) to std-http-dispatch, which dispatches through program/dispatch and answers the EventResponse wire; POST /api/hooks/:name delivers the body and headers to the program's inbound handler of that name through program/dispatch { inbound } and answers the handler's { status, body }."
@@ -109,6 +109,10 @@ orbital HttpServerOrbital {
       @label "Google client id"
       @description "The Google web client id written to /__/auth.json."
       @tier "domain"
+    authDeclaration : boolean = true
+      @label "Sign-in declaration"
+      @description "On, the served page's /__/auth.json is answered from the program's environment (std-static-files authDeclaration): its issuer when AUTH_PROVIDER is oidc and OIDC_ISSUER_URL, OIDC_AUDIENCE and GOOGLE_CLIENT_ID are set, else a 404, so the page signs in on the issuer the program declares and on none otherwise. Off, /__/auth.json is served as a file of the client."
+      @tier "domain"
     rateLimit : boolean = true
       @label "Rate limit"
       @description "Whether /api requests are counted against the per-client window and throttled; off takes the limiter out of the request path (replaces ORB_DISABLE_RATE_LIMIT)."
@@ -131,6 +135,11 @@ orbital HttpServerOrbital {
     keysTls : boolean = true
       @label "Token key TLS"
       @description "Whether the key set is fetched over TLS; off for an issuer on the same orb, reached over loopback."
+      @tier "infra"
+    keysMaxAge : number = 3600
+      @label "Token key cache time"
+      @description "Seconds to keep the key set when its response names no max-age, as std-auth-issuer's jwks hook (Firebase sends its own). A token with an unknown kid refetches at once, so a rotated key is picked up."
+      @synonyms "jwks cache"
       @tier "infra"
     keysPath : string = "/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com"
       @label "Token key path"
@@ -341,6 +350,7 @@ orbital HttpServerOrbital {
       authIssuer: @config.authIssuer
       authApp: @config.authApp
       googleClientId: @config.googleClientId
+      authDeclaration: @config.authDeclaration
     }
     listens {
       ServerRouter.ROUTE_CLIENT -> ROUTE_CLIENT per (str/concat "static-" @payload.requestId)
@@ -380,6 +390,7 @@ orbital HttpServerOrbital {
     config {
       issuerFromEnv: true
       jwksPath: @config.keysPath
+      keysMaxAgeSeconds: @config.keysMaxAge
       jwksMethod: @config.keysMethod
     }
     listens {

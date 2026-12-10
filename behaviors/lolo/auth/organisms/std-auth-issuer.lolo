@@ -1,6 +1,6 @@
 app std-auth-issuer [
   version: "1.0.0",
-  inbound: ["google", "password-sign-up", "password-sign-in", "link-send", "link-complete", "password-set", "refresh", "sign-out", "jwks", "oauth-register", "oauth-code", "oauth-token"],
+  inbound: ["google", "password-sign-up", "password-sign-in", "link-send", "link-complete", "password-set", "refresh", "sign-out", "jwks", "oauth-register", "oauth-code", "oauth-token", "persona-sign-in"],
   env: [],
   net: { "www.googleapis.com:443": [tcp], "api.resend.com:443": [tcp], "api.sendgrid.com:443": [tcp] },
   egress: ["https://www.googleapis.com", "https://api.resend.com"],
@@ -24,6 +24,7 @@ type LinkCompleteBody = { app : string!, email : string!, code : string! }
 type PasswordSetBody = { app : string!, email : string!, code : string!, password : string! }
 type RefreshBody = { app : string!, refreshToken : string! }
 type SignOutBody = { refreshToken : string! }
+type PersonaBody = { app : string!, id : string!, name : string, email : string }
 type OAuthRegisterBody = { redirect_uris : [string]!, client_name : string? }
 type OAuthCodeBody = { app : string!, idToken : string!, clientId : string!, redirectUri : string!, codeChallenge : string!, codeChallengeMethod : string! }
 type OAuthTokenAsk = { grantType : string!, code : string!, verifier : string!, clientId : string!, redirectUri : string!, refreshToken : string! }
@@ -173,6 +174,17 @@ orbital AuthIssuerOrbital {
       SIGN_OUT_CALLED -> idle when (!= @payload.body null)
         (set @entity.seq (+ @entity.seq 1))
         (emit RUN_SIGN_OUT { key: (str/concat "r" @entity.seq), requestId: @entity.seq, body: @payload.body })
+      PERSONA_CALLED -> idle when (not @config.personas)
+        (emit ISSUER_ANSWERED { status: 404, body: (json/stringify { error: "not-found" }) })
+      PERSONA_CALLED -> idle when (and @config.personas (= @payload.body null))
+        (emit ISSUER_ANSWERED { status: 400, body: (json/stringify { error: "bad-request" }) })
+      PERSONA_CALLED -> idle when (and @config.personas (!= @payload.body null) (not (array/some @config.apps (fn a (= @a.id @payload.body.app)))))
+        (emit ISSUER_ANSWERED { status: 400, body: (json/stringify { error: "unknown-app" }) })
+      PERSONA_CALLED -> idle when (and @config.personas (!= @payload.body null) (array/some @config.apps (fn a (= @a.id @payload.body.app))) (= (str/trim @payload.body.id) ""))
+        (emit ISSUER_ANSWERED { status: 400, body: (json/stringify { error: "invalid-input" }) })
+      PERSONA_CALLED -> idle when (and @config.personas (!= @payload.body null) (array/some @config.apps (fn a (= @a.id @payload.body.app))) (!= (str/trim @payload.body.id) ""))
+        (set @entity.seq (+ @entity.seq 1))
+        (emit RUN_PERSONA { key: (str/concat "r" @entity.seq), requestId: @entity.seq, body: @payload.body })
       RUN_REPLIED -> idle
         (emit ISSUER_ANSWERED { status: @payload.status, body: @payload.body })
       OAUTH_REGISTER_CALLED -> idle when (or (= @payload.body null) (= (array/len (default @payload.body.redirect_uris [])) 0) (array/some (default @payload.body.redirect_uris []) (fn u (not (array/some @config.oauthRedirectPrefixes (fn p (str/startsWith @u @p)))))))
@@ -294,6 +306,19 @@ orbital AuthIssuerOrbital {
         (set @entity.continueUrl "")
         (emit REFRESH_RESOLVE { key: @entity.id, token: @payload.body.refreshToken })
 
+      PERSONA_RUN -> busy
+        (set @entity.flow "persona")
+        (set @entity.app @payload.body.app)
+        (set @entity.uid (str/trim @payload.body.id))
+        (set @entity.email (str/lower (str/trim (default @payload.body.email ""))))
+        (set @entity.emailVerified false)
+        (set @entity.name (default @payload.body.name ""))
+        (set @entity.picture "")
+        (set @entity.googleSub "")
+        (set @entity.attempt "")
+        (set @entity.continueUrl "")
+        (fetch AuthAccount { id: (str/trim @payload.body.id), emit: { success: PERSONA_ACCOUNT_READ, failure: PERSONA_ACCOUNT_ABSENT } })
+
       OAUTH_CODE_RUN -> busy
         (set @entity.flow "oauth-code")
         (set @entity.app @payload.body.app)
@@ -409,6 +434,14 @@ orbital AuthIssuerOrbital {
         (random-bytes 24 { emit: { success: UID_DRAWN, failure: UID_FAILED } })
       UID_FAILED -> idle
         (emit RUN_FINISH { status: 500, body: (json/stringify { error: "seed" }) })
+      PERSONA_ACCOUNT_READ -> busy
+        (set @entity.email (default @payload.data.email @entity.email))
+        (set @entity.emailVerified (default @payload.data.emailVerified false))
+        (set @entity.name (default @payload.data.name @entity.name))
+        (set @entity.picture (default @payload.data.picture ""))
+        (emit REFRESH_MINT { key: @entity.id, fields: [{ name: "uid", value: @entity.uid }, { name: "app", value: @entity.app }], ttlMs: @config.refreshMs })
+      PERSONA_ACCOUNT_ABSENT -> busy
+        (persist create AuthAccount { id: @entity.uid, email: @entity.email, emailVerified: false, name: @entity.name, picture: "", googleSub: "", passwordHash: "", passwordSalt: "", passwordResetRequired: false, createdAt: @now } { emit: { success: ACCOUNT_SAVED, failure: ACCOUNT_FAILED } })
       ACCOUNT_SAVED -> busy
         (emit REFRESH_MINT { key: @entity.id, fields: [{ name: "uid", value: @entity.uid }, { name: "app", value: @entity.app }], ttlMs: @config.refreshMs })
       CODE_MINTED -> idle when (= @entity.flow "link-send")
@@ -656,6 +689,15 @@ orbital AuthIssuerOrbital {
         code : string
       }
         @tier "internal"
+      PERSONA_ACCOUNT_READ {
+        data : AuthAccount!
+      }
+        @tier "internal"
+      PERSONA_ACCOUNT_ABSENT {
+        error : string
+        code : string
+      }
+        @tier "internal"
       ACCOUNT_SAVED {
         id : string
       }
@@ -727,6 +769,13 @@ orbital AuthIssuerOrbital {
         key : string!
         requestId : number!
         body : SignOutBody!
+      }
+        @description "Internal: the request is accepted; its own row carries it from here."
+        @tier "internal"
+      RUN_PERSONA -> external {
+        key : string!
+        requestId : number!
+        body : PersonaBody!
       }
         @description "Internal: the request is accepted; its own row carries it from here."
         @tier "internal"
@@ -826,6 +875,12 @@ orbital AuthIssuerOrbital {
         rawBody : string
       }
         @description "Revoke a refresh token."
+      PERSONA_CALLED -> inbound "persona-sign-in" answers ISSUER_ANSWERED {
+        headers : Map string string
+        body : PersonaBody?
+        rawBody : string
+      }
+        @description "Development only: sign in as the account whose id the body names, creating it when absent, with no credential. Answers 404 unless the personas knob is on."
       OAUTH_REGISTER_CALLED -> inbound "oauth-register" answers ISSUER_ANSWERED {
         headers : Map string string
         body : OAuthRegisterBody?
@@ -972,6 +1027,12 @@ orbital AuthIssuerOrbital {
         requestId : number!
         body : SignOutBody!
       }
+      AuthIssuer.RUN_PERSONA -> PERSONA_RUN per @payload.key
+      PERSONA_RUN {
+        key : string!
+        requestId : number!
+        body : PersonaBody!
+      }
       AuthIssuer.RUN_ANSWERED -> RUN_REPLIED
       RUN_REPLIED {
         key : string!
@@ -1036,6 +1097,10 @@ orbital AuthIssuerOrbital {
       minPasswordLength : number = 6
         @label "Shortest password"
         @description "A password shorter than this is refused invalid-input."
+        @tier "policy"
+      personas : boolean = false
+        @label "Development persona sign-in"
+        @description "On, persona-sign-in signs in as any account id with no credential, for development issuers only; off, it answers 404. Never on in an issuer that serves real accounts."
         @tier "policy"
     }
   }

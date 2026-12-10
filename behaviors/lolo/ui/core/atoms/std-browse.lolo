@@ -1,7 +1,8 @@
 app std-browse [
   version: "2.6.0",
   locales: [en, ar, sl],
-  description: "std-browse as a Function — single primitive: data-grid. Owns the fetch + REFETCH (query/filter/page) state machine. Consumers configure fields/imageField/itemActions/cols/gap/variant; the atom renders the grid. Each `fields[]` entry accepts `{ name, label, variant }` plus optional `referenceEntity` + `displayField` to render a foreign-key column as the joined entity's display value (data-grid resolves @list[referenceEntity] at render time when both keys are present). `browseLook` (table default / dense / feed / gallery / master-detail / triage) selects one of six render bodies; dense/feed/gallery were folded in from std-browse-dense/-feed/-gallery (Phase 5.B); master-detail (split record view driven by the guarded VIEW/CLOSE self-transitions) and triage (inbox rows) were folded in 2026-07-26. Consumers retarget by setting browseLook."
+  description: "std-browse as a Function — single primitive: data-grid. Owns the fetch + REFETCH (query/filter/page) state machine. Consumers configure fields/imageField/itemActions/cols/gap/variant; the atom renders the grid. Each `fields[]` entry accepts `{ name, label, variant }` plus optional `referenceEntity` + `displayField` to render a foreign-key column as the joined entity's display value (data-grid resolves @list[referenceEntity] at render time when both keys are present). `browseLook` (table default / dense / feed / gallery / master-detail / triage) selects one of six render bodies; dense/feed/gallery were folded in from std-browse-dense/-feed/-gallery (Phase 5.B); master-detail (split record view driven by the guarded VIEW/CLOSE self-transitions) and triage (inbox rows) were folded in 2026-07-26. Consumers retarget by setting browseLook.",
+  kv: { answers: [read, write] }
 ]
 type BadgeColor = "default" | "primary" | "secondary" | "success" | "warning" | "danger" | "error" | "info" | "neutral" | "destructive"
 type BrowseFieldSpec = { name : field @entity!, label : string, variant : h3 | h4 | overline | avatar | body | caption | badge | small | progress, icon : string, format : date | time | datetime | currency | number | boolean | percent, key : string, header : string, colorMap : Map string BadgeColor, labels : Map string string }
@@ -10,6 +11,8 @@ type ColumnSpec = { key : string!, field : field @entity, header : string, label
 type FilterSpec = { field : string!, label : string, options : [string], optionLabels : Map string string, primary : boolean }
 type BrowseItemRelatedRow = { id : string! }
 orbital BrowseItemOrbital {
+  type BrowseKeptAnswer = { key : string!, rows : [BrowseItem]! }
+
   type BrowseDetailAction = {
     label : string!
     event : event!
@@ -33,6 +36,8 @@ orbital BrowseItemOrbital {
     type BrowseItemLoadFailed = Event { error : string, code : string } "Fired when the BrowseItem collection fails to load"
 
     type BrowseItemRelatedLoaded = Event { data : [BrowseItemRelatedRow]! } "Related rows whose text matches the query loaded"
+
+  uses Kept from "std/behaviors/std-browse-kept"
 
   entity BrowseItem [runtime] {
     fetchedTotal : number @intrinsic @description "Scratch: the unsliced total of the rows being passed through the relation includes." = 0
@@ -93,11 +98,14 @@ orbital BrowseItemOrbital {
           orderBy: @config.orderBy
           offset: 0
         })
-        (if (= @config.browseLook gallery)
-          (render-ui main { type: skeleton, variant: grid, rows: 6 })
-          (if (or (= @config.browseLook feed) (= @config.browseLook master-detail) (= @config.browseLook triage))
-            (render-ui main { type: skeleton, variant: list, rows: 6 })
-            (render-ui main { type: skeleton, variant: table, rows: 6 })))
+        (when @config.keptCopy (emit BROWSE_ASK { key: (str/concat @config.keptKey ":" (default ?id "")) }))
+        (if @config.keptCopy
+          (render-ui main <Kept.traits.BrowseKeptView linkedEntity={BrowseItem} keptKey={(str/concat @config.keptKey ":" (default ?id ""))} browseLook={@config.browseLook} columns={@config.columns} fields={@config.fields} cols={@config.cols} gap={@config.gap} imageField={@config.imageField} imageLook={@config.imageLook} surface={@config.surface} displayPageSize={@config.displayPageSize} itemActions={@config.itemActions} itemClickEvent={@config.itemClickEvent} maxInlineActions={@config.maxInlineActions} viewerRole={@config.viewerRole} emptyTitle={@config.emptyTitle} emptyDescription={@config.emptyDescription} emptyIcon={@config.emptyIcon} />)
+          (if (= @config.browseLook gallery)
+            (render-ui main { type: skeleton, variant: grid, rows: 6 })
+            (if (or (= @config.browseLook feed) (= @config.browseLook master-detail) (= @config.browseLook triage))
+              (render-ui main { type: skeleton, variant: list, rows: 6 })
+              (render-ui main { type: skeleton, variant: table, rows: 6 }))))
       BrowseItemLoadedFetched -> loading when @config.relationsIncluded
         (set @entity.fetchedTotal (default ?totalCount 0))
         (emit IncludeRows { rows: ?data })
@@ -107,6 +115,7 @@ orbital BrowseItemOrbital {
         (emit BrowseItemLoaded { data: ?rows, totalCount: @entity.fetchedTotal })
       BrowseItemLoaded -> browsing
         (when (validate/required ?totalCount) (set @entity.browseTotalCount ?totalCount))
+        (when @config.keptCopy (emit BROWSE_ROWS { key: (str/concat @config.keptKey ":" @entity.browseParentId), rows: ?data }))
         (render-ui main {
           children: [(if (= @config.browseLook dense)
           @config.denseBodyContent
@@ -149,6 +158,8 @@ orbital BrowseItemOrbital {
           orderBy: @config.orderBy
           offset: 0
         })
+        (when @config.keptCopy (emit BROWSE_ASK { key: (str/concat @config.keptKey ":" (default ?id "")) }))
+        (when @config.keptCopy (render-ui main <Kept.traits.BrowseKeptView linkedEntity={BrowseItem} keptKey={(str/concat @config.keptKey ":" (default ?id ""))} browseLook={@config.browseLook} columns={@config.columns} fields={@config.fields} cols={@config.cols} gap={@config.gap} imageField={@config.imageField} imageLook={@config.imageLook} surface={@config.surface} displayPageSize={@config.displayPageSize} itemActions={@config.itemActions} itemClickEvent={@config.itemClickEvent} maxInlineActions={@config.maxInlineActions} viewerRole={@config.viewerRole} emptyTitle={@config.emptyTitle} emptyDescription={@config.emptyDescription} emptyIcon={@config.emptyIcon} />))
       ;; REFETCH_* stays in `browsing` and DOES NOT replace the data-grid
       ;; with a spinner. Replacing during search-as-you-type unmounts the
       ;; grid every keystroke and causes a visible flicker. The fetch fires
@@ -268,11 +279,14 @@ orbital BrowseItemOrbital {
           orderBy: @config.orderBy
           offset: 0
         })
-        (if (= @config.browseLook gallery)
-          (render-ui main { type: skeleton, variant: grid, rows: 6 })
-          (if (or (= @config.browseLook feed) (= @config.browseLook master-detail) (= @config.browseLook triage))
-            (render-ui main { type: skeleton, variant: list, rows: 6 })
-            (render-ui main { type: skeleton, variant: table, rows: 6 })))
+        (when @config.keptCopy (emit BROWSE_ASK { key: (str/concat @config.keptKey ":" (default ?id "")) }))
+        (if @config.keptCopy
+          (render-ui main <Kept.traits.BrowseKeptView linkedEntity={BrowseItem} keptKey={(str/concat @config.keptKey ":" (default ?id ""))} browseLook={@config.browseLook} columns={@config.columns} fields={@config.fields} cols={@config.cols} gap={@config.gap} imageField={@config.imageField} imageLook={@config.imageLook} surface={@config.surface} displayPageSize={@config.displayPageSize} itemActions={@config.itemActions} itemClickEvent={@config.itemClickEvent} maxInlineActions={@config.maxInlineActions} viewerRole={@config.viewerRole} emptyTitle={@config.emptyTitle} emptyDescription={@config.emptyDescription} emptyIcon={@config.emptyIcon} />)
+          (if (= @config.browseLook gallery)
+            (render-ui main { type: skeleton, variant: grid, rows: 6 })
+            (if (or (= @config.browseLook feed) (= @config.browseLook master-detail) (= @config.browseLook triage))
+              (render-ui main { type: skeleton, variant: list, rows: 6 })
+              (render-ui main { type: skeleton, variant: table, rows: 6 }))))
     }
 
     emits {
@@ -283,6 +297,14 @@ orbital BrowseItemOrbital {
         data : [BrowseItem]!
         totalCount : number
       }
+      BROWSE_ASK -> external {
+        key : string!
+      }
+        @description "With keptCopy on: the list opened, so BrowseKeptCache reads the copy kept under keptKey."
+        @tier "internal"
+      BROWSE_ROWS -> external { ...BrowseKeptAnswer }
+        @description "With keptCopy on: the arrival load's rows under keptKey, kept by BrowseKeptCache for the next visit."
+        @tier "internal"
       BrowseItemRelatedLoaded
         @description "Signals that the related rows matching the search query have loaded."
         @synonyms "related loaded, relation matched"
@@ -456,6 +478,14 @@ orbital BrowseItemOrbital {
         @description "Actions beyond this count collapse into a '⋯' overflow menu. Set 2–3 for dense tables."
         @synonyms "inline actions limit, overflow threshold, max buttons per row"
         @tier "presentation"
+      keptCopy : boolean = false
+        @label "Keep a copy in the browser?"
+        @description "On: while the list loads it draws a BrowseKeptView (std-browse-kept) of its own look, asks for the rows kept under keptKey and the parent id (BROWSE_ASK), and hands each arrival load on (BROWSE_ROWS). The page must mount one BrowseKeptCache (std-browse-kept) and grant the answers kv store. Off: the list draws a skeleton and keeps nothing."
+        @tier "presentation"
+      keptKey : string = ""
+        @label "Kept copy key"
+        @description "The key the list's kept copy is stored under, unique per list in the app; AnswerCache adds the viewer's id."
+        @tier "presentation"
       itemClickEvent : event = VIEW
         @label "Which event does clicking a row fire?"
         @description "Row-click channel. Retarget when two browse lists coexist in one orbital and their VIEW payloads differ, so each gets its own typed channel."
@@ -593,6 +623,7 @@ orbital BrowseItemOrbital {
             clearable: true
             event: REFETCH_QUERY
             placeholder: @config.searchPlaceholder
+            aria-label: @config.searchPlaceholder
             type: search-input
           }]
           direction: horizontal
@@ -650,6 +681,7 @@ orbital BrowseItemOrbital {
             clearable: true
             event: REFETCH_QUERY
             placeholder: @config.searchPlaceholder
+            aria-label: @config.searchPlaceholder
             type: search-input
           }]
           className: "px-card-md py-card-sm border-b border-[var(--color-border)]"
@@ -713,6 +745,7 @@ orbital BrowseItemOrbital {
             clearable: true
             event: REFETCH_QUERY
             placeholder: @config.searchPlaceholder
+            aria-label: @config.searchPlaceholder
             type: search-input
           }]
           className: w-full
@@ -773,6 +806,7 @@ orbital BrowseItemOrbital {
             clearable: true
             event: REFETCH_QUERY
             placeholder: @config.searchPlaceholder
+            aria-label: @config.searchPlaceholder
             type: search-input
           }]
           className: "sticky top-0 z-10 py-3 bg-[var(--color-surface)]/95 backdrop-blur"
@@ -832,6 +866,7 @@ orbital BrowseItemOrbital {
             clearable: true
             event: REFETCH_QUERY
             placeholder: @config.searchPlaceholder
+            aria-label: @config.searchPlaceholder
             type: search-input
           }]
           className: "px-card-md py-card-sm border-b border-[var(--color-border)]"
@@ -894,6 +929,7 @@ orbital BrowseItemOrbital {
             clearable: true
             event: REFETCH_QUERY
             placeholder: @config.searchPlaceholder
+            aria-label: @config.searchPlaceholder
             type: search-input
           }]
           className: "px-card-md py-card-sm border-b border-[var(--color-border)]"
@@ -957,6 +993,7 @@ orbital BrowseItemOrbital {
             clearable: true
             event: REFETCH_QUERY
             placeholder: @config.searchPlaceholder
+            aria-label: @config.searchPlaceholder
             type: search-input
           }]
           className: "px-card-md py-card-sm border-b border-[var(--color-border)]"
@@ -1024,5 +1061,7 @@ orbital BrowseItemOrbital {
   ;; need to re-declare on the bind site. Domain-specific actions
   ;; (ADD_TO_CART, FAVORITE, etc.) still need to be declared by the
   ;; consumer or wired via call-site emits override.
-  page "/browseitems" as BrowseItemPage -> BrowseItemBrowse
+  trait BrowseItemKeptCache = Kept.traits.BrowseKeptCache {}
+
+  page "/browseitems" as BrowseItemPage -> BrowseItemBrowse, BrowseItemKeptCache
 }

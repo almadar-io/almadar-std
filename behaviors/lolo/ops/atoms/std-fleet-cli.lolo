@@ -10,7 +10,7 @@ uses Args from "std/behaviors/std-args"
 type FleetCommandArgs = { argv : [string]!, cwd : string! }
 type FleetCliFlag = { name : string!, aliases : [string]!, takesValue : boolean!, repeatable : boolean! }
 type FleetCliAuth = { issuer : string!, googleClientId : string!, app : string? }
-type FleetCliApp = { name : string!, program : string!, site : string, clientBuild : string, clientDir : string, staticDir : string, dataDir : string, env : Map string string, firestoreDatabase : string, database : string, clientOrigin : string, auth : FleetCliAuth?, origins : [string], secrets : Map string string?, targets : [FleetCliAppTarget]? }
+type FleetCliApp = { name : string!, program : string!, site : string, clientBuild : string, clientDir : string, staticDir : string, dataDir : string, env : Map string string, firestoreDatabase : string, database : string, clientOrigin : string, auth : FleetCliAuth?, origins : [string], secrets : Map string string?, targets : [FleetCliAppTarget]?, deployTo : [string]? }
 type FleetCliAppTarget = { name : string!, env : Map string string, secrets : Map string string?, clientOrigin : string?, auth : FleetCliAuth?, origins : [string]? }
 type FleetCliAppSecret = { app : string!, name : string!, file : string! }
 type FleetCliRuntime = { steps : [string]!, context : string!, stack : string! }
@@ -59,7 +59,7 @@ orbital FleetCliOrbital {
     config {
       apps : [FleetCliApp] = []
         @label "Apps"
-        @description "Every app the command deploys: its name, its program (a .lolo or .orb path from the directory the command runs in), its hosting site (empty: no web client), its static folder copied beside the client, its data folder copied into <root>/data/<name>/ before its release is linked (empty: none), the env it is opened with, its Firestore database (empty: no indexes), its origins, the browser origins of its clients, and targets: one entry per target name, the env, secrets, clientOrigin, auth and origins that replace the app's own there (env laid over the target's env, secrets over the app's)."
+        @description "Every app the command deploys: its name, its program (a .lolo or .orb path from the directory the command runs in), its hosting site (empty: no web client), its static folder copied beside the client, its data folder copied into <root>/data/<name>/ before its release is linked (empty: none), the env it is opened with, its Firestore database (empty: no indexes), its origins, the browser origins of its clients, and targets: one entry per target name, the env, secrets, clientOrigin, auth and origins that replace the app's own there (env laid over the target's env, secrets over the app's). An app with deployTo deploys only to the targets it names: a deploy to any other target leaves it out, and naming it with --only there is refused."
         @synonyms "fleet, app list, deployment manifest"
         @tier "domain"
       targets : [FleetCliTarget] = []
@@ -97,12 +97,15 @@ orbital FleetCliOrbital {
               (borrow (default (array/first (default (object/get @payload.flags "app") [])) "")))
           (let ((t (array/find @config.targets (fn x (= @x.name @target))))
                 (unknown (array/filter (if (= @borrow "") @only (array/concat @only [@borrow])) (fn o (not (array/some @config.apps (fn a (= @a.name @o)))))))
+                (excluded (array/filter @only (fn o (array/some @config.apps (fn a (and (= @a.name @o) (!= @a.deployTo null) (not (array/includes (default @a.deployTo []) @target))))))))
                 (name (if (= @verb "stop") @arg (default (array/first (default (object/get @payload.flags "name") [])) (default (array/first (str/split (default (array/last (str/split @arg "/")) "") ".")) "")))))
             (if (= @t null)
               (emit FLEET_ANSWERED { status: 400, body: (str/concat "error: no target named " @target " (targets: " (str/join (array/map @config.targets (fn x @x.name)) ", ") ")") })
-              (let ((placed (array/map @config.apps (fn a (let ((o : FleetCliAppTarget (default (array/find (default @a.targets []) (fn x (= @x.name @target))) { name: @target, env: {} }))) (object/merge (object/merge (object/merge (object/merge (object/merge @a { env: (object/merge (object/merge (default @a.env {}) (default @t.env {})) (default @o.env {})), firestoreDatabase: (if @t.indexes (default @a.firestoreDatabase "") "") }) (if (= @o.secrets null) {} { secrets: (object/merge (default @a.secrets {}) (default @o.secrets {})) })) (if (= @o.clientOrigin null) {} { clientOrigin: (default @o.clientOrigin "") })) (if (= @o.auth null) {} { auth: @o.auth })) (if (= @o.origins null) {} { origins: (default @o.origins []) })))))))
+              (let ((placed (array/map (array/filter @config.apps (fn a (or (= @a.deployTo null) (array/includes (default @a.deployTo []) @target)))) (fn a (let ((o : FleetCliAppTarget (default (array/find (default @a.targets []) (fn x (= @x.name @target))) { name: @target, env: {} }))) (object/merge (object/merge (object/merge (object/merge (object/merge @a { env: (object/merge (object/merge (default @a.env {}) (default @t.env {})) (default @o.env {})), firestoreDatabase: (if @t.indexes (default @a.firestoreDatabase "") "") }) (if (= @o.secrets null) {} { secrets: (object/merge (default @a.secrets {}) (default @o.secrets {})) })) (if (= @o.clientOrigin null) {} { clientOrigin: (default @o.clientOrigin "") })) (if (= @o.auth null) {} { auth: @o.auth })) (if (= @o.origins null) {} { origins: (default @o.origins []) })))))))
                 (if (> (array/len @unknown) 0)
                   (emit FLEET_ANSWERED { status: 400, body: (str/concat "error: no app named " (str/join @unknown ", ") " (apps: " (str/join (array/map @config.apps (fn a @a.name)) ", ") ")") })
+                  (if (> (array/len @excluded) 0)
+                  (emit FLEET_ANSWERED { status: 400, body: (str/concat "error: " (str/join @excluded ", ") " does not deploy to target " @target) })
                   (if (= @verb "deploy")
                     (if (and (object/has @payload.flags "runtime") (= (default @t.runtime null) null))
                       (emit FLEET_ANSWERED { status: 400, body: (str/concat "error: target " @target " declares no runtime build") })
@@ -138,7 +141,7 @@ orbital FleetCliOrbital {
                                     { name: @app, program: (str/concat @pv.stage "/" @app ".orb"), site: @app, staticDir: (default @lent.staticDir ""), env: (object/merge (default @lent.env {}) (default @pv.env {})), secrets: (default @lent.secrets {}), database: (default @lent.database ""), auth: (if (= @lent.auth null) null (object/merge @lent.auth { app: @borrow })), firestoreDatabase: "", origins: [] })))
                                     (set @entity.apps [@one]))
                                   (set @entity.preview { file: (if (str/startsWith @arg "/") @arg (str/concat @entity.cwd "/" @arg)), app: @app, stage: @pv.stage, orb: @pv.orb, server: @pv.server })
-                                  (program/read "" { resolve: true text: false path: (if (str/startsWith @arg "/") @arg (str/concat @entity.cwd "/" @arg)) } { key: "preview" emit: { success: FLEET_PREVIEW_READ, failure: FLEET_PREVIEW_UNREAD } }))))))))))))))
+                                  (program/read "" { resolve: true text: false path: (if (str/startsWith @arg "/") @arg (str/concat @entity.cwd "/" @arg)) } { key: "preview" emit: { success: FLEET_PREVIEW_READ, failure: FLEET_PREVIEW_UNREAD } })))))))))))))))
       FLEET_DEPLOY_GO -> ready when @entity.withRuntime
         (let ((t (array/find @config.targets (fn x (= @x.name @entity.target)))))
           (emit FLEET_RUNTIME_BUILD { requestId: (str/concat "runtime-" @entity.target), steps: (array/map (default (object/get (default (object/get (default @t {}) "runtime") {}) "steps") []) (fn x { scope: "root", args: ["-c", @x], stdin: "", feed: false, tolerate: false, raw: false })), prefix: [], env: {}, rootDir: "", repoDir: "", dirFlag: "", rawInputs: [] }))
@@ -178,7 +181,7 @@ orbital FleetCliOrbital {
         (set @entity.stopping "")
       FLEET_RUNTIME_BUILT -> ready when (not (or (str/startsWith @payload.requestId "preview-") (str/startsWith @payload.requestId "stop-")))
         (let ((t (array/find @config.targets (fn x (= @x.name @entity.target)))))
-          (let ((origins (array/unique (array/flatten (array/map @config.apps (fn a (default (object/get (default (array/find (default @a.targets []) (fn x (= @x.name @entity.target))) { name: @entity.target, env: {} }) "origins") (default @a.origins [])))))))
+          (let ((origins (array/unique (array/flatten (array/map (array/filter @config.apps (fn a (or (= @a.deployTo null) (array/includes (default @a.deployTo []) @entity.target)))) (fn a (default (object/get (default (array/find (default @a.targets []) (fn x (= @x.name @entity.target))) { name: @entity.target, env: {} }) "origins") (default @a.origins [])))))))
                 (secrets (array/map (object/entries (default (object/get (default @t {}) "secrets") {})) (fn e { name: (array/nth @e 0), file: (array/nth @e 1) }))))
             (let ((deploy : FleetCliDeploy { target: @entity.target, contextDir: (default (object/get (default (object/get (default @t {}) "runtime") {}) "context") ""), stackDir: (default (object/get (default (object/get (default @t {}) "runtime") {}) "stack") ""), tag: (str/trim (default (array/first @payload.outputs) "")), env: (object/merge (if (> (array/len @origins) 0) { CORS_ORIGIN: (str/join @origins ",") } {}) (default (object/get (default @t {}) "stackEnv") {})) }))
               (if (= (array/len @secrets) 0)

@@ -1,11 +1,8 @@
 {
- "atom": "ml/atoms/std-catalog-vectors.lolo",
- "trait": "CatalogVectors",
- "note": "the controller of the one catalog-with-vectors flow; host answers are fed as the operators' success and failure events, the embed round trip itself is vector-embed-wire.replay.goldens.json",
- "cases": [
-  {
-   "id": "an ask lists the catalog with texts and, when it cannot be read, refuses with the reason (no host here)",
-   "steps": [
+  "atom": "ml/atoms/std-catalog-vectors.lolo",
+  "trait": "CatalogVectors",
+  "note": "the controller of the one catalog-with-vectors flow; host answers are fed as the operators' success and failure events, the embed round trip itself is vector-embed-wire.replay.goldens.json",
+  "cases": [
     {
      "event": "CATALOG_VECTORS_ASK",
      "payload": {
@@ -245,176 +242,1124 @@
              1,
              0
             ],
-            "capabilities": [
-             0,
-             1
-            ]
-           }
+            "exposure": [],
+            "traits": true
           },
-          {
-           "behavior": "almadar-std/std-b",
-           "package": "almadar-std",
-           "topic": "ml",
-           "level": "atom",
-           "description": "does std-b",
-           "value": {
-            "behavior": "almadar-std/std-b"
-           },
-           "vectors": {
-            "description": [
-             0.5,
-             0.5
+          "expect": {
+            "effects": [
+              {
+                "type": "behavior/catalog"
+              }
+            ],
+            "emits": [
+              {
+                "event": "CATALOG_VECTORS_REFUSED",
+                "payload": {
+                  "code": "ORB_CATALOG_UNREAD",
+                  "detail": "no substrate host configured for behavior/catalog"
+                }
+              }
             ]
-           }
           }
-         ]
         }
-       }
-      ],
-      "neverEmits": [
-       "CATALOG_VECTORS_REFUSED"
       ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "control a row whose description has no vector refuses and names it, never answering it without one",
-   "steps": [
+    },
     {
-     "from": "resolving",
-     "event": "VECTORS_ANSWERED",
-     "entity": {
-      "rows": [
-       {
-        "behavior": "almadar-std/std-a",
-        "package": "almadar-std",
-        "topic": "ml",
-        "level": "atom",
-        "description": "does std-a",
-        "value": {
-         "behavior": "almadar-std/std-a"
+      "id": "packages with a vectors snapshot and a row under them are sourced, and a package with no row is not",
+      "steps": [
+        {
+          "from": "packaging",
+          "event": "CV_PACKAGES",
+          "entity": {
+            "rows": [
+              {
+                "behavior": "almadar-std/std-a",
+                "importPath": "std/behaviors/std-a",
+                "package": "almadar-std",
+                "topic": "ml",
+                "level": "atom",
+                "description": "does std-a",
+                "value": {
+                  "behavior": "almadar-std/std-a"
+                },
+                "name": "std-a",
+                "capabilities": [
+                  "read"
+                ]
+              },
+              {
+                "behavior": "almadar-std/std-b",
+                "importPath": "std/behaviors/std-b",
+                "package": "almadar-std",
+                "topic": "ml",
+                "level": "atom",
+                "description": "does std-b",
+                "value": {
+                  "behavior": "almadar-std/std-b"
+                },
+                "name": "std-b"
+              }
+            ]
+          },
+          "payload": {
+            "result": [
+              {
+                "root": "/p/std",
+                "prefix": "almadar-std",
+                "vectors": "/p/std/orb.vectors",
+                "vectorsIn": "node-modules",
+                "vectorsRel": "almadar-std/orb.vectors"
+              },
+              {
+                "root": "/p/other",
+                "prefix": "other",
+                "vectors": "/p/other/orb.vectors",
+                "vectorsIn": "outside"
+              },
+              {
+                "root": "/p/bare",
+                "prefix": "almadar-std"
+              }
+            ]
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "CV_SOURCES",
+                "payload": {
+                  "paths": [
+                    {
+                      "path": "/p/std/orb.vectors",
+                      "in": "node-modules",
+                      "rel": "almadar-std/orb.vectors"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "CvSources"
+      ]
+    },
+    {
+      "id": "the sources are handed to the resolver with the wanted texts",
+      "steps": [
+        {
+          "from": "sourcing",
+          "event": "SOURCES_READY",
+          "entity": {
+            "wanted": [
+              {
+                "key": "std-a",
+                "text": "t"
+              }
+            ]
+          },
+          "payload": {
+            "snapshots": [],
+            "snapshotPaths": [],
+            "userDir": "/u",
+            "userAnchor": "home",
+            "providerModel": "",
+            "providerKind": "",
+            "embedModel": ""
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "CV_RESOLVE",
+                "payload": {
+                  "wanted": [
+                    {
+                      "key": "std-a",
+                      "text": "t"
+                    }
+                  ],
+                  "snapshots": [],
+                  "snapshotPaths": [],
+                  "userDir": "/u",
+                  "userAnchor": "home",
+                  "providerModel": "",
+                  "providerKind": "",
+                  "embedModel": ""
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "every row is answered with its description vector and, when it declares capabilities, its capabilities vector",
+      "steps": [
+        {
+          "from": "resolving",
+          "event": "VECTORS_ANSWERED",
+          "entity": {
+            "rows": [
+              {
+                "behavior": "almadar-std/std-a",
+                "importPath": "std/behaviors/std-a",
+                "package": "almadar-std",
+                "topic": "ml",
+                "level": "atom",
+                "description": "does std-a",
+                "value": {
+                  "behavior": "almadar-std/std-a"
+                },
+                "name": "std-a",
+                "capabilities": [
+                  "read"
+                ]
+              },
+              {
+                "behavior": "almadar-std/std-b",
+                "importPath": "std/behaviors/std-b",
+                "package": "almadar-std",
+                "topic": "ml",
+                "level": "atom",
+                "description": "does std-b",
+                "value": {
+                  "behavior": "almadar-std/std-b"
+                },
+                "name": "std-b"
+              }
+            ]
+          },
+          "payload": {
+            "model": "m",
+            "vectors": [
+              {
+                "key": "almadar-std/std-a",
+                "vector": [
+                  1,
+                  0
+                ]
+              },
+              {
+                "key": "almadar-std/std-a#capabilities",
+                "vector": [
+                  0,
+                  1
+                ]
+              },
+              {
+                "key": "almadar-std/std-b",
+                "vector": [
+                  0.5,
+                  0.5
+                ]
+              }
+            ]
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "CATALOG_VECTORS_ROWS",
+                "payload": {
+                  "model": "m",
+                  "rows": [
+                    {
+                      "behavior": "almadar-std/std-a",
+                      "importPath": "std/behaviors/std-a",
+                      "package": "almadar-std",
+                      "topic": "ml",
+                      "level": "atom",
+                      "description": "does std-a",
+                      "capabilities": [
+                        "read"
+                      ],
+                      "value": {
+                        "behavior": "almadar-std/std-a"
+                      },
+                      "vectors": {
+                        "description": [
+                          1,
+                          0
+                        ],
+                        "capabilities": [
+                          0,
+                          1
+                        ]
+                      }
+                    },
+                    {
+                      "behavior": "almadar-std/std-b",
+                      "importPath": "std/behaviors/std-b",
+                      "package": "almadar-std",
+                      "topic": "ml",
+                      "level": "atom",
+                      "description": "does std-b",
+                      "value": {
+                        "behavior": "almadar-std/std-b"
+                      },
+                      "vectors": {
+                        "description": [
+                          0.5,
+                          0.5
+                        ]
+                      }
+                    }
+                  ]
+                }
+              }
+            ],
+            "neverEmits": [
+              "CATALOG_VECTORS_REFUSED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control a row whose description has no vector refuses and names it, never answering it without one",
+      "steps": [
+        {
+          "from": "resolving",
+          "event": "VECTORS_ANSWERED",
+          "entity": {
+            "rows": [
+              {
+                "behavior": "almadar-std/std-a",
+                "importPath": "std/behaviors/std-a",
+                "package": "almadar-std",
+                "topic": "ml",
+                "level": "atom",
+                "description": "does std-a",
+                "value": {
+                  "behavior": "almadar-std/std-a"
+                },
+                "name": "std-a",
+                "capabilities": [
+                  "read"
+                ]
+              },
+              {
+                "behavior": "almadar-std/std-b",
+                "importPath": "std/behaviors/std-b",
+                "package": "almadar-std",
+                "topic": "ml",
+                "level": "atom",
+                "description": "does std-b",
+                "value": {
+                  "behavior": "almadar-std/std-b"
+                },
+                "name": "std-b"
+              }
+            ]
+          },
+          "payload": {
+            "model": "m",
+            "vectors": [
+              {
+                "key": "almadar-std/std-a",
+                "vector": [
+                  1,
+                  0
+                ]
+              }
+            ]
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "CATALOG_VECTORS_REFUSED",
+                "payload": {
+                  "code": "ORB_VECTOR_ROW_UNEMBEDDED",
+                  "detail": "no vector for the description of almadar-std/std-b"
+                }
+              }
+            ],
+            "neverEmits": [
+              "CATALOG_VECTORS_ROWS"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "no vector in any store and no provider configured is refused with the resolver's code, not answered empty",
+      "steps": [
+        {
+          "from": "resolving",
+          "event": "VECTORS_REFUSED",
+          "payload": {
+            "code": "ORB_VECTOR_PROVIDER_MISSING",
+            "detail": "2 embedding text(s) have no stored vector"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "CATALOG_VECTORS_REFUSED",
+                "payload": {
+                  "code": "ORB_VECTOR_PROVIDER_MISSING",
+                  "detail": "2 embedding text(s) have no stored vector"
+                }
+              }
+            ],
+            "neverEmits": [
+              "CATALOG_VECTORS_ROWS"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a source that cannot be read is refused with its code",
+      "steps": [
+        {
+          "from": "sourcing",
+          "event": "SOURCES_REFUSED",
+          "payload": {
+            "code": "ORB_VECTOR_IO",
+            "detail": "/p: unreadable"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "CATALOG_VECTORS_REFUSED",
+                "payload": {
+                  "code": "ORB_VECTOR_IO",
+                  "detail": "/p: unreadable"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a package list that cannot be read is refused",
+      "steps": [
+        {
+          "from": "packaging",
+          "event": "CV_FAILED",
+          "payload": {
+            "error": "boom"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "CATALOG_VECTORS_REFUSED",
+                "payload": {
+                  "code": "ORB_CATALOG_UNREAD",
+                  "detail": "boom"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a search lists the catalog with texts like an ask and keeps the query, how many to answer and the floor",
+      "steps": [
+        {
+          "from": "idle",
+          "event": "CATALOG_VECTORS_SEARCH",
+          "entity": {},
+          "payload": {
+            "paths": [
+              "almadar-std/ml"
+            ],
+            "exposure": [],
+            "traits": false,
+            "query": "retry a request",
+            "take": 5,
+            "minScore": 0.3
+          },
+          "expect": {
+            "fired": true,
+            "state": "listing",
+            "effects": [
+              {
+                "type": "behavior/catalog"
+              }
+            ],
+            "entity": {
+              "query": "retry a request",
+              "take": 5,
+              "minScore": 0.3
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control an ask clears a previous search's query",
+      "steps": [
+        {
+          "from": "idle",
+          "event": "CATALOG_VECTORS_ASK",
+          "entity": {
+            "query": "old",
+            "take": 5
+          },
+          "payload": {
+            "paths": [
+              "almadar-std/ml"
+            ],
+            "exposure": [],
+            "traits": false
+          },
+          "expect": {
+            "fired": true,
+            "state": "listing",
+            "entity": {
+              "query": "",
+              "take": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a search adds its query to the texts to embed",
+      "steps": [
+        {
+          "from": "texting",
+          "event": "ENTRY_TEXTS_BUILT",
+          "entity": {
+            "query": "retry"
+          },
+          "payload": {
+            "organism": [],
+            "capability": [],
+            "wanted": [
+              {
+                "key": "almadar-std/std-a",
+                "text": "t"
+              }
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "state": "packaging",
+            "entity": {
+              "wanted": [
+                {
+                  "key": "almadar-std/std-a",
+                  "text": "t"
+                },
+                {
+                  "key": "#query",
+                  "text": "retry"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control an ask embeds only the rows' texts",
+      "steps": [
+        {
+          "from": "texting",
+          "event": "ENTRY_TEXTS_BUILT",
+          "entity": {
+            "query": ""
+          },
+          "payload": {
+            "organism": [],
+            "capability": [],
+            "wanted": [
+              {
+                "key": "almadar-std/std-a",
+                "text": "t"
+              }
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "state": "packaging",
+            "entity": {
+              "wanted": [
+                {
+                  "key": "almadar-std/std-a",
+                  "text": "t"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a search answers the best rows by similarity to the query, best first, at most take",
+      "steps": [
+        {
+          "from": "resolving",
+          "event": "VECTORS_ANSWERED",
+          "entity": {
+            "rows": [
+              {
+                "behavior": "almadar-std/std-c",
+                "importPath": "std/behaviors/std-c",
+                "package": "almadar-std",
+                "topic": "ml",
+                "level": "atom",
+                "description": "does std-c",
+                "value": {
+                  "behavior": "almadar-std/std-c"
+                },
+                "name": "std-c"
+              },
+              {
+                "behavior": "almadar-std/std-a",
+                "importPath": "std/behaviors/std-a",
+                "package": "almadar-std",
+                "topic": "ml",
+                "level": "atom",
+                "description": "does std-a",
+                "value": {
+                  "behavior": "almadar-std/std-a"
+                },
+                "name": "std-a"
+              },
+              {
+                "behavior": "almadar-std/std-b",
+                "importPath": "std/behaviors/std-b",
+                "package": "almadar-std",
+                "topic": "ml",
+                "level": "atom",
+                "description": "does std-b",
+                "value": {
+                  "behavior": "almadar-std/std-b"
+                },
+                "name": "std-b"
+              }
+            ],
+            "query": "q",
+            "take": 2,
+            "minScore": 0
+          },
+          "payload": {
+            "model": "m",
+            "vectors": [
+              {
+                "key": "almadar-std/std-a",
+                "vector": [
+                  1,
+                  0
+                ]
+              },
+              {
+                "key": "almadar-std/std-b",
+                "vector": [
+                  0.6,
+                  0.8
+                ]
+              },
+              {
+                "key": "almadar-std/std-c",
+                "vector": [
+                  0,
+                  1
+                ]
+              },
+              {
+                "key": "#query",
+                "vector": [
+                  1,
+                  0
+                ]
+              }
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "emits": [
+              {
+                "event": "CATALOG_VECTORS_RANKED",
+                "payload": {
+                  "model": "m",
+                  "query": "q",
+                  "rows": [
+                    {
+                      "behavior": "almadar-std/std-a",
+                      "importPath": "std/behaviors/std-a",
+                      "package": "almadar-std",
+                      "topic": "ml",
+                      "level": "atom",
+                      "description": "does std-a",
+                      "value": {
+                        "behavior": "almadar-std/std-a"
+                      },
+                      "score": 1
+                    },
+                    {
+                      "behavior": "almadar-std/std-b",
+                      "importPath": "std/behaviors/std-b",
+                      "package": "almadar-std",
+                      "topic": "ml",
+                      "level": "atom",
+                      "description": "does std-b",
+                      "value": {
+                        "behavior": "almadar-std/std-b"
+                      },
+                      "score": 0.6
+                    }
+                  ]
+                }
+              }
+            ],
+            "neverEmits": [
+              "CATALOG_VECTORS_ROWS",
+              "CATALOG_VECTORS_REFUSED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control rows under the floor drop out even when take allows more",
+      "steps": [
+        {
+          "from": "resolving",
+          "event": "VECTORS_ANSWERED",
+          "entity": {
+            "rows": [
+              {
+                "behavior": "almadar-std/std-c",
+                "importPath": "std/behaviors/std-c",
+                "package": "almadar-std",
+                "topic": "ml",
+                "level": "atom",
+                "description": "does std-c",
+                "value": {
+                  "behavior": "almadar-std/std-c"
+                },
+                "name": "std-c"
+              },
+              {
+                "behavior": "almadar-std/std-a",
+                "importPath": "std/behaviors/std-a",
+                "package": "almadar-std",
+                "topic": "ml",
+                "level": "atom",
+                "description": "does std-a",
+                "value": {
+                  "behavior": "almadar-std/std-a"
+                },
+                "name": "std-a"
+              },
+              {
+                "behavior": "almadar-std/std-b",
+                "importPath": "std/behaviors/std-b",
+                "package": "almadar-std",
+                "topic": "ml",
+                "level": "atom",
+                "description": "does std-b",
+                "value": {
+                  "behavior": "almadar-std/std-b"
+                },
+                "name": "std-b"
+              }
+            ],
+            "query": "q",
+            "take": 5,
+            "minScore": 0.5
+          },
+          "payload": {
+            "model": "m",
+            "vectors": [
+              {
+                "key": "almadar-std/std-a",
+                "vector": [
+                  1,
+                  0
+                ]
+              },
+              {
+                "key": "almadar-std/std-b",
+                "vector": [
+                  0.6,
+                  0.8
+                ]
+              },
+              {
+                "key": "almadar-std/std-c",
+                "vector": [
+                  0,
+                  1
+                ]
+              },
+              {
+                "key": "#query",
+                "vector": [
+                  1,
+                  0
+                ]
+              }
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "emits": [
+              {
+                "event": "CATALOG_VECTORS_RANKED",
+                "payload": {
+                  "model": "m",
+                  "query": "q",
+                  "rows": [
+                    {
+                      "behavior": "almadar-std/std-a",
+                      "importPath": "std/behaviors/std-a",
+                      "package": "almadar-std",
+                      "topic": "ml",
+                      "level": "atom",
+                      "description": "does std-a",
+                      "value": {
+                        "behavior": "almadar-std/std-a"
+                      },
+                      "score": 1
+                    },
+                    {
+                      "behavior": "almadar-std/std-b",
+                      "importPath": "std/behaviors/std-b",
+                      "package": "almadar-std",
+                      "topic": "ml",
+                      "level": "atom",
+                      "description": "does std-b",
+                      "value": {
+                        "behavior": "almadar-std/std-b"
+                      },
+                      "score": 0.6
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control an ask still answers every row with its vectors, never ranked",
+      "steps": [
+        {
+          "from": "resolving",
+          "event": "VECTORS_ANSWERED",
+          "entity": {
+            "rows": [
+              {
+                "behavior": "almadar-std/std-a",
+                "importPath": "std/behaviors/std-a",
+                "package": "almadar-std",
+                "topic": "ml",
+                "level": "atom",
+                "description": "does std-a",
+                "value": {
+                  "behavior": "almadar-std/std-a"
+                },
+                "name": "std-a"
+              }
+            ],
+            "query": ""
+          },
+          "payload": {
+            "model": "m",
+            "vectors": [
+              {
+                "key": "almadar-std/std-a",
+                "vector": [
+                  1,
+                  0
+                ]
+              }
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "emits": [
+              {
+                "event": "CATALOG_VECTORS_ROWS"
+              }
+            ],
+            "neverEmits": [
+              "CATALOG_VECTORS_RANKED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a search whose query got no vector refuses, never ranking without it",
+      "steps": [
+        {
+          "from": "resolving",
+          "event": "VECTORS_ANSWERED",
+          "entity": {
+            "rows": [
+              {
+                "behavior": "almadar-std/std-a",
+                "importPath": "std/behaviors/std-a",
+                "package": "almadar-std",
+                "topic": "ml",
+                "level": "atom",
+                "description": "does std-a",
+                "value": {
+                  "behavior": "almadar-std/std-a"
+                },
+                "name": "std-a"
+              }
+            ],
+            "query": "q",
+            "take": 2,
+            "minScore": 0
+          },
+          "payload": {
+            "model": "m",
+            "vectors": [
+              {
+                "key": "almadar-std/std-a",
+                "vector": [
+                  1,
+                  0
+                ]
+              }
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "emits": [
+              {
+                "event": "CATALOG_VECTORS_REFUSED",
+                "payload": {
+                  "code": "ORB_VECTOR_QUERY_UNEMBEDDED",
+                  "detail": "no vector for the search query"
+                }
+              }
+            ],
+            "neverEmits": [
+              "CATALOG_VECTORS_RANKED",
+              "CATALOG_VECTORS_ROWS"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a search keeps skipTopics and drops listed rows of those topics before their texts are built",
+      "steps": [
+        {
+          "from": "idle",
+          "event": "CATALOG_VECTORS_SEARCH",
+          "entity": {},
+          "payload": {
+            "paths": [
+              "p"
+            ],
+            "exposure": [],
+            "traits": false,
+            "query": "q",
+            "take": 5,
+            "skipTopics": [
+              "spec"
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "state": "listing",
+            "entity": {
+              "skipTopics": [
+                "spec"
+              ]
+            }
+          }
         },
-        "name": "std-a",
-        "capabilities": [
-         "read"
-        ]
-       },
-       {
-        "behavior": "almadar-std/std-b",
-        "package": "almadar-std",
-        "topic": "ml",
-        "level": "atom",
-        "description": "does std-b",
-        "value": {
-         "behavior": "almadar-std/std-b"
-        },
-        "name": "std-b"
-       }
-      ]
-     },
-     "payload": {
-      "model": "m",
-      "vectors": [
-       {
-        "key": "almadar-std/std-a",
-        "vector": [
-         1,
-         0
-        ]
-       }
-      ]
-     },
-     "expect": {
-      "emits": [
-       {
-        "event": "CATALOG_VECTORS_REFUSED",
-        "payload": {
-         "code": "ORB_VECTOR_ROW_UNEMBEDDED",
-         "detail": "no vector for the description of almadar-std/std-b"
+        {
+          "from": "listing",
+          "event": "CV_LISTED",
+          "entity": {
+            "skipTopics": [
+              "spec"
+            ]
+          },
+          "payload": {
+            "result": [
+              {
+                "behavior": "almadar-std/cli",
+                "importPath": "std/behaviors/cli",
+                "package": "almadar-std",
+                "topic": "spec",
+                "level": "atom",
+                "description": "does cli",
+                "value": {
+                  "behavior": "almadar-std/cli"
+                },
+                "name": "cli"
+              },
+              {
+                "behavior": "almadar-std/std-cli",
+                "importPath": "std/behaviors/std-cli",
+                "package": "almadar-std",
+                "topic": "ops",
+                "level": "atom",
+                "description": "does std-cli",
+                "value": {
+                  "behavior": "almadar-std/std-cli"
+                },
+                "name": "std-cli"
+              }
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "state": "texting",
+            "emits": [
+              {
+                "event": "CV_ENTRY_TEXTS",
+                "payload": {
+                  "rows": [
+                    {
+                      "behavior": "almadar-std/std-cli",
+                      "importPath": "std/behaviors/std-cli",
+                      "package": "almadar-std",
+                      "topic": "ops",
+                      "level": "atom",
+                      "description": "does std-cli",
+                      "value": {
+                        "behavior": "almadar-std/std-cli"
+                      },
+                      "name": "std-cli"
+                    }
+                  ]
+                }
+              }
+            ],
+            "entity": {
+              "rows": [
+                {
+                  "behavior": "almadar-std/std-cli",
+                  "importPath": "std/behaviors/std-cli",
+                  "package": "almadar-std",
+                  "topic": "ops",
+                  "level": "atom",
+                  "description": "does std-cli",
+                  "value": {
+                    "behavior": "almadar-std/std-cli"
+                  },
+                  "name": "std-cli"
+                }
+              ]
+            }
+          }
         }
-       }
-      ],
-      "neverEmits": [
-       "CATALOG_VECTORS_ROWS"
       ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "no vector in any store and no provider configured is refused with the resolver's code, not answered empty",
-   "steps": [
+    },
     {
-     "from": "resolving",
-     "event": "VECTORS_REFUSED",
-     "payload": {
-      "code": "ORB_VECTOR_PROVIDER_MISSING",
-      "detail": "2 embedding text(s) have no stored vector"
-     },
-     "expect": {
-      "emits": [
-       {
-        "event": "CATALOG_VECTORS_REFUSED",
-        "payload": {
-         "code": "ORB_VECTOR_PROVIDER_MISSING",
-         "detail": "2 embedding text(s) have no stored vector"
+      "id": "control with no skipTopics every listed row keeps its texts",
+      "steps": [
+        {
+          "from": "listing",
+          "event": "CV_LISTED",
+          "entity": {
+            "skipTopics": []
+          },
+          "payload": {
+            "result": [
+              {
+                "behavior": "almadar-std/cli",
+                "importPath": "std/behaviors/cli",
+                "package": "almadar-std",
+                "topic": "spec",
+                "level": "atom",
+                "description": "does cli",
+                "value": {
+                  "behavior": "almadar-std/cli"
+                },
+                "name": "cli"
+              },
+              {
+                "behavior": "almadar-std/std-cli",
+                "importPath": "std/behaviors/std-cli",
+                "package": "almadar-std",
+                "topic": "ops",
+                "level": "atom",
+                "description": "does std-cli",
+                "value": {
+                  "behavior": "almadar-std/std-cli"
+                },
+                "name": "std-cli"
+              }
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "state": "texting",
+            "emits": [
+              {
+                "event": "CV_ENTRY_TEXTS",
+                "payload": {
+                  "rows": [
+                    {
+                      "behavior": "almadar-std/cli",
+                      "importPath": "std/behaviors/cli",
+                      "package": "almadar-std",
+                      "topic": "spec",
+                      "level": "atom",
+                      "description": "does cli",
+                      "value": {
+                        "behavior": "almadar-std/cli"
+                      },
+                      "name": "cli"
+                    },
+                    {
+                      "behavior": "almadar-std/std-cli",
+                      "importPath": "std/behaviors/std-cli",
+                      "package": "almadar-std",
+                      "topic": "ops",
+                      "level": "atom",
+                      "description": "does std-cli",
+                      "value": {
+                        "behavior": "almadar-std/std-cli"
+                      },
+                      "name": "std-cli"
+                    }
+                  ]
+                }
+              }
+            ],
+            "entity": {
+              "rows": [
+                {
+                  "behavior": "almadar-std/cli",
+                  "importPath": "std/behaviors/cli",
+                  "package": "almadar-std",
+                  "topic": "spec",
+                  "level": "atom",
+                  "description": "does cli",
+                  "value": {
+                    "behavior": "almadar-std/cli"
+                  },
+                  "name": "cli"
+                },
+                {
+                  "behavior": "almadar-std/std-cli",
+                  "importPath": "std/behaviors/std-cli",
+                  "package": "almadar-std",
+                  "topic": "ops",
+                  "level": "atom",
+                  "description": "does std-cli",
+                  "value": {
+                    "behavior": "almadar-std/std-cli"
+                  },
+                  "name": "std-cli"
+                }
+              ]
+            }
+          }
         }
-       }
-      ],
-      "neverEmits": [
-       "CATALOG_VECTORS_ROWS"
       ]
-     }
     }
-   ]
-  },
-  {
-   "id": "a source that cannot be read is refused with its code",
-   "steps": [
-    {
-     "from": "sourcing",
-     "event": "SOURCES_REFUSED",
-     "payload": {
-      "code": "ORB_VECTOR_IO",
-      "detail": "/p: unreadable"
-     },
-     "expect": {
-      "emits": [
-       {
-        "event": "CATALOG_VECTORS_REFUSED",
-        "payload": {
-         "code": "ORB_VECTOR_IO",
-         "detail": "/p: unreadable"
-        }
-       }
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "a package list that cannot be read is refused",
-   "steps": [
-    {
-     "from": "packaging",
-     "event": "CV_FAILED",
-     "payload": {
-      "error": "boom"
-     },
-     "expect": {
-      "emits": [
-       {
-        "event": "CATALOG_VECTORS_REFUSED",
-        "payload": {
-         "code": "ORB_CATALOG_UNREAD",
-         "detail": "boom"
-        }
-       }
-      ]
-     }
-    }
-   ]
-  }
- ]
+  ]
 }

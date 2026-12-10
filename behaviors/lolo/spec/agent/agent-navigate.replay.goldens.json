@@ -1,0 +1,176 @@
+{
+ "atom": "agent/atoms/std-agent-navigate.lolo",
+ "trait": "AgentNavigate",
+ "orbital": "AgentNavigateOrbital",
+ "note": "The agent opens only the app's own pages.",
+ "cases": [
+  {
+   "id": "an-in-app-path-opens-under-the-language-prefix",
+   "config": {
+    "prefix": "/ar"
+   },
+   "steps": [
+    {
+     "event": "NAVIGATE_TO",
+     "from": "ready",
+     "entity": {
+      "id": "n"
+     },
+     "payload": {
+      "path": "/paths/g1"
+     },
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "NAVIGATED",
+        "payload": {
+         "path": "/ar/paths/g1"
+        }
+       }
+      ],
+      "neverEmits": [
+       "NAVIGATE_REFUSED"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-full-address-to-another-site-is-refused",
+   "config": {
+    "prefix": ""
+   },
+   "steps": [
+    {
+     "event": "NAVIGATE_TO",
+     "from": "ready",
+     "entity": {
+      "id": "n"
+     },
+     "payload": {
+      "path": "https://evil.example/x"
+     },
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "NAVIGATE_REFUSED",
+        "payload": {
+         "path": "https://evil.example/x"
+        }
+       }
+      ],
+      "neverEmits": [
+       "NAVIGATED"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-protocol-relative-address-is-refused",
+   "config": {
+    "prefix": ""
+   },
+   "steps": [
+    {
+     "event": "NAVIGATE_TO",
+     "from": "ready",
+     "entity": {
+      "id": "n"
+     },
+     "payload": {
+      "path": "//evil.example/x"
+     },
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "NAVIGATE_REFUSED",
+        "payload": {
+         "path": "//evil.example/x"
+        }
+       }
+      ],
+      "neverEmits": [
+       "NAVIGATED"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-path-inside-the-declared-pages-opens",
+   "config": {
+    "prefix": "",
+    "pages": [
+     "/paths/",
+     "/home"
+    ]
+   },
+   "steps": [
+    {
+     "event": "NAVIGATE_TO",
+     "from": "ready",
+     "entity": {
+      "id": "n"
+     },
+     "payload": {
+      "path": "/paths/g1/concepts/x"
+     },
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "NAVIGATED",
+        "payload": {
+         "path": "/paths/g1/concepts/x"
+        }
+       }
+      ],
+      "neverEmits": [
+       "NAVIGATE_REFUSED"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-path-outside-the-declared-pages-is-refused",
+   "config": {
+    "prefix": "",
+    "pages": [
+     "/paths/",
+     "/home"
+    ]
+   },
+   "steps": [
+    {
+     "event": "NAVIGATE_TO",
+     "from": "ready",
+     "entity": {
+      "id": "n"
+     },
+     "payload": {
+      "path": "/settings"
+     },
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "NAVIGATE_REFUSED",
+        "payload": {
+         "path": "/settings"
+        }
+       }
+      ],
+      "neverEmits": [
+       "NAVIGATED"
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,46 @@
+{
+ "atom": "dev/atoms/std-film.lolo",
+ "trait": "FilmPlayer",
+ "store": "memory",
+ "note": "A stage that mounts or mounts again mid-film asks for the scenes (FILM_STAGE_ASK from its INIT) and the player answers with the card, captions and zoom it holds, in whatever state it is in, so a remounted stage shows the scene the film is in.",
+ "cases": [
+  {
+   "id": "the-stage-asks-for-the-scenes-when-it-mounts",
+   "steps": [
+    {
+     "trait": "FilmStage", "event": "INIT", "payload": {}, "from": "idle",
+     "entity": { "id": "p" },
+     "expect": { "state": "idle", "emits": [ { "event": "FILM_STAGE_ASK", "payload": {} } ] }
+    }
+   ]
+  },
+  {
+   "id": "a-waiting-player-answers-the-ask-with-the-scenes-it-holds",
+   "steps": [
+    {
+     "trait": "FilmPlayer", "event": "FILM_STAGE_ASK", "payload": {}, "from": "waiting",
+     "entity": { "id": "p", "film": "f1", "guest": "g1", "played": 3, "carded": -1, "captions": [ { "at": 3, "kind": "caption", "until": 4, "title": "The answer lands" } ], "zoom": { "at": 3, "kind": "zoom", "until": 4, "scale": 1.15, "x": 100, "y": 40 } },
+     "expect": {
+      "state": "waiting",
+      "emits": [ { "event": "FILM_SCENES_CHANGED", "payload": { "captions": [ { "at": 3, "kind": "caption", "until": 4, "title": "The answer lands" } ], "zoom": { "at": 3, "kind": "zoom", "until": 4, "scale": 1.15, "x": 100, "y": 40 } } } ],
+      "neverEmits": [ "FILM_CUE_GO", "FILM_WAIT" ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-an-idle-player-answers-with-no-scenes",
+   "steps": [
+    {
+     "trait": "FilmPlayer", "event": "FILM_STAGE_ASK", "payload": {}, "from": "idle",
+     "entity": { "id": "p", "played": 0, "carded": -1, "captions": [] },
+     "expect": {
+      "state": "idle",
+      "emits": [ { "event": "FILM_SCENES_CHANGED", "payload": { "captions": [] } } ],
+      "neverEmits": [ "FILM_READ" ]
+     }
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,101 @@
+{
+  "atom": "ui/core/atoms/std-chat-workspace.lolo",
+  "trait": "ChannelRailData",
+  "cases": [
+    {
+      "id": "the-viewer-s-memberships-are-read-on-mount",
+      "entity": {
+        "id": "x"
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "INIT",
+          "payload": {},
+          "identity": {
+            "id": "u1",
+            "name": "Ana",
+            "role": "team_member"
+          },
+          "expect": {
+            "state": "idle",
+            "effects": [
+              {
+                "type": "fetch",
+                "arg0": "WorkspaceMembership"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "loaded-memberships-are-sent-to-the-rail",
+      "entity": {
+        "id": "x"
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "RailMembershipsLoaded",
+          "payload": {
+            "data": [
+              {
+                "id": "c1:u1",
+                "channel": "c1",
+                "channelName": "general",
+                "member": "u1"
+              }
+            ]
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "RAIL_FED"
+              },
+              {
+                "event": "MY_CHANNELS",
+                "payload": {
+                  "channels": [
+                    "c1"
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-failed-read-sends-the-failure",
+      "entity": {
+        "id": "x"
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "RailLoadFailed",
+          "payload": {
+            "error": "boom",
+            "code": ""
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "RAIL_FAILED",
+                "payload": {
+                  "error": "boom"
+                }
+              }
+            ],
+            "neverEmits": [
+              "RAIL_FED"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

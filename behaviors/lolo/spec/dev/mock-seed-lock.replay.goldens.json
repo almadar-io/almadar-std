@@ -533,6 +533,226 @@
         "MockStream"
       ],
       "now": 1760531445678
+    },
+    {
+      "id": "good-a-page-whose-entities-the-seeder-already-read-as-marked-reads-no-marks",
+      "steps": [
+        {
+          "event": "SEED_PAGE",
+          "payload": {
+            "page": "/b",
+            "route": "/b",
+            "traits": [
+              "T"
+            ],
+            "entities": [
+              "Note",
+              "Tag"
+            ]
+          },
+          "entity": {
+            "pageMarked": [
+              "Note",
+              "Tag",
+              "Other"
+            ]
+          },
+          "from": "ready",
+          "identity": {
+            "id": "ana",
+            "role": "member"
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "DATASET_DONE",
+                "payload": {
+                  "stores": {},
+                  "journal": {
+                    "viewerId": "ana",
+                    "stamped": [],
+                    "deferred": []
+                  }
+                }
+              }
+            ],
+            "neverEffects": [
+              "fetch",
+              "program/self"
+            ],
+            "entity": {
+              "dsActive": false
+            }
+          }
+        }
+      ],
+      "config": {
+        "seedOrbital": "SeedOrbital",
+        "seedTrait": "MockSeed"
+      },
+      "defaults": [
+        "MockStream"
+      ],
+      "now": 1760531445678,
+      "note": "Every entity of the page is among the marks the last page seed read: the page is answered seeded with no store read and no lock."
+    },
+    {
+      "id": "control-a-page-with-an-entity-not-yet-known-marked-reads-the-marks",
+      "steps": [
+        {
+          "event": "SEED_PAGE",
+          "payload": {
+            "page": "/b",
+            "route": "/b",
+            "traits": [
+              "T"
+            ],
+            "entities": [
+              "Note",
+              "Tag"
+            ]
+          },
+          "entity": {
+            "pageMarked": [
+              "Note"
+            ]
+          },
+          "from": "ready",
+          "identity": {
+            "id": "ana",
+            "role": "member"
+          },
+          "expect": {
+            "fired": true,
+            "effects": [
+              {
+                "type": "fetch"
+              }
+            ],
+            "entity": {
+              "dsMode": "seed"
+            }
+          }
+        }
+      ],
+      "config": {
+        "seedOrbital": "SeedOrbital",
+        "seedTrait": "MockSeed"
+      },
+      "defaults": [
+        "MockStream"
+      ],
+      "now": 1760531445678,
+      "note": "One entity is not among the known marks, so the page seed takes the lock and reads the store."
+    },
+    {
+      "id": "good-a-viewers-own-mark-is-known-for-that-viewer",
+      "steps": [
+        {
+          "event": "SEED_PAGE",
+          "payload": {
+            "page": "/b",
+            "route": "/b",
+            "traits": [
+              "T"
+            ],
+            "entities": [
+              "Note"
+            ]
+          },
+          "entity": {
+            "pageMarked": [
+              "Note#ana"
+            ]
+          },
+          "from": "ready",
+          "identity": {
+            "id": "ana",
+            "role": "member"
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "DATASET_DONE",
+                "payload": {
+                  "stores": {},
+                  "journal": {
+                    "viewerId": "ana",
+                    "stamped": [],
+                    "deferred": []
+                  }
+                }
+              }
+            ],
+            "neverEffects": [
+              "fetch",
+              "program/self"
+            ],
+            "entity": {
+              "dsActive": false
+            }
+          }
+        }
+      ],
+      "config": {
+        "seedOrbital": "SeedOrbital",
+        "seedTrait": "MockSeed"
+      },
+      "defaults": [
+        "MockStream"
+      ],
+      "now": 1760531445678,
+      "note": "A per-viewer mark answers the page for that viewer."
+    },
+    {
+      "id": "control-another-viewers-mark-is-not-known-for-this-viewer",
+      "steps": [
+        {
+          "event": "SEED_PAGE",
+          "payload": {
+            "page": "/b",
+            "route": "/b",
+            "traits": [
+              "T"
+            ],
+            "entities": [
+              "Note"
+            ]
+          },
+          "entity": {
+            "pageMarked": [
+              "Note#ana"
+            ]
+          },
+          "from": "ready",
+          "identity": {
+            "id": "bo",
+            "role": "member"
+          },
+          "expect": {
+            "fired": true,
+            "effects": [
+              {
+                "type": "fetch"
+              }
+            ],
+            "entity": {
+              "dsMode": "seed"
+            }
+          }
+        }
+      ],
+      "config": {
+        "seedOrbital": "SeedOrbital",
+        "seedTrait": "MockSeed"
+      },
+      "defaults": [
+        "MockStream"
+      ],
+      "now": 1760531445678,
+      "note": "Ana's mark says nothing about Bo's rows: Bo's page seed reads the store."
     }
   ]
 }

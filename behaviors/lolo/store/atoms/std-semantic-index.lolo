@@ -78,6 +78,8 @@ orbital SemanticIndexOrbital {
     semQueryVector : [number] @intrinsic
     semVectors : [[number]] @intrinsic = []
     semWritten : number @intrinsic = 0
+    semAt : number @intrinsic = 0
+    semResolved : [SemanticResolution] @intrinsic = []
     semPendingId : string @intrinsic = ""
     semReply : string @intrinsic = ""
     semReplyMessage : string @intrinsic = ""
@@ -393,7 +395,24 @@ orbital SemanticIndexOrbital {
 
       SemanticResume -> idle when (and (= @entity.semPhase "embed") (= @entity.semOp "canonical") (= (array/len ?embeddings) (array/len @entity.semTexts)) (array/every ?embeddings (fn v (= (array/len @v) 0))))
         (emit SEMANTIC_CANONICAL_RESOLVED { resolutions: (array/map @entity.semItems (fn it { id: (object/get @it id ""), adopted: false, matchId: "", matchName: "", score: 0 })), key: @entity.semKey })
-      SemanticResume -> working when (and (= @entity.semPhase "embed") (= @entity.semOp "canonical") (= (array/len ?embeddings) (array/len @entity.semTexts)) (array/some ?embeddings (fn v (> (array/len @v) 0))))
+      SemanticResume -> working when (and (= @entity.semPhase "embed") (= @entity.semOp "canonical") @config.canonicalNearest (= (array/len ?embeddings) (array/len @entity.semTexts)) (array/some ?embeddings (fn v (> (array/len @v) 0))))
+        (set @entity.semPhase "canonical-nearest")
+        (set @entity.semVectors ?embeddings)
+        (set @entity.semResolved [])
+        (emit SemanticCanonicalNext { at: 0 })
+      SemanticCanonicalNext -> idle when (and (= @entity.semPhase "canonical-nearest") (>= ?at (array/len @entity.semItems)))
+        (emit SEMANTIC_CANONICAL_RESOLVED { resolutions: @entity.semResolved, key: @entity.semKey })
+      SemanticCanonicalNext -> working when (and (= @entity.semPhase "canonical-nearest") (< ?at (array/len @entity.semItems)) (= (array/len (default (array/nth @entity.semVectors ?at) [])) 0))
+        (set @entity.semResolved (array/concat @entity.semResolved [{ id: (object/get (default (array/nth @entity.semItems ?at) {}) id ""), adopted: false, matchId: "", matchName: "", score: 0 }]))
+        (emit SemanticCanonicalNext { at: (+ ?at 1) })
+      SemanticCanonicalNext -> working when (and (= @entity.semPhase "canonical-nearest") (< ?at (array/len @entity.semItems)) (> (array/len (default (array/nth @entity.semVectors ?at) [])) 0))
+        (set @entity.semAt ?at)
+        (fetch SemanticRow {
+          filter: (and (array/includes (default @entity.semGraphIds []) (object/get @entity graphId)) (or @entity.semAnyType (array/includes (default @entity.semNodeTypes []) (object/get @entity nodeType)))),
+          nearest: { field: "embedding", vector: (default (array/nth @entity.semVectors ?at) []), k: 1 },
+          emit: { success: SemanticFetched, failure: SemanticStoreFailed }
+        })
+      SemanticResume -> working when (and (= @entity.semPhase "embed") (= @entity.semOp "canonical") (not @config.canonicalNearest) (= (array/len ?embeddings) (array/len @entity.semTexts)) (array/some ?embeddings (fn v (> (array/len @v) 0))))
         (set @entity.semPhase "canonical")
         (set @entity.semVectors ?embeddings)
         (fetch SemanticRow { filter: (and (array/includes (default @entity.semGraphIds []) (object/get @entity graphId)) (or @entity.semAnyType (array/includes (default @entity.semNodeTypes []) (object/get @entity nodeType)))), limit: @config.canonicalMaxRows, emit: { success: SemanticFetched, failure: SemanticStoreFailed } })
@@ -418,6 +437,12 @@ orbital SemanticIndexOrbital {
                 (if (>= @c @entity.semFloor) [{ id: @r.id, graphId: (object/get @r graphId ""), nodeId: (object/get @r nodeId ""), nodeType: (object/get @r nodeType ""), name: (object/get @r name ""), score: (default @c 0) }] []))))))
         })
 
+      SemanticFetched -> working when (and (= @entity.semPhase "canonical-nearest") (= @entity.semOp "canonical"))
+        (let ((v (default (array/nth @entity.semVectors @entity.semAt) [])) (rid (object/get (default (array/nth @entity.semItems @entity.semAt) {}) id "")) (r (array/first ?data)))
+          (let ((c (if (== @r null) null (array/cosine (default @r.embedding []) @v))))
+            (do
+              (set @entity.semResolved (array/concat @entity.semResolved [(if (or (== @r null) (== @c null)) { id: @rid, adopted: false, matchId: "", matchName: "", score: 0 } { id: @rid, adopted: (>= (default @c 0) @config.canonicalThreshold), matchId: (default @r.id ""), matchName: (default @r.name ""), score: (default @c 0) })]))
+              (emit SemanticCanonicalNext { at: (+ @entity.semAt 1) }))))
       SemanticFetched -> idle when (and (= @entity.semPhase "canonical") (= @entity.semOp "canonical") (> (default ?totalCount 0) (array/len ?data)))
         (emit SEMANTIC_FAILED { op: "canonical", key: @entity.semKey, message: (str/concat "the other graphs hold " (default ?totalCount 0) " candidate rows, over the canonicalMaxRows cap of " @config.canonicalMaxRows) })
       SemanticFetched -> idle when (and (= @entity.semPhase "canonical") (= @entity.semOp "canonical") (<= (default ?totalCount 0) (array/len ?data)))
@@ -518,6 +543,9 @@ orbital SemanticIndexOrbital {
         model : string
       }
       SEMANTIC_PREPARE
+      SemanticCanonicalNext {
+        at : number!
+      }
       SemanticWritten {
         completedCount : number!
         totalCount : number!
@@ -653,6 +681,11 @@ orbital SemanticIndexOrbital {
         @label "Canonical candidate cap"
         @description "The most rows of the other graphs (the canonical node types) a canonical lookup reads in its one read; a request over it fails naming the count."
         @synonyms "candidate limit, canonical rows"
+        @tier "policy"
+      canonicalNearest : boolean = false
+        @label "Canonical by nearest"
+        @description "On, each item's best match is one nearest (k 1) fetch over the other graphs, so the store ranks and only one row per item is read; off, one read of up to canonicalMaxRows rows is scored here. Turn it on only when the app's store ranks nearest itself (for example std-row-store-postgres with nearest declared)."
+        @synonyms "canonical nearest, ranked canonical lookup"
         @tier "policy"
       canonicalThreshold : number = 0.95
         @label "Canonical adoption threshold"

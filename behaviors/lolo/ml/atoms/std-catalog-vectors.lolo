@@ -2,7 +2,7 @@ app std-catalog-vectors [
   version: "1.0.0",
   env: ["ALMADAR_VECTORS_DIR", "HOME", "EMBEDDING_PROVIDER", "EMBEDDING_API_KEY", "OPENAI_API_KEY", "OPEN_ROUTER_API_KEY", "EMBEDDING_MODEL", "LMSTUDIO_EMBEDDING_MODEL", "LMSTUDIO_HOST"],
   fs: { cwd: "node_modules/**": [read], "~/.almadar/sidecars/**": [read], "~/.almadar/vectors/**": [read], env ALMADAR_VECTORS_DIR: "**": [read] },
-  description: "std-catalog-vectors — the ONE std flow that owns catalog rows with vectors, whole in one orbital: the controller, the texts, the sources, the resolver with its stores and writers and its five embedding provider clients, so a composer aliases the orbital and wires one ask and two answers. Its page is a route, not boot, so each viewer's ask is answered in that viewer's own session (a boot-only trait is program-wide and would answer in the program session, where the asking viewer's traits do not hear it); CatalogVectorsStatus is the small page trait that says what was read. CATALOG_VECTORS_ASK { paths, exposure, traits } lists the installed behaviors under the registry folders with the facts their embedding texts read (`behavior/catalog` with texts: true), builds each row's organism and capability texts (std-behavior-texts), reads where the vectors live and which embedding provider is configured (std-vector-sources), and resolves every text package snapshot first, then the user store, then the configured provider for what no store holds (std-vector-resolve, which writes what it embeds back to the user store), then answers CATALOG_VECTORS_ROWS { rows, model }: each row with its `vectors` keyed `description` and, when the behavior declares capabilities, `capabilities`. A host never attaches vectors to a catalog row, so a consumer that ranks by meaning (a search, a retrieval ladder, a scope listing) asks this atom and never reads `vectors` off a plain `behavior/catalog` answer. Nothing is answered empty: a row whose description has no vector, a package that cannot be read, no vector in any store with no provider configured, or a provider failure answers CATALOG_VECTORS_REFUSED { code, detail }, and the consumer shows it. The provider call is std-llm over std-http-request and std-http-client; a keyed provider's key rides the HttpClient credential knobs, which the host fills into the os/send at the boundary. The composer declares the same fs, env, exec and net grants as this app."
+  description: "std-catalog-vectors — the ONE std flow that owns catalog rows with vectors, whole in one orbital: the controller, the texts, the sources, the resolver with its stores and writers and its five embedding provider clients, so a composer aliases the orbital and wires one ask and two answers. Its page is a route, not boot, so each viewer's ask is answered in that viewer's own session (a boot-only trait is program-wide and would answer in the program session, where the asking viewer's traits do not hear it); CatalogVectorsStatus is the small page trait that says what was read. CATALOG_VECTORS_ASK { paths, exposure, traits } lists the installed behaviors under the registry folders with the facts their embedding texts read (`behavior/catalog` with texts: true), builds each row's organism and capability texts (std-behavior-texts), reads where the vectors live and which embedding provider is configured (std-vector-sources), and resolves every text package snapshot first, then the user store, then the configured provider for what no store holds (std-vector-resolve, which writes what it embeds back to the user store), then answers CATALOG_VECTORS_ROWS { rows, model }; CATALOG_VECTORS_SEARCH { paths, exposure, traits, query, take, minScore?, skipTopics? } runs the same flow over the listed rows whose topic is not in skipTopics with the query embedded beside the rows' texts and answers CATALOG_VECTORS_RANKED { rows, query, model }, the best `take` rows by cosine similarity of their description vector to the query, best first, each with its score, those under minScore dropped (the one ranking by meaning in std): each row with its `vectors` keyed `description` and, when the behavior declares capabilities, `capabilities`. A host never attaches vectors to a catalog row, so a consumer that ranks by meaning (a search, a retrieval ladder, a scope listing) asks this atom and never reads `vectors` off a plain `behavior/catalog` answer. Nothing is answered empty: a row whose description has no vector, a package that cannot be read, no vector in any store with no provider configured, or a provider failure answers CATALOG_VECTORS_REFUSED { code, detail }, and the consumer shows it. The provider call is std-llm over std-http-request and std-http-client; a keyed provider's key rides the HttpClient credential knobs, which the host fills into the os/send at the boundary. The composer declares the same fs, env, exec and net grants as this app."
 ]
 uses Texts from "std/behaviors/std-behavior-texts"
 uses Sources from "std/behaviors/std-vector-sources"
@@ -20,6 +20,7 @@ type KeyedVector = { key : string!, vector : [number]! }
 type StoreEntry = { found : boolean!, dims : number!, scale : number!, record : bytes!, vector : [number]! }
 type CatalogFactsRow = {
   behavior : string!
+  importPath : string!
   package : string!
   topic : string!
   level : string!
@@ -40,6 +41,7 @@ type CatalogFactsRow = {
 }
 type CatalogVectorRow = {
   behavior : string!
+  importPath : string!
   package : string!
   topic : string!
   level : string!
@@ -51,6 +53,20 @@ type CatalogVectorRow = {
   value : behavior!
   vectors : Map string [number]!
 }
+type CatalogRankedRow = {
+  behavior : string!
+  importPath : string!
+  package : string!
+  topic : string!
+  level : string!
+  exposure : string
+  pattern : string
+  description : string!
+  capabilities : [string]
+  traits : [trait]
+  value : behavior!
+  score : number!
+}
 type CatalogPackage = { root : string!, prefix : string!, vectors : string, vectorsRel : string, vectorsIn : string }
 
 orbital CatalogVectorsOrbital {
@@ -61,6 +77,10 @@ orbital CatalogVectorsOrbital {
     traits : boolean = true
     rows : [CatalogFactsRow] = []
     wanted : [WantedText] = []
+    query : string = ""
+    take : number = 0
+    minScore : number = 0
+    skipTopics : [string] = []
   }
 
   trait CvTexts = Texts.traits.BehaviorTexts {
@@ -331,6 +351,23 @@ orbital CatalogVectorsOrbital {
         })
       CATALOG_VECTORS_AGAIN -> idle when (= (array/len @entity.paths) 0)
       CATALOG_VECTORS_ASK -> listing
+        (set @entity.query "")
+        (set @entity.take 0)
+        (set @entity.minScore 0)
+        (set @entity.skipTopics [])
+        (set @entity.paths @payload.paths)
+        (set @entity.exposure @payload.exposure)
+        (set @entity.traits @payload.traits)
+        (behavior/catalog { paths: @payload.paths, exposure: @payload.exposure } {
+          traits: @payload.traits
+          texts: true
+          emit: { success: CV_LISTED, failure: CV_FAILED }
+        })
+      CATALOG_VECTORS_SEARCH -> listing
+        (set @entity.query @payload.query)
+        (set @entity.take @payload.take)
+        (set @entity.minScore (default @payload.minScore 0))
+        (set @entity.skipTopics (default @payload.skipTopics []))
         (set @entity.paths @payload.paths)
         (set @entity.exposure @payload.exposure)
         (set @entity.traits @payload.traits)
@@ -344,8 +381,8 @@ orbital CatalogVectorsOrbital {
     state listing {
       INIT -> listing
       CV_LISTED -> texting
-        (set @entity.rows @payload.value)
-        (emit CV_ENTRY_TEXTS { rows: @payload.value })
+        (set @entity.rows (array/filter @payload.value (fn r (not (array/includes @entity.skipTopics @r.topic)))))
+        (emit CV_ENTRY_TEXTS { rows: @entity.rows })
       CV_FAILED -> idle
         (emit CATALOG_VECTORS_REFUSED { code: "ORB_CATALOG_UNREAD", detail: @payload.error })
     }
@@ -353,7 +390,7 @@ orbital CatalogVectorsOrbital {
     state texting {
       INIT -> texting
       ENTRY_TEXTS_BUILT -> packaging
-        (set @entity.wanted @payload.wanted)
+        (set @entity.wanted (if (= @entity.query "") @payload.wanted (array/append @payload.wanted { key: "#query", text: @entity.query })))
         (behavior/packages { emit: { success: CV_PACKAGES, failure: CV_FAILED } })
       CV_FAILED -> idle
         (emit CATALOG_VECTORS_REFUSED { code: "ORB_CATALOG_UNREAD", detail: @payload.error })
@@ -381,10 +418,19 @@ orbital CatalogVectorsOrbital {
         (emit CATALOG_VECTORS_REFUSED { code: @payload.code, detail: @payload.detail })
       VECTORS_ANSWERED -> idle when (array/some @entity.rows (fn r (= (array/find @payload.vectors (fn v (= @v.key @r.behavior))) null)))
         (emit CATALOG_VECTORS_REFUSED { code: "ORB_VECTOR_ROW_UNEMBEDDED", detail: (str/concat "no vector for the description of " (object/get (default (array/find @entity.rows (fn r (= (array/find @payload.vectors (fn v (= @v.key @r.behavior))) null))) {}) "behavior" "")) })
-      VECTORS_ANSWERED -> idle when (not (array/some @entity.rows (fn r (= (array/find @payload.vectors (fn v (= @v.key @r.behavior))) null))))
+      VECTORS_ANSWERED -> idle when (and (not (array/some @entity.rows (fn r (= (array/find @payload.vectors (fn v (= @v.key @r.behavior))) null)))) (!= @entity.query "") (= (array/find @payload.vectors (fn v (= @v.key "#query"))) null))
+        (emit CATALOG_VECTORS_REFUSED { code: "ORB_VECTOR_QUERY_UNEMBEDDED", detail: "no vector for the search query" })
+      VECTORS_ANSWERED -> idle when (and (not (array/some @entity.rows (fn r (= (array/find @payload.vectors (fn v (= @v.key @r.behavior))) null)))) (!= @entity.query "") (!= (array/find @payload.vectors (fn v (= @v.key "#query"))) null))
+        (let ((qv (object/get (default (array/find @payload.vectors (fn v (= @v.key "#query"))) {}) "vector" [])))
+          (emit CATALOG_VECTORS_RANKED {
+            model: @payload.model
+            query: @entity.query
+            rows: (array/take (array/sort (array/flatten (array/map @entity.rows (fn r (let ((s (array/cosine (object/get (default (array/find @payload.vectors (fn v (= @v.key @r.behavior))) {}) "vector" []) @qv))) (if (or (== @s null) (< (default @s 0) @entity.minScore)) [] [(object/merge (object/pick @r ["behavior", "importPath", "package", "topic", "level", "exposure", "pattern", "description", "capabilities", "traits", "value"]) { score: (default @s 0) })]))))) score desc) @entity.take)
+          }))
+      VECTORS_ANSWERED -> idle when (and (not (array/some @entity.rows (fn r (= (array/find @payload.vectors (fn v (= @v.key @r.behavior))) null)))) (= @entity.query ""))
         (emit CATALOG_VECTORS_ROWS {
           model: @payload.model
-          rows: (array/map @entity.rows (fn r (object/merge (object/pick @r ["behavior", "package", "topic", "level", "exposure", "pattern", "description", "capabilities", "traits", "value"]) { vectors: (default (object/fromEntries (array/concat [["description", (object/get (default (array/find @payload.vectors (fn v (= @v.key @r.behavior))) {}) "vector" [])]] (let ((hit (array/find @payload.vectors (fn v (= @v.key (str/concat @r.behavior "#capabilities")))))) (if (= @hit null) [] [["capabilities", @hit.vector]])))) {}) })))
+          rows: (array/map @entity.rows (fn r (object/merge (object/pick @r ["behavior", "importPath", "package", "topic", "level", "exposure", "pattern", "description", "capabilities", "traits", "value"]) { vectors: (default (object/fromEntries (array/concat [["description", (object/get (default (array/find @payload.vectors (fn v (= @v.key @r.behavior))) {}) "vector" [])]] (let ((hit (array/find @payload.vectors (fn v (= @v.key (str/concat @r.behavior "#capabilities")))))) (if (= @hit null) [] [["capabilities", @hit.vector]])))) {}) })))
         })
     }
 
@@ -418,6 +464,14 @@ orbital CatalogVectorsOrbital {
         @description "The catalog rows asked for, each with its description vector and, when the behavior declares capabilities, its capabilities vector, and the model that made them."
         @synonyms "catalog with vectors, rows with embeddings"
         @tier "primary"
+      CATALOG_VECTORS_RANKED -> external {
+        rows : [CatalogRankedRow]!
+        query : string!
+        model : string!
+      }
+        @description "A search's answer: at most `take` catalog rows ranked by the cosine similarity of their description vector to the query's, best first, each with its score; rows under `minScore` drop out."
+        @synonyms "search results, behaviors by meaning, top matches"
+        @tier "primary"
       CATALOG_VECTORS_REFUSED -> external {
         code : string!
         detail : string!
@@ -437,6 +491,17 @@ orbital CatalogVectorsOrbital {
       }
         @description "List the behaviors under these registry folders (narrowed by exposure) with their vectors."
         @synonyms "catalog with vectors, search index rows"
+      CATALOG_VECTORS_SEARCH -> input {
+        paths : [string]!
+        exposure : [string]!
+        traits : boolean!
+        query : string!
+        take : number!
+        minScore : number?
+        skipTopics : [string]?
+      }
+        @description "Search the behaviors under these registry folders by meaning: the query is embedded with the rows' texts and the best `take` rows by cosine similarity to it are answered (CATALOG_VECTORS_RANKED), those under `minScore` dropped."
+        @synonyms "search behaviors, find a behavior by meaning, top matches"
       CV_LISTED {
         value : [CatalogFactsRow]!
       }

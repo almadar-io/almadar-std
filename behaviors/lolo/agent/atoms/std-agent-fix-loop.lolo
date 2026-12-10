@@ -1,16 +1,18 @@
 app std-agent-fix-loop [
   version: "2.0.0",
-  description: "Agent fix loop — evaluate a program and, when it does not validate, ask the model for a repair. VALIDATE_PROGRAM { program } runs `program/eval` (the 0-error / 0-warning gate, written to the workspace's orbitals/ on success): a valid program emits PROGRAM_VALID { behavior }; an invalid one hands the validator's issues to the model (std-llm LLM_GENERATE) and emits FIX_PROPOSED { issues, fix } with the model's repair instructions. Headless apart from a status line.",
+  description: "Agent fix loop — evaluate a program and, when it does not validate, ask the model for a repair. VALIDATE_PROGRAM { program } (from idle or any settled state, so every repair turn is a new round) runs `program/validate` (the 0-error / 0-warning gate; nothing is written): a valid program emits PROGRAM_VALID; one with errors or warnings, or one that cannot be checked, hands the validator's issues to the model (std-llm LLM_GENERATE) and emits FIX_PROPOSED { issues, fix } with the model's repair instructions, or FIX_FAILED { message } when the model gives none. Headless apart from a status line.",
   net: { "api.openai.com:443": [tcp] },
 ]
-;; @capabilities "program repair, fix validation errors, evaluate a program, repair suggestion"
+;; @capabilities "program repair, fix validation errors, validate a program, repair suggestion"
 
 type FixIssue = {
   code : string
   message : string
 }
-type Evaluated = {
-  behavior : string!
+type Checked = {
+  valid : boolean!
+  errors : [FixIssue]!
+  warnings : [FixIssue]!
 }
 
 uses Llm from "std/behaviors/std-llm"
@@ -98,8 +100,8 @@ orbital AgentFixLoopOrbital {
         (render-ui main <typography content="Waiting for a program." variant="caption" />)
       VALIDATE_PROGRAM -> validating
         (set @entity.status validating)
-        (program/eval ?program {
-          emit: { failure: PROGRAM_INVALID, success: PROGRAM_EVALUATED }
+        (program/validate ?program {
+          emit: { failure: PROGRAM_INVALID, success: PROGRAM_CHECKED }
         })
     }
 
@@ -107,10 +109,17 @@ orbital AgentFixLoopOrbital {
       INIT -> idle
         (set @entity.status idle)
         (render-ui main <typography content="Waiting for a program." variant="caption" />)
-      PROGRAM_EVALUATED -> valid
+      PROGRAM_CHECKED -> valid when ?value.valid
         (set @entity.status valid)
-        (render-ui main <typography content={(str/concat "Valid: " (object/get ?value behavior))} variant="caption" />)
-        (emit PROGRAM_VALID { behavior: (object/get ?value behavior) })
+        (render-ui main <typography content="Valid." variant="caption" />)
+        (emit PROGRAM_VALID {})
+      PROGRAM_CHECKED -> fixing when (not ?value.valid)
+        (set @entity.issues (array/concat ?value.errors ?value.warnings))
+        (set @entity.status fixing)
+        (render-ui main <typography content="Does not validate." variant="caption" />)
+        (emit LLM_GENERATE {
+          userPrompt: (str/concat "This program does not validate. Explain, step by step, how to fix it. Issues:\n" (str/join (array/map (array/concat ?value.errors ?value.warnings) (fn issue (str/concat (default (object/get @issue code) "") ": " (default (object/get @issue message) "")))) "\n"))
+        })
       PROGRAM_INVALID -> fixing
         (set @entity.issues (default ?errors []))
         (set @entity.status fixing)
@@ -132,11 +141,17 @@ orbital AgentFixLoopOrbital {
       LLM_FAILED -> failed
         (set @entity.status failed)
         (render-ui main <typography content={(str/concat "No repair: " ?message)} variant="caption" />)
+        (emit FIX_FAILED { message: ?message })
     }
 
     state valid {
       INIT -> valid
         (set @entity.status valid)
+      VALIDATE_PROGRAM -> validating
+        (set @entity.status validating)
+        (program/validate ?program {
+          emit: { failure: PROGRAM_INVALID, success: PROGRAM_CHECKED }
+        })
       RESET -> idle
         (set @entity.status idle)
         (render-ui main <typography content="Waiting for a program." variant="caption" />)
@@ -145,6 +160,11 @@ orbital AgentFixLoopOrbital {
     state fixed {
       INIT -> fixed
         (set @entity.status fixed)
+      VALIDATE_PROGRAM -> validating
+        (set @entity.status validating)
+        (program/validate ?program {
+          emit: { failure: PROGRAM_INVALID, success: PROGRAM_CHECKED }
+        })
       RESET -> idle
         (set @entity.status idle)
         (render-ui main <typography content="Waiting for a program." variant="caption" />)
@@ -153,21 +173,28 @@ orbital AgentFixLoopOrbital {
     state failed {
       INIT -> failed
         (set @entity.status failed)
+      VALIDATE_PROGRAM -> validating
+        (set @entity.status validating)
+        (program/validate ?program {
+          emit: { failure: PROGRAM_INVALID, success: PROGRAM_CHECKED }
+        })
       RESET -> idle
         (set @entity.status idle)
         (render-ui main <typography content="Waiting for a program." variant="caption" />)
     }
 
     emits {
-      PROGRAM_VALID -> external {
-        behavior : string!
-      }
+      PROGRAM_VALID -> external { }
       FIX_PROPOSED -> external {
         issues : [FixIssue]!
         fix : string!
       }
-      PROGRAM_EVALUATED {
-        value : Evaluated!
+      FIX_FAILED -> external {
+        message : string!
+      }
+        @description "The model could not propose a repair; the composer reports the round as failed."
+      PROGRAM_CHECKED {
+        value : Checked!
       }
       PROGRAM_INVALID {
         error : string!

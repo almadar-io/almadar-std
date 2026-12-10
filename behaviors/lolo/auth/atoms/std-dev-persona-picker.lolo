@@ -2,9 +2,8 @@ app std-dev-persona-picker [
   version: "1.0.0",
   locales: [en, ar, sl],
   inbound: ["personas", "persona-sign-in"],
-  env: ["FIREBASE_AUTH_EMULATOR_HOST"],
-  egress: ["http://127.0.0.1:9099"],
-  description: "std-dev-persona-picker — the in-app way to sign in as a development persona. On start it asks std-dev-personas (composed here, rebound to the app's identity entity) for the personas and lists them by name as buttons; picking one asks for that persona's custom token and signs the session in with it through the server (TOKEN_SIGN_IN_REQUESTED { token } to the composed std-dev-personas, which runs jws/verify with allowUnsigned for the emulator issuer and then identity/sign-in), then shows who is signed in. When the personas are refused (the Auth emulator is not configured, so a deployment lists nobody), unreadable or none, it shows the empty state with the reason; a refused or failed sign-in shows its error with a retry. Every text is config. The picker's PersonaEvents instance of std-dev-personas is also the program's handler of the personas and persona-sign-in hooks, so a program mounts either this atom or std-identity's DevPersonas, never both. The sign-in token is the emulator's unsigned alg-none token, accepted by jws/verify only for the emulator issuer; this dev-only path is the one exception to tokens-never-in-payloads. The page is /dev/personas. An importing program restates the env, net and egress."
+  env: ["ALMADAR_DEV_ISSUER", "ALMADAR_API_KEY_SALT", "AUTH_PROVIDER", "OIDC_ISSUER_URL", "OIDC_AUDIENCE"],
+  description: "std-dev-persona-picker — the in-app way to sign in as a development persona. On start it asks std-dev-personas (composed here, rebound to the app's identity entity) for the personas and lists them by name as buttons; picking one asks for that persona's session from the development issuer and signs the session in with its idToken through the server (TOKEN_SIGN_IN_REQUESTED { token } to the composed std-dev-personas, which verifies it through std-bearer-verify against the issuer's keys and then identity/sign-in), then shows who is signed in. When the personas are refused (ALMADAR_DEV_ISSUER does not name the development issuer, so a deployment lists nobody), unreadable or none, it shows the empty state with the reason; a refused or failed sign-in shows its error with a retry. Every text is config. The picker's PersonaEvents instance of std-dev-personas is also the program's handler of the personas and persona-sign-in hooks, so a program mounts either this atom or std-identity's DevPersonas, never both. The sign-in token is the development issuer's idToken; this dev-only path is the one exception to tokens-never-in-payloads. The page is /dev/personas. An importing program restates the env and net."
 ]
 uses Spec from "almadar-std/dev-persona-picker"
 uses Personas from "std/behaviors/std-dev-personas"
@@ -12,9 +11,9 @@ uses Binding from "std/behaviors/std-identity-binding"
 
 type PersonaOption = { id : string!, name : string }
 type PersonaListReply = { success : boolean, personas : [PersonaOption], error : string }
-type PersonaTokenReply = { success : boolean, customToken : string, error : string }
+type PersonaTokenReply = { success : boolean, idToken : string, error : string }
 
-orbital DevPersonaPickerOrbital [env: ["FIREBASE_AUTH_EMULATOR_HOST"], net: { "127.0.0.1:9099": [tcp] }] {
+orbital DevPersonaPickerOrbital [env: ["ALMADAR_DEV_ISSUER", "ALMADAR_API_KEY_SALT", "AUTH_PROVIDER", "OIDC_ISSUER_URL", "OIDC_AUDIENCE"], net: { "127.0.0.1:8088": [tcp] }] {
   entity DevPersonaRow [persistent: dev_personas] {
     @create none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no creator of its own."
     @delete none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no deleter of its own."
@@ -40,9 +39,28 @@ orbital DevPersonaPickerOrbital [env: ["FIREBASE_AUTH_EMULATOR_HOST"], net: { "1
         headers : Map string string
         body : bytes!
       }
-        @description "Internal: the HTTP client's reply from the Auth emulator, before its body is read as text."
+        @description "Internal: the HTTP client's reply from the development issuer, before its body is read as text."
+      ISSUER_UNREACHED {
+        key : string!
+        error : string!
+        kind : string!
+      }
+        @description "Internal: the development issuer could not be reached for one call."
       PersonaHttp.HTTP_REPLIED -> PERSONA_REPLIED
-      PersonaHttp.HTTP_FAILED -> SIGN_IN_FAILED
+      PersonaHttp.HTTP_FAILED -> ISSUER_UNREACHED
+      PersonaBearer.BEARER_VERIFIED -> BEARER_OK
+      PersonaBearer.BEARER_REFUSED -> BEARER_NO
+      PersonaBearer.BEARER_ANONYMOUS -> BEARER_NO with { requestId: ?requestId, reason: "anonymous" }
+      BEARER_OK {
+        requestId : number
+        verified : Verified!
+      }
+        @description "Internal: PersonaBearer verified the persona's bearer."
+      BEARER_NO {
+        requestId : number
+        reason : string!
+      }
+        @description "Internal: PersonaBearer refused the persona's bearer."
       PERSONAS_REQUESTED { }
         @description "The picker asks for the persona list."
       PersonaPicker.PERSONAS_REQUESTED -> PERSONAS_REQUESTED
@@ -50,7 +68,7 @@ orbital DevPersonaPickerOrbital [env: ["FIREBASE_AUTH_EMULATOR_HOST"], net: { "1
         token : string!
         clientId : string?
       }
-        @description "The picker hands the persona's emulator token to be signed in."
+        @description "The picker hands the persona's idToken to be signed in."
       PersonaPicker.TOKEN_SIGN_IN_REQUESTED -> TOKEN_SIGN_IN_REQUESTED
       PERSONA_SIGN_IN_REQUESTED {
         id : string!
@@ -103,6 +121,16 @@ orbital DevPersonaPickerOrbital [env: ["FIREBASE_AUTH_EMULATOR_HOST"], net: { "1
   }
 
   trait PersonaHttp = Personas.traits.PersonaHttp { }
+  trait PersonaHttpFrame = Personas.traits.PersonaHttpFrame { }
+  trait PersonaBearer = Personas.traits.PersonaBearer {
+    listens {
+      PersonaEvents.PERSONA_VERIFY_ASK -> BEARER_VERIFY
+      PersonaKeys.HTTP_REPLIED -> JWKS_RAW
+      PersonaKeys.HTTP_FAILED -> JWKS_UNREACHABLE
+    }
+  }
+  trait PersonaKeys = Personas.traits.PersonaKeys { }
+  trait PersonaKeysFrame = Personas.traits.PersonaKeysFrame { }
 
   trait PersonaPicker -> PersonaPickerView [client] {
     initial: idle
@@ -152,9 +180,9 @@ orbital DevPersonaPickerOrbital [env: ["FIREBASE_AUTH_EMULATOR_HOST"], net: { "1
         (set @entity.message "")
         (emit PERSONAS_REQUESTED {})
         (render-ui main @config.loadingContent)
-      SIGN_IN_ANSWERED -> signing when (and (= @payload.status 200) (!= (default (object/get (default (json/parse @payload.body PersonaTokenReply) {}) "customToken") "") ""))
-        (emit TOKEN_SIGN_IN_REQUESTED { token: (default (object/get (default (json/parse @payload.body PersonaTokenReply) {}) "customToken") "") })
-      SIGN_IN_ANSWERED -> failed when (or (!= @payload.status 200) (= (default (object/get (default (json/parse @payload.body PersonaTokenReply) {}) "customToken") "") ""))
+      SIGN_IN_ANSWERED -> signing when (and (= @payload.status 200) (!= (default (object/get (default (json/parse @payload.body PersonaTokenReply) {}) "idToken") "") ""))
+        (emit TOKEN_SIGN_IN_REQUESTED { token: (default (object/get (default (json/parse @payload.body PersonaTokenReply) {}) "idToken") "") })
+      SIGN_IN_ANSWERED -> failed when (or (!= @payload.status 200) (= (default (object/get (default (json/parse @payload.body PersonaTokenReply) {}) "idToken") "") ""))
         (set @entity.message (default (object/get (default (json/parse @payload.body PersonaTokenReply) {}) "error") @config.refusedText))
         (render-ui main @config.failedContent)
       SIGNED_IN -> signedIn
@@ -211,7 +239,7 @@ orbital DevPersonaPickerOrbital [env: ["FIREBASE_AUTH_EMULATOR_HOST"], net: { "1
       TOKEN_SIGN_IN_REQUESTED -> internal {
         token : string!
       }
-        @description "Ask std-dev-personas to sign the session in with the persona's emulator token; answered by PERSONA_SIGNED_IN or PERSONA_SIGN_IN_REFUSED."
+        @description "Ask std-dev-personas to sign the session in with the persona's idToken; answered by PERSONA_SIGNED_IN or PERSONA_SIGN_IN_REFUSED."
         @tier "internal"
       LIST_REFUSED -> internal {
         message : string!
@@ -370,5 +398,5 @@ orbital DevPersonaPickerOrbital [env: ["FIREBASE_AUTH_EMULATOR_HOST"], net: { "1
   }
 
   page "/dev/personas" as DevPersonaPickerPage -> PersonaPicker
-  page boot as DevPersonaPickerStart -> PersonaEvents, PersonaBinding, PersonaHttp
+  page boot as DevPersonaPickerStart -> PersonaEvents, PersonaBinding, PersonaHttp, PersonaHttpFrame, PersonaBearer, PersonaKeys, PersonaKeysFrame
 }

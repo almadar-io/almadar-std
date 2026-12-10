@@ -1,0 +1,228 @@
+{
+ "atom": "dev/atoms/std-film.lolo",
+ "trait": "FilmPlayer",
+ "store": "memory",
+ "note": "maxGapMs caps the recorded gap between two dispatches; a gap under the cap plays as recorded.",
+ "cases": [
+  {
+   "id": "a-recorded-gap-longer-than-max-gap-plays-as-the-cap",
+   "steps": [
+    {
+     "trait": "FilmPlayer",
+     "event": "FILM_GUEST_PAINTS",
+     "payload": {
+      "guest": "g1",
+      "route": "/lesson",
+      "page": [
+       "Board",
+       "Ask"
+      ]
+     },
+     "expect": {
+      "state": "holding",
+      "emits": [
+       {
+        "event": "FILM_STEPS_SEND",
+        "payload": {
+         "guest": "g1",
+         "steps": [
+          {
+           "request": {
+            "orbital": "Main",
+            "trait": "Board",
+            "from": "idle",
+            "event": "OPEN"
+           }
+          }
+         ]
+        }
+       },
+       {
+        "event": "FILM_WAIT",
+        "payload": {
+         "delayMs": 500
+        }
+       }
+      ],
+      "entity": {
+       "played": 1,
+       "cues": [
+        {
+         "at": 1750,
+         "steps": [
+          {
+           "request": {
+            "orbital": "Main",
+            "trait": "Ask",
+            "from": "idle",
+            "event": "SUBMIT",
+            "payload": {
+             "q": "why"
+            }
+           }
+          }
+         ]
+        }
+       ]
+      }
+     },
+     "from": "opening",
+     "entity": {
+      "id": "p",
+      "film": "f1",
+      "route": "/lesson",
+      "guest": "g1",
+      "page": [],
+      "cues": [
+       {
+        "at": 1000,
+        "steps": [
+         {
+          "request": {
+           "orbital": "Main",
+           "trait": "Board",
+           "from": "idle",
+           "event": "OPEN"
+          }
+         }
+        ]
+       },
+       {
+        "at": 1750,
+        "steps": [
+         {
+          "request": {
+           "orbital": "Main",
+           "trait": "Ask",
+           "from": "idle",
+           "event": "SUBMIT",
+           "payload": {
+            "q": "why"
+           }
+          }
+         }
+        ]
+       }
+      ],
+      "lastAt": 0,
+      "played": 0
+     }
+    }
+   ],
+   "note": "the step answers the state its own transition took; the self-emitted check and go that follow are asserted by their emits",
+   "config": {
+    "maxGapMs": 500
+   }
+  },
+  {
+   "id": "control-a-recorded-gap-under-max-gap-plays-as-recorded",
+   "steps": [
+    {
+     "trait": "FilmPlayer",
+     "event": "FILM_GUEST_PAINTS",
+     "payload": {
+      "guest": "g1",
+      "route": "/lesson",
+      "page": [
+       "Board",
+       "Ask"
+      ]
+     },
+     "expect": {
+      "state": "holding",
+      "emits": [
+       {
+        "event": "FILM_STEPS_SEND",
+        "payload": {
+         "guest": "g1",
+         "steps": [
+          {
+           "request": {
+            "orbital": "Main",
+            "trait": "Board",
+            "from": "idle",
+            "event": "OPEN"
+           }
+          }
+         ]
+        }
+       },
+       {
+        "event": "FILM_WAIT",
+        "payload": {
+         "delayMs": 750
+        }
+       }
+      ],
+      "entity": {
+       "played": 1,
+       "cues": [
+        {
+         "at": 1750,
+         "steps": [
+          {
+           "request": {
+            "orbital": "Main",
+            "trait": "Ask",
+            "from": "idle",
+            "event": "SUBMIT",
+            "payload": {
+             "q": "why"
+            }
+           }
+          }
+         ]
+        }
+       ]
+      }
+     },
+     "from": "opening",
+     "entity": {
+      "id": "p",
+      "film": "f1",
+      "route": "/lesson",
+      "guest": "g1",
+      "page": [],
+      "cues": [
+       {
+        "at": 1000,
+        "steps": [
+         {
+          "request": {
+           "orbital": "Main",
+           "trait": "Board",
+           "from": "idle",
+           "event": "OPEN"
+          }
+         }
+        ]
+       },
+       {
+        "at": 1750,
+        "steps": [
+         {
+          "request": {
+           "orbital": "Main",
+           "trait": "Ask",
+           "from": "idle",
+           "event": "SUBMIT",
+           "payload": {
+            "q": "why"
+           }
+          }
+         }
+        ]
+       }
+      ],
+      "lastAt": 0,
+      "played": 0
+     }
+    }
+   ],
+   "note": "the step answers the state its own transition took; the self-emitted check and go that follow are asserted by their emits",
+   "config": {
+    "maxGapMs": 2000
+   }
+  }
+ ]
+}

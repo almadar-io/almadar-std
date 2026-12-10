@@ -59,6 +59,110 @@
       ]
     },
     {
+      "id": "P073 the host appExtensions knob travels with the app start",
+      "config": {
+        "host": "deploy@box",
+        "healthUrl": "https://api.example/api/health",
+        "appExtensions": [
+          "vector"
+        ]
+      },
+      "steps": [
+        {
+          "trait": "DeployHost",
+          "from": "idle",
+          "event": "DEPLOY_APP",
+          "payload": {
+            "app": "shop",
+            "localDir": "/w/shop",
+            "database": "shop_db"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "DH_APP_START",
+                "payload": {
+                  "app": "shop",
+                  "localDir": "/w/shop",
+                  "database": "shop_db",
+                  "extensions": [
+                    "vector"
+                  ]
+                }
+              }
+            ],
+            "neverEmits": [
+              "DEPLOY_FAILED"
+            ],
+            "entity": {
+              "apps": [
+                "shop"
+              ]
+            }
+          }
+        }
+      ],
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease"
+      ]
+    },
+    {
+      "id": "control: without appExtensions the app start carries none",
+      "config": {
+        "host": "deploy@box",
+        "healthUrl": "https://api.example/api/health"
+      },
+      "steps": [
+        {
+          "trait": "DeployHost",
+          "from": "idle",
+          "event": "DEPLOY_APP",
+          "payload": {
+            "app": "shop",
+            "localDir": "/w/shop"
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "DH_APP_START",
+                "payload": {
+                  "app": "shop",
+                  "localDir": "/w/shop",
+                  "extensions": []
+                }
+              }
+            ],
+            "neverEmits": [
+              "DEPLOY_FAILED"
+            ],
+            "entity": {
+              "apps": [
+                "shop"
+              ]
+            }
+          }
+        }
+      ],
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease"
+      ]
+    },
+    {
       "id": "two apps deploy at once",
       "config": {
         "host": "deploy@box",
@@ -4347,6 +4451,69 @@
         "ClientSsh",
         "ClientSh"
       ]
+    },
+    {
+      "id": "P073 a release with a database ensures the stack app extensions in that database",
+      "config": {
+        "host": "deploy@box",
+        "healthUrl": "https://api.example/api/health"
+      },
+      "steps": [
+        {
+          "trait": "AppRelease",
+          "from": "idle",
+          "entity": {
+            "id": "shop"
+          },
+          "event": "AR_START",
+          "payload": {
+            "app": "shop",
+            "localDir": "/w/shop",
+            "host": "deploy@box",
+            "root": "/srv/orb",
+            "keep": 3,
+            "dataDir": "",
+            "owner": "",
+            "database": "shop_db",
+            "extensions": [
+              "vector"
+            ]
+          },
+          "expect": {
+            "state": "ensuring",
+            "emits": [
+              {
+                "event": "AR_REMOTE",
+                "payload": {
+                  "stage": "shop|database",
+                  "cmd": "cd '/srv/orb/stack' && for i in $(seq 1 30); do docker compose exec -T postgres pg_isready -U postgres -q && break; sleep 2; done && PW0=$(grep '^POSTGRES_PASSWORD=' .env | cut -d= -f2-) && PW=$(printf '%s' \"$PW0\" | sed \"s/'/''/g\") && PP=$(printf '%s' \"$PW0\" | sed 's/[\\\\:]/\\\\&/g') && { docker compose exec -T postgres psql -U postgres -tAc \"SELECT 1 FROM pg_roles WHERE rolname='shop_db'\" | grep -q 1 || printf \"CREATE ROLE shop_db LOGIN PASSWORD '%s';\n\" \"$PW\" | docker compose exec -T postgres psql -U postgres -v ON_ERROR_STOP=1; } && { docker compose exec -T postgres psql -U postgres -tAc \"SELECT 1 FROM pg_database WHERE datname='shop_db'\" | grep -q 1 || docker compose exec -T postgres psql -U postgres -v ON_ERROR_STOP=1 -c \"CREATE DATABASE shop_db OWNER shop_db\"; } && docker compose exec -T postgres psql -U postgres -d postgres -v ON_ERROR_STOP=1 -c \"CREATE EXTENSION IF NOT EXISTS pg_stat_statements\" && docker compose exec -T postgres psql -U postgres -d shop_db -v ON_ERROR_STOP=1 -c \"CREATE EXTENSION IF NOT EXISTS vector\" && mkdir -p pgpass.d && { for i in $(seq 1 100); do mkdir pgpass.d/.lock 2>/dev/null && break; sleep 0.2; done; touch pgpass.d/pgpass; grep -v '^postgres:5432:shop_db:' pgpass.d/pgpass > pgpass.d/pgpass.next; printf 'postgres:5432:shop_db:shop_db:%s\\n' \"$PP\" >> pgpass.d/pgpass.next; chmod 600 pgpass.d/pgpass.next; [ -z '' ] || chown '' pgpass.d/pgpass.next; mv pgpass.d/pgpass.next pgpass.d/pgpass; rmdir pgpass.d/.lock; }"
+                }
+              }
+            ],
+            "neverEmits": [
+              "AR_FAILED"
+            ],
+            "entity": {
+              "database": "shop_db"
+            }
+          }
+        }
+      ],
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease",
+        "ClientRelease",
+        "ClientRsync",
+        "ClientSsh",
+        "ClientSh"
+      ],
+      "note": "appExtensions (here vector, which the pgvector image carries) are created as the superuser in the app database, since the app role cannot create them"
     },
     {
       "id": "P062 control: a release with no database goes straight to its number",

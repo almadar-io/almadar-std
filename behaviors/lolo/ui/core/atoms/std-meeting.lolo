@@ -1790,6 +1790,7 @@ orbital MeetingOrbital {
       INIT -> idle when @config.syncOn
         (emit STATUS_REFRESH {})
       INIT -> idle when (not @config.syncOn)
+        (render-ui @config.statusSlot null)
       STATUS_REFRESH -> idle
         (fetch MeetingSyncState {
           emit: { failure: MeetingSyncFailed, success: MeetingStatusLoaded }
@@ -1832,31 +1833,21 @@ orbital MeetingOrbital {
             color: muted
             content: (time/format @entity.lastChangeAt "YYYY-MM-DD HH:mm" "local")
           }), (if (!= @entity.statusError "") (if (= @entity.statusErrorCode "NOT_CONFIGURED") {
-            type: stack
-            direction: horizontal
-            gap: xs
-            align: center
-            children: [{
-              type: typography
-              variant: caption
-              color: muted
-              content: (i18n/t "calendarNotConnected")
-            }, (if (= @config.connectHref "") {
-              children: []
-              gap: none
-              type: stack
-            } {
-              type: button
-              variant: ghost
-              size: sm
-              label: (i18n/t "calendarConnect")
-              action: OPEN_INTEGRATIONS
-            })]
+            type: alert
+            variant: warning
+            title: (i18n/t "calendarSetupTitle")
+            message: (i18n/t "calendarSetupHow")
+          } (if (= @entity.statusErrorCode "NOT_CONNECTED") {
+            type: alert
+            variant: warning
+            title: (i18n/t "calendarAccountTitle")
+            message: (i18n/t "calendarAccountHow")
           } {
             type: alert
             variant: error
-            message: (str/concat (i18n/t "syncFailed") ": " @entity.statusError)
-          }) {
+            title: (i18n/t "syncFailed")
+            message: (str/concat (i18n/t "syncFailedHow") " " (i18n/t "syncFailedDetail") ": " @entity.statusError)
+          })) {
             children: []
             gap: none
             type: stack
@@ -1868,6 +1859,21 @@ orbital MeetingOrbital {
             label: (i18n/t "syncRetry")
             action: PULL_NOW
           } {
+            children: []
+            gap: none
+            type: stack
+          }), (if (!= @entity.statusError "") (if (= @config.connectHref "") {
+            children: []
+            gap: none
+            type: stack
+          } {
+            type: button
+            variant: ghost
+            size: sm
+            icon: settings
+            label: (i18n/t "calendarOpenIntegrations")
+            action: OPEN_INTEGRATIONS
+          }) {
             children: []
             gap: none
             type: stack

@@ -1,8 +1,8 @@
 app std-orb-reference [
   version: "1.0.0",
   inbound: ["cli-reference"],
-  fs: { cwd: "**": [read], cwd: "node_modules/@almadar/core/**": [read], cwd: "node_modules/@almadar/std/**": [read] },
-  description: "std-orb-reference — the `orb reference [TOPIC]` command (spec/cli/orb-reference.lolo; port of orbital-cli commands/reference.rs). It reads the installed @almadar/core package.json, follows its orbLanguage block to the constructs, validation-codes and vocabulary tables, and answers one compact JSON line (a value read from the tables keeps the table's key order as the Rust verb prints it; the index's own keys come out alphabetical, codes then constructs then vocabulary): no topic lists the constructs, the vocabulary and the code topics (codes/<category> with a count); `vocabulary` prints the vocabulary; `codes/<category>` lists that category's codes; any other topic names a construct (case-insensitive) with its doc and fields. examples are cut from the installed almadar-std `.lolo` tree as orbital_lolo::reference::examples does: every `.lolo` file under the package's orb.source in path order, each construct the config's examplePaths names printed by program/print `{ source, nodes }` (comments dropped; a file that does not parse gives none), stable-sorted by byte length, adjacent repeats dropped, then the item at index n/2 and the one at n*9/10 (sorted, unique); a construct with no entry has none, and a std package without an orb.source tree is an error. The scan runs once: each printed example becomes a key (byte length, scan position) unless it equals the last example of its length, each print records its place, and when the scan ends the two items are picked from the sorted keys and printed again from their places. An unknown topic or an empty category answers status 500 (exit 1); more than one word or an unknown flag answers the usage (status 400, exit 2)."
+  fs: { cwd: "**": [read], cwd: "node_modules/@almadar/core/**": [read] },
+  description: "std-orb-reference — the `orb reference [TOPIC]` command (spec/cli/orb-reference.lolo; port of orbital-cli commands/reference.rs). It reads the installed @almadar/core package.json, follows its orbLanguage block to the constructs, validation-codes and vocabulary tables, and answers one compact JSON line (a value read from the tables keeps the table's key order as the Rust verb prints it; the index's own keys come out alphabetical, codes then constructs then vocabulary): no topic lists the constructs, the vocabulary and the code topics (codes/<category> with a count); `vocabulary` prints the vocabulary; `codes/<category>` lists that category's codes; any other topic names a construct (case-insensitive) and answers { name, kind, syntax, parts, example }: the syntax line, its parts in .lolo words and one example, from the topics knob, whose examples are cut from one program that validates 0/0; a construct with no entry answers its doc line as the syntax, no parts and an empty example. A topic the knob names that is no construct (render-ui, fetch, persist, notify) answers the same shape with kind effect. Any other topic names a UI pattern in core's pattern registry and answers { pattern, description, required, props, alsoTakes }: one line per authorable prop (name: types, (required), = enum values, of { nested fields }) and the commonProps it takes, named once; a topic that is neither answers status 500 listing the topics. An unknown topic or an empty category answers status 500 (exit 1); more than one word or an unknown flag answers the usage (status 400, exit 2)."
 ]
 uses Spec from "almadar-std/orb-reference"
 uses Args from "std/behaviors/std-args"
@@ -15,13 +15,18 @@ type RefConstruct = { name : string!, kind : string!, doc : string!, fields : [R
 type RefConstructs = [RefConstruct]
 type RefCode = { code : string!, category : string!, description : string! }
 type RefCodes = [RefCode]
-type RefPackage = { root : string!, prefix : string!, vectors : string? }
-type RefPackageManifest = { orb : RefPackageOrb? }
-type RefPackageOrb = { source : string? }
+type RefTopic = { syntax : string!, parts : [string]!, example : string! }
+type RefPropLeaf = { types : [string]!, enumValues : [string]? }
+type RefPropItems = { types : [string]?, properties : Map string RefPropLeaf?, required : [string]? }
+type RefPropSchema = { types : [string]!, required : boolean?, enumValues : [string]?, nonAuthorable : boolean?, items : RefPropItems?, properties : Map string RefPropLeaf?, propertyRequired : [string]? }
+type RefPattern = { type : string!, description : string?, propsSchema : Map string RefPropSchema! }
+type RefPatternRegistry = { patterns : Map string RefPattern! }
 type RefEntry = { name : string!, kind : string! }
-type RefKeyedPath = { key : string!, path : string! }
-type RefWant = { fi : number!, ji : number!, ri : number! }
-type RefScan = { lasts : Map string string!, keys : [number]! }
+type RefBehKnob = { type : string! }
+type RefBehKnobs = Map string RefBehKnob
+type RefBehTrait = { name : string!, config : RefBehKnobs? }
+type RefBehOrbital = { name : string!, traits : [RefBehTrait]? }
+type RefBehavior = { description : string?, orbitals : [RefBehOrbital]! }
 type RefVocabulary = { keywords : [string]!, shapes : [string]!, tags : [string]!, categories : [string]!, capabilities : [string]!, annotations : [string]!, sigils : [string]!, effects : [string]!, types : [string]!, units : [string]!, literals : [string]!, reservedEvents : [string]! }
 
 orbital OrbReferenceOrbital {
@@ -33,24 +38,6 @@ orbital OrbReferenceOrbital {
     codesPath : string = ""
     vocabulary : RefVocabulary = { keywords: [], shapes: [], tags: [], categories: [], capabilities: [], annotations: [], sigils: [], effects: [], types: [], units: [], literals: [], reservedEvents: [] }
     constructs : [RefConstruct] = []
-    hit : RefConstruct = { name: "", kind: "", doc: "", fields: [] }
-    stdTree : string = ""
-    dirs : [string] = []
-    dcursor : number = 0
-    files : [string] = []
-    fcursor : number = 0
-    fd : number = 0
-    source : string = ""
-    jobs : [string] = []
-    jcursor : number = 0
-    lasts : Map string string = {}
-    keys : [number] = []
-    pseq : [number] = []
-    ploc : [number] = []
-    seen : number = 0
-    wants : [RefWant] = []
-    wcursor : number = 0
-    picked : [string] = []
   }
 
   trait ArgsCli = Args.traits.ArgsParser {
@@ -165,143 +152,56 @@ orbital OrbReferenceOrbital {
         (emit REFERENCE_ANSWERED { status: 200, body: (json/stringify { category: (str/slice @payload.topic 6 (str/len @payload.topic)), codes: (array/filter @payload.codes (fn c (= (object/get @c "category") (str/slice @payload.topic 6 (str/len @payload.topic))))) }) })
       REFERENCE_RUN -> idle when (and (str/startsWith @payload.topic "codes/") (= (array/len (array/filter @payload.codes (fn c (= (object/get @c "category") (str/slice @payload.topic 6 (str/len @payload.topic)))))) 0))
         (emit REFERENCE_ANSWERED { status: 500, body: (str/concat "Error: no validation codes in category `" (str/slice @payload.topic 6 (str/len @payload.topic)) "`") })
-      REFERENCE_RUN -> idle when (and (!= @payload.topic "") (!= @payload.topic "vocabulary") (not (str/startsWith @payload.topic "codes/")) (array/some @payload.constructs (fn c (= (str/lower (object/get @c "name")) (str/lower @payload.topic)))) (!= (array/find @payload.constructs (fn c (= (str/lower (object/get @c "name")) (str/lower @payload.topic)))) null) (= (object/get @config.examplePaths (object/get (array/find @payload.constructs (fn c (= (str/lower (object/get @c "name")) (str/lower @payload.topic)))) "name")) null))
-        (emit REFERENCE_ANSWERED { status: 200, body: (json/stringify (object/merge (array/find @payload.constructs (fn c (= (str/lower (object/get @c "name")) (str/lower @payload.topic)))) { examples: [] })) })
-      REFERENCE_RUN -> finding when (and (!= @payload.topic "") (!= @payload.topic "vocabulary") (not (str/startsWith @payload.topic "codes/")) (array/some @payload.constructs (fn c (= (str/lower (object/get @c "name")) (str/lower @payload.topic)))) (!= (array/find @payload.constructs (fn c (= (str/lower (object/get @c "name")) (str/lower @payload.topic)))) null) (!= (object/get @config.examplePaths (object/get (array/find @payload.constructs (fn c (= (str/lower (object/get @c "name")) (str/lower @payload.topic)))) "name")) null))
-        (set @entity.hit (default (array/find @payload.constructs (fn c (= (str/lower (object/get @c "name")) (str/lower @payload.topic)))) @entity.hit))
-        (set @entity.constructs [])
-        (set @entity.vocabulary { keywords: [], shapes: [], tags: [], categories: [], capabilities: [], annotations: [], sigils: [], effects: [], types: [], units: [], literals: [], reservedEvents: [] })
-        (set @entity.lasts {})
-        (set @entity.keys [])
-        (set @entity.pseq [])
-        (set @entity.ploc [])
-        (set @entity.seen 0)
-        (set @entity.files [])
-        (set @entity.dirs [])
-        (set @entity.dcursor 0)
-        (set @entity.fcursor 0)
-        (behavior/packages { key: "packages" emit: { success: EXAMPLES_PACKAGES, failure: EXAMPLES_FAILED } })
-      REFERENCE_RUN -> idle when (and (!= @payload.topic "") (!= @payload.topic "vocabulary") (not (str/startsWith @payload.topic "codes/")) (not (array/some @payload.constructs (fn c (= (str/lower (object/get @c "name")) (str/lower @payload.topic))))))
-        (emit REFERENCE_ANSWERED { status: 500, body: (str/concat "Error: no reference topic `" @payload.topic "`; `orb reference` lists them") })
+      REFERENCE_RUN -> idle when (and (!= @payload.topic "") (!= @payload.topic "vocabulary") (not (str/startsWith @payload.topic "codes/")) (!= (array/find @payload.constructs (fn c (= (str/lower (object/get @c "name")) (str/lower @payload.topic)))) null))
+        (let ((c : RefConstruct (default (array/find @payload.constructs (fn c (= (str/lower (object/get @c "name")) (str/lower @payload.topic)))) { name: "", kind: "", doc: "", fields: [] }))
+              (t : RefTopic (default (object/get @config.topics @c.name) { syntax: @c.doc, parts: [], example: "" })))
+          (emit REFERENCE_ANSWERED { status: 200, body: (json/stringify { name: @c.name, kind: @c.kind, syntax: @t.syntax, parts: @t.parts, example: @t.example }) }))
+      REFERENCE_RUN -> idle when (and (and (!= @payload.topic "") (!= @payload.topic "vocabulary") (not (str/startsWith @payload.topic "codes/")) (not (array/some @payload.constructs (fn c (= (str/lower (object/get @c "name")) (str/lower @payload.topic)))))) (!= (array/find (object/keys @config.topics) (fn k (= (str/lower @k) (str/lower @payload.topic)))) null))
+        (let ((k : string (default (array/find (object/keys @config.topics) (fn k (= (str/lower @k) (str/lower @payload.topic)))) "")) (t : RefTopic (default (object/get @config.topics @k) { syntax: "", parts: [], example: "" })))
+          (emit REFERENCE_ANSWERED { status: 200, body: (json/stringify { name: @k, kind: "effect", syntax: @t.syntax, parts: @t.parts, example: @t.example }) }))
+      REFERENCE_RUN -> behaving when (and (and (!= @payload.topic "") (!= @payload.topic "vocabulary") (not (str/startsWith @payload.topic "codes/")) (not (array/some @payload.constructs (fn c (= (str/lower (object/get @c "name")) (str/lower @payload.topic)))))) (= (array/find (object/keys @config.topics) (fn k (= (str/lower @k) (str/lower @payload.topic)))) null) (str/includes @payload.topic "/"))
+        (behavior/source { behavior: @payload.topic } { emit: { success: BEHAVIOR_SOURCED, failure: BEHAVIOR_UNSOURCED } })
+      REFERENCE_RUN -> patterning when (and (and (!= @payload.topic "") (!= @payload.topic "vocabulary") (not (str/startsWith @payload.topic "codes/")) (not (array/some @payload.constructs (fn c (= (str/lower (object/get @c "name")) (str/lower @payload.topic)))))) (= (array/find (object/keys @config.topics) (fn k (= (str/lower @k) (str/lower @payload.topic)))) null) (not (str/includes @payload.topic "/")))
+        (os/read-file { anchor: "cwd" path: "node_modules/@almadar/core/dist/patterns/patterns-registry.json" } { key: "patterns" emit: { success: PATTERNS_READ, failure: PATTERNS_FAILED } })
     }
 
-    state finding {
-      INIT -> finding
-      EXAMPLES_FAILED -> idle
+    state behaving {
+      INIT -> behaving
+      BEHAVIOR_UNSOURCED -> idle
+        (emit REFERENCE_ANSWERED { status: 500, body: (str/concat "Error: no behavior `" @entity.topic "` (" (default ?error "") "); name it as a uses line does, such as std/behaviors/std-browse") })
+      BEHAVIOR_SOURCED -> idle
+        (let ((b : RefBehavior (default (as ?value RefBehavior) { description: "", orbitals: [] })))
+          (emit REFERENCE_ANSWERED { status: 200, body: (json/stringify {
+            behavior: @entity.topic,
+            description: (default @b.description ""),
+            compose: (str/concat "uses Alias from \"" @entity.topic "\", then trait Name = Alias.traits.<Trait> -> YourEntity { config { knob: value } }"),
+            traits: (array/flatten (array/map @b.orbitals (fn o (array/map (default @o.traits []) (fn t { trait: @t.name, orbital: @o.name, knobs: (let ((none : RefBehKnobs {})) (let ((cf : RefBehKnobs (default @t.config @none))) (array/map (object/keys @cf) (fn k (str/concat @k ": " (object/get (object/get @cf @k) "type" "")))))) })))))
+          }) }))
+    }
+
+    state patterning {
+      INIT -> patterning
+      PATTERNS_FAILED -> idle
         (emit REFERENCE_ANSWERED { status: 500, body: (str/concat "orb reference: " (default @payload.error "")) })
-      EXAMPLES_PACKAGES -> idle when (not (array/some @payload.value (fn p (= (object/get @p "prefix") "almadar-std"))))
-        (emit REFERENCE_ANSWERED { status: 200, body: (json/stringify (object/merge @entity.hit { examples: [] })) })
-      EXAMPLES_PACKAGES -> finding when (and (array/some @payload.value (fn p (= (object/get @p "prefix") "almadar-std"))) (!= (array/find @payload.value (fn p (= (object/get @p "prefix") "almadar-std"))) null))
-        (set @entity.stdTree (os/path-relative @entity.cwd (object/get (array/find @payload.value (fn p (= (object/get @p "prefix") "almadar-std"))) "root")))
-        (os/read-file { anchor: "cwd" path: (os/path-join (os/path-relative @entity.cwd (object/get (array/find @payload.value (fn p (= (object/get @p "prefix") "almadar-std"))) "root")) "package.json") } { key: "stdmanifest" emit: { success: EXAMPLES_MANIFEST, failure: EXAMPLES_FAILED } })
-      EXAMPLES_MANIFEST -> idle when (or (= (json/parse (default (bytes/to-string @payload.value.data) "") RefPackageManifest) null) (= (object/get (json/parse (default (bytes/to-string @payload.value.data) "") RefPackageManifest) "orb.source" "") ""))
-        (emit REFERENCE_ANSWERED { status: 500, body: "orb reference: the installed almadar-std ships a materialized registry, not a .lolo tree to cut examples from" })
-      EXAMPLES_MANIFEST -> finding when (and (!= (json/parse (default (bytes/to-string @payload.value.data) "") RefPackageManifest) null) (!= (object/get (json/parse (default (bytes/to-string @payload.value.data) "") RefPackageManifest) "orb.source" "") ""))
-        (set @entity.dirs [(os/path-join @entity.stdTree (object/get (json/parse (default (bytes/to-string @payload.value.data) "") RefPackageManifest) "orb.source" ""))])
-        (emit EXAMPLES_WALK { })
-      EXAMPLES_WALK -> finding when (< @entity.dcursor (array/len @entity.dirs))
-        (os/list-dir { anchor: "cwd" path: (default (if (>= @entity.dcursor 0) (array/nth @entity.dirs @entity.dcursor) null) "") } { key: "dir" emit: { success: EXAMPLES_LISTED, failure: EXAMPLES_FAILED } })
-      EXAMPLES_WALK -> finding when (>= @entity.dcursor (array/len @entity.dirs))
-        (set @entity.dirs [])
-        (set @entity.files (array/map (array/sort (array/map @entity.files (fn f { key: (str/replaceAll @f "/" "\t"), path: @f })) "key" "asc") (fn r (object/get @r "path"))))
-        (emit EXAMPLES_NEXT { })
-      EXAMPLES_LISTED -> finding
-        (set @entity.files (array/concat @entity.files (array/map (array/filter @payload.value.entries (fn e (and (= (object/get @e "kind") "file") (str/endsWith (object/get @e "name") ".lolo") (> (str/len (object/get @e "name")) 5)))) (fn e (os/path-join (default (if (>= @entity.dcursor 0) (array/nth @entity.dirs @entity.dcursor) null) "") (object/get @e "name"))))))
-        (set @entity.dirs (array/concat @entity.dirs (array/map (array/filter @payload.value.entries (fn e (= (object/get @e "kind") "dir"))) (fn e (os/path-join (default (if (>= @entity.dcursor 0) (array/nth @entity.dirs @entity.dcursor) null) "") (object/get @e "name"))))))
-        (set @entity.dcursor (+ @entity.dcursor 1))
-        (emit EXAMPLES_WALK { })
-      EXAMPLES_NEXT -> finding when (< @entity.fcursor (array/len @entity.files))
-        (os/read-file { anchor: "cwd" path: (default (if (>= @entity.fcursor 0) (array/nth @entity.files @entity.fcursor) null) "") } { key: "file" emit: { success: EXAMPLES_READ, failure: EXAMPLES_FAILED } })
-      EXAMPLES_NEXT -> finding when (>= @entity.fcursor (array/len @entity.files))
-        (emit EXAMPLES_FINISH { })
-      EXAMPLES_READ -> finding when (> (array/len (default (object/get @config.examplePaths (object/get @entity.hit "name")) [])) 0)
-        (let ((text (bytes/to-string @payload.value.data))) (if (= @text null) (emit EXAMPLES_FAILED { error: (str/concat (default (if (>= @entity.fcursor 0) (array/nth @entity.files @entity.fcursor) null) "") ": not readable text") }) (do (set @entity.source @text) (set @entity.jobs (default (object/get @config.examplePaths (object/get @entity.hit "name")) [])) (set @entity.jcursor 0) (program/print null { source: @text, nodes: (default (array/nth (default (object/get @config.examplePaths (object/get @entity.hit "name")) []) 0) "") } { key: "print" emit: { success: EXAMPLES_PRINTED, failure: EXAMPLES_SKIPPED } }))))
-      EXAMPLES_READ -> finding when (= (array/len (default (object/get @config.examplePaths (object/get @entity.hit "name")) [])) 0)
-        (let ((text (bytes/to-string @payload.value.data))) (if (= @text null) (emit EXAMPLES_FAILED { error: (str/concat (default (if (>= @entity.fcursor 0) (array/nth @entity.files @entity.fcursor) null) "") ": not readable text") }) (do (set @entity.source @text) (program/print null { source: @text, nodes: "orbitals[*]" } { key: "count" emit: { success: EXAMPLES_COUNTED, failure: EXAMPLES_UNPARSED } }))))
-      EXAMPLES_COUNTED -> finding when (> (array/len @payload.value) 0)
-        (set @entity.jobs (array/flatten (array/map (array/range (array/len @payload.value)) (fn i (if (= (object/get @entity.hit "name") "EntityField") [(str/concat "orbitals[" @i "].entity.fields[*]"), (str/concat "orbitals[" @i "].entities[*].fields[*]")] [(str/concat "orbitals[" @i "].entity"), (str/concat "orbitals[" @i "].entities[*]")])))))
-        (set @entity.jcursor 0)
-        (program/print null { source: @entity.source, nodes: (array/nth @entity.jobs 0) } { key: "print" emit: { success: EXAMPLES_PRINTED, failure: EXAMPLES_SKIPPED } })
-      EXAMPLES_COUNTED -> finding when (and (= (array/len @payload.value) 0) (< (+ @entity.fcursor 1) (array/len @entity.files)))
-        (set @entity.fcursor (+ @entity.fcursor 1))
-        (os/read-file { anchor: "cwd" path: (default (if (>= @entity.fcursor 0) (array/nth @entity.files @entity.fcursor) null) "") } { key: "file" emit: { success: EXAMPLES_READ, failure: EXAMPLES_FAILED } })
-      EXAMPLES_COUNTED -> finding when (and (= (array/len @payload.value) 0) (>= (+ @entity.fcursor 1) (array/len @entity.files)))
-        (set @entity.fcursor (+ @entity.fcursor 1))
-        (emit EXAMPLES_FINISH { })
-      EXAMPLES_UNPARSED -> finding when (< (+ @entity.fcursor 1) (array/len @entity.files))
-        (set @entity.fcursor (+ @entity.fcursor 1))
-        (os/read-file { anchor: "cwd" path: (default (if (>= @entity.fcursor 0) (array/nth @entity.files @entity.fcursor) null) "") } { key: "file" emit: { success: EXAMPLES_READ, failure: EXAMPLES_FAILED } })
-      EXAMPLES_UNPARSED -> finding when (>= (+ @entity.fcursor 1) (array/len @entity.files))
-        (set @entity.fcursor (+ @entity.fcursor 1))
-        (emit EXAMPLES_FINISH { })
-      EXAMPLES_PRINTED -> finding when (< (+ @entity.jcursor 1) (array/len @entity.jobs))
-        (set @entity.pseq (array/append @entity.pseq @entity.seen))
-        (set @entity.ploc (array/append @entity.ploc (+ (* @entity.fcursor 1000000) @entity.jcursor)))
-        (let ((scan : RefScan (array/reduce (array/range (array/len @payload.value)) { lasts: @entity.lasts, keys: @entity.keys } (fn a i (let ((t (default (array/nth @payload.value @i) "")) (n (bytes/length (bytes/from-string (default (array/nth @payload.value @i) ""))))) (let ((hk (str/concat "l" @n)) (h (default (hash/sha 256 @t "hex" "text") @t))) { lasts: (object/set (object/get @a "lasts") @hk @h), keys: (if (= (object/get (object/get @a "lasts") @hk) @h) (object/get @a "keys") (array/append (object/get @a "keys") (+ (* @n 1000000000) @entity.seen @i))) }))))))
-          (do
-            (set @entity.lasts (object/get @scan "lasts"))
-            (set @entity.keys (object/get @scan "keys"))))
-        (set @entity.seen (+ @entity.seen (array/len @payload.value)))
-        (set @entity.jcursor (+ @entity.jcursor 1))
-        (program/print null { source: @entity.source, nodes: (if (>= @entity.jcursor 0) (array/nth @entity.jobs @entity.jcursor) null) } { key: "print" emit: { success: EXAMPLES_PRINTED, failure: EXAMPLES_SKIPPED } })
-      EXAMPLES_PRINTED -> finding when (and (>= (+ @entity.jcursor 1) (array/len @entity.jobs)) (< (+ @entity.fcursor 1) (array/len @entity.files)))
-        (set @entity.pseq (array/append @entity.pseq @entity.seen))
-        (set @entity.ploc (array/append @entity.ploc (+ (* @entity.fcursor 1000000) @entity.jcursor)))
-        (let ((scan : RefScan (array/reduce (array/range (array/len @payload.value)) { lasts: @entity.lasts, keys: @entity.keys } (fn a i (let ((t (default (array/nth @payload.value @i) "")) (n (bytes/length (bytes/from-string (default (array/nth @payload.value @i) ""))))) (let ((hk (str/concat "l" @n)) (h (default (hash/sha 256 @t "hex" "text") @t))) { lasts: (object/set (object/get @a "lasts") @hk @h), keys: (if (= (object/get (object/get @a "lasts") @hk) @h) (object/get @a "keys") (array/append (object/get @a "keys") (+ (* @n 1000000000) @entity.seen @i))) }))))))
-          (do
-            (set @entity.lasts (object/get @scan "lasts"))
-            (set @entity.keys (object/get @scan "keys"))))
-        (set @entity.seen (+ @entity.seen (array/len @payload.value)))
-        (set @entity.fcursor (+ @entity.fcursor 1))
-        (os/read-file { anchor: "cwd" path: (default (if (>= @entity.fcursor 0) (array/nth @entity.files @entity.fcursor) null) "") } { key: "file" emit: { success: EXAMPLES_READ, failure: EXAMPLES_FAILED } })
-      EXAMPLES_PRINTED -> finding when (and (>= (+ @entity.jcursor 1) (array/len @entity.jobs)) (>= (+ @entity.fcursor 1) (array/len @entity.files)))
-        (set @entity.pseq (array/append @entity.pseq @entity.seen))
-        (set @entity.ploc (array/append @entity.ploc (+ (* @entity.fcursor 1000000) @entity.jcursor)))
-        (let ((scan : RefScan (array/reduce (array/range (array/len @payload.value)) { lasts: @entity.lasts, keys: @entity.keys } (fn a i (let ((t (default (array/nth @payload.value @i) "")) (n (bytes/length (bytes/from-string (default (array/nth @payload.value @i) ""))))) (let ((hk (str/concat "l" @n)) (h (default (hash/sha 256 @t "hex" "text") @t))) { lasts: (object/set (object/get @a "lasts") @hk @h), keys: (if (= (object/get (object/get @a "lasts") @hk) @h) (object/get @a "keys") (array/append (object/get @a "keys") (+ (* @n 1000000000) @entity.seen @i))) }))))))
-          (do
-            (set @entity.lasts (object/get @scan "lasts"))
-            (set @entity.keys (object/get @scan "keys"))))
-        (set @entity.seen (+ @entity.seen (array/len @payload.value)))
-        (set @entity.fcursor (+ @entity.fcursor 1))
-        (emit EXAMPLES_FINISH { })
-      EXAMPLES_SKIPPED -> finding when (< (+ @entity.jcursor 1) (array/len @entity.jobs))
-        (set @entity.jcursor (+ @entity.jcursor 1))
-        (program/print null { source: @entity.source, nodes: (if (>= @entity.jcursor 0) (array/nth @entity.jobs @entity.jcursor) null) } { key: "print" emit: { success: EXAMPLES_PRINTED, failure: EXAMPLES_SKIPPED } })
-      EXAMPLES_SKIPPED -> finding when (and (>= (+ @entity.jcursor 1) (array/len @entity.jobs)) (< (+ @entity.fcursor 1) (array/len @entity.files)))
-        (set @entity.fcursor (+ @entity.fcursor 1))
-        (os/read-file { anchor: "cwd" path: (default (if (>= @entity.fcursor 0) (array/nth @entity.files @entity.fcursor) null) "") } { key: "file" emit: { success: EXAMPLES_READ, failure: EXAMPLES_FAILED } })
-      EXAMPLES_SKIPPED -> finding when (and (>= (+ @entity.jcursor 1) (array/len @entity.jobs)) (>= (+ @entity.fcursor 1) (array/len @entity.files)))
-        (set @entity.fcursor (+ @entity.fcursor 1))
-        (emit EXAMPLES_FINISH { })
-      EXAMPLES_FINISH -> idle when (= (array/len @entity.keys) 0)
-        (emit REFERENCE_ANSWERED { status: 200, body: (json/stringify (object/merge @entity.hit { examples: [] })) })
-      EXAMPLES_FINISH -> finding when (> (array/len @entity.keys) 0)
-        (let ((sorted (array/sort @entity.keys)))
-          (do
-            (set @entity.wants (array/map (let ((ia (math/floor (/ (array/len @sorted) 2))) (ib (math/floor (/ (* (array/len @sorted) 9) 10)))) (if (= @ia @ib) [(default (if (>= @ia 0) (array/nth @sorted @ia) null) 0)] [(default (if (>= @ia 0) (array/nth @sorted @ia) null) 0), (default (if (>= @ib 0) (array/nth @sorted @ib) null) 0)])) (fn kn (let ((k (default @kn 0))) (let ((seq (- @k (* (math/floor (/ @k 1000000000)) 1000000000)))) (let ((p (default (array/last (array/filter (array/range (array/len @entity.pseq)) (fn q (<= (default (array/nth @entity.pseq @q) 0) @seq)))) 0))) (let ((loc (default (if (>= @p 0) (array/nth @entity.ploc @p) null) 0))) { fi: (math/floor (/ @loc 1000000)), ji: (- @loc (* (math/floor (/ @loc 1000000)) 1000000)), ri: (- @seq (default (if (>= @p 0) (array/nth @entity.pseq @p) null) 0)) })))))))
-            (set @entity.lasts {})
-            (set @entity.keys [])
-            (set @entity.pseq [])
-            (set @entity.ploc [])
-            (set @entity.wcursor 0)
-            (set @entity.picked [])
-            (emit EXAMPLES_FETCH { })))
-      EXAMPLES_FETCH -> finding when (< @entity.wcursor (array/len @entity.wants))
-        (let ((nw : RefWant { fi: 0, ji: 0, ri: 0 })) (os/read-file { anchor: "cwd" path: (default (let ((nxi (object/get (default (if (>= @entity.wcursor 0) (array/nth @entity.wants @entity.wcursor) null) @nw) "fi"))) (if (>= @nxi 0) (array/nth @entity.files @nxi) null)) "") } { key: "pick" emit: { success: EXAMPLES_FETCHED, failure: EXAMPLES_FAILED } }))
-      EXAMPLES_FETCH -> idle when (>= @entity.wcursor (array/len @entity.wants))
-        (emit REFERENCE_ANSWERED { status: 200, body: (json/stringify (object/merge @entity.hit { examples: (array/sort (array/unique @entity.picked)) })) })
-      EXAMPLES_FETCHED -> finding
-        (program/print null { source: (bytes/to-string @payload.value.data), nodes: (let ((nw : RefWant { fi: 0, ji: 0, ri: 0 }) (ji (object/get (default (if (>= @entity.wcursor 0) (array/nth @entity.wants @entity.wcursor) null) @nw) "ji")) (paths (default (object/get @config.examplePaths (object/get @entity.hit "name")) []))) (if (> (array/len @paths) 0) (default (if (>= @ji 0) (array/nth @paths @ji) null) "") (let ((k (math/floor (/ @ji 2))) (second (- @ji (* 2 (math/floor (/ @ji 2)))))) (if (= (object/get @entity.hit "name") "EntityField") (if (= @second 0) (str/concat "orbitals[" @k "].entity.fields[*]") (str/concat "orbitals[" @k "].entities[*].fields[*]")) (if (= @second 0) (str/concat "orbitals[" @k "].entity") (str/concat "orbitals[" @k "].entities[*]")))))) } { key: "pick" emit: { success: EXAMPLES_PICKED, failure: EXAMPLES_FAILED } })
-      EXAMPLES_PICKED -> finding
-        (let ((nw : RefWant { fi: 0, ji: 0, ri: 0 })) (set @entity.picked (array/append @entity.picked (default (let ((nxi (object/get (default (if (>= @entity.wcursor 0) (array/nth @entity.wants @entity.wcursor) null) @nw) "ri"))) (if (>= @nxi 0) (array/nth @payload.value @nxi) null)) ""))))
-        (set @entity.wcursor (+ @entity.wcursor 1))
-        (emit EXAMPLES_FETCH { })
+      PATTERNS_READ -> patterning
+        (emit PATTERNS_TEXT { text: (default (bytes/to-string @payload.value.data) "") })
+      PATTERNS_TEXT -> idle
+        (let ((reg (json/parse @payload.text RefPatternRegistry)))
+          (if (= @reg null)
+            (emit REFERENCE_ANSWERED { status: 500, body: "orb reference: the installed pattern registry is not valid JSON of the expected shape" })
+            (let ((pat (object/get @reg.patterns @entity.topic)))
+              (if (= @pat null)
+                (emit REFERENCE_ANSWERED { status: 500, body: (str/concat "Error: no reference topic `" @entity.topic "`; topics: " (str/join (array/map (object/keys @config.topics) (fn k (str/lower @k))) ", ") ", vocabulary, codes/<category>, or a UI pattern name such as data-list or form-section, or a behavior as a uses line names it, such as std/behaviors/std-browse") })
+                (emit REFERENCE_ANSWERED { status: 200, body: (json/stringify { pattern: @entity.topic, description: (default @pat.description ""), required: (array/filter (object/keys @pat.propsSchema) (fn n (= (default (object/get (object/get @pat.propsSchema @n) "required") false) true))), props: (array/map (array/filter (object/keys @pat.propsSchema) (fn n (and (not (= (default (object/get (object/get @pat.propsSchema @n) "nonAuthorable") false) true)) (not (array/includes @config.commonProps @n))))) (fn n (let ((ps : RefPropSchema (object/get @pat.propsSchema @n)) (sub (default (object/get @ps "items.properties") (object/get @ps "properties"))) (subreq : [string] (default (object/get @ps "items.required") (default @ps.propertyRequired [])))) (str/concat @n ": " (str/join @ps.types "|") (if (= (default @ps.required false) true) " (required)" "") (if (> (array/len (default @ps.enumValues [])) 0) (str/concat " = " (str/join (default @ps.enumValues []) " | ")) "") (if (= @sub null) "" (str/concat " of { " (str/join (array/map (object/keys @sub) (fn k (str/concat @k (if (array/includes @subreq @k) "!" "") (let ((lv : RefPropLeaf (object/get @sub @k))) (if (> (array/len (default @lv.enumValues [])) 0) (str/concat ": " (str/join (default @lv.enumValues []) "|")) ""))))) ", ") " }")))))), alsoTakes: (array/filter (object/keys @pat.propsSchema) (fn n (array/includes @config.commonProps @n))) }) })))))
     }
 
     config {
-      examplePaths : Map string [string] = { Orbital: ["orbitals[*]"], UseDecl: ["uses[*]", "orbitals[*].uses[*]"], ExpectsDecl: ["orbitals[*].expects[*]"], TypeAlias: ["typeAliases[*]", "orbitals[*].typeAliases[*]"], Entity: [], EntityField: [], Page: ["orbitals[*].pages[*]"], Trait: ["orbitals[*].traits[*]"], State: ["orbitals[*].traits[*].states[*]"], Transition: ["orbitals[*].traits[*].states[*].transitions[*]"], Emit: ["orbitals[*].traits[*].emits[*]"], Listen: ["orbitals[*].traits[*].listens[*]"], Tick: ["orbitals[*].traits[*].ticks[*]"], ConfigField: ["orbitals[*].traits[*].config[*]"] }
-        @label "Example paths"
-        @description "For each construct, the paths of its occurrences in an installed std program, in the order orbital_lolo::reference::examples reads them; a construct with no entry has no examples, and one with an empty list is read per orbital."
+      topics : Map string RefTopic = { AppHeader: { syntax: "app name [ key: value, ... ]", parts: ["version: \"x.y.z\" (required)", "description: \"name — what it does\" (required; validate warns without it)", "grants a behavior needs, e.g. stdio: [out], fs: { cwd: \"**\": [read] }, net: { \"host:port\": [tcp] }"], example: "app reading-list [\n  version: \"1.0.0\",\n  description: \"reading-list — stored books, a form that adds one, headline figures, and a list where a row marks a book read.\"\n]" }, TypeAlias: { syntax: "type Name = type", parts: ["a union of string literals: \"a\" | \"b\"", "a record: { field : type!, other : type }", "used as a field type (shelf : Shelf) or in a cast (as @x Name)"], example: "type Shelf = \"want\" | \"reading\" | \"done\"\ntype Pick = { mode : \"create\" | \"fix\"!, brief : string! }" }, UseDecl: { syntax: "uses Alias from \"std/behaviors/<behavior>\"", parts: ["inside the orbital, before the traits that use it", "Alias.traits.<Trait> names an upstream trait; Alias.orbitals.<Orbital> an upstream orbital"], example: "uses StatBand from \"std/behaviors/std-stat-band\"" }, Orbital: { syntax: "orbital Name { uses... entity... trait... page... }", parts: ["one or more entities, the traits bound to them, and the pages", "orbital Name = Alias.orbitals.Upstream { traits { Trait { config {...} listens {...} } } } composes a whole upstream orbital"], example: "orbital ReadingOrbital {\n  uses StatBand from \"std/behaviors/std-stat-band\"\n  entity Book [persistent: books, browser] { ... }\n  trait BookList -> Book [client] { ... }\n  page \"/books\" -> ReadingStage\n}" }, Entity: { syntax: "entity Name [persistence] { fields }", parts: ["[runtime]: in memory; [persistent: collection] stored rows, add browser to keep them in the browser", "a stored entity states who reads and creates rows: @read none \"why\" / @create none \"why\" when nobody signs in", "id : string! is the key", "instances [ { ... } ] lists starting rows"], example: "entity Book [persistent: books, browser] {\n  @create none \"A program that holds these rows signs no one in, so any visitor may create them.\"\n  @read none \"This program declares no identity entity, so it has no signed-in viewer to scope reads to: every visitor may read these rows.\"\n  id : string!\n  title : string!\n  author : string = \"\"\n  shelf : Shelf = \"want\"\n  pages : number = 0\n}" }, Persistence: { syntax: "[runtime] | [persistent: collection] | [persistent: collection, browser]", parts: ["runtime: per run, never stored", "persistent: rows in the named collection"], example: "entity Book [persistent: books, browser] { ... }\nentity ReadingView [runtime] { ... }" }, EntityField: { syntax: "name : type[!] [= default] [@description \"...\"]", parts: ["! marks it required", "types: string, number, boolean, timestamp, [T] a list, \"a\" | \"b\" an enum, a type alias, another entity", "= gives the default, e.g. = \"\", = 0, = false, = []"], example: "id : string!\ntitle : string!\nauthor : string = \"\"\nshelf : Shelf = \"want\"\npages : number = 0" }, Trait: { syntax: "trait Name -> Entity [client] { config? initial: state, state..., ticks?, emits, listens }", parts: ["-> Entity binds the trait to an entity; [client] runs it in the client", "initial: names the first state; INIT fires on entry", "a reused trait: trait Name = Alias.traits.Upstream -> Entity { config { knob: value } }", "children of a render-ui stack name other traits as @trait.Name"], example: "trait BookForm -> Book [client] {\n  initial: editing\n\n  state editing {\n    INIT -> editing\n      (render-ui main { type: form-section, fields: [{ name: \"title\", label: \"Title\" }, { name: \"author\", label: \"Author\" }], submitEvent: SAVE, mode: create, entity: {} })\n    SAVE -> editing\n      (persist create Book ?data { emit: { failure: BookSaveFailed } })\n      (emit BOOK_ADDED)\n    BookSaveFailed -> editing\n      (notify error (str/concat \"Couldn't save the book: \" (default ?error \"\")))\n  }\n\n  emits {\n    BOOK_ADDED -> external\n      @description \"A book was stored.\"\n    BookSaveFailed {\n      error : string\n    }\n  }\n\n  listens {\n    SAVE {\n      data : @entity!\n    }\n  }\n}\n\ntrait BookStats = StatBand.traits.StatBandRender -> ReadingView {\n  config {\n    heading: \"Reading\"\n    items: [{ value: \"3\", label: \"books\" }]\n  }\n}" }, State: { syntax: "state name { transitions }", parts: ["each transition: EVENT -> nextState, then its effects on the following lines"], example: "state editing {\n  INIT -> editing\n    (render-ui main { type: form-section, fields: [{ name: \"title\", label: \"Title\" }, { name: \"author\", label: \"Author\" }], submitEvent: SAVE, mode: create, entity: {} })\n  SAVE -> editing\n    (persist create Book ?data { emit: { failure: BookSaveFailed } })\n    (emit BOOK_ADDED)\n  BookSaveFailed -> editing\n    (notify error (str/concat \"Couldn't save the book: \" (default ?error \"\")))\n}" }, Transition: { syntax: "EVENT -> state [when (guard)]\n  (effect ...)...", parts: ["?field reads the event payload; @entity.f the bound row; @config.k a knob", "effects: (fetch E { ... }), (persist create|update|delete E ...), (emit EVENT { ... }), (render-ui main { type: pattern, ... }), (set @entity.f v), (notify error \"...\")"], example: "SAVE -> editing\n  (persist create Book ?data { emit: { failure: BookSaveFailed } })\n  (emit BOOK_ADDED)" }, Emit: { syntax: "EVENT [-> external] [{ field : type! ... }]", parts: ["every event the trait emits is declared in emits { }", "-> external lets other traits listen; without it the event stays in the trait", "the effect (emit EVENT) or (emit EVENT { field: value }) fires a declared event"], example: "emits {\n  BOOK_ADDED -> external\n    @description \"A book was stored.\"\n  BookSaveFailed {\n    error : string\n  }\n}" }, Listen: { syntax: "Trait.EVENT -> LOCAL_EVENT  |  LOCAL_EVENT { field : type! }", parts: ["Trait.EVENT -> LOCAL wires another trait's external emit to a local event", "LOCAL { fields } types a local event's payload, whether a wire or the UI sends it; ?field reads it in the transition"], example: "listens {\n  BookForm.BOOK_ADDED -> RELOAD\n  BookList.VIEW -> MARK_READ\n  MARK_READ {\n    id : Book.id!\n    row : Book!\n  }\n}" }, ConfigField: { syntax: "name : type = default", parts: ["read as @config.name", "a field may carry @label and @description lines under it"], example: "config {\n  pageSize : number = 50\n    @label \"Rows per load\"\n}" }, EventField: { syntax: "name : type[!]", parts: ["Entity.id! types a field as the entity's id; @entity! as a whole row of the bound entity"], example: "data : [Book]!\nerror : string\nid : Book.id!" }, Tick: { syntax: "name every <n><ms|s|m|h> [in state]\n  (effect ...)", parts: ["inside ticks { }; a tick needs a [runtime] entity", "in state limits it to one state"], example: "ticks {\n  refresh every 60s in idle\n    (emit REFRESH)\n}" }, Page: { syntax: "page \"/path\" -> Trait", parts: ["the trait renders the page; it composes others with @trait.Name"], example: "page \"/books\" -> ReadingStage" }, "render-ui": { syntax: "(render-ui main { type: <pattern>, ...props })", parts: ["an effect inside a transition; main is the slot", "type names a UI pattern; its props: orb reference <pattern>, e.g. orb reference data-list", "?data reads the event payload; an event prop (itemClickEvent, submitEvent, itemActions[].event) names an event the trait listens to", "a stack composes traits: (render-ui main { type: stack, direction: vertical, children: [@trait.A, @trait.B] })"], example: "(render-ui main { type: data-list, entity: ?data, itemClickEvent: MARK_READ, fields: [{ name: \"title\", label: \"Title\", variant: h3 }, { name: \"shelf\", label: \"Shelf\", variant: badge }], itemActions: [{ label: \"Mark read\", event: MARK_READ }] })" }, fetch: { syntax: "(fetch Entity { limit: n, emit: { success: LOADED, failure: FAILED } })", parts: ["reads rows of a stored entity; LOADED arrives with data : [Entity]!, FAILED with error : string"], example: "(fetch Book { limit: @config.pageSize, emit: { success: BooksLoaded, failure: BooksFailed } })" }, persist: { syntax: "(persist create|update|delete Entity row { emit: { failure: FAILED } })", parts: ["create takes the new row (?data from a form), update a whole row, delete an id", "the trait declares FAILED in emits and handles it"], example: "(persist create Book ?data { emit: { failure: BookSaveFailed } })\n(persist update Book (object/merge ?row { shelf: \"done\" }) { emit: { failure: BooksFailed } })" }, notify: { syntax: "(notify info|success|warning|error \"text\")", parts: ["shows a toast"], example: "(notify error (str/concat \"Couldn't save the book: \" (default ?error \"\")))" } }
+        @label "Construct topics"
+        @description "For each construct, its syntax line, its parts in .lolo words and one example cut from a program that validates 0/0; a construct with no entry answers its doc line as the syntax, with no parts and no example."
+      commonProps : [string] = ["className", "skeleton", "enter", "enterDelay", "aria-label", "aria-labelledby", "aria-describedby", "aria-live", "aria-current", "aria-pressed", "aria-expanded", "aria-selected", "aria-hidden", "aria-busy", "role", "lang", "dir", "tabIndex"]
+        @label "Props every pattern takes"
+        @description "Props a UI pattern answer names once in alsoTakes instead of listing each as a prop line."
     }
 
     emits {
@@ -319,77 +219,25 @@ orbital OrbReferenceOrbital {
       }
         @description "Internal: answer the topic against the loaded language tables."
         @tier "internal"
-      EXAMPLES_PACKAGES {
-        value : [RefPackage]!
-      }
-        @description "behavior/packages: the installed packages."
-        @tier "internal"
-      EXAMPLES_MANIFEST {
+      PATTERNS_READ {
         value : { data : bytes! }!
       }
-        @description "os/read-file: the installed std package.json."
-        @tier "internal"
-      EXAMPLES_LISTED {
-        value : { entries : [RefEntry]! }!
-      }
-        @description "os/list-dir: one directory of the std tree."
-        @tier "internal"
-      EXAMPLES_READ {
-        value : { data : bytes! }!
-      }
-        @description "os/read: the std file text."
-        @tier "internal"
-      EXAMPLES_PRINTED {
-        value : [string]!
-      }
-        @description "program/print: the matched constructs, formatted."
-        @tier "internal"
-      EXAMPLES_SKIPPED {
+        @description "os/read-file: core's pattern registry."
+      PATTERNS_FAILED {
         error : string
       }
-        @description "program/print failed: the path matches nothing in this file, so it gives no example."
-        @tier "internal"
-      EXAMPLES_COUNTED {
-        value : [string]!
+      PATTERNS_TEXT {
+        text : string!
       }
-        @description "program/print: every orbital of the file, counted."
-        @tier "internal"
-      EXAMPLES_UNPARSED {
+        @description "Internal: the registry as text."
+      BEHAVIOR_SOURCED {
+        value : SExpr!
+      }
+        @description "behavior/source: the named behavior's lowered program."
+      BEHAVIOR_UNSOURCED {
         error : string
       }
-        @description "program/print failed: the file does not parse, so it gives no example."
-        @tier "internal"
-      EXAMPLES_FAILED {
-        error : string
-      }
-        @description "A read of the std tree failed."
-        @tier "internal"
-      EXAMPLES_WALK {
-      }
-        @description "Internal: list the next directory."
-        @tier "internal"
-      EXAMPLES_NEXT {
-      }
-        @description "Internal: read the next std file."
-        @tier "internal"
-      EXAMPLES_FETCH {
-      }
-        @description "Internal: re-print the next chosen example."
-        @tier "internal"
-      EXAMPLES_FETCHED {
-        value : { data : bytes! }!
-      }
-        @description "os/read-file: the file of a chosen example."
-        @tier "internal"
-      EXAMPLES_PICKED {
-        value : [string]!
-      }
-        @description "program/print: the node of a chosen example, formatted."
-        @tier "internal"
-      EXAMPLES_FINISH {
-      }
-        @description "Internal: pick the two examples from the sorted list."
-        @tier "internal"
+        @description "behavior/source: the topic names no installed behavior."
       REFERENCE_FAILED {
         error : string
       }

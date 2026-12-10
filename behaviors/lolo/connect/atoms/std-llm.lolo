@@ -859,8 +859,10 @@ orbital LlmOrbital {
         })
 
       LLM_TOOLS_SEND -> idle when (let ((s (json/parse @payload.session ToolsSession))) (>= @s.usage.modelCalls @s.maxSteps))
-        (emit LLM_FAILED { code: "", message: (let ((s (json/parse @payload.session ToolsSession))) (str/concat "call-tools: no reply after " @s.maxSteps " model calls")), key: (object/get (default (json/parse @payload.session ToolsSession) {}) key "") })
-      LLM_TOOLS_SEND -> idle when (let ((s (json/parse @payload.session ToolsSession))) (< @s.usage.modelCalls @s.maxSteps))
+        (emit LLM_FAILED { code: "steps-exhausted", message: (let ((s (json/parse @payload.session ToolsSession))) (str/concat "call-tools: no reply after " @s.maxSteps " model calls")), key: (object/get (default (json/parse @payload.session ToolsSession) {}) key "") })
+      LLM_TOOLS_SEND -> idle when (let ((s (json/parse @payload.session ToolsSession))) (let ((used (default (array/last (array/map (array/filter @s.steps (fn st (= @st.type "llm_response"))) (fn st (let ((r (as @st LlmResponseStep))) (+ (default @r.llm.promptTokens 0) (default @r.llm.completionTokens 0)))))) 0))) (and (< @s.usage.modelCalls @s.maxSteps) (> @config.contextTokens 0) (> (+ @used @config.contextReserve) @config.contextTokens))))
+        (emit LLM_FAILED { code: "context_full", message: (let ((s (json/parse @payload.session ToolsSession))) (let ((used (default (array/last (array/map (array/filter @s.steps (fn st (= @st.type "llm_response"))) (fn st (let ((r (as @st LlmResponseStep))) (+ (default @r.llm.promptTokens 0) (default @r.llm.completionTokens 0)))))) 0))) (str/concat "call-tools: stopped before model call " (+ @s.usage.modelCalls 1) ": the last call used " @used " of " @config.contextTokens " context tokens, and the next needs room for " @config.contextReserve " more"))), key: (object/get (default (json/parse @payload.session ToolsSession) {}) key "") })
+      LLM_TOOLS_SEND -> idle when (and (let ((s (json/parse @payload.session ToolsSession))) (< @s.usage.modelCalls @s.maxSteps)) (not (let ((s (json/parse @payload.session ToolsSession))) (let ((used (default (array/last (array/map (array/filter @s.steps (fn st (= @st.type "llm_response"))) (fn st (let ((r (as @st LlmResponseStep))) (+ (default @r.llm.promptTokens 0) (default @r.llm.completionTokens 0)))))) 0))) (and (< @s.usage.modelCalls @s.maxSteps) (> @config.contextTokens 0) (> (+ @used @config.contextReserve) @config.contextTokens))))))
         (emit LLM_TOOLS_DISPATCH {
           session: (json/stringify (object/set (default (json/parse @payload.session ToolsSession) {}) startedAt (time/now))),
           body: (let ((s (default (json/parse @payload.session ToolsSession) {})))
@@ -884,7 +886,7 @@ orbital LlmOrbital {
               (object/merge
                 {
                   model: @s.model,
-                  messages: (if (and @config.cacheControl (= (if @config.fromEnv @entity.envProvider @config.provider) "openrouter")) (array/map @s.messages (fn m (if (= (object/get @m role "") "system") (object/merge @m { content: [{ type: "text", text: (object/get @m content ""), cache_control: { type: "ephemeral" } }] }) @m))) @s.messages),
+                  messages: (let ((hist (if @config.replayReasoning @s.messages (array/map @s.messages (fn m (object/omit @m ["reasoning_content", "reasoning"])))))) (if (and @config.cacheControl (= (if @config.fromEnv @entity.envProvider @config.provider) "openrouter")) (array/map @hist (fn m (if (= (object/get @m role "") "system") (object/merge @m { content: [{ type: "text", text: (object/get @m content ""), cache_control: { type: "ephemeral" } }] }) @m))) @hist)),
                   parallel_tool_calls: @config.parallelToolCalls,
                   temperature: (if (>= @config.toolTemperature 0) @config.toolTemperature (if (= (if @config.fromEnv @entity.envProvider @config.provider) "kimi") 0.6 0.7))
                 }
@@ -2007,6 +2009,11 @@ orbital LlmOrbital {
         @description "The temperature of a call-tools request. -1 keeps today's value (0.7, 0.6 for kimi); 0 or more is sent as written."
         @synonyms "agent temperature"
         @tier "domain"
+      replayReasoning : boolean = true
+        @label "Send reasoning back"
+        @description "On an OpenAI-compatible call-tools run, whether each earlier assistant message goes back to the model with its reasoning (reasoning_content). Off sends only its content and tool calls, so a small-context model's thinking does not fill its window; the reasoning stays in the run's recorded steps. Leave on for a provider that requires it back (DeepSeek thinking with tools)."
+        @synonyms "keep thinking, strip reasoning, reasoning in history"
+        @tier "policy"
       parallelToolCalls : boolean = false
         @label "Parallel tool calls"
         @description "Sent as parallel_tool_calls on an OpenAI-compatible call-tools request: true lets the model ask for several tool calls in one turn."
@@ -2017,6 +2024,16 @@ orbital LlmOrbital {
         @description "On the openrouter provider, mark the system message as a cache breakpoint ({ type: \"ephemeral\" } cache_control on its text part) the way the anthropic wire already does, for chat and call-tools requests. Off sends the system message as plain text."
         @synonyms "prompt caching, cache breakpoint"
         @tier "domain"
+      contextTokens : number = 0
+        @label "Context size"
+        @description "The model's context window in tokens. Above 0, a call-tools turn stops with LLM_FAILED code context_full before a model call when the previous call's prompt and completion tokens plus contextReserve exceed it, instead of sending a request the server refuses. 0 sends every call."
+        @synonyms "context window, context length, n_ctx, token limit"
+        @tier "policy"
+      contextReserve : number = 4096
+        @label "Room for the next call"
+        @description "Tokens the next model call of a call-tools turn may add over the previous one (tool results, the reply). Read only when contextTokens is above 0."
+        @synonyms "headroom, token reserve, margin"
+        @tier "policy"
       firstToolChoice : "auto" | "required" = auto
         @label "First tool call"
         @description "auto leaves every model call of a call-tools turn free to answer in words. required makes the first model call of a turn that offers tools call one of them (tool_choice required; any on Anthropic), so a turn cannot answer before it has used a tool; later calls of the turn are free."

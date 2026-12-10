@@ -42,6 +42,100 @@
       ]
     },
     {
+      "id": "play-keeps-the-sign-in-env-the-guest-opens-with",
+      "steps": [
+        {
+          "trait": "FilmPlayer",
+          "event": "FILM_PLAY",
+          "payload": {
+            "film": "f1",
+            "behavior": "std/a",
+            "route": "/lesson",
+            "env": {
+              "AUTH_PROVIDER": "oidc",
+              "OIDC_ISSUER_URL": "https://issuer.test",
+              "OIDC_AUDIENCE": "app"
+            }
+          },
+          "expect": {
+            "state": "loading",
+            "emits": [
+              {
+                "event": "FILM_READ",
+                "payload": {
+                  "film": "f1",
+                  "limit": 5000
+                }
+              }
+            ],
+            "entity": {
+              "env": {
+                "AUTH_PROVIDER": "oidc",
+                "OIDC_ISSUER_URL": "https://issuer.test",
+                "OIDC_AUDIENCE": "app"
+              }
+            }
+          },
+          "from": "idle",
+          "entity": {
+            "id": "p",
+            "film": "f1",
+            "route": "/lesson",
+            "guest": "",
+            "page": [],
+            "cues": [],
+            "lastAt": 0,
+            "played": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-play-without-env-clears-a-kept-env",
+      "steps": [
+        {
+          "trait": "FilmPlayer",
+          "event": "FILM_PLAY",
+          "payload": {
+            "film": "f1",
+            "behavior": "std/a",
+            "route": "/lesson"
+          },
+          "expect": {
+            "state": "loading",
+            "emits": [
+              {
+                "event": "FILM_READ",
+                "payload": {
+                  "film": "f1",
+                  "limit": 5000
+                }
+              }
+            ],
+            "entity": {
+              "env": {}
+            }
+          },
+          "from": "idle",
+          "entity": {
+            "id": "p",
+            "film": "f1",
+            "route": "/lesson",
+            "guest": "",
+            "page": [],
+            "cues": [],
+            "lastAt": 0,
+            "played": 0,
+            "env": {
+              "AUTH_PROVIDER": "oidc",
+              "OIDC_ISSUER_URL": "https://issuer.test",
+              "OIDC_AUDIENCE": "app"
+            }
+          }
+        }
+      ]
+    },
+    {
       "id": "a-film-with-no-rows-fails-by-name",
       "steps": [
         {
@@ -187,6 +281,7 @@
               }
             ],
             "neverEmits": [
+              "FILM_SELF_OPEN",
               "FILM_STEPS_SEND"
             ]
           },
@@ -201,6 +296,163 @@
             "lastAt": 0,
             "played": 0,
             "behavior": "std/a"
+          }
+        }
+      ],
+      "defaults": [
+        "FilmGuestOpener",
+        "FilmGuestSession"
+      ]
+    },
+    {
+      "id": "loaded-rows-with-no-behavior-open-the-running-program-itself",
+      "steps": [
+        {
+          "trait": "FilmPlayer",
+          "event": "FILM_LOADED",
+          "payload": {
+            "data": [
+              {
+                "id": "d1",
+                "film": "f1",
+                "seq": 0,
+                "at": 1000,
+                "steps": [
+                  {
+                    "request": {
+                      "orbital": "Main",
+                      "trait": "Board",
+                      "from": "idle",
+                      "event": "OPEN"
+                    }
+                  }
+                ]
+              }
+            ],
+            "totalCount": 1
+          },
+          "expect": {
+            "state": "opening",
+            "emits": [
+              {
+                "event": "FILM_SELF_OPEN",
+                "payload": {
+                  "env": {
+                    "AUTH_PROVIDER": "oidc",
+                    "OIDC_ISSUER_URL": "https://issuer.test",
+                    "OIDC_AUDIENCE": "app"
+                  },
+                  "route": "/lesson"
+                }
+              }
+            ],
+            "neverEmits": [
+              "FILM_STAGE_OPEN",
+              "FILM_STEPS_SEND"
+            ]
+          },
+          "from": "loading",
+          "entity": {
+            "id": "p",
+            "film": "f1",
+            "route": "/lesson",
+            "guest": "",
+            "page": [],
+            "cues": [],
+            "lastAt": 0,
+            "played": 0,
+            "env": {
+              "AUTH_PROVIDER": "oidc",
+              "OIDC_ISSUER_URL": "https://issuer.test",
+              "OIDC_AUDIENCE": "app"
+            }
+          }
+        }
+      ],
+      "defaults": [
+        "FilmGuestOpener",
+        "FilmGuestSession"
+      ]
+    },
+    {
+      "id": "loaded-rows-open-the-guest-with-the-kept-sign-in-env",
+      "steps": [
+        {
+          "trait": "FilmPlayer",
+          "event": "FILM_LOADED",
+          "payload": {
+            "data": [
+              {
+                "id": "d1",
+                "film": "f1",
+                "seq": 0,
+                "at": 1000,
+                "steps": [
+                  {
+                    "request": {
+                      "orbital": "Main",
+                      "trait": "Board",
+                      "from": "idle",
+                      "event": "OPEN"
+                    }
+                  }
+                ]
+              }
+            ],
+            "totalCount": 1
+          },
+          "expect": {
+            "state": "opening",
+            "entity": {
+              "cues": [
+                {
+                  "at": 1000,
+                  "steps": [
+                    {
+                      "request": {
+                        "orbital": "Main",
+                        "trait": "Board",
+                        "from": "idle",
+                        "event": "OPEN"
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            "emits": [
+              {
+                "event": "FILM_STAGE_OPEN",
+                "payload": {
+                  "integrations": "live",
+                  "env": {
+                    "AUTH_PROVIDER": "oidc",
+                    "OIDC_ISSUER_URL": "https://issuer.test",
+                    "OIDC_AUDIENCE": "app"
+                  }
+                }
+              }
+            ],
+            "neverEmits": [
+              "FILM_STEPS_SEND"
+            ]
+          },
+          "from": "loading",
+          "entity": {
+            "id": "p",
+            "film": "f1",
+            "route": "/lesson",
+            "guest": "",
+            "page": [],
+            "cues": [],
+            "lastAt": 0,
+            "played": 0,
+            "behavior": "std/a",
+            "env": {
+              "AUTH_PROVIDER": "oidc",
+              "OIDC_ISSUER_URL": "https://issuer.test",
+              "OIDC_AUDIENCE": "app"
+            }
           }
         }
       ],

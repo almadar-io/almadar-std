@@ -1,0 +1,236 @@
+{
+ "atom": "../ui/core/atoms/std-browse.lolo",
+ "trait": "BrowseItemBrowse",
+ "note": "2026-12-10: keptCopy asks for the list kept under keptKey (BROWSE_ASK) and hands each arrival load on (BROWSE_ROWS); off, it does neither.",
+ "cases": [
+  {
+   "id": "kept-copy-on-asks-for-the-kept-list-and-embeds-the-kept-view-while-loading",
+   "config": {
+    "keptCopy": true,
+    "keptKey": "approvals-queue"
+   },
+   "steps": [
+    {
+     "trait": "BrowseItemBrowse",
+     "from": "loading",
+     "entity": {
+      "id": "b",
+      "name": "n",
+      "browsePage": 1,
+      "browseTotalCount": 0
+     },
+     "event": "INIT",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "BROWSE_ASK"
+       }
+      ],
+      "effects": [
+       {
+        "type": "fetch"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-kept-copy-off-asks-for-nothing-and-draws-the-skeleton",
+   "config": {},
+   "steps": [
+    {
+     "trait": "BrowseItemBrowse",
+     "from": "loading",
+     "entity": {
+      "id": "b",
+      "name": "n",
+      "browsePage": 1,
+      "browseTotalCount": 0
+     },
+     "event": "INIT",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "neverEmits": [
+       "BROWSE_ASK"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "kept-copy-on-hands-the-arrival-rows-to-the-cache",
+   "config": {
+    "keptCopy": true,
+    "keptKey": "approvals-queue"
+   },
+   "steps": [
+    {
+     "trait": "BrowseItemBrowse",
+     "from": "loading",
+     "entity": {
+      "id": "b",
+      "name": "n",
+      "browsePage": 1,
+      "browseTotalCount": 0
+     },
+     "event": "BrowseItemLoaded",
+     "payload": {
+      "data": [
+       {
+        "id": "a1",
+        "name": "Week 7"
+       }
+      ],
+      "totalCount": 1
+     },
+     "expect": {
+      "fired": true,
+      "state": "browsing",
+      "emits": [
+       {
+        "event": "BROWSE_ROWS"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-kept-copy-off-hands-nothing-to-the-cache",
+   "config": {},
+   "steps": [
+    {
+     "trait": "BrowseItemBrowse",
+     "from": "loading",
+     "entity": {
+      "id": "b",
+      "name": "n",
+      "browsePage": 1,
+      "browseTotalCount": 0
+     },
+     "event": "BrowseItemLoaded",
+     "payload": {
+      "data": [
+       {
+        "id": "a1",
+        "name": "Week 7"
+       }
+      ],
+      "totalCount": 1
+     },
+     "expect": {
+      "fired": true,
+      "state": "browsing",
+      "neverEmits": [
+       "BROWSE_ROWS"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "the-kept-key-names-the-parent-record-so-one-client-s-rows-never-show-on-another",
+   "config": {
+    "keptCopy": true,
+    "keptKey": "client-budgets",
+    "parentField": "name"
+   },
+   "steps": [
+    {
+     "trait": "BrowseItemBrowse",
+     "from": "loading",
+     "entity": {
+      "id": "b",
+      "name": "n",
+      "browsePage": 1,
+      "browseTotalCount": 0
+     },
+     "event": "INIT",
+     "payload": {
+      "id": "client-7"
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "BROWSE_ASK",
+        "payload": {
+         "key": "client-budgets:client-7"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-revisit-of-a-loaded-list-asks-for-its-kept-copy-again",
+   "config": {
+    "keptCopy": true,
+    "keptKey": "approvals-queue"
+   },
+   "steps": [
+    {
+     "trait": "BrowseItemBrowse",
+     "from": "browsing",
+     "entity": {
+      "id": "b",
+      "name": "n",
+      "browsePage": 1,
+      "browseTotalCount": 3
+     },
+     "event": "INIT",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "state": "loading",
+      "emits": [
+       {
+        "event": "BROWSE_ASK",
+        "payload": {
+         "key": "approvals-queue:"
+        }
+       }
+      ],
+      "effects": [
+       {
+        "type": "fetch"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-revisit-with-the-knob-off-asks-for-nothing",
+   "config": {
+    "keptCopy": false
+   },
+   "steps": [
+    {
+     "trait": "BrowseItemBrowse",
+     "from": "browsing",
+     "entity": {
+      "id": "b",
+      "name": "n",
+      "browsePage": 1,
+      "browseTotalCount": 3
+     },
+     "event": "INIT",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "state": "loading",
+      "neverEmits": [
+       "BROWSE_ASK"
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}

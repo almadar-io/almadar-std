@@ -6054,6 +6054,270 @@
           }
         }
       ]
+    },
+    {
+      "id": "a text longer than maxTextChars is embedded as pieces of at most that many characters",
+      "config": {
+        "maxTextChars": 4
+      },
+      "steps": [
+        {
+          "from": "looking",
+          "event": "MISSES_COMPUTED",
+          "entity": {
+            "providerModel": "m",
+            "model": "m",
+            "providerKind": "lmstudio",
+            "embedModel": "e",
+            "persisted": 0,
+            "misses": [
+              "abcdefghij",
+              "xy"
+            ]
+          },
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "embedding",
+            "emits": [
+              {
+                "event": "LLM_EMBED_LM",
+                "payload": {
+                  "texts": [
+                    "abcd",
+                    "efgh",
+                    "ij",
+                    "xy"
+                  ],
+                  "model": "e"
+                }
+              }
+            ],
+            "entity": {
+              "pieceOf": [
+                0,
+                0,
+                0,
+                1
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control with no maxTextChars every text is embedded whole",
+      "config": {},
+      "steps": [
+        {
+          "from": "looking",
+          "event": "MISSES_COMPUTED",
+          "entity": {
+            "providerModel": "m",
+            "model": "m",
+            "providerKind": "lmstudio",
+            "embedModel": "e",
+            "persisted": 0,
+            "misses": [
+              "abcdefghij",
+              "xy"
+            ]
+          },
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "embedding",
+            "emits": [
+              {
+                "event": "LLM_EMBED_LM",
+                "payload": {
+                  "texts": [
+                    "abcdefghij",
+                    "xy"
+                  ],
+                  "model": "e"
+                }
+              }
+            ],
+            "entity": {
+              "pieceOf": [
+                0,
+                1
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a split text is stored as the average of its pieces' vectors",
+      "config": {
+        "maxTextChars": 4
+      },
+      "steps": [
+        {
+          "from": "embedding",
+          "event": "LLM_EMBED_RESULT",
+          "entity": {
+            "providerModel": "m",
+            "model": "m",
+            "providerKind": "lmstudio",
+            "embedModel": "e",
+            "persisted": 0,
+            "misses": [
+              "abcdefghij",
+              "xy"
+            ],
+            "pieces": [
+              "abcd",
+              "efgh",
+              "ij",
+              "xy"
+            ],
+            "pieceOf": [
+              0,
+              0,
+              0,
+              1
+            ],
+            "chunks": [
+              [
+                "abcd",
+                "efgh",
+                "ij",
+                "xy"
+              ]
+            ],
+            "chunkIdx": 0,
+            "got": [],
+            "userPath": "/u/m.vec",
+            "userAnchor": "home"
+          },
+          "payload": {
+            "embeddings": [
+              [
+                1,
+                0
+              ],
+              [
+                0,
+                1
+              ],
+              [
+                1,
+                1
+              ],
+              [
+                2,
+                2
+              ]
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "state": "persisting",
+            "emits": [
+              {
+                "event": "VECTORS_EMBEDDED",
+                "payload": {
+                  "model": "m",
+                  "texts": [
+                    "abcdefghij",
+                    "xy"
+                  ],
+                  "vectors": [
+                    [
+                      0.6666666666666666,
+                      0.6666666666666666
+                    ],
+                    [
+                      2,
+                      2
+                    ]
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control a text embedded whole keeps its own vector",
+      "config": {},
+      "steps": [
+        {
+          "from": "embedding",
+          "event": "LLM_EMBED_RESULT",
+          "entity": {
+            "providerModel": "m",
+            "model": "m",
+            "providerKind": "lmstudio",
+            "embedModel": "e",
+            "persisted": 0,
+            "misses": [
+              "abcdefghij",
+              "xy"
+            ],
+            "pieces": [
+              "abcdefghij",
+              "xy"
+            ],
+            "pieceOf": [
+              0,
+              1
+            ],
+            "chunks": [
+              [
+                "abcdefghij",
+                "xy"
+              ]
+            ],
+            "chunkIdx": 0,
+            "got": [],
+            "userPath": "/u/m.vec",
+            "userAnchor": "home"
+          },
+          "payload": {
+            "embeddings": [
+              [
+                1,
+                0
+              ],
+              [
+                2,
+                2
+              ]
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "state": "persisting",
+            "emits": [
+              {
+                "event": "VECTORS_EMBEDDED",
+                "payload": {
+                  "model": "m",
+                  "texts": [
+                    "abcdefghij",
+                    "xy"
+                  ],
+                  "vectors": [
+                    [
+                      1,
+                      0
+                    ],
+                    [
+                      2,
+                      2
+                    ]
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
     }
   ]
 }

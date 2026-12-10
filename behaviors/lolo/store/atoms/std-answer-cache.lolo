@@ -19,7 +19,7 @@ orbital AnswerCacheOrbital {
       INIT -> idle
       ASKED -> idle when (validate/string ?key)
         (set @entity.fresh (array/filter @entity.fresh (fn k (!= @k ?key))))
-        (kv/get @config.store ?key { key: ?key, emit: { success: CACHE_READ, failure: CACHE_MISSED } })
+        (kv/get @config.store (str/concat (default @user.id "") ":" ?key) { key: ?key, emit: { success: CACHE_READ, failure: CACHE_MISSED } })
       ASKED -> idle when (not (validate/string ?key))
       CACHE_READ -> idle when (and ?value.found (!= ?value.value null) (not (array/includes @entity.fresh ?key)))
         (emit CACHED_ANSWER ?value.value)
@@ -27,7 +27,7 @@ orbital AnswerCacheOrbital {
       CACHE_MISSED -> idle
       ANSWERED -> idle when (validate/string ?key)
         (set @entity.fresh (array/append (array/filter @entity.fresh (fn k (!= @k ?key))) ?key))
-        (kv/put @config.store ?key @payload { emit: { success: CACHE_KEPT, failure: CACHE_MISSED } })
+        (kv/put @config.store (str/concat (default @user.id "") ":" ?key) @payload { emit: { success: CACHE_KEPT, failure: CACHE_MISSED } })
       ANSWERED -> idle when (not (validate/string ?key))
       CACHE_KEPT -> idle
       CLEAR -> idle

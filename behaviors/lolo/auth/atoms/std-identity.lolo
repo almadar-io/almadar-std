@@ -1,0 +1,66 @@
+app std-identity [
+  version: "1.0.0",
+  locales: [en, ar, sl],
+  inbound: ["personas", "persona-sign-in"],
+  description: "std-identity — the people who sign in to an app (name, email, role) and an Account page that shows the signed-in person their own details. In development (ALMADAR_DEV_ISSUER naming the development issuer, almadar-auth-dev on the local box) the rows are the dev personas, listed and signed in through std-dev-personas at the hooks personas and persona-sign-in; an importing program restates the inbound line; the env and net grants travel with the orbital. The one shared identity every app imports under its own noun: Customer, Member, Student, Patient."
+]
+;; @capabilities "signed-in user, user account, my account, profile details, app users and roles"
+orbital IdentityOrbital [env: ["ALMADAR_DEV_ISSUER", "ALMADAR_API_KEY_SALT", "AUTH_PROVIDER", "OIDC_ISSUER_URL", "OIDC_AUDIENCE"], net: { "127.0.0.1:8088": [tcp] }] {
+  uses Browse from "std/behaviors/std-browse"
+  uses Personas from "std/behaviors/std-dev-personas"
+
+  entity Person [persistent: people, identity] {
+    @create none "The identity row: the sign-in persist writes it before the viewer has a role, so no creator check can hold."
+    @update none "The identity row: the sign-in persist writes it before the viewer has a role, so no updater check can hold."
+    @delete none "The identity row: the sign-in persist writes it before the viewer has a role, so no deleter check can hold."
+    @read (!= @user.role "anonymous")
+    id : string!
+    name : string! @description "The person's display name." @synonyms "full name, display name, user name" @mock "Maya Chen, Diego Alvarez, Priya Nair, Tom Becker, Aisha Bello, Lena Novak"
+    email : email @description "The address the person signs in with." @synonyms "email address, login, contact" @mock "maya@example.com, diego@example.com, priya@example.com, tom@example.com, aisha@example.com, lena@example.com"
+    role : string @description "What this person may do in the app." @synonyms "access level, permission, user type" = "member"
+  }
+
+  trait MyAccount = Browse.traits.BrowseItemBrowse -> Person {
+    config {
+      browseLook: feed
+      scopeField: id
+      searchField: name
+      bodySearch: false
+      itemClickEvent: ""
+      emptyTitle: (i18n/t "notSignedIn")
+      emptyDescription: (i18n/t "signInToSeeAccount")
+      emptyIcon: user-round
+      fields: [{
+        name: name
+        label: (i18n/t "name")
+        variant: h4
+      }, {
+        name: email
+        label: (i18n/t "email")
+        icon: mail
+        variant: small
+      }, {
+        name: role
+        label: (i18n/t "role")
+        variant: badge
+      }]
+    }
+  }
+
+  trait DevPersonas = Personas.traits.DevPersonas -> Person { }
+
+  trait PersonaBinding = Personas.traits.PersonaBinding {
+    config {
+      identityEntity: Person
+    }
+  }
+
+  trait PersonaHttp = Personas.traits.PersonaHttp { }
+  trait PersonaHttpFrame = Personas.traits.PersonaHttpFrame { }
+  trait PersonaBearer = Personas.traits.PersonaBearer { }
+  trait PersonaKeys = Personas.traits.PersonaKeys { }
+  trait PersonaKeysFrame = Personas.traits.PersonaKeysFrame { }
+
+  page "/account" as AccountPage -> MyAccount
+  page boot as IdentityPersonasStart -> DevPersonas, PersonaBinding, PersonaHttp, PersonaHttpFrame, PersonaBearer, PersonaKeys, PersonaKeysFrame
+}

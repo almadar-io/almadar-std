@@ -3434,6 +3434,172 @@
           }
         }
       ]
+    },
+    {
+      "id": "a-call-that-would-not-fit-the-declared-context-is-not-sent",
+      "defaults": [
+        "KnobDriver",
+        "KnobDelay"
+      ],
+      "steps": [
+        {
+          "trait": "ContextLlm",
+          "event": "LLM_TOOLS_SEND",
+          "payload": {
+            "session": "{\"key\": \"cx\", \"model\": \"vendor/model\", \"system\": \"sys\", \"userPrompt\": \"hi\", \"maxSteps\": 8, \"tools\": [], \"messages\": [{\"role\": \"system\", \"content\": \"sys\"}, {\"role\": \"user\", \"content\": \"hi\"}], \"steps\": [{\"type\": \"llm_response\", \"content\": \"\", \"llm\": {\"service\": \"llm\", \"provider\": \"openrouter\", \"model\": \"vendor/model\", \"systemPrompt\": \"sys\", \"userPrompt\": \"hi\", \"durationMs\": 5, \"promptTokens\": 800, \"completionTokens\": 50}, \"timestamp\": \"2026-12-10T00:00:00Z\"}], \"usage\": {\"promptTokens\": 800, \"completionTokens\": 50, \"totalTokens\": 850, \"modelCalls\": 1}}"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "LLM_FAILED",
+                "payload": {
+                  "key": "cx",
+                  "code": "context_full",
+                  "message": "call-tools: stopped before model call 2: the last call used 850 of 1000 context tokens, and the next needs room for 200 more"
+                }
+              }
+            ],
+            "neverEmits": [
+              "LLM_CHAT_WIRE"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-call-that-exactly-fits-the-declared-context-is-sent",
+      "defaults": [
+        "KnobDriver",
+        "KnobDelay"
+      ],
+      "steps": [
+        {
+          "trait": "ContextLlm",
+          "event": "LLM_TOOLS_SEND",
+          "payload": {
+            "session": "{\"key\": \"cx\", \"model\": \"vendor/model\", \"system\": \"sys\", \"userPrompt\": \"hi\", \"maxSteps\": 8, \"tools\": [], \"messages\": [{\"role\": \"system\", \"content\": \"sys\"}, {\"role\": \"user\", \"content\": \"hi\"}], \"steps\": [{\"type\": \"llm_response\", \"content\": \"\", \"llm\": {\"service\": \"llm\", \"provider\": \"openrouter\", \"model\": \"vendor/model\", \"systemPrompt\": \"sys\", \"userPrompt\": \"hi\", \"durationMs\": 5, \"promptTokens\": 750, \"completionTokens\": 50}, \"timestamp\": \"2026-12-10T00:00:00Z\"}], \"usage\": {\"promptTokens\": 750, \"completionTokens\": 50, \"totalTokens\": 800, \"modelCalls\": 1}}"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "LLM_CHAT_WIRE"
+              }
+            ],
+            "neverEmits": [
+              "LLM_FAILED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-call-with-room-to-spare-is-sent",
+      "defaults": [
+        "KnobDriver",
+        "KnobDelay"
+      ],
+      "steps": [
+        {
+          "trait": "ContextLlm",
+          "event": "LLM_TOOLS_SEND",
+          "payload": {
+            "session": "{\"key\": \"cx\", \"model\": \"vendor/model\", \"system\": \"sys\", \"userPrompt\": \"hi\", \"maxSteps\": 8, \"tools\": [], \"messages\": [{\"role\": \"system\", \"content\": \"sys\"}, {\"role\": \"user\", \"content\": \"hi\"}], \"steps\": [{\"type\": \"llm_response\", \"content\": \"\", \"llm\": {\"service\": \"llm\", \"provider\": \"openrouter\", \"model\": \"vendor/model\", \"systemPrompt\": \"sys\", \"userPrompt\": \"hi\", \"durationMs\": 5, \"promptTokens\": 250, \"completionTokens\": 50}, \"timestamp\": \"2026-12-10T00:00:00Z\"}], \"usage\": {\"promptTokens\": 250, \"completionTokens\": 50, \"totalTokens\": 300, \"modelCalls\": 1}}"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "LLM_CHAT_WIRE"
+              }
+            ],
+            "neverEmits": [
+              "LLM_FAILED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-without-a-declared-context-no-call-is-held-back",
+      "defaults": [
+        "KnobDriver",
+        "KnobDelay"
+      ],
+      "steps": [
+        {
+          "trait": "PlainLlm",
+          "event": "LLM_TOOLS_SEND",
+          "payload": {
+            "session": "{\"key\": \"cx\", \"model\": \"vendor/model\", \"system\": \"sys\", \"userPrompt\": \"hi\", \"maxSteps\": 8, \"tools\": [], \"messages\": [{\"role\": \"system\", \"content\": \"sys\"}, {\"role\": \"user\", \"content\": \"hi\"}], \"steps\": [{\"type\": \"llm_response\", \"content\": \"\", \"llm\": {\"service\": \"llm\", \"provider\": \"openrouter\", \"model\": \"vendor/model\", \"systemPrompt\": \"sys\", \"userPrompt\": \"hi\", \"durationMs\": 5, \"promptTokens\": 999949, \"completionTokens\": 50}, \"timestamp\": \"2026-12-10T00:00:00Z\"}], \"usage\": {\"promptTokens\": 999949, \"completionTokens\": 50, \"totalTokens\": 999999, \"modelCalls\": 1}}"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "LLM_CHAT_WIRE"
+              }
+            ],
+            "neverEmits": [
+              "LLM_FAILED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-the-first-call-of-a-turn-has-no-last-call-to-measure",
+      "defaults": [
+        "KnobDriver",
+        "KnobDelay"
+      ],
+      "steps": [
+        {
+          "trait": "ContextLlm",
+          "event": "LLM_TOOLS_SEND",
+          "payload": {
+            "session": "{\"key\": \"cx\", \"model\": \"vendor/model\", \"system\": \"sys\", \"userPrompt\": \"hi\", \"maxSteps\": 8, \"tools\": [], \"messages\": [{\"role\": \"system\", \"content\": \"sys\"}, {\"role\": \"user\", \"content\": \"hi\"}], \"steps\": [], \"usage\": {\"promptTokens\": 800, \"completionTokens\": 50, \"totalTokens\": 850, \"modelCalls\": 1}}"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "LLM_CHAT_WIRE"
+              }
+            ],
+            "neverEmits": [
+              "LLM_FAILED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-turn-that-used-its-model-calls-fails-with-the-steps-exhausted-code",
+      "defaults": [
+        "KnobDriver",
+        "KnobDelay"
+      ],
+      "steps": [
+        {
+          "trait": "ContextLlm",
+          "event": "LLM_TOOLS_SEND",
+          "payload": {
+            "session": "{\"key\": \"cx\", \"model\": \"vendor/model\", \"system\": \"sys\", \"userPrompt\": \"hi\", \"maxSteps\": 1, \"tools\": [], \"messages\": [{\"role\": \"system\", \"content\": \"sys\"}, {\"role\": \"user\", \"content\": \"hi\"}], \"steps\": [{\"type\": \"llm_response\", \"content\": \"\", \"llm\": {\"service\": \"llm\", \"provider\": \"openrouter\", \"model\": \"vendor/model\", \"systemPrompt\": \"sys\", \"userPrompt\": \"hi\", \"durationMs\": 5, \"promptTokens\": 10, \"completionTokens\": 50}, \"timestamp\": \"2026-12-10T00:00:00Z\"}], \"usage\": {\"promptTokens\": 10, \"completionTokens\": 50, \"totalTokens\": 850, \"modelCalls\": 1}}"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "LLM_FAILED",
+                "payload": {
+                  "key": "cx",
+                  "code": "steps-exhausted",
+                  "message": "call-tools: no reply after 1 model calls"
+                }
+              }
+            ],
+            "neverEmits": [
+              "LLM_CHAT_WIRE"
+            ]
+          }
+        }
+      ]
     }
   ]
 }

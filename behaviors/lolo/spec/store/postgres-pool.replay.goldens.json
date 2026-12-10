@@ -1,12 +1,9 @@
 {
- "atom": "spec/store/row-store-postgres-pool-fixture.lolo",
- "trait": "RowStoreDriver",
- "spec": "spec/store/row-store-postgres.lolo",
- "note": "std-row-store-postgres's kv connection pool (G-CROSS-975, owner 2026-12-03), the same contract as std-http-client's pool knob: take by kv/scan + kv/delete, check the taken session with Sync before any statement, put an idle session back with kv/put. kv answers are played through each step's answers.",
- "cases": [
-  {
-   "id": "good-a-pooled-read-puts-its-idle-session-back",
-   "steps": [
+  "atom": "spec/store/row-store-postgres-pool-fixture.lolo",
+  "trait": "RowStoreDriver",
+  "spec": "spec/store/row-store-postgres.lolo",
+  "note": "std-row-store-postgres's kv connection pool (G-CROSS-975, owner 2026-12-03), the same contract as std-http-client's pool knob: take by kv/scan + kv/delete, check the taken session with Sync before any statement, put an idle session back with kv/put. kv answers are played through each step's answers.",
+  "cases": [
     {
      "event": "ROW_READ",
      "payload": {
@@ -226,64 +223,110 @@
       "batch": {
        "ops": [
         {
-         "kind": "create",
-         "entityType": "Ticket",
-         "data": {
-          "id": "t1",
-          "title": "x"
-         }
-        }
-       ],
-       "onFailure": "stop"
-      }
-     },
-     "from": "ready",
-     "entity": {
-      "id": "f",
-      "sock": 3,
-      "schema": {
-       "tickets": {
-        "id": "text",
-        "created_at": "other",
-        "updated_at": "other",
-        "title": "text",
-        "status": "text",
-        "priority": "other",
-        "tags": "jsonb"
-       }
-      }
-     },
-     "expect": {
-      "state": "running",
-      "emits": [
-       {
-        "event": "PG_WIRE_SENT",
-        "payload": {
-         "stage": "statement",
-         "sql": "INSERT INTO \"tickets\" (\"id\", \"title\") VALUES ($1, $2) ON CONFLICT (\"id\") DO NOTHING RETURNING *",
-         "params": [
-          {
-           "kind": "text",
-           "text": "t1"
+          "event": "ROW_READ",
+          "payload": {
+            "key": "k",
+            "entityType": "Ticket",
+            "id": "t1"
           },
-          {
-           "kind": "text",
-           "text": "x"
+          "from": "ready",
+          "entity": {
+            "id": "f",
+            "sock": 3,
+            "schema": {
+              "tickets": {
+                "id": "text",
+                "created_at": "other",
+                "updated_at": "other",
+                "title": "text",
+                "status": "text",
+                "priority": "other",
+                "tags": "jsonb"
+              }
+            }
+          },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "PG_WIRE_SENT",
+                "payload": {
+                  "stage": "statement",
+                  "sql": "SELECT * FROM \"tickets\" WHERE \"id\" = $1",
+                  "params": [
+                    {
+                      "kind": "text",
+                      "text": "t1"
+                    }
+                  ],
+                  "frame": "UAAAAC8AU0VMRUNUICogRlJPTSAidGlja2V0cyIgV0hFUkUgImlkIiA9ICQxAAAAQgAAABIAAAAAAAEAAAACdDEAAEQAAAAGUABFAAAACQAAAAAAUwAAAAQ="
+                }
+              }
+            ],
+            "effects": [
+              {
+                "type": "let"
+              }
+            ],
+            "neverEmits": [
+              "STORE_FAILED"
+            ]
           }
-         ],
-         "frame": "UAAAAGcASU5TRVJUIElOVE8gInRpY2tldHMiICgiaWQiLCAidGl0bGUiKSBWQUxVRVMgKCQxLCAkMikgT04gQ09ORkxJQ1QgKCJpZCIpIERPIE5PVEhJTkcgUkVUVVJOSU5HICoAAABCAAAAFwAAAAAAAgAAAAJ0MQAAAAF4AABEAAAABlAARQAAAAkAAAAAAFMAAAAE"
+        },
+        {
+          "event": "PG_RECEIVED",
+          "payload": {
+            "data": "MQAAAAQyAAAABFQAAAC4AAdpZAAAAAAAAAAAAAAZ////////AABjcmVhdGVkX2F0AAAAAAAAAAAABKD///////8AAHVwZGF0ZWRfYXQAAAAAAAAAAAAEoP///////wAAdGl0bGUAAAAAAAAAAAAAGf///////wAAc3RhdHVzAAAAAAAAAAAAABn///////8AAHByaW9yaXR5AAAAAAAAAAAAABf///////8AAHRhZ3MAAAAAAAAAAAAO2v///////wAARAAAAG4ABwAAAAJ0MQAAAB0yMDI2LTAzLTA1IDEwOjAwOjAwLjEyMzQ1NiswMAAAABYyMDI2LTAzLTA2IDExOjAwOjAwKzAwAAAACUZpeCBsb2dpbgAAAARvcGVuAAAAATMAAAAJWyJhIiwiYiJdQwAAAA1TRUxFQ1QgMQBaAAAABUk=",
+            "eof": false
+          },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "ROW_FOUND",
+                "payload": {
+                  "key": "k",
+                  "row": {
+                    "id": "t1",
+                    "title": "Fix login",
+                    "status": "open",
+                    "priority": 3,
+                    "tags": [
+                      "a",
+                      "b"
+                    ],
+                    "createdAt": "2026-03-05T10:00:00.123Z",
+                    "updatedAt": "2026-03-06T11:00:00.000Z"
+                  }
+                }
+              }
+            ],
+            "emitCounts": {
+              "PG_WIRE_SENT": 0,
+              "PG_POOLED": 1,
+              "PG_POOL_PUT_FAILED": 0
+            },
+            "neverEmits": [
+              "STORE_FAILED",
+              "PG_TERMINATED"
+            ],
+            "entity": {
+              "sock": -1,
+              "parked": -1,
+              "closing": -1
+            }
+          },
+          "answers": [
+            {
+              "operator": "kv/put",
+              "ok": {
+                "storedKey": "postgres://app@postgres.example.test:5432/app#3"
+              }
+            }
+          ]
         }
-       }
       ],
-      "effects": [
-       {
-        "type": "let"
-       }
-      ],
-      "neverEmits": [
-       "STORE_FAILED"
-      ]
-     }
+      "note": "With a pool, a session the server reports idle (ReadyForQuery I, nothing after it) goes back to the kv pool instead of Terminate."
     },
     {
      "event": "PG_RECEIVED",
@@ -314,89 +357,879 @@
             "updatedAt": "2026-03-05T10:00:00.000Z"
            }
           }
-         ]
+        },
+        {
+          "event": "PG_RECEIVED",
+          "payload": {
+            "data": "RQAAAD1TRVJST1IAVkVSUk9SAEM0MlAwMQBNcmVsYXRpb24gInRpY2tldHMiIGRvZXMgbm90IGV4aXN0AABaAAAABUk=",
+            "eof": false
+          },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "STORE_FAILED",
+                "payload": {
+                  "key": "k",
+                  "message": "relation \"tickets\" does not exist"
+                }
+              }
+            ],
+            "emitCounts": {
+              "PG_WIRE_SENT": 0,
+              "PG_POOLED": 1,
+              "PG_POOL_PUT_FAILED": 0
+            },
+            "neverEmits": [
+              "ROW_FOUND"
+            ],
+            "entity": {
+              "sock": -1,
+              "parked": -1,
+              "closing": -1
+            }
+          },
+          "answers": [
+            {
+              "operator": "kv/put",
+              "ok": {
+                "storedKey": "postgres://app@postgres.example.test:5432/app#3"
+              }
+            }
+          ]
         }
-       }
       ],
-      "emitCounts": {
-       "PG_WIRE_SENT": 0,
-       "PG_POOLED": 1,
-       "PG_POOL_PUT_FAILED": 0
-      },
-      "neverEmits": [
-       "STORE_FAILED"
-      ],
-      "entity": {
-       "sock": -1,
-       "parked": -1,
-       "closing": -1
-      }
-     },
-     "answers": [
-      {
-       "operator": "kv/put",
-       "ok": {
-        "storedKey": "postgres://app@postgres.example.test:5432/app#3"
-       }
-      }
-     ]
-    }
-   ],
-   "note": "An answered write batch's idle session goes back too."
-  },
-  {
-   "id": "control-a-session-left-in-a-transaction-is-closed-not-pooled",
-   "steps": [
+      "note": "A server error ends in ReadyForQuery I: the session is idle and reusable."
+    },
     {
-     "event": "ROW_READ",
-     "payload": {
-      "key": "k",
-      "entityType": "Ticket",
-      "id": "t1"
-     },
-     "from": "ready",
-     "entity": {
-      "id": "f",
-      "sock": 3,
-      "schema": {
-       "tickets": {
-        "id": "text",
-        "created_at": "other",
-        "updated_at": "other",
-        "title": "text",
-        "status": "text",
-        "priority": "other",
-        "tags": "jsonb"
-       }
-      }
-     },
-     "expect": {
-      "state": "running",
-      "emits": [
-       {
-        "event": "PG_WIRE_SENT",
-        "payload": {
-         "stage": "statement",
-         "sql": "SELECT * FROM \"tickets\" WHERE \"id\" = $1",
-         "params": [
-          {
-           "kind": "text",
-           "text": "t1"
+      "id": "good-a-pooled-write-puts-its-idle-session-back",
+      "steps": [
+        {
+          "event": "ROWS_WRITE",
+          "payload": {
+            "key": "k",
+            "batch": {
+              "ops": [
+                {
+                  "kind": "create",
+                  "entityType": "Ticket",
+                  "data": {
+                    "id": "t1",
+                    "title": "x"
+                  }
+                }
+              ],
+              "onFailure": "stop"
+            }
+          },
+          "from": "ready",
+          "entity": {
+            "id": "f",
+            "sock": 3,
+            "schema": {
+              "tickets": {
+                "id": "text",
+                "created_at": "other",
+                "updated_at": "other",
+                "title": "text",
+                "status": "text",
+                "priority": "other",
+                "tags": "jsonb"
+              }
+            }
+          },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "PG_WIRE_SENT",
+                "payload": {
+                  "stage": "statement",
+                  "sql": "INSERT INTO \"tickets\" (\"id\", \"title\") VALUES ($1, $2) ON CONFLICT (\"id\") DO NOTHING RETURNING *",
+                  "params": [
+                    {
+                      "kind": "text",
+                      "text": "t1"
+                    },
+                    {
+                      "kind": "text",
+                      "text": "x"
+                    }
+                  ],
+                  "frame": "UAAAAGcASU5TRVJUIElOVE8gInRpY2tldHMiICgiaWQiLCAidGl0bGUiKSBWQUxVRVMgKCQxLCAkMikgT04gQ09ORkxJQ1QgKCJpZCIpIERPIE5PVEhJTkcgUkVUVVJOSU5HICoAAABCAAAAFwAAAAAAAgAAAAJ0MQAAAAF4AABEAAAABlAARQAAAAkAAAAAAFMAAAAE"
+                }
+              }
+            ],
+            "effects": [
+              {
+                "type": "let"
+              }
+            ],
+            "neverEmits": [
+              "STORE_FAILED"
+            ]
           }
-         ],
-         "frame": "UAAAAC8AU0VMRUNUICogRlJPTSAidGlja2V0cyIgV0hFUkUgImlkIiA9ICQxAAAAQgAAABIAAAAAAAEAAAACdDEAAEQAAAAGUABFAAAACQAAAAAAUwAAAAQ="
+        },
+        {
+          "event": "PG_RECEIVED",
+          "payload": {
+            "data": "MQAAAAQyAAAABFQAAAC4AAdpZAAAAAAAAAAAAAAZ////////AABjcmVhdGVkX2F0AAAAAAAAAAAABKD///////8AAHVwZGF0ZWRfYXQAAAAAAAAAAAAEoP///////wAAdGl0bGUAAAAAAAAAAAAAGf///////wAAc3RhdHVzAAAAAAAAAAAAABn///////8AAHByaW9yaXR5AAAAAAAAAAAAABf///////8AAHRhZ3MAAAAAAAAAAAAO2v///////wAARAAAAFEABwAAAAJ0MQAAABYyMDI2LTAzLTA1IDEwOjAwOjAwKzAwAAAAFjIwMjYtMDMtMDUgMTA6MDA6MDArMDAAAAABeP///////////////0MAAAAPSU5TRVJUIDAgMQBaAAAABUk=",
+            "eof": false
+          },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "ROWS_WRITTEN",
+                "payload": {
+                  "key": "k",
+                  "outcomes": [
+                    {
+                      "kind": "created",
+                      "row": {
+                        "id": "t1",
+                        "title": "x",
+                        "status": null,
+                        "priority": null,
+                        "tags": null,
+                        "createdAt": "2026-03-05T10:00:00.000Z",
+                        "updatedAt": "2026-03-05T10:00:00.000Z"
+                      }
+                    }
+                  ]
+                }
+              }
+            ],
+            "emitCounts": {
+              "PG_WIRE_SENT": 0,
+              "PG_POOLED": 1,
+              "PG_POOL_PUT_FAILED": 0
+            },
+            "neverEmits": [
+              "STORE_FAILED"
+            ],
+            "entity": {
+              "sock": -1,
+              "parked": -1,
+              "closing": -1
+            }
+          },
+          "answers": [
+            {
+              "operator": "kv/put",
+              "ok": {
+                "storedKey": "postgres://app@postgres.example.test:5432/app#3"
+              }
+            }
+          ]
         }
-       }
       ],
-      "effects": [
-       {
-        "type": "let"
-       }
+      "note": "An answered write batch's idle session goes back too."
+    },
+    {
+      "id": "control-a-session-left-in-a-transaction-is-closed-not-pooled",
+      "steps": [
+        {
+          "event": "ROW_READ",
+          "payload": {
+            "key": "k",
+            "entityType": "Ticket",
+            "id": "t1"
+          },
+          "from": "ready",
+          "entity": {
+            "id": "f",
+            "sock": 3,
+            "schema": {
+              "tickets": {
+                "id": "text",
+                "created_at": "other",
+                "updated_at": "other",
+                "title": "text",
+                "status": "text",
+                "priority": "other",
+                "tags": "jsonb"
+              }
+            }
+          },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "PG_WIRE_SENT",
+                "payload": {
+                  "stage": "statement",
+                  "sql": "SELECT * FROM \"tickets\" WHERE \"id\" = $1",
+                  "params": [
+                    {
+                      "kind": "text",
+                      "text": "t1"
+                    }
+                  ],
+                  "frame": "UAAAAC8AU0VMRUNUICogRlJPTSAidGlja2V0cyIgV0hFUkUgImlkIiA9ICQxAAAAQgAAABIAAAAAAAEAAAACdDEAAEQAAAAGUABFAAAACQAAAAAAUwAAAAQ="
+                }
+              }
+            ],
+            "effects": [
+              {
+                "type": "let"
+              }
+            ],
+            "neverEmits": [
+              "STORE_FAILED"
+            ]
+          }
+        },
+        {
+          "event": "PG_RECEIVED",
+          "payload": {
+            "data": "MQAAAAQyAAAABFQAAAC4AAdpZAAAAAAAAAAAAAAZ////////AABjcmVhdGVkX2F0AAAAAAAAAAAABKD///////8AAHVwZGF0ZWRfYXQAAAAAAAAAAAAEoP///////wAAdGl0bGUAAAAAAAAAAAAAGf///////wAAc3RhdHVzAAAAAAAAAAAAABn///////8AAHByaW9yaXR5AAAAAAAAAAAAABf///////8AAHRhZ3MAAAAAAAAAAAAO2v///////wAARAAAAG4ABwAAAAJ0MQAAAB0yMDI2LTAzLTA1IDEwOjAwOjAwLjEyMzQ1NiswMAAAABYyMDI2LTAzLTA2IDExOjAwOjAwKzAwAAAACUZpeCBsb2dpbgAAAARvcGVuAAAAATMAAAAJWyJhIiwiYiJdQwAAAA1TRUxFQ1QgMQBaAAAABVQ=",
+            "eof": false
+          },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "ROW_FOUND",
+                "payload": {
+                  "key": "k",
+                  "row": {
+                    "id": "t1",
+                    "title": "Fix login",
+                    "status": "open",
+                    "priority": 3,
+                    "tags": [
+                      "a",
+                      "b"
+                    ],
+                    "createdAt": "2026-03-05T10:00:00.123Z",
+                    "updatedAt": "2026-03-06T11:00:00.000Z"
+                  }
+                }
+              }
+            ],
+            "neverEmits": [
+              "STORE_FAILED"
+            ],
+            "entity": {
+              "sock": -1,
+              "closing": 3,
+              "parked": -1
+            },
+            "emitCounts": {
+              "PG_WIRE_SENT": 1
+            }
+          }
+        }
       ],
-      "neverEmits": [
-       "STORE_FAILED"
-      ]
-     }
+      "note": "ReadyForQuery T: the session is inside a transaction, so it is terminated, never pooled."
+    },
+    {
+      "id": "control-a-session-at-its-use-limit-is-closed-not-pooled",
+      "steps": [
+        {
+          "event": "ROW_READ",
+          "payload": {
+            "key": "k",
+            "entityType": "Ticket",
+            "id": "t1"
+          },
+          "from": "ready",
+          "entity": {
+            "id": "f",
+            "sock": 3,
+            "schema": {
+              "tickets": {
+                "id": "text",
+                "created_at": "other",
+                "updated_at": "other",
+                "title": "text",
+                "status": "text",
+                "priority": "other",
+                "tags": "jsonb"
+              }
+            },
+            "uses": 255
+          },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "PG_WIRE_SENT",
+                "payload": {
+                  "stage": "statement",
+                  "sql": "SELECT * FROM \"tickets\" WHERE \"id\" = $1",
+                  "params": [
+                    {
+                      "kind": "text",
+                      "text": "t1"
+                    }
+                  ],
+                  "frame": "UAAAAC8AU0VMRUNUICogRlJPTSAidGlja2V0cyIgV0hFUkUgImlkIiA9ICQxAAAAQgAAABIAAAAAAAEAAAACdDEAAEQAAAAGUABFAAAACQAAAAAAUwAAAAQ="
+                }
+              }
+            ],
+            "effects": [
+              {
+                "type": "let"
+              }
+            ],
+            "neverEmits": [
+              "STORE_FAILED"
+            ]
+          }
+        },
+        {
+          "event": "PG_RECEIVED",
+          "payload": {
+            "data": "MQAAAAQyAAAABFQAAAC4AAdpZAAAAAAAAAAAAAAZ////////AABjcmVhdGVkX2F0AAAAAAAAAAAABKD///////8AAHVwZGF0ZWRfYXQAAAAAAAAAAAAEoP///////wAAdGl0bGUAAAAAAAAAAAAAGf///////wAAc3RhdHVzAAAAAAAAAAAAABn///////8AAHByaW9yaXR5AAAAAAAAAAAAABf///////8AAHRhZ3MAAAAAAAAAAAAO2v///////wAARAAAAG4ABwAAAAJ0MQAAAB0yMDI2LTAzLTA1IDEwOjAwOjAwLjEyMzQ1NiswMAAAABYyMDI2LTAzLTA2IDExOjAwOjAwKzAwAAAACUZpeCBsb2dpbgAAAARvcGVuAAAAATMAAAAJWyJhIiwiYiJdQwAAAA1TRUxFQ1QgMQBaAAAABUk=",
+            "eof": false
+          },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "ROW_FOUND",
+                "payload": {
+                  "key": "k",
+                  "row": {
+                    "id": "t1",
+                    "title": "Fix login",
+                    "status": "open",
+                    "priority": 3,
+                    "tags": [
+                      "a",
+                      "b"
+                    ],
+                    "createdAt": "2026-03-05T10:00:00.123Z",
+                    "updatedAt": "2026-03-06T11:00:00.000Z"
+                  }
+                }
+              }
+            ],
+            "neverEmits": [
+              "STORE_FAILED"
+            ],
+            "entity": {
+              "sock": -1,
+              "closing": 3,
+              "parked": -1
+            },
+            "emitCounts": {
+              "PG_WIRE_SENT": 1
+            }
+          }
+        }
+      ],
+      "note": "poolUses (256) bounds one session: the 256th answered ask terminates it."
+    },
+    {
+      "id": "control-a-sql-ask-never-takes-from-the-pool",
+      "steps": [
+        {
+          "event": "ROWS_SQL",
+          "payload": {
+            "key": "k0",
+            "sql": "SELECT id, title, priority, tags, created_at FROM tickets WHERE id = $1",
+            "params": [
+              "t1"
+            ]
+          },
+          "from": "ready",
+          "entity": {
+            "id": "f"
+          }
+        },
+        {
+          "event": "PG_CONNECTED",
+          "payload": {
+            "sock": 3
+          },
+          "expect": {
+            "state": "negotiating",
+            "emits": [
+              {
+                "event": "PG_WIRE_SENT",
+                "payload": {
+                  "stage": "ssl-request",
+                  "sql": "",
+                  "params": [],
+                  "frame": "AAAACATSFi8="
+                }
+              }
+            ]
+          }
+        },
+        {
+          "event": "PG_RECEIVED",
+          "payload": {
+            "data": "Tg==",
+            "eof": false
+          },
+          "expect": {
+            "state": "startup",
+            "emits": [
+              {
+                "event": "PG_WIRE_SENT",
+                "payload": {
+                  "stage": "startup",
+                  "sql": "",
+                  "params": [],
+                  "frame": "AAAAVwADAAB1c2VyAGFwcABkYXRhYmFzZQBhcHAAY2xpZW50X2VuY29kaW5nAFVURjgAb3B0aW9ucwAtYyBzdGF0ZW1lbnRfdGltZW91dD0xMDAwMAAA"
+                }
+              }
+            ],
+            "neverEmits": [
+              "STORE_FAILED"
+            ]
+          }
+        },
+        {
+          "event": "PG_RECEIVED",
+          "payload": {
+            "data": "UgAAABcAAAAKU0NSQU0tU0hBLTI1NgAA",
+            "eof": false
+          },
+          "expect": {
+            "state": "drawing",
+            "effects": [
+              {
+                "type": "let"
+              }
+            ]
+          }
+        },
+        {
+          "event": "PG_NONCE_DRAWN",
+          "payload": {
+            "value": "AQIDBAUGBwgJCgsMDQ4PEBES"
+          },
+          "from": "drawing",
+          "expect": {
+            "state": "startup",
+            "emits": [
+              {
+                "event": "PG_WIRE_SENT",
+                "payload": {
+                  "stage": "scram-first",
+                  "sql": "",
+                  "params": [],
+                  "frame": "cAAAADlTQ1JBTS1TSEEtMjU2AAAAACNuLCxuPWFwcCxyPUFRSURCQVVHQndnSkNnc01EUTRQRUJFUw=="
+                }
+              }
+            ]
+          }
+        },
+        {
+          "event": "PG_RECEIVED",
+          "payload": {
+            "data": "UgAAAFwAAAALcj1BUUlEQkFVR0J3Z0pDZ3NNRFE0UEVCRVNSQ2k1WTJGTmY1MDR4NzI0ZEdwN1R0S3oscz1BL0FlOHJUSHdvcm1FUWp5MG9sMzNnPT0saT00MDk2",
+            "eof": false
+          },
+          "expect": {
+            "state": "startup",
+            "emits": [
+              {
+                "event": "PG_WIRE_SENT",
+                "payload": {
+                  "stage": "scram-final",
+                  "sql": "",
+                  "params": [],
+                  "frame": "cAAAAGxjPWJpd3Mscj1BUUlEQkFVR0J3Z0pDZ3NNRFE0UEVCRVNSQ2k1WTJGTmY1MDR4NzI0ZEdwN1R0S3oscD1nYWQ5SWhzR1BQUC9CS3ArcEh4ZUY4RnBIeTZ2VEJHc2pSTVQwOVNhMXdVPQ=="
+                }
+              }
+            ]
+          }
+        },
+        {
+          "event": "PG_RECEIVED",
+          "payload": {
+            "data": "UgAAADYAAAAMdj1XeHpnV0Q5ajh1dmVQdVZvWDZkbDBHc2x1OFBiRFhKVDkrR3ZFdEVFNW4wPVIAAAAIAAAAAFMAAAAXaW5faG90X3N0YW5kYnkAb2ZmAFMAAAAZaW50ZWdlcl9kYXRldGltZXMAb24AUwAAABVUaW1lWm9uZQBFdGMvVVRDAFMAAAAbSW50ZXJ2YWxTdHlsZQBwb3N0Z3JlcwBTAAAAFGlzX3N1cGVydXNlcgBvbgBTAAAAFmFwcGxpY2F0aW9uX25hbWUAAFMAAAAmZGVmYXVsdF90cmFuc2FjdGlvbl9yZWFkX29ubHkAb2ZmAFMAAAAac2NyYW1faXRlcmF0aW9ucwA0MDk2AFMAAAAXRGF0ZVN0eWxlAElTTywgTURZAFMAAAAjc3RhbmRhcmRfY29uZm9ybWluZ19zdHJpbmdzAG9uAFMAAAAec2Vzc2lvbl9hdXRob3JpemF0aW9uAGFwcABTAAAAGWNsaWVudF9lbmNvZGluZwBVVEY4AFMAAAAzc2VydmVyX3ZlcnNpb24AMTYuMTUgKERlYmlhbiAxNi4xNS0xLnBnZGcxMysyKQBTAAAAGXNlcnZlcl9lbmNvZGluZwBVVEY4AEsAAAAMAAAAX9Co7xpaAAAABUk=",
+            "eof": false
+          },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "PG_WIRE_SENT",
+                "payload": {
+                  "stage": "statement",
+                  "sql": "SELECT id, title, priority, tags, created_at FROM tickets WHERE id = $1",
+                  "params": [
+                    {
+                      "kind": "text",
+                      "text": "t1"
+                    }
+                  ],
+                  "frame": "UAAAAE8AU0VMRUNUIGlkLCB0aXRsZSwgcHJpb3JpdHksIHRhZ3MsIGNyZWF0ZWRfYXQgRlJPTSB0aWNrZXRzIFdIRVJFIGlkID0gJDEAAABCAAAAEgAAAAAAAQAAAAJ0MQAARAAAAAZQAEUAAAAJAAAAAABTAAAABA=="
+                }
+              }
+            ],
+            "neverEmits": [
+              "STORE_FAILED"
+            ]
+          }
+        },
+        {
+          "event": "PG_RECEIVED",
+          "payload": {
+            "data": "MQAAAAQyAAAABFQAAACCAAVpZAAAAEABAAEAAAAZ////////AAB0aXRsZQAAAEABAAQAAAAZ////////AABwcmlvcml0eQAAAEABAAYAAAAXAAT/////AAB0YWdzAAAAQAEABwAADtr///////8AAGNyZWF0ZWRfYXQAAABAAQACAAAEoAAI/////wAARAAAAE0ABQAAAAJ0MQAAAAlGaXggbG9naW4AAAABMwAAAApbImEiLCAiYiJdAAAAHTIwMjYtMDMtMDUgMTA6MDA6MDAuMTIzNDU2KzAwQwAAAA1TRUxFQ1QgMQBaAAAABUk=",
+            "eof": false
+          },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "SQL_ROWS",
+                "payload": {
+                  "key": "k0",
+                  "rows": [
+                    {
+                      "id": "t1",
+                      "title": "Fix login",
+                      "priority": 3,
+                      "tags": "[\"a\", \"b\"]",
+                      "created_at": "2026-03-05T10:00:00.123456Z"
+                    }
+                  ],
+                  "rowCount": 1,
+                  "columns": [
+                    {
+                      "name": "id",
+                      "typeOid": 25
+                    },
+                    {
+                      "name": "title",
+                      "typeOid": 25
+                    },
+                    {
+                      "name": "priority",
+                      "typeOid": 23
+                    },
+                    {
+                      "name": "tags",
+                      "typeOid": 3802
+                    },
+                    {
+                      "name": "created_at",
+                      "typeOid": 1184
+                    }
+                  ]
+                }
+              }
+            ],
+            "entity": {
+              "sock": -1
+            }
+          }
+        },
+        {
+          "event": "ROWS_SQL",
+          "payload": {
+            "key": "k1",
+            "sql": "SELECT 1 AS one, NULL::text AS nothing, true AS ok, 1.5::float8 AS ratio, 9007199254740993::int8 AS big, '{\"a\": 1}'::jsonb AS doc, ARRAY[1, 2]::int[] AS nums, 'x'::bytea AS raw, 12.50::numeric AS price",
+            "params": []
+          },
+          "from": "ready",
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "PG_WIRE_SENT",
+                "payload": {
+                  "stage": "statement",
+                  "sql": "SELECT 1 AS one, NULL::text AS nothing, true AS ok, 1.5::float8 AS ratio, 9007199254740993::int8 AS big, '{\"a\": 1}'::jsonb AS doc, ARRAY[1, 2]::int[] AS nums, 'x'::bytea AS raw, 12.50::numeric AS price",
+                  "params": [],
+                  "frame": "UAAAANEAU0VMRUNUIDEgQVMgb25lLCBOVUxMOjp0ZXh0IEFTIG5vdGhpbmcsIHRydWUgQVMgb2ssIDEuNTo6ZmxvYXQ4IEFTIHJhdGlvLCA5MDA3MTk5MjU0NzQwOTkzOjppbnQ4IEFTIGJpZywgJ3siYSI6IDF9Jzo6anNvbmIgQVMgZG9jLCBBUlJBWVsxLCAyXTo6aW50W10gQVMgbnVtcywgJ3gnOjpieXRlYSBBUyByYXcsIDEyLjUwOjpudW1lcmljIEFTIHByaWNlAAAAQgAAAAwAAAAAAAAAAEQAAAAGUABFAAAACQAAAAAAUwAAAAQ="
+                }
+              }
+            ],
+            "neverEmits": [
+              "STORE_FAILED"
+            ]
+          },
+          "entity": {
+            "id": "f",
+            "sock": 3
+          }
+        },
+        {
+          "event": "PG_RECEIVED",
+          "payload": {
+            "data": "MQAAAAQyAAAABFQAAADUAAlvbmUAAAAAAAAAAAAAFwAE/////wAAbm90aGluZwAAAAAAAAAAAAAZ////////AABvawAAAAAAAAAAAAAQAAH/////AAByYXRpbwAAAAAAAAAAAAK9AAj/////AABiaWcAAAAAAAAAAAAAFAAI/////wAAZG9jAAAAAAAAAAAADtr///////8AAG51bXMAAAAAAAAAAAAD7////////wAAcmF3AAAAAAAAAAAAABH///////8AAHByaWNlAAAAAAAAAAAABqT///////8AAEQAAABVAAkAAAABMf////8AAAABdAAAAAMxLjUAAAAQOTAwNzE5OTI1NDc0MDk5MwAAAAh7ImEiOiAxfQAAAAV7MSwyfQAAAARceDc4AAAABTEyLjUwQwAAAA1TRUxFQ1QgMQBaAAAABUk=",
+            "eof": false
+          },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "SQL_ROWS",
+                "payload": {
+                  "key": "k1",
+                  "rows": [
+                    {
+                      "one": 1,
+                      "nothing": null,
+                      "ok": true,
+                      "ratio": 1.5,
+                      "big": "9007199254740993",
+                      "doc": "{\"a\": 1}",
+                      "nums": [
+                        1,
+                        2
+                      ],
+                      "raw": "eA==",
+                      "price": "12.50"
+                    }
+                  ],
+                  "rowCount": 1,
+                  "columns": [
+                    {
+                      "name": "one",
+                      "typeOid": 23
+                    },
+                    {
+                      "name": "nothing",
+                      "typeOid": 25
+                    },
+                    {
+                      "name": "ok",
+                      "typeOid": 16
+                    },
+                    {
+                      "name": "ratio",
+                      "typeOid": 701
+                    },
+                    {
+                      "name": "big",
+                      "typeOid": 20
+                    },
+                    {
+                      "name": "doc",
+                      "typeOid": 3802
+                    },
+                    {
+                      "name": "nums",
+                      "typeOid": 1007
+                    },
+                    {
+                      "name": "raw",
+                      "typeOid": 17
+                    },
+                    {
+                      "name": "price",
+                      "typeOid": 1700
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "event": "ROWS_SQL",
+          "payload": {
+            "key": "k2",
+            "sql": "SELECT id FROM tickets WHERE id = $1",
+            "params": [
+              "none"
+            ]
+          },
+          "from": "ready",
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "PG_WIRE_SENT",
+                "payload": {
+                  "stage": "statement",
+                  "sql": "SELECT id FROM tickets WHERE id = $1",
+                  "params": [
+                    {
+                      "kind": "text",
+                      "text": "none"
+                    }
+                  ],
+                  "frame": "UAAAACwAU0VMRUNUIGlkIEZST00gdGlja2V0cyBXSEVSRSBpZCA9ICQxAAAAQgAAABQAAAAAAAEAAAAEbm9uZQAARAAAAAZQAEUAAAAJAAAAAABTAAAABA=="
+                }
+              }
+            ],
+            "neverEmits": [
+              "STORE_FAILED"
+            ]
+          },
+          "entity": {
+            "id": "f",
+            "sock": 3
+          }
+        },
+        {
+          "event": "PG_RECEIVED",
+          "payload": {
+            "data": "MQAAAAQyAAAABFQAAAAbAAFpZAAAAEABAAEAAAAZ////////AABDAAAADVNFTEVDVCAwAFoAAAAFSQ==",
+            "eof": false
+          },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "SQL_ROWS",
+                "payload": {
+                  "key": "k2",
+                  "rows": [],
+                  "rowCount": 0,
+                  "columns": [
+                    {
+                      "name": "id",
+                      "typeOid": 25
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "event": "ROWS_SQL",
+          "payload": {
+            "key": "k3",
+            "sql": "SELECT $1::text[] AS tags, $2::int AS n",
+            "params": [
+              [
+                "a",
+                "b c",
+                null
+              ],
+              7
+            ]
+          },
+          "from": "ready",
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "PG_WIRE_SENT",
+                "payload": {
+                  "stage": "statement",
+                  "sql": "SELECT $1::text[] AS tags, $2::int AS n",
+                  "params": [
+                    {
+                      "kind": "text",
+                      "text": "{\"a\",\"b c\",NULL}"
+                    },
+                    {
+                      "kind": "text",
+                      "text": "7"
+                    }
+                  ],
+                  "frame": "UAAAAC8AU0VMRUNUICQxOjp0ZXh0W10gQVMgdGFncywgJDI6OmludCBBUyBuAAAAQgAAACUAAAAAAAIAAAAQeyJhIiwiYiBjIixOVUxMfQAAAAE3AABEAAAABlAARQAAAAkAAAAAAFMAAAAE"
+                }
+              }
+            ],
+            "neverEmits": [
+              "STORE_FAILED"
+            ]
+          },
+          "entity": {
+            "id": "f",
+            "sock": 3
+          }
+        },
+        {
+          "event": "PG_RECEIVED",
+          "payload": {
+            "data": "MQAAAAQyAAAABFQAAAAxAAJ0YWdzAAAAAAAAAAAAA/H///////8AAG4AAAAAAAAAAAAAFwAE/////wAARAAAAB0AAgAAAA57YSwiYiBjIixOVUxMfQAAAAE3QwAAAA1TRUxFQ1QgMQBaAAAABUk=",
+            "eof": false
+          },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "SQL_ROWS",
+                "payload": {
+                  "key": "k3",
+                  "rows": [
+                    {
+                      "tags": [
+                        "a",
+                        "b c",
+                        null
+                      ],
+                      "n": 7
+                    }
+                  ],
+                  "rowCount": 1,
+                  "columns": [
+                    {
+                      "name": "tags",
+                      "typeOid": 1009
+                    },
+                    {
+                      "name": "n",
+                      "typeOid": 23
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "event": "ROWS_SQL",
+          "payload": {
+            "key": "k4",
+            "sql": "SELECT * FROM missing_table",
+            "params": []
+          },
+          "from": "ready",
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "PG_WIRE_SENT",
+                "payload": {
+                  "stage": "statement",
+                  "sql": "SELECT * FROM missing_table",
+                  "params": [],
+                  "frame": "UAAAACMAU0VMRUNUICogRlJPTSBtaXNzaW5nX3RhYmxlAAAAQgAAAAwAAAAAAAAAAEQAAAAGUABFAAAACQAAAAAAUwAAAAQ="
+                }
+              }
+            ],
+            "neverEmits": [
+              "STORE_FAILED"
+            ]
+          },
+          "entity": {
+            "id": "f",
+            "sock": 3
+          }
+        },
+        {
+          "event": "PG_RECEIVED",
+          "payload": {
+            "data": "RQAAAHBTRVJST1IAVkVSUk9SAEM0MlAwMQBNcmVsYXRpb24gIm1pc3NpbmdfdGFibGUiIGRvZXMgbm90IGV4aXN0AFAxNQBGcGFyc2VfcmVsYXRpb24uYwBMMTQ0OQBScGFyc2VyT3BlblRhYmxlAABaAAAABUk=",
+            "eof": false
+          },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "SQL_FAILED",
+                "payload": {
+                  "key": "k4",
+                  "kind": "postgres",
+                  "code": "42P01",
+                  "message": "relation \"missing_table\" does not exist"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "credentials": {
+        "POSTGRES_PASSWORD": "secret"
+      },
+      "note": "ROWS_SQL runs the caller's statement as given, so it keeps its own session and never borrows or returns one: same answers as without a pool."
     },
     {
      "event": "PG_RECEIVED",
@@ -423,82 +1256,19 @@
            "a",
            "b"
           ],
-          "createdAt": "2026-03-05T10:00:00.123Z",
-          "updatedAt": "2026-03-06T11:00:00.000Z"
-         }
-        }
-       }
-      ],
-      "neverEmits": [
-       "STORE_FAILED"
-      ],
-      "entity": {
-       "sock": -1,
-       "closing": 3,
-       "parked": -1
-      },
-      "emitCounts": {
-       "PG_WIRE_SENT": 1
-      }
-     }
-    }
-   ],
-   "note": "ReadyForQuery T: the session is inside a transaction, so it is terminated, never pooled."
-  },
-  {
-   "id": "control-a-session-at-its-use-limit-is-closed-not-pooled",
-   "steps": [
-    {
-     "event": "ROW_READ",
-     "payload": {
-      "key": "k",
-      "entityType": "Ticket",
-      "id": "t1"
-     },
-     "from": "ready",
-     "entity": {
-      "id": "f",
-      "sock": 3,
-      "schema": {
-       "tickets": {
-        "id": "text",
-        "created_at": "other",
-        "updated_at": "other",
-        "title": "text",
-        "status": "text",
-        "priority": "other",
-        "tags": "jsonb"
-       }
-      },
-      "uses": 255
-     },
-     "expect": {
-      "state": "running",
-      "emits": [
-       {
-        "event": "PG_WIRE_SENT",
-        "payload": {
-         "stage": "statement",
-         "sql": "SELECT * FROM \"tickets\" WHERE \"id\" = $1",
-         "params": [
-          {
-           "kind": "text",
-           "text": "t1"
+          "expect": {
+            "state": "connecting",
+            "emitCounts": {
+              "PG_OPEN": 1,
+              "PG_POOL_LISTED": 1
+            },
+            "neverEmits": [
+              "STORE_FAILED"
+            ]
           }
-         ],
-         "frame": "UAAAAC8AU0VMRUNUICogRlJPTSAidGlja2V0cyIgV0hFUkUgImlkIiA9ICQxAAAAQgAAABIAAAAAAAEAAAACdDEAAEQAAAAGUABFAAAACQAAAAAAUwAAAAQ="
         }
-       }
       ],
-      "effects": [
-       {
-        "type": "let"
-       }
-      ],
-      "neverEmits": [
-       "STORE_FAILED"
-      ]
-     }
+      "note": "An empty pool: the ask signs in on a new connection as before."
     },
     {
      "event": "PG_RECEIVED",
@@ -740,30 +1510,151 @@
            "name": "id",
            "typeOid": 25
           },
-          {
-           "name": "title",
-           "typeOid": 25
-          },
-          {
-           "name": "priority",
-           "typeOid": 23
-          },
-          {
-           "name": "tags",
-           "typeOid": 3802
-          },
-          {
-           "name": "created_at",
-           "typeOid": 1184
+          "expect": {
+            "state": "probing",
+            "effects": [
+              {
+                "type": "os/recv"
+              }
+            ],
+            "emits": [
+              {
+                "event": "REPLY_WAIT",
+                "payload": {
+                  "key": "recv",
+                  "delayMs": 5000
+                }
+              }
+            ],
+            "entity": {
+              "sock": 7,
+              "lease": -1,
+              "uses": 4
+            }
           }
-         ]
+        },
+        {
+          "event": "PG_PONG",
+          "payload": {
+            "data": "WgAAAAVJ",
+            "eof": false,
+            "key": "recv"
+          },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "PG_WIRE_SENT",
+                "payload": {
+                  "stage": "statement",
+                  "sql": "INSERT INTO \"tickets\" (\"id\", \"title\") VALUES ($1, $2) ON CONFLICT (\"id\") DO NOTHING RETURNING *",
+                  "params": [
+                    {
+                      "kind": "text",
+                      "text": "t1"
+                    },
+                    {
+                      "kind": "text",
+                      "text": "x"
+                    }
+                  ],
+                  "frame": "UAAAAGcASU5TRVJUIElOVE8gInRpY2tldHMiICgiaWQiLCAidGl0bGUiKSBWQUxVRVMgKCQxLCAkMikgT04gQ09ORkxJQ1QgKCJpZCIpIERPIE5PVEhJTkcgUkVUVVJOSU5HICoAAABCAAAAFwAAAAAAAgAAAAJ0MQAAAAF4AABEAAAABlAARQAAAAkAAAAAAFMAAAAE"
+                }
+              }
+            ],
+            "neverEmits": [
+              "STORE_FAILED"
+            ],
+            "entity": {
+              "sock": 7
+            }
+          }
         }
-       }
       ],
-      "entity": {
-       "sock": -1
-      }
-     }
+      "note": "Sync answered by ReadyForQuery I: the session is alive and idle, so the ask runs on it with no sign-in. A write, which never runs on a session it has not checked."
+    },
+    {
+      "id": "good-a-taken-session-brings-the-column-kinds-it-was-parked-with",
+      "steps": [
+        {
+          "event": "ROW_READ",
+          "payload": {
+            "key": "k",
+            "entityType": "Ticket",
+            "id": "t1"
+          },
+          "from": "ready",
+          "entity": {
+            "id": "f"
+          },
+          "answers": [
+            {
+              "operator": "kv/scan",
+              "ok": {
+                "entries": [
+                  {
+                    "key": "postgres://app@postgres.example.test:5432/app#7",
+                    "value": {
+                      "sock": 7,
+                      "uses": 4,
+                      "schema": {
+                        "tickets": {
+                          "id": "text",
+                          "title": "text",
+                          "tags": "jsonb"
+                        }
+                      },
+                      "types": {
+                        "tickets": {
+                          "id": "text",
+                          "title": "text",
+                          "tags": "jsonb"
+                        }
+                      }
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "operator": "kv/delete",
+              "ok": {
+                "existed": true
+              }
+            }
+          ],
+          "expect": {
+            "state": "connecting",
+            "emitCounts": {
+              "PG_OPEN": 1,
+              "PG_POOL_LISTED": 1,
+              "PG_POOL_TAKEN": 1
+            },
+            "neverEmits": [
+              "STORE_FAILED"
+            ],
+            "entity": {
+              "uses": 4,
+              "schema": {
+                "tickets": {
+                  "id": "text",
+                  "title": "text",
+                  "tags": "jsonb"
+                }
+              },
+              "types": {
+                "tickets": {
+                  "id": "text",
+                  "title": "text",
+                  "tags": "jsonb"
+                }
+              },
+              "sock": 7
+            }
+          }
+        }
+      ],
+      "note": "The pooled entry carries the column kinds and types the session's last ask held, so an ask on it does not read information_schema again (G-STD-577)."
     },
     {
      "event": "ROWS_SQL",
@@ -833,80 +1724,225 @@
            "name": "one",
            "typeOid": 23
           },
-          {
-           "name": "nothing",
-           "typeOid": 25
+          "from": "ready",
+          "entity": {
+            "id": "f"
           },
-          {
-           "name": "ok",
-           "typeOid": 16
-          },
-          {
-           "name": "ratio",
-           "typeOid": 701
-          },
-          {
-           "name": "big",
-           "typeOid": 20
-          },
-          {
-           "name": "doc",
-           "typeOid": 3802
-          },
-          {
-           "name": "nums",
-           "typeOid": 1007
-          },
-          {
-           "name": "raw",
-           "typeOid": 17
-          },
-          {
-           "name": "price",
-           "typeOid": 1700
+          "answers": [
+            {
+              "operator": "kv/scan",
+              "ok": {
+                "entries": [
+                  {
+                    "key": "postgres://app@postgres.example.test:5432/app#7",
+                    "value": {
+                      "sock": 7,
+                      "uses": 4
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "operator": "kv/delete",
+              "ok": {
+                "existed": true
+              }
+            }
+          ],
+          "expect": {
+            "state": "connecting",
+            "emitCounts": {
+              "PG_OPEN": 1,
+              "PG_POOL_LISTED": 1,
+              "PG_POOL_TAKEN": 1
+            },
+            "neverEmits": [
+              "STORE_FAILED"
+            ],
+            "entity": {
+              "uses": 4,
+              "schema": {},
+              "types": {},
+              "sock": 7
+            }
           }
-         ]
         }
-       }
-      ]
-     }
+      ],
+      "note": "An entry put back before kinds were carried has none: the cache stays empty and the next query discovers as before."
     },
     {
-     "event": "ROWS_SQL",
-     "payload": {
-      "key": "k2",
-      "sql": "SELECT id FROM tickets WHERE id = $1",
-      "params": [
-       "none"
-      ]
-     },
-     "from": "ready",
-     "expect": {
-      "state": "running",
-      "emits": [
-       {
-        "event": "PG_WIRE_SENT",
-        "payload": {
-         "stage": "statement",
-         "sql": "SELECT id FROM tickets WHERE id = $1",
-         "params": [
-          {
-           "kind": "text",
-           "text": "none"
+      "id": "control-a-lost-take-connects-fresh",
+      "steps": [
+        {
+          "event": "ROW_READ",
+          "payload": {
+            "key": "k",
+            "entityType": "Ticket",
+            "id": "t1"
+          },
+          "from": "ready",
+          "entity": {
+            "id": "f"
+          },
+          "answers": [
+            {
+              "operator": "kv/scan",
+              "ok": {
+                "entries": [
+                  {
+                    "key": "postgres://app@postgres.example.test:5432/app#7",
+                    "value": {
+                      "sock": 7,
+                      "uses": 4
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "operator": "kv/delete",
+              "ok": {
+                "existed": false
+              }
+            }
+          ],
+          "expect": {
+            "state": "connecting",
+            "emitCounts": {
+              "PG_OPEN": 1,
+              "PG_POOL_LISTED": 1,
+              "PG_POOL_TAKEN": 1
+            },
+            "neverEmits": [
+              "STORE_FAILED"
+            ]
           }
-         ],
-         "frame": "UAAAACwAU0VMRUNUIGlkIEZST00gdGlja2V0cyBXSEVSRSBpZCA9ICQxAAAAQgAAABQAAAAAAAEAAAAEbm9uZQAARAAAAAZQAEUAAAAJAAAAAABTAAAABA=="
+        },
+        {
+          "event": "PG_CONNECTED",
+          "payload": {
+            "sock": 5,
+            "key": "connect"
+          },
+          "expect": {
+            "state": "negotiating",
+            "entity": {
+              "sock": 5,
+              "lease": -1,
+              "uses": 0
+            }
+          }
         }
-       }
       ],
-      "neverEmits": [
-       "STORE_FAILED"
-      ]
-     },
-     "entity": {
-      "id": "f",
-      "sock": 3
-     }
+      "note": "Another ask won the kv/delete: this one connects."
+    },
+    {
+      "id": "good-a-dead-idle-session-a-write-takes-is-closed-and-the-write-connects-fresh",
+      "steps": [
+        {
+          "event": "ROWS_WRITE",
+          "payload": {
+            "key": "k",
+            "batch": {
+              "ops": [
+                {
+                  "kind": "create",
+                  "entityType": "Ticket",
+                  "data": {
+                    "id": "t1",
+                    "title": "x"
+                  }
+                }
+              ],
+              "onFailure": "stop"
+            }
+          },
+          "from": "ready",
+          "entity": {
+            "id": "f",
+            "schema": {
+              "tickets": {
+                "id": "text",
+                "created_at": "other",
+                "updated_at": "other",
+                "title": "text",
+                "status": "text",
+                "priority": "other",
+                "tags": "jsonb"
+              }
+            }
+          },
+          "answers": [
+            {
+              "operator": "kv/scan",
+              "ok": {
+                "entries": [
+                  {
+                    "key": "postgres://app@postgres.example.test:5432/app#7",
+                    "value": {
+                      "sock": 7,
+                      "uses": 4
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "operator": "kv/delete",
+              "ok": {
+                "existed": true
+              }
+            }
+          ],
+          "expect": {
+            "state": "connecting",
+            "emitCounts": {
+              "PG_OPEN": 1,
+              "PG_POOL_LISTED": 1,
+              "PG_POOL_TAKEN": 1
+            },
+            "neverEmits": [
+              "STORE_FAILED"
+            ]
+          }
+        },
+        {
+          "event": "PG_PING_SENT",
+          "payload": {
+            "bytes": 5,
+            "key": "ping"
+          }
+        },
+        {
+          "event": "PG_PONG",
+          "payload": {
+            "data": "",
+            "eof": true,
+            "key": "recv"
+          },
+          "expect": {
+            "state": "connecting",
+            "effects": [
+              {
+                "type": "os/close"
+              },
+              {
+                "type": "os/tcp-connect"
+              }
+            ],
+            "neverEmits": [
+              "STORE_FAILED",
+              "PG_WIRE_SENT"
+            ],
+            "entity": {
+              "sock": -1,
+              "uses": 0
+            }
+          }
+        }
+      ],
+      "note": "The server closed the idle session (a restart): nothing was sent but Sync, so the ask connects fresh. A write, which never runs on a session it has not checked."
     },
     {
      "event": "PG_RECEIVED",
@@ -1015,45 +2051,183 @@
            "name": "tags",
            "typeOid": 1009
           },
-          {
-           "name": "n",
-           "typeOid": 23
+          "answers": [
+            {
+              "operator": "kv/scan",
+              "ok": {
+                "entries": [
+                  {
+                    "key": "postgres://app@postgres.example.test:5432/app#7",
+                    "value": {
+                      "sock": 7,
+                      "uses": 4
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "operator": "kv/delete",
+              "ok": {
+                "existed": true
+              }
+            }
+          ],
+          "expect": {
+            "state": "connecting",
+            "emitCounts": {
+              "PG_OPEN": 1,
+              "PG_POOL_LISTED": 1,
+              "PG_POOL_TAKEN": 1
+            },
+            "neverEmits": [
+              "STORE_FAILED"
+            ]
           }
-         ]
+        },
+        {
+          "event": "PG_PING_SENT",
+          "payload": {
+            "bytes": 5,
+            "key": "ping"
+          }
+        },
+        {
+          "event": "PG_PONG",
+          "payload": {
+            "data": "RQAAAD1TRkFUQUwAVkZBVEFMAEM1N1AwMQBNdGVybWluYXRpbmcgY29ubmVjdGlvbgAA",
+            "eof": false,
+            "key": "recv"
+          },
+          "expect": {
+            "state": "connecting",
+            "effects": [
+              {
+                "type": "os/close"
+              },
+              {
+                "type": "os/tcp-connect"
+              }
+            ],
+            "neverEmits": [
+              "STORE_FAILED",
+              "PG_WIRE_SENT"
+            ],
+            "entity": {
+              "sock": -1,
+              "uses": 0
+            }
+          }
         }
-       }
-      ]
-     }
+      ],
+      "note": "An ErrorResponse instead of ReadyForQuery: closed, fresh connect. A write, which never runs on a session it has not checked."
     },
     {
-     "event": "ROWS_SQL",
-     "payload": {
-      "key": "k4",
-      "sql": "SELECT * FROM missing_table",
-      "params": []
-     },
-     "from": "ready",
-     "expect": {
-      "state": "running",
-      "emits": [
-       {
-        "event": "PG_WIRE_SENT",
-        "payload": {
-         "stage": "statement",
-         "sql": "SELECT * FROM missing_table",
-         "params": [],
-         "frame": "UAAAACMAU0VMRUNUICogRlJPTSBtaXNzaW5nX3RhYmxlAAAAQgAAAAwAAAAAAAAAAEQAAAAGUABFAAAACQAAAAAAUwAAAAQ="
+      "id": "control-an-idle-session-in-a-transaction-is-not-used-for-a-write",
+      "steps": [
+        {
+          "event": "ROWS_WRITE",
+          "payload": {
+            "key": "k",
+            "batch": {
+              "ops": [
+                {
+                  "kind": "create",
+                  "entityType": "Ticket",
+                  "data": {
+                    "id": "t1",
+                    "title": "x"
+                  }
+                }
+              ],
+              "onFailure": "stop"
+            }
+          },
+          "from": "ready",
+          "entity": {
+            "id": "f",
+            "schema": {
+              "tickets": {
+                "id": "text",
+                "created_at": "other",
+                "updated_at": "other",
+                "title": "text",
+                "status": "text",
+                "priority": "other",
+                "tags": "jsonb"
+              }
+            }
+          },
+          "answers": [
+            {
+              "operator": "kv/scan",
+              "ok": {
+                "entries": [
+                  {
+                    "key": "postgres://app@postgres.example.test:5432/app#7",
+                    "value": {
+                      "sock": 7,
+                      "uses": 4
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "operator": "kv/delete",
+              "ok": {
+                "existed": true
+              }
+            }
+          ],
+          "expect": {
+            "state": "connecting",
+            "emitCounts": {
+              "PG_OPEN": 1,
+              "PG_POOL_LISTED": 1,
+              "PG_POOL_TAKEN": 1
+            },
+            "neverEmits": [
+              "STORE_FAILED"
+            ]
+          }
+        },
+        {
+          "event": "PG_PING_SENT",
+          "payload": {
+            "bytes": 5,
+            "key": "ping"
+          }
+        },
+        {
+          "event": "PG_PONG",
+          "payload": {
+            "data": "WgAAAAVU",
+            "eof": false,
+            "key": "recv"
+          },
+          "expect": {
+            "state": "connecting",
+            "effects": [
+              {
+                "type": "os/close"
+              },
+              {
+                "type": "os/tcp-connect"
+              }
+            ],
+            "neverEmits": [
+              "STORE_FAILED",
+              "PG_WIRE_SENT"
+            ],
+            "entity": {
+              "sock": -1,
+              "uses": 0
+            }
+          }
         }
-       }
       ],
-      "neverEmits": [
-       "STORE_FAILED"
-      ]
-     },
-     "entity": {
-      "id": "f",
-      "sock": 3
-     }
+      "note": "ReadyForQuery T is not idle: closed, fresh connect. A write, which never runs on a session it has not checked."
     },
     {
      "event": "PG_RECEIVED",
@@ -1075,99 +2249,8 @@
          "code": "42P01",
          "message": "relation \"missing_table\" does not exist"
         }
-       }
-      ]
-     }
-    }
-   ],
-   "credentials": {
-    "POSTGRES_PASSWORD": "secret"
-   },
-   "note": "ROWS_SQL runs the caller's statement as given, so it keeps its own session and never borrows or returns one: same answers as without a pool."
-  },
-  {
-   "id": "control-no-idle-session-connects-fresh",
-   "steps": [
-    {
-     "event": "ROW_READ",
-     "payload": {
-      "key": "k",
-      "entityType": "Ticket",
-      "id": "t1"
-     },
-     "from": "ready",
-     "entity": {
-      "id": "f"
-     },
-     "answers": [
-      {
-       "operator": "kv/scan",
-       "ok": {
-        "entries": []
-       }
-      }
-     ],
-     "expect": {
-      "state": "connecting",
-      "emitCounts": {
-       "PG_OPEN": 1,
-       "PG_POOL_LISTED": 1
-      },
-      "neverEmits": [
-       "STORE_FAILED"
-      ]
-     }
-    }
-   ],
-   "note": "An empty pool: the ask signs in on a new connection as before."
-  },
-  {
-   "id": "good-an-idle-session-is-taken-and-checked-with-sync",
-   "steps": [
-    {
-     "event": "ROW_READ",
-     "payload": {
-      "key": "k",
-      "entityType": "Ticket",
-      "id": "t1"
-     },
-     "from": "ready",
-     "entity": {
-      "id": "f"
-     },
-     "answers": [
-      {
-       "operator": "kv/scan",
-       "ok": {
-        "entries": [
-         {
-          "key": "postgres://app@postgres.example.test:5432/app#7",
-          "value": {
-           "sock": 7,
-           "uses": 4
-          }
-         }
-        ]
-       }
-      },
-      {
-       "operator": "kv/delete",
-       "ok": {
-        "existed": true
-       }
-      }
-     ],
-     "expect": {
-      "state": "connecting",
-      "emitCounts": {
-       "PG_OPEN": 1,
-       "PG_POOL_LISTED": 1,
-       "PG_POOL_TAKEN": 1
-      },
-      "neverEmits": [
-       "STORE_FAILED"
-      ]
-     }
+      ],
+      "note": "The Sync read failed: closed, fresh connect. A write, which never runs on a session it has not checked."
     },
     {
      "event": "PG_PING_SENT",
@@ -1191,14 +2274,8 @@
          "key": "recv",
          "delayMs": 5000
         }
-       }
       ],
-      "entity": {
-       "sock": 7,
-       "lease": -1,
-       "uses": 4
-      }
-     }
+      "note": "The Sync could not be sent: nothing reached the server, so the ask connects fresh (the read is issued only after the send, so no second answer follows). A write, which never runs on a session it has not checked."
     },
     {
      "event": "PG_PONG",
@@ -1222,46 +2299,72 @@
            "kind": "text",
            "text": "t1"
           }
-         ],
-         "frame": "UAAAAC8AU0VMRUNUICogRlJPTSAidGlja2V0cyIgV0hFUkUgImlkIiA9ICQxAAAAQgAAABIAAAAAAAEAAAACdDEAAEQAAAAGUABFAAAACQAAAAAAUwAAAAQ="
         }
-       }
       ],
-      "neverEmits": [
-       "STORE_FAILED"
-      ],
-      "entity": {
-       "sock": 7
-      }
-     }
-    }
-   ],
-   "note": "Sync answered by ReadyForQuery I: the session is alive and idle, so the ask runs on it with no sign-in."
-  },
-  {
-   "id": "control-a-lost-take-connects-fresh",
-   "steps": [
+      "note": "A read can run twice, so it skips the Sync check and sends its statement on the taken session straight away."
+    },
     {
-     "event": "ROW_READ",
-     "payload": {
-      "key": "k",
-      "entityType": "Ticket",
-      "id": "t1"
-     },
-     "from": "ready",
-     "entity": {
-      "id": "f"
-     },
-     "answers": [
-      {
-       "operator": "kv/scan",
-       "ok": {
-        "entries": [
-         {
-          "key": "postgres://app@postgres.example.test:5432/app#7",
-          "value": {
-           "sock": 7,
-           "uses": 4
+      "id": "good-a-read-on-a-taken-session-that-turns-out-closed-connects-fresh",
+      "steps": [
+        {
+          "event": "ROW_READ",
+          "payload": {
+            "key": "k",
+            "entityType": "Ticket",
+            "id": "t1"
+          },
+          "from": "ready",
+          "entity": {
+            "id": "f"
+          },
+          "answers": [
+            {
+              "operator": "kv/scan",
+              "ok": {
+                "entries": [
+                  {
+                    "key": "postgres://app@postgres.example.test:5432/app#7",
+                    "value": {
+                      "sock": 7,
+                      "uses": 4
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "operator": "kv/delete",
+              "ok": {
+                "existed": true
+              }
+            }
+          ]
+        },
+        {
+          "event": "PG_RECEIVED",
+          "payload": {
+            "data": "",
+            "eof": true,
+            "key": "recv"
+          },
+          "expect": {
+            "state": "connecting",
+            "effects": [
+              {
+                "type": "os/close"
+              },
+              {
+                "type": "os/tcp-connect"
+              }
+            ],
+            "neverEmits": [
+              "STORE_FAILED"
+            ],
+            "entity": {
+              "sock": -1,
+              "uses": 0,
+              "unprobed": false
+            }
           }
          }
         ]
@@ -1780,90 +2883,8 @@
          "key": "k",
          "message": "the connection pool cannot be read: kv store pg-pool is not granted"
         }
-       }
-      ]
-     }
-    }
-   ],
-   "note": "A pool the program cannot read is a configuration fault, answered as one."
-  },
-  {
-   "id": "good-a-pooled-socket-is-released-from-the-row-once-stored",
-   "steps": [
-    {
-     "event": "PG_POOLED",
-     "payload": {},
-     "from": "ready",
-     "entity": {
-      "id": "f",
-      "parked": 3
-     },
-     "expect": {
-      "state": "ready",
-      "effects": [],
-      "entity": {
-       "parked": -1
-      }
-     }
-    }
-   ]
-  },
-  {
-   "id": "control-a-socket-the-pool-refuses-is-closed",
-   "steps": [
-    {
-     "event": "PG_POOL_PUT_FAILED",
-     "payload": {
-      "error": "full"
-     },
-     "from": "ready",
-     "entity": {
-      "id": "f",
-      "parked": 3
-     },
-     "expect": {
-      "state": "ready",
-      "effects": [
-       {
-        "type": "os/close"
-       }
       ],
-      "entity": {
-       "parked": -1
-      }
-     }
-    }
-   ]
-  },
-  {
-   "id": "good-a-pooled-session-asks-the-server-to-close-it-when-idle",
-   "steps": [
-    {
-     "event": "ROW_READ",
-     "payload": {
-      "key": "k",
-      "entityType": "Ticket",
-      "id": "t1"
-     },
-     "from": "ready",
-     "entity": {
-      "id": "f"
-     },
-     "answers": [
-      {
-       "operator": "kv/scan",
-       "ok": {
-        "entries": []
-       }
-      }
-     ],
-     "expect": {
-      "state": "connecting",
-      "emitCounts": {
-       "PG_OPEN": 1,
-       "PG_POOL_LISTED": 1
-      }
-     }
+      "note": "The stream ends with no reply: the session was closed, so the read connects fresh and runs again."
     },
     {
      "event": "PG_CONNECTED",
@@ -1897,12 +2918,374 @@
          "params": [],
          "frame": "AAAAdQADAAB1c2VyAGFwcABkYXRhYmFzZQBhcHAAY2xpZW50X2VuY29kaW5nAFVURjgAb3B0aW9ucwAtYyBzdGF0ZW1lbnRfdGltZW91dD0xMDAwMCAtYyBpZGxlX3Nlc3Npb25fdGltZW91dD02MDAwMAAA"
         }
-       }
       ]
-     }
+    },
+    {
+      "id": "control-a-socket-the-pool-refuses-is-closed",
+      "steps": [
+        {
+          "event": "PG_POOL_PUT_FAILED",
+          "payload": {
+            "error": "full"
+          },
+          "from": "ready",
+          "entity": {
+            "id": "f",
+            "parked": 3
+          },
+          "expect": {
+            "state": "ready",
+            "effects": [
+              {
+                "type": "os/close"
+              }
+            ],
+            "entity": {
+              "parked": -1
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "good-a-pooled-session-asks-the-server-to-close-it-when-idle",
+      "steps": [
+        {
+          "event": "ROW_READ",
+          "payload": {
+            "key": "k",
+            "entityType": "Ticket",
+            "id": "t1"
+          },
+          "from": "ready",
+          "entity": {
+            "id": "f"
+          },
+          "answers": [
+            {
+              "operator": "kv/scan",
+              "ok": {
+                "entries": []
+              }
+            }
+          ],
+          "expect": {
+            "state": "connecting",
+            "emitCounts": {
+              "PG_OPEN": 1,
+              "PG_POOL_LISTED": 1
+            }
+          }
+        },
+        {
+          "event": "PG_CONNECTED",
+          "payload": {
+            "sock": 3,
+            "key": "connect"
+          },
+          "expect": {
+            "state": "negotiating"
+          }
+        },
+        {
+          "event": "PG_RECEIVED",
+          "payload": {
+            "data": "Tg==",
+            "eof": false,
+            "key": "recv"
+          },
+          "expect": {
+            "state": "startup",
+            "emits": [
+              {
+                "event": "PG_WIRE_SENT",
+                "payload": {
+                  "stage": "startup",
+                  "sql": "",
+                  "params": [],
+                  "frame": "AAAAdQADAAB1c2VyAGFwcABkYXRhYmFzZQBhcHAAY2xpZW50X2VuY29kaW5nAFVURjgAb3B0aW9ucwAtYyBzdGF0ZW1lbnRfdGltZW91dD0xMDAwMCAtYyBpZGxlX3Nlc3Npb25fdGltZW91dD02MDAwMAAA"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "note": "With a pool the startup options add idle_session_timeout (poolIdleMs, 60000 by default): the server closes a pooled session left idle that long, so sessions a replaced release left in its own pool do not stay open. Without a pool the startup frame is unchanged (postgres-twin good-trusted-login-runs-the-parked-ask)."
+    },
+    {
+      "id": "good-a-session-without-a-tables-kinds-reads-the-ones-the-pool-kept",
+      "steps": [
+        {
+          "event": "PG_KINDED",
+          "payload": {},
+          "from": "running",
+          "entity": {
+            "id": "f",
+            "key": "k",
+            "op": "query",
+            "table": "tickets",
+            "needKinds": true,
+            "fresh": false,
+            "covered": false,
+            "sock": 7,
+            "fields": [
+              "id",
+              "title"
+            ]
+          },
+          "expect": {
+            "state": "running",
+            "effects": [
+              {
+                "type": "kv/get"
+              }
+            ],
+            "neverEmits": [
+              "STORE_FAILED"
+            ],
+            "emitCounts": {
+              "PG_KINDS_CACHED": 1
+            },
+            "entity": {
+              "kindsTried": true,
+              "schema": {
+                "tickets": {
+                  "id": "text",
+                  "created_at": "other",
+                  "updated_at": "other",
+                  "title": "text"
+                }
+              }
+            }
+          },
+          "answers": [
+            {
+              "operator": "kv/get",
+              "ok": {
+                "found": true,
+                "value": {
+                  "kinds": {
+                    "id": "text",
+                    "created_at": "other",
+                    "updated_at": "other",
+                    "title": "text"
+                  },
+                  "types": {
+                    "id": "text",
+                    "created_at": "timestamp with time zone",
+                    "updated_at": "timestamp with time zone",
+                    "title": "text"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      ],
+      "note": "A fresh session holds no column kinds for the table: it asks the pool store for the ones an earlier session read before asking the server."
+    },
+    {
+      "id": "good-kept-kinds-that-cover-the-statement-skip-information-schema",
+      "steps": [
+        {
+          "event": "PG_KINDS_CACHED",
+          "payload": {
+            "found": true,
+            "value": {
+              "kinds": {
+                "id": "text",
+                "created_at": "other",
+                "updated_at": "other",
+                "title": "text"
+              },
+              "types": {
+                "id": "text",
+                "created_at": "timestamp with time zone",
+                "updated_at": "timestamp with time zone",
+                "title": "text"
+              }
+            }
+          },
+          "from": "running",
+          "entity": {
+            "id": "f",
+            "key": "k",
+            "op": "query",
+            "table": "tickets",
+            "needKinds": true,
+            "fresh": false,
+            "covered": false,
+            "sock": 7,
+            "fields": [
+              "id",
+              "title"
+            ],
+            "kindsTried": true
+          },
+          "expect": {
+            "state": "running",
+            "neverEmits": [
+              "STORE_FAILED"
+            ],
+            "entity": {
+              "schema": {
+                "tickets": {
+                  "id": "text",
+                  "created_at": "other",
+                  "updated_at": "other",
+                  "title": "text"
+                }
+              },
+              "types": {
+                "tickets": {
+                  "id": "text",
+                  "created_at": "timestamp with time zone",
+                  "updated_at": "timestamp with time zone",
+                  "title": "text"
+                }
+              },
+              "covered": true
+            }
+          }
+        }
+      ],
+      "note": "The kept kinds know every field the statement names, so no column list is read from the server."
+    },
+    {
+      "id": "control-no-kept-kinds-reads-information-schema",
+      "steps": [
+        {
+          "event": "PG_KINDS_CACHED",
+          "payload": {
+            "found": false
+          },
+          "from": "running",
+          "entity": {
+            "id": "f",
+            "key": "k",
+            "op": "query",
+            "table": "tickets",
+            "needKinds": true,
+            "fresh": false,
+            "covered": false,
+            "sock": 7,
+            "fields": [
+              "id",
+              "title"
+            ],
+            "kindsTried": true
+          },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "PG_WIRE_SENT",
+                "payload": {
+                  "stage": "discover",
+                  "sql": "SELECT column_name, data_type FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = $1"
+                }
+              }
+            ],
+            "neverEmits": [
+              "STORE_FAILED"
+            ]
+          }
+        }
+      ],
+      "note": "Nothing kept for the table: the session reads its column list from the server as before."
+    },
+    {
+      "id": "control-an-unreadable-kept-kinds-store-reads-information-schema",
+      "steps": [
+        {
+          "event": "PG_KINDS_UNCACHED",
+          "payload": {
+            "error": "kv down"
+          },
+          "from": "running",
+          "entity": {
+            "id": "f",
+            "key": "k",
+            "op": "query",
+            "table": "tickets",
+            "needKinds": true,
+            "fresh": false,
+            "covered": false,
+            "sock": 7,
+            "fields": [
+              "id",
+              "title"
+            ],
+            "kindsTried": true
+          },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "PG_WIRE_SENT",
+                "payload": {
+                  "stage": "discover",
+                  "sql": "SELECT column_name, data_type FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = $1"
+                }
+              }
+            ],
+            "neverEmits": [
+              "STORE_FAILED"
+            ]
+          }
+        }
+      ],
+      "note": "A failed read of the kept kinds is no answer: the session reads the column list from the server."
+    },
+    {
+      "id": "control-an-ensure-never-reads-kept-kinds",
+      "steps": [
+        {
+          "event": "PG_KINDED",
+          "payload": {},
+          "from": "running",
+          "entity": {
+            "id": "f",
+            "key": "k",
+            "op": "ensure",
+            "table": "tickets",
+            "needKinds": true,
+            "fresh": false,
+            "covered": false,
+            "sock": 7,
+            "fields": [
+              "id",
+              "title"
+            ],
+            "columns": [
+              {
+                "name": "title",
+                "type": "string"
+              }
+            ]
+          },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "PG_WIRE_SENT",
+                "payload": {
+                  "stage": "discover",
+                  "sql": "SELECT column_name, data_type FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = $1"
+                }
+              }
+            ],
+            "neverEmits": [
+              "STORE_FAILED"
+            ],
+            "emitCounts": {
+              "PG_KINDS_CACHED": 0,
+              "PG_KINDS_UNCACHED": 0
+            }
+          }
+        }
+      ],
+      "note": "An ensure changes the table, so it always reads the column list from the server."
     }
-   ],
-   "note": "With a pool the startup options add idle_session_timeout (poolIdleMs, 60000 by default): the server closes a pooled session left idle that long, so sessions a replaced release left in its own pool do not stay open. Without a pool the startup frame is unchanged (postgres-twin good-trusted-login-runs-the-parked-ask)."
-  }
- ]
+  ]
 }
