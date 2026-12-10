@@ -143,6 +143,8 @@ orbital BrowseItemOrbital {
           orderBy: @config.orderBy
           offset: 0
         })
+        (when @config.keptCopy (emit BROWSE_ASK { key: (str/concat @config.keptKey ":" (default ?id "")) }))
+        (when @config.keptCopy (render-ui main <Kept.traits.BrowseKeptView linkedEntity={BrowseItem} keptKey={(str/concat @config.keptKey ":" (default ?id ""))} browseLook={@config.browseLook} columns={@config.columns} fields={@config.fields} cols={@config.cols} gap={@config.gap} imageField={@config.imageField} imageLook={@config.imageLook} surface={@config.surface} displayPageSize={@config.displayPageSize} itemActions={@config.itemActions} itemClickEvent={@config.itemClickEvent} maxInlineActions={@config.maxInlineActions} viewerRole={@config.viewerRole} emptyTitle={@config.emptyTitle} emptyDescription={@config.emptyDescription} emptyIcon={@config.emptyIcon} />))
       ;; REFETCH_* stays in `browsing` and DOES NOT replace the data-grid
       ;; with a spinner. Replacing during search-as-you-type unmounts the
       ;; grid every keystroke and causes a visible flicker. The fetch fires
@@ -260,11 +262,14 @@ orbital BrowseItemOrbital {
           orderBy: @config.orderBy
           offset: 0
         })
-        (if (= @config.browseLook gallery)
-          (render-ui main { type: skeleton, variant: grid, rows: 6 })
-          (if (or (= @config.browseLook feed) (= @config.browseLook master-detail) (= @config.browseLook triage))
-            (render-ui main { type: skeleton, variant: list, rows: 6 })
-            (render-ui main { type: skeleton, variant: table, rows: 6 })))
+        (when @config.keptCopy (emit BROWSE_ASK { key: (str/concat @config.keptKey ":" (default ?id "")) }))
+        (if @config.keptCopy
+          (render-ui main <Kept.traits.BrowseKeptView linkedEntity={BrowseItem} keptKey={(str/concat @config.keptKey ":" (default ?id ""))} browseLook={@config.browseLook} columns={@config.columns} fields={@config.fields} cols={@config.cols} gap={@config.gap} imageField={@config.imageField} imageLook={@config.imageLook} surface={@config.surface} displayPageSize={@config.displayPageSize} itemActions={@config.itemActions} itemClickEvent={@config.itemClickEvent} maxInlineActions={@config.maxInlineActions} viewerRole={@config.viewerRole} emptyTitle={@config.emptyTitle} emptyDescription={@config.emptyDescription} emptyIcon={@config.emptyIcon} />)
+          (if (= @config.browseLook gallery)
+            (render-ui main { type: skeleton, variant: grid, rows: 6 })
+            (if (or (= @config.browseLook feed) (= @config.browseLook master-detail) (= @config.browseLook triage))
+              (render-ui main { type: skeleton, variant: list, rows: 6 })
+              (render-ui main { type: skeleton, variant: table, rows: 6 }))))
     }
 
     emits {

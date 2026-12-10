@@ -103,7 +103,12 @@ orbital BrowseKeptOrbital {
     }
 
     state kept {
-      INIT -> kept
+      INIT -> waiting
+        (if (= @config.browseLook gallery)
+          (render-ui main { type: skeleton, variant: grid, rows: 6 })
+          (if (or (= @config.browseLook feed) (= @config.browseLook master-detail) (= @config.browseLook triage))
+            (render-ui main { type: skeleton, variant: list, rows: 6 })
+            (render-ui main { type: skeleton, variant: table, rows: 6 })))
       BROWSE_LIVE -> live when (= ?key @config.keptKey)
         (render-ui main null)
     }
