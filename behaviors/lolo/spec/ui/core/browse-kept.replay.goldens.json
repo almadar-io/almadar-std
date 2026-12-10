@@ -89,7 +89,7 @@
      "from": "waiting",
      "event": "BROWSE_KEPT",
      "payload": {
-      "key": "approvals-queue",
+      "key": "approvals-queue:",
       "rows": [
        {
         "id": "a1",
@@ -104,13 +104,15 @@
       "state": "kept",
       "effects": [
        {
-        "type": "render-ui",
-        "arg0": "main"
+        "type": "if"
        }
       ]
      }
     }
-   ]
+   ],
+   "config": {
+    "keptKey": "approvals-queue:"
+   }
   },
   {
    "id": "the-kept-view-gives-way-when-the-live-list-lands",
@@ -124,7 +126,7 @@
      "from": "kept",
      "event": "BROWSE_LIVE",
      "payload": {
-      "key": "approvals-queue",
+      "key": "approvals-queue:",
       "rows": [
        {
         "id": "a1",
@@ -146,7 +148,10 @@
       ]
      }
     }
-   ]
+   ],
+   "config": {
+    "keptKey": "approvals-queue:"
+   }
   },
   {
    "id": "control-a-kept-list-arriving-after-the-live-one-is-not-drawn",
@@ -160,7 +165,7 @@
      "from": "live",
      "event": "BROWSE_KEPT",
      "payload": {
-      "key": "approvals-queue",
+      "key": "approvals-queue:",
       "rows": [
        {
         "id": "a1",
@@ -175,7 +180,10 @@
       "state": "live"
      }
     }
-   ]
+   ],
+   "config": {
+    "keptKey": "approvals-queue:"
+   }
   },
   {
    "id": "the-kept-view-draws-rows-whose-relation-fields-hold-the-included-row",
@@ -190,7 +198,7 @@
      "from": "waiting",
      "event": "BROWSE_KEPT",
      "payload": {
-      "key": "k",
+      "key": "approvals-queue:",
       "rows": [
        {
         "id": "a1",
@@ -206,13 +214,15 @@
       "state": "kept",
       "effects": [
        {
-        "type": "render-ui",
-        "arg0": "main"
+        "type": "if"
        }
       ]
      }
     }
-   ]
+   ],
+   "config": {
+    "keptKey": "approvals-queue:"
+   }
   },
   {
    "id": "control-a-kept-row-without-an-id-is-refused",
@@ -226,10 +236,72 @@
      "from": "waiting",
      "event": "BROWSE_KEPT",
      "payload": {
-      "key": "k",
+      "key": "approvals-queue:",
       "rows": [
        {
         "name": "Mia"
+       }
+      ]
+     },
+     "expect": {
+      "fired": false,
+      "state": "waiting"
+     }
+    }
+   ],
+   "config": {
+    "keptKey": "approvals-queue:"
+   }
+  },
+  {
+   "id": "control-a-kept-read-under-another-list-s-key-is-not-drawn",
+   "config": {
+    "keptKey": "approvals-queue:"
+   },
+   "entity": {
+    "id": "v",
+    "name": "n"
+   },
+   "steps": [
+    {
+     "trait": "BrowseKeptView",
+     "from": "waiting",
+     "event": "BROWSE_KEPT",
+     "payload": {
+      "key": "budgets:client-7",
+      "rows": [
+       {
+        "id": "b1"
+       }
+      ]
+     },
+     "expect": {
+      "fired": false,
+      "state": "waiting"
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-feed-list-keeps-its-skeleton-instead-of-drawing-kept-rows",
+   "config": {
+    "keptKey": "approvals-queue:",
+    "browseLook": "feed"
+   },
+   "entity": {
+    "id": "v",
+    "name": "n"
+   },
+   "steps": [
+    {
+     "trait": "BrowseKeptView",
+     "from": "waiting",
+     "event": "BROWSE_KEPT",
+     "payload": {
+      "key": "approvals-queue:",
+      "rows": [
+       {
+        "id": "a1"
        }
       ]
      },

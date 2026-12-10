@@ -1,7 +1,8 @@
 app std-browse [
   version: "2.6.0",
   locales: [en, ar, sl],
-  description: "std-browse as a Function — single primitive: data-grid. Owns the fetch + REFETCH (query/filter/page) state machine. Consumers configure fields/imageField/itemActions/cols/gap/variant; the atom renders the grid. Each `fields[]` entry accepts `{ name, label, variant }` plus optional `referenceEntity` + `displayField` to render a foreign-key column as the joined entity's display value (data-grid resolves @list[referenceEntity] at render time when both keys are present). `browseLook` (table default / dense / feed / gallery / master-detail / triage) selects one of six render bodies; dense/feed/gallery were folded in from std-browse-dense/-feed/-gallery (Phase 5.B); master-detail (split record view driven by the guarded VIEW/CLOSE self-transitions) and triage (inbox rows) were folded in 2026-07-26. Consumers retarget by setting browseLook."
+  description: "std-browse as a Function — single primitive: data-grid. Owns the fetch + REFETCH (query/filter/page) state machine. Consumers configure fields/imageField/itemActions/cols/gap/variant; the atom renders the grid. Each `fields[]` entry accepts `{ name, label, variant }` plus optional `referenceEntity` + `displayField` to render a foreign-key column as the joined entity's display value (data-grid resolves @list[referenceEntity] at render time when both keys are present). `browseLook` (table default / dense / feed / gallery / master-detail / triage) selects one of six render bodies; dense/feed/gallery were folded in from std-browse-dense/-feed/-gallery (Phase 5.B); master-detail (split record view driven by the guarded VIEW/CLOSE self-transitions) and triage (inbox rows) were folded in 2026-07-26. Consumers retarget by setting browseLook.",
+  kv: { answers: [read, write] }
 ]
 type BadgeColor = "default" | "primary" | "secondary" | "success" | "warning" | "danger" | "error" | "info" | "neutral" | "destructive"
 type BrowseFieldSpec = { name : field @entity!, label : string, variant : h3 | h4 | overline | avatar | body | caption | badge | small | progress, icon : string, format : date | time | datetime | currency | number | boolean | percent, key : string, header : string, colorMap : Map string BadgeColor, labels : Map string string }
@@ -26,6 +27,8 @@ orbital BrowseItemOrbital {
     type BrowseItemLoadFailed = Event { error : string, code : string } "Fired when the BrowseItem collection fails to load"
 
     type BrowseItemRelatedLoaded = Event { data : [BrowseItemRelatedRow]! } "Related rows whose text matches the query loaded"
+
+  uses Kept from "std/behaviors/std-browse-kept"
 
   entity BrowseItem [runtime] {
     id : string!
@@ -86,8 +89,9 @@ orbital BrowseItemOrbital {
           orderBy: @config.orderBy
           offset: 0
         })
-        (when @config.keptCopy (emit BROWSE_ASK { key: @config.keptKey }))
-        (when (not @config.keptCopy)
+        (when @config.keptCopy (emit BROWSE_ASK { key: (str/concat @config.keptKey ":" (default ?id "")) }))
+        (if @config.keptCopy
+          (render-ui main <Kept.traits.BrowseKeptView linkedEntity={BrowseItem} keptKey={(str/concat @config.keptKey ":" (default ?id ""))} browseLook={@config.browseLook} columns={@config.columns} fields={@config.fields} cols={@config.cols} gap={@config.gap} imageField={@config.imageField} imageLook={@config.imageLook} surface={@config.surface} displayPageSize={@config.displayPageSize} itemActions={@config.itemActions} itemClickEvent={@config.itemClickEvent} maxInlineActions={@config.maxInlineActions} viewerRole={@config.viewerRole} emptyTitle={@config.emptyTitle} emptyDescription={@config.emptyDescription} emptyIcon={@config.emptyIcon} />)
           (if (= @config.browseLook gallery)
             (render-ui main { type: skeleton, variant: grid, rows: 6 })
             (if (or (= @config.browseLook feed) (= @config.browseLook master-detail) (= @config.browseLook triage))
@@ -95,7 +99,7 @@ orbital BrowseItemOrbital {
               (render-ui main { type: skeleton, variant: table, rows: 6 }))))
       BrowseItemLoaded -> browsing
         (when (validate/required ?totalCount) (set @entity.browseTotalCount ?totalCount))
-        (when @config.keptCopy (emit BROWSE_ROWS { key: @config.keptKey, rows: ?data }))
+        (when @config.keptCopy (emit BROWSE_ROWS { key: (str/concat @config.keptKey ":" @entity.browseParentId), rows: ?data }))
         (render-ui main {
           children: [(if (= @config.browseLook dense)
           @config.denseBodyContent
@@ -436,7 +440,7 @@ orbital BrowseItemOrbital {
         @tier "presentation"
       keptCopy : boolean = false
         @label "Keep a copy in the browser?"
-        @description "On: the list asks BrowseKeptCache for the rows kept under keptKey (BROWSE_ASK) and hands each arrival load to it (BROWSE_ROWS); the call site draws a BrowseKeptView with the same columns and actions just above the list, which shows the kept rows (or a skeleton) until the live rows land. Off: the list draws its own skeleton and keeps nothing."
+        @description "On: while the list loads it draws a BrowseKeptView (std-browse-kept) of its own look, asks for the rows kept under keptKey and the parent id (BROWSE_ASK), and hands each arrival load on (BROWSE_ROWS). The page must mount one BrowseKeptCache (std-browse-kept) and grant the answers kv store. Off: the list draws a skeleton and keeps nothing."
         @tier "presentation"
       keptKey : string = ""
         @label "Kept copy key"
@@ -1017,5 +1021,7 @@ orbital BrowseItemOrbital {
   ;; need to re-declare on the bind site. Domain-specific actions
   ;; (ADD_TO_CART, FAVORITE, etc.) still need to be declared by the
   ;; consumer or wired via call-site emits override.
-  page "/browseitems" as BrowseItemPage -> BrowseItemBrowse
+  trait BrowseItemKeptCache = Kept.traits.BrowseKeptCache {}
+
+  page "/browseitems" as BrowseItemPage -> BrowseItemBrowse, BrowseItemKeptCache
 }

@@ -5,6 +5,7 @@ app std-browse-kept [
   kv: { answers: [read, write] }
 ]
 type BadgeColor = "default" | "primary" | "secondary" | "success" | "warning" | "danger" | "error" | "info" | "neutral" | "destructive"
+type BrowseFieldSpec = { name : field @entity!, label : string, variant : h3 | h4 | overline | avatar | body | caption | badge | small | progress, icon : string, format : date | time | datetime | currency | number | boolean | percent, key : string, header : string, colorMap : Map string BadgeColor, labels : Map string string }
 type ColumnSpec = { key : string!, field : field @entity, header : string, label : string, width : string, align : left | center | right, className : string, weight : normal | medium | semibold, format : badge | date | datetime | currency | number | percent | boolean, icon : icon, sortable : boolean, colorMap : Map string BadgeColor, labels : Map string string, variant : h3 | h4, keys : [string], separator : string }
 type ItemAction = { label : string!, event : event, navigatesTo : string | SExpr, variant : primary | secondary | ghost | danger, icon : string, roles : [string], when : SExpr }
 
@@ -41,34 +42,79 @@ orbital BrowseKeptOrbital {
 
     state waiting {
       INIT -> waiting
-        (render-ui main { type: skeleton, variant: table, rows: 6 })
-      BROWSE_KEPT -> kept
-        (render-ui main {
-          type: table-view
-          look: dense
-          surface: none
-          columns: @config.columns
-          entity: (as ?rows BrowseKeptItems)
-          itemActions: (array/filter @config.itemActions (fn item (or (= (array/len (object/get @item roles [])) 0) (array/includes (object/get @item roles []) @config.viewerRole))))
-          itemClickEvent: @config.itemClickEvent
-          maxInlineActions: @config.maxInlineActions
-          emptyTitle: @config.emptyTitle
-          emptyDescription: @config.emptyDescription
-          emptyIcon: @config.emptyIcon
-        })
-      BROWSE_LIVE -> live
+        (if (= @config.browseLook gallery)
+          (render-ui main { type: skeleton, variant: grid, rows: 6 })
+          (if (or (= @config.browseLook feed) (= @config.browseLook master-detail) (= @config.browseLook triage))
+            (render-ui main { type: skeleton, variant: list, rows: 6 })
+            (render-ui main { type: skeleton, variant: table, rows: 6 })))
+      BROWSE_KEPT -> kept when (and (= ?key @config.keptKey) (or (= @config.browseLook dense) (or (= @config.browseLook table) (= @config.browseLook gallery))))
+        (if (= @config.browseLook dense)
+          (render-ui main {
+            type: table-view
+            look: dense
+            surface: none
+            columns: @config.columns
+            entity: (as ?rows BrowseKeptItems)
+            itemActions: (array/filter @config.itemActions (fn item (or (= (array/len (object/get @item roles [])) 0) (array/includes (object/get @item roles []) @config.viewerRole))))
+            itemClickEvent: @config.itemClickEvent
+            maxInlineActions: @config.maxInlineActions
+            pageSize: @config.displayPageSize
+            emptyTitle: @config.emptyTitle
+            emptyDescription: @config.emptyDescription
+            emptyIcon: @config.emptyIcon
+          })
+          (if (= @config.browseLook gallery)
+            (render-ui main {
+              type: data-grid
+              cols: @config.cols
+              entity: (as ?rows BrowseKeptItems)
+              fields: @config.fields
+              gap: lg
+              imageField: @config.imageField
+              imageLook: @config.imageLook
+              itemClickEvent: @config.itemClickEvent
+              itemActions: (array/filter @config.itemActions (fn item (or (= (array/len (object/get @item roles [])) 0) (array/includes (object/get @item roles []) @config.viewerRole))))
+              maxInlineActions: @config.maxInlineActions
+              minCardWidth: 260
+              emptyTitle: @config.emptyTitle
+              emptyDescription: @config.emptyDescription
+              emptyIcon: @config.emptyIcon
+              surface: @config.surface
+            })
+            (render-ui main {
+              type: data-grid
+              cols: @config.cols
+              entity: (as ?rows BrowseKeptItems)
+              fields: @config.fields
+              gap: @config.gap
+              imageField: @config.imageField
+              imageLook: @config.imageLook
+              itemClickEvent: @config.itemClickEvent
+              itemActions: (array/filter @config.itemActions (fn item (or (= (array/len (object/get @item roles [])) 0) (array/includes (object/get @item roles []) @config.viewerRole))))
+              maxInlineActions: @config.maxInlineActions
+              pageSize: @config.displayPageSize
+              emptyTitle: @config.emptyTitle
+              emptyDescription: @config.emptyDescription
+              emptyIcon: @config.emptyIcon
+              surface: @config.surface
+            })))
+      BROWSE_LIVE -> live when (= ?key @config.keptKey)
         (render-ui main null)
     }
 
     state kept {
       INIT -> kept
-      BROWSE_LIVE -> live
+      BROWSE_LIVE -> live when (= ?key @config.keptKey)
         (render-ui main null)
     }
 
     state live {
       INIT -> waiting
-        (render-ui main null)
+        (if (= @config.browseLook gallery)
+          (render-ui main { type: skeleton, variant: grid, rows: 6 })
+          (if (or (= @config.browseLook feed) (= @config.browseLook master-detail) (= @config.browseLook triage))
+            (render-ui main { type: skeleton, variant: list, rows: 6 })
+            (render-ui main { type: skeleton, variant: table, rows: 6 })))
     }
 
     emits {
@@ -85,26 +131,56 @@ orbital BrowseKeptOrbital {
         key : string
         rows : [BrowseKeptRow]!
       }
-        @description "The rows kept from the last visit, drawn until the live list lands."
+        @description "Rows kept from a visit; drawn only when the key is this list's own."
         @tier "internal"
       BROWSE_LIVE {
         key : string
         rows : [BrowseKeptRow]!
       }
-        @description "The live list landed: the kept rows give way to it."
+        @description "A list's live rows landed; this list's own give way to it."
         @tier "internal"
       *.BrowseKeptRead -> BROWSE_KEPT
       *.BROWSE_ROWS -> BROWSE_LIVE
     }
 
     config {
+      keptKey : string = ""
+        @label "Kept copy key"
+        @description "The key of the list this view stands in for (the list's keptKey and parent id); reads under any other key are not drawn."
+        @tier "internal"
+      browseLook : "table" | "dense" | "feed" | "gallery" | "master-detail" | "triage" = dense
+        @label "Look"
+        @description "The list's look. Dense draws its table, table and gallery its grid; feed, master-detail and triage draw only a skeleton until the live list lands."
+        @tier "presentation"
       columns : [ColumnSpec] = []
         @label "Columns"
-        @description "The live list's columns, the same ones its BrowseItemBrowse is given."
+        @description "The list's columns (dense look)."
+        @tier "presentation"
+      fields : [BrowseFieldSpec] = []
+        @label "Fields"
+        @description "The list's card fields (table and gallery looks)."
+        @tier "presentation"
+      cols : number = 1
+        @label "Grid columns"
+        @tier "presentation"
+      gap : string = md
+        @label "Grid gap"
+        @tier "presentation"
+      imageField : field @entity
+        @label "Image field"
+        @tier "presentation"
+      imageLook : "media" | "avatar" = media
+        @label "Image look"
+        @tier "presentation"
+      surface : "auto" | "none" = auto
+        @label "Surface"
+        @tier "presentation"
+      displayPageSize : number = 0
+        @label "Rows shown per page"
         @tier "presentation"
       itemActions : [ItemAction] = []
         @label "Row actions"
-        @description "The live list's row actions; they act on the kept rows at once."
+        @description "The list's row actions; they act on the kept rows at once."
         @tier "presentation"
       itemClickEvent : event = VIEW
         @label "Row click event"
