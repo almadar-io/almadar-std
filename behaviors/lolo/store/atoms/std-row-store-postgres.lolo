@@ -232,7 +232,7 @@ orbital RowStorePostgresOrbital {
         @tier "infra"
       readCacheMs : number = 0
         @label "Read cache time"
-        @description "How long, in milliseconds, the kernel keeps a read this driver answered and answers an identical read with it without running the driver (EXEC-STORE-8). A write through the kernel to the entity drops its kept reads at once; a write made outside this program is seen only after this time. 0 keeps none."
+        @description "How long, in milliseconds, each read reply says it stays good (its maxAgeMs): the kernel keeps it that long and answers an identical read with it without running the driver (EXEC-STORE-8). A write through the kernel to the entity drops its kept reads at once; a write made outside this program is seen only after this time. 0 keeps none."
         @synonyms "row cache, query cache"
         @tier "infra"
     }
@@ -912,7 +912,7 @@ orbital RowStorePostgresOrbital {
         (set @entity.inbox (bytes/from-string ""))
         (set @entity.seen { pos: 0, err: false, nd: 0, nb: 0, na: 0 })
         (set @entity.connUrl "")
-        (emit ROW_FOUND { key: @entity.key })
+        (emit ROW_FOUND { maxAgeMs: @config.readCacheMs, key: @entity.key })
       PG_FINISH -> ready when (and (= @entity.stage "statement") (= @entity.op "read") (not @entity.err.present) (> (array/len @entity.rows) 0))
         (set @entity.parked (if (and (!= @config.pool "") (!= @entity.op "sql") (= @entity.txn 73) (< (+ @entity.uses 1) @config.poolUses)) @entity.sock -1))
         (set @entity.closing (if (>= @entity.parked 0) -1 @entity.sock))
@@ -922,7 +922,7 @@ orbital RowStorePostgresOrbital {
         (set @entity.inbox (bytes/from-string ""))
         (set @entity.seen { pos: 0, err: false, nd: 0, nb: 0, na: 0 })
         (set @entity.connUrl "")
-        (emit ROW_FOUND { key: @entity.key, row: (array/nth @entity.rows 0) })
+        (emit ROW_FOUND { maxAgeMs: @config.readCacheMs, key: @entity.key, row: (array/nth @entity.rows 0) })
       PG_FINISH -> ready when (and (= @entity.stage "statement") (= @entity.op "ensure") @entity.err.present)
         (set @entity.parked (if (and (!= @config.pool "") (!= @entity.op "sql") (= @entity.txn 73) (< (+ @entity.uses 1) @config.poolUses)) @entity.sock -1))
         (set @entity.closing (if (>= @entity.parked 0) -1 @entity.sock))
@@ -986,7 +986,7 @@ orbital RowStorePostgresOrbital {
         (set @entity.inbox (bytes/from-string ""))
         (set @entity.seen { pos: 0, err: false, nd: 0, nb: 0, na: 0 })
         (set @entity.connUrl "")
-        (emit ROWS_LISTED { key: @entity.key, rows: @entity.rows })
+        (emit ROWS_LISTED { maxAgeMs: @config.readCacheMs, key: @entity.key, rows: @entity.rows })
       PG_FINISH -> ready when (and (or (= @entity.stage "statement") (= @entity.stage "count")) (= @entity.op "query") @entity.err.present (array/includes ["22P02", "22007", "22008", "22003", "42883", "42804"] @entity.err.code))
         (set @entity.parked (if (and (!= @config.pool "") (!= @entity.op "sql") (= @entity.txn 73) (< (+ @entity.uses 1) @config.poolUses)) @entity.sock -1))
         (set @entity.closing (if (>= @entity.parked 0) -1 @entity.sock))
@@ -1017,7 +1017,7 @@ orbital RowStorePostgresOrbital {
         (set @entity.seen { pos: 0, err: false, nd: 0, nb: 0, na: 0 })
         (set @entity.connUrl "")
         (set @entity.page (array/map @entity.rows (fn pr (object/omit @pr ["__total"]))))
-        (emit ROWS_IDS { key: @entity.key, ids: (array/map @entity.page (fn pi (let ((stx (object/get @pi "id" ""))) (if (validate/string @stx) @stx (json/stringify @stx))))), total: (if (= (object/get @entity.query "total" "exact") "none") (array/len @entity.rows) (if (and (> (array/len @entity.rows) 0) (validate/number (object/get @entity.rows "0.__total" null))) (let ((nmx (object/get @entity.rows "0.__total" null))) (if (validate/number @nmx) @nmx 0)) 0)) })
+        (emit ROWS_IDS { maxAgeMs: @config.readCacheMs, key: @entity.key, ids: (array/map @entity.page (fn pi (let ((stx (object/get @pi "id" ""))) (if (validate/string @stx) @stx (json/stringify @stx))))), total: (if (= (object/get @entity.query "total" "exact") "none") (array/len @entity.rows) (if (and (> (array/len @entity.rows) 0) (validate/number (object/get @entity.rows "0.__total" null))) (let ((nmx (object/get @entity.rows "0.__total" null))) (if (validate/number @nmx) @nmx 0)) 0)) })
       PG_FINISH -> ready when (and (= @entity.stage "statement") (= @entity.op "query") (not @entity.err.present) (!= @entity.project "ids"))
         (set @entity.parked (if (and (!= @config.pool "") (!= @entity.op "sql") (= @entity.txn 73) (< (+ @entity.uses 1) @config.poolUses)) @entity.sock -1))
         (set @entity.closing (if (>= @entity.parked 0) -1 @entity.sock))
@@ -1028,7 +1028,7 @@ orbital RowStorePostgresOrbital {
         (set @entity.seen { pos: 0, err: false, nd: 0, nb: 0, na: 0 })
         (set @entity.connUrl "")
         (set @entity.page (array/map @entity.rows (fn pr (object/omit @pr ["__total"]))))
-        (emit ROWS_PAGE { key: @entity.key, rows: @entity.page, total: (if (= (object/get @entity.query "total" "exact") "none") (array/len @entity.rows) (if (and (> (array/len @entity.rows) 0) (validate/number (object/get @entity.rows "0.__total" null))) (let ((nmx (object/get @entity.rows "0.__total" null))) (if (validate/number @nmx) @nmx 0)) 0)) })
+        (emit ROWS_PAGE { maxAgeMs: @config.readCacheMs, key: @entity.key, rows: @entity.page, total: (if (= (object/get @entity.query "total" "exact") "none") (array/len @entity.rows) (if (and (> (array/len @entity.rows) 0) (validate/number (object/get @entity.rows "0.__total" null))) (let ((nmx (object/get @entity.rows "0.__total" null))) (if (validate/number @nmx) @nmx 0)) 0)) })
       PG_FINISH -> ready when (and (= @entity.stage "count") (= @entity.op "query") (not @entity.err.present) (= @entity.project "ids"))
         (set @entity.parked (if (and (!= @config.pool "") (!= @entity.op "sql") (= @entity.txn 73) (< (+ @entity.uses 1) @config.poolUses)) @entity.sock -1))
         (set @entity.closing (if (>= @entity.parked 0) -1 @entity.sock))
@@ -1038,7 +1038,7 @@ orbital RowStorePostgresOrbital {
         (set @entity.inbox (bytes/from-string ""))
         (set @entity.seen { pos: 0, err: false, nd: 0, nb: 0, na: 0 })
         (set @entity.connUrl "")
-        (emit ROWS_IDS { key: @entity.key, ids: (array/map @entity.page (fn pi (let ((stx (object/get @pi "id" ""))) (if (validate/string @stx) @stx (json/stringify @stx))))), total: (if (> (array/len @entity.rows) 0) (let ((nmx (object/get @entity.rows "0.total" null))) (if (validate/number @nmx) @nmx 0)) 0) })
+        (emit ROWS_IDS { maxAgeMs: @config.readCacheMs, key: @entity.key, ids: (array/map @entity.page (fn pi (let ((stx (object/get @pi "id" ""))) (if (validate/string @stx) @stx (json/stringify @stx))))), total: (if (> (array/len @entity.rows) 0) (let ((nmx (object/get @entity.rows "0.total" null))) (if (validate/number @nmx) @nmx 0)) 0) })
       PG_FINISH -> ready when (and (= @entity.stage "count") (= @entity.op "query") (not @entity.err.present) (!= @entity.project "ids"))
         (set @entity.parked (if (and (!= @config.pool "") (!= @entity.op "sql") (= @entity.txn 73) (< (+ @entity.uses 1) @config.poolUses)) @entity.sock -1))
         (set @entity.closing (if (>= @entity.parked 0) -1 @entity.sock))
@@ -1048,7 +1048,7 @@ orbital RowStorePostgresOrbital {
         (set @entity.inbox (bytes/from-string ""))
         (set @entity.seen { pos: 0, err: false, nd: 0, nb: 0, na: 0 })
         (set @entity.connUrl "")
-        (emit ROWS_PAGE { key: @entity.key, rows: @entity.page, total: (if (> (array/len @entity.rows) 0) (let ((nmx (object/get @entity.rows "0.total" null))) (if (validate/number @nmx) @nmx 0)) 0) })
+        (emit ROWS_PAGE { maxAgeMs: @config.readCacheMs, key: @entity.key, rows: @entity.page, total: (if (> (array/len @entity.rows) 0) (let ((nmx (object/get @entity.rows "0.total" null))) (if (validate/number @nmx) @nmx 0)) 0) })
       PG_FINISH -> ready when (and (= @entity.stage "statement") (= @entity.op "write") (= @entity.halt.kind "failed"))
         (set @entity.parked (if (and (!= @config.pool "") (!= @entity.op "sql") (= @entity.txn 73) (< (+ @entity.uses 1) @config.poolUses)) @entity.sock -1))
         (set @entity.closing (if (>= @entity.parked 0) -1 @entity.sock))
@@ -1965,22 +1965,26 @@ orbital RowStorePostgresOrbital {
     emits {
       ROW_FOUND -> external {
         key : string!
+        maxAgeMs : number
         row : Row?
       }
         @tier "internal"
       ROWS_LISTED -> external {
         key : string!
+        maxAgeMs : number
         rows : [Row]!
       }
         @tier "internal"
       ROWS_PAGE -> external {
         key : string!
+        maxAgeMs : number
         rows : [Row]!
         total : number!
       }
         @tier "internal"
       ROWS_IDS -> external {
         key : string!
+        maxAgeMs : number
         ids : [string]!
         total : number!
       }

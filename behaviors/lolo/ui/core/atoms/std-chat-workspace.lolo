@@ -1,7 +1,8 @@
 app std-chat-workspace [
   version: "0.1.0",
   locales: [en, ar, sl],
-  description: "std-chat-workspace — a team-chat workspace laid out like Slack, for any conversation data; every trait reads only its own entity, so a consumer rebinds each one onto its own message, membership, person and channel entities (the field names here are the contract) and wires the emits to its persistor. WorkspaceShell lays out the columns: the rail (ChannelRail over PeopleRail), the open conversation (ConversationHeader, MessageFeed, MessageComposer) and the side panels (ThreadPanel, MembersPanel, PeoplePicker), which open beside the conversation and never cover it; on a phone the rail and the conversation take turns, with a back button in the header. ChannelRail lists the viewer's channel memberships under Channels with a New channel button (CHANNEL_PICKED opens one, NEW_CHANNEL_REQUESTED asks the consumer for a create form) and hands the direct messages' unread counts to PeopleRail, which lists everyone else under Direct messages; clicking a person emits PERSON_PICKED, for std-conversation's DirectMessageOpener, with no menu in between. ConversationHeader shows the name, topic, Private and Archived badges, the member count (opens the members) and Pinned. MessageFeed lists the conversation's messages (not thread replies) through the data-list feed variant: grouped per author, day dividers, hover actions (Reply in thread, Pin, plus the consumer's extraActions) and an N replies line that opens the thread. MessageComposer writes a message (Message #name) with an emoji picker and the consumer's tools as icon buttons and emits SEND_MESSAGE { data } for std-conversation's MessagePersistor. ThreadPanel shows the thread (first message, replies, a reply box that sends with threadRootId) or the pinned messages; MembersPanel the members with Add people; PeoplePicker the roster to add from (MEMBER_PICKED, for MemberAdder). REFRESH reloads after a write.",
+  kv: { answers: [read, write] },
+  description: "std-chat-workspace — a team-chat workspace laid out like Slack, for any conversation data; every trait reads only its own entity, so a consumer rebinds each one onto its own message, membership, person and channel entities (the field names here are the contract) and wires the emits to its persistor. WorkspaceShell lays out the columns: the rail (ChannelRail over PeopleRail), the open conversation (ConversationHeader, MessageFeed, MessageComposer) and the side panels (ThreadPanel, MembersPanel, PeoplePicker), which open beside the conversation and never cover it; on a phone the rail and the conversation take turns, with a back button in the header. ChannelRail lists the viewer's channel memberships under Channels with a New channel button (CHANNEL_PICKED opens one, NEW_CHANNEL_REQUESTED asks the consumer for a create form) and hands the direct messages' unread counts to PeopleRail, which lists everyone else under Direct messages; clicking a person emits PERSON_PICKED, for std-conversation's DirectMessageOpener, with no menu in between. ConversationHeader shows the name, topic, Private and Archived badges, the member count (opens the members) and Pinned. MessageFeed lists the conversation's messages (not thread replies) through the data-list feed variant: grouped per author, day dividers, hover actions (Reply in thread, Pin, plus the consumer's extraActions) and an N replies line that opens the thread. MessageComposer writes a message (Message #name) with an emoji picker and the consumer's tools as icon buttons and emits SEND_MESSAGE { data } for std-conversation's MessagePersistor. ThreadPanel shows the thread (first message, replies, a reply box that sends with threadRootId) or the pinned messages; MembersPanel the members with Add people; PeoplePicker the roster to add from (MEMBER_PICKED, for MemberAdder). REFRESH reloads after a write. The rails, the header and the feed are drawn in the browser: each reads through a host trait (ChannelRailData, PeopleRailData, ConversationHeaderData, MessageFeedData, which read the viewer and their rows) and keeps its last answer in the browser (the …Cache traits, std-answer-cache), so a return paints at once and the host's answer repaints it.",
 ]
 ;; @capabilities "slack-like chat, team chat workspace, channel rail, direct messages list, message feed, thread side panel, channel members, add people, pinned messages, message composer"
 
@@ -12,6 +13,15 @@ type FeedAction = { label : string!, event : event!, icon : string, variant : pr
 type DirectUnread = { channel : string!, unread : number! }
 
 orbital ChatWorkspaceOrbital {
+  uses AnswerCache from "std/behaviors/std-answer-cache"
+
+  type MembershipRow = { id : string!, channel : string, channelName : string, member : string, memberName : string, isDirect : boolean, unreadCount : number, lastMessageAt : datetime, lastReadAt : datetime }
+  type PersonRow = { id : string!, name : string, avatar : string, presence : string }
+  type MessageRow = { id : string!, channel : string, sender : string, senderName : string, senderAvatar : string, content : string, timestamp : datetime, threadRootId : string, isReply : boolean, replyCount : number, repliers : [string], pinned : boolean, reactionSummary : string, linkLabel : string, linkHref : string, attachmentName : string }
+  type RailAnswer = { key : string, rows : [MembershipRow] }
+  type PeopleAnswer = { key : string, viewer : string, rows : [PersonRow] }
+  type HeaderAnswer = { key : string, channel : string, description : string, isPrivate : boolean, archived : boolean }
+  type FeedAnswer = { key : string, channel : string, rows : [MessageRow], moderator : boolean }
   type FeedLoaded = Event { data : [WorkspaceMessage]! } "The open conversation's messages loaded"
   type FeedLoadFailed = Event { error : string, code : string }
   type FeedRepliesLoaded = Event { data : [WorkspaceMessage]! } "The open conversation's thread replies loaded, to count each message's thread"
@@ -71,6 +81,14 @@ orbital ChatWorkspaceOrbital {
     draftAttachmentUrl : string @intrinsic @description "The file attached to the draft, sent with the message." = ""
     draftAttachmentName : string @intrinsic @description "The attached file's name, shown on the draft." = ""
     tagScope : string @intrinsic @description "The one kind of record a composer tool asked to tag; blank offers every kind." = ""
+    feedRootsKnown : boolean @intrinsic @description "Whether the open conversation's messages loaded, so the feed can be sent." = false
+    feedRepliesSettled : boolean @intrinsic @description "Whether the thread replies loaded or failed, so the feed can be sent." = false
+    feedModerator : boolean @intrinsic @description "Whether the viewer moderates, as the host sent it with the feed, so the feed offers the moderator actions." = false
+  }
+
+  entity WorkspaceAnswerRun [runtime] {
+    id : string!
+    fresh : [string] = []
   }
 
   entity WorkspaceTag [runtime] {
@@ -111,6 +129,7 @@ orbital ChatWorkspaceOrbital {
     pickName : string @intrinsic @description "The name of the conversation people are being added to." = ""
     pickPrivate : boolean @intrinsic @description "Whether the conversation people are being added to is private, so their memberships are marked private." = false
     pickMemberIds : [string] @intrinsic @description "The ids of the people who already belong to the conversation, so the picker leaves them out." = []
+    viewer : string @intrinsic @description "The viewer's id, as the host sent it with the roster, so the list can name each direct message." = ""
   }
 
   entity WorkspaceChannel [runtime] {
@@ -132,7 +151,7 @@ orbital ChatWorkspaceOrbital {
     memberCounts : Map string number @intrinsic @description "Member counts by conversation, so a count that lands before its conversation is shown is kept." = {}
   }
 
-  trait WorkspaceShell -> @rebindable WorkspaceMessage {
+  trait WorkspaceShell -> @rebindable WorkspaceMessage [client] {
     initial: listing
 
     state listing {
@@ -291,35 +310,23 @@ orbital ChatWorkspaceOrbital {
     }
   }
 
-  trait ChannelRail -> @rebindable WorkspaceMembership {
+  trait ChannelRail -> @rebindable WorkspaceMembership [client] {
     initial: listing
 
     state listing {
       INIT -> listing
         (render-ui main { type: stack, direction: vertical, gap: none, className: "w-full max-w-sm shrink-0 min-h-0 bg-card border-s border-border p-4", children: [{ type: skeleton, spec: list, rows: 4 }] })
-        (fetch WorkspaceMembership {
-          limit: @config.maxRows
-          emit: { failure: RailLoadFailed, success: RailMembershipsLoaded }
-          filter: (= (object/get @entity member) @user.id)
-        })
-      RELOAD -> listing
-        (fetch WorkspaceMembership {
-          limit: @config.maxRows
-          emit: { failure: RailLoadFailed, success: RailMembershipsLoaded }
-          filter: (= (object/get @entity member) @user.id)
-        })
-      RailMembershipsLoaded -> listing
-        (set @entity.channelRows (array/reduce (array/filter ?data (fn row (not (default @row.isDirect false)))) [] (fn acc row (if (array/some @acc (fn x (= @x.channel @row.channel))) @acc (array/append @acc @row)))))
+      RAIL_SET -> listing
+        (set @entity.channelRows (array/reduce (array/filter ?rows (fn row (not (default @row.isDirect false)))) [] (fn acc row (if (array/some @acc (fn x (= @x.channel @row.channel))) @acc (array/append @acc @row)))))
         (when (and (not @entity.entryOpened) (= (default @entity.openChannel "") ""))
-          (let ((chans (array/filter ?data (fn row (not (default @row.isDirect false))))))
+          (let ((chans (array/filter ?rows (fn row (not (default @row.isDirect false))))))
             (let ((read (array/filter @chans (fn row (!= @row.lastReadAt null)))))
               (let ((pick (if (> (array/len @read) 0) (array/first (array/sort @read "lastReadAt" "desc")) (array/find @chans (fn row (and (!= @config.defaultChannel "") (= (default @row.channelName "") @config.defaultChannel)))))))
                 (do
                   (set @entity.entryOpened true)
                   (when (!= @pick null)
                     (emit CHANNEL_PICKED { channel: (default @pick.channel ""), name: (default @pick.channelName ""), isDirect: false })))))))
-        (emit MY_CHANNELS { channels: (array/map ?data (fn row (default @row.channel ""))) })
-        (emit DIRECT_UNREAD { rows: (array/map (array/filter ?data (fn row (default @row.isDirect false))) (fn row { channel: (default @row.channel ""), unread: (default @row.unreadCount 0) })) })
+        (emit DIRECT_UNREAD { rows: (array/map (array/filter ?rows (fn row (default @row.isDirect false))) (fn row { channel: (default @row.channel ""), unread: (default @row.unreadCount 0) })) })
         (render-ui main {
           type: stack
           direction: vertical
@@ -341,12 +348,12 @@ orbital ChatWorkspaceOrbital {
             entity: (array/map @entity.channelRows (fn row (object/merge @row { label: (str/concat "# " (default @row.channelName "")), unread: (if (> (default @row.unreadCount 0) 0) (str/concat "" (default @row.unreadCount 0)) "") })))
             fields: [{ name: label, variant: h4 }, { name: unread, variant: badge }]
             itemClickEvent: CHANNEL_ROW
-            selectedId: (str/concat @entity.openChannel ":" @user.id)
+            selectedId: (default (object/get (default (array/find @entity.channelRows (fn r (= @r.channel @entity.openChannel))) {}) id) "")
             sortBy: channelName
             surface: none
           } { type: typography, variant: caption, color: muted, content: @config.noChannels, className: "px-3 py-1" })]
         })
-      RailLoadFailed -> listing
+      RAIL_FAILED -> listing
         (render-ui main { type: alert, variant: error, title: (i18n/t "couldntLoadChannels"), message: ?error })
       CHANNEL_ROW -> listing
         (emit CHANNEL_PICKED { channel: (default ?row.channel ""), name: (default ?row.channelName ""), isDirect: false })
@@ -370,20 +377,10 @@ orbital ChatWorkspaceOrbital {
       }
         @description "The viewer's direct messages and their unread counts, for the people list."
         @tier "presentation"
-      MY_CHANNELS -> external {
-        channels : [string]!
-      }
-        @description "The viewer's direct messages and their unread counts, for the people list."
-        @tier "presentation"
       NEW_CHANNEL_REQUESTED -> external { }
         @description "The viewer asked to create a channel."
         @synonyms "new channel, create channel"
         @tier "presentation"
-      RailLoadFailed -> internal {
-        error : string
-        code : string
-      }
-        @tier "internal"
     }
 
     listens {
@@ -402,12 +399,19 @@ orbital ChatWorkspaceOrbital {
       }
         @description "A conversation was opened; mark its row."
         @tier "presentation"
-      RELOAD {
+      RAIL_SET {
+        rows : [WorkspaceMembership]!
       }
-        @description "Reload the viewer's channels after a membership changed."
-        @synonyms "refresh, membership changed"
-        @tier "domain"
+        @description "The viewer's memberships, from the host or the browser's kept copy."
+        @tier "presentation"
+      RAIL_FAILED {
+        error : string
+      }
+        @tier "presentation"
       WorkspaceShell.CONVERSATION_OPENED -> MARK_OPEN
+      ChannelRailData.RAIL_FED -> RAIL_SET
+      ChannelRailData.RAIL_FAILED -> RAIL_FAILED
+      ChannelRailCache.RailCached -> RAIL_SET with { rows: ?rows }
     }
 
     config {
@@ -424,11 +428,79 @@ orbital ChatWorkspaceOrbital {
       noChannels : string = (i18n/t "noChannels")
         @label "Shown when the viewer belongs to no channel"
         @tier "presentation"
+    }
+  }
+  trait ChannelRailData -> @rebindable WorkspaceMembership {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+        (fetch WorkspaceMembership {
+          limit: @config.maxRows
+          emit: { failure: RailLoadFailed, success: RailMembershipsLoaded }
+          filter: (= (object/get @entity member) @user.id)
+        })
+      RELOAD -> idle
+        (fetch WorkspaceMembership {
+          limit: @config.maxRows
+          emit: { failure: RailLoadFailed, success: RailMembershipsLoaded }
+          filter: (= (object/get @entity member) @user.id)
+        })
+      RailMembershipsLoaded -> idle
+        (emit RAIL_FED { rows: ?data })
+        (emit MY_CHANNELS { channels: (array/map ?data (fn row (default @row.channel ""))) })
+      RailLoadFailed -> idle
+        (emit RAIL_FAILED { error: (default ?error "") })
+    }
+
+    emits {
+      RAIL_FED -> external {
+        rows : [WorkspaceMembership]!
+      }
+        @description "The viewer's channel and direct-message memberships, for ChannelRail and its kept copy."
+        @tier "domain"
+      MY_CHANNELS -> external {
+        channels : [string]!
+      }
+        @description "The channels the viewer belongs to, for ChannelBrowser on the host."
+        @tier "presentation"
+      RAIL_FAILED -> external {
+        error : string
+      }
+        @tier "presentation"
+      RailLoadFailed -> internal {
+        error : string
+        code : string
+      }
+        @tier "internal"
+    }
+
+    listens {
+      RELOAD {
+      }
+        @description "Reload the viewer's channels after a membership changed."
+        @synonyms "refresh, membership changed"
+        @tier "domain"
+    }
+
+    config {
       maxRows : number = 500
         @label "Most rows per load"
         @tier "policy"
     }
   }
+
+  trait ChannelRailCache :: a RailAnswer = AnswerCache.traits.AnswerCache -> WorkspaceAnswerRun {
+    events {
+      CACHED_ANSWER: RailCached
+    }
+    listens {
+      $MOUNT -> ASKED with { key: "chat-rail" }
+      ChannelRailData.RAIL_FED -> ANSWERED with { key: "chat-rail", rows: ?rows }
+      *.SIGNED_OUT -> CLEAR
+    }
+  }
+
 
   trait ChannelBrowser -> @rebindable WorkspaceChannel {
     initial: listing
@@ -505,7 +577,7 @@ orbital ChatWorkspaceOrbital {
       }
         @description "The channels the viewer belongs to, so the browse list leaves them out."
         @tier "presentation"
-      ChannelRail.MY_CHANNELS -> JOINED
+      ChannelRailData.MY_CHANNELS -> JOINED
     }
 
     config {
@@ -515,18 +587,15 @@ orbital ChatWorkspaceOrbital {
     }
   }
 
-  trait PeopleRail -> @rebindable WorkspacePerson {
+  trait PeopleRail -> @rebindable WorkspacePerson [client] {
     initial: listing
 
     state listing {
       INIT -> listing
         (render-ui main { type: stack, direction: vertical, gap: none, children: [{ type: typography, variant: caption, weight: semibold, color: muted, content: @config.directTitle, className: "px-3 pt-4 pb-1" }] })
-        (fetch WorkspacePerson {
-          limit: @config.maxRows
-          emit: { failure: PeopleLoadFailed, success: RailPeopleLoaded }
-        })
-      RailPeopleLoaded -> listing
-        (set @entity.roster (array/filter ?data (fn person (!= @person.id @user.id))))
+      PEOPLE_SET -> listing
+        (set @entity.viewer ?viewer)
+        (set @entity.roster ?rows)
         (render-ui main {
           type: stack
           direction: vertical
@@ -537,7 +606,7 @@ orbital ChatWorkspaceOrbital {
             look: borderless
             pageSize: 0
             gap: none
-            entity: (array/map (array/filter @entity.roster (fn person (or (default @entity.picking false) (= @config.directList "everyone") (= @entity.openPerson @person.id) (array/some @entity.directUnread (fn u (str/includes (str/concat @u.channel "-") (str/concat "-" @person.id "-"))))))) (fn person (object/merge @person { unread: (let ((n (array/sum (array/filter @entity.directUnread (fn u (= @u.channel (if (< @user.id @person.id) (str/concat "dm-" @user.id "-" @person.id) (str/concat "dm-" @person.id "-" @user.id))))) "unread"))) (if (> @n 0) (str/concat "" @n) "")) })))
+            entity: (array/map (array/filter @entity.roster (fn person (or (default @entity.picking false) (= @config.directList "everyone") (= @entity.openPerson @person.id) (array/some @entity.directUnread (fn u (str/includes (str/concat @u.channel "-") (str/concat "-" @person.id "-"))))))) (fn person (object/merge @person { unread: (let ((n (array/sum (array/filter @entity.directUnread (fn u (= @u.channel (if (< @entity.viewer @person.id) (str/concat "dm-" @entity.viewer "-" @person.id) (str/concat "dm-" @person.id "-" @entity.viewer))))) "unread"))) (if (> @n 0) (str/concat "" @n) "")) })))
             fields: [{ name: name, variant: avatar }, { name: name, variant: h4 }, { name: unread, variant: badge }]
             itemClickEvent: PERSON_ROW
             selectedId: @entity.openPerson
@@ -558,7 +627,7 @@ orbital ChatWorkspaceOrbital {
             look: borderless
             pageSize: 0
             gap: none
-            entity: (array/map (array/filter @entity.roster (fn person (or (default @entity.picking false) (= @config.directList "everyone") (= @entity.openPerson @person.id) (array/some ?rows (fn u (str/includes (str/concat @u.channel "-") (str/concat "-" @person.id "-"))))))) (fn person (object/merge @person { unread: (let ((n (array/sum (array/filter ?rows (fn u (= @u.channel (if (< @user.id @person.id) (str/concat "dm-" @user.id "-" @person.id) (str/concat "dm-" @person.id "-" @user.id))))) "unread"))) (if (> @n 0) (str/concat "" @n) "")) })))
+            entity: (array/map (array/filter @entity.roster (fn person (or (default @entity.picking false) (= @config.directList "everyone") (= @entity.openPerson @person.id) (array/some ?rows (fn u (str/includes (str/concat @u.channel "-") (str/concat "-" @person.id "-"))))))) (fn person (object/merge @person { unread: (let ((n (array/sum (array/filter ?rows (fn u (= @u.channel (if (< @entity.viewer @person.id) (str/concat "dm-" @entity.viewer "-" @person.id) (str/concat "dm-" @person.id "-" @entity.viewer))))) "unread"))) (if (> @n 0) (str/concat "" @n) "")) })))
             fields: [{ name: name, variant: avatar }, { name: name, variant: h4 }, { name: unread, variant: badge }]
             itemClickEvent: PERSON_ROW
             selectedId: @entity.openPerson
@@ -567,7 +636,7 @@ orbital ChatWorkspaceOrbital {
             emptyMessage: (if (= @config.directList "everyone") @config.noPeople @config.noConversations)
           }]
         })
-      PeopleLoadFailed -> listing
+      PEOPLE_FAILED -> listing
         (render-ui main { type: alert, variant: error, title: (i18n/t "couldntLoadPeople"), message: ?error })
       NEW_MESSAGE -> listing
         (set @entity.picking true)
@@ -601,7 +670,7 @@ orbital ChatWorkspaceOrbital {
             look: borderless
             pageSize: 0
             gap: none
-            entity: (array/map (array/filter @entity.roster (fn person (or (= @config.directList "everyone") (= @entity.openPerson @person.id) (array/some @entity.directUnread (fn u (str/includes (str/concat @u.channel "-") (str/concat "-" @person.id "-"))))))) (fn person (object/merge @person { unread: (let ((n (array/sum (array/filter @entity.directUnread (fn u (= @u.channel (if (< @user.id @person.id) (str/concat "dm-" @user.id "-" @person.id) (str/concat "dm-" @person.id "-" @user.id))))) "unread"))) (if (> @n 0) (str/concat "" @n) "")) })))
+            entity: (array/map (array/filter @entity.roster (fn person (or (= @config.directList "everyone") (= @entity.openPerson @person.id) (array/some @entity.directUnread (fn u (str/includes (str/concat @u.channel "-") (str/concat "-" @person.id "-"))))))) (fn person (object/merge @person { unread: (let ((n (array/sum (array/filter @entity.directUnread (fn u (= @u.channel (if (< @entity.viewer @person.id) (str/concat "dm-" @entity.viewer "-" @person.id) (str/concat "dm-" @person.id "-" @entity.viewer))))) "unread"))) (if (> @n 0) (str/concat "" @n) "")) })))
             fields: [{ name: name, variant: avatar }, { name: name, variant: h4 }, { name: unread, variant: badge }]
             itemClickEvent: PERSON_ROW
             selectedId: @entity.openPerson
@@ -627,11 +696,6 @@ orbital ChatWorkspaceOrbital {
         @description "A person was picked; open the direct message with them, no menu in between."
         @synonyms "message person, open dm"
         @tier "presentation"
-      PeopleLoadFailed -> internal {
-        error : string
-        code : string
-      }
-        @tier "internal"
     }
 
     listens {
@@ -656,8 +720,21 @@ orbital ChatWorkspaceOrbital {
         isDirect : boolean
       }
         @tier "presentation"
+      PEOPLE_SET {
+        viewer : string!
+        rows : [WorkspacePerson]!
+      }
+        @description "Everyone but the viewer, and the viewer's id, from the host or the browser's kept copy."
+        @tier "presentation"
+      PEOPLE_FAILED {
+        error : string
+      }
+        @tier "presentation"
       ChannelRail.DIRECT_UNREAD -> UNREAD
       WorkspaceShell.CONVERSATION_OPENED -> OPENED
+      PeopleRailData.PEOPLE_FED -> PEOPLE_SET
+      PeopleRailData.PEOPLE_FAILED -> PEOPLE_FAILED
+      PeopleRailCache.PeopleCached -> PEOPLE_SET with { viewer: ?viewer, rows: ?rows }
     }
 
     config {
@@ -680,13 +757,61 @@ orbital ChatWorkspaceOrbital {
       noConversations : string = (i18n/t "noConversations")
         @label "Shown when the viewer has no direct message yet"
         @tier "presentation"
+    }
+  }
+  trait PeopleRailData -> @rebindable WorkspacePerson {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+        (fetch WorkspacePerson {
+          limit: @config.maxRows
+          emit: { failure: PeopleLoadFailed, success: RailPeopleLoaded }
+        })
+      RailPeopleLoaded -> idle
+        (emit PEOPLE_FED { viewer: @user.id, rows: (array/filter ?data (fn person (!= @person.id @user.id))) })
+      PeopleLoadFailed -> idle
+        (emit PEOPLE_FAILED { error: (default ?error "") })
+    }
+
+    emits {
+      PEOPLE_FED -> external {
+        viewer : string!
+        rows : [WorkspacePerson]!
+      }
+        @description "Everyone but the viewer, with the viewer's id, for PeopleRail and its kept copy."
+        @tier "domain"
+      PEOPLE_FAILED -> external {
+        error : string
+      }
+        @tier "presentation"
+      PeopleLoadFailed -> internal {
+        error : string
+        code : string
+      }
+        @tier "internal"
+    }
+
+    config {
       maxRows : number = 500
         @label "Most rows per load"
         @tier "policy"
     }
   }
 
-  trait ConversationHeader -> @rebindable WorkspaceChannel {
+  trait PeopleRailCache :: a PeopleAnswer = AnswerCache.traits.AnswerCache -> WorkspaceAnswerRun {
+    events {
+      CACHED_ANSWER: PeopleCached
+    }
+    listens {
+      $MOUNT -> ASKED with { key: "chat-people" }
+      PeopleRailData.PEOPLE_FED -> ANSWERED with { key: "chat-people", viewer: ?viewer, rows: ?rows }
+      *.SIGNED_OUT -> CLEAR
+    }
+  }
+
+
+  trait ConversationHeader -> @rebindable WorkspaceChannel [client] {
     initial: idle
 
     state idle {
@@ -699,16 +824,13 @@ orbital ChatWorkspaceOrbital {
         (set @entity.shownDescription "")
         (set @entity.shownPrivate false)
         (set @entity.shownArchived false)
-        (fetch WorkspaceChannel {
-          limit: 1
-          emit: { failure: HeaderLoadFailed, success: HeaderChannelLoaded }
-          filter: (= (object/get @entity id) ?channel)
-        })
-      HeaderChannelLoaded -> idle
-        (set @entity.shownDescription (if (> (array/len ?data) 0) (default (object/get (default (array/first ?data) {}) description) "") ""))
-        (set @entity.shownPrivate (and (> (array/len ?data) 0) (default (object/get (default (array/first ?data) {}) isPrivate) false)))
-        (set @entity.shownArchived (and (> (array/len ?data) 0) (default (object/get (default (array/first ?data) {}) archived) false)))
         (emit PAINT { })
+      HEADER_SET -> idle when (= ?channel @entity.shownChannel)
+        (set @entity.shownDescription (default ?description ""))
+        (set @entity.shownPrivate (default ?isPrivate false))
+        (set @entity.shownArchived (default ?archived false))
+        (emit PAINT { })
+      HEADER_SET -> idle when (!= ?channel @entity.shownChannel)
       PAINT -> idle
         (render-ui main {
           type: stack
@@ -744,8 +866,6 @@ orbital ChatWorkspaceOrbital {
             children: [{ type: button, variant: ghost, size: sm, icon: search, label: "", "aria-label": @config.searchLabel, title: @config.searchLabel, action: SEARCH_OPEN }, { type: button, variant: ghost, size: sm, icon: users, label: (str/concat "" @entity.shownCount), "aria-label": @config.membersLabel, title: @config.membersLabel, action: MEMBERS_OPEN, actionPayload: { channel: @entity.shownChannel, name: @entity.shownName, isPrivate: @entity.shownPrivate } }, { type: button, variant: ghost, size: sm, icon: pin, label: "", "aria-label": @config.pinnedLabel, title: @config.pinnedLabel, action: PINNED_OPEN, actionPayload: { channel: @entity.shownChannel } }]
           }]
         })
-      HeaderLoadFailed -> idle
-        (notify error (if (validate/required ?error) (str/concat (i18n/t "couldntLoadConversation") " — " ?error) (i18n/t "couldntLoadConversation")))
       MEMBERS_COUNTED -> idle when (= ?channel @entity.shownChannel)
         (set @entity.memberCounts (object/set @entity.memberCounts ?channel ?count))
         (set @entity.shownCount ?count)
@@ -779,11 +899,6 @@ orbital ChatWorkspaceOrbital {
         @description "Search the messages of every conversation the viewer can read."
         @synonyms "search messages, find message"
         @tier "presentation"
-      HeaderLoadFailed -> internal {
-        error : string
-        code : string
-      }
-        @tier "internal"
     }
 
     listens {
@@ -800,6 +915,16 @@ orbital ChatWorkspaceOrbital {
       }
         @tier "presentation"
       MemberCounter.MEMBERS_COUNTED -> MEMBERS_COUNTED
+      HEADER_SET {
+        channel : string!
+        description : string
+        isPrivate : boolean
+        archived : boolean
+      }
+        @description "The open conversation's topic and badges, from the host or the browser's kept copy."
+        @tier "presentation"
+      ConversationHeaderData.HEADER_FED -> HEADER_SET
+      ConversationHeaderCache.HeaderCached -> HEADER_SET with { channel: ?channel, description: ?description, isPrivate: ?isPrivate, archived: ?archived }
     }
 
     config {
@@ -817,8 +942,65 @@ orbital ChatWorkspaceOrbital {
         @tier "presentation"
     }
   }
+  trait ConversationHeaderData -> @rebindable WorkspaceChannel {
+    initial: idle
 
-  trait MessageFeed -> @rebindable WorkspaceMessage {
+    state idle {
+      INIT -> idle
+      CONVERSATION_SHOWN -> idle
+        (fetch WorkspaceChannel {
+          limit: 1
+          emit: { failure: HeaderLoadFailed, success: HeaderChannelLoaded }
+          filter: (= (object/get @entity id) ?channel)
+        })
+      HeaderChannelLoaded -> idle when (> (array/len ?data) 0)
+        (let ((row (default (array/first ?data) {})))
+          (emit HEADER_FED { channel: (default (object/get @row id) ""), description: (default (object/get @row description) ""), isPrivate: (default (object/get @row isPrivate) false), archived: (default (object/get @row archived) false) }))
+      HeaderChannelLoaded -> idle when (= (array/len ?data) 0)
+      HeaderLoadFailed -> idle
+        (notify error (if (validate/required ?error) (str/concat (i18n/t "couldntLoadConversation") " — " ?error) (i18n/t "couldntLoadConversation")))
+    }
+
+    emits {
+      HEADER_FED -> external {
+        channel : string!
+        description : string
+        isPrivate : boolean
+        archived : boolean
+      }
+        @description "The open conversation's topic and badges, for ConversationHeader and its kept copy."
+        @tier "domain"
+      HeaderLoadFailed -> internal {
+        error : string
+        code : string
+      }
+        @tier "internal"
+    }
+
+    listens {
+      CONVERSATION_SHOWN {
+        channel : string!
+        name : string
+        isDirect : boolean
+      }
+        @tier "presentation"
+      WorkspaceShell.CONVERSATION_OPENED -> CONVERSATION_SHOWN
+    }
+  }
+
+  trait ConversationHeaderCache :: a HeaderAnswer = AnswerCache.traits.AnswerCache -> WorkspaceAnswerRun {
+    events {
+      CACHED_ANSWER: HeaderCached
+    }
+    listens {
+      WorkspaceShell.CONVERSATION_OPENED -> ASKED with { key: (str/concat "chat-header:" ?channel) }
+      ConversationHeaderData.HEADER_FED -> ANSWERED with { key: (str/concat "chat-header:" ?channel), channel: ?channel, description: ?description, isPrivate: ?isPrivate, archived: ?archived }
+      *.SIGNED_OUT -> CLEAR
+    }
+  }
+
+
+  trait MessageFeed -> @rebindable WorkspaceMessage [client] {
     initial: idle
 
     state idle {
@@ -826,53 +1008,13 @@ orbital ChatWorkspaceOrbital {
       SHOW -> idle
         (set @entity.activeChannel ?channel)
         (render-ui main { type: stack, direction: vertical, gap: none, className: "w-full max-w-sm shrink-0 min-h-0 bg-card border-s border-border p-4", children: [{ type: skeleton, spec: list, rows: 4 }] })
-        (fetch WorkspaceMessage {
-          limit: @config.maxMessages
-          orderBy: "timestamp:desc"
-          emit: { failure: FeedLoadFailed, success: FeedLoaded }
-          filter: (and (= (object/get @entity channel) ?channel) (= (object/get @entity isReply) false))
-        })
-      REFRESH -> idle when (and (validate/required @entity.activeChannel) (or (= (default ?channel "") "") (= ?channel @entity.activeChannel)))
-        (fetch WorkspaceMessage {
-          limit: @config.maxMessages
-          orderBy: "timestamp:desc"
-          emit: { failure: FeedLoadFailed, success: FeedLoaded }
-          filter: (and (= (object/get @entity channel) @entity.activeChannel) (= (object/get @entity isReply) false))
-        })
-      REFRESH -> idle when (not (and (validate/required @entity.activeChannel) (or (= (default ?channel "") "") (= ?channel @entity.activeChannel))))
-      FeedLoaded -> idle
-        (set @entity.feedRoots ?data)
-        (set @entity.feedRepliesKnown false)
-        (fetch WorkspaceMessage {
-          limit: @config.maxMessages
-          emit: { failure: FeedRepliesLoadFailed, success: FeedRepliesLoaded }
-          filter: (and (= (object/get @entity channel) @entity.activeChannel) (= (object/get @entity isReply) true))
-        })
-      FeedRepliesLoaded -> idle
-        (set @entity.feedReplies ?data)
-        (set @entity.feedRepliesKnown true)
-        (fetch WorkspacePerson {
-          limit: @config.maxMessages
-          emit: { failure: FeedPeopleLoadFailed, success: FeedPeopleLoaded }
-        })
-      FeedRepliesLoadFailed -> idle
-        (set @entity.feedRepliesKnown false)
-        (emit FeedPaint { })
-        (fetch WorkspacePerson {
-          limit: @config.maxMessages
-          emit: { failure: FeedPeopleLoadFailed, success: FeedPeopleLoaded }
-        })
-      FeedPeopleLoaded -> idle
-        (set @entity.feedPeople ?data)
-        (emit FeedPaint { })
-      FeedPeopleLoadFailed -> idle
-        (emit FeedPaint { })
-      FeedPaint -> idle
+      FEED_SET -> idle when (= ?channel @entity.activeChannel)
+        (set @entity.feedModerator (default ?moderator false))
         (render-ui main {
           type: data-list
           variant: feed
           itemClickEvent: THREAD_OPEN
-          entity: (array/map (if @entity.feedRepliesKnown (array/map @entity.feedRoots (fn r (let ((mine (array/filter @entity.feedReplies (fn x (= @x.threadRootId @r.id))))) (object/merge @r { replyCount: (array/len @mine), repliers: (array/unique (array/map @mine (fn x @x.senderName))) })))) @entity.feedRoots) (fn m (object/merge @m { senderAvatar: (default (array/first (array/map (array/filter @entity.feedPeople (fn p (= @p.id @m.sender))) (fn p (default @p.avatar "")))) (default @m.senderAvatar "")) })))
+          entity: ?rows
           pageSize: 0
           sortBy: timestamp
           sortDirection: asc
@@ -885,13 +1027,15 @@ orbital ChatWorkspaceOrbital {
           repliersField: repliers
           replyEvent: THREAD_OPEN
           fields: [{ name: content, variant: body }, { name: timestamp, format: datetime }, { name: reactionSummary, variant: caption }, { name: linkLabel, variant: badge, hrefField: linkHref }, { name: attachmentName, variant: badge }]
-          itemActions: (array/concat [{ label: @config.replyLabel, event: THREAD_OPEN, icon: message-square }, { label: @config.pinLabel, event: PIN_TOGGLE, icon: pin }] (if (= @config.senderActionLabel "") [] [{ label: @config.senderActionLabel, event: SENDER_OPEN, icon: user }]) @config.extraActions)
+          itemActions: (array/concat [{ label: @config.replyLabel, event: THREAD_OPEN, icon: message-square }, { label: @config.pinLabel, event: PIN_TOGGLE, icon: pin }] (if (= @config.senderActionLabel "") [] [{ label: @config.senderActionLabel, event: SENDER_OPEN, icon: user }]) @config.extraActions (if (default ?moderator false) @config.moderatorActions []))
           emptyIcon: hash
           emptyTitle: @config.emptyTitle
           emptyDescription: @config.emptyDescription
         })
-      FeedLoadFailed -> idle
+      FEED_SET -> idle when (!= ?channel @entity.activeChannel)
+      FEED_FAILED -> idle when (= ?channel @entity.activeChannel)
         (render-ui main { type: alert, variant: error, title: (i18n/t "couldntLoadMessages"), message: ?error })
+      FEED_FAILED -> idle when (!= ?channel @entity.activeChannel)
     }
 
     emits {
@@ -916,6 +1060,138 @@ orbital ChatWorkspaceOrbital {
         @description "Open the person who sent this message; the row's sender field names them."
         @synonyms "view sender, open profile, who sent this"
         @tier "presentation"
+    }
+
+    listens {
+      SHOW {
+        channel : string!
+        name : string
+        isDirect : boolean
+      }
+        @tier "presentation"
+      FEED_SET {
+        channel : string!
+        rows : [WorkspaceMessage]!
+        moderator : boolean
+      }
+        @description "The open conversation's messages with their thread counts and photos, from the host or the browser's kept copy; another conversation's are ignored."
+        @tier "presentation"
+      FEED_FAILED {
+        channel : string!
+        error : string
+      }
+        @tier "presentation"
+      WorkspaceShell.CONVERSATION_OPENED -> SHOW
+      MessageFeedData.FEED_FED -> FEED_SET
+      MessageFeedData.FEED_FAILED -> FEED_FAILED
+      MessageFeedCache.FeedCached -> FEED_SET with { channel: ?channel, rows: ?rows, moderator: ?moderator }
+    }
+
+    config {
+      extraActions : [FeedAction] = []
+        @label "More actions on each message"
+        @description "Actions the consumer adds after Reply in thread and Pin (react, delete, open the linked record)."
+        @tier "presentation"
+      replyLabel : string = (i18n/t "replyInThread")
+        @tier "presentation"
+      pinLabel : string = (i18n/t "pin")
+        @tier "presentation"
+      senderActionLabel : string = ""
+        @label "Label of the open-sender action"
+        @description "When set, every message gets an action with this label that emits SENDER_OPEN with the row, so the consumer can open the sender (a profile drawer, for one). Blank leaves it out."
+        @tier "presentation"
+      emptyTitle : string = (i18n/t "conversationBeginning")
+        @tier "presentation"
+      emptyDescription : string = (i18n/t "sendFirstMessage")
+        @tier "presentation"
+      moderatorActions : [FeedAction] = []
+        @label "Actions offered to a moderator"
+        @description "Actions added after extraActions when MessageFeedData's moderator knob is true for the viewer (delete, for one)."
+        @tier "presentation"
+    }
+  }
+
+  trait MessageFeedData -> @rebindable WorkspaceMessage {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+        (fetch WorkspacePerson {
+          limit: @config.maxMessages
+          emit: { failure: FeedPeopleLoadFailed, success: FeedPeopleLoaded }
+        })
+      SHOW -> idle
+        (set @entity.activeChannel ?channel)
+        (set @entity.feedRootsKnown false)
+        (set @entity.feedRepliesSettled false)
+        (set @entity.feedRepliesKnown false)
+        (fetch WorkspaceMessage {
+          limit: @config.maxMessages
+          orderBy: "timestamp:desc"
+          emit: { failure: FeedLoadFailed, success: FeedLoaded }
+          filter: (and (= (object/get @entity channel) ?channel) (= (object/get @entity isReply) false))
+        })
+        (fetch WorkspaceMessage {
+          limit: @config.maxMessages
+          emit: { failure: FeedRepliesLoadFailed, success: FeedRepliesLoaded }
+          filter: (and (= (object/get @entity channel) ?channel) (= (object/get @entity isReply) true))
+        })
+      REFRESH -> idle when (and (validate/required @entity.activeChannel) (or (= (default ?channel "") "") (= ?channel @entity.activeChannel)))
+        (set @entity.feedRootsKnown false)
+        (set @entity.feedRepliesSettled false)
+        (set @entity.feedRepliesKnown false)
+        (fetch WorkspaceMessage {
+          limit: @config.maxMessages
+          orderBy: "timestamp:desc"
+          emit: { failure: FeedLoadFailed, success: FeedLoaded }
+          filter: (and (= (object/get @entity channel) @entity.activeChannel) (= (object/get @entity isReply) false))
+        })
+        (fetch WorkspaceMessage {
+          limit: @config.maxMessages
+          emit: { failure: FeedRepliesLoadFailed, success: FeedRepliesLoaded }
+          filter: (and (= (object/get @entity channel) @entity.activeChannel) (= (object/get @entity isReply) true))
+        })
+      REFRESH -> idle when (not (and (validate/required @entity.activeChannel) (or (= (default ?channel "") "") (= ?channel @entity.activeChannel))))
+      FeedLoaded -> idle when (or (= (array/len ?data) 0) (= (default (object/get (default (array/first ?data) {}) channel) "") @entity.activeChannel))
+        (set @entity.feedRoots ?data)
+        (set @entity.feedRootsKnown true)
+        (emit FeedPaint { })
+      FeedLoaded -> idle when (not (or (= (array/len ?data) 0) (= (default (object/get (default (array/first ?data) {}) channel) "") @entity.activeChannel)))
+      FeedRepliesLoaded -> idle when (or (= (array/len ?data) 0) (= (default (object/get (default (array/first ?data) {}) channel) "") @entity.activeChannel))
+        (set @entity.feedReplies ?data)
+        (set @entity.feedRepliesKnown true)
+        (set @entity.feedRepliesSettled true)
+        (emit FeedPaint { })
+      FeedRepliesLoaded -> idle when (not (or (= (array/len ?data) 0) (= (default (object/get (default (array/first ?data) {}) channel) "") @entity.activeChannel)))
+      FeedRepliesLoadFailed -> idle
+        (set @entity.feedRepliesKnown false)
+        (set @entity.feedRepliesSettled true)
+        (emit FeedPaint { })
+      FeedPeopleLoaded -> idle
+        (set @entity.feedPeople ?data)
+        (emit FeedPaint { })
+      FeedPeopleLoadFailed -> idle
+        (emit FeedPaint { })
+      FeedPaint -> idle when (and @entity.feedRootsKnown @entity.feedRepliesSettled)
+        (emit FEED_FED { channel: @entity.activeChannel, moderator: @config.moderator, rows: (array/map (if @entity.feedRepliesKnown (array/map @entity.feedRoots (fn r (let ((mine (array/filter @entity.feedReplies (fn x (= @x.threadRootId @r.id))))) (object/merge @r { replyCount: (array/len @mine), repliers: (array/unique (array/map @mine (fn x @x.senderName))) })))) @entity.feedRoots) (fn m (object/merge @m { senderAvatar: (default (array/first (array/map (array/filter @entity.feedPeople (fn p (= @p.id @m.sender))) (fn p (default @p.avatar "")))) (default @m.senderAvatar "")) }))) })
+      FeedPaint -> idle when (not (and @entity.feedRootsKnown @entity.feedRepliesSettled))
+      FeedLoadFailed -> idle
+        (emit FEED_FAILED { channel: @entity.activeChannel, error: (default ?error "") })
+    }
+
+    emits {
+      FEED_FED -> external {
+        channel : string!
+        rows : [WorkspaceMessage]!
+        moderator : boolean
+      }
+        @description "The open conversation's messages with each thread's count and repliers and each sender's current photo, for MessageFeed and its kept copy."
+        @tier "domain"
+      FEED_FAILED -> external {
+        channel : string!
+        error : string
+      }
+        @tier "presentation"
       FeedLoadFailed -> internal {
         error : string
         code : string
@@ -936,7 +1212,7 @@ orbital ChatWorkspaceOrbital {
       }
         @tier "internal"
       FeedPaint -> internal { }
-        @description "Internal: draw the feed from the loaded messages and their thread replies."
+        @description "Internal: send the feed once the messages and their thread replies are in."
         @tier "internal"
     }
 
@@ -958,27 +1234,27 @@ orbital ChatWorkspaceOrbital {
     }
 
     config {
-      extraActions : [FeedAction] = []
-        @label "More actions on each message"
-        @description "Actions the consumer adds after Reply in thread and Pin (react, delete, open the linked record)."
-        @tier "presentation"
-      replyLabel : string = (i18n/t "replyInThread")
-        @tier "presentation"
-      pinLabel : string = (i18n/t "pin")
-        @tier "presentation"
-      senderActionLabel : string = ""
-        @label "Label of the open-sender action"
-        @description "When set, every message gets an action with this label that emits SENDER_OPEN with the row, so the consumer can open the sender (a profile drawer, for one). Blank leaves it out."
-        @tier "presentation"
-      emptyTitle : string = (i18n/t "conversationBeginning")
-        @tier "presentation"
-      emptyDescription : string = (i18n/t "sendFirstMessage")
-        @tier "presentation"
+      moderator : boolean = false
+        @label "Viewer moderates"
+        @description "Read on the host for the viewer (a role check, for one) and sent with the feed; when true MessageFeed adds its moderatorActions."
+        @tier "policy"
       maxMessages : number = 200
         @label "Most messages shown"
         @tier "policy"
     }
   }
+
+  trait MessageFeedCache :: a FeedAnswer = AnswerCache.traits.AnswerCache -> WorkspaceAnswerRun {
+    events {
+      CACHED_ANSWER: FeedCached
+    }
+    listens {
+      WorkspaceShell.CONVERSATION_OPENED -> ASKED with { key: (str/concat "chat-feed:" ?channel) }
+      MessageFeedData.FEED_FED -> ANSWERED with { key: (str/concat "chat-feed:" ?channel), channel: ?channel, rows: ?rows, moderator: ?moderator }
+      *.SIGNED_OUT -> CLEAR
+    }
+  }
+
 
   trait MessageComposer -> @rebindable WorkspaceMessage [client] {
     initial: ready
@@ -2027,5 +2303,5 @@ orbital ChatWorkspaceOrbital {
     }
   }
 
-  page "/chat-workspace" as ChatWorkspacePage -> WorkspaceShell, ChannelRail, ChannelBrowser, PeopleRail, ConversationHeader, MessageFeed, MessageComposer, ThreadPanel, MembersPanel, PeoplePicker, TagSource, MemberCounter, SearchPanel
+  page "/chat-workspace" as ChatWorkspacePage -> WorkspaceShell, ChannelRail, ChannelBrowser, PeopleRail, ConversationHeader, MessageFeed, MessageComposer, ThreadPanel, MembersPanel, PeoplePicker, TagSource, MemberCounter, SearchPanel, ChannelRailData, ChannelRailCache, PeopleRailData, PeopleRailCache, ConversationHeaderData, ConversationHeaderCache, MessageFeedData, MessageFeedCache
 }

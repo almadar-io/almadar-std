@@ -3,9 +3,9 @@ app std-quick-search [
   locales: [en, ar, sl],
   description: "std-quick-search — a search box that suggests as the viewer types, for a top bar: the first suggestion opens the full results page for the typed text, the rest are records (each with a badge naming its kind, in the colour the app gives that kind) matched on the text. The records arrive from the app as QUICK_SEARCH_ROWS events, one per kind, after the box asks for them with QUICK_SEARCH_LOAD on the first text typed since it mounted (a page that is only looked at reads nothing); the box holds them, narrows them to the typed text and never reads app data itself. Typing navigates nowhere; picking a suggestion opens it, and Enter with no suggestion highlighted opens the results page for the typed text."
 ]
-type QuickSearchRow = { id : string!, label : string }
+type QuickSearchRow = { id : string!, label : string, detail : string }
 type QuickSearchTone = "default" | "primary" | "secondary" | "success" | "warning" | "danger" | "info" | "neutral"
-type QuickSearchHit = { key : string!, value : string!, label : string!, description : string!, tone : QuickSearchTone! }
+type QuickSearchHit = { key : string!, value : string!, label : string!, description : string!, detail : string!, tone : QuickSearchTone! }
 orbital QuickSearchOrbital {
   entity QuickSearchData [runtime] {
     id : string!
@@ -32,7 +32,7 @@ orbital QuickSearchOrbital {
         (set @entity.query (default ?searchTerm ""))
         (emit QUICK_SEARCH_PAINT { })
       QUICK_SEARCH_ROWS -> idle
-        (set @entity.hits (array/concat (array/reject @entity.hits (fn h (= @h.key ?sourceKey))) (array/map (default ?rows []) (fn r { key: ?sourceKey, value: (str/concat ?hrefPrefix @r.id), label: (default @r.label ""), description: ?kindLabel, tone: (default ?kindTone "neutral") }))))
+        (set @entity.hits (array/concat (array/reject @entity.hits (fn h (= @h.key ?sourceKey))) (array/map (default ?rows []) (fn r { key: ?sourceKey, value: (str/concat ?hrefPrefix @r.id), label: (default @r.label ""), description: ?kindLabel, detail: (default @r.detail ""), tone: (default ?kindTone "neutral") }))))
         (emit QUICK_SEARCH_PAINT { })
       QUICK_SEARCH_PAINT -> idle when @config.enabled
         (render-ui main {
@@ -43,7 +43,7 @@ orbital QuickSearchOrbital {
           suggestionEvent: QUICK_SEARCH_PICKED
           submitEvent: QUICK_SEARCH_SUBMITTED
           expandOnCompact: @config.expandOnPhone
-          suggestions: (if (= (str/trim @entity.query) "") [] (array/concat [{ value: (str/concat "/" (str/slice @config.resultsPath 1) "/" (str/encode-uri-component (str/trim @entity.query))), label: (i18n/t "seeAllResultsFor" { query: (str/trim @entity.query) }), badge: @config.resultsLabel, badgeVariant: "neutral" }] (array/map (array/take (array/filter @entity.hits (fn h (str/includes (str/lower @h.label) (str/lower (str/trim @entity.query))))) @config.maxSuggestions) (fn h { value: @h.value, label: @h.label, badge: @h.description, badgeVariant: @h.tone }))))
+          suggestions: (if (= (str/trim @entity.query) "") [] (array/concat [{ value: (str/concat "/" (str/slice @config.resultsPath 1) "/" (str/encode-uri-component (str/trim @entity.query))), label: (i18n/t "seeAllResultsFor" { query: (str/trim @entity.query) }), badge: @config.resultsLabel, badgeVariant: "neutral" }] (array/map (array/take (array/filter @entity.hits (fn h (str/includes (str/lower @h.label) (str/lower (str/trim @entity.query))))) @config.maxSuggestions) (fn h { value: @h.value, label: @h.label, badge: (object/get @config.kindLabels @h.key @h.description), badgeVariant: @h.tone, description: @h.detail }))))
         })
       QUICK_SEARCH_PICKED -> idle when (!= (default ?value "") "")
         (navigate ?value)
@@ -69,7 +69,7 @@ orbital QuickSearchOrbital {
         kindTone : QuickSearchTone
         rows : [QuickSearchRow]
       }
-        @description "The app's records of one kind: their ids and labels, the kind's name, the colour of the kind's badge (neutral when left out) and the address prefix a record opens at."
+        @description "The app's records of one kind: their ids and labels, the kind's name, the colour of the kind's badge (neutral when left out) and the address prefix a record opens at. A row's optional `detail` is a second line under its label (where the record lives, such as the path a concept belongs to)."
         @tier "domain"
       QUICK_SEARCH_TYPED {
         searchTerm : string
@@ -108,6 +108,10 @@ orbital QuickSearchOrbital {
       resultsLabel : string = (i18n/t "search")
         @label "Results suggestion kind"
         @description "The small label under the first suggestion, the one that opens the full results."
+        @tier "presentation"
+      kindLabels : Map string string = {}
+        @label "Kind tags"
+        @description "The tag each kind's records carry, by the kind's sourceKey, in the page's language (the box translates it when it draws); a kind not named here shows the kindLabel its rows arrived with."
         @tier "presentation"
       debounceMs : number = 200
         @label "Typing pause"

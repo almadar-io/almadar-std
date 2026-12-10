@@ -3,7 +3,8 @@ app std-global-search [
   locales: [en, ar, sl],
   description: "std-global-search — cross-module federated search. Use when a user voices that one search box should query several modules at once (global search, search everything, unified search, cross-module search, federated search, search across records, omnisearch, one search box, aggregated results, grouped results). One SEARCH event fans out to every module key listed in the `modules` config (comma-separated, deterministic — no registry magic): the trait walks the parsed key list with an internal FAN_OUT_STEP sentinel and emits one scoped MODULE_SEARCH_REQUESTED { moduleKey, queryText, typeFilter, scopeClientId, scopePersonId, scopeFrom, scopeTo } -> external per key, so modules respond in parallel rather than in sequence. Modules answer with SEARCH_RESULTS { moduleKey, resultsJson }; each answer appends a SearchResultGroup to the entity, so the merged view stays grouped by module. A module that answers twice is counted once, a keyless answer is filed under the answering module's name, and every group records which behavior answered it. Client/person/date/type filters ride the typed `scopeClientId`, `scopePersonId`, `scopeFrom` and `scopeTo` fields (ISO dates, blank = no bound) — the atom never interprets them. Every query persists as a SearchQuery row (recent/saved searches) when `saveHistory` is on. The input is the mapped `search-input` type rendered inline with event renamed to SEARCH (the std-geosearch idiom); its native {searchTerm}/{value} payloads are bridged via default, so programmatic SEARCH { queryText, typeFilter, scopeClientId, scopePersonId, scopeFrom, scopeTo } emitters and the UI box drive the same arm."
 ]
-type SearchHit = { id : string!, title : string!, href : string, kind : string }
+type SearchHitTone = "default" | "primary" | "secondary" | "success" | "warning" | "danger" | "info" | "neutral"
+type SearchHit = { id : string!, title : string!, href : string, kind : string, badge : string, badgeTone : SearchHitTone, detail : string }
 type SearchResultGroup = { moduleKey : string!, resultsJson : string!, hits : [SearchHit]!, receivedAt : instant!, answeredBy : string! }
 orbital GlobalSearchOrbital {
     uses Typography from "std/behaviors/ui-typography"
@@ -13,7 +14,7 @@ orbital GlobalSearchOrbital {
 
     type MODULE_SEARCH_REQUESTED = Event { moduleKey : string, queryText : string, typeFilter : string, scopeClientId : string, scopePersonId : string, scopeFrom : string, scopeTo : string } "Scoped fan-out request, one per configured module key. Modules subscribe by moduleKey and answer with SEARCH_RESULTS."
 
-    type SEARCH_RESULTS = Event { moduleKey : string, hits : [SearchHit], resultsJson : string } "One module's answer, merged into the grouped view under moduleKey. hits is the typed hit list: each hit carries its row id, title, the route that opens it and its kind. resultsJson (comma-joined titles) is the earlier form, still shown as plain lines for a module that sends no hits."
+    type SEARCH_RESULTS = Event { moduleKey : string, hits : [SearchHit], resultsJson : string } "One module's answer, merged into the grouped view under moduleKey. hits is the typed hit list: each hit carries its row id, title, the route that opens it and its kind, and optionally a badge (in badgeTone) and a muted detail line beside the title. resultsJson (comma-joined titles) is the earlier form, still shown as plain lines for a module that sends no hits."
 
     type HIT_OPENED = Event { moduleKey : string, id : string, href : string, kind : string } "A hit row was clicked."
 
@@ -189,14 +190,18 @@ orbital GlobalSearchOrbital {
                 gap: sm
                 ;; a bare array/map result as a sibling of a static element in the SAME children list mis-renders as "Unknown pattern" in @almadar/ui (confirmed live via play_scene) — wrap it in its own container so every children element is a single node
                 children: [
-                  <Typography.traits.TypographyRender content={@g.moduleKey} linkedEntity={SearchQuery} variant={h4} />,
+                  { type: typography, variant: h4, content: (default (object/get @config.moduleLabels @g.moduleKey) @g.moduleKey) },
                   (if (> (array/len @g.hits) 0)
                     {
                       type: stack
                       direction: vertical
                       gap: xs
                       align: start
-                      children: (array/map @g.hits (fn h { type: button, variant: ghost, size: sm, label: @h.title, action: HIT_OPENED, actionPayload: { moduleKey: @g.moduleKey, id: @h.id, href: (default @h.href ""), kind: (default @h.kind "") } }))
+                      children: (array/map @g.hits (fn h { type: stack, direction: horizontal, gap: sm, align: center, wrap: true, children: [
+                        { type: button, variant: ghost, size: sm, label: @h.title, action: HIT_OPENED, actionPayload: { moduleKey: @g.moduleKey, id: @h.id, href: (default @h.href ""), kind: (default @h.kind "") } },
+                        (if (= (default @h.badge "") "") { type: stack, direction: horizontal, gap: none, children: [] } { type: badge, label: (object/get @config.badgeLabels @h.badge @h.badge), variant: (default @h.badgeTone "neutral") }),
+                        (if (= (default @h.detail "") "") { type: stack, direction: horizontal, gap: none, children: [] } { type: typography, variant: caption, color: muted, content: @h.detail })
+                      ] }))
                     }
                     {
                       type: stack
@@ -342,8 +347,42 @@ orbital GlobalSearchOrbital {
         @label "Line under the search box"
         @description "Caption shown under the search box; empty shows none."
         @tier "presentation"
+      moduleLabels : Map string string = {}
+        @label "Group headings"
+        @description "The heading each module's group of results shows, by module key, in the page's language; a module not named here shows its key."
+        @tier "presentation"
+      badgeLabels : Map string string = {}
+        @label "Hit tags"
+        @description "The text of a hit's badge, by the badge key the module sent, in the page's language; a key not named here is shown as sent."
+        @tier "presentation"
     }
   }
 
-  page "/global-search" as GlobalSearchPage -> GlobalSearch
+  trait GlobalSearchFromRoute -> @rebindable SearchQuery {
+    @description "Runs the search a results page was opened with: on mount it reads the page's `q` route parameter and, when it is not blank, emits ROUTE_QUERY with it decoded; the composer binds ROUTE_QUERY to GlobalSearch's SEARCH."
+    initial: idle
+
+    state idle {
+      INIT -> idle when (!= (default ?q "") "")
+        (emit ROUTE_QUERY { queryText: (default (str/decode-uri-component (default ?q "")) (default ?q "")) })
+      INIT -> idle when (= (default ?q "") "")
+    }
+
+    listens {
+      INIT {
+        q : string
+      }
+        @description "The results page mounted with the query from its address."
+    }
+
+    emits {
+      ROUTE_QUERY -> external {
+        queryText : string
+      }
+        @description "The results page was opened with a query in its address; the search trait runs it."
+        @tier "domain"
+    }
+  }
+
+  page "/global-search" as GlobalSearchPage -> GlobalSearch, GlobalSearchFromRoute
 }

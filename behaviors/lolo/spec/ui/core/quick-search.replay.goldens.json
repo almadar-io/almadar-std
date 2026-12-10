@@ -175,6 +175,7 @@
          "value": "/clients/c1",
          "label": "Acme",
          "description": "Client",
+         "detail": "",
          "tone": "neutral"
         }
        ]
@@ -199,6 +200,7 @@
         "value": "/clients/c1",
         "label": "Acme",
         "description": "Client",
+        "detail": "",
         "tone": "neutral"
        }
       ]
@@ -224,6 +226,7 @@
          "value": "/clients/c1",
          "label": "Acme",
          "description": "Client",
+         "detail": "",
          "tone": "neutral"
         },
         {
@@ -231,6 +234,7 @@
          "value": "/projects/p1",
          "label": "Acme site",
          "description": "Project",
+         "detail": "",
          "tone": "info"
         }
        ]
@@ -258,6 +262,7 @@
         "value": "/clients/c1",
         "label": "Acme",
         "description": "Client",
+        "detail": "",
         "tone": "neutral"
        },
        {
@@ -265,6 +270,7 @@
         "value": "/projects/p1",
         "label": "Acme site",
         "description": "Project",
+        "detail": "",
         "tone": "neutral"
        },
        {
@@ -272,6 +278,7 @@
         "value": "/projects/p2",
         "label": "Other",
         "description": "Project",
+        "detail": "",
         "tone": "neutral"
        }
       ]
@@ -294,13 +301,15 @@
            "value": "/clients/c1",
            "label": "Acme",
            "badge": "Client",
-           "badgeVariant": "neutral"
+           "badgeVariant": "neutral",
+           "description": ""
           },
           {
            "value": "/projects/p1",
            "label": "Acme site",
            "badge": "Project",
-           "badgeVariant": "neutral"
+           "badgeVariant": "neutral",
+           "description": ""
           }
          ]
         }
@@ -414,6 +423,7 @@
         "value": "/clients/c1",
         "label": "Acme",
         "description": "Client",
+        "detail": "",
         "tone": "neutral"
        }
       ]
@@ -526,6 +536,107 @@
      },
      "expect": {
       "fired": false
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-row-detail-is-the-second-line-under-its-label",
+   "steps": [
+    {
+     "trait": "QuickSearch",
+     "from": "idle",
+     "event": "QUICK_SEARCH_ROWS",
+     "entity": {
+      "id": "e",
+      "query": "",
+      "hits": []
+     },
+     "payload": {
+      "sourceKey": "concepts",
+      "kindLabel": "Concept",
+      "kindTone": "primary",
+      "hrefPrefix": "/paths/",
+      "rows": [
+       {
+        "id": "g1/concepts/lex",
+        "label": "Lexing",
+        "detail": "Compiler Design"
+       }
+      ]
+     },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "entity": {
+       "hits": [
+        {
+         "key": "concepts",
+         "value": "/paths/g1/concepts/lex",
+         "label": "Lexing",
+         "description": "Concept",
+         "detail": "Compiler Design",
+         "tone": "primary"
+        }
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-kind-named-in-kind-labels-shows-that-tag-and-its-detail-line",
+   "config": {
+    "resultsPath": "/search",
+    "kindLabels": {
+     "concepts": "Pojem"
+    }
+   },
+   "steps": [
+    {
+     "trait": "QuickSearch",
+     "from": "idle",
+     "event": "QUICK_SEARCH_PAINT",
+     "entity": {
+      "id": "e",
+      "query": "lex",
+      "hits": [
+       {
+        "key": "concepts",
+        "value": "/paths/g1/concepts/TGV4aW5n",
+        "label": "Lexing",
+        "description": "Concept",
+        "detail": "Compiler Design",
+        "tone": "primary"
+       },
+       {
+        "key": "paths",
+        "value": "/paths/g2",
+        "label": "Lexers in Rust",
+        "description": "Path",
+        "detail": "",
+        "tone": "neutral"
+       }
+      ]
+     },
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "rendered": [
+       {
+        "slot": "main",
+        "props": {
+         "suggestions.1.badge": "Pojem",
+         "suggestions.1.badgeVariant": "primary",
+         "suggestions.1.description": "Compiler Design",
+         "suggestions.2.badge": "Path"
+        }
+       }
+      ]
+     },
+     "options": {
+      "render": true,
+      "renderProps": true
      }
     }
    ]

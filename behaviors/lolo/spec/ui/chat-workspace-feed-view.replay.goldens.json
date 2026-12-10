@@ -1,0 +1,306 @@
+{
+  "atom": "ui/core/atoms/std-chat-workspace.lolo",
+  "trait": "MessageFeed",
+  "note": "2026-12-10: the feed is drawn in the browser from FEED_SET, the host's answer (MessageFeedData) or the browser's kept copy (MessageFeedCache); another conversation's answer is ignored, and moderatorActions are added only when the host sent moderator true.",
+  "cases": [
+    {
+      "id": "the-open-conversation-s-messages-are-drawn",
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ],
+      "entity": {
+        "id": "x",
+        "activeChannel": "design"
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "FEED_SET",
+          "payload": {
+            "channel": "design",
+            "rows": [
+              {
+                "id": "m1",
+                "channel": "design",
+                "content": "hi",
+                "sender": "u1",
+                "senderName": "Ana",
+                "timestamp": "2026-12-07T10:00:00.000Z"
+              }
+            ]
+          },
+          "options": {
+            "render": true,
+            "renderProps": true
+          },
+          "expect": {
+            "fired": true,
+            "rendered": [
+              {
+                "slot": "main",
+                "props": {
+                  "type": "data-list",
+                  "entity.0.id": "m1"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-another-conversation-s-messages-are-not-drawn",
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ],
+      "entity": {
+        "id": "x",
+        "activeChannel": "design"
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "FEED_SET",
+          "payload": {
+            "channel": "ads",
+            "rows": [
+              {
+                "id": "m1",
+                "channel": "design",
+                "content": "hi",
+                "sender": "u1",
+                "senderName": "Ana",
+                "timestamp": "2026-12-07T10:00:00.000Z"
+              }
+            ]
+          },
+          "options": {
+            "render": true,
+            "renderProps": true
+          },
+          "expect": {
+            "fired": true,
+            "neverEffects": [
+              "render-ui"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-moderator-gets-the-moderator-actions",
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ],
+      "entity": {
+        "id": "x",
+        "activeChannel": "design"
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "FEED_SET",
+          "payload": {
+            "channel": "design",
+            "rows": [
+              {
+                "id": "m1",
+                "channel": "design",
+                "content": "hi",
+                "sender": "u1",
+                "senderName": "Ana",
+                "timestamp": "2026-12-07T10:00:00.000Z"
+              }
+            ],
+            "moderator": true
+          },
+          "options": {
+            "render": true,
+            "renderProps": true
+          },
+          "expect": {
+            "fired": true,
+            "rendered": [
+              {
+                "slot": "main",
+                "props": {
+                  "itemActions.2.label": "Delete"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "config": {
+        "moderatorActions": [
+          {
+            "label": "Delete",
+            "event": "PIN_TOGGLE",
+            "icon": "trash-2",
+            "variant": "danger"
+          }
+        ]
+      }
+    },
+    {
+      "id": "control-a-viewer-who-does-not-moderate-gets-none",
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ],
+      "entity": {
+        "id": "x",
+        "activeChannel": "design"
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "FEED_SET",
+          "payload": {
+            "channel": "design",
+            "rows": [
+              {
+                "id": "m1",
+                "channel": "design",
+                "content": "hi",
+                "sender": "u1",
+                "senderName": "Ana",
+                "timestamp": "2026-12-07T10:00:00.000Z"
+              }
+            ],
+            "moderator": false
+          },
+          "options": {
+            "render": true,
+            "renderProps": true
+          },
+          "expect": {
+            "fired": true,
+            "rendered": [
+              {
+                "slot": "main",
+                "props": {
+                  "itemActions": [
+                    {
+                      "label": "Reply in thread",
+                      "event": "THREAD_OPEN",
+                      "icon": "message-square"
+                    },
+                    {
+                      "label": "Pin",
+                      "event": "PIN_TOGGLE",
+                      "icon": "pin"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "config": {
+        "moderatorActions": [
+          {
+            "label": "Delete",
+            "event": "PIN_TOGGLE",
+            "icon": "trash-2",
+            "variant": "danger"
+          }
+        ]
+      }
+    },
+    {
+      "id": "opening-a-conversation-draws-a-skeleton-until-its-messages-come",
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ],
+      "entity": {
+        "id": "x",
+        "activeChannel": ""
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "SHOW",
+          "payload": {
+            "channel": "design",
+            "name": "design",
+            "isDirect": false
+          },
+          "options": {
+            "render": true,
+            "renderProps": true
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "activeChannel": "design"
+            },
+            "rendered": [
+              {
+                "slot": "main",
+                "props": {
+                  "children.0.type": "skeleton"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

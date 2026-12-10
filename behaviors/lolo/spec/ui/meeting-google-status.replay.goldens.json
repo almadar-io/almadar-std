@@ -1,436 +1,518 @@
 {
- "atom": "ui/core/atoms/std-meeting.lolo",
- "trait": "MeetingGoogleStatus",
- "note": "std-meeting's MeetingGoogleStatus: the Sync: two-way line with the last change pulled, a failed pull's error and a Retry button that asks MeetingGooglePull to pull now; every positive case is paired with a control.",
- "cases": [
-  {
-   "id": "the-status-line-says-two-way-and-when-the-last-change-was-pulled",
-   "note": "a state with lastChangeAt: Sync: two-way, last change pulled, then the time on the viewer's clock in its own node (not pinned here: it follows the machine time zone)",
-   "config": {
-    "syncOn": true
-   },
-   "entity": {
-    "id": "v",
-    "statusError": "",
-    "lastChangeAt": "2026-12-09T15:00:00.000Z"
-   },
-   "steps": [
+  "atom": "ui/core/atoms/std-meeting.lolo",
+  "trait": "MeetingGoogleStatus",
+  "note": "std-meeting's MeetingGoogleStatus: the Sync: two-way line with the last change pulled, a failed pull's error and a Retry button that asks MeetingGooglePull to pull now; every positive case is paired with a control. 2026-12-10: each failure says what to do: not set up (an admin connects Google Workspace), not connected (connect your own Google account), anything else (retry, then reconnect or ask the admin, with Google's message as the detail); a link to the integration settings when connectHref is set.",
+  "cases": [
     {
-     "from": "idle",
-     "event": "STATUS_PAINT",
-     "payload": {},
-     "identity": {
-      "id": "u1",
-      "name": "Ana",
-      "email": "a@x.si",
-      "role": "member"
-     },
-     "expect": {
-      "state": "idle",
-      "rendered": [
-       {
-        "slot": "hud-top",
-        "props": {
-         "children.1.content": "Sync: two-way, last change pulled",
-         "children.2.type": "typography",
-         "children.2.variant": "caption"
-        }
-       }
-      ]
-     },
-     "options": {
-      "render": true,
-      "renderProps": true
-     }
-    }
-   ]
-  },
-  {
-   "id": "control-the-status-line-with-no-pulled-change-says-so",
-   "note": "no lastChangeAt: Sync: two-way, no change pulled yet",
-   "config": {
-    "syncOn": true
-   },
-   "entity": {
-    "id": "v",
-    "statusError": ""
-   },
-   "steps": [
-    {
-     "from": "idle",
-     "event": "STATUS_PAINT",
-     "payload": {},
-     "identity": {
-      "id": "u1",
-      "name": "Ana",
-      "email": "a@x.si",
-      "role": "member"
-     },
-     "expect": {
-      "state": "idle",
-      "rendered": [
-       {
-        "slot": "hud-top",
-        "props": {
-         "children.1.content": "Sync: two-way, no change pulled yet",
-         "children.2.type": "stack"
-        }
-       }
-      ]
-     },
-     "options": {
-      "render": true,
-      "renderProps": true
-     }
-    }
-   ]
-  },
-  {
-   "id": "a-failed-pull-shows-its-error-and-a-retry-button",
-   "note": "lastError set: the alert names it and the button pulls again",
-   "config": {
-    "syncOn": true
-   },
-   "entity": {
-    "id": "v",
-    "statusError": "Backend Error"
-   },
-   "steps": [
-    {
-     "from": "idle",
-     "event": "STATUS_PAINT",
-     "payload": {},
-     "identity": {
-      "id": "u1",
-      "name": "Ana",
-      "email": "a@x.si",
-      "role": "member"
-     },
-     "expect": {
-      "state": "idle",
-      "rendered": [
-       {
-        "slot": "hud-top",
-        "props": {
-         "children.3.message": "Could not pull changes from Google: Backend Error",
-         "children.4.label": "Retry",
-         "children.4.action": "PULL_NOW"
-        }
-       }
-      ]
-     },
-     "options": {
-      "render": true,
-      "renderProps": true
-     }
-    }
-   ]
-  },
-  {
-   "id": "control-a-healthy-pull-shows-no-error-and-no-retry",
-   "note": "no lastError: no alert and no Retry button",
-   "config": {
-    "syncOn": true
-   },
-   "entity": {
-    "id": "v",
-    "statusError": ""
-   },
-   "steps": [
-    {
-     "from": "idle",
-     "event": "STATUS_PAINT",
-     "payload": {},
-     "identity": {
-      "id": "u1",
-      "name": "Ana",
-      "email": "a@x.si",
-      "role": "member"
-     },
-     "expect": {
-      "state": "idle",
-      "rendered": [
-       {
-        "slot": "hud-top",
-        "props": {
-         "children.3.type": "stack",
-         "children.4.type": "stack"
-        }
-       }
-      ]
-     },
-     "options": {
-      "render": true,
-      "renderProps": true
-     }
-    }
-   ]
-  },
-  {
-   "id": "the-state-row-is-read-into-the-status",
-   "note": "MeetingStatusLoaded keeps the row's last change and error for the line",
-   "config": {
-    "syncOn": true
-   },
-   "entity": {
-    "id": "v",
-    "statusError": ""
-   },
-   "steps": [
-    {
-     "from": "idle",
-     "event": "MeetingStatusLoaded",
-     "payload": {
-      "data": [
-       {
-        "id": "s1",
-        "syncToken": "tok1",
-        "lastChangeAt": "2026-12-09T15:00:00.000Z",
-        "lastError": "Backend Error"
-       }
-      ],
-      "totalCount": 1
-     },
-     "identity": {
-      "id": "u1",
-      "name": "Ana",
-      "email": "a@x.si",
-      "role": "member"
-     },
-     "expect": {
-      "state": "idle",
+      "id": "the-status-line-says-two-way-and-when-the-last-change-was-pulled",
+      "note": "a state with lastChangeAt: Sync: two-way, last change pulled, then the time on the viewer's clock in its own node (not pinned here: it follows the machine time zone)",
+      "config": {
+        "syncOn": true
+      },
       "entity": {
-       "statusError": "Backend Error"
-      }
-     }
-    }
-   ]
-  },
-  {
-   "id": "control-no-state-row-means-no-error",
-   "note": "no row yet: blank error",
-   "config": {
-    "syncOn": true
-   },
-   "entity": {
-    "id": "v",
-    "statusError": "old"
-   },
-   "steps": [
+        "id": "v",
+        "statusError": "",
+        "lastChangeAt": "2026-12-09T15:00:00.000Z"
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "STATUS_PAINT",
+          "payload": {},
+          "identity": {
+            "id": "u1",
+            "name": "Ana",
+            "email": "a@x.si",
+            "role": "member"
+          },
+          "expect": {
+            "state": "idle",
+            "rendered": [
+              {
+                "slot": "hud-top",
+                "props": {
+                  "children.1.content": "Sync: two-way, last change pulled",
+                  "children.2.type": "typography",
+                  "children.2.variant": "caption"
+                }
+              }
+            ]
+          },
+          "options": {
+            "render": true,
+            "renderProps": true
+          }
+        }
+      ]
+    },
     {
-     "from": "idle",
-     "event": "MeetingStatusLoaded",
-     "payload": {
-      "data": [],
-      "totalCount": 0
-     },
-     "identity": {
-      "id": "u1",
-      "name": "Ana",
-      "email": "a@x.si",
-      "role": "member"
-     },
-     "expect": {
-      "state": "idle",
+      "id": "control-the-status-line-with-no-pulled-change-says-so",
+      "note": "no lastChangeAt: Sync: two-way, no change pulled yet",
+      "config": {
+        "syncOn": true
+      },
       "entity": {
-       "statusError": ""
-      }
-     }
-    }
-   ]
-  },
-  {
-   "id": "a-finished-pull-repaints-the-line",
-   "note": "MEETING_PULLED reads the state row again",
-   "config": {
-    "syncOn": true
-   },
-   "entity": {
-    "id": "v",
-    "statusError": ""
-   },
-   "steps": [
-    {
-     "from": "idle",
-     "event": "STATUS_REFRESH",
-     "payload": {},
-     "identity": {
-      "id": "u1",
-      "name": "Ana",
-      "email": "a@x.si",
-      "role": "member"
-     },
-     "expect": {
-      "state": "idle",
-      "effects": [
-       {
-        "type": "fetch",
-        "arg0": "MeetingSyncState"
-       }
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "control-googleSync-off-paints-nothing-at-start",
-   "note": "googleSync off: INIT asks for nothing",
-   "config": {
-    "syncOn": false
-   },
-   "entity": {
-    "id": "v",
-    "statusError": ""
-   },
-   "steps": [
-    {
-     "from": "idle",
-     "event": "INIT",
-     "payload": {},
-     "identity": {
-      "id": "u1",
-      "name": "Ana",
-      "email": "a@x.si",
-      "role": "member"
-     },
-     "expect": {
-      "state": "idle",
-      "effects": []
-     }
-    }
-   ]
-  },
-  {
-   "id": "googleSync-on-reads-the-state-at-start",
-   "note": "INIT with googleSync on asks for the state row",
-   "config": {
-    "syncOn": true
-   },
-   "entity": {
-    "id": "v",
-    "statusError": ""
-   },
-   "steps": [
-    {
-     "from": "idle",
-     "event": "INIT",
-     "payload": {},
-     "identity": {
-      "id": "u1",
-      "name": "Ana",
-      "email": "a@x.si",
-      "role": "member"
-     },
-     "expect": {
-      "state": "idle",
-      "effects": []
-     }
-    }
-   ]
-  },
-  {
-   "id": "not-configured-renders-a-muted-notice-with-a-connect-link",
-   "note": "code NOT_CONFIGURED: one muted line, not the error alert; integrationsHref adds the link",
-   "config": {
-    "syncOn": true,
-    "connectHref": "/integrations"
-   },
-   "entity": {
-    "id": "v",
-    "statusError": "GOOGLE_CALENDAR_SA_KEY is not set",
-    "statusErrorCode": "NOT_CONFIGURED"
-   },
-   "steps": [
-    {
-     "from": "idle",
-     "event": "STATUS_PAINT",
-     "payload": {},
-     "identity": { "id": "u1", "name": "Ana", "email": "a@x.si", "role": "member" },
-     "expect": {
-      "state": "idle",
-      "rendered": [
-       {
-        "slot": "hud-top",
-        "props": {
-         "children.3.type": "stack",
-         "children.3.children.0.content": "Google Calendar is not connected",
-         "children.3.children.0.color": "muted",
-         "children.3.children.1.action": "OPEN_INTEGRATIONS"
+        "id": "v",
+        "statusError": ""
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "STATUS_PAINT",
+          "payload": {},
+          "identity": {
+            "id": "u1",
+            "name": "Ana",
+            "email": "a@x.si",
+            "role": "member"
+          },
+          "expect": {
+            "state": "idle",
+            "rendered": [
+              {
+                "slot": "hud-top",
+                "props": {
+                  "children.1.content": "Sync: two-way, no change pulled yet",
+                  "children.2.type": "stack"
+                }
+              }
+            ]
+          },
+          "options": {
+            "render": true,
+            "renderProps": true
+          }
         }
-       }
       ]
-     },
-     "options": { "render": true, "renderProps": true }
-    }
-   ]
-  },
-  {
-   "id": "control-not-configured-without-a-href-has-no-link",
-   "note": "integrationsHref blank: the notice carries no link",
-   "config": {
-    "syncOn": true,
-    "connectHref": ""
-   },
-   "entity": {
-    "id": "v",
-    "statusError": "GOOGLE_CALENDAR_SA_KEY is not set",
-    "statusErrorCode": "NOT_CONFIGURED"
-   },
-   "steps": [
+    },
     {
-     "from": "idle",
-     "event": "STATUS_PAINT",
-     "payload": {},
-     "identity": { "id": "u1", "name": "Ana", "email": "a@x.si", "role": "member" },
-     "expect": {
-      "state": "idle",
-      "rendered": [
-       {
-        "slot": "hud-top",
-        "props": {
-         "children.3.children.0.content": "Google Calendar is not connected",
-         "children.3.children.1.type": "stack"
+      "id": "a-failed-pull-says-what-to-do-keeps-the-detail-and-offers-retry",
+      "note": "lastError set: the alert names it and the button pulls again",
+      "config": {
+        "syncOn": true
+      },
+      "entity": {
+        "id": "v",
+        "statusError": "Backend Error"
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "STATUS_PAINT",
+          "payload": {},
+          "identity": {
+            "id": "u1",
+            "name": "Ana",
+            "email": "a@x.si",
+            "role": "member"
+          },
+          "expect": {
+            "state": "idle",
+            "rendered": [
+              {
+                "slot": "hud-top",
+                "props": {
+                  "children.3.type": "alert",
+                  "children.3.variant": "error",
+                  "children.3.title": "Could not pull changes from Google",
+                  "children.3.message": "Press Retry. If it keeps failing, reconnect Google in the integration settings or ask your admin to check the connection. Details: Backend Error",
+                  "children.4.label": "Retry",
+                  "children.4.action": "PULL_NOW"
+                }
+              }
+            ]
+          },
+          "options": {
+            "render": true,
+            "renderProps": true
+          }
         }
-       }
       ]
-     },
-     "options": { "render": true, "renderProps": true }
-    }
-   ]
-  },
-  {
-   "id": "control-another-code-keeps-the-error-alert",
-   "note": "any other code: today's alert",
-   "config": {
-    "syncOn": true,
-    "connectHref": "/integrations"
-   },
-   "entity": {
-    "id": "v",
-    "statusError": "Backend Error",
-    "statusErrorCode": "BACKEND"
-   },
-   "steps": [
+    },
     {
-     "from": "idle",
-     "event": "STATUS_PAINT",
-     "payload": {},
-     "identity": { "id": "u1", "name": "Ana", "email": "a@x.si", "role": "member" },
-     "expect": {
-      "state": "idle",
-      "rendered": [
-       {
-        "slot": "hud-top",
-        "props": {
-         "children.3.type": "alert",
-         "children.3.message": "Could not pull changes from Google: Backend Error"
+      "id": "control-a-healthy-pull-shows-no-error-and-no-retry",
+      "note": "no lastError: no alert and no Retry button",
+      "config": {
+        "syncOn": true
+      },
+      "entity": {
+        "id": "v",
+        "statusError": ""
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "STATUS_PAINT",
+          "payload": {},
+          "identity": {
+            "id": "u1",
+            "name": "Ana",
+            "email": "a@x.si",
+            "role": "member"
+          },
+          "expect": {
+            "state": "idle",
+            "rendered": [
+              {
+                "slot": "hud-top",
+                "props": {
+                  "children.3.type": "stack",
+                  "children.4.type": "stack"
+                }
+              }
+            ]
+          },
+          "options": {
+            "render": true,
+            "renderProps": true
+          }
         }
-       }
       ]
-     },
-     "options": { "render": true, "renderProps": true }
+    },
+    {
+      "id": "the-state-row-is-read-into-the-status",
+      "note": "MeetingStatusLoaded keeps the row's last change and error for the line",
+      "config": {
+        "syncOn": true
+      },
+      "entity": {
+        "id": "v",
+        "statusError": ""
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "MeetingStatusLoaded",
+          "payload": {
+            "data": [
+              {
+                "id": "s1",
+                "syncToken": "tok1",
+                "lastChangeAt": "2026-12-09T15:00:00.000Z",
+                "lastError": "Backend Error"
+              }
+            ],
+            "totalCount": 1
+          },
+          "identity": {
+            "id": "u1",
+            "name": "Ana",
+            "email": "a@x.si",
+            "role": "member"
+          },
+          "expect": {
+            "state": "idle",
+            "entity": {
+              "statusError": "Backend Error"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-no-state-row-means-no-error",
+      "note": "no row yet: blank error",
+      "config": {
+        "syncOn": true
+      },
+      "entity": {
+        "id": "v",
+        "statusError": "old"
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "MeetingStatusLoaded",
+          "payload": {
+            "data": [],
+            "totalCount": 0
+          },
+          "identity": {
+            "id": "u1",
+            "name": "Ana",
+            "email": "a@x.si",
+            "role": "member"
+          },
+          "expect": {
+            "state": "idle",
+            "entity": {
+              "statusError": ""
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-finished-pull-repaints-the-line",
+      "note": "MEETING_PULLED reads the state row again",
+      "config": {
+        "syncOn": true
+      },
+      "entity": {
+        "id": "v",
+        "statusError": ""
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "STATUS_REFRESH",
+          "payload": {},
+          "identity": {
+            "id": "u1",
+            "name": "Ana",
+            "email": "a@x.si",
+            "role": "member"
+          },
+          "expect": {
+            "state": "idle",
+            "effects": [
+              {
+                "type": "fetch",
+                "arg0": "MeetingSyncState"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-googleSync-off-reads-nothing-and-draws-an-empty-line",
+      "note": "googleSync off: INIT reads nothing and draws an empty status, so a page that places the line never waits on it",
+      "config": {
+        "syncOn": false
+      },
+      "entity": {
+        "id": "v",
+        "statusError": ""
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "INIT",
+          "payload": {},
+          "identity": {
+            "id": "u1",
+            "name": "Ana",
+            "email": "a@x.si",
+            "role": "member"
+          },
+          "expect": {
+            "state": "idle",
+            "effects": [
+              {
+                "type": "render-ui"
+              }
+            ],
+            "neverEffects": [
+              "fetch",
+              "emit"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "googleSync-on-reads-the-state-at-start",
+      "note": "INIT with googleSync on asks for the state row",
+      "config": {
+        "syncOn": true
+      },
+      "entity": {
+        "id": "v",
+        "statusError": ""
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "INIT",
+          "payload": {},
+          "identity": {
+            "id": "u1",
+            "name": "Ana",
+            "email": "a@x.si",
+            "role": "member"
+          },
+          "expect": {
+            "state": "idle",
+            "effects": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "not-configured-says-an-admin-connects-google-and-links-the-settings",
+      "note": "code NOT_CONFIGURED: one muted line, not the error alert; integrationsHref adds the link",
+      "config": {
+        "syncOn": true,
+        "connectHref": "/integrations"
+      },
+      "entity": {
+        "id": "v",
+        "statusError": "GOOGLE_CALENDAR_SA_KEY is not set",
+        "statusErrorCode": "NOT_CONFIGURED"
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "STATUS_PAINT",
+          "payload": {},
+          "identity": {
+            "id": "u1",
+            "name": "Ana",
+            "email": "a@x.si",
+            "role": "member"
+          },
+          "expect": {
+            "state": "idle",
+            "rendered": [
+              {
+                "slot": "hud-top",
+                "props": {
+                  "children.3.type": "alert",
+                  "children.3.variant": "warning",
+                  "children.3.title": "Google Calendar isn't set up for your company yet",
+                  "children.3.message": "Meetings, deadlines and leave can't sync with Google until an admin connects Google Workspace in the integration settings.",
+                  "children.5.label": "Open integration settings",
+                  "children.5.action": "OPEN_INTEGRATIONS"
+                }
+              }
+            ]
+          },
+          "options": {
+            "render": true,
+            "renderProps": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-not-configured-without-a-href-has-no-link",
+      "note": "integrationsHref blank: the notice carries no link",
+      "config": {
+        "syncOn": true,
+        "connectHref": ""
+      },
+      "entity": {
+        "id": "v",
+        "statusError": "GOOGLE_CALENDAR_SA_KEY is not set",
+        "statusErrorCode": "NOT_CONFIGURED"
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "STATUS_PAINT",
+          "payload": {},
+          "identity": {
+            "id": "u1",
+            "name": "Ana",
+            "email": "a@x.si",
+            "role": "member"
+          },
+          "expect": {
+            "state": "idle",
+            "rendered": [
+              {
+                "slot": "hud-top",
+                "props": {
+                  "children.3.title": "Google Calendar isn't set up for your company yet",
+                  "children.5.type": "stack"
+                }
+              }
+            ]
+          },
+          "options": {
+            "render": true,
+            "renderProps": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-another-code-keeps-the-error-alert",
+      "note": "any other code: today's alert",
+      "config": {
+        "syncOn": true,
+        "connectHref": "/integrations"
+      },
+      "entity": {
+        "id": "v",
+        "statusError": "Backend Error",
+        "statusErrorCode": "BACKEND"
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "STATUS_PAINT",
+          "payload": {},
+          "identity": {
+            "id": "u1",
+            "name": "Ana",
+            "email": "a@x.si",
+            "role": "member"
+          },
+          "expect": {
+            "state": "idle",
+            "rendered": [
+              {
+                "slot": "hud-top",
+                "props": {
+                  "children.3.type": "alert",
+                  "children.3.variant": "error"
+                }
+              }
+            ]
+          },
+          "options": {
+            "render": true,
+            "renderProps": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "not-connected-says-to-connect-your-own-google-account",
+      "note": "code NOT_CONFIGURED: one muted line, not the error alert; integrationsHref adds the link",
+      "config": {
+        "syncOn": true,
+        "connectHref": "/integrations"
+      },
+      "entity": {
+        "id": "v",
+        "statusError": "Google Calendar is not connected for the signed-in person: connect their Google account first.",
+        "statusErrorCode": "NOT_CONNECTED"
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "STATUS_PAINT",
+          "payload": {},
+          "identity": {
+            "id": "u1",
+            "name": "Ana",
+            "email": "a@x.si",
+            "role": "member"
+          },
+          "expect": {
+            "state": "idle",
+            "rendered": [
+              {
+                "slot": "hud-top",
+                "props": {
+                  "children.3.type": "alert",
+                  "children.3.variant": "warning",
+                  "children.3.title": "Your Google Calendar isn't connected",
+                  "children.3.message": "Connect your Google account in the integration settings so your meetings sync both ways.",
+                  "children.5.action": "OPEN_INTEGRATIONS"
+                }
+              }
+            ]
+          },
+          "options": {
+            "render": true,
+            "renderProps": true
+          }
+        }
+      ]
     }
-   ]
-  }
- ]
+  ]
 }

@@ -1,0 +1,1918 @@
+{
+  "atom": "agent/atoms/std-agent-tool-loop.lolo",
+  "trait": "AgentToolLoop",
+  "spec": null,
+  "note": "A turn may name a budget (`dueWithin`, `dueNote`): when it has made that many tool calls and none went to a tool declared `due`, the last answer of the batch carries the note; a further batch still without a due call fails the turn. Seen 2026-12-10: the coding agent's creator spent 16 calls reading and searching, never wrote the file, and ran out of context. Written before the atom change; a turn without a budget runs as before.",
+  "cases": [
+    {
+      "id": "a-turn-that-reaches-its-budget-without-a-due-call-is-told-once",
+      "defaults": [
+        "LoopLlm",
+        "LoopChatRequest",
+        "LoopChatHttp"
+      ],
+      "steps": [
+        {
+          "event": "RUN_NEXT",
+          "from": "running",
+          "entity": {
+            "id": "t",
+            "cursor": 1,
+            "session": "s1",
+            "calls": [
+              {
+                "id": "c3",
+                "name": "Files__READ_FILE",
+                "arguments": {}
+              }
+            ],
+            "results": [
+              {
+                "id": "c3",
+                "tool": "Files.READ_FILE",
+                "kind": "input",
+                "success": true,
+                "detail": "",
+                "content": "read 3",
+                "startedAt": "2023-11-14T22:13:20.000Z",
+                "endedAt": "2023-11-14T22:13:20.000Z"
+              }
+            ],
+            "asked": [
+              {
+                "id": "c1",
+                "name": "Files__READ_FILE",
+                "arguments": {}
+              },
+              {
+                "id": "c2",
+                "name": "Files__READ_FILE",
+                "arguments": {}
+              },
+              {
+                "id": "c3",
+                "name": "Files__READ_FILE",
+                "arguments": {}
+              }
+            ],
+            "answered": [
+              {
+                "id": "c1",
+                "tool": "Files.READ_FILE",
+                "kind": "input",
+                "success": true,
+                "detail": "",
+                "content": "read 1",
+                "startedAt": "2023-11-14T22:13:20.000Z",
+                "endedAt": "2023-11-14T22:13:20.000Z"
+              },
+              {
+                "id": "c2",
+                "tool": "Files.READ_FILE",
+                "kind": "input",
+                "success": true,
+                "detail": "",
+                "content": "read 2",
+                "startedAt": "2023-11-14T22:13:20.000Z",
+                "endedAt": "2023-11-14T22:13:20.000Z"
+              }
+            ],
+            "table": [
+              {
+                "name": "Files__READ_FILE",
+                "description": "Files__READ_FILE",
+                "parameters": {
+                  "type": "object",
+                  "properties": {}
+                },
+                "label": "Files.READ_FILE",
+                "kind": "input",
+                "address": "Files.READ_FILE",
+                "readAny": false,
+                "contracted": false,
+                "fireAndForget": false
+              },
+              {
+                "name": "Files__WRITE_FILE",
+                "description": "Files__WRITE_FILE",
+                "parameters": {
+                  "type": "object",
+                  "properties": {}
+                },
+                "label": "Files.WRITE_FILE",
+                "kind": "input",
+                "address": "Files.WRITE_FILE",
+                "readAny": false,
+                "contracted": false,
+                "fireAndForget": false,
+                "due": true
+              }
+            ],
+            "turnGuest": "",
+            "guest": "",
+            "turnDueWithin": 3,
+            "turnDueNote": "Write the first version of the file now with write_file.",
+            "dueNoted": false,
+            "turnSteps": [],
+            "ephemeral": false
+          },
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "thinking",
+            "entity": {
+              "dueNoted": true
+            },
+            "emits": [
+              {
+                "event": "LLM_TOOLS_ANSWERED",
+                "payload": {
+                  "session": "s1",
+                  "results": [
+                    {
+                      "id": "c3",
+                      "tool": "Files.READ_FILE",
+                      "kind": "input",
+                      "success": true,
+                      "detail": "",
+                      "content": "read 3\n\nWrite the first version of the file now with write_file.",
+                      "startedAt": "2023-11-14T22:13:20.000Z",
+                      "endedAt": "2023-11-14T22:13:20.000Z"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "now": 1700000000000
+    },
+    {
+      "id": "a-turn-still-without-a-due-call-after-the-reminder-fails",
+      "defaults": [
+        "LoopLlm",
+        "LoopChatRequest",
+        "LoopChatHttp"
+      ],
+      "steps": [
+        {
+          "event": "RUN_NEXT",
+          "from": "running",
+          "entity": {
+            "id": "t",
+            "cursor": 1,
+            "session": "s1",
+            "calls": [
+              {
+                "id": "c4",
+                "name": "Files__READ_FILE",
+                "arguments": {}
+              }
+            ],
+            "results": [
+              {
+                "id": "c4",
+                "tool": "Files.READ_FILE",
+                "kind": "input",
+                "success": true,
+                "detail": "",
+                "content": "read 4",
+                "startedAt": "2023-11-14T22:13:20.000Z",
+                "endedAt": "2023-11-14T22:13:20.000Z"
+              }
+            ],
+            "asked": [
+              {
+                "id": "c1",
+                "name": "Files__READ_FILE",
+                "arguments": {}
+              },
+              {
+                "id": "c2",
+                "name": "Files__READ_FILE",
+                "arguments": {}
+              },
+              {
+                "id": "c3",
+                "name": "Files__READ_FILE",
+                "arguments": {}
+              },
+              {
+                "id": "c4",
+                "name": "Files__READ_FILE",
+                "arguments": {}
+              }
+            ],
+            "answered": [
+              {
+                "id": "c1",
+                "tool": "Files.READ_FILE",
+                "kind": "input",
+                "success": true,
+                "detail": "",
+                "content": "read 1",
+                "startedAt": "2023-11-14T22:13:20.000Z",
+                "endedAt": "2023-11-14T22:13:20.000Z"
+              },
+              {
+                "id": "c2",
+                "tool": "Files.READ_FILE",
+                "kind": "input",
+                "success": true,
+                "detail": "",
+                "content": "read 2",
+                "startedAt": "2023-11-14T22:13:20.000Z",
+                "endedAt": "2023-11-14T22:13:20.000Z"
+              },
+              {
+                "id": "c3",
+                "tool": "Files.READ_FILE",
+                "kind": "input",
+                "success": true,
+                "detail": "",
+                "content": "read 3",
+                "startedAt": "2023-11-14T22:13:20.000Z",
+                "endedAt": "2023-11-14T22:13:20.000Z"
+              }
+            ],
+            "table": [
+              {
+                "name": "Files__READ_FILE",
+                "description": "Files__READ_FILE",
+                "parameters": {
+                  "type": "object",
+                  "properties": {}
+                },
+                "label": "Files.READ_FILE",
+                "kind": "input",
+                "address": "Files.READ_FILE",
+                "readAny": false,
+                "contracted": false,
+                "fireAndForget": false
+              },
+              {
+                "name": "Files__WRITE_FILE",
+                "description": "Files__WRITE_FILE",
+                "parameters": {
+                  "type": "object",
+                  "properties": {}
+                },
+                "label": "Files.WRITE_FILE",
+                "kind": "input",
+                "address": "Files.WRITE_FILE",
+                "readAny": false,
+                "contracted": false,
+                "fireAndForget": false,
+                "due": true
+              }
+            ],
+            "turnGuest": "",
+            "guest": "",
+            "turnDueWithin": 3,
+            "turnDueNote": "Write the first version of the file now with write_file.",
+            "dueNoted": true,
+            "turnSteps": [],
+            "ephemeral": false
+          },
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "entity": {
+              "status": "failed",
+              "error": "The turn made 4 tool calls since its last due call; one was due within 3 calls."
+            },
+            "emits": [
+              {
+                "event": "ASSISTANT_REPLY_FAILED",
+                "payload": {
+                  "error": "The turn made 4 tool calls since its last due call; one was due within 3 calls.",
+                  "code": "due-missed",
+                  "steps": [],
+                  "ephemeral": false
+                }
+              }
+            ],
+            "neverEmits": [
+              "LLM_TOOLS_ANSWERED"
+            ]
+          }
+        }
+      ],
+      "now": 1700000000000
+    },
+    {
+      "id": "control-a-turn-that-called-a-due-tool-is-left-alone",
+      "defaults": [
+        "LoopLlm",
+        "LoopChatRequest",
+        "LoopChatHttp"
+      ],
+      "steps": [
+        {
+          "event": "RUN_NEXT",
+          "from": "running",
+          "entity": {
+            "id": "t",
+            "cursor": 1,
+            "session": "s1",
+            "calls": [
+              {
+                "id": "c4",
+                "name": "Files__READ_FILE",
+                "arguments": {}
+              }
+            ],
+            "results": [
+              {
+                "id": "c4",
+                "tool": "Files.READ_FILE",
+                "kind": "input",
+                "success": true,
+                "detail": "",
+                "content": "read 4",
+                "startedAt": "2023-11-14T22:13:20.000Z",
+                "endedAt": "2023-11-14T22:13:20.000Z"
+              }
+            ],
+            "asked": [
+              {
+                "id": "c1",
+                "name": "Files__READ_FILE",
+                "arguments": {}
+              },
+              {
+                "id": "c2",
+                "name": "Files__WRITE_FILE",
+                "arguments": {}
+              },
+              {
+                "id": "c3",
+                "name": "Files__READ_FILE",
+                "arguments": {}
+              },
+              {
+                "id": "c4",
+                "name": "Files__READ_FILE",
+                "arguments": {}
+              }
+            ],
+            "answered": [
+              {
+                "id": "c1",
+                "tool": "Files.READ_FILE",
+                "kind": "input",
+                "success": true,
+                "detail": "",
+                "content": "read 1",
+                "startedAt": "2023-11-14T22:13:20.000Z",
+                "endedAt": "2023-11-14T22:13:20.000Z"
+              },
+              {
+                "id": "c2",
+                "tool": "Files.READ_FILE",
+                "kind": "input",
+                "success": true,
+                "detail": "",
+                "content": "read 2",
+                "startedAt": "2023-11-14T22:13:20.000Z",
+                "endedAt": "2023-11-14T22:13:20.000Z"
+              },
+              {
+                "id": "c3",
+                "tool": "Files.READ_FILE",
+                "kind": "input",
+                "success": true,
+                "detail": "",
+                "content": "read 3",
+                "startedAt": "2023-11-14T22:13:20.000Z",
+                "endedAt": "2023-11-14T22:13:20.000Z"
+              }
+            ],
+            "table": [
+              {
+                "name": "Files__READ_FILE",
+                "description": "Files__READ_FILE",
+                "parameters": {
+                  "type": "object",
+                  "properties": {}
+                },
+                "label": "Files.READ_FILE",
+                "kind": "input",
+                "address": "Files.READ_FILE",
+                "readAny": false,
+                "contracted": false,
+                "fireAndForget": false
+              },
+              {
+                "name": "Files__WRITE_FILE",
+                "description": "Files__WRITE_FILE",
+                "parameters": {
+                  "type": "object",
+                  "properties": {}
+                },
+                "label": "Files.WRITE_FILE",
+                "kind": "input",
+                "address": "Files.WRITE_FILE",
+                "readAny": false,
+                "contracted": false,
+                "fireAndForget": false,
+                "due": true
+              }
+            ],
+            "turnGuest": "",
+            "guest": "",
+            "turnDueWithin": 3,
+            "turnDueNote": "Write the first version of the file now with write_file.",
+            "dueNoted": true,
+            "turnSteps": [],
+            "ephemeral": false
+          },
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "thinking",
+            "emits": [
+              {
+                "event": "LLM_TOOLS_ANSWERED",
+                "payload": {
+                  "session": "s1",
+                  "results": [
+                    {
+                      "id": "c4",
+                      "tool": "Files.READ_FILE",
+                      "kind": "input",
+                      "success": true,
+                      "detail": "",
+                      "content": "read 4",
+                      "startedAt": "2023-11-14T22:13:20.000Z",
+                      "endedAt": "2023-11-14T22:13:20.000Z"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "now": 1700000000000
+    },
+    {
+      "id": "control-a-turn-without-a-budget-is-left-alone",
+      "defaults": [
+        "LoopLlm",
+        "LoopChatRequest",
+        "LoopChatHttp"
+      ],
+      "steps": [
+        {
+          "event": "RUN_NEXT",
+          "from": "running",
+          "entity": {
+            "id": "t",
+            "cursor": 1,
+            "session": "s1",
+            "calls": [
+              {
+                "id": "c9",
+                "name": "Files__READ_FILE",
+                "arguments": {}
+              }
+            ],
+            "results": [
+              {
+                "id": "c9",
+                "tool": "Files.READ_FILE",
+                "kind": "input",
+                "success": true,
+                "detail": "",
+                "content": "read 9",
+                "startedAt": "2023-11-14T22:13:20.000Z",
+                "endedAt": "2023-11-14T22:13:20.000Z"
+              }
+            ],
+            "asked": [
+              {
+                "id": "c1",
+                "name": "Files__READ_FILE",
+                "arguments": {}
+              },
+              {
+                "id": "c2",
+                "name": "Files__READ_FILE",
+                "arguments": {}
+              },
+              {
+                "id": "c3",
+                "name": "Files__READ_FILE",
+                "arguments": {}
+              },
+              {
+                "id": "c4",
+                "name": "Files__READ_FILE",
+                "arguments": {}
+              },
+              {
+                "id": "c5",
+                "name": "Files__READ_FILE",
+                "arguments": {}
+              },
+              {
+                "id": "c6",
+                "name": "Files__READ_FILE",
+                "arguments": {}
+              },
+              {
+                "id": "c7",
+                "name": "Files__READ_FILE",
+                "arguments": {}
+              },
+              {
+                "id": "c8",
+                "name": "Files__READ_FILE",
+                "arguments": {}
+              },
+              {
+                "id": "c9",
+                "name": "Files__READ_FILE",
+                "arguments": {}
+              }
+            ],
+            "answered": [
+              {
+                "id": "c1",
+                "tool": "Files.READ_FILE",
+                "kind": "input",
+                "success": true,
+                "detail": "",
+                "content": "read 1",
+                "startedAt": "2023-11-14T22:13:20.000Z",
+                "endedAt": "2023-11-14T22:13:20.000Z"
+              },
+              {
+                "id": "c2",
+                "tool": "Files.READ_FILE",
+                "kind": "input",
+                "success": true,
+                "detail": "",
+                "content": "read 2",
+                "startedAt": "2023-11-14T22:13:20.000Z",
+                "endedAt": "2023-11-14T22:13:20.000Z"
+              },
+              {
+                "id": "c3",
+                "tool": "Files.READ_FILE",
+                "kind": "input",
+                "success": true,
+                "detail": "",
+                "content": "read 3",
+                "startedAt": "2023-11-14T22:13:20.000Z",
+                "endedAt": "2023-11-14T22:13:20.000Z"
+              },
+              {
+                "id": "c4",
+                "tool": "Files.READ_FILE",
+                "kind": "input",
+                "success": true,
+                "detail": "",
+                "content": "read 4",
+                "startedAt": "2023-11-14T22:13:20.000Z",
+                "endedAt": "2023-11-14T22:13:20.000Z"
+              },
+              {
+                "id": "c5",
+                "tool": "Files.READ_FILE",
+                "kind": "input",
+                "success": true,
+                "detail": "",
+                "content": "read 5",
+                "startedAt": "2023-11-14T22:13:20.000Z",
+                "endedAt": "2023-11-14T22:13:20.000Z"
+              },
+              {
+                "id": "c6",
+                "tool": "Files.READ_FILE",
+                "kind": "input",
+                "success": true,
+                "detail": "",
+                "content": "read 6",
+                "startedAt": "2023-11-14T22:13:20.000Z",
+                "endedAt": "2023-11-14T22:13:20.000Z"
+              },
+              {
+                "id": "c7",
+                "tool": "Files.READ_FILE",
+                "kind": "input",
+                "success": true,
+                "detail": "",
+                "content": "read 7",
+                "startedAt": "2023-11-14T22:13:20.000Z",
+                "endedAt": "2023-11-14T22:13:20.000Z"
+              },
+              {
+                "id": "c8",
+                "tool": "Files.READ_FILE",
+                "kind": "input",
+                "success": true,
+                "detail": "",
+                "content": "read 8",
+                "startedAt": "2023-11-14T22:13:20.000Z",
+                "endedAt": "2023-11-14T22:13:20.000Z"
+              }
+            ],
+            "table": [
+              {
+                "name": "Files__READ_FILE",
+                "description": "Files__READ_FILE",
+                "parameters": {
+                  "type": "object",
+                  "properties": {}
+                },
+                "label": "Files.READ_FILE",
+                "kind": "input",
+                "address": "Files.READ_FILE",
+                "readAny": false,
+                "contracted": false,
+                "fireAndForget": false
+              },
+              {
+                "name": "Files__WRITE_FILE",
+                "description": "Files__WRITE_FILE",
+                "parameters": {
+                  "type": "object",
+                  "properties": {}
+                },
+                "label": "Files.WRITE_FILE",
+                "kind": "input",
+                "address": "Files.WRITE_FILE",
+                "readAny": false,
+                "contracted": false,
+                "fireAndForget": false,
+                "due": true
+              }
+            ],
+            "turnGuest": "",
+            "guest": "",
+            "turnDueWithin": 0,
+            "turnDueNote": "",
+            "dueNoted": false,
+            "turnSteps": [],
+            "ephemeral": false
+          },
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "thinking",
+            "emits": [
+              {
+                "event": "LLM_TOOLS_ANSWERED",
+                "payload": {
+                  "session": "s1",
+                  "results": [
+                    {
+                      "id": "c9",
+                      "tool": "Files.READ_FILE",
+                      "kind": "input",
+                      "success": true,
+                      "detail": "",
+                      "content": "read 9",
+                      "startedAt": "2023-11-14T22:13:20.000Z",
+                      "endedAt": "2023-11-14T22:13:20.000Z"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "now": 1700000000000
+    },
+    {
+      "id": "control-a-turn-under-its-budget-is-left-alone",
+      "defaults": [
+        "LoopLlm",
+        "LoopChatRequest",
+        "LoopChatHttp"
+      ],
+      "steps": [
+        {
+          "event": "RUN_NEXT",
+          "from": "running",
+          "entity": {
+            "id": "t",
+            "cursor": 1,
+            "session": "s1",
+            "calls": [
+              {
+                "id": "c2",
+                "name": "Files__READ_FILE",
+                "arguments": {}
+              }
+            ],
+            "results": [
+              {
+                "id": "c2",
+                "tool": "Files.READ_FILE",
+                "kind": "input",
+                "success": true,
+                "detail": "",
+                "content": "read 2",
+                "startedAt": "2023-11-14T22:13:20.000Z",
+                "endedAt": "2023-11-14T22:13:20.000Z"
+              }
+            ],
+            "asked": [
+              {
+                "id": "c1",
+                "name": "Files__READ_FILE",
+                "arguments": {}
+              },
+              {
+                "id": "c2",
+                "name": "Files__READ_FILE",
+                "arguments": {}
+              }
+            ],
+            "answered": [
+              {
+                "id": "c1",
+                "tool": "Files.READ_FILE",
+                "kind": "input",
+                "success": true,
+                "detail": "",
+                "content": "read 1",
+                "startedAt": "2023-11-14T22:13:20.000Z",
+                "endedAt": "2023-11-14T22:13:20.000Z"
+              }
+            ],
+            "table": [
+              {
+                "name": "Files__READ_FILE",
+                "description": "Files__READ_FILE",
+                "parameters": {
+                  "type": "object",
+                  "properties": {}
+                },
+                "label": "Files.READ_FILE",
+                "kind": "input",
+                "address": "Files.READ_FILE",
+                "readAny": false,
+                "contracted": false,
+                "fireAndForget": false
+              },
+              {
+                "name": "Files__WRITE_FILE",
+                "description": "Files__WRITE_FILE",
+                "parameters": {
+                  "type": "object",
+                  "properties": {}
+                },
+                "label": "Files.WRITE_FILE",
+                "kind": "input",
+                "address": "Files.WRITE_FILE",
+                "readAny": false,
+                "contracted": false,
+                "fireAndForget": false,
+                "due": true
+              }
+            ],
+            "turnGuest": "",
+            "guest": "",
+            "turnDueWithin": 3,
+            "turnDueNote": "Write the first version of the file now with write_file.",
+            "dueNoted": false,
+            "turnSteps": [],
+            "ephemeral": false
+          },
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "thinking",
+            "emits": [
+              {
+                "event": "LLM_TOOLS_ANSWERED",
+                "payload": {
+                  "session": "s1",
+                  "results": [
+                    {
+                      "id": "c2",
+                      "tool": "Files.READ_FILE",
+                      "kind": "input",
+                      "success": true,
+                      "detail": "",
+                      "content": "read 2",
+                      "startedAt": "2023-11-14T22:13:20.000Z",
+                      "endedAt": "2023-11-14T22:13:20.000Z"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "now": 1700000000000
+    },
+    {
+      "id": "a-conversation-sets-its-budget-and-clears-the-reminder",
+      "defaults": [
+        "LoopLlm",
+        "LoopChatRequest",
+        "LoopChatRequestDelay",
+        "LoopChatRequestDeadline",
+        "LoopChatHttpFrame",
+        "LoopChatHttp",
+        "AgentSignIn",
+        "AgentBinding",
+        "LoopIdentity"
+      ],
+      "steps": [
+        {
+          "event": "CONVERSE",
+          "from": "idle",
+          "entity": {
+            "id": "t",
+            "dueNoted": true
+          },
+          "payload": {
+            "messages": [
+              {
+                "role": "user",
+                "content": "hi"
+              }
+            ],
+            "instructions": "x",
+            "dueWithin": 3,
+            "dueNote": "Write the first version of the file now with write_file."
+          },
+          "identity": {
+            "id": "u1",
+            "role": "staff"
+          },
+          "expect": {
+            "fired": true,
+            "state": "preparing",
+            "entity": {
+              "turnDueWithin": 3,
+              "turnDueNote": "Write the first version of the file now with write_file.",
+              "dueNoted": false
+            }
+          }
+        }
+      ],
+      "now": 1700000000000
+    },
+    {
+      "id": "control-a-conversation-without-a-budget-has-none",
+      "defaults": [
+        "LoopLlm",
+        "LoopChatRequest",
+        "LoopChatRequestDelay",
+        "LoopChatRequestDeadline",
+        "LoopChatHttpFrame",
+        "LoopChatHttp",
+        "AgentSignIn",
+        "AgentBinding",
+        "LoopIdentity"
+      ],
+      "steps": [
+        {
+          "event": "CONVERSE",
+          "from": "idle",
+          "entity": {
+            "id": "t",
+            "turnDueWithin": 5
+          },
+          "payload": {
+            "messages": [
+              {
+                "role": "user",
+                "content": "hi"
+              }
+            ]
+          },
+          "identity": {
+            "id": "u1",
+            "role": "staff"
+          },
+          "expect": {
+            "fired": true,
+            "state": "preparing",
+            "entity": {
+              "turnDueWithin": 0,
+              "turnDueNote": ""
+            }
+          }
+        }
+      ],
+      "now": 1700000000000
+    },
+    {
+      "id": "a-turn-that-wrote-then-made-its-budget-of-other-calls-is-told",
+      "defaults": [
+        "LoopLlm",
+        "LoopChatRequest",
+        "LoopChatHttp"
+      ],
+      "steps": [
+        {
+          "event": "RUN_NEXT",
+          "from": "running",
+          "entity": {
+            "id": "t",
+            "cursor": 1,
+            "session": "s1",
+            "calls": [
+              {
+                "id": "c4",
+                "name": "Files__READ_FILE",
+                "arguments": {}
+              }
+            ],
+            "results": [
+              {
+                "id": "c4",
+                "tool": "Files.READ_FILE",
+                "kind": "input",
+                "success": true,
+                "detail": "",
+                "content": "read 4",
+                "startedAt": "2023-11-14T22:13:20.000Z",
+                "endedAt": "2023-11-14T22:13:20.000Z"
+              }
+            ],
+            "asked": [
+              {
+                "id": "c1",
+                "name": "Files__WRITE_FILE",
+                "arguments": {}
+              },
+              {
+                "id": "c2",
+                "name": "Files__READ_FILE",
+                "arguments": {}
+              },
+              {
+                "id": "c3",
+                "name": "Files__READ_FILE",
+                "arguments": {}
+              },
+              {
+                "id": "c4",
+                "name": "Files__READ_FILE",
+                "arguments": {}
+              }
+            ],
+            "answered": [
+              {
+                "id": "c1",
+                "tool": "Files.READ_FILE",
+                "kind": "input",
+                "success": true,
+                "detail": "",
+                "content": "read 1",
+                "startedAt": "2023-11-14T22:13:20.000Z",
+                "endedAt": "2023-11-14T22:13:20.000Z"
+              },
+              {
+                "id": "c2",
+                "tool": "Files.READ_FILE",
+                "kind": "input",
+                "success": true,
+                "detail": "",
+                "content": "read 2",
+                "startedAt": "2023-11-14T22:13:20.000Z",
+                "endedAt": "2023-11-14T22:13:20.000Z"
+              }
+            ],
+            "table": [
+              {
+                "name": "Files__READ_FILE",
+                "description": "Files__READ_FILE",
+                "parameters": {
+                  "type": "object",
+                  "properties": {}
+                },
+                "label": "Files.READ_FILE",
+                "kind": "input",
+                "address": "Files.READ_FILE",
+                "readAny": false,
+                "contracted": false,
+                "fireAndForget": false
+              },
+              {
+                "name": "Files__WRITE_FILE",
+                "description": "Files__WRITE_FILE",
+                "parameters": {
+                  "type": "object",
+                  "properties": {}
+                },
+                "label": "Files.WRITE_FILE",
+                "kind": "input",
+                "address": "Files.WRITE_FILE",
+                "readAny": false,
+                "contracted": false,
+                "fireAndForget": false,
+                "due": true
+              }
+            ],
+            "turnGuest": "",
+            "guest": "",
+            "turnDueWithin": 3,
+            "turnDueNote": "Write the first version of the file now with write_file.",
+            "dueNoted": false,
+            "turnSteps": [],
+            "ephemeral": false
+          },
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "thinking",
+            "entity": {
+              "dueNoted": true
+            },
+            "emits": [
+              {
+                "event": "LLM_TOOLS_ANSWERED",
+                "payload": {
+                  "session": "s1",
+                  "results": [
+                    {
+                      "id": "c4",
+                      "tool": "Files.READ_FILE",
+                      "kind": "input",
+                      "success": true,
+                      "detail": "",
+                      "content": "read 4\n\nWrite the first version of the file now with write_file.",
+                      "startedAt": "2023-11-14T22:13:20.000Z",
+                      "endedAt": "2023-11-14T22:13:20.000Z"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "now": 1700000000000
+    },
+    {
+      "id": "a-due-call-after-the-reminder-clears-it",
+      "defaults": [
+        "LoopLlm",
+        "LoopChatRequest",
+        "LoopChatHttp"
+      ],
+      "steps": [
+        {
+          "event": "RUN_NEXT",
+          "from": "running",
+          "entity": {
+            "id": "t",
+            "cursor": 1,
+            "session": "s1",
+            "calls": [
+              {
+                "id": "c4",
+                "name": "Files__WRITE_FILE",
+                "arguments": {}
+              }
+            ],
+            "results": [
+              {
+                "id": "c4",
+                "tool": "Files.READ_FILE",
+                "kind": "input",
+                "success": true,
+                "detail": "",
+                "content": "read 4",
+                "startedAt": "2023-11-14T22:13:20.000Z",
+                "endedAt": "2023-11-14T22:13:20.000Z"
+              }
+            ],
+            "asked": [
+              {
+                "id": "c1",
+                "name": "Files__READ_FILE",
+                "arguments": {}
+              },
+              {
+                "id": "c2",
+                "name": "Files__READ_FILE",
+                "arguments": {}
+              },
+              {
+                "id": "c3",
+                "name": "Files__READ_FILE",
+                "arguments": {}
+              },
+              {
+                "id": "c4",
+                "name": "Files__WRITE_FILE",
+                "arguments": {}
+              }
+            ],
+            "answered": [
+              {
+                "id": "c1",
+                "tool": "Files.READ_FILE",
+                "kind": "input",
+                "success": true,
+                "detail": "",
+                "content": "read 1",
+                "startedAt": "2023-11-14T22:13:20.000Z",
+                "endedAt": "2023-11-14T22:13:20.000Z"
+              },
+              {
+                "id": "c2",
+                "tool": "Files.READ_FILE",
+                "kind": "input",
+                "success": true,
+                "detail": "",
+                "content": "read 2",
+                "startedAt": "2023-11-14T22:13:20.000Z",
+                "endedAt": "2023-11-14T22:13:20.000Z"
+              },
+              {
+                "id": "c3",
+                "tool": "Files.READ_FILE",
+                "kind": "input",
+                "success": true,
+                "detail": "",
+                "content": "read 3",
+                "startedAt": "2023-11-14T22:13:20.000Z",
+                "endedAt": "2023-11-14T22:13:20.000Z"
+              }
+            ],
+            "table": [
+              {
+                "name": "Files__READ_FILE",
+                "description": "Files__READ_FILE",
+                "parameters": {
+                  "type": "object",
+                  "properties": {}
+                },
+                "label": "Files.READ_FILE",
+                "kind": "input",
+                "address": "Files.READ_FILE",
+                "readAny": false,
+                "contracted": false,
+                "fireAndForget": false
+              },
+              {
+                "name": "Files__WRITE_FILE",
+                "description": "Files__WRITE_FILE",
+                "parameters": {
+                  "type": "object",
+                  "properties": {}
+                },
+                "label": "Files.WRITE_FILE",
+                "kind": "input",
+                "address": "Files.WRITE_FILE",
+                "readAny": false,
+                "contracted": false,
+                "fireAndForget": false,
+                "due": true
+              }
+            ],
+            "turnGuest": "",
+            "guest": "",
+            "turnDueWithin": 3,
+            "turnDueNote": "Write the first version of the file now with write_file.",
+            "dueNoted": true,
+            "turnSteps": [],
+            "ephemeral": false
+          },
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "thinking",
+            "emits": [
+              {
+                "event": "LLM_TOOLS_ANSWERED",
+                "payload": {
+                  "session": "s1",
+                  "results": [
+                    {
+                      "id": "c4",
+                      "tool": "Files.READ_FILE",
+                      "kind": "input",
+                      "success": true,
+                      "detail": "",
+                      "content": "read 4",
+                      "startedAt": "2023-11-14T22:13:20.000Z",
+                      "endedAt": "2023-11-14T22:13:20.000Z"
+                    }
+                  ]
+                }
+              }
+            ],
+            "entity": {
+              "dueNoted": false
+            }
+          }
+        }
+      ],
+      "now": 1700000000000
+    },
+    {
+      "id": "a-turn-that-budgets-only-its-opening-is-left-alone-after-its-first-write",
+      "defaults": [
+        "LoopLlm",
+        "LoopChatRequest",
+        "LoopChatHttp"
+      ],
+      "steps": [
+        {
+          "event": "RUN_NEXT",
+          "from": "running",
+          "entity": {
+            "id": "t",
+            "cursor": 1,
+            "session": "s1",
+            "calls": [
+              {
+                "id": "c4",
+                "name": "Files__READ_FILE",
+                "arguments": {}
+              }
+            ],
+            "results": [
+              {
+                "id": "c4",
+                "tool": "Files.READ_FILE",
+                "kind": "input",
+                "success": true,
+                "detail": "",
+                "content": "read 4",
+                "startedAt": "2023-11-14T22:13:20.000Z",
+                "endedAt": "2023-11-14T22:13:20.000Z"
+              }
+            ],
+            "asked": [
+              {
+                "id": "c1",
+                "name": "Files__WRITE_FILE",
+                "arguments": {}
+              },
+              {
+                "id": "c2",
+                "name": "Files__READ_FILE",
+                "arguments": {}
+              },
+              {
+                "id": "c3",
+                "name": "Files__READ_FILE",
+                "arguments": {}
+              },
+              {
+                "id": "c4",
+                "name": "Files__READ_FILE",
+                "arguments": {}
+              }
+            ],
+            "answered": [
+              {
+                "id": "c1",
+                "tool": "Files.READ_FILE",
+                "kind": "input",
+                "success": true,
+                "detail": "",
+                "content": "read 1",
+                "startedAt": "2023-11-14T22:13:20.000Z",
+                "endedAt": "2023-11-14T22:13:20.000Z"
+              },
+              {
+                "id": "c2",
+                "tool": "Files.READ_FILE",
+                "kind": "input",
+                "success": true,
+                "detail": "",
+                "content": "read 2",
+                "startedAt": "2023-11-14T22:13:20.000Z",
+                "endedAt": "2023-11-14T22:13:20.000Z"
+              }
+            ],
+            "table": [
+              {
+                "name": "Files__READ_FILE",
+                "description": "Files__READ_FILE",
+                "parameters": {
+                  "type": "object",
+                  "properties": {}
+                },
+                "label": "Files.READ_FILE",
+                "kind": "input",
+                "address": "Files.READ_FILE",
+                "readAny": false,
+                "contracted": false,
+                "fireAndForget": false
+              },
+              {
+                "name": "Files__WRITE_FILE",
+                "description": "Files__WRITE_FILE",
+                "parameters": {
+                  "type": "object",
+                  "properties": {}
+                },
+                "label": "Files.WRITE_FILE",
+                "kind": "input",
+                "address": "Files.WRITE_FILE",
+                "readAny": false,
+                "contracted": false,
+                "fireAndForget": false,
+                "due": true
+              }
+            ],
+            "turnGuest": "",
+            "guest": "",
+            "turnDueWithin": 3,
+            "turnDueNote": "Write the first version of the file now with write_file.",
+            "dueNoted": false,
+            "turnSteps": [],
+            "ephemeral": false,
+            "turnDueOnce": true
+          },
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "thinking",
+            "entity": {
+              "dueNoted": false
+            },
+            "emits": [
+              {
+                "event": "LLM_TOOLS_ANSWERED",
+                "payload": {
+                  "session": "s1",
+                  "results": [
+                    {
+                      "id": "c4",
+                      "tool": "Files.READ_FILE",
+                      "kind": "input",
+                      "success": true,
+                      "detail": "",
+                      "content": "read 4",
+                      "startedAt": "2023-11-14T22:13:20.000Z",
+                      "endedAt": "2023-11-14T22:13:20.000Z"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "now": 1700000000000
+    },
+    {
+      "id": "control-an-opening-only-budget-still-tells-a-turn-that-never-wrote",
+      "defaults": [
+        "LoopLlm",
+        "LoopChatRequest",
+        "LoopChatHttp"
+      ],
+      "steps": [
+        {
+          "event": "RUN_NEXT",
+          "from": "running",
+          "entity": {
+            "id": "t",
+            "cursor": 1,
+            "session": "s1",
+            "calls": [
+              {
+                "id": "c3",
+                "name": "Files__READ_FILE",
+                "arguments": {}
+              }
+            ],
+            "results": [
+              {
+                "id": "c3",
+                "tool": "Files.READ_FILE",
+                "kind": "input",
+                "success": true,
+                "detail": "",
+                "content": "read 3",
+                "startedAt": "2023-11-14T22:13:20.000Z",
+                "endedAt": "2023-11-14T22:13:20.000Z"
+              }
+            ],
+            "asked": [
+              {
+                "id": "c1",
+                "name": "Files__READ_FILE",
+                "arguments": {}
+              },
+              {
+                "id": "c2",
+                "name": "Files__READ_FILE",
+                "arguments": {}
+              },
+              {
+                "id": "c3",
+                "name": "Files__READ_FILE",
+                "arguments": {}
+              }
+            ],
+            "answered": [
+              {
+                "id": "c1",
+                "tool": "Files.READ_FILE",
+                "kind": "input",
+                "success": true,
+                "detail": "",
+                "content": "read 1",
+                "startedAt": "2023-11-14T22:13:20.000Z",
+                "endedAt": "2023-11-14T22:13:20.000Z"
+              },
+              {
+                "id": "c2",
+                "tool": "Files.READ_FILE",
+                "kind": "input",
+                "success": true,
+                "detail": "",
+                "content": "read 2",
+                "startedAt": "2023-11-14T22:13:20.000Z",
+                "endedAt": "2023-11-14T22:13:20.000Z"
+              }
+            ],
+            "table": [
+              {
+                "name": "Files__READ_FILE",
+                "description": "Files__READ_FILE",
+                "parameters": {
+                  "type": "object",
+                  "properties": {}
+                },
+                "label": "Files.READ_FILE",
+                "kind": "input",
+                "address": "Files.READ_FILE",
+                "readAny": false,
+                "contracted": false,
+                "fireAndForget": false
+              },
+              {
+                "name": "Files__WRITE_FILE",
+                "description": "Files__WRITE_FILE",
+                "parameters": {
+                  "type": "object",
+                  "properties": {}
+                },
+                "label": "Files.WRITE_FILE",
+                "kind": "input",
+                "address": "Files.WRITE_FILE",
+                "readAny": false,
+                "contracted": false,
+                "fireAndForget": false,
+                "due": true
+              }
+            ],
+            "turnGuest": "",
+            "guest": "",
+            "turnDueWithin": 3,
+            "turnDueNote": "Write the first version of the file now with write_file.",
+            "dueNoted": false,
+            "turnSteps": [],
+            "ephemeral": false,
+            "turnDueOnce": true
+          },
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "thinking",
+            "entity": {
+              "dueNoted": true
+            },
+            "emits": [
+              {
+                "event": "LLM_TOOLS_ANSWERED",
+                "payload": {
+                  "session": "s1",
+                  "results": [
+                    {
+                      "id": "c3",
+                      "tool": "Files.READ_FILE",
+                      "kind": "input",
+                      "success": true,
+                      "detail": "",
+                      "content": "read 3\n\nWrite the first version of the file now with write_file.",
+                      "startedAt": "2023-11-14T22:13:20.000Z",
+                      "endedAt": "2023-11-14T22:13:20.000Z"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "now": 1700000000000
+    },
+    {
+      "id": "a-pending-tool-says-the-turn-still-owes-its-first-due-call",
+      "config": {
+        "tools": [
+          {
+            "read": "Ticket",
+            "roles": [
+              "support"
+            ]
+          }
+        ]
+      },
+      "defaults": [
+        "LoopLlm",
+        "LoopChatRequest",
+        "LoopChatHttp",
+        "LoopIdentity"
+      ],
+      "steps": [
+        {
+          "event": "CALL_BEGIN",
+          "from": "running",
+          "payload": {},
+          "entity": {
+            "table": [
+              {
+                "name": "Board__CLOSE",
+                "description": "Close",
+                "parameters": {
+                  "type": "object",
+                  "properties": {}
+                },
+                "label": "Board.CLOSE",
+                "kind": "input",
+                "address": "App.Board.CLOSE",
+                "readAny": false,
+                "contracted": false,
+                "fireAndForget": false
+              },
+              {
+                "name": "Files__READ_FILE",
+                "description": "r",
+                "parameters": {
+                  "type": "object",
+                  "properties": {}
+                },
+                "label": "Files.READ_FILE",
+                "kind": "input",
+                "address": "App.Files.READ_FILE",
+                "readAny": false,
+                "contracted": false,
+                "fireAndForget": false
+              },
+              {
+                "name": "Files__WRITE_FILE",
+                "description": "r",
+                "parameters": {
+                  "type": "object",
+                  "properties": {}
+                },
+                "label": "Files.WRITE_FILE",
+                "kind": "input",
+                "address": "App.Files.WRITE_FILE",
+                "readAny": false,
+                "contracted": false,
+                "fireAndForget": false,
+                "due": true
+              }
+            ],
+            "calls": [
+              {
+                "id": "c1",
+                "name": "Board__CLOSE",
+                "arguments": {}
+              }
+            ],
+            "current": {
+              "id": "c1",
+              "name": "Board__CLOSE",
+              "arguments": {}
+            },
+            "binding": {
+              "name": "Board__CLOSE",
+              "description": "Close",
+              "parameters": {
+                "type": "object",
+                "properties": {}
+              },
+              "label": "Board.CLOSE",
+              "kind": "input",
+              "address": "App.Board.CLOSE",
+              "readAny": false,
+              "contracted": false,
+              "fireAndForget": false
+            },
+            "cursor": 0,
+            "results": [],
+            "session": "s1",
+            "callStartedAt": "2023-11-14T22:13:20Z",
+            "turnDueWithin": 3,
+            "asked": [
+              {
+                "id": "c0",
+                "name": "Files__READ_FILE",
+                "arguments": {}
+              },
+              {
+                "id": "c1",
+                "name": "Board__CLOSE",
+                "arguments": {}
+              }
+            ]
+          },
+          "identity": {
+            "id": "u1",
+            "role": "admin"
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "TOOL_PENDING",
+                "payload": {
+                  "callId": "c1",
+                  "tool": "Board.CLOSE",
+                  "dueOpen": true
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "now": 1700000000000
+    },
+    {
+      "id": "control-a-pending-tool-after-a-due-call-owes-nothing",
+      "config": {
+        "tools": [
+          {
+            "read": "Ticket",
+            "roles": [
+              "support"
+            ]
+          }
+        ]
+      },
+      "defaults": [
+        "LoopLlm",
+        "LoopChatRequest",
+        "LoopChatHttp",
+        "LoopIdentity"
+      ],
+      "steps": [
+        {
+          "event": "CALL_BEGIN",
+          "from": "running",
+          "payload": {},
+          "entity": {
+            "table": [
+              {
+                "name": "Board__CLOSE",
+                "description": "Close",
+                "parameters": {
+                  "type": "object",
+                  "properties": {}
+                },
+                "label": "Board.CLOSE",
+                "kind": "input",
+                "address": "App.Board.CLOSE",
+                "readAny": false,
+                "contracted": false,
+                "fireAndForget": false
+              },
+              {
+                "name": "Files__READ_FILE",
+                "description": "r",
+                "parameters": {
+                  "type": "object",
+                  "properties": {}
+                },
+                "label": "Files.READ_FILE",
+                "kind": "input",
+                "address": "App.Files.READ_FILE",
+                "readAny": false,
+                "contracted": false,
+                "fireAndForget": false
+              },
+              {
+                "name": "Files__WRITE_FILE",
+                "description": "r",
+                "parameters": {
+                  "type": "object",
+                  "properties": {}
+                },
+                "label": "Files.WRITE_FILE",
+                "kind": "input",
+                "address": "App.Files.WRITE_FILE",
+                "readAny": false,
+                "contracted": false,
+                "fireAndForget": false,
+                "due": true
+              }
+            ],
+            "calls": [
+              {
+                "id": "c1",
+                "name": "Board__CLOSE",
+                "arguments": {}
+              }
+            ],
+            "current": {
+              "id": "c1",
+              "name": "Board__CLOSE",
+              "arguments": {}
+            },
+            "binding": {
+              "name": "Board__CLOSE",
+              "description": "Close",
+              "parameters": {
+                "type": "object",
+                "properties": {}
+              },
+              "label": "Board.CLOSE",
+              "kind": "input",
+              "address": "App.Board.CLOSE",
+              "readAny": false,
+              "contracted": false,
+              "fireAndForget": false
+            },
+            "cursor": 0,
+            "results": [],
+            "session": "s1",
+            "callStartedAt": "2023-11-14T22:13:20Z",
+            "turnDueWithin": 3,
+            "asked": [
+              {
+                "id": "c0",
+                "name": "Files__WRITE_FILE",
+                "arguments": {}
+              },
+              {
+                "id": "c1",
+                "name": "Board__CLOSE",
+                "arguments": {}
+              }
+            ]
+          },
+          "identity": {
+            "id": "u1",
+            "role": "admin"
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "TOOL_PENDING",
+                "payload": {
+                  "callId": "c1",
+                  "tool": "Board.CLOSE",
+                  "dueOpen": false
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "now": 1700000000000
+    },
+    {
+      "id": "control-a-pending-tool-in-a-turn-without-a-budget-owes-nothing",
+      "config": {
+        "tools": [
+          {
+            "read": "Ticket",
+            "roles": [
+              "support"
+            ]
+          }
+        ]
+      },
+      "defaults": [
+        "LoopLlm",
+        "LoopChatRequest",
+        "LoopChatHttp",
+        "LoopIdentity"
+      ],
+      "steps": [
+        {
+          "event": "CALL_BEGIN",
+          "from": "running",
+          "payload": {},
+          "entity": {
+            "table": [
+              {
+                "name": "Board__CLOSE",
+                "description": "Close",
+                "parameters": {
+                  "type": "object",
+                  "properties": {}
+                },
+                "label": "Board.CLOSE",
+                "kind": "input",
+                "address": "App.Board.CLOSE",
+                "readAny": false,
+                "contracted": false,
+                "fireAndForget": false
+              },
+              {
+                "name": "Files__READ_FILE",
+                "description": "r",
+                "parameters": {
+                  "type": "object",
+                  "properties": {}
+                },
+                "label": "Files.READ_FILE",
+                "kind": "input",
+                "address": "App.Files.READ_FILE",
+                "readAny": false,
+                "contracted": false,
+                "fireAndForget": false
+              },
+              {
+                "name": "Files__WRITE_FILE",
+                "description": "r",
+                "parameters": {
+                  "type": "object",
+                  "properties": {}
+                },
+                "label": "Files.WRITE_FILE",
+                "kind": "input",
+                "address": "App.Files.WRITE_FILE",
+                "readAny": false,
+                "contracted": false,
+                "fireAndForget": false,
+                "due": true
+              }
+            ],
+            "calls": [
+              {
+                "id": "c1",
+                "name": "Board__CLOSE",
+                "arguments": {}
+              }
+            ],
+            "current": {
+              "id": "c1",
+              "name": "Board__CLOSE",
+              "arguments": {}
+            },
+            "binding": {
+              "name": "Board__CLOSE",
+              "description": "Close",
+              "parameters": {
+                "type": "object",
+                "properties": {}
+              },
+              "label": "Board.CLOSE",
+              "kind": "input",
+              "address": "App.Board.CLOSE",
+              "readAny": false,
+              "contracted": false,
+              "fireAndForget": false
+            },
+            "cursor": 0,
+            "results": [],
+            "session": "s1",
+            "callStartedAt": "2023-11-14T22:13:20Z",
+            "turnDueWithin": 0,
+            "asked": [
+              {
+                "id": "c0",
+                "name": "Files__READ_FILE",
+                "arguments": {}
+              },
+              {
+                "id": "c1",
+                "name": "Board__CLOSE",
+                "arguments": {}
+              }
+            ]
+          },
+          "identity": {
+            "id": "u1",
+            "role": "admin"
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "TOOL_PENDING",
+                "payload": {
+                  "callId": "c1",
+                  "tool": "Board.CLOSE",
+                  "dueOpen": false
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "now": 1700000000000
+    }
+  ]
+}

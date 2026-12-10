@@ -29,6 +29,7 @@ type AgentToolInput = {
   confirm : boolean
   reports : [string]
   done : string
+  due : boolean
 }
 type AgentToolRead = {
   read : string!
@@ -44,6 +45,7 @@ type AgentToolInputData = {
   confirm : boolean
   reports : [string]
   done : string
+  due : boolean
 }
 type AgentToolData = AgentToolScope | AgentToolInputData | AgentToolRead
 type AgentChatMessage = {
@@ -117,7 +119,10 @@ type AgentToolBinding = {
   reports : [string]
   reporting : boolean
   done : string
+  due : boolean
+  keyFields : [string]
 }
+type AgentReflectedField = { name : string!, type : string!, required : boolean }
 type AgentReflectedInput = {
   orbital : string!
   trait : string!
@@ -125,6 +130,7 @@ type AgentReflectedInput = {
   address : string!
   description : string
   parameters : LlmSchema!
+  payloadSchema : [AgentReflectedField]
 }
 type AgentReflection = {
   inputs : [AgentReflectedInput]!
@@ -185,6 +191,10 @@ orbital AgentToolLoopOrbital {
     toolsRan : boolean @description "The model asked for a tool in the current turn." = false
     turnMessages : [AgentChatMessage] @description "The conversation being answered." = []
     turnInstructions : string @description "The instructions sent with the current turn." = ""
+    turnDueWithin : number @description "How many tool calls the current turn may make in a row without one going to a tool declared due; 0 sets no budget." = 0
+    turnDueNote : string @description "What the model is told when the current turn reaches its budget without a due call." = ""
+    turnDueOnce : boolean @description "The budget guards only the turn's opening: once a due tool has run, the turn has no budget." = false
+    dueNoted : boolean @description "The current turn was told its due call is late, and has made no due call since." = false
     turnTools : [AgentToolData] @description "The tools the current turn may use." = []
     offered : number @description "How many tools the current turn was offered before the role filter." = 0
     turnRole : string @description "The role the current turn's tools were filtered by." = ""
@@ -365,6 +375,10 @@ orbital AgentToolLoopOrbital {
         (set @entity.cancelled false)
         (set @entity.turnSteps [])
         (set @entity.asked [])
+        (set @entity.turnDueWithin (default ?dueWithin 0))
+        (set @entity.turnDueNote (default ?dueNote ""))
+        (set @entity.turnDueOnce (default ?dueOnce false))
+        (set @entity.dueNoted false)
         (set @entity.answered [])
         (set @entity.cutResent false)
         (set @entity.toolsRan false)
@@ -381,6 +395,10 @@ orbital AgentToolLoopOrbital {
         (set @entity.cancelled false)
         (set @entity.turnSteps [])
         (set @entity.asked [])
+        (set @entity.turnDueWithin (default ?dueWithin 0))
+        (set @entity.turnDueNote (default ?dueNote ""))
+        (set @entity.turnDueOnce (default ?dueOnce false))
+        (set @entity.dueNoted false)
         (set @entity.answered [])
         (set @entity.cutResent false)
         (set @entity.toolsRan false)
@@ -397,6 +415,10 @@ orbital AgentToolLoopOrbital {
         (set @entity.cancelled false)
         (set @entity.turnSteps [])
         (set @entity.asked [])
+        (set @entity.turnDueWithin (default ?dueWithin 0))
+        (set @entity.turnDueNote (default ?dueNote ""))
+        (set @entity.turnDueOnce (default ?dueOnce false))
+        (set @entity.dueNoted false)
         (set @entity.answered [])
         (set @entity.cutResent false)
         (set @entity.toolsRan false)
@@ -412,6 +434,10 @@ orbital AgentToolLoopOrbital {
         (set @entity.cancelled false)
         (set @entity.turnSteps [])
         (set @entity.asked [])
+        (set @entity.turnDueWithin (default ?dueWithin 0))
+        (set @entity.turnDueNote (default ?dueNote ""))
+        (set @entity.turnDueOnce (default ?dueOnce false))
+        (set @entity.dueNoted false)
         (set @entity.answered [])
         (set @entity.cutResent false)
         (set @entity.toolsRan false)
@@ -452,7 +478,7 @@ orbital AgentToolLoopOrbital {
               (let ((r : [AgentToolBinding] (if (object/has @t scope)
                 (array/concat
                   (array/map (array/filter @payload.result.inputs (fn y (and (or (not (object/has @t orbitals)) (array/includes (object/get @t orbitals []) @y.orbital)) (or (not (object/has @t traits)) (array/includes (object/get @t traits []) @y.trait)) (or (not (object/has @t events)) (array/includes (object/get @t events []) @y.event))))) (fn x
-                    { name: (str/concat @x.event "_" (+ (array/findIndex @payload.result.inputs (fn z (= @z.address @x.address))) 1)), description: (str/concat (default @x.description @x.event) " (" @x.orbital " → " @x.trait ")"), parameters: @x.parameters, label: @x.address, kind: input, address: @x.address, readAny: false, contracted: false, fireAndForget: (object/get @t fireAndForget false) }))
+                    { name: (str/concat @x.event "_" (+ (array/findIndex @payload.result.inputs (fn z (= @z.address @x.address))) 1)), description: (str/concat (default @x.description @x.event) " (" @x.orbital " → " @x.trait ")"), parameters: (if (= (array/len (array/map (array/filter (default @x.payloadSchema []) (fn f (= @f.type "CallKey"))) (fn f @f.name))) 0) @x.parameters (object/merge @x.parameters { properties: (object/omit (default @x.parameters.properties {}) (array/map (array/filter (default @x.payloadSchema []) (fn f (= @f.type "CallKey"))) (fn f @f.name))), required: (array/filter (default @x.parameters.required []) (fn q (not (array/includes (array/map (array/filter (default @x.payloadSchema []) (fn f (= @f.type "CallKey"))) (fn f @f.name)) @q)))) })), keyFields: (array/map (array/filter (default @x.payloadSchema []) (fn f (= @f.type "CallKey"))) (fn f @f.name)), label: @x.address, kind: input, address: @x.address, readAny: false, contracted: false, fireAndForget: (object/get @t fireAndForget false) }))
                   (if (object/has @t entities)
                     (array/map (array/filter @payload.result.entities (fn e (array/includes (object/get @t entities []) @e))) (fn e { name: (str/concat "read__" @e), description: (str/concat "Read the " @e " rows you may see"), parameters: { type: "object", properties: {} }, label: @e, kind: read, entity: @e, readAny: false, contracted: false, fireAndForget: false, fields: [], projected: false }))
                     (if (> (array/len @payload.result.entities) 0)
@@ -461,7 +487,7 @@ orbital AgentToolLoopOrbital {
                 (if (object/has @t read)
                   (let ((rd : AgentToolRead @t)) [{ name: (str/concat "read__" @rd.read), description: (str/concat "Read the " @rd.read " rows you may see"), parameters: { type: "object", properties: {} }, label: @rd.read, kind: read, entity: @rd.read, readAny: false, contracted: false, fireAndForget: false, fields: (object/get @rd fields []), projected: (object/has @rd fields) }])
                   (let ((ev : AgentToolInputData @t)) (array/map (array/take (array/drop @payload.result.selected (array/count (array/take @entity.turnTools @i) (fn y (object/has @y event)))) 1) (fn s
-                    (if (object/has @ev done) { name: (let ((n : string (str/replaceAll @ev.event "." "__"))) (if (<= (str/len @n) 64) @n (str/concat (str/slice @n (- (str/len @n) 54)) "_" (str/slice (default (hash/md5 (base64/encode @ev.event) "hex") "") 0 8)))), description: (default @s.description @ev.event), parameters: @s.parameters, label: @ev.event, kind: input, address: @s.address, contract: (object/get @ev payload []), readAny: false, contracted: (object/has @ev payload), fireAndForget: (object/get @ev fireAndForget false), confirm: (object/get @ev confirm false), reports: (object/get @ev reports []), reporting: (object/has @ev reports), done: (object/get @ev done "") } { name: (let ((n : string (str/replaceAll @ev.event "." "__"))) (if (<= (str/len @n) 64) @n (str/concat (str/slice @n (- (str/len @n) 54)) "_" (str/slice (default (hash/md5 (base64/encode @ev.event) "hex") "") 0 8)))), description: (default @s.description @ev.event), parameters: @s.parameters, label: @ev.event, kind: input, address: @s.address, contract: (object/get @ev payload []), readAny: false, contracted: (object/has @ev payload), fireAndForget: (object/get @ev fireAndForget false), confirm: (object/get @ev confirm false), reports: (object/get @ev reports []), reporting: (object/has @ev reports) })))))))) @r)))))))))
+                    (if (object/has @ev done) { name: (let ((n : string (str/replaceAll @ev.event "." "__"))) (if (<= (str/len @n) 64) @n (str/concat (str/slice @n (- (str/len @n) 54)) "_" (str/slice (default (hash/md5 (base64/encode @ev.event) "hex") "") 0 8)))), description: (default @s.description @ev.event), parameters: (if (= (array/len (array/map (array/filter (default @s.payloadSchema []) (fn f (= @f.type "CallKey"))) (fn f @f.name))) 0) @s.parameters (object/merge @s.parameters { properties: (object/omit (default @s.parameters.properties {}) (array/map (array/filter (default @s.payloadSchema []) (fn f (= @f.type "CallKey"))) (fn f @f.name))), required: (array/filter (default @s.parameters.required []) (fn q (not (array/includes (array/map (array/filter (default @s.payloadSchema []) (fn f (= @f.type "CallKey"))) (fn f @f.name)) @q)))) })), keyFields: (array/map (array/filter (default @s.payloadSchema []) (fn f (= @f.type "CallKey"))) (fn f @f.name)), label: @ev.event, kind: input, address: @s.address, contract: (object/get @ev payload []), readAny: false, contracted: (object/has @ev payload), fireAndForget: (object/get @ev fireAndForget false), confirm: (object/get @ev confirm false), due: (object/get @ev due false), reports: (object/get @ev reports []), reporting: (object/has @ev reports), done: (object/get @ev done "") } { name: (let ((n : string (str/replaceAll @ev.event "." "__"))) (if (<= (str/len @n) 64) @n (str/concat (str/slice @n (- (str/len @n) 54)) "_" (str/slice (default (hash/md5 (base64/encode @ev.event) "hex") "") 0 8)))), description: (default @s.description @ev.event), parameters: (if (= (array/len (array/map (array/filter (default @s.payloadSchema []) (fn f (= @f.type "CallKey"))) (fn f @f.name))) 0) @s.parameters (object/merge @s.parameters { properties: (object/omit (default @s.parameters.properties {}) (array/map (array/filter (default @s.payloadSchema []) (fn f (= @f.type "CallKey"))) (fn f @f.name))), required: (array/filter (default @s.parameters.required []) (fn q (not (array/includes (array/map (array/filter (default @s.payloadSchema []) (fn f (= @f.type "CallKey"))) (fn f @f.name)) @q)))) })), keyFields: (array/map (array/filter (default @s.payloadSchema []) (fn f (= @f.type "CallKey"))) (fn f @f.name)), label: @ev.event, kind: input, address: @s.address, contract: (object/get @ev payload []), readAny: false, contracted: (object/has @ev payload), fireAndForget: (object/get @ev fireAndForget false), confirm: (object/get @ev confirm false), due: (object/get @ev due false), reports: (object/get @ev reports []), reporting: (object/has @ev reports) })))))))) @r)))))))))
           (do
             (set @entity.table @table)
             (set @entity.turnGuest @entity.guest)
@@ -499,7 +525,7 @@ orbital AgentToolLoopOrbital {
         (set @entity.cancelled false)
       GUEST_INPUTS_KNOWN -> thinking when (not @entity.cancelled)
         (let ((table : [AgentToolBinding] (array/concat @entity.table (array/map @payload.result.inputs (fn x
-            { name: (str/concat "guest__" @x.event "_" (+ (array/findIndex @payload.result.inputs (fn z (= @z.address @x.address))) 1)), description: (str/concat (default @x.description @x.event) " (in the open program: " @x.orbital " → " @x.trait ")"), parameters: @x.parameters, label: @x.address, kind: guest, address: @x.address, readAny: false, contracted: false, fireAndForget: true })))))
+            { name: (str/concat "guest__" @x.event "_" (+ (array/findIndex @payload.result.inputs (fn z (= @z.address @x.address))) 1)), description: (str/concat (default @x.description @x.event) " (in the open program: " @x.orbital " → " @x.trait ")"), parameters: (if (= (array/len (array/map (array/filter (default @x.payloadSchema []) (fn f (= @f.type "CallKey"))) (fn f @f.name))) 0) @x.parameters (object/merge @x.parameters { properties: (object/omit (default @x.parameters.properties {}) (array/map (array/filter (default @x.payloadSchema []) (fn f (= @f.type "CallKey"))) (fn f @f.name))), required: (array/filter (default @x.parameters.required []) (fn q (not (array/includes (array/map (array/filter (default @x.payloadSchema []) (fn f (= @f.type "CallKey"))) (fn f @f.name)) @q)))) })), keyFields: (array/map (array/filter (default @x.payloadSchema []) (fn f (= @f.type "CallKey"))) (fn f @f.name)), label: @x.address, kind: guest, address: @x.address, readAny: false, contracted: false, fireAndForget: true })))))
           (do
             (set @entity.table @table)
             (emit LLM_CALL_TOOLS {
@@ -568,9 +594,19 @@ orbital AgentToolLoopOrbital {
         (set @entity.status idle)
       CANCEL -> idle
         (set @entity.status idle)
-      RUN_NEXT -> thinking when (>= @entity.cursor (array/len @entity.calls))
+      RUN_NEXT -> thinking when (and (>= @entity.cursor (array/len @entity.calls)) (not (and (> @entity.turnDueWithin 0) (not (and @entity.turnDueOnce (array/some @entity.asked (fn q (let ((b (array/find @entity.table (fn x (= @x.name @q.name))))) (and (!= @b null) (default @b.due false))))))) (>= (array/reduce @entity.asked 0 (fn n q (if (let ((b (array/find @entity.table (fn x (= @x.name @q.name))))) (and (!= @b null) (default @b.due false))) 0 (+ @n 1)))) @entity.turnDueWithin))))
+        (set @entity.dueNoted false)
         (set @entity.answered (array/concat @entity.answered @entity.results))
         (emit LLM_TOOLS_ANSWERED { session: @entity.session, results: @entity.results })
+      RUN_NEXT -> thinking when (and (>= @entity.cursor (array/len @entity.calls)) (and (> @entity.turnDueWithin 0) (not (and @entity.turnDueOnce (array/some @entity.asked (fn q (let ((b (array/find @entity.table (fn x (= @x.name @q.name))))) (and (!= @b null) (default @b.due false))))))) (>= (array/reduce @entity.asked 0 (fn n q (if (let ((b (array/find @entity.table (fn x (= @x.name @q.name))))) (and (!= @b null) (default @b.due false))) 0 (+ @n 1)))) @entity.turnDueWithin)) (not @entity.dueNoted))
+        (set @entity.dueNoted true)
+        (set @entity.results (array/concat (array/take @entity.results (- (array/len @entity.results) 1)) (array/map (array/drop @entity.results (- (array/len @entity.results) 1)) (fn r (object/set @r content (str/concat @r.content "\n\n" @entity.turnDueNote))))))
+        (set @entity.answered (array/concat @entity.answered @entity.results))
+        (emit LLM_TOOLS_ANSWERED { session: @entity.session, results: @entity.results })
+      RUN_NEXT -> idle when (and (>= @entity.cursor (array/len @entity.calls)) (and (> @entity.turnDueWithin 0) (not (and @entity.turnDueOnce (array/some @entity.asked (fn q (let ((b (array/find @entity.table (fn x (= @x.name @q.name))))) (and (!= @b null) (default @b.due false))))))) (>= (array/reduce @entity.asked 0 (fn n q (if (let ((b (array/find @entity.table (fn x (= @x.name @q.name))))) (and (!= @b null) (default @b.due false))) 0 (+ @n 1)))) @entity.turnDueWithin)) @entity.dueNoted)
+        (set @entity.status failed)
+        (set @entity.error (str/concat "The turn made " (array/reduce @entity.asked 0 (fn n q (if (let ((b (array/find @entity.table (fn x (= @x.name @q.name))))) (and (!= @b null) (default @b.due false))) 0 (+ @n 1)))) " tool calls since its last due call; one was due within " @entity.turnDueWithin " calls."))
+        (if (= @config.announces "delegate") (emit DELEGATE_REPLY_FAILED { error: @entity.error, code: "due-missed", steps: @entity.turnSteps, ephemeral: @entity.ephemeral }) (emit ASSISTANT_REPLY_FAILED { error: @entity.error, code: "due-missed", steps: @entity.turnSteps, ephemeral: @entity.ephemeral }))
       RUN_NEXT -> running when (and (< @entity.cursor (array/len @entity.calls)) (= @config.repeatCalls "answer") (!= (let ((c : ToolCall (default (if (>= @entity.cursor 0) (array/nth @entity.calls @entity.cursor) null) { id: "", name: "" }))) (array/find @entity.asked (fn q (and (= @q.name @c.name) (= @q.arguments @c.arguments) (array/some (array/concat @entity.answered @entity.results) (fn r (and (= @r.id @q.id) @r.success))))))) null))
         (let ((c : ToolCall (default (array/nth @entity.calls @entity.cursor) { id: "", name: "" })))
           (let ((q : ToolAsked (default (array/find @entity.asked (fn q (and (= @q.name @c.name) (= @q.arguments @c.arguments)))) { id: "", name: "" })))
@@ -603,28 +639,33 @@ orbital AgentToolLoopOrbital {
         (let ((b (array/find @entity.table (fn x (= @x.name @entity.current.name)))))
           (do
             (set @entity.binding @b)
+            (set @entity.current { id: (default @entity.current.id ""), name: (default @entity.current.name ""), arguments: (as (object/merge (default @entity.current.arguments {}) (object/fromEntries (array/map (default @b.keyFields []) (fn k [@k (str/concat "tool-call:" (default @entity.current.id ""))])))) ToolArguments) })
             (program/dispatch @b.address @entity.current.arguments { guest: @entity.turnGuest, key: (str/concat "tool-call:" @entity.current.id), emit: { success: DISPATCHED, failure: DISPATCH_FAILED } })))
       CALL_BEGIN -> running when (let ((b (array/find @entity.table (fn x (= @x.name @entity.current.name))))) (and (!= @config.caller "identity") (!= @b null) (= @b.kind "input") (not @b.contracted) @b.fireAndForget))
         (let ((b (array/find @entity.table (fn x (= @x.name @entity.current.name)))))
           (do
             (set @entity.binding @b)
+            (set @entity.current { id: (default @entity.current.id ""), name: (default @entity.current.name ""), arguments: (as (object/merge (default @entity.current.arguments {}) (object/fromEntries (array/map (default @b.keyFields []) (fn k [@k (str/concat "tool-call:" (default @entity.current.id ""))])))) ToolArguments) })
             (program/dispatch @b.address @entity.current.arguments { key: (str/concat "tool-call:" @entity.current.id), emit: { success: DISPATCHED, failure: DISPATCH_FAILED } })))
       CALL_BEGIN -> awaitingResult when (let ((b (array/find @entity.table (fn x (= @x.name @entity.current.name))))) (and (!= @config.caller "identity") (!= @b null) (= @b.kind "input") (not @b.contracted) (not @b.fireAndForget)))
         (let ((b (array/find @entity.table (fn x (= @x.name @entity.current.name)))))
           (do
             (set @entity.binding @b)
-            (emit TOOL_PENDING { callId: @entity.current.id, tool: @b.label })
+            (emit TOOL_PENDING { callId: @entity.current.id, tool: @b.label, dueOpen: (and (> @entity.turnDueWithin 0) (not (array/some @entity.asked (fn q (let ((b (array/find @entity.table (fn x (= @x.name @q.name))))) (and (!= @b null) (default @b.due false))))))) })
+            (set @entity.current { id: (default @entity.current.id ""), name: (default @entity.current.name ""), arguments: (as (object/merge (default @entity.current.arguments {}) (object/fromEntries (array/map (default @b.keyFields []) (fn k [@k (str/concat "tool-call:" (default @entity.current.id ""))])))) ToolArguments) })
             (program/dispatch @b.address @entity.current.arguments { key: (str/concat "tool-call:" @entity.current.id), emit: { success: AWAIT_DISPATCHED, failure: AWAIT_DISPATCH_FAILED } })))
       CALL_BEGIN -> running when (let ((b (array/find @entity.table (fn x (= @x.name @entity.current.name))))) (and (!= @config.caller "identity") (!= @b null) (= @b.kind "input") @b.contracted @b.fireAndForget))
         (let ((b (array/find @entity.table (fn x (= @x.name @entity.current.name)))))
           (do
             (set @entity.binding @b)
+            (set @entity.current { id: (default @entity.current.id ""), name: (default @entity.current.name ""), arguments: (as (object/merge (default @entity.current.arguments {}) (object/fromEntries (array/map (default @b.keyFields []) (fn k [@k (str/concat "tool-call:" (default @entity.current.id ""))])))) ToolArguments) })
             (program/dispatch @b.address @entity.current.arguments { schema: @b.contract } { key: (str/concat "tool-call:" @entity.current.id), emit: { success: DISPATCHED, failure: DISPATCH_FAILED } })))
       CALL_BEGIN -> awaitingResult when (let ((b (array/find @entity.table (fn x (= @x.name @entity.current.name))))) (and (!= @config.caller "identity") (!= @b null) (= @b.kind "input") @b.contracted (not @b.fireAndForget)))
         (let ((b (array/find @entity.table (fn x (= @x.name @entity.current.name)))))
           (do
             (set @entity.binding @b)
-            (emit TOOL_PENDING { callId: @entity.current.id, tool: @b.label })
+            (emit TOOL_PENDING { callId: @entity.current.id, tool: @b.label, dueOpen: (and (> @entity.turnDueWithin 0) (not (array/some @entity.asked (fn q (let ((b (array/find @entity.table (fn x (= @x.name @q.name))))) (and (!= @b null) (default @b.due false))))))) })
+            (set @entity.current { id: (default @entity.current.id ""), name: (default @entity.current.name ""), arguments: (as (object/merge (default @entity.current.arguments {}) (object/fromEntries (array/map (default @b.keyFields []) (fn k [@k (str/concat "tool-call:" (default @entity.current.id ""))])))) ToolArguments) })
             (program/dispatch @b.address @entity.current.arguments { schema: @b.contract } { key: (str/concat "tool-call:" @entity.current.id), emit: { success: AWAIT_DISPATCHED, failure: AWAIT_DISPATCH_FAILED } })))
       CALL_BEGIN -> running when (let ((b (array/find @entity.table (fn x (= @x.name @entity.current.name))))) (and (!= @config.caller "identity") (!= @b null) (= @b.kind "read") (not @b.readAny)))
         (let ((b (array/find @entity.table (fn x (= @x.name @entity.current.name)))))
@@ -844,8 +885,9 @@ orbital AgentToolLoopOrbital {
       TOOL_PENDING -> external {
         callId : string!
         tool : string!
+        dueOpen : boolean!
       }
-        @description "The loop dispatched a tool that waits for its outcome: this is the call id the tool answers with TOOL_RESULT or TOOL_FAILED."
+        @description "The loop dispatched a tool that waits for its outcome: this is the call id the tool answers with TOOL_RESULT or TOOL_FAILED. dueOpen: the turn has a due budget and no due tool has run in it yet."
         @tier "domain"
       AGENT_IDENTITY_REQUESTED -> external {
       }
@@ -957,6 +999,9 @@ orbital AgentToolLoopOrbital {
         context : string
         page : string
         instructions : string
+        dueWithin : number
+        dueNote : string
+        dueOnce : boolean
         tools : [AgentToolData]
         ephemeral : boolean
         live : boolean

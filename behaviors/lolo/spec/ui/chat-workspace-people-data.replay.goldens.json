@@ -1,0 +1,82 @@
+{
+  "atom": "ui/core/atoms/std-chat-workspace.lolo",
+  "trait": "PeopleRailData",
+  "cases": [
+    {
+      "id": "the-roster-is-sent-without-the-viewer-and-with-their-id",
+      "entity": {
+        "id": "x"
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "RailPeopleLoaded",
+          "payload": {
+            "data": [
+              {
+                "id": "u1",
+                "name": "Ana"
+              },
+              {
+                "id": "u2",
+                "name": "Luka"
+              }
+            ]
+          },
+          "identity": {
+            "id": "u2",
+            "name": "Luka",
+            "role": "team_member"
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "PEOPLE_FED",
+                "payload": {
+                  "viewer": "u2",
+                  "rows": [
+                    {
+                      "id": "u1",
+                      "name": "Ana"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-failed-read-sends-the-failure",
+      "entity": {
+        "id": "x"
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "PeopleLoadFailed",
+          "payload": {
+            "error": "boom",
+            "code": ""
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "PEOPLE_FAILED",
+                "payload": {
+                  "error": "boom"
+                }
+              }
+            ],
+            "neverEmits": [
+              "PEOPLE_FED"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

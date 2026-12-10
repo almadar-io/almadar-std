@@ -1,0 +1,181 @@
+{
+ "atom": "../ui/core/atoms/std-browse-kept.lolo",
+ "trait": "BrowseKeptView",
+ "note": "2026-12-10: BrowseKeptCache keeps a list's arrival rows per viewer and BrowseKeptView draws them until the live rows land; a kept list read after the live one is never drawn.",
+ "cases": [
+  {
+   "id": "the-cache-shows-a-kept-list-with-the-consumer-s-own-row-fields",
+   "entity": {
+    "id": "x",
+    "fresh": []
+   },
+   "steps": [
+    {
+     "trait": "BrowseKeptCache",
+     "from": "idle",
+     "event": "CACHE_READ",
+     "payload": {
+      "found": true,
+      "key": "approvals-queue",
+      "value": {
+       "key": "approvals-queue",
+       "rows": [
+        {
+         "id": "a1",
+         "title": "Week 7",
+         "kind": "approval",
+         "status": "submitted"
+        }
+       ]
+      }
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "BrowseKeptRead"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-kept-list-older-than-the-live-one-is-not-shown",
+   "entity": {
+    "id": "x",
+    "fresh": [
+     "approvals-queue"
+    ]
+   },
+   "steps": [
+    {
+     "trait": "BrowseKeptCache",
+     "from": "idle",
+     "event": "CACHE_READ",
+     "payload": {
+      "found": true,
+      "key": "approvals-queue",
+      "value": {
+       "key": "approvals-queue",
+       "rows": [
+        {
+         "id": "a1",
+         "title": "Week 7",
+         "kind": "approval",
+         "status": "submitted"
+        }
+       ]
+      }
+     },
+     "expect": {
+      "fired": true,
+      "neverEmits": [
+       "BrowseKeptRead"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "the-kept-view-draws-the-kept-rows",
+   "entity": {
+    "id": "v",
+    "name": "n"
+   },
+   "steps": [
+    {
+     "trait": "BrowseKeptView",
+     "from": "waiting",
+     "event": "BROWSE_KEPT",
+     "payload": {
+      "key": "approvals-queue",
+      "rows": [
+       {
+        "id": "a1",
+        "title": "Week 7",
+        "kind": "approval",
+        "status": "submitted"
+       }
+      ]
+     },
+     "expect": {
+      "fired": true,
+      "state": "kept",
+      "effects": [
+       {
+        "type": "render-ui",
+        "arg0": "main"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "the-kept-view-gives-way-when-the-live-list-lands",
+   "entity": {
+    "id": "v",
+    "name": "n"
+   },
+   "steps": [
+    {
+     "trait": "BrowseKeptView",
+     "from": "kept",
+     "event": "BROWSE_LIVE",
+     "payload": {
+      "key": "approvals-queue",
+      "rows": [
+       {
+        "id": "a1",
+        "title": "Week 7",
+        "kind": "approval",
+        "status": "submitted"
+       }
+      ]
+     },
+     "expect": {
+      "fired": true,
+      "state": "live",
+      "effects": [
+       {
+        "type": "render-ui",
+        "arg0": "main",
+        "arg1": null
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-kept-list-arriving-after-the-live-one-is-not-drawn",
+   "entity": {
+    "id": "v",
+    "name": "n"
+   },
+   "steps": [
+    {
+     "trait": "BrowseKeptView",
+     "from": "live",
+     "event": "BROWSE_KEPT",
+     "payload": {
+      "key": "approvals-queue",
+      "rows": [
+       {
+        "id": "a1",
+        "title": "Week 7",
+        "kind": "approval",
+        "status": "submitted"
+       }
+      ]
+     },
+     "expect": {
+      "fired": false,
+      "state": "live"
+     }
+    }
+   ]
+  }
+ ]
+}

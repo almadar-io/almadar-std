@@ -1,207 +1,646 @@
 {
- "atom": "ui/core/atoms/std-chat-workspace.lolo",
- "trait": "MessageFeed",
- "note": "Friday 1.2 QA 2026-12-03: a reaction or thread reply showed only after the next message; its REFRESH named no channel (a listen's with mapping cannot read @entity), so a refresh with no channel reloads the open conversation",
- "cases": [
-  {
-   "id": "a-refresh-naming-no-channel-reloads-the-open-conversation",
-   "defaults": [
-    "WorkspaceShell",
-    "ChannelRail",
-    "PeopleRail",
-    "ConversationHeader",
-    "MessageFeed",
-    "MessageComposer",
-    "ThreadPanel",
-    "MembersPanel",
-    "PeoplePicker",
-    "TagSource",
-    "MemberCounter",
-    "SearchPanel"
-   ],
-   "entity": {
-    "id": "x",
-    "activeChannel": "design"
-   },
-   "steps": [
+  "atom": "ui/core/atoms/std-chat-workspace.lolo",
+  "trait": "MessageFeedData",
+  "note": "Friday 1.2 QA 2026-12-03: a reaction or thread reply showed only after the next message; its REFRESH named no channel (a listen's with mapping cannot read @entity), so a refresh with no channel reloads the open conversation. 2026-12-10: the feed reads through MessageFeedData, which reads the messages and their thread replies together (the people once, on mount) and sends FEED_FED once both are in; a read answered for a conversation no longer open is ignored.",
+  "cases": [
     {
-     "from": "idle",
-     "event": "REFRESH",
-     "payload": {},
-     "expect": {
-      "state": "idle",
-      "effects": [
-       {
-        "type": "fetch",
-        "arg0": "WorkspaceMessage"
-       }
+      "id": "a-refresh-naming-no-channel-reloads-the-open-conversation",
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ],
+      "entity": {
+        "id": "x",
+        "activeChannel": "design"
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "REFRESH",
+          "payload": {},
+          "expect": {
+            "state": "idle",
+            "effects": [
+              {
+                "type": "fetch",
+                "arg0": "WorkspaceMessage"
+              },
+              {
+                "type": "fetch",
+                "arg0": "WorkspaceMessage"
+              }
+            ]
+          }
+        }
       ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "a-refresh-naming-the-open-channel-reloads-it",
-   "defaults": [
-    "WorkspaceShell",
-    "ChannelRail",
-    "PeopleRail",
-    "ConversationHeader",
-    "MessageFeed",
-    "MessageComposer",
-    "ThreadPanel",
-    "MembersPanel",
-    "PeoplePicker",
-    "TagSource",
-    "MemberCounter",
-    "SearchPanel"
-   ],
-   "entity": {
-    "id": "x",
-    "activeChannel": "design"
-   },
-   "steps": [
+    },
     {
-     "from": "idle",
-     "event": "REFRESH",
-     "payload": {
-      "channel": "design"
-     },
-     "expect": {
-      "state": "idle",
-      "effects": [
-       {
-        "type": "fetch",
-        "arg0": "WorkspaceMessage"
-       }
+      "id": "a-refresh-naming-the-open-channel-reloads-it",
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ],
+      "entity": {
+        "id": "x",
+        "activeChannel": "design"
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "REFRESH",
+          "payload": {
+            "channel": "design"
+          },
+          "expect": {
+            "state": "idle",
+            "effects": [
+              {
+                "type": "fetch",
+                "arg0": "WorkspaceMessage"
+              },
+              {
+                "type": "fetch",
+                "arg0": "WorkspaceMessage"
+              }
+            ]
+          }
+        }
       ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "thread-replies-loaded-reads-the-people-for-current-photos",
-   "defaults": [
-    "WorkspaceShell",
-    "ChannelRail",
-    "PeopleRail",
-    "ConversationHeader",
-    "MessageFeed",
-    "MessageComposer",
-    "ThreadPanel",
-    "MembersPanel",
-    "PeoplePicker",
-    "TagSource",
-    "MemberCounter",
-    "SearchPanel"
-   ],
-   "entity": {
-    "id": "x",
-    "activeChannel": "design"
-   },
-   "steps": [
+    },
     {
-     "from": "idle",
-     "event": "FeedRepliesLoaded",
-     "payload": {
-      "data": []
-     },
-     "expect": {
-      "state": "idle",
-      "effects": [
-       {
-        "type": "fetch",
-        "arg0": "WorkspacePerson"
-       }
+      "id": "control-a-refresh-naming-another-channel-reads-nothing",
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ],
+      "entity": {
+        "id": "x",
+        "activeChannel": "design"
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "REFRESH",
+          "payload": {
+            "channel": "ads"
+          },
+          "expect": {
+            "state": "idle",
+            "neverEffects": [
+              "fetch"
+            ]
+          }
+        }
       ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "control-the-people-loaded-paint-the-feed",
-   "defaults": [
-    "WorkspaceShell",
-    "ChannelRail",
-    "PeopleRail",
-    "ConversationHeader",
-    "MessageFeed",
-    "MessageComposer",
-    "ThreadPanel",
-    "MembersPanel",
-    "PeoplePicker",
-    "TagSource",
-    "MemberCounter",
-    "SearchPanel"
-   ],
-   "entity": {
-    "id": "x",
-    "activeChannel": "design"
-   },
-   "steps": [
+    },
     {
-     "from": "idle",
-     "event": "FeedPeopleLoaded",
-     "payload": {
-      "data": [
-       {
-        "id": "u1",
-        "name": "Maja",
-        "avatar": "https://example.test/m.png"
-       }
+      "id": "opening-a-conversation-reads-its-messages-and-replies-together",
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ],
+      "entity": {
+        "id": "x",
+        "activeChannel": ""
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "SHOW",
+          "payload": {
+            "channel": "design",
+            "name": "design",
+            "isDirect": false
+          },
+          "expect": {
+            "state": "idle",
+            "effects": [
+              {
+                "type": "fetch",
+                "arg0": "WorkspaceMessage"
+              },
+              {
+                "type": "fetch",
+                "arg0": "WorkspaceMessage"
+              }
+            ]
+          }
+        }
       ]
-     },
-     "expect": {
-      "state": "idle",
-      "effects": [
-       {
-        "type": "emit",
-        "arg0": "FeedPaint"
-       }
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "edge-a-failed-people-read-still-paints-the-feed",
-   "defaults": [
-    "WorkspaceShell",
-    "ChannelRail",
-    "PeopleRail",
-    "ConversationHeader",
-    "MessageFeed",
-    "MessageComposer",
-    "ThreadPanel",
-    "MembersPanel",
-    "PeoplePicker",
-    "TagSource",
-    "MemberCounter",
-    "SearchPanel"
-   ],
-   "entity": {
-    "id": "x",
-    "activeChannel": "design"
-   },
-   "steps": [
+    },
     {
-     "from": "idle",
-     "event": "FeedPeopleLoadFailed",
-     "payload": {
-      "error": "x",
-      "code": ""
-     },
-     "expect": {
-      "state": "idle",
-      "effects": [
-       {
-        "type": "emit",
-        "arg0": "FeedPaint"
-       }
+      "id": "the-people-are-read-once-on-mount",
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ],
+      "entity": {
+        "id": "x",
+        "activeChannel": "design"
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "state": "idle",
+            "effects": [
+              {
+                "type": "fetch",
+                "arg0": "WorkspacePerson"
+              }
+            ]
+          }
+        }
       ]
-     }
+    },
+    {
+      "id": "messages-for-the-open-conversation-ask-for-a-paint",
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ],
+      "entity": {
+        "id": "x",
+        "activeChannel": "design"
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "FeedLoaded",
+          "payload": {
+            "data": [
+              {
+                "id": "m1",
+                "channel": "design",
+                "content": "hi",
+                "sender": "u1",
+                "senderName": "Ana",
+                "timestamp": "2026-12-07T10:00:00.000Z"
+              }
+            ]
+          },
+          "expect": {
+            "state": "idle",
+            "effects": [
+              {
+                "type": "emit",
+                "arg0": "FeedPaint"
+              }
+            ],
+            "entity": {
+              "feedRootsKnown": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "edge-messages-answered-for-a-conversation-no-longer-open-are-ignored",
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ],
+      "entity": {
+        "id": "x",
+        "activeChannel": "design"
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "FeedLoaded",
+          "payload": {
+            "data": [
+              {
+                "id": "m9",
+                "channel": "ads",
+                "content": "hi",
+                "sender": "u1",
+                "senderName": "Ana",
+                "timestamp": "2026-12-07T10:00:00.000Z"
+              }
+            ]
+          },
+          "expect": {
+            "state": "idle",
+            "neverEffects": [
+              "emit",
+              "set"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "thread-replies-loaded-settle-the-replies-and-ask-for-a-paint",
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ],
+      "entity": {
+        "id": "x",
+        "activeChannel": "design",
+        "feedRootsKnown": true
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "FeedRepliesLoaded",
+          "payload": {
+            "data": []
+          },
+          "expect": {
+            "state": "idle",
+            "effects": [
+              {
+                "type": "emit",
+                "arg0": "FeedPaint"
+              }
+            ],
+            "entity": {
+              "feedRepliesSettled": true,
+              "feedRepliesKnown": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "with-messages-and-replies-in-the-feed-is-sent-with-thread-counts",
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ],
+      "entity": {
+        "id": "x",
+        "activeChannel": "design",
+        "feedRootsKnown": true,
+        "feedRepliesSettled": true,
+        "feedRepliesKnown": true,
+        "feedRoots": [
+          {
+            "id": "m1",
+            "channel": "design",
+            "content": "hi",
+            "sender": "u1",
+            "senderName": "Ana",
+            "timestamp": "2026-12-07T10:00:00.000Z"
+          }
+        ],
+        "feedReplies": [
+          {
+            "id": "r1",
+            "channel": "design",
+            "content": "hi",
+            "sender": "u1",
+            "senderName": "Luka",
+            "timestamp": "2026-12-07T10:00:00.000Z",
+            "threadRootId": "m1",
+            "isReply": true
+          }
+        ],
+        "feedPeople": []
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "FeedPaint",
+          "payload": {},
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "FEED_FED",
+                "payload": {
+                  "channel": "design",
+                  "moderator": false
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "config": {}
+    },
+    {
+      "id": "control-before-the-replies-settle-nothing-is-sent",
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ],
+      "entity": {
+        "id": "x",
+        "activeChannel": "design",
+        "feedRootsKnown": true,
+        "feedRepliesSettled": false,
+        "feedRoots": [
+          {
+            "id": "m1",
+            "channel": "design",
+            "content": "hi",
+            "sender": "u1",
+            "senderName": "Ana",
+            "timestamp": "2026-12-07T10:00:00.000Z"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "FeedPaint",
+          "payload": {},
+          "expect": {
+            "state": "idle",
+            "neverEmits": [
+              "FEED_FED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-moderator-viewer-is-sent-with-the-feed",
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ],
+      "entity": {
+        "id": "x",
+        "activeChannel": "design",
+        "feedRootsKnown": true,
+        "feedRepliesSettled": true,
+        "feedRoots": [
+          {
+            "id": "m1",
+            "channel": "design",
+            "content": "hi",
+            "sender": "u1",
+            "senderName": "Ana",
+            "timestamp": "2026-12-07T10:00:00.000Z"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "FeedPaint",
+          "payload": {},
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "FEED_FED",
+                "payload": {
+                  "channel": "design",
+                  "moderator": true
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "config": {
+        "moderator": true
+      }
+    },
+    {
+      "id": "control-the-people-loaded-paint-the-feed",
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ],
+      "entity": {
+        "id": "x",
+        "activeChannel": "design"
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "FeedPeopleLoaded",
+          "payload": {
+            "data": [
+              {
+                "id": "u1",
+                "name": "Maja",
+                "avatar": "https://example.test/m.png"
+              }
+            ]
+          },
+          "expect": {
+            "state": "idle",
+            "effects": [
+              {
+                "type": "emit",
+                "arg0": "FeedPaint"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "edge-a-failed-people-read-still-paints-the-feed",
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ],
+      "entity": {
+        "id": "x",
+        "activeChannel": "design"
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "FeedPeopleLoadFailed",
+          "payload": {
+            "error": "x",
+            "code": ""
+          },
+          "expect": {
+            "state": "idle",
+            "effects": [
+              {
+                "type": "emit",
+                "arg0": "FeedPaint"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-failed-message-read-is-sent-for-the-open-conversation",
+      "defaults": [
+        "WorkspaceShell",
+        "ChannelRail",
+        "PeopleRail",
+        "ConversationHeader",
+        "MessageFeed",
+        "MessageComposer",
+        "ThreadPanel",
+        "MembersPanel",
+        "PeoplePicker",
+        "TagSource",
+        "MemberCounter",
+        "SearchPanel"
+      ],
+      "entity": {
+        "id": "x",
+        "activeChannel": "design"
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "FeedLoadFailed",
+          "payload": {
+            "error": "boom",
+            "code": ""
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "FEED_FAILED",
+                "payload": {
+                  "channel": "design",
+                  "error": "boom"
+                }
+              }
+            ]
+          }
+        }
+      ]
     }
-   ]
-  }
- ]
+  ]
 }

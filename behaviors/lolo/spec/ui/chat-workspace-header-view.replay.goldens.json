@@ -1,0 +1,94 @@
+{
+  "atom": "ui/core/atoms/std-chat-workspace.lolo",
+  "trait": "ConversationHeader",
+  "note": "2026-12-10: the header draws the open conversation's name at once and its topic and badges from HEADER_SET (ConversationHeaderData or the kept copy); another conversation's answer is ignored.",
+  "cases": [
+    {
+      "id": "opening-a-conversation-draws-its-name-at-once",
+      "entity": {
+        "id": "x"
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "CONVERSATION_SHOWN",
+          "payload": {
+            "channel": "c1",
+            "name": "design",
+            "isDirect": false
+          },
+          "expect": {
+            "state": "idle",
+            "entity": {
+              "shownTitle": "# design"
+            },
+            "effects": [
+              {
+                "type": "emit",
+                "arg0": "PAINT"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "the-open-conversation-s-topic-is-drawn",
+      "entity": {
+        "id": "x",
+        "shownChannel": "c1"
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "HEADER_SET",
+          "payload": {
+            "channel": "c1",
+            "description": "Design reviews",
+            "isPrivate": true,
+            "archived": false
+          },
+          "expect": {
+            "state": "idle",
+            "entity": {
+              "shownDescription": "Design reviews",
+              "shownPrivate": true
+            },
+            "effects": [
+              {
+                "type": "emit",
+                "arg0": "PAINT"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-another-conversation-s-topic-is-ignored",
+      "entity": {
+        "id": "x",
+        "shownChannel": "c1"
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "HEADER_SET",
+          "payload": {
+            "channel": "c2",
+            "description": "Leads",
+            "isPrivate": false,
+            "archived": false
+          },
+          "expect": {
+            "state": "idle",
+            "neverEffects": [
+              "set",
+              "emit"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -10,6 +10,8 @@ type ColumnSpec = { key : string!, field : field @entity, header : string, label
 type FilterSpec = { field : string!, label : string, options : [string], optionLabels : Map string string, primary : boolean }
 type BrowseItemRelatedRow = { id : string! }
 orbital BrowseItemOrbital {
+  type BrowseKeptAnswer = { key : string!, rows : [BrowseItem]! }
+
   type BrowseDetailAction = {
     label : string!
     event : event!
@@ -84,13 +86,16 @@ orbital BrowseItemOrbital {
           orderBy: @config.orderBy
           offset: 0
         })
-        (if (= @config.browseLook gallery)
-          (render-ui main { type: skeleton, variant: grid, rows: 6 })
-          (if (or (= @config.browseLook feed) (= @config.browseLook master-detail) (= @config.browseLook triage))
-            (render-ui main { type: skeleton, variant: list, rows: 6 })
-            (render-ui main { type: skeleton, variant: table, rows: 6 })))
+        (when @config.keptCopy (emit BROWSE_ASK { key: @config.keptKey }))
+        (when (not @config.keptCopy)
+          (if (= @config.browseLook gallery)
+            (render-ui main { type: skeleton, variant: grid, rows: 6 })
+            (if (or (= @config.browseLook feed) (= @config.browseLook master-detail) (= @config.browseLook triage))
+              (render-ui main { type: skeleton, variant: list, rows: 6 })
+              (render-ui main { type: skeleton, variant: table, rows: 6 }))))
       BrowseItemLoaded -> browsing
         (when (validate/required ?totalCount) (set @entity.browseTotalCount ?totalCount))
+        (when @config.keptCopy (emit BROWSE_ROWS { key: @config.keptKey, rows: ?data }))
         (render-ui main {
           children: [(if (= @config.browseLook dense)
           @config.denseBodyContent
@@ -259,6 +264,14 @@ orbital BrowseItemOrbital {
     }
 
     emits {
+      BROWSE_ASK -> external {
+        key : string!
+      }
+        @description "With keptCopy on: the list opened, so BrowseKeptCache reads the copy kept under keptKey."
+        @tier "internal"
+      BROWSE_ROWS -> external { ...BrowseKeptAnswer }
+        @description "With keptCopy on: the arrival load's rows under keptKey, kept by BrowseKeptCache for the next visit."
+        @tier "internal"
       BrowseItemRelatedLoaded
         @description "Signals that the related rows matching the search query have loaded."
         @synonyms "related loaded, relation matched"
@@ -421,6 +434,14 @@ orbital BrowseItemOrbital {
         @description "Actions beyond this count collapse into a '⋯' overflow menu. Set 2–3 for dense tables."
         @synonyms "inline actions limit, overflow threshold, max buttons per row"
         @tier "presentation"
+      keptCopy : boolean = false
+        @label "Keep a copy in the browser?"
+        @description "On: the list asks BrowseKeptCache for the rows kept under keptKey (BROWSE_ASK) and hands each arrival load to it (BROWSE_ROWS); the call site draws a BrowseKeptView with the same columns and actions just above the list, which shows the kept rows (or a skeleton) until the live rows land. Off: the list draws its own skeleton and keeps nothing."
+        @tier "presentation"
+      keptKey : string = ""
+        @label "Kept copy key"
+        @description "The key the list's kept copy is stored under, unique per list in the app; AnswerCache adds the viewer's id."
+        @tier "presentation"
       itemClickEvent : event = VIEW
         @label "Which event does clicking a row fire?"
         @description "Row-click channel. Retarget when two browse lists coexist in one orbital and their VIEW payloads differ, so each gets its own typed channel."
@@ -558,6 +579,7 @@ orbital BrowseItemOrbital {
             clearable: true
             event: REFETCH_QUERY
             placeholder: @config.searchPlaceholder
+            aria-label: @config.searchPlaceholder
             type: search-input
           }]
           direction: horizontal
@@ -615,6 +637,7 @@ orbital BrowseItemOrbital {
             clearable: true
             event: REFETCH_QUERY
             placeholder: @config.searchPlaceholder
+            aria-label: @config.searchPlaceholder
             type: search-input
           }]
           className: "px-card-md py-card-sm border-b border-[var(--color-border)]"
@@ -678,6 +701,7 @@ orbital BrowseItemOrbital {
             clearable: true
             event: REFETCH_QUERY
             placeholder: @config.searchPlaceholder
+            aria-label: @config.searchPlaceholder
             type: search-input
           }]
           className: w-full
@@ -738,6 +762,7 @@ orbital BrowseItemOrbital {
             clearable: true
             event: REFETCH_QUERY
             placeholder: @config.searchPlaceholder
+            aria-label: @config.searchPlaceholder
             type: search-input
           }]
           className: "sticky top-0 z-10 py-3 bg-[var(--color-surface)]/95 backdrop-blur"
@@ -797,6 +822,7 @@ orbital BrowseItemOrbital {
             clearable: true
             event: REFETCH_QUERY
             placeholder: @config.searchPlaceholder
+            aria-label: @config.searchPlaceholder
             type: search-input
           }]
           className: "px-card-md py-card-sm border-b border-[var(--color-border)]"
@@ -859,6 +885,7 @@ orbital BrowseItemOrbital {
             clearable: true
             event: REFETCH_QUERY
             placeholder: @config.searchPlaceholder
+            aria-label: @config.searchPlaceholder
             type: search-input
           }]
           className: "px-card-md py-card-sm border-b border-[var(--color-border)]"
@@ -922,6 +949,7 @@ orbital BrowseItemOrbital {
             clearable: true
             event: REFETCH_QUERY
             placeholder: @config.searchPlaceholder
+            aria-label: @config.searchPlaceholder
             type: search-input
           }]
           className: "px-card-md py-card-sm border-b border-[var(--color-border)]"

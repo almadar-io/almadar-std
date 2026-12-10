@@ -1,0 +1,62 @@
+app std-agent-navigate [
+  version: "1.0.0",
+  description: "std-agent-navigate — the navigate tool an agent loop offers: NAVIGATE_TO opens one of this app's own pages for the person the agent works for. Only an in-app path is opened (it starts with one slash and names no scheme or host), under the page's language prefix and inside the declared page prefixes; anything else is refused with the reason, so an agent can never send the person off the app."
+]
+
+orbital AgentNavigateOrbital {
+  entity AgentNavigateView [runtime] {
+    id : string!
+    lastPath : string @description "The last page the agent opened." = ""
+  }
+
+  trait AgentNavigate -> AgentNavigateView [client] {
+    @description "Opens a page of this app when the agent asks; refuses a path that is not one of the app's own."
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      NAVIGATE_TO -> ready when (and (str/startsWith (default ?path "") "/") (not (str/startsWith (default ?path "") "//")) (not (str/includes (default ?path "") "://")) (array/some @config.pages (fn p (str/startsWith (default ?path "") @p))))
+        (set @entity.lastPath (default ?path ""))
+        (navigate (if (= @config.prefix "") ?path (str/concat @config.prefix (default ?path ""))))
+        (emit NAVIGATED { path: (str/concat @config.prefix (default ?path "")) })
+      NAVIGATE_TO -> ready when (not (and (str/startsWith (default ?path "") "/") (not (str/startsWith (default ?path "") "//")) (not (str/includes (default ?path "") "://")) (array/some @config.pages (fn p (str/startsWith (default ?path "") @p)))))
+        (emit NAVIGATE_REFUSED { path: (default ?path ""), reason: "Only this app's own pages can be opened: a path that starts with one of the listed page prefixes." })
+    }
+
+    listens {
+      NAVIGATE_TO -> input {
+        path : string!
+      }
+        @description "Open one of this app's pages for the person, by its path without the language prefix (for example /paths/<id>). Use it when the person asks to go somewhere or when showing them a page helps."
+        @synonyms "open page, go to, navigate, show page"
+        @tier "domain"
+    }
+
+    emits {
+      NAVIGATED -> external {
+        path : string!
+      }
+        @description "The page opened; the path includes the language prefix."
+        @tier "domain"
+      NAVIGATE_REFUSED -> external {
+        path : string!
+        reason : string!
+      }
+        @description "The path was not one of this app's pages, so nothing opened."
+        @tier "domain"
+    }
+
+    config {
+      prefix : string = ""
+        @label "Language path prefix"
+        @description "The prefix every opened page sits under: empty, or the page language's prefix such as /ar."
+        @tier "presentation"
+      pages : [string] = ["/"]
+        @label "Pages the agent may open"
+        @description "Path prefixes the agent may open; a path that starts with none of them is refused. The default allows every in-app page."
+        @tier "policy"
+    }
+  }
+
+  page boot as AgentNavigateStart -> AgentNavigate
+}

@@ -1,0 +1,64 @@
+{
+  "atom": "ui/core/atoms/std-chat-workspace.lolo",
+  "trait": "ConversationHeaderData",
+  "cases": [
+    {
+      "id": "the-loaded-conversation-is-sent-under-its-own-id",
+      "entity": {
+        "id": "x"
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "HeaderChannelLoaded",
+          "payload": {
+            "data": [
+              {
+                "id": "c1",
+                "name": "design",
+                "description": "Design reviews",
+                "isPrivate": true,
+                "archived": false
+              }
+            ]
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "HEADER_FED",
+                "payload": {
+                  "channel": "c1",
+                  "description": "Design reviews",
+                  "isPrivate": true,
+                  "archived": false
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-no-conversation-found-sends-nothing",
+      "entity": {
+        "id": "x"
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "HeaderChannelLoaded",
+          "payload": {
+            "data": []
+          },
+          "expect": {
+            "state": "idle",
+            "neverEmits": [
+              "HEADER_FED"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}
