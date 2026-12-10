@@ -140,6 +140,7 @@ orbital GuestSessionOrbital {
     guestSigningIn : boolean @description "A credential was handed to the guest and its IDENTITY_BOUND or IDENTITY_AL_REFUSED has not arrived yet." = false
     guestPersonaActing : boolean @description "A persona sign-in was asked of the guest and settles on a later tick: the issuer answers over the network, so neither PERSONA_SIGNED_IN nor PERSONA_SIGN_IN_REFUSED is in the asking step." = false
     guestViewerActing : boolean @description "The split viewer's persona sign-in was asked and settles on a later tick, as guestPersonaActing." = false
+    guestSeedTrait : string @description "The seed-writer trait the open guest runs with: the composed std-mock-page-seed seeder, or the program's own seeder when it carries the marks store; its seed rows are written past the entities' policies." = ""
     guestReturnTo : string @description "The page a denied guest asked for, opened again once it has signed in." = ""
     guestPendingToken : string @description "A split guest's credential handed before its browser opened a session: its first leg signs that session in with it." = ""
     guestProgram : GuestProgram? @description "The program value being opened, held only until program/compose or program/open takes it: the entity rides every request a stateless host's client posts."
@@ -147,7 +148,7 @@ orbital GuestSessionOrbital {
     guestOpenKey : string @description "SHA-256 of the program value the latest GUEST_OPEN carried: the identity of the program a mock guest is composed from." = ""
     guestComposed : behavior? @description "The composed mock guest (program + std-mock-page-seed + personas) the latest compose answered, kept so the next open of the same program reuses it; one slot, replaced by the next different program."
     guestComposedKey : string @description "The guestOpenKey guestComposed was composed for." = ""
-    guestSeeded : boolean @description "Whether the catalog composed std-mock-page-seed into the open guest, so its seeder answers the personas it wrote." = false
+    guestSeeded : boolean @description "Whether the open guest has a seed writer (std-mock-page-seed the catalog composed, or the program's own), so its identity rows are seeded before the personas are asked for." = false
     guestPersonaTrait : string @description "The guest's trait that lists personas and signs its session in as one (std-mock-seed-marks personaTrait); persona asks name it, since it may sit on a page the guest has not mounted." = ""
     guestDefaultRole : string @description "The role the open guest is signed in as when it opens: the first declared value of its [identity] entity's role field (std-mock-seed-marks defaultRole); empty without one." = ""
     guestIdentityEntity : string @description "The open guest's [identity] entity (std-mock-seed-marks identityEntity), seeded on its own before the first persona ask of a mock guest, so its default persona exists before any page that needs a signed-in viewer opens; empty without one." = ""
@@ -484,16 +485,32 @@ orbital GuestSessionOrbital {
       GUEST_SEED_RESOLVED -> opening when (!= @entity.guestSeed null)
       GUEST_PREPARE -> opening when (and (= @entity.guestKernelRefusal "") (or (= @entity.guestKernel "native") (!= @entity.guestKernelClient null)) (= @entity.guestIntegrations "mock") (or (!= @entity.guestSeed null) (and (!= @entity.guestComposed null) (= @entity.guestComposedKey @entity.guestOpenKey))))
         (emit GUEST_SEED_ASK { program: @entity.guestProgram })
-      GUEST_SEED_MARKED -> opening when (and @payload.marked (= @config.runs "server"))
+      GUEST_SEED_MARKED -> opening when (and @payload.marked (= @config.runs "server") (= @payload.personasCollection ""))
+        (set @entity.guestSeeded (!= @payload.seedTrait ""))
+        (set @entity.guestDefaultRole (default @payload.defaultRole ""))
+        (set @entity.guestIdentityEntity @payload.identityEntity)
         (set @entity.guestPersonaTrait (default @payload.personaTrait ""))
-        (program/open @entity.guestProgram { split: @config.split, mount: (= @entity.guestKernel "native"), kernel: @entity.guestKernel, clientKernel: (if (= @entity.guestKernel "lolo") { trait: "ClientKernel", mount: ["ClientKernelMachine", "ClientKernel", "ClientKernelSelf"], program: @entity.guestKernelClient } null), program: @config.program, grants: { env: @config.guestEnv }, env: { ALMADAR_DEV_ISSUER: @config.mockDevIssuer }, declared: true, integrations: @entity.guestIntegrations } { emit: { success: GUEST_OPENED, failure: GUEST_FAILED } })
+        (set @entity.guestSeedTrait @payload.seedTrait)
+        (program/open @entity.guestProgram { split: @config.split, mount: (= @entity.guestKernel "native"), kernel: @entity.guestKernel, clientKernel: (if (= @entity.guestKernel "lolo") { trait: "ClientKernel", mount: ["ClientKernelMachine", "ClientKernel", "ClientKernelSelf"], program: @entity.guestKernelClient } null), program: @config.program, grants: { env: @config.guestEnv }, env: { ALMADAR_DEV_ISSUER: @config.mockDevIssuer }, declared: true, integrations: @entity.guestIntegrations, seed: (if (= @payload.seedTrait "") null @payload.seedTrait) } { emit: { success: GUEST_OPENED, failure: GUEST_FAILED } })
         (set @entity.guestProgram null)
         (set @entity.guestKernelClient null)
         (set @entity.guestSeed null)
+      GUEST_SEED_MARKED -> opening when (and @payload.marked (= @config.runs "server") (!= @payload.personasCollection ""))
+        (set @entity.guestSeeded true)
+        (set @entity.guestDefaultRole (default @payload.defaultRole ""))
+        (set @entity.guestIdentityEntity @payload.identityEntity)
+        (set @entity.guestPersonaTrait (default @payload.personaTrait ""))
+        (set @entity.guestSeedTrait @payload.seedTrait)
+        (set @entity.guestSeed null)
+        (behavior/resolve (behavior/apply { behavior: "std/behaviors/std-dev-personas", orbital: "DevPersonasOrbital" } { entity: "DevPersona", persistence: "persistent", collection: @payload.personasCollection, traits: { DevPersonas: { config: { autoSignIn: @payload.personasSignIn } } } }) {} { emit: { success: GUEST_PERSONAS_RESOLVED, failure: GUEST_FAILED } })
       GUEST_SEED_MARKED -> opening when (and @payload.marked (= @config.runs "client"))
+        (set @entity.guestSeeded (!= @payload.seedTrait ""))
+        (set @entity.guestDefaultRole (default @payload.defaultRole ""))
+        (set @entity.guestIdentityEntity @payload.identityEntity)
+        (set @entity.guestSeedTrait @payload.seedTrait)
         (set @entity.guestPersonaTrait (default @payload.personaTrait ""))
         (set @entity.guestLocal true)
-        (emit GUEST_LOCAL_OP { kind: "open", marked: @entity.guestProgram, route: @entity.guestStartRoute, seed: "", env: { ALMADAR_DEV_ISSUER: @config.mockDevIssuer } })
+        (emit GUEST_LOCAL_OP { kind: "open", marked: @entity.guestProgram, route: @entity.guestStartRoute, seed: @payload.seedTrait, env: { ALMADAR_DEV_ISSUER: @config.mockDevIssuer } })
         (set @entity.guestProgram null)
         (set @entity.guestSeed null)
       GUEST_SEED_MARKED -> opening when (and (not @payload.marked) (and (!= @entity.guestComposed null) (= @entity.guestComposedKey @entity.guestOpenKey)))
@@ -501,6 +518,7 @@ orbital GuestSessionOrbital {
         (set @entity.guestDefaultRole (default @payload.defaultRole ""))
         (set @entity.guestIdentityEntity @payload.identityEntity)
         (set @entity.guestPersonaTrait (default @payload.personaTrait ""))
+        (set @entity.guestSeedTrait @config.seedTrait)
         (set @entity.guestProgram null)
         (set @entity.guestSeed null)
         (emit GUEST_COMPOSED { result: @entity.guestComposed })
@@ -509,9 +527,10 @@ orbital GuestSessionOrbital {
         (set @entity.guestDefaultRole (default @payload.defaultRole ""))
         (set @entity.guestIdentityEntity @payload.identityEntity)
         (set @entity.guestPersonaTrait (default @payload.personaTrait ""))
+        (set @entity.guestSeedTrait @config.seedTrait)
         (behavior/resolve (behavior/apply { behavior: "std/behaviors/std-dev-personas", orbital: "DevPersonasOrbital" } { entity: "DevPersona", persistence: "persistent", collection: @payload.personasCollection, traits: { DevPersonas: { config: { autoSignIn: @payload.personasSignIn } } } }) {} { emit: { success: GUEST_PERSONAS_RESOLVED, failure: GUEST_FAILED } })
       GUEST_PERSONAS_RESOLVED -> opening
-        (program/compose [@entity.guestProgram, @entity.guestSeed, ?result] { appName: (object/get (default @entity.guestProgram { name: "guest", orbitals: [] }) "name" "guest") } { emit: { success: GUEST_COMPOSED, failure: GUEST_FAILED } })
+        (program/compose (if (= @entity.guestSeed null) [@entity.guestProgram, ?result] [@entity.guestProgram, @entity.guestSeed, ?result]) { appName: (object/get (default @entity.guestProgram { name: "guest", orbitals: [] }) "name" "guest") } { emit: { success: GUEST_COMPOSED, failure: GUEST_FAILED } })
         (set @entity.guestProgram null)
         (set @entity.guestSeed null)
       GUEST_SEED_MARKED -> opening when (and (not @payload.marked) (= @payload.personasCollection "") (not (and (!= @entity.guestComposed null) (= @entity.guestComposedKey @entity.guestOpenKey))))
@@ -519,19 +538,20 @@ orbital GuestSessionOrbital {
         (set @entity.guestDefaultRole (default @payload.defaultRole ""))
         (set @entity.guestIdentityEntity @payload.identityEntity)
         (set @entity.guestPersonaTrait (default @payload.personaTrait ""))
+        (set @entity.guestSeedTrait @config.seedTrait)
         (program/compose [@entity.guestProgram, @entity.guestSeed] { appName: (object/get (default @entity.guestProgram { name: "guest", orbitals: [] }) "name" "guest") } { emit: { success: GUEST_COMPOSED, failure: GUEST_FAILED } })
         (set @entity.guestProgram null)
         (set @entity.guestSeed null)
       GUEST_COMPOSED -> opening when (= @config.runs "server")
         (set @entity.guestComposed ?result)
         (set @entity.guestComposedKey @entity.guestOpenKey)
-        (program/open ?result { split: @config.split, mount: (= @entity.guestKernel "native"), kernel: @entity.guestKernel, clientKernel: (if (= @entity.guestKernel "lolo") { trait: "ClientKernel", mount: ["ClientKernelMachine", "ClientKernel", "ClientKernelSelf"], program: @entity.guestKernelClient } null), program: @config.program, grants: { env: @config.guestEnv }, env: { ALMADAR_DEV_ISSUER: @config.mockDevIssuer }, declared: true, integrations: @entity.guestIntegrations, seed: @config.seedTrait } { emit: { success: GUEST_OPENED, failure: GUEST_FAILED } })
+        (program/open ?result { split: @config.split, mount: (= @entity.guestKernel "native"), kernel: @entity.guestKernel, clientKernel: (if (= @entity.guestKernel "lolo") { trait: "ClientKernel", mount: ["ClientKernelMachine", "ClientKernel", "ClientKernelSelf"], program: @entity.guestKernelClient } null), program: @config.program, grants: { env: @config.guestEnv }, env: { ALMADAR_DEV_ISSUER: @config.mockDevIssuer }, declared: true, integrations: @entity.guestIntegrations, seed: @entity.guestSeedTrait } { emit: { success: GUEST_OPENED, failure: GUEST_FAILED } })
         (set @entity.guestKernelClient null)
       GUEST_COMPOSED -> opening when (= @config.runs "client")
         (set @entity.guestComposed ?result)
         (set @entity.guestComposedKey @entity.guestOpenKey)
         (set @entity.guestLocal true)
-        (emit GUEST_LOCAL_OP { kind: "open", program: ?result, route: @entity.guestStartRoute, seed: @config.seedTrait, env: { ALMADAR_DEV_ISSUER: @config.mockDevIssuer } })
+        (emit GUEST_LOCAL_OP { kind: "open", program: ?result, route: @entity.guestStartRoute, seed: @entity.guestSeedTrait, env: { ALMADAR_DEV_ISSUER: @config.mockDevIssuer } })
       GUEST_FAIL -> idle
         (emit GUEST_ERROR { message: ?message })
       GUEST_RESET -> idle
@@ -660,7 +680,7 @@ orbital GuestSessionOrbital {
       GUEST_LIVE_LINKED -> live
       GUEST_PERSONAS_ASK -> live when (and @entity.guestSeeded (!= @entity.guestIdentityEntity "") (not @entity.guestIdentitySeeded))
         (set @entity.guestIdentitySeeded true)
-        (if @entity.guestLocal (emit GUEST_LOCAL_OP { kind: "identity-seed", guest: @entity.guestHandle, address: (str/concat @config.seedTrait ".SEED_PAGE"), entities: [@entity.guestIdentityEntity] }) (if (= @entity.guestKernel "lolo") (emit GUEST_KERNEL_WORK { work: { kind: "plain", then: "identity-seeded", address: (str/concat @config.seedTrait ".SEED_PAGE"), payload: { page: "", route: "", traits: [], entities: [@entity.guestIdentityEntity] } } }) (program/dispatch (str/concat @config.seedTrait ".SEED_PAGE") { page: "", route: "", traits: [], entities: [@entity.guestIdentityEntity] } { guest: @entity.guestHandle, emit: { success: GUEST_IDENTITY_SEEDED, failure: GUEST_IDENTITY_SEED_FAILED } })))
+        (if @entity.guestLocal (emit GUEST_LOCAL_OP { kind: "identity-seed", guest: @entity.guestHandle, address: (str/concat @entity.guestSeedTrait ".SEED_PAGE"), entities: [@entity.guestIdentityEntity] }) (if (= @entity.guestKernel "lolo") (emit GUEST_KERNEL_WORK { work: { kind: "plain", then: "identity-seeded", address: (str/concat @entity.guestSeedTrait ".SEED_PAGE"), payload: { page: "", route: "", traits: [], entities: [@entity.guestIdentityEntity] } } }) (program/dispatch (str/concat @entity.guestSeedTrait ".SEED_PAGE") { page: "", route: "", traits: [], entities: [@entity.guestIdentityEntity] } { guest: @entity.guestHandle, emit: { success: GUEST_IDENTITY_SEEDED, failure: GUEST_IDENTITY_SEED_FAILED } })))
       GUEST_PERSONAS_ASK -> live when (not (and @entity.guestSeeded (!= @entity.guestIdentityEntity "") (not @entity.guestIdentitySeeded)))
         (if @entity.guestLocal (emit GUEST_LOCAL_OP { kind: "persona-list", guest: @entity.guestHandle, address: (if (= @entity.guestPersonaTrait "") "PERSONAS_REQUESTED" (str/concat @entity.guestPersonaTrait ".PERSONAS_REQUESTED")) }) (if (= @entity.guestKernel "lolo") (emit GUEST_KERNEL_WORK { work: { kind: "plain", then: "personas", address: (if (= @entity.guestPersonaTrait "") "PERSONAS_REQUESTED" (str/concat @entity.guestPersonaTrait ".PERSONAS_REQUESTED")), payload: {} } }) (program/dispatch (if (= @entity.guestPersonaTrait "") "PERSONAS_REQUESTED" (str/concat @entity.guestPersonaTrait ".PERSONAS_REQUESTED")) {} { guest: @entity.guestHandle, emit: { success: GUEST_PERSONAS_STEPPED, failure: GUEST_PERSONAS_FAILED } })))
       GUEST_IDENTITY_SEEDED -> live
@@ -1425,6 +1445,7 @@ orbital GuestSessionOrbital {
         defaultRole : string!
         identityEntity : string!
         personaTrait : string!
+        seedTrait : string!
       }
       GuestStage.GUEST_INTEGRATIONS_PICK -> GUEST_INTEGRATIONS_PICK
       GuestStage.GUEST_KERNEL_PICK -> GUEST_KERNEL_PICK
