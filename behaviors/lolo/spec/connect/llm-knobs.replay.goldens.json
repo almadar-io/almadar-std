@@ -3600,6 +3600,36 @@
           }
         }
       ]
+    },
+    {
+      "id": "an-extract-with-its-own-system-prompt-still-shows-the-schema",
+      "defaults": [
+        "KnobDriver",
+        "KnobDelay"
+      ],
+      "steps": [
+        {
+          "trait": "PlainLlm",
+          "event": "LLM_EXTRACT",
+          "payload": {
+            "text": "doc",
+            "schema": "{\"type\":\"object\"}",
+            "systemPrompt": "Route it.",
+            "temperature": 0
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "LLM_CHAT_SEND",
+                "payload": {
+                  "job": "{\"action\":\"extract\",\"attempt\":0,\"system\":\"Route it.\\n\\nAnswer with JSON matching this schema:\\n\\n{\\\"type\\\":\\\"object\\\"}\\n\\nReturn ONLY valid JSON matching the schema.\",\"user\":\"doc\",\"base\":\"doc\",\"model\":\"vendor/model\",\"temperature\":0,\"maxTokens\":0,\"categories\":[],\"itemIds\":[],\"callKey\":\"\",\"images\":[],\"stream\":false}"
+                }
+              }
+            ]
+          },
+          "now": 1700000000000
+        }
+      ]
     }
   ]
 }
