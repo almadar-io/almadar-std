@@ -21,7 +21,7 @@ orbital EmailOrbital {
 
       EMAIL_SEND -> idle when (= @config.vendor sendgrid)
         (let ((from (if (validate/required @payload.from) @payload.from @config.fromEmail)))
-          (emit EMAIL_HTTP_SEND {
+          (emit EMAIL_SENDGRID_HTTP_SEND {
             key: (if (validate/required @payload.key) (str/concat "sendgrid:" @payload.key) "sendgrid"),
             host: "api.sendgrid.com",
             method: "POST",
@@ -60,7 +60,7 @@ orbital EmailOrbital {
       EMAIL_SEND -> idle when (and (= @config.vendor resend) (validate/required @payload.templateId))
         (emit EMAIL_SEND_FAILED { key: @payload.key, message: "templateId is not supported by the resend provider — use sendgrid or drop templateId" })
       EMAIL_SEND -> idle when (and (= @config.vendor resend) (not (validate/required @payload.templateId)))
-        (emit EMAIL_HTTP_SEND {
+        (emit EMAIL_RESEND_HTTP_SEND {
           key: (if (validate/required @payload.key) (str/concat "resend:" @payload.key) "resend"),
           host: "api.resend.com",
           method: "POST",
@@ -125,7 +125,7 @@ orbital EmailOrbital {
         @description "The message was not sent: the vendor rejected it, answered with a non-2xx status, or the call never completed."
         @synonyms "email failed, send error, delivery rejected"
         @tier "primary"
-      EMAIL_HTTP_SEND {
+      EMAIL_SENDGRID_HTTP_SEND {
         key : string!
         host : string!
         method : string!
@@ -134,7 +134,18 @@ orbital EmailOrbital {
         body : bytes!
         stream : string!
       }
-        @description "Internal: a vendor request, for the HTTP client of its host."
+        @description "Internal: a vendor request, for the SendGrid HTTP client."
+        @tier "secondary"
+      EMAIL_RESEND_HTTP_SEND {
+        key : string!
+        host : string!
+        method : string!
+        target : string!
+        headers : [HttpHeader]!
+        body : bytes!
+        stream : string!
+      }
+        @description "Internal: a vendor request, for the Resend HTTP client."
         @tier "secondary"
     }
 
@@ -218,7 +229,7 @@ orbital EmailOrbital {
       credentialPrefix: "Bearer "
     }
     listens {
-      EmailSender.EMAIL_HTTP_SEND -> HTTP_SEND with { key: ?key, method: ?method, target: ?target, headers: ?headers, body: ?body, stream: ?stream, host: ?host } when (= ?host "api.sendgrid.com")
+      EmailSender.EMAIL_SENDGRID_HTTP_SEND -> HTTP_SEND with { key: ?key, method: ?method, target: ?target, headers: ?headers, body: ?body, stream: ?stream, host: ?host }
       EmailTimeout.TIMED_OUT -> HTTP_CANCEL with { key: ?key } when (str/startsWith ?key "sendgrid")
       EmailSendgridHttpFrame.FRAME_EVENT -> HC_FRAME_EVENT
       EmailSendgridHttpFrame.FRAME_DRAINED -> HC_DRAINED
@@ -243,7 +254,7 @@ orbital EmailOrbital {
       credentialPrefix: "Bearer "
     }
     listens {
-      EmailSender.EMAIL_HTTP_SEND -> HTTP_SEND with { key: ?key, method: ?method, target: ?target, headers: ?headers, body: ?body, stream: ?stream, host: ?host } when (= ?host "api.resend.com")
+      EmailSender.EMAIL_RESEND_HTTP_SEND -> HTTP_SEND with { key: ?key, method: ?method, target: ?target, headers: ?headers, body: ?body, stream: ?stream, host: ?host }
       EmailTimeout.TIMED_OUT -> HTTP_CANCEL with { key: ?key } when (str/startsWith ?key "resend")
       EmailResendHttpFrame.FRAME_EVENT -> HC_FRAME_EVENT
       EmailResendHttpFrame.FRAME_DRAINED -> HC_DRAINED
@@ -257,7 +268,8 @@ orbital EmailOrbital {
       cancelOnDeadline: false
     }
     listens {
-      EmailSender.EMAIL_HTTP_SEND -> START with { key: (as ?key CallKey) }
+      EmailSender.EMAIL_SENDGRID_HTTP_SEND -> START with { key: (as ?key CallKey) }
+      EmailSender.EMAIL_RESEND_HTTP_SEND -> START with { key: (as ?key CallKey) }
       EmailSendgridHttp.HTTP_REPLIED -> SUCCEEDED with { key: (as ?key CallKey) }
       EmailSendgridHttp.HTTP_FAILED -> FAILED with { key: (as ?key CallKey), error: ?error }
       EmailResendHttp.HTTP_REPLIED -> SUCCEEDED with { key: (as ?key CallKey) }

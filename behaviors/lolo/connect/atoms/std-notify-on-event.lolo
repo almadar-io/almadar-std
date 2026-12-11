@@ -133,21 +133,22 @@ orbital NotifyOnEventOrbital {
 
   trait NotifyEmailApiSendgridHttp = Email.traits.EmailSendgridHttp {
     listens {
-      NotifyEmailApi.EMAIL_HTTP_SEND -> HTTP_SEND with { key: ?key, method: ?method, target: ?target, headers: ?headers, body: ?body, stream: ?stream, host: ?host } when (= ?host "api.sendgrid.com")
+      NotifyEmailApi.EMAIL_SENDGRID_HTTP_SEND -> HTTP_SEND with { key: ?key, method: ?method, target: ?target, headers: ?headers, body: ?body, stream: ?stream, host: ?host }
       NotifyEmailApiTimeout.TIMED_OUT -> HTTP_CANCEL with { key: ?key } when (= ?key "sendgrid")
     }
   }
 
   trait NotifyEmailApiResendHttp = Email.traits.EmailResendHttp {
     listens {
-      NotifyEmailApi.EMAIL_HTTP_SEND -> HTTP_SEND with { key: ?key, method: ?method, target: ?target, headers: ?headers, body: ?body, stream: ?stream, host: ?host } when (= ?host "api.resend.com")
+      NotifyEmailApi.EMAIL_RESEND_HTTP_SEND -> HTTP_SEND with { key: ?key, method: ?method, target: ?target, headers: ?headers, body: ?body, stream: ?stream, host: ?host }
       NotifyEmailApiTimeout.TIMED_OUT -> HTTP_CANCEL with { key: ?key } when (= ?key "resend")
     }
   }
 
   trait NotifyEmailApiTimeout = Email.traits.EmailTimeout {
     listens {
-      NotifyEmailApi.EMAIL_HTTP_SEND -> START with { key: (as ?key CallKey) }
+      NotifyEmailApi.EMAIL_SENDGRID_HTTP_SEND -> START with { key: (as ?key CallKey) }
+      NotifyEmailApi.EMAIL_RESEND_HTTP_SEND -> START with { key: (as ?key CallKey) }
       NotifyEmailApiSendgridHttp.HTTP_REPLIED -> SUCCEEDED with { key: (as ?key CallKey) }
       NotifyEmailApiSendgridHttp.HTTP_FAILED -> FAILED with { key: (as ?key CallKey), error: ?error }
       NotifyEmailApiResendHttp.HTTP_REPLIED -> SUCCEEDED with { key: (as ?key CallKey) }

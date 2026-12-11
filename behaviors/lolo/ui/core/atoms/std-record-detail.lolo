@@ -83,7 +83,7 @@ orbital RecordItemOrbital {
         (set @entity.openTab (default ?tab ""))
         (fetch RecordItem {
           limit: @config.maxRows
-          filter: (= (object/get @entity @config.slugField) ?slug)
+          filter: (and (validate/required @config.slugField) (= (object/get @entity @config.slugField) ?slug))
           emit: { failure: RecordItemLoadFailed, success: RecordItemSlugLoadedFetched }
         })
         (render-ui main @config.loadingContent)
@@ -143,7 +143,7 @@ orbital RecordItemOrbital {
         (set @entity.openTab (default ?tab ""))
         (fetch RecordItem {
           limit: @config.maxRows
-          filter: (= (object/get @entity @config.slugField) ?slug)
+          filter: (and (validate/required @config.slugField) (= (object/get @entity @config.slugField) ?slug))
           emit: { failure: RecordItemLoadFailed, success: RecordItemSlugLoadedFetched }
         })
         (render-ui main @config.loadingContent)
@@ -261,7 +261,7 @@ orbital RecordItemOrbital {
         (set @entity.openTab (default ?tab ""))
         (fetch RecordItem {
           limit: @config.maxRows
-          filter: (= (object/get @entity @config.slugField) ?slug)
+          filter: (and (validate/required @config.slugField) (= (object/get @entity @config.slugField) ?slug))
           emit: { failure: RecordItemLoadFailed, success: RecordItemSlugLoadedFetched }
         })
         (render-ui main @config.loadingContent)
@@ -303,7 +303,7 @@ orbital RecordItemOrbital {
         (set @entity.openTab (default ?tab ""))
         (fetch RecordItem {
           limit: @config.maxRows
-          filter: (= (object/get @entity @config.slugField) ?slug)
+          filter: (and (validate/required @config.slugField) (= (object/get @entity @config.slugField) ?slug))
           emit: { failure: RecordItemLoadFailed, success: RecordItemSlugLoadedFetched }
         })
       RecordItemLoadedFetched -> viewing when @config.relationsIncluded
@@ -399,7 +399,7 @@ orbital RecordItemOrbital {
         (set @entity.openTab (default ?tab ""))
         (fetch RecordItem {
           limit: @config.maxRows
-          filter: (= (object/get @entity @config.slugField) ?slug)
+          filter: (and (validate/required @config.slugField) (= (object/get @entity @config.slugField) ?slug))
           emit: { failure: RecordItemLoadFailed, success: RecordItemSlugLoadedFetched }
         })
         (render-ui main @config.loadingContent)
@@ -634,7 +634,7 @@ orbital RecordItemOrbital {
         @description "For records whose name is split across fields (firstName + lastName): the listed fields' values joined with spaces become the title, and override titleField. Empty = titleField alone, the default."
         @synonyms "full name, name parts, composite title, first and last name"
         @tier "presentation"
-      subtitleField : field @entity string
+      subtitleField : (field @entity string)?
         @label "Which field is the subtitle?"
         @description "Name of the field shown under the title (e.g. company, category). Leave unset for no subtitle at all — the right choice for the document look, whose metadata lives in the properties strip, not a second line."
         @synonyms "subtitle field, secondary field, subheading, no subtitle"
@@ -701,17 +701,17 @@ orbital RecordItemOrbital {
         @description "How the record itself is arranged inside the panel/modal/page frame, so not every app reads as an admin form. panel = labelled field grid (default); profile = a person or member: avatar + cover hero (avatarField, coverField); showcase = image-first product or listing with a gallery (mediaField); workflow = a lifecycle stepper over the record (stageField, stages); map = a place: location map hero (latitudeField, longitudeField); ledger = an invoice/order document: line items then totals (lineItemsField, lineItemColumns, totals); conversation = a ticket or thread: the messages beside the record facts (threadField); workspace = a hub record with tabs (tabs). Regions with no data simply do not render. A region fed by a separate trait (replies with their composer, editable order lines, activity history) is composed by overriding the body and passing detail-panel's threadContent / lineItemsContent / activityContent."
         @synonyms "record style, profile page, product page, listing page, invoice view, ticket view, timeline view, tabbed record, location page"
         @tier "presentation"
-      avatarField : field @entity string
+      avatarField : (field @entity string)?
         @label "Which field is the avatar?"
         @description "Name of the image field shown as the profile look's avatar; the title supplies initials when it is empty."
         @synonyms "photo field, avatar field, picture field"
         @tier "presentation"
-      mediaField : field @entity
+      mediaField : (field @entity)?
         @label "Which field holds the images?"
         @description "Name of the field the showcase look leads with: one image URL, a list of URLs, or a list of { src, caption }."
         @synonyms "gallery field, photos field, images field, media field"
         @tier "presentation"
-      stageField : field @entity string
+      stageField : (field @entity string)?
         @label "Which field is the lifecycle stage?"
         @description "Name of the field holding the record's current stage; the workflow look marks it on the stepper."
         @synonyms "stage field, status field, phase field, step field"
@@ -721,15 +721,15 @@ orbital RecordItemOrbital {
         @description "The workflow look's stepper: one { value, label } per stage, value matching stageField's enum."
         @synonyms "lifecycle, pipeline stages, steps, phases"
         @tier "presentation"
-      latitudeField : field @entity number
+      latitudeField : (field @entity number)?
         @label "Which field is the latitude?"
         @description "Name of the latitude field the map look pins."
         @tier "presentation"
-      longitudeField : field @entity number
+      longitudeField : (field @entity number)?
         @label "Which field is the longitude?"
         @description "Name of the longitude field the map look pins."
         @tier "presentation"
-      lineItemsField : field @entity
+      lineItemsField : (field @entity)?
         @label "Which relation holds the line items?"
         @description "Name of the hydrated relation (attach it with a std-relation-include trait) whose rows the ledger look tables."
         @synonyms "line items field, order lines, invoice lines, child rows"
@@ -743,7 +743,7 @@ orbital RecordItemOrbital {
         @description "Record fields shown under the line items in order (e.g. subtotal, tax, total); the last is emphasised."
         @synonyms "totals, subtotal, grand total, amount due"
         @tier "presentation"
-      threadField : field @entity
+      threadField : (field @entity)?
         @label "Which relation holds the thread?"
         @description "Name of the hydrated relation (attach it with a std-relation-include trait) whose messages the conversation look shows."
         @synonyms "messages field, replies field, comments field, thread field"
@@ -753,22 +753,22 @@ orbital RecordItemOrbital {
         @description "The workspace look's tabs after Overview: each lists field names, or composes a related trait as content (e.g. a company's deals list). A tab declared with the id overview replaces the renderer's own Overview tab and leads, so a record whose first tab is its real content declares that tab as overview and has no extra Overview."
         @synonyms "tabs, record tabs, sub pages, related lists"
         @tier "presentation"
-      contentField : field @entity string
+      contentField : (field @entity string)?
         @label "Which field holds the document body?"
         @description "Name of the field on the loaded record that carries the rich-text HTML body the document look renders and edits (e.g. content, body, articleText)."
         @synonyms "body field, content field, document field"
         @tier "presentation"
-      coverField : field @entity string
+      coverField : (field @entity string)?
         @label "Which field is the cover image?"
         @description "Name of the image-typed field on the loaded record painted as the hero banner of the document look and of the profile record look (e.g. coverImage, heroImage). Unset = no banner, the default."
         @synonyms "cover field, hero image field, banner field"
         @tier "presentation"
-      slugField : field @entity string
+      slugField : (field @entity string)?
         @label "Which field is the address key?"
         @description "Name of the field on the record matched against the address key when the surface opens by slug instead of id (e.g. slug). Unset = id-only opening; an address key without it reaches the same error alert as a missing id."
         @synonyms "slug field, permalink field, url key field"
         @tier "presentation"
-      iconField : field @entity string
+      iconField : (field @entity string)?
         @label "Which field is the document icon?"
         @description "Name of the field on the loaded record whose icon name renders beside the document title (e.g. icon). Unset = no icon, the default."
         @synonyms "icon field, glyph field"

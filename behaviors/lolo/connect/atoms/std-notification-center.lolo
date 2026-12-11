@@ -315,21 +315,22 @@ orbital NotificationCenterOrbital {
 
   trait DigestMailerSendgridHttp = Email.traits.EmailSendgridHttp {
     listens {
-      DigestMailer.EMAIL_HTTP_SEND -> HTTP_SEND with { key: ?key, method: ?method, target: ?target, headers: ?headers, body: ?body, stream: ?stream, host: ?host } when (= ?host "api.sendgrid.com")
+      DigestMailer.EMAIL_SENDGRID_HTTP_SEND -> HTTP_SEND with { key: ?key, method: ?method, target: ?target, headers: ?headers, body: ?body, stream: ?stream, host: ?host }
       DigestMailerTimeout.TIMED_OUT -> HTTP_CANCEL with { key: ?key } when (= ?key "sendgrid")
     }
   }
 
   trait DigestMailerResendHttp = Email.traits.EmailResendHttp {
     listens {
-      DigestMailer.EMAIL_HTTP_SEND -> HTTP_SEND with { key: ?key, method: ?method, target: ?target, headers: ?headers, body: ?body, stream: ?stream, host: ?host } when (= ?host "api.resend.com")
+      DigestMailer.EMAIL_RESEND_HTTP_SEND -> HTTP_SEND with { key: ?key, method: ?method, target: ?target, headers: ?headers, body: ?body, stream: ?stream, host: ?host }
       DigestMailerTimeout.TIMED_OUT -> HTTP_CANCEL with { key: ?key } when (= ?key "resend")
     }
   }
 
   trait DigestMailerTimeout = Email.traits.EmailTimeout {
     listens {
-      DigestMailer.EMAIL_HTTP_SEND -> START with { key: (as ?key CallKey) }
+      DigestMailer.EMAIL_SENDGRID_HTTP_SEND -> START with { key: (as ?key CallKey) }
+      DigestMailer.EMAIL_RESEND_HTTP_SEND -> START with { key: (as ?key CallKey) }
       DigestMailerSendgridHttp.HTTP_REPLIED -> SUCCEEDED with { key: (as ?key CallKey) }
       DigestMailerSendgridHttp.HTTP_FAILED -> FAILED with { key: (as ?key CallKey), error: ?error }
       DigestMailerResendHttp.HTTP_REPLIED -> SUCCEEDED with { key: (as ?key CallKey) }

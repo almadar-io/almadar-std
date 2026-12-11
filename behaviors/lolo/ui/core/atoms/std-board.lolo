@@ -137,12 +137,12 @@ orbital BoardOrbital {
         (set @entity.boards (array/map @config.columns (fn col {
           count: (array/len (array/filter ?data (fn item (or (= (object/get @item @config.groupByField) (object/get @col key)) (array/includes (object/get @col statuses []) (object/get @item @config.groupByField))))))
           icon: (object/get @col icon circle)
-          items: (array/map (array/sort (array/filter ?data (fn item (or (= (object/get @item @config.groupByField) (object/get @col key)) (array/includes (object/get @col statuses []) (object/get @item @config.groupByField))))) position) (fn card (object/merge @card { childRows: (if (= @config.childRowsField null) [] (array/filter @entity.childRows (fn c (= (object/get @c @config.childRowsField) (object/get @card id))))), linkRows: (array/filter @entity.linkRows (fn l (= (object/get @l ownerId) (object/get @card id)))) })))
+          items: (array/map (array/sort (array/filter ?data (fn item (or (= (object/get @item @config.groupByField) (object/get @col key)) (array/includes (object/get @col statuses []) (object/get @item @config.groupByField))))) position) (fn card (object/merge @card { childRows: (if (= @config.childRowsField null) [] (array/filter @entity.childRows (fn c (and (validate/required @config.childRowsField) (= (object/get @c @config.childRowsField) (object/get @card id)))))), linkRows: (array/filter @entity.linkRows (fn l (= (object/get @l ownerId) (object/get @card id)))) })))
           key: (object/get @col key)
           label: (object/get @col label)
           variant: (object/get @col variant default)
         })))
-        (when (not (= @config.childRowsField null)) (fetch BoardView { limit: @config.maxRows, filter: (!= (object/get @entity @config.childRowsField) ""), orderBy: @config.childRowsField, emit: { failure: BoardItemsLoadFailed, success: BoardChildRowsLoaded } }))
+        (when (not (= @config.childRowsField null)) (fetch BoardView { limit: @config.maxRows, filter: (and (validate/required @config.childRowsField) (!= (object/get @entity @config.childRowsField) "")), orderBy: @config.childRowsField, emit: { failure: BoardItemsLoadFailed, success: BoardChildRowsLoaded } }))
         (when @config.showLinks (fetch @config.linksEntity { limit: @config.maxRows, emit: { failure: BoardItemsLoadFailed, success: BoardLinkRowsLoaded } }))
         (if (= @config.boardLook kanban-classic)
           (render-ui main @config.kanbanClassicBodyContent)
@@ -398,7 +398,7 @@ orbital BoardOrbital {
         (set @entity.boards (array/map @config.columns (fn col {
           count: (array/len (array/filter ?data (fn item (or (= (object/get @item @config.groupByField) (object/get @col key)) (array/includes (object/get @col statuses []) (object/get @item @config.groupByField))))))
           icon: (object/get @col icon circle)
-          items: (array/map (array/sort (array/filter ?data (fn item (or (= (object/get @item @config.groupByField) (object/get @col key)) (array/includes (object/get @col statuses []) (object/get @item @config.groupByField))))) position) (fn card (object/merge @card { childRows: (if (= @config.childRowsField null) [] (array/filter @entity.childRows (fn c (= (object/get @c @config.childRowsField) (object/get @card id))))), linkRows: (array/filter @entity.linkRows (fn l (= (object/get @l ownerId) (object/get @card id)))) })))
+          items: (array/map (array/sort (array/filter ?data (fn item (or (= (object/get @item @config.groupByField) (object/get @col key)) (array/includes (object/get @col statuses []) (object/get @item @config.groupByField))))) position) (fn card (object/merge @card { childRows: (if (= @config.childRowsField null) [] (array/filter @entity.childRows (fn c (and (validate/required @config.childRowsField) (= (object/get @c @config.childRowsField) (object/get @card id)))))), linkRows: (array/filter @entity.linkRows (fn l (= (object/get @l ownerId) (object/get @card id)))) })))
           key: (object/get @col key)
           label: (object/get @col label)
           variant: (object/get @col variant default)
@@ -410,7 +410,7 @@ orbital BoardOrbital {
         (emit BoardItemsLoadFailed { error: (str/concat "BoardView has " ?totalCount " child rows, over the maxRows cap of " @config.maxRows), code: "BOARD_CHILD_ROWS_OVER_CAP" })
       BoardChildRowsLoaded -> viewing_board when (validate/required @config.childRowsField)
         (set @entity.childRows ?data)
-        (set @entity.boards (array/map @entity.boards (fn col (object/merge @col { items: (array/map (object/get @col items []) (fn card (object/merge @card { childRows: (array/filter ?data (fn c (= (object/get @c @config.childRowsField) (object/get @card id)))) }))) }))))
+        (set @entity.boards (array/map @entity.boards (fn col (object/merge @col { items: (array/map (object/get @col items []) (fn card (object/merge @card { childRows: (array/filter ?data (fn c (and (validate/required @config.childRowsField) (= (object/get @c @config.childRowsField) (object/get @card id))))) }))) }))))
         (if (= @config.boardLook kanban-classic)
           (render-ui main @config.kanbanClassicBodyContent)
           (render-ui main @config.bodyContent))
@@ -436,7 +436,7 @@ orbital BoardOrbital {
         (set @entity.boards (array/map @config.columns (fn col {
           count: (array/len (array/filter ?data (fn item (or (= (object/get @item @config.groupByField) (object/get @col key)) (array/includes (object/get @col statuses []) (object/get @item @config.groupByField))))))
           icon: (object/get @col icon circle)
-          items: (array/map (array/sort (array/filter ?data (fn item (or (= (object/get @item @config.groupByField) (object/get @col key)) (array/includes (object/get @col statuses []) (object/get @item @config.groupByField))))) position) (fn card (object/merge @card { childRows: (if (= @config.childRowsField null) [] (array/filter @entity.childRows (fn c (= (object/get @c @config.childRowsField) (object/get @card id))))), linkRows: (array/filter @entity.linkRows (fn l (= (object/get @l ownerId) (object/get @card id)))) })))
+          items: (array/map (array/sort (array/filter ?data (fn item (or (= (object/get @item @config.groupByField) (object/get @col key)) (array/includes (object/get @col statuses []) (object/get @item @config.groupByField))))) position) (fn card (object/merge @card { childRows: (if (= @config.childRowsField null) [] (array/filter @entity.childRows (fn c (and (validate/required @config.childRowsField) (= (object/get @c @config.childRowsField) (object/get @card id)))))), linkRows: (array/filter @entity.linkRows (fn l (= (object/get @l ownerId) (object/get @card id)))) })))
           key: (object/get @col key)
           label: (object/get @col label)
           variant: (object/get @col variant default)
@@ -929,17 +929,17 @@ orbital BoardOrbital {
     }
 
     config {
-      scopeField : field @entity
+      scopeField : (field @entity)?
         @label "Only show cards owned by the signed-in user?"
         @description "Name the field that holds the viewer's id (e.g. assignee). When set, the board loads only cards whose that field equals @user.id — the 'my tasks' board. Left blank the board shows every card, which is the default."
         @synonyms "owner field, my cards, my tasks, only mine, scope to user"
         @tier "policy"
-      parentField : field @entity
+      parentField : (field @entity)?
         @label "Which field ties these rows to the page's record?"
         @description "For a related view on a detail page (a project's tasks, a client's events): name the field that holds the parent record's id. The view then loads and refetches only rows whose that field equals the page's :id. Left blank it is not scoped, which is the default. A scoped view refreshes through REFETCH_PAGE, which keeps the page's id; re-sending INIT would re-scope it to whatever id that payload carries."
         @synonyms "parent field, related list, child records, belongs to, scope to page record, detail tab view"
         @tier "policy"
-      matchField : field @entity
+      matchField : (field @entity)?
         @label "Only show cards whose field has one value?"
         @description "Name a field to filter on together with matchValue: the board loads only cards whose that field equals matchValue (a missing value counts as blank). E.g. matchField parentTaskId with a blank matchValue shows top-level tasks only. Left blank the board shows every card."
         @synonyms "row filter, only where, exclude subtasks, filter field, restrict cards"
@@ -1052,7 +1052,7 @@ orbital BoardOrbital {
         @label "Card notes binding"
         @description "Per-card binding for the notes slot shown in the card detail view. Set to an empty string for hosts with no notes-equivalent field — declared as 'no notes capture', never inferred."
         @tier "presentation"
-      filterTrait : trait
+      filterTrait : trait?
         @label "Filter bar"
         @description "Optional std-filter trait drawn above the columns; route its FILTERS_APPLIED to APPLY_FILTERS. Unset draws no filter bar."
         @synonyms "filters, filter bar, filter by person, filter by project, filter by client"
@@ -1115,7 +1115,7 @@ orbital BoardOrbital {
         @description "Hint text inside the board's embedded search box (e.g. 'Search cards…'). Only shown when bodySearch is true."
         @synonyms "search hint, placeholder, search box text, search label"
         @tier "presentation"
-      childRowsField : field @entity
+      childRowsField : (field @entity)?
         @label "Which field holds the card a child row belongs to?"
         @description "Name a field of this entity that holds another card's id (e.g. parentTaskId). The board then also reads every row whose that field is set, and gives each card its own children in that card's childRows, so cardChildGroups lists them with `rows: (array/map @item.childRows (fn c { ... }))`. Left blank nothing extra is read, which is the default."
         @synonyms "child rows, subtasks field, parent field of children, nested rows"

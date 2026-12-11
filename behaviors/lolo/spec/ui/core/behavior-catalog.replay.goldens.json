@@ -500,7 +500,7 @@
    ]
   },
   {
-   "id": "a-search-term-reads-the-catalog-with-vectors",
+   "id": "a-search-term-asks-for-the-catalog-with-vectors",
    "steps": [
     {
      "trait": "BehaviorCatalogData",
@@ -536,9 +536,16 @@
      "expect": {
       "fired": true,
       "state": "searching",
-      "effects": [
+      "emits": [
        {
-        "type": "behavior/catalog"
+        "event": "CATALOG_VECTORS_ASK",
+        "payload": {
+         "paths": [
+          "p1"
+         ],
+         "exposure": [],
+         "traits": true
+        }
        }
       ]
      }
@@ -1090,7 +1097,7 @@
    ]
   },
   {
-   "id": "a-search-over-rows-without-vectors-refuses-loudly-and-never-embeds-the-query",
+   "id": "a-search-the-ranking-refuses-shows-the-refusal-and-settles",
    "steps": [
     {
      "trait": "BehaviorCatalogData",
@@ -1102,40 +1109,29 @@
       ],
       "query": "x"
      },
-     "event": "SEARCH_LISTED",
+     "event": "CAT_RANK_REFUSED",
      "payload": {
-      "value": [
-       {
-        "behavior": "std/a",
-        "package": "@almadar/std",
-        "topic": "cli",
-        "level": "atom",
-        "description": "d",
-        "traits": [],
-        "vectors": {},
-        "value": {
-         "behavior": "std/a"
-        }
-       }
-      ]
+      "code": "ORB_VECTOR_ROW_UNEMBEDDED",
+      "detail": "candidate std/a has no embedding vector"
      },
      "expect": {
       "state": "ready",
       "emits": [
        {
+        "event": "CATALOG_SETTLED",
+        "payload": {}
+       },
+       {
         "event": "CATALOG_SHOWN",
         "payload": {}
        }
-      ],
-      "neverEmits": [
-       "LLM_EMBED"
       ]
      }
     }
    ]
   },
   {
-   "id": "control-a-search-over-rows-with-description-vectors-embeds-the-query",
+   "id": "control-a-search-answered-with-vectors-embeds-the-query",
    "steps": [
     {
      "trait": "BehaviorCatalogData",
@@ -1147,9 +1143,9 @@
       ],
       "query": "x"
      },
-     "event": "SEARCH_LISTED",
+     "event": "CATALOG_VECTORS_ROWS",
      "payload": {
-      "value": [
+      "rows": [
        {
         "behavior": "std/a",
         "package": "@almadar/std",
@@ -1157,17 +1153,18 @@
         "level": "atom",
         "description": "d",
         "traits": [],
+        "value": {
+         "behavior": "std/a"
+        },
         "vectors": {
          "description": [
           1,
           0
          ]
-        },
-        "value": {
-         "behavior": "std/a"
         }
        }
-      ]
+      ],
+      "model": "m"
      },
      "expect": {
       "state": "searching",
@@ -1560,6 +1557,163 @@
           "failure": "LIST_FAILED"
          }
         }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-refused-ask-shows-the-refusal-and-never-embeds",
+   "steps": [
+    {
+     "trait": "BehaviorCatalogData",
+     "from": "searching",
+     "entity": {
+      "id": "c",
+      "paths": [
+       "p1"
+      ],
+      "query": "x"
+     },
+     "event": "CATALOG_VECTORS_REFUSED",
+     "payload": {
+      "code": "ORB_CATALOG_UNREAD",
+      "detail": "no catalog"
+     },
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "CATALOG_SHOWN",
+        "payload": {}
+       }
+      ],
+      "neverEmits": [
+       "LLM_EMBED"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "the-query-embedding-asks-the-ranking-over-the-held-rows",
+   "steps": [
+    {
+     "trait": "BehaviorCatalogData",
+     "from": "searching",
+     "entity": {
+      "id": "c",
+      "paths": [
+       "p1"
+      ],
+      "query": "x",
+      "searchHits": [
+       {
+        "behavior": "std/a",
+        "package": "@almadar/std",
+        "topic": "cli",
+        "level": "atom",
+        "description": "d",
+        "traits": [],
+        "value": {
+         "behavior": "std/a"
+        },
+        "vectors": {
+         "description": [
+          1,
+          0
+         ]
+        }
+       }
+      ]
+     },
+     "event": "EMBEDDED",
+     "payload": {
+      "embeddings": [
+       [
+        1,
+        0
+       ]
+      ]
+     },
+     "expect": {
+      "state": "searching",
+      "emits": [
+       {
+        "event": "CAT_RANK",
+        "payload": {
+         "rows": [
+          {
+           "behavior": "std/a",
+           "package": "@almadar/std",
+           "topic": "cli",
+           "level": "atom",
+           "description": "d",
+           "traits": [],
+           "value": {
+            "behavior": "std/a"
+           },
+           "vectors": {
+            "description": [
+             1,
+             0
+            ]
+           }
+          }
+         ],
+         "queryVector": [
+          1,
+          0
+         ],
+         "minScore": 0.3
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "the-ranked-rows-become-the-search-results-best-first",
+   "steps": [
+    {
+     "trait": "BehaviorCatalogData",
+     "from": "searching",
+     "entity": {
+      "id": "c",
+      "paths": [
+       "p1"
+      ],
+      "query": "x"
+     },
+     "event": "CAT_RANKED",
+     "payload": {
+      "rows": [
+       {
+        "behavior": "std/a",
+        "package": "@almadar/std",
+        "topic": "cli",
+        "level": "atom",
+        "description": "d",
+        "traits": [],
+        "value": {
+         "behavior": "std/a"
+        },
+        "score": 1
+       }
+      ]
+     },
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "CATALOG_SETTLED",
+        "payload": {}
+       },
+       {
+        "event": "CATALOG_SHOWN",
+        "payload": {}
        }
       ]
      }

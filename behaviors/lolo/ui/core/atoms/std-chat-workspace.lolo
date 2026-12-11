@@ -1009,8 +1009,7 @@ orbital ChatWorkspaceOrbital {
           itemClickEvent: THREAD_OPEN
           entity: (array/sort ?rows "timestamp" "asc")
           pageSize: 0
-          groupBy: timestamp
-          groupFormat: date
+          groups: (array/reduce (array/sort ?rows "timestamp" "asc") [] (fn (acc row) (let ((k (if (validate/required (object/get @row "timestamp")) (time/format-locale (object/get @row "timestamp") "date") ""))) (if (array/some (default @acc []) (fn g (= (object/get @g label) @k))) (array/map (default @acc []) (fn g (if (= (object/get @g label) @k) (object/set @g "items" (array/append (object/get @g items) @row)) @g))) (array/append (default @acc []) { label: @k, items: [@row] })))))
           senderField: sender
           senderLabelField: senderName
           senderAvatarField: senderAvatar

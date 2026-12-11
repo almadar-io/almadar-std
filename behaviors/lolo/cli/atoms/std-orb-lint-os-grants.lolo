@@ -11,13 +11,15 @@ type GrNode = string | number | boolean | [GrNode?] | Map string GrNode?
 type GrFinding = { code : string!, orbital : string, call : string, entry : string, site : string!, grant : string, app : boolean, argument : number, via : string, bounded : boolean }
 type GrAnswer = { findings : [GrFinding]! }
 type GrProgram = { osGrants : GrNode? }
+type GrGuest = { spec : string!, missing : [string]!, grants : GrNode? }
+type GrGuestAnswer = { guests : [GrGuest]! }
 type GrTagged = { final : boolean!, f : GrFinding! }
 type GrMapped = { final : boolean!, bounded : boolean!, finding : OrbFinding! }
 type RcRefRow = { kind : string!, path : string!, callSite : GrNode!, declaration : GrNode! }
 type RcKept = { orbital : number!, traits : [string]! }
 
 type LintCodeDecl = { code : string!, category : string!, description : string! }
-type LintOsGrantsCodes = { missing : LintCodeDecl, unused : LintCodeDecl, entryInvalid : LintCodeDecl, targetNotStatic : LintCodeDecl, shaderInvalid : LintCodeDecl, bindingMismatch : LintCodeDecl }
+type LintOsGrantsCodes = { missing : LintCodeDecl, unused : LintCodeDecl, entryInvalid : LintCodeDecl, targetNotStatic : LintCodeDecl, shaderInvalid : LintCodeDecl, bindingMismatch : LintCodeDecl, guestMissing : LintCodeDecl }
 
 orbital OrbLintOsGrantsOrbital {
   uses CsInput from "std/behaviors/std-orb-lint-call-site-input"
@@ -30,6 +32,8 @@ orbital OrbLintOsGrantsOrbital {
     written : [GrFinding] = []
     tagged : [GrTagged] = []
     mapped : [GrMapped] = []
+    guests : [GrGuest] = []
+    guestFindings : [OrbFinding] = []
     findings : [OrbFinding] = []
     finalFindings : [OrbFinding] = []
     shown : [OrbFinding] = []
@@ -67,8 +71,12 @@ orbital OrbLintOsGrantsOrbital {
         (set @entity.written (object/get @payload.value "findings"))
         (set @entity.pass "final")
         (program/os-grants null { path: @entity.file, final: true } { key: "os-grants-final" emit: { success: LINT_CHECKED, failure: LINT_GRANTS_FAILED } })
-      LINT_CHECKED -> mapping when (= @entity.pass "final")
+      LINT_CHECKED -> checking when (= @entity.pass "final")
         (set @entity.tagged (array/concat (array/map @entity.written (fn f { final: false, f: @f })) (array/map (object/get @payload.value "findings") (fn f { final: true, f: @f }))))
+        (set @entity.pass "guests")
+        (program/read "" { resolve: true text: false guests: true path: @entity.file } { key: "os-grants-guests" emit: { success: LINT_GUESTS, failure: LINT_GRANTS_FAILED } })
+      LINT_GUESTS -> mapping
+        (set @entity.guests (object/get @payload.value "guests"))
         (emit LINT_MAP { })
       LINT_GRANTS_FAILED -> ready
         (set @entity.findings [])
@@ -80,9 +88,10 @@ orbital OrbLintOsGrantsOrbital {
       INIT -> mapping
       LINT_MAP -> mapping
         (set @entity.mapped (array/map @entity.tagged (fn x (let ((f (object/get @x "f")) (via (object/get (object/get @x "f") "via" "")) (code (object/get (object/get @x "f") "code")) (orbital (object/get (object/get @x "f") "orbital" "")) (call (object/get (object/get @x "f") "call" "")) (entry (object/get (object/get @x "f") "entry" "")) (arg (object/get (object/get @x "f") "argument" 0))) { final: (object/get @x "final"), bounded: (object/get (object/get @x "f") "bounded" true), finding: { code: (if (= @code "missing") @config.codes.missing.code (if (= @code "unused") @config.codes.unused.code (if (= @code "entry-invalid") @config.codes.entryInvalid.code (if (= @code "shader-invalid") @config.codes.shaderInvalid.code (if (= @code "binding-mismatch") @config.codes.bindingMismatch.code @config.codes.targetNotStatic.code))))), path: (object/get @f "site"), severity: (if (= @code "unused") "warning" "error"), message: (if (= @code "missing") (str/concat "`" @call "` " (if (= @via "config") "can be given " "needs ") @entry (if (= @via "config") " by its config, but orbital " " but orbital ") @orbital " does not grant it") (if (= @code "unused") (str/concat "`" @entry "` is granted to " (if (= @orbital "") "the program" (str/concat "orbital " @orbital)) " but no `os/` call there uses it") (if (or (= @code "entry-invalid") (= @code "shader-invalid")) @entry (if (= @code "binding-mismatch") (str/concat "`gpu/bind-group-create` entries do not fit the pipeline they are made for: " @entry) (if (= @via "config-unresolvable") (str/concat "`" @call "` argument " @arg " is read from config in a way the finished program cannot resolve, so its grant cannot be checked") (if (= @via "computed-path") (str/concat "`" @call "` argument " @arg " is a computed path the grant cannot cover: only a file path may be a `str/concat`") (str/concat "`" @call "` argument " @arg " is computed — an `os/` target must be a literal so the grant can be checked at build time"))))))), suggestion: (if (= @code "missing") (str/concat "Add `" (object/get @f "grant" "") (if (object/get @f "app" false) "` to the orbital's bracket (`orbital Name [ … ]`) or the app's" "` to the orbital's bracket")) (if (= @code "unused") "Remove the entry: an unused grant is authority the program does not need" (if (or (= @code "entry-invalid") (= @code "shader-invalid")) "" (if (= @code "binding-mismatch") "Give one entry per binding the pipeline's entry points use in that group, each the resource the WGSL declares (buffer, texture or sampler)" (if (= @via "config-unresolvable") (quote "Read the target with `@config.<knob>`, `array/nth` and `object/get`, or write it as a literal; a `str/concat` directory prefix must be string knobs and literals ending in `/`") (if (= @via "computed-path") "Write the target as a literal" (quote "Write the path, command, host, port or name as a literal; a file path may instead be a `str/concat` that starts with a literal or `@config.<knob>` directory ending in `/`, covered by an fs grant ending in `/**`, or an anchored path `{ anchor: \"cwd\" path: … }` (anchors `exe-dir`, `cwd`, `{ env: \"NAME\" }`) covered by an anchored grant such as `fs: { cwd: \"docs/**\": [read] }`; a host or port may be `{ anchor: { env: \"PORT\" } }` covered by `net: { env HOST, env PORT: [listen] }`"))))))) } }))))
+        (set @entity.guestFindings (array/flatten (array/map @entity.guests (fn g (array/map (object/get @g "missing") (fn m { code: @config.codes.guestMissing.code, path: (str/concat "guests[" (object/get @g "spec") "]"), severity: "error", message: (str/concat "guest " (object/get @g "spec") " declares " @m ", which the opener holds no grant for"), suggestion: "Grant it in the opener's app header (or an orbital bracket), or drop it from the guest", validValues: [] }))))))
         (emit LINT_SPLIT { })
       LINT_SPLIT -> ready
-        (set @entity.findings (array/map (array/filter @entity.mapped (fn m (or (not (object/get @m "final")) (and @entity.app (object/get @m "bounded"))))) (fn m (object/get @m "finding"))))
+        (set @entity.findings (array/concat (array/map (array/filter @entity.mapped (fn m (or (not (object/get @m "final")) (and @entity.app (object/get @m "bounded"))))) (fn m (object/get @m "finding"))) @entity.guestFindings))
         (set @entity.finalFindings (array/map (array/filter @entity.mapped (fn m (and (object/get @m "final") (not (and @entity.app (object/get @m "bounded")))))) (fn m (object/get @m "finding"))))
         (emit LINT_FINISH { })
     }
@@ -110,6 +119,8 @@ orbital OrbLintOsGrantsOrbital {
         @description "Internal: the working directory."
       LINT_CHECKED { value : GrAnswer! }
         @description "Internal: the kernel's findings for one pass."
+      LINT_GUESTS { value : GrGuestAnswer! }
+        @description "Internal: the guests the program names and the grants of theirs it lacks."
       LINT_GRANTS_FAILED { error : string }
         @description "Internal: the file could not be resolved or checked."
       LINT_MAP { }
@@ -120,7 +131,7 @@ orbital OrbLintOsGrantsOrbital {
         @description "Internal: answer with the verdicts."
     }
     config {
-      codes : LintOsGrantsCodes = { missing: { code: "ORB_OS_GRANT_MISSING", category: "os", description: "An os/ call that the grants of its orbital (app level plus its own) do not cover" }, unused: { code: "ORB_OS_GRANT_UNUSED", category: "os", description: "A granted entry that no os/ call of the orbital (or of the program, at app level) uses; a warning" }, entryInvalid: { code: "ORB_OS_GRANT_ENTRY_INVALID", category: "os", description: "A declared grant entry that can match nothing" }, targetNotStatic: { code: "ORB_OS_TARGET_NOT_STATIC", category: "os", description: "An os/ call target that is computed, so its grant cannot be checked at build time" }, shaderInvalid: { code: "ORB_GPU_SHADER_INVALID", category: "os", description: "A literal gpu/shader-create WGSL source that naga refuses to parse or validate" }, bindingMismatch: { code: "ORB_GPU_BINDING_MISMATCH", category: "os", description: "A gpu/bind-group-create whose literal entries do not fit the bindings its traced pipeline's entry points use in its WGSL" } }
+      codes : LintOsGrantsCodes = { missing: { code: "ORB_OS_GRANT_MISSING", category: "os", description: "An os/ call that the grants of its orbital (app level plus its own) do not cover" }, unused: { code: "ORB_OS_GRANT_UNUSED", category: "os", description: "A granted entry that no os/ call of the orbital (or of the program, at app level) uses; a warning" }, entryInvalid: { code: "ORB_OS_GRANT_ENTRY_INVALID", category: "os", description: "A declared grant entry that can match nothing" }, targetNotStatic: { code: "ORB_OS_TARGET_NOT_STATIC", category: "os", description: "An os/ call target that is computed, so its grant cannot be checked at build time" }, shaderInvalid: { code: "ORB_GPU_SHADER_INVALID", category: "os", description: "A literal gpu/shader-create WGSL source that naga refuses to parse or validate" }, bindingMismatch: { code: "ORB_GPU_BINDING_MISMATCH", category: "os", description: "A gpu/bind-group-create whose literal entries do not fit the bindings its traced pipeline's entry points use in its WGSL" } , guestMissing: { code: "ORB_OS_GUEST_GRANT_MISSING", category: "os", description: "A guest the program names with behavior/ref declares an env, net or fs grant that the program, as opener, does not hold" } }
         @label "Emitted codes"
         @description "The finding codes this rule emits, with their category and meaning; the registry is generated from this declaration."
     }

@@ -1,0 +1,153 @@
+app std-orb-lint-host-asks [
+  version: "1.0.0",
+  inbound: ["cli-lint-host-asks"],
+  env: ["PATH"],
+  exec: [exe],
+  fs: { cwd: "**": [read], "/**": [read], "~/.orb/node_modules/**": [read] },
+  description: "std-orb-lint-host-asks — the `orb lint host-asks <file>` command (G-CROSS-805, prevention rung 2). A host ask is an operator the operator table runs on the client that is no renderer effect (`browser/open-file-picker`, `audio/play-sound`, `auth/sign-in`, ...); each shell declares in its generated host-asks.json which it answers. The rule reads the kernel's hosts fact (std-orb-lint-input's LINT_HOSTS, program/read { hosts }): when the app header names `hosts: [...]` it reports ORB_HOST_ASK_UNANSWERED for each host ask the program calls that a declared target host's shell does not answer, naming the operator and the hosts. An app that declares no `hosts` is never reported. Clean answers `lint host-asks: clean` (status 200, exit 0); findings answer status 500 (exit 1). Anything but one file argument is the usage (status 400, exit 2); an unreadable or unlowerable file is status 500."
+]
+uses Spec from "almadar-std/lint-host-asks"
+type OrbCommandArgs = { argv : [string]!, cwd : string! }
+type OrbFinding = { code : string!, path : string!, message : string!, suggestion : string!, severity : "warning" | "error", validValues : [string], entity : string, field : string }
+type HaAsk = { op : string!, hosts : [string]! }
+type HaVal = string | number | boolean | [HaVal?] | Map string HaVal?
+type LintHostPattern = { pattern : string!, hosts : [string]! }
+
+type LintCodeDecl = { code : string!, category : string!, description : string! }
+type LintHostAsksCodes = { lintIndexMissing : LintCodeDecl, hostAskUnanswered : LintCodeDecl }
+
+orbital OrbLintHostAsksOrbital {
+  uses Input from "std/behaviors/std-orb-lint-input"
+
+  entity OrbLintHostAsksRun [runtime] {
+    id : string!
+    scope : string = ""
+    findings : [OrbFinding] = []
+    declared : boolean @description "The app header names `hosts: [...]` (LINT_HOSTS declared)." = false
+    unanswered : [HaAsk] @description "Each host ask the program calls that a target host's shell does not answer (LINT_HOSTS unanswered)." = []
+    hostsScope : string @description "The pass LINT_HOSTS last answered for." = ""
+    hostsHeard : boolean @description "LINT_HOSTS was heard for the pass in flight." = false
+  }
+
+  trait OrbLintHostAsks -> OrbLintHostAsksRun {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      HOSTS_HEARD -> ready
+        (set @entity.declared @payload.declared)
+        (set @entity.unanswered @payload.unanswered)
+        (set @entity.hostsScope @payload.scope)
+        (set @entity.hostsHeard true)
+      LINT_INPUT -> ready
+        (set @entity.scope @payload.scope)
+        (set @entity.findings (if (not (and @entity.hostsHeard (= @entity.hostsScope @payload.scope)))
+          [(let ((out : OrbFinding { code: @config.codes.lintIndexMissing.code, path: "", message: "the lint input arrived without the kernel's hosts fact (LINT_HOSTS), so this rule cannot tell which host asks a target host does not answer", suggestion: "std-orb-lint-input sends LINT_HOSTS before LINT_INPUT; this rule did not hear it", severity: "error" })) @out)]
+          (if (not @entity.declared) []
+            (array/map @entity.unanswered (fn r
+              (let ((out : OrbFinding { code: @config.codes.hostAskUnanswered.code, path: (str/concat "hosts." @r.op), message: (str/concat "The program calls the host ask '" @r.op "', which the shell of " (str/join @r.hosts ", ") " does not answer, so the ask is refused there"), suggestion: "Drop the host from the header's `hosts: [...]`, or call the operator only where every target host answers it", severity: "error" })) @out))))))
+        (set @entity.hostsHeard false)
+        (emit LINT_FINISH { })
+      LINT_FINISH -> ready
+        (emit LINT_FOUND { rule: "host-asks", scope: @entity.scope, findings: @entity.findings })
+    }
+
+    emits {
+      LINT_FOUND -> external { rule : string!  scope : string!  findings : [OrbFinding]! }
+        @description "This rule's findings for the file, offered to the lint-all umbrella."
+        @tier "internal"
+      LINT_FINISH { }
+        @description "Internal: answer with the verdict."
+        @tier "internal"
+    }
+
+    listens {
+      LINT_INPUT { file : string!  raw : string!  latin : boolean!  program : HaVal!  scope : string! }
+        @description "The lint input: the file read, its language decided and the program lowered."
+      OrbLintInput.LINT_INPUT -> LINT_INPUT
+      HOSTS_HEARD { scope : string!  declared : boolean!  targets : [string]!  unanswered : [HaAsk]!  unpainted : [LintHostPattern]! }
+        @description "std-orb-lint-input's LINT_HOSTS: the kernel's hosts fact, with each host ask a target host's shell does not answer."
+      OrbLintInput.LINT_HOSTS -> HOSTS_HEARD
+    }
+    config {
+      codes : LintHostAsksCodes = { lintIndexMissing: { code: "ORB_LINT_INDEX_MISSING", category: "lint", description: "The lint input arrived without a shared program fact the rule reads (the structural index, sites, units, embeds or entities), so the rule cannot check the program" }, hostAskUnanswered: { code: "ORB_HOST_ASK_UNANSWERED", category: "host", description: "The program calls a host ask that the shell of a host its app header targets does not answer, so the ask is refused there" } }
+        @label "Emitted codes"
+        @description "The finding codes this rule emits, with their category and meaning; the registry is generated from this declaration."
+    }
+
+  }
+
+  trait OrbLintHostAsksCli -> OrbLintHostAsksRun [client] {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      LINT_CALLED -> ready when (or (= (json/parse @payload.rawBody OrbCommandArgs) null) (!= (array/len (object/get (json/parse @payload.rawBody OrbCommandArgs) "argv")) 1))
+        (emit LINT_ANSWERED { status: 400, body: "usage: orb lint host-asks <file>" })
+      LINT_CALLED -> waiting when (and (!= (json/parse @payload.rawBody OrbCommandArgs) null) (= (array/len (object/get (json/parse @payload.rawBody OrbCommandArgs) "argv")) 1))
+        (let ((argFile (array/first (object/get (json/parse @payload.rawBody OrbCommandArgs) "argv")))) (if (= @argFile null) (emit LINT_ANSWERED { status: 400, body: "usage: orb lint host-asks <file>" }) (emit LINT_REQUEST { file: @argFile })))
+    }
+
+    state waiting {
+      INIT -> waiting
+      LINT_FOUND -> ready when (and (= @payload.rule "host-asks") (= (array/len @payload.findings) 0))
+        (emit LINT_ANSWERED { status: 200, body: "lint host-asks: clean" })
+      LINT_FOUND -> ready when (and (= @payload.rule "host-asks") (> (array/len @payload.findings) 0))
+        (emit LINT_ANSWERED { status: 500, body: (str/join (array/map @payload.findings (fn x (str/concat "[" (object/get @x "code") "] " (object/get @x "path") ": " (object/get @x "message") (if (= (object/get @x "suggestion") "") "" (str/concat "\n  suggestion: " (object/get @x "suggestion")))))) "\n") })
+      LINT_INPUT_UNREAD -> ready
+        (emit LINT_ANSWERED { status: 500, body: "lint host-asks: the file could not be read or lowered" })
+    }
+
+    emits {
+      LINT_ANSWERED -> internal {
+        status : number!
+        body : string!
+      }
+        @description "Internal: the command's answer, which the cli hook prints."
+        @tier "internal"
+      LINT_REQUEST -> external { file : string! }
+        @description "Ask the lint input to read and lower this file."
+        @tier "internal"
+      LINT_FOUND -> external { rule : string!  scope : string!  findings : [OrbFinding]! }
+        @description "The rule trait's findings for the file."
+        @tier "internal"
+      LINT_INPUT_UNREAD -> external { file : string! }
+        @description "The lint input could not read or lower the file."
+        @tier "internal"
+    }
+
+    listens {
+      LINT_CALLED -> inbound "cli-lint-host-asks" answers LINT_ANSWERED {
+        headers : Map string string
+        rawBody : string!
+      }
+        @description "Run `orb lint host-asks` with its arguments and working directory."
+        @synonyms "orb lint host-asks, host ask, unanswered host ask, target hosts"
+      OrbLintHostAsks.LINT_FOUND -> LINT_FOUND
+      LINT_INPUT_UNREAD { file : string! }
+        @description "The lint input could not read or lower the file."
+      OrbLintInput.LINT_INPUT_UNREAD -> LINT_INPUT_UNREAD
+    }
+  }
+
+  trait Versions = Input.traits.Versions {
+  }
+  trait Packs = Input.traits.Packs {
+  }
+  trait OrbLintInput = Input.traits.OrbLintInput {
+    listens {
+      OrbLintHostAsksCli.LINT_REQUEST -> LINT_REQUEST
+      LANG_SCAN_ANSWERED { status : number!  body : string!  stderr : string! }
+        @description "std-orb-language's SCAN_ANSWERED: a failed scan answers 500 and never reaches LANGUAGE_PACKS_DONE."
+      LANGUAGE_PACK_VOCAB_HEARD { name : string!  text : string! }
+        @description "std-orb-language's LANGUAGE_PACK_VOCAB: a checked pack and its vocabulary text."
+      LANGUAGE_PACKS_DONE_HEARD { problem : string! }
+        @description "std-orb-language's LANGUAGE_PACKS_DONE: the scan finished."
+      Packs.SCAN_ANSWERED -> LANG_SCAN_ANSWERED
+      Packs.LANGUAGE_PACK_VOCAB -> LANGUAGE_PACK_VOCAB_HEARD
+      Packs.LANGUAGE_PACKS_DONE -> LANGUAGE_PACKS_DONE_HEARD
+    }
+  }
+
+  page boot as OrbLintHostAsksOrbitalStart -> OrbLintHostAsks, OrbLintHostAsksCli, OrbLintInput, Packs, Versions
+}

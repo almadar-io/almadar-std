@@ -366,12 +366,15 @@ orbital ProgramHostOrbital {
         (program/open null { path: (str/concat @config.appsDir "/" (default @payload.key "") "/" (default (object/get (default (array/find @entity.apps (fn a (and (= @a.name (default @payload.key "")) @a.loading))) { name: "", guest: "", lastUsedMs: (time/now), loading: false }) "release") "current") "/app.orb"), split: true, client: false, log: { app: (default @payload.key ""), release: (default (object/get (default (array/find @entity.apps (fn a (and (= @a.name (default @payload.key "")) @a.loading))) { name: "", guest: "", lastUsedMs: (time/now), loading: false }) "release") "current") }, declared: true, program: "declared", withhold: ["listen", "self-signal"], env: (default (object/get (default (array/find @entity.apps (fn a (and (= @a.name (default @payload.key "")) @a.loading))) { name: "", guest: "", lastUsedMs: (time/now), loading: false }) "env") {}) } { key: (default @payload.key "") emit: { success: APP_OPENED, failure: APP_LOAD_FAILED } })
       APP_ENV_UNREAD -> serving when (!= (default @payload.kind "") "not-found")
         (emit APP_LOAD_FAILED { key: (default @payload.key ""), error: (str/concat "app.env could not be read: " (default @payload.error "")) })
-      APP_OPENED -> serving when (not (array/some @entity.apps (fn a (and (= @a.name @payload.key) (not @a.loading)))))
+      APP_OPENED -> serving when (and (array/some @entity.apps (fn a (and (= @a.name @payload.key) @a.loading))) (not (array/some @entity.apps (fn a (and (= @a.name @payload.key) (not @a.loading))))))
         (set @entity.apps (array/map @entity.apps (fn x (if (and (= @x.name @payload.key) @x.loading) (object/merge @x { guest: @payload.value.guest lastUsedMs: (time/now) loading: false current: true }) @x))))
         (emit APP_DRAIN { app: @payload.key, guest: @payload.value.guest })
-      APP_OPENED -> serving when (array/some @entity.apps (fn a (and (= @a.name @payload.key) (not @a.loading))))
+      APP_OPENED -> serving when (and (array/some @entity.apps (fn a (and (= @a.name @payload.key) @a.loading))) (array/some @entity.apps (fn a (and (= @a.name @payload.key) (not @a.loading)))))
         (emit APP_RELEASED { app: @payload.key, release: (default (object/get (default (array/find @entity.apps (fn a (and (= @a.name @payload.key) @a.loading))) { name: "", guest: "", lastUsedMs: (time/now), loading: false }) "release") "") })
         (set @entity.apps (array/map @entity.apps (fn x (if (= @x.name @payload.key) (if @x.loading (object/merge @x { guest: @payload.value.guest lastUsedMs: (time/now) loading: false current: true }) (if (default @x.current true) (object/merge @x { current: false retiredMs: (time/now) }) @x)) @x))))
+      APP_OPENED -> serving when (not (array/some @entity.apps (fn a (and (= @a.name @payload.key) @a.loading))))
+        (log (str/concat "program-host.late-open: " @payload.key " opened after its load was given up; the guest is closed") "warn")
+        (program/close @payload.value.guest)
       APP_DRAIN -> serving when (not (array/some @entity.waiting (fn w (= @w.app @payload.app))))
       APP_DRAIN -> serving when (and (array/some @entity.waiting (fn w (= @w.app @payload.app))) (default (object/get (default (array/find @entity.waiting (fn w (= @w.app @payload.app))) {}) "guestOnly") false))
         (let ((w (default (array/find @entity.waiting (fn x (= @x.app @payload.app))) { key: "" app: "" address: "" payload: "" options: {} })))
@@ -393,7 +396,11 @@ orbital ProgramHostOrbital {
             (when (and (!= (default (object/get @w "clientId") "") "") (not (object/has @entity.pins (str/concat @payload.app "|" (default (object/get @w "clientId") ""))))) (set @entity.pins (object/set @entity.pins (str/concat @payload.app "|" (default (object/get @w "clientId") "")) { clientId: (default (object/get @w "clientId") "") app: @payload.app guest: @payload.guest })))
             (emit DISPATCH_RUN { key: @w.key, app: @payload.app, guest: @payload.guest, address: @w.address, payload: @w.payload, options: (default @w.options {}) })
             (emit APP_DRAIN { app: @payload.app, guest: @payload.guest })))
+      APP_LOAD_CHECK -> serving when (array/some @entity.apps (fn a (and @a.loading (>= (time/diff (time/now) @a.lastUsedMs "ms") @config.loadMs))))
+        (let ((a (default (array/find @entity.apps (fn x (and @x.loading (>= (time/diff (time/now) @x.lastUsedMs "ms") @config.loadMs)))) { name: "", guest: "", lastUsedMs: (time/now), loading: true })))
+          (emit APP_LOAD_FAILED { key: @a.name, error: (str/concat "the app did not open within " @config.loadMs " ms") }))
       APP_LOAD_FAILED -> serving when (array/some @entity.apps (fn a (and (= @a.name @payload.key) (not @a.loading))))
+        (log (str/concat "program-host.release-failed: " @payload.key " " (default (object/get (default (array/find @entity.apps (fn a (and (= @a.name @payload.key) @a.loading))) { name: "", guest: "", lastUsedMs: (time/now), loading: false }) "release") "") ": " (default @payload.error "")) "warn")
         (emit APP_RELEASE_FAILED { app: @payload.key, release: (default (object/get (default (array/find @entity.apps (fn a (and (= @a.name @payload.key) @a.loading))) { name: "", guest: "", lastUsedMs: (time/now), loading: false }) "release") ""), error: (default @payload.error "") })
         (set @entity.apps (array/filter @entity.apps (fn x (not (and (= @x.name @payload.key) @x.loading)))))
       APP_LOAD_FAILED -> serving when (not (array/some @entity.apps (fn a (and (= @a.name @payload.key) (not @a.loading)))))
@@ -492,6 +499,8 @@ orbital ProgramHostOrbital {
       idleCheck every 1s [background] when (and (> (array/len @entity.apps) 0) (or (= @entity.lastSweepMs null) (>= (time/diff (time/now) @entity.lastSweepMs "ms") @config.idleCheckMs)))
         (set @entity.lastSweepMs (time/now))
         (emit APP_IDLE_SWEEP { swept: 0 })
+      loadCheck every 1s [background] when (and (> @config.loadMs 0) (array/some @entity.apps (fn a (and @a.loading (>= (time/diff (time/now) @a.lastUsedMs "ms") @config.loadMs)))))
+        (emit APP_LOAD_CHECK {})
       pinCheck every 1s [background] when (and (> (array/len @entity.apps) 0) (> @config.pinCheckMs 0) (or (= @entity.lastPinCheckMs null) (>= (time/diff (time/now) @entity.lastPinCheckMs "ms") @config.pinCheckMs)))
         (set @entity.lastPinCheckMs (time/now))
         (emit APP_PIN_CHECK { index: 0 })
@@ -557,6 +566,9 @@ orbital ProgramHostOrbital {
         @tier "internal"
       APP_IDLE_SWEEP { swept : number! }
         @description "Close the next guest unused past idleMs, or retired past drainMs."
+        @tier "internal"
+      APP_LOAD_CHECK {}
+        @description "Fail the load that has been opening longer than loadMs."
         @tier "internal"
       APP_RELEASE_CHECK { index : number! }
         @description "Look at the next loaded app's current link."
@@ -631,6 +643,10 @@ orbital ProgramHostOrbital {
       idleMs : number = 600000
         @label "Idle limit"
         @description "Close a hosted app's guest unused for this many milliseconds (never the current guest of a resident app)."
+        @tier "domain"
+      loadMs : number = 120000
+        @label "Load limit"
+        @description "Fail a load (a first open or a new release) that has not opened within this many milliseconds: the app's queued requests are answered failed, or the earlier release keeps serving and APP_RELEASE_FAILED is emitted and logged, so one open that never answers cannot block every later release; 0 never."
         @tier "domain"
       idleCheckMs : number = 60000
         @label "Idle check interval"

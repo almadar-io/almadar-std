@@ -1217,21 +1217,22 @@ orbital AuthIssuerOrbital {
 
   trait MailerSendgridHttp = Email.traits.EmailSendgridHttp {
     listens {
-      Mailer.EMAIL_HTTP_SEND -> HTTP_SEND with { key: ?key, method: ?method, target: ?target, headers: ?headers, body: ?body, stream: ?stream, host: ?host } when (= ?host "api.sendgrid.com")
+      Mailer.EMAIL_SENDGRID_HTTP_SEND -> HTTP_SEND with { key: ?key, method: ?method, target: ?target, headers: ?headers, body: ?body, stream: ?stream, host: ?host }
       MailerTimeout.TIMED_OUT -> HTTP_CANCEL with { key: ?key } when (= ?key "sendgrid")
     }
   }
 
   trait MailerResendHttp = Email.traits.EmailResendHttp {
     listens {
-      Mailer.EMAIL_HTTP_SEND -> HTTP_SEND with { key: ?key, method: ?method, target: ?target, headers: ?headers, body: ?body, stream: ?stream, host: ?host } when (= ?host "api.resend.com")
+      Mailer.EMAIL_RESEND_HTTP_SEND -> HTTP_SEND with { key: ?key, method: ?method, target: ?target, headers: ?headers, body: ?body, stream: ?stream, host: ?host }
       MailerTimeout.TIMED_OUT -> HTTP_CANCEL with { key: ?key } when (= ?key "resend")
     }
   }
 
   trait MailerTimeout = Email.traits.EmailTimeout {
     listens {
-      Mailer.EMAIL_HTTP_SEND -> START with { key: (as ?key CallKey) }
+      Mailer.EMAIL_SENDGRID_HTTP_SEND -> START with { key: (as ?key CallKey) }
+      Mailer.EMAIL_RESEND_HTTP_SEND -> START with { key: (as ?key CallKey) }
       MailerSendgridHttp.HTTP_REPLIED -> SUCCEEDED with { key: (as ?key CallKey) }
       MailerSendgridHttp.HTTP_FAILED -> FAILED with { key: (as ?key CallKey), error: ?error }
       MailerResendHttp.HTTP_REPLIED -> SUCCEEDED with { key: (as ?key CallKey) }

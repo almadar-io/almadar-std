@@ -4,23 +4,6 @@
   "note": "the read-only web tools of an agent loop, lifted from inspectorate-agent-tools (P-030): the loop's call id keys every page request, and the tab's answers are the tool's result. Host answers are played as the next step's event. The find, link, click and download cases moved here from the inspectorate's agent tools (2026-12-04), where std-agent-web-tools now owns browsing.",
   "cases": [
     {
-      "id": "the-loops-call-for-an-own-tool-is-heard",
-      "steps": [
-        {
-          "event": "TOOL_PENDING",
-          "from": "ready",
-          "payload": {
-            "callId": "c1",
-            "tool": "AgentWebToolsOrbital.AgentWebTools.OPEN_PAGE"
-          },
-          "expect": {
-            "fired": true,
-            "state": "ready"
-          }
-        }
-      ]
-    },
-    {
       "id": "opening-a-page-sends-its-address-keyed-by-the-call-id",
       "steps": [
         {
@@ -32,6 +15,7 @@
             "reqKey": "agent:c1"
           },
           "payload": {
+            "key": "tool-call:c1",
             "url": "https://example.com/terms"
           },
           "expect": {
@@ -66,6 +50,7 @@
             "reqKey": "agent:c1"
           },
           "payload": {
+            "key": "tool-call:c1",
             "url": "file:///etc/passwd"
           },
           "expect": {
@@ -368,6 +353,7 @@
             "reqKey": "agent:c2"
           },
           "payload": {
+            "key": "tool-call:c2",
             "query": "notice period & law"
           },
           "expect": {
@@ -402,6 +388,7 @@
             "reqKey": "agent:c2"
           },
           "payload": {
+            "key": "tool-call:c2",
             "query": "   "
           },
           "expect": {
@@ -618,58 +605,6 @@
       ]
     },
     {
-      "id": "TOOL_PENDING stores the call id and the agent key every request of the call carries",
-      "config": {
-        "rootDir": "work/",
-        "stopPatterns": [
-          "plačaj",
-          "oddaj naročilo",
-          "potrdi naročilo",
-          "naroči",
-          "pay now",
-          "place order",
-          "complete order",
-          "buy now"
-        ]
-      },
-      "steps": [
-        {
-          "trait": "AgentWebTools",
-          "from": "ready",
-          "event": "TOOL_PENDING",
-          "payload": {
-            "callId": "c7",
-            "tool": "InspectorateAgentTools.AgentTools.OPEN_PAGE"
-          },
-          "entity": {
-            "id": "r",
-            "callId": "",
-            "reqKey": "",
-            "op": "",
-            "pageUrl": "",
-            "pageTitle": "",
-            "pageLang": "",
-            "pageText": "",
-            "links": [],
-            "dlUrl": "",
-            "dlPath": "",
-            "dlSize": 0,
-            "dlRel": "",
-            "sha": "",
-            "query": ""
-          },
-          "expect": {
-            "fired": true,
-            "state": "ready",
-            "entity": {
-              "callId": "c7",
-              "reqKey": "agent:c7"
-            }
-          }
-        }
-      ]
-    },
-    {
       "id": "control: OPEN_PAGE after a TOOL_PENDING for c7 navigates under agent:c7, not under the previous call's key",
       "config": {
         "rootDir": "work/",
@@ -688,38 +623,9 @@
         {
           "trait": "AgentWebTools",
           "from": "ready",
-          "event": "TOOL_PENDING",
-          "payload": {
-            "callId": "c7",
-            "tool": "x"
-          },
-          "entity": {
-            "id": "r",
-            "callId": "c1",
-            "reqKey": "agent:c1",
-            "op": "",
-            "pageUrl": "",
-            "pageTitle": "",
-            "pageLang": "",
-            "pageText": "",
-            "links": [],
-            "dlUrl": "",
-            "dlPath": "",
-            "dlSize": 0,
-            "dlRel": "",
-            "sha": "",
-            "query": ""
-          },
-          "expect": {
-            "fired": true,
-            "state": "ready"
-          }
-        },
-        {
-          "trait": "AgentWebTools",
-          "from": "ready",
           "event": "OPEN_PAGE",
           "payload": {
+            "key": "tool-call:c7",
             "url": "http://127.0.0.1:56464/index.html"
           },
           "expect": {
@@ -737,6 +643,23 @@
             "neverEmits": [
               "TOOL_FAILED"
             ]
+          },
+          "entity": {
+            "id": "r",
+            "callId": "c1",
+            "reqKey": "agent:c1",
+            "op": "",
+            "pageUrl": "",
+            "pageTitle": "",
+            "pageLang": "",
+            "pageText": "",
+            "links": [],
+            "dlUrl": "",
+            "dlPath": "",
+            "dlSize": 0,
+            "dlRel": "",
+            "sha": "",
+            "query": ""
           }
         }
       ]
@@ -762,6 +685,7 @@
           "from": "ready",
           "event": "OPEN_PAGE",
           "payload": {
+            "key": "tool-call:c1",
             "url": "http://127.0.0.1:56464/index.html"
           },
           "entity": {
@@ -919,6 +843,7 @@
           "from": "ready",
           "event": "OPEN_PAGE",
           "payload": {
+            "key": "tool-call:c1",
             "url": "index.html"
           },
           "entity": {
@@ -960,6 +885,7 @@
           "from": "ready",
           "event": "OPEN_PAGE",
           "payload": {
+            "key": "tool-call:c1",
             "url": "file:///etc/passwd"
           },
           "entity": {
@@ -1001,6 +927,7 @@
           "from": "ready",
           "event": "OPEN_PAGE",
           "payload": {
+            "key": "tool-call:c1",
             "url": "javascript:alert(1)"
           },
           "entity": {
@@ -1060,6 +987,7 @@
           "from": "ready",
           "event": "OPEN_PAGE",
           "payload": {
+            "key": "tool-call:c1",
             "url": "HTTPS://shop.test/"
           },
           "entity": {
@@ -1487,6 +1415,7 @@
           "from": "ready",
           "event": "FIND_IN_PAGE",
           "payload": {
+            "key": "tool-call:c1",
             "query": "EUR"
           },
           "entity": {
@@ -1543,6 +1472,7 @@
           "from": "ready",
           "event": "FIND_IN_PAGE",
           "payload": {
+            "key": "tool-call:c1",
             "query": "bitcoin"
           },
           "entity": {
@@ -1599,6 +1529,7 @@
           "from": "ready",
           "event": "FIND_IN_PAGE",
           "payload": {
+            "key": "tool-call:c1",
             "query": "eur"
           },
           "entity": {
@@ -1658,6 +1589,7 @@
           "from": "ready",
           "event": "FIND_IN_PAGE",
           "payload": {
+            "key": "tool-call:c1",
             "query": ""
           },
           "entity": {
@@ -1699,6 +1631,7 @@
           "from": "ready",
           "event": "FIND_IN_PAGE",
           "payload": {
+            "key": "tool-call:c1",
             "query": "   "
           },
           "entity": {
@@ -1757,7 +1690,9 @@
           "trait": "AgentWebTools",
           "from": "ready",
           "event": "LIST_LINKS",
-          "payload": {},
+          "payload": {
+            "key": "tool-call:c1"
+          },
           "entity": {
             "id": "r",
             "callId": "c1",
@@ -2279,6 +2214,7 @@
           "from": "ready",
           "event": "CLICK_LINK",
           "payload": {
+            "key": "tool-call:c1",
             "index": 4
           },
           "entity": {
@@ -2424,6 +2360,7 @@
           "from": "ready",
           "event": "CLICK_LINK",
           "payload": {
+            "key": "tool-call:c1",
             "index": 99
           },
           "entity": {
@@ -2516,6 +2453,7 @@
           "from": "ready",
           "event": "CLICK_LINK",
           "payload": {
+            "key": "tool-call:c1",
             "index": 0
           },
           "entity": {
@@ -2575,6 +2513,7 @@
           "from": "ready",
           "event": "CLICK_LINK",
           "payload": {
+            "key": "tool-call:c1",
             "index": 91
           },
           "entity": {
@@ -2643,6 +2582,7 @@
           "from": "ready",
           "event": "CLICK_LINK",
           "payload": {
+            "key": "tool-call:c1",
             "index": 4
           },
           "entity": {
@@ -2779,6 +2719,7 @@
           "from": "ready",
           "event": "OPEN_PAGE",
           "payload": {
+            "key": "tool-call:c1",
             "url": "http://127.0.0.1:56464/x.html"
           },
           "entity": {
@@ -2846,6 +2787,7 @@
           "from": "ready",
           "event": "CLICK_LINK",
           "payload": {
+            "key": "tool-call:c1",
             "index": 4
           },
           "expect": {
@@ -2998,6 +2940,7 @@
           "from": "ready",
           "event": "DOWNLOAD",
           "payload": {
+            "key": "tool-call:c1",
             "index": 8
           },
           "entity": {
@@ -3195,6 +3138,7 @@
           "from": "ready",
           "event": "DOWNLOAD",
           "payload": {
+            "key": "tool-call:c1",
             "index": 8
           },
           "entity": {
@@ -3680,6 +3624,7 @@
           "from": "ready",
           "event": "DOWNLOAD",
           "payload": {
+            "key": "tool-call:c1",
             "index": 91
           },
           "entity": {
@@ -3744,6 +3689,7 @@
           "from": "ready",
           "event": "DOWNLOAD",
           "payload": {
+            "key": "tool-call:c1",
             "index": 99
           },
           "entity": {
@@ -3950,7 +3896,9 @@
           "trait": "AgentWebTools",
           "from": "ready",
           "event": "LIST_LINKS",
-          "payload": {},
+          "payload": {
+            "key": "tool-call:c1"
+          },
           "entity": {
             "id": "r",
             "callId": "c1",

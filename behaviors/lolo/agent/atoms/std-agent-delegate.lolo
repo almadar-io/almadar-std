@@ -1,6 +1,6 @@
 app std-agent-delegate [
   version: "1.0.0",
-  description: "std-agent-delegate — one assistant a coordinating assistant delegates to: a desk and a tool loop of its own, in one orbital. The coordinator is offered this orbital's ASK { request } as a tool that waits (declared without fireAndForget; a coordinator whose tool is { scope: declared, events: [\"ASK\"] } is offered every delegate the program composes, with no list of its own), so its std-agent-tool-loop announces TOOL_PENDING { callId, tool } and stops until the result arrives. The desk hands the request to its own loop as a one-turn conversation, so the delegate sees only what the coordinator wrote; the loop works under this orbital's `instructions` and `tools` (narrow a { scope: declared } tool with `traits`, `orbitals` and `entities` to offer it one module's declared inputs) and announces as a delegate, so no conversation shows or stores its answer; the desk answers the coordinator's call with ANSWERED { callId, result } or ANSWER_FAILED { callId, error }. Compose one orbital per delegate: remap its page to a route of its own, bind the coordinator loop's TOOL_PENDING to CALL_PENDING, and bind ANSWERED and ANSWER_FAILED to the coordinator loop's TOOL_RESULT and TOOL_FAILED. The page is a route, not boot, so each viewer's session has its own desk and loop and a delegate acts as the viewer who asked (a trait mounted only on boot is program-wide and has no viewer, EXEC-DIST-9). A coordinator's tool loop runs one waiting call at a time, so the desk keeps the last call id announced; a desk that was not asked stays idle and answers nothing.",
+  description: "std-agent-delegate — one assistant a coordinating assistant delegates to: a desk and a tool loop of its own, in one orbital. The coordinator is offered this orbital's ASK { request } as a tool that waits (declared without fireAndForget; a coordinator whose tool is { scope: declared, events: [\"ASK\"] } is offered every delegate the program composes, with no list of its own), so its std-agent-tool-loop stops until the result arrives. The desk hands the request to its own loop as a one-turn conversation, so the delegate sees only what the coordinator wrote; the loop works under this orbital's `instructions` and `tools` (narrow a { scope: declared } tool with `traits`, `orbitals` and `entities` to offer it one module's declared inputs) and announces as a delegate, so no conversation shows or stores its answer; the desk answers the coordinator's call with ANSWERED { callId, result } or ANSWER_FAILED { callId, error }. Compose one orbital per delegate: remap its page to a route of its own, bind ANSWERED and ANSWER_FAILED to the coordinator loop's TOOL_RESULT and TOOL_FAILED. The page is a route, not boot, so each viewer's session has its own desk and loop and a delegate acts as the viewer who asked (a trait mounted only on boot is program-wide and has no viewer, EXEC-DIST-9). A coordinator's tool loop runs one waiting call at a time, so the desk keeps the call id its latest ASK carries in the dispatch key (a CallKey field the loop fills with `tool-call:` and the call id, the callKeyPrefix knob); a desk that was not asked stays idle and answers nothing.",
   net: { "api.openai.com:443": [tcp] },
 ]
 
@@ -132,7 +132,7 @@ orbital AgentDelegateOrbital {
 
   entity AgentDelegateCall [runtime] {
     id : string!
-    callId : string @description "The coordinator's waiting tool call, as last announced." = ""
+    callId : string @description "The coordinator's waiting tool call, read from the key of the latest ASK." = ""
   }
 
   trait DelegateLlm = Llm.traits.LlmClient {
@@ -222,15 +222,18 @@ orbital AgentDelegateOrbital {
         @label "What its page says"
         @description "The one line this delegate's own page shows; the delegate is reached through its coordinator, not through this page."
         @tier "presentation"
+      callKeyPrefix : string = "tool-call:"
+        @label "Call key prefix"
+        @description "The start of the key std-agent-tool-loop gives a dispatched tool call; the call id follows it."
+        @tier "policy"
     }
     initial: idle
 
     state idle {
       INIT -> idle
         (render-ui main { type: typography, variant: body, content: @config.note })
-      CALL_PENDING -> idle
-        (set @entity.callId ?callId)
       ASK -> waiting
+        (set @entity.callId (str/slice @payload.key (str/len @config.callKeyPrefix)))
         (emit DELEGATED { messages: [{ role: user, content: ?request }] })
       DELEGATE_REPLIED -> idle
       DELEGATE_FAILED -> idle
@@ -238,9 +241,8 @@ orbital AgentDelegateOrbital {
 
     state waiting {
       INIT -> idle
-      CALL_PENDING -> waiting
-        (set @entity.callId ?callId)
       ASK -> waiting
+        (set @entity.callId (str/slice @payload.key (str/len @config.callKeyPrefix)))
       DELEGATE_REPLIED -> idle
         (emit ANSWERED { callId: @entity.callId, result: ?reply })
       DELEGATE_FAILED -> idle
@@ -269,12 +271,11 @@ orbital AgentDelegateOrbital {
 
     listens {
       ASK -> input {
+        key : CallKey @description "The loop's key for the call, filled by std-agent-tool-loop: `tool-call:` followed by the call id"
         request : string!
       }
         @description "Hand this request to this assistant and wait for its answer. It sees only what you write here, so write everything it needs."
         @tier "domain"
-      CALL_PENDING { callId : string!  tool : string! }
-        @description "The coordinator started a tool call that waits: keep its id."
       DELEGATE_REPLIED { reply : string! }
         @description "This delegate's loop answered."
       DELEGATE_FAILED { error : string! }

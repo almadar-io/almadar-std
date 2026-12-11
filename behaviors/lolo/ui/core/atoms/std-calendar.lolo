@@ -267,12 +267,12 @@ orbital CalendarEventOrbital {
     }
 
     config {
-      scopeField : field @entity
+      scopeField : (field @entity)?
         @label "Only show entries owned by the signed-in user?"
         @description "Name the field that holds the viewer's id (e.g. personId). When set, the calendar loads only rows whose that field equals @user.id — the 'my calendar' view. Left blank it shows every row, which is the default."
         @synonyms "owner field, my entries, only mine, scope to user"
         @tier "policy"
-      parentField : field @entity
+      parentField : (field @entity)?
         @label "Which field ties these rows to the page's record?"
         @description "For a related view on a detail page (a project's tasks, a client's events): name the field that holds the parent record's id. The view then loads and refetches only rows whose that field equals the page's :id. Left blank it is not scoped, which is the default. A scoped view refreshes through REFETCH_FILTER with an empty value, which keeps the page's id; re-sending INIT would re-scope it to whatever id that payload carries."
         @synonyms "parent field, related list, child records, belongs to, scope to page record, detail tab view"
@@ -547,8 +547,7 @@ orbital CalendarEventOrbital {
           entity: (array/filter ?data (fn item @config.rowWhen))
           fields: []
           gap: md
-          groupBy: @config.agendaGroupBy
-          groupFormat: date
+          groups: (array/reduce (array/filter ?data (fn item @config.rowWhen)) [] (fn (acc row) (let ((k (if (validate/required (object/get @row @config.agendaGroupBy)) (time/format-locale (object/get @row @config.agendaGroupBy) "date") ""))) (if (array/some (default @acc []) (fn g (= (object/get @g label) @k))) (array/map (default @acc []) (fn g (if (= (object/get @g label) @k) (object/set @g "items" (array/append (object/get @g items) @row)) @g))) (array/append (default @acc []) { label: @k, items: [@row] })))))
           itemActions: (array/filter @config.agendaItemActions (fn action (or (= (array/len (object/get @action roles [])) 0) (array/includes (object/get @action roles []) @config.viewerRole))))
           renderItem: (fn item {
             children: [{

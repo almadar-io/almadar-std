@@ -1,0 +1,221 @@
+app row-store-postgres-pool-max-fixture [
+  version: "1.0.0",
+  net: { "postgres.example.test:5432": [tcp] },
+  description: "Replay fixture for std-row-store-postgres with the kv connection pool on (pool pg-pool) bounded to 2 idle sessions per URL: the twin fixture with only the pool knobs set, because a replay case cannot set a fixture knob (G-STD-535)."
+]
+
+orbital RowStorePostgresPoolMaxFixtureOrbital {
+  uses Pg from "std/behaviors/std-row-store-postgres"
+
+  type RowCell = string | number | boolean | [RowCell?] | Map string RowCell?
+  type Row = Map string RowCell?
+
+  type CompareLeaf = { kind : "compare", field : string!, op : "==" | "!=" | "<" | "<=" | ">" | ">=", value : RowCell }
+  type MemberLeaf = { kind : "member", field : string!, values : [RowCell]! }
+  type HasElementLeaf = { kind : "hasElement", field : string!, value : RowCell }
+  type ContainsLeaf = { kind : "contains", field : string!, text : string!, caseSensitive : boolean! }
+  type IsNullLeaf = { kind : "isNull", field : string!, isNull : boolean! }
+  type AllNode = { kind : "all", of : [RowPredicate]! }
+  type AnyNode = { kind : "any", of : [RowPredicate]! }
+  type NotNode = { kind : "not", of : RowPredicate! }
+  type ConstLeaf = { kind : "const", value : boolean! }
+  type RowPredicate = CompareLeaf | MemberLeaf | HasElementLeaf | ContainsLeaf | IsNullLeaf | AllNode | AnyNode | NotNode | ConstLeaf
+
+  type RowOrder = { field : string!, direction : "asc" | "desc" }
+  type RowNearest = { field : string!, vector : [number]!, k : number! }
+  type RowQuery = { policy : RowPredicate?, filter : RowPredicate?, order : RowOrder?, offset : number?, limit : number?, total : "exact" | "none"?, nearest : RowNearest? }
+
+  type RowLeafKind = "compare" | "member" | "hasElement" | "contains" | "isNull"
+  type RowCombinator = "all" | "any" | "not"
+  type RowOperator = "==" | "!=" | "<" | "<=" | ">" | ">=" | "member" | "hasElement" | "contains"
+  type RowValueKind = "string" | "number" | "boolean" | "date" | "null"
+  type OperatorValueKinds = { operator : RowOperator!, valueKinds : [RowValueKind]! }
+  type EveryFieldOrderable = { kind : "every-field" }
+  type ListedOrderable = { kind : "listed", fields : [string]! }
+  type RowOrderableFields = EveryFieldOrderable | ListedOrderable
+  type QueryCapabilities = { leaves : [RowLeafKind]!, combinators : [RowCombinator]!, compareOps : [string]!, operatorValueKinds : [OperatorValueKinds]?, orderableFields : RowOrderableFields!, window : boolean!, exactTotal : boolean!, idsOnly : boolean?, nearest : boolean?, indexes : "runtime" | "deploy" | "none"?, schema : boolean? }
+  type GuardCapabilities = { leaves : [RowLeafKind]!, combinators : [RowCombinator]!, compareOps : [string]! }
+  type WriteCapabilities = { guards : GuardCapabilities!, conditional : boolean!, returnsRow : boolean!, stopRuns : boolean!, atomicBatch : boolean! }
+
+  type CreateOp = { kind : "create", entityType : string!, data : Row! }
+  type UpsertOp = { kind : "upsert", entityType : string!, data : Row! }
+  type UpdateOp = { kind : "update", entityType : string!, id : string!, data : Row!, guard : RowPredicate? }
+  type DeleteOp = { kind : "delete", entityType : string!, id : string!, guard : RowPredicate? }
+  type SingletonTarget = { kind : "singleton" }
+  type KeyTarget = { kind : "key", key : string! }
+  type RowTarget = SingletonTarget | KeyTarget
+  type RekeyOp = { kind : "rekey", entityType : string!, target : RowTarget!, newId : string!, guard : RowPredicate? }
+  type RowWriteOp = CreateOp | UpsertOp | UpdateOp | DeleteOp | RekeyOp
+  type RowWriteBatch = { ops : [RowWriteOp]!, onFailure : "atomic" | "stop" }
+
+  type CreatedOutcome = { kind : "created", row : Row! }
+  type UpdatedOutcome = { kind : "updated", row : Row!, before : Row? }
+  type DeletedOutcome = { kind : "deleted", before : Row? }
+  type NotFoundOutcome = { kind : "not-found" }
+  type DuplicateIdOutcome = { kind : "duplicate-id" }
+  type RefusedOutcome = { kind : "refused" }
+  type FailedOutcome = { kind : "failed", message : string! }
+  type RolledBackOutcome = { kind : "rolled-back" }
+  type RowWriteOutcome = CreatedOutcome | UpdatedOutcome | DeletedOutcome | NotFoundOutcome | DuplicateIdOutcome | RefusedOutcome | FailedOutcome | RolledBackOutcome
+
+  type RowReadVerb = { key : string!, entityType : string!, id : string!, collection : string }
+  type RowListVerb = { key : string!, entityType : string!, collection : string }
+  type RowsQueryVerb = { key : string!, entityType : string!, query : RowQuery!, project : "rows" | "ids", collection : string }
+  type RowsWriteVerb = { key : string!, batch : RowWriteBatch!, collections : Map string string }
+  type IndexNearest = { field : string!, dimension : number! }
+  type IndexPath = { fields : [string]!, orderBy : string?, nearest : IndexNearest? }
+  type StoredColumn = { name : string!, type : string!, many : boolean? }
+  type RowsEnsureIndexesVerb = { key : string!, entityType : string!, indexes : [IndexPath]! }
+
+  type SqlColumn = { name : string!, typeOid : number! }
+  type PgNullParam = { kind : "null" }
+  type PgTextParam = { kind : "text", text : string! }
+  type PgParam = PgNullParam | PgTextParam
+  type PgBind = { isNull : boolean!, text : string! }
+  type ColumnKinds = Map string string
+  type SchemaCache = Map string ColumnKinds
+  type PgCol = { name : string!, oid : number! }
+  type PgRaw = { cells : [PgBind]! }
+  type PgErr = { present : boolean!, code : string!, message : string! }
+  type PgAuth = { code : number!, body : bytes! }
+  type PgScan = { pos : number!, cols : [PgCol]!, raw : [PgRaw]!, err : PgErr!, auth : [PgAuth]!, done : boolean!, stop : boolean!, bad : boolean!, tag : string! }
+  type PgProof = { frame : bytes?, sig : bytes?, error : string! }
+  type PgWrapped = { sql : string!, binds : [PgBind]! }
+  type PgWhere = { sqls : [string]!, binds : [PgBind]! }
+  type PgBuilt = { sql : string!, binds : [PgBind]!, bindBase : number!, countSql : string!, countBinds : [PgBind]! }
+  type PgHalt = { kind : string!, message : string! }
+  type OpView = { kind : string!, entityType : string!, id : string, data : Row, guard : RowPredicate? }
+  type NumBox = { value : number! }
+  type FieldList = { fields : [string]! }
+
+  entity RowStoreFlight [runtime] {
+    id : string!
+    key : string @description "The kernel's key for the ask in flight; every reply carries it" = ""
+    entityType : string @description "The entity type a read, list or query asks about" = ""
+    op : string @description "The ask in flight: read, list, query, write, ensure or sql" = ""
+    rowId : string @description "The id a read asks for" = ""
+    table : string @description "The table the statement in flight targets" = ""
+    project : string @description "What a query answers: rows or ids" = ""
+    query : RowQuery @description "The query a query ask carries" = {}
+    batch : RowWriteBatch @description "The batch a write ask carries" = { ops: [], onFailure: "stop" }
+    opAt : number @description "The index of the batch op or index statement in flight" = 0
+    paths : [IndexPath] @description "The index paths an ensureIndexes ask carries" = []
+    ddl : [string] @description "The CREATE INDEX statements an ensureIndexes ask runs, in order" = []
+    outcomes : [RowWriteOutcome] @description "The outcomes of the ops that ran" = []
+    sql : string @description "The SQL of the statement in flight" = ""
+    params : [PgParam] @description "The binds of the statement in flight, as the diagnostic emits them" = []
+    binds : [PgBind] @description "The binds of the statement in flight" = []
+    userName : string @description "The login role read from the connection URL" = ""
+    pwLen : number @description "The byte length of the login password, read by the kernel from the password credential; -1 when it is not held" = -1
+    dbName : string @description "The database read from the connection URL" = ""
+    sock : number @description "The held session's socket; below zero while no session is open" = -1
+    timedOut : boolean @description "Whether the pending reply read passed replyTimeoutMs, so the failure that follows answers as a timeout" = false
+    inbox : bytes @description "Bytes received and not yet consumed as whole messages" = ""
+    nonce : string @description "The SCRAM client nonce" = ""
+    scram : string @description "The server signature the SCRAM server-final must carry" = ""
+    schema : SchemaCache @description "Column kinds per table, read from information_schema" = {}
+    declared : string @description "The declared collection the read, list or query in flight names; empty when the entity declares none" = ""
+    writeCollections : Map string string @description "The declared collection per entity type the write batch in flight names" = {}
+    stage : string @description "What the statement in flight is for: ssl-request, startup, password, scram-first, scram-final, discover, begin, statement, count, commit or rollback" = ""
+    bindBase : number @description "How many binds the SQL text already numbers itself" = 0
+    frame : bytes @description "The exact bytes of the send in flight" = ""
+    cols : [PgCol] @description "The result columns of the reply being read" = []
+    raw : [PgRaw] @description "The data rows of the reply being read, cells undecoded" = []
+    rows : [Row] @description "The decoded data rows of the finished reply" = []
+    err : PgErr @description "The server error of the reply being read" = { present: false, code: "", message: "" }
+    scan : PgScan @description "The result of reading one chunk" = { pos: 0, cols: [], raw: [], err: { present: false, code: "", message: "" }, auth: [], done: false, stop: false, bad: false, tag: "" }
+    tag : string @description "The command tag of the reply being read (SELECT 3): its last word is the row count a ROWS_SQL answers" = ""
+    userSql : string @description "The statement a ROWS_SQL ask carries, sent as given" = ""
+    userParams : [RowCell?] @description "The bind values a ROWS_SQL ask carries" = []
+    act : PgAuth @description "The authentication request this chunk asks the driver to answer; code 0 when there is none" = { code: 0, body: "" }
+    badSig : boolean @description "The server-final signature did not match" = false
+    proof : PgProof @description "The SCRAM client-final frame and the signature expected back; absent when the exchange failed" = { error: "" }
+    preds : [RowPredicate] @description "The predicates the statement in flight compiles" = []
+    extra : [string] @description "Fields the statement reads besides its predicates" = []
+    written : [string] @description "Fields the write in flight sets" = []
+    needKinds : boolean @description "Whether the statement needs column kinds" = false
+    fresh : boolean @description "Column kinds were read for the op in flight" = false
+    covered : boolean @description "The cached column kinds know every field the statement names" = false
+    fields : [string] @description "Every field the statement names" = []
+    kinds : ColumnKinds @description "The column kinds the statement is built with" = {}
+    where : PgWhere @description "The compiled predicates" = { sqls: [], binds: [] }
+    built : PgBuilt @description "The statement composed for the op in flight" = { sql: "", binds: [], bindBase: 0, countSql: "", countBinds: [] }
+    cur : OpView @description "The batch op in flight" = { kind: "", entityType: "" }
+    halt : PgHalt @description "Why an atomic batch is rolling back without an outcome; empty kind when it is not" = { kind: "", message: "" }
+    page : [Row] @description "The rows of a query page held while the total is counted" = []
+    lastOutcome : RowWriteOutcome @description "The outcome of the batch op whose reply was just read" = { kind: "not-found" }
+    countSql : string @description "The count statement of the query in flight" = ""
+    countBinds : [PgBind] @description "The binds of the count statement" = []
+  }
+
+  trait FixtureAsks -> RowStoreFlight {
+    initial: idle
+    state idle {
+      INIT -> idle
+      ASK_READ -> idle
+        (emit READ_ASKED @payload)
+      ASK_LIST -> idle
+        (emit LIST_ASKED @payload)
+      ASK_SQL -> idle
+        (emit SQL_ASKED @payload)
+      ASK_QUERY -> idle
+        (emit QUERY_ASKED @payload)
+      ASK_WRITE -> idle
+        (emit WRITE_ASKED @payload)
+      ASK_ENSURE -> idle
+        (emit ENSURE_ASKED @payload)
+    }
+    emits {
+      READ_ASKED { key : string!  entityType : string!  id : string!  collection : string? }
+        @description "Read one row."
+      LIST_ASKED { key : string!  entityType : string!  collection : string? }
+        @description "List an entity type."
+      SQL_ASKED { key : string!  sql : string!  params : [RowCell?]?  url : string? }
+        @description "Run one statement."
+      QUERY_ASKED { key : string!  entityType : string!  query : RowQuery!  project : "rows" | "ids"!  collection : string?  indexes : [IndexPath]?  url : string? }
+        @description "Run a query."
+      WRITE_ASKED { key : string!  batch : RowWriteBatch!  collections : (Map string string)?  indexes : (Map string [IndexPath])?  url : string? }
+        @description "Apply a write batch."
+      ENSURE_ASKED { key : string!  entityType : string!  collection : string?  fields : [StoredColumn]?  indexes : [IndexPath]!  url : string? }
+        @description "Declare stored fields and index paths."
+    }
+    listens {
+      ASK_READ -> input { key : string!  entityType : string!  id : string!  collection : string? }
+        @description "The test's own send. Read one row."
+      ASK_LIST -> input { key : string!  entityType : string!  collection : string? }
+        @description "The test's own send. List an entity type."
+      ASK_SQL -> input { key : string!  sql : string!  params : [RowCell?]?  url : string? }
+        @description "The test's own send. Run one statement."
+      ASK_QUERY -> input { key : string!  entityType : string!  query : RowQuery!  project : "rows" | "ids"!  collection : string?  indexes : [IndexPath]?  url : string? }
+        @description "The test's own send. Run a query."
+      ASK_WRITE -> input { key : string!  batch : RowWriteBatch!  collections : (Map string string)?  indexes : (Map string [IndexPath])?  url : string? }
+        @description "The test's own send. Apply a write batch."
+      ASK_ENSURE -> input { key : string!  entityType : string!  collection : string?  fields : [StoredColumn]?  indexes : [IndexPath]!  url : string? }
+        @description "The test's own send. Declare stored fields and index paths."
+    }
+  }
+
+  trait ReplyTimer = Pg.traits.ReplyTimer {
+  }
+
+  trait RowStoreDriver = Pg.traits.RowStoreDriver -> RowStoreFlight {
+    config {
+      sslmode: "prefer"
+      statementTimeoutMs: 10000
+      pool: "pg-pool"
+      poolUses: 256
+      poolMax: 2
+    }
+    listens {
+      ReplyTimer.ELAPSED -> REPLY_TIMER_ELAPSED
+      FixtureAsks.READ_ASKED -> ROW_READ
+      FixtureAsks.LIST_ASKED -> ROW_LIST
+      FixtureAsks.SQL_ASKED -> ROWS_SQL
+      FixtureAsks.QUERY_ASKED -> ROWS_QUERY
+      FixtureAsks.WRITE_ASKED -> ROWS_WRITE
+      FixtureAsks.ENSURE_ASKED -> ROWS_ENSURE_INDEXES
+    }
+  }
+
+  page boot as RowStorePostgresPoolMaxFixtureStart -> FixtureAsks, RowStoreDriver, ReplyTimer
+}

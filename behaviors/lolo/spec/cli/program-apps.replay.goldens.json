@@ -2720,7 +2720,9 @@
        {
         "event": "APP_LINK_READ",
         "payload": {
-         "value": { "target": "current" },
+         "value": {
+          "target": "current"
+         },
          "key": "a"
         }
        }
@@ -6007,6 +6009,293 @@
        "pins": {},
        "waiting": [],
        "downApps": []
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "G-CROSS-1019: a release that has been opening past loadMs fails its load, so the next release can load",
+   "now": 1000000,
+   "config": {
+    "appsDir": "/apps",
+    "loadMs": 120000
+   },
+   "steps": [
+    {
+     "event": "APP_LOAD_CHECK",
+     "from": "serving",
+     "payload": {},
+     "entity": {
+      "id": "h",
+      "apps": [
+       {
+        "name": "a",
+        "guest": "g1",
+        "lastUsedMs": "1970-01-01T00:00:00.000Z",
+        "loading": false,
+        "current": true,
+        "release": "releases/3"
+       },
+       {
+        "name": "a",
+        "guest": "",
+        "lastUsedMs": "1970-01-01T00:00:00.000Z",
+        "loading": true,
+        "current": false,
+        "release": "releases/4"
+       }
+      ],
+      "waiting": [],
+      "pins": {},
+      "lastSweepMs": "1970-01-01T00:00:00.000Z",
+      "lastReleaseCheckMs": "1970-01-01T00:00:00.000Z"
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "APP_LOAD_FAILED",
+        "payload": {
+         "key": "a",
+         "error": "the app did not open within 120000 ms"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "G-CROSS-1019: a first load that never opens fails its queued requests",
+   "now": 1000000,
+   "config": {
+    "appsDir": "/apps",
+    "loadMs": 120000
+   },
+   "steps": [
+    {
+     "event": "APP_LOAD_CHECK",
+     "from": "serving",
+     "payload": {},
+     "entity": {
+      "id": "h",
+      "apps": [
+       {
+        "name": "a",
+        "guest": "",
+        "lastUsedMs": "1970-01-01T00:00:00.000Z",
+        "loading": true,
+        "current": true,
+        "release": "releases/3"
+       }
+      ],
+      "waiting": [
+       {
+        "key": "k1",
+        "app": "a",
+        "address": "O.T.E",
+        "payload": {},
+        "options": {}
+       }
+      ],
+      "pins": {},
+      "lastSweepMs": "1970-01-01T00:00:00.000Z",
+      "lastReleaseCheckMs": "1970-01-01T00:00:00.000Z"
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "APP_LOAD_FAILED",
+        "payload": {
+         "key": "a"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: a load still inside loadMs is left to open",
+   "now": 1000000,
+   "config": {
+    "appsDir": "/apps",
+    "loadMs": 120000
+   },
+   "steps": [
+    {
+     "event": "APP_LOAD_CHECK",
+     "from": "serving",
+     "payload": {},
+     "entity": {
+      "id": "h",
+      "apps": [
+       {
+        "name": "a",
+        "guest": "g1",
+        "lastUsedMs": "1970-01-01T00:00:00.000Z",
+        "loading": false,
+        "current": true,
+        "release": "releases/3"
+       },
+       {
+        "name": "a",
+        "guest": "",
+        "lastUsedMs": "1970-01-01T00:16:39.000Z",
+        "loading": true,
+        "current": false,
+        "release": "releases/4"
+       }
+      ],
+      "waiting": [],
+      "pins": {},
+      "lastSweepMs": "1970-01-01T00:00:00.000Z",
+      "lastReleaseCheckMs": "1970-01-01T00:00:00.000Z"
+     },
+     "expect": {
+      "fired": false,
+      "neverEmits": [
+       "APP_LOAD_FAILED"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "G-CROSS-1019: a failed new release is logged and emits APP_RELEASE_FAILED",
+   "now": 1000000,
+   "config": {
+    "appsDir": "/apps"
+   },
+   "steps": [
+    {
+     "event": "APP_LOAD_FAILED",
+     "from": "serving",
+     "payload": {
+      "error": "the app did not open within 120000 ms",
+      "key": "a"
+     },
+     "entity": {
+      "id": "h",
+      "apps": [
+       {
+        "name": "a",
+        "guest": "g1",
+        "lastUsedMs": "1970-01-01T00:00:00.000Z",
+        "loading": false,
+        "current": true,
+        "release": "releases/3"
+       },
+       {
+        "name": "a",
+        "guest": "",
+        "lastUsedMs": "1970-01-01T00:00:00.000Z",
+        "loading": true,
+        "current": false,
+        "release": "releases/4"
+       }
+      ],
+      "waiting": [],
+      "pins": {},
+      "lastSweepMs": "1970-01-01T00:00:00.000Z",
+      "lastReleaseCheckMs": "1970-01-01T00:00:00.000Z"
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "APP_RELEASE_FAILED",
+        "payload": {
+         "app": "a",
+         "release": "releases/4"
+        }
+       }
+      ],
+      "effects": [
+       {
+        "type": "log"
+       }
+      ],
+      "entity": {
+       "apps": [
+        {
+         "name": "a",
+         "guest": "g1",
+         "lastUsedMs": "1970-01-01T00:00:00.000Z",
+         "loading": false,
+         "current": true,
+         "release": "releases/3"
+        }
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "G-CROSS-1019: an open that answers after its load was given up is closed, not adopted",
+   "now": 1000000,
+   "config": {
+    "appsDir": "/apps"
+   },
+   "steps": [
+    {
+     "event": "APP_OPENED",
+     "from": "serving",
+     "payload": {
+      "key": "a",
+      "value": {
+       "guest": "late",
+       "states": {},
+       "rendered": [],
+       "emitted": [],
+       "outcomes": []
+      }
+     },
+     "entity": {
+      "id": "h",
+      "apps": [
+       {
+        "name": "a",
+        "guest": "g1",
+        "lastUsedMs": "1970-01-01T00:00:00.000Z",
+        "loading": false,
+        "current": true,
+        "release": "releases/3"
+       }
+      ],
+      "waiting": [],
+      "pins": {},
+      "lastSweepMs": "1970-01-01T00:00:00.000Z",
+      "lastReleaseCheckMs": "1970-01-01T00:00:00.000Z"
+     },
+     "expect": {
+      "fired": true,
+      "neverEmits": [
+       "APP_RELEASED",
+       "APP_DRAIN"
+      ],
+      "effects": [
+       {
+        "type": "log"
+       },
+       {
+        "type": "program/close"
+       }
+      ],
+      "entity": {
+       "apps": [
+        {
+         "name": "a",
+         "guest": "g1",
+         "lastUsedMs": "1970-01-01T00:00:00.000Z",
+         "loading": false,
+         "current": true,
+         "release": "releases/3"
+        }
+       ]
       }
      }
     }

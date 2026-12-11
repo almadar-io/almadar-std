@@ -349,7 +349,7 @@
                 "event": "STORE_FAILED",
                 "payload": {
                   "key": "k",
-                  "message": "os/read-file: no os host configured"
+                  "message": "os/open: no os host configured"
                 }
               }
             ]
@@ -429,7 +429,7 @@
                 "event": "STORE_FAILED",
                 "payload": {
                   "key": "k",
-                  "message": "os/read-file: no os host configured"
+                  "message": "os/open: no os host configured"
                 }
               }
             ]
@@ -482,7 +482,7 @@
                 "event": "STORE_FAILED",
                 "payload": {
                   "key": "k",
-                  "message": "os/read-file: no os host configured"
+                  "message": "os/open: no os host configured"
                 }
               }
             ]
@@ -548,7 +548,7 @@
                 "event": "STORE_FAILED",
                 "payload": {
                   "key": "k",
-                  "message": "os/read-file: no os host configured"
+                  "message": "os/open: no os host configured"
                 }
               }
             ]
@@ -1431,6 +1431,102 @@
           }
         }
       ]
+    },
+    {
+      "id": "good-the-last-chunk-joins-the-pieces-read-before-it-in-order",
+      "steps": [
+        {
+          "event": "CHUNK_READ",
+          "from": "loading",
+          "payload": {
+            "value": {
+              "data": "biI6MX1dLCJjaGFuZ2VzIjpbXX0=",
+              "eof": true
+            }
+          },
+          "expect": {
+            "state": "loading",
+            "emits": [
+              {
+                "event": "FILE_READ",
+                "payload": {
+                  "value": {
+                    "data": "eyJyb3dzIjpbeyJpZCI6ImEiLCJuIjoxfV0sImNoYW5nZXMiOltdfQ=="
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "note": "G-STD-518: a table is read through os/open and os/read in 16 MiB pieces; the last piece closes the descriptor and the pieces join in order with bytes/concat into the same FILE_READ the whole-file read used to answer (replay answers the os calls with failures, so the proof is the joined FILE_READ)",
+      "entity": {
+        "id": "x",
+        "key": "k",
+        "entityType": "Invoice",
+        "fileName": "Invoice",
+        "op": "list",
+        "fd": 3,
+        "chunks": [
+          "eyJyb3dzIjpbeyJpZCI6ImEiLCI="
+        ]
+      }
+    },
+    {
+      "id": "bad-a-failed-chunk-read-closes-the-descriptor-then-fails-the-ask",
+      "steps": [
+        {
+          "event": "ROW_LIST",
+          "payload": {
+            "key": "k",
+            "entityType": "Invoice"
+          }
+        },
+        {
+          "event": "FILE_OPENED",
+          "from": "loading",
+          "payload": {
+            "value": {
+              "fd": 3
+            }
+          },
+          "expect": {
+            "state": "loading"
+          }
+        },
+        {
+          "event": "CHUNK_FAILED",
+          "from": "loading",
+          "payload": {
+            "error": "disk gone",
+            "kind": "io"
+          },
+          "expect": {
+            "state": "loading",
+            "entity": {
+              "readError": "disk gone"
+            }
+          }
+        },
+        {
+          "event": "READ_ABORTED",
+          "from": "loading",
+          "payload": {},
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "STORE_FAILED",
+                "payload": {
+                  "key": "k",
+                  "message": "disk gone"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "note": "G-STD-518: a read that fails after the open still closes the descriptor, then answers STORE_FAILED with the read's reason"
     }
   ]
 }

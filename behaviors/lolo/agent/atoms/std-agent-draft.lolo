@@ -54,18 +54,23 @@ orbital AgentDraftOrbital {
         @description "Most drafts of one target read whole to replace a draft of the same kind. More than that is refused instead of keeping a second copy."
         @synonyms "draft cap"
         @tier "policy"
+      callKeyPrefix : string = "tool-call:"
+        @label "Call key prefix"
+        @description "The start of the key std-agent-tool-loop gives a dispatched tool call; the call id follows it."
+        @tier "policy"
     }
     initial: ready
 
     state ready {
       INIT -> ready
-      TOOL_PENDING -> ready
-        (set @entity.callId @payload.callId)
       DRAFT_CHANGE -> ready when (not (array/includes @config.kinds @payload.kind))
+        (set @entity.callId (str/slice @payload.key (str/len @config.callKeyPrefix)))
         (emit TOOL_FAILED { callId: @entity.callId, error: (str/concat "kind must be one of: " (str/join @config.kinds ", ")) })
       DRAFT_CHANGE -> ready when (and (array/includes @config.kinds @payload.kind) (= (str/trim @payload.target) ""))
+        (set @entity.callId (str/slice @payload.key (str/len @config.callKeyPrefix)))
         (emit TOOL_FAILED { callId: @entity.callId, error: "the target is empty" })
       DRAFT_CHANGE -> saving when (and (array/includes @config.kinds @payload.kind) (!= (str/trim @payload.target) ""))
+        (set @entity.callId (str/slice @payload.key (str/len @config.callKeyPrefix)))
         (set @entity.target @payload.target)
         (set @entity.kind @payload.kind)
         (set @entity.title (default @payload.title ""))
@@ -80,7 +85,6 @@ orbital AgentDraftOrbital {
 
     state saving {
       INIT -> ready
-      TOOL_PENDING -> saving
       DraftsOfTarget -> ready when (> ?totalCount (array/len ?data))
         (emit TOOL_FAILED { callId: @entity.callId, error: (str/concat "the target has " ?totalCount " drafts, over the maxDrafts cap of " @config.maxDrafts) })
       DraftsOfTarget -> saving when (and (<= ?totalCount (array/len ?data)) (> (array/len (array/filter ?data (fn d (= @d.kind @entity.kind)))) 0))
@@ -134,12 +138,8 @@ orbital AgentDraftOrbital {
     }
 
     listens {
-      *.TOOL_PENDING -> TOOL_PENDING
-      TOOL_PENDING {
-        callId : string!
-        tool : string!
-      }
       DRAFT_CHANGE -> input {
+        key : CallKey @description "The loop's key for the call, filled by std-agent-tool-loop: `tool-call:` followed by the call id"
         target : string! @description "What the change is for, exactly as the app names it in your instructions or page context"
         kind : string! @description "The kind of change, one of the kinds your instructions name"
         title : string! @description "One short line saying what you changed, for the person to read above the change"

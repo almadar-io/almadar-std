@@ -19,7 +19,7 @@ type PatternEventProp = { pattern : string!, prop : string!, field : string! }
 type OrbCommandArgs = { argv : [string]!, cwd : string! }
 type OrbFinding = { code : string!, path : string!, message : string!, suggestion : string!, severity : "warning" | "error", validValues : [string], entity : string, field : string }
 type TrcVal = string | number | boolean | [TrcVal?] | Map string TrcVal?
-type TrcField = { type : string, label : string, description : string, synonyms : string, tier : string, required : boolean, default : TrcVal? }
+type TrcField = { type : string, label : string, description : string, synonyms : string, tier : string, required : boolean, nullable : boolean?, default : TrcVal? }
 type TrcStrings = [string]
 type TrcEmit = { event : string!, definerKnob : string }
 type TrcKey = { key : string!, name : string }
@@ -108,8 +108,8 @@ orbital OrbLintTraitRefConfigOrbital {
                       (array/concat
                         (array/map (array/sort (array/filter (object/keys @cfg) (fn k (not (array/includes @declKeys @k))))) (fn key
                           { code: @config.codes.tConfigUnknownCallSiteKey.code, path: (str/concat @path ".config(" @key ")"), message: (str/concat "Call-site config key '" @key "' does not match any declared config knob on referenced trait '" @nm "'. It silently no-ops. Declared knobs: " @declStr "."), suggestion: "", severity: "error", validValues: @declKeys }))
-                        (array/map (array/sort (array/filter (object/keys @declared) (fn k (and (= (object/get (object/get @declared @k) "required" false) true) (= (object/get (object/get @declared @k) "default" null) null) (not (array/includes (object/keys @cfg) @k)))))) (fn key
-                          { code: @config.codes.tConfigMissingRequiredKey.code, path: @path, message: (str/concat "Referenced trait '" @nm "' declares config knob '" @key "' as required (`!`), but this call site's config block does not supply it. Declared knobs: " @declStr "."), suggestion: (str/concat "Supply `" @key "` in this trait reference's config block (a literal, an `" (quote "@") "config." @key "` forward, or another binding)."), severity: "error" })))))))))))))
+                        (array/map (array/sort (array/filter (object/keys @declared) (fn k (and (or (= (object/get (object/get @declared @k) "required" false) true) (= (object/get (object/get @declared @k) "nullable" true) false)) (= (object/get (object/get @declared @k) "default" null) null) (not (array/includes (object/keys @cfg) @k)))))) (fn key
+                          { code: @config.codes.tConfigMissingRequiredKey.code, path: @path, message: (str/concat "Referenced trait '" @nm "' declares config knob '" @key "' with no default and not optional (`!`, or unmarked with no `?`), but this call site's config block does not supply it. Declared knobs: " @declStr "."), suggestion: (str/concat "Supply `" @key "` in this trait reference's config block (a literal, an `" (quote "@") "config." @key "` forward, or another binding), or declare it `T?` upstream if it is optional."), severity: "error" })))))))))))))
         (set @entity.propsReady false)
         (emit LINT_FOUND { rule: "trait-ref-config", scope: "", findings: @entity.findings })
     }

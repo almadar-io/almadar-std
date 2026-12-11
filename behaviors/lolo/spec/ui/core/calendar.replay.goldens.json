@@ -277,7 +277,11 @@
                 "i18n/t",
                 "std-calendar:search"
                ],
-               "type": "search-input"
+               "type": "search-input",
+               "aria-label": [
+                "i18n/t",
+                "std-calendar:search"
+               ]
               }
              ],
              "direction": "horizontal",
@@ -348,8 +352,6 @@
             ],
             "fields": [],
             "gap": "md",
-            "groupBy": "date",
-            "groupFormat": "date",
             "itemActions": [
              "array/filter",
              "@config.agendaItemActions",
@@ -474,7 +476,137 @@
             "surface": "none",
             "itemClickEvent": "CALENDAR_EVENT_OPENED",
             "type": "data-list",
-            "variant": "default"
+            "variant": "default",
+            "groups": [
+             "array/reduce",
+             [
+              "array/filter",
+              "@payload.data",
+              [
+               "fn",
+               "item",
+               [
+                "!=",
+                "@item.status",
+                "cancelled"
+               ]
+              ]
+             ],
+             [],
+             [
+              "fn",
+              [
+               "acc",
+               "row"
+              ],
+              [
+               "let",
+               [
+                [
+                 "k",
+                 [
+                  "if",
+                  [
+                   "validate/required",
+                   [
+                    "object/get",
+                    "@row",
+                    "date"
+                   ]
+                  ],
+                  [
+                   "time/format-locale",
+                   [
+                    "object/get",
+                    "@row",
+                    "date"
+                   ],
+                   "date"
+                  ],
+                  ""
+                 ]
+                ]
+               ],
+               [
+                "if",
+                [
+                 "array/some",
+                 [
+                  "default",
+                  "@acc",
+                  []
+                 ],
+                 [
+                  "fn",
+                  "g",
+                  [
+                   "=",
+                   [
+                    "object/get",
+                    "@g",
+                    "label"
+                   ],
+                   "@k"
+                  ]
+                 ]
+                ],
+                [
+                 "array/map",
+                 [
+                  "default",
+                  "@acc",
+                  []
+                 ],
+                 [
+                  "fn",
+                  "g",
+                  [
+                   "if",
+                   [
+                    "=",
+                    [
+                     "object/get",
+                     "@g",
+                     "label"
+                    ],
+                    "@k"
+                   ],
+                   [
+                    "object/set",
+                    "@g",
+                    "items",
+                    [
+                     "array/append",
+                     [
+                      "object/get",
+                      "@g",
+                      "items"
+                     ],
+                     "@row"
+                    ]
+                   ],
+                   "@g"
+                  ]
+                 ]
+                ],
+                [
+                 "array/append",
+                 [
+                  "default",
+                  "@acc",
+                  []
+                 ],
+                 {
+                  "label": "@k",
+                  "items": [
+                   "@row"
+                  ]
+                 }
+                ]
+               ]
+              ]
+             ]
+            ]
            }
           ],
           "className": "w-full p-card-md @container",
@@ -595,7 +727,11 @@
                  "i18n/t",
                  "std-calendar:search"
                 ],
-                "type": "search-input"
+                "type": "search-input",
+                "aria-label": [
+                 "i18n/t",
+                 "std-calendar:search"
+                ]
                }
               ],
               "direction": "horizontal",
@@ -751,7 +887,11 @@
                  "i18n/t",
                  "std-calendar:search"
                 ],
-                "type": "search-input"
+                "type": "search-input",
+                "aria-label": [
+                 "i18n/t",
+                 "std-calendar:search"
+                ]
                }
               ],
               "direction": "horizontal",
@@ -1049,7 +1189,11 @@
                 "i18n/t",
                 "std-calendar:search"
                ],
-               "type": "search-input"
+               "type": "search-input",
+               "aria-label": [
+                "i18n/t",
+                "std-calendar:search"
+               ]
               }
              ],
              "direction": "horizontal",
@@ -1116,8 +1260,6 @@
             ],
             "fields": [],
             "gap": "md",
-            "groupBy": "date",
-            "groupFormat": "date",
             "itemActions": [
              "array/filter",
              "@config.agendaItemActions",
@@ -1242,7 +1384,133 @@
             "surface": "none",
             "itemClickEvent": "CALENDAR_EVENT_OPENED",
             "type": "data-list",
-            "variant": "default"
+            "variant": "default",
+            "groups": [
+             "array/reduce",
+             [
+              "array/filter",
+              "@payload.data",
+              [
+               "fn",
+               "item",
+               true
+              ]
+             ],
+             [],
+             [
+              "fn",
+              [
+               "acc",
+               "row"
+              ],
+              [
+               "let",
+               [
+                [
+                 "k",
+                 [
+                  "if",
+                  [
+                   "validate/required",
+                   [
+                    "object/get",
+                    "@row",
+                    "date"
+                   ]
+                  ],
+                  [
+                   "time/format-locale",
+                   [
+                    "object/get",
+                    "@row",
+                    "date"
+                   ],
+                   "date"
+                  ],
+                  ""
+                 ]
+                ]
+               ],
+               [
+                "if",
+                [
+                 "array/some",
+                 [
+                  "default",
+                  "@acc",
+                  []
+                 ],
+                 [
+                  "fn",
+                  "g",
+                  [
+                   "=",
+                   [
+                    "object/get",
+                    "@g",
+                    "label"
+                   ],
+                   "@k"
+                  ]
+                 ]
+                ],
+                [
+                 "array/map",
+                 [
+                  "default",
+                  "@acc",
+                  []
+                 ],
+                 [
+                  "fn",
+                  "g",
+                  [
+                   "if",
+                   [
+                    "=",
+                    [
+                     "object/get",
+                     "@g",
+                     "label"
+                    ],
+                    "@k"
+                   ],
+                   [
+                    "object/set",
+                    "@g",
+                    "items",
+                    [
+                     "array/append",
+                     [
+                      "object/get",
+                      "@g",
+                      "items"
+                     ],
+                     "@row"
+                    ]
+                   ],
+                   "@g"
+                  ]
+                 ]
+                ],
+                [
+                 "array/append",
+                 [
+                  "default",
+                  "@acc",
+                  []
+                 ],
+                 {
+                  "label": "@k",
+                  "items": [
+                   "@row"
+                  ]
+                 }
+                ]
+               ]
+              ]
+             ]
+            ]
            }
           ],
           "className": "w-full p-card-md @container",
@@ -1363,7 +1631,11 @@
                  "i18n/t",
                  "std-calendar:search"
                 ],
-                "type": "search-input"
+                "type": "search-input",
+                "aria-label": [
+                 "i18n/t",
+                 "std-calendar:search"
+                ]
                }
               ],
               "direction": "horizontal",
@@ -1515,7 +1787,11 @@
                  "i18n/t",
                  "std-calendar:search"
                 ],
-                "type": "search-input"
+                "type": "search-input",
+                "aria-label": [
+                 "i18n/t",
+                 "std-calendar:search"
+                ]
                }
               ],
               "direction": "horizontal",
@@ -1803,7 +2079,11 @@
                 "i18n/t",
                 "std-calendar:search"
                ],
-               "type": "search-input"
+               "type": "search-input",
+               "aria-label": [
+                "i18n/t",
+                "std-calendar:search"
+               ]
               }
              ],
              "direction": "horizontal",
@@ -1870,8 +2150,6 @@
             ],
             "fields": [],
             "gap": "md",
-            "groupBy": "date",
-            "groupFormat": "date",
             "itemActions": [
              "array/filter",
              "@config.agendaItemActions",
@@ -1996,7 +2274,133 @@
             "surface": "none",
             "itemClickEvent": "CALENDAR_EVENT_OPENED",
             "type": "data-list",
-            "variant": "default"
+            "variant": "default",
+            "groups": [
+             "array/reduce",
+             [
+              "array/filter",
+              "@payload.data",
+              [
+               "fn",
+               "item",
+               true
+              ]
+             ],
+             [],
+             [
+              "fn",
+              [
+               "acc",
+               "row"
+              ],
+              [
+               "let",
+               [
+                [
+                 "k",
+                 [
+                  "if",
+                  [
+                   "validate/required",
+                   [
+                    "object/get",
+                    "@row",
+                    "date"
+                   ]
+                  ],
+                  [
+                   "time/format-locale",
+                   [
+                    "object/get",
+                    "@row",
+                    "date"
+                   ],
+                   "date"
+                  ],
+                  ""
+                 ]
+                ]
+               ],
+               [
+                "if",
+                [
+                 "array/some",
+                 [
+                  "default",
+                  "@acc",
+                  []
+                 ],
+                 [
+                  "fn",
+                  "g",
+                  [
+                   "=",
+                   [
+                    "object/get",
+                    "@g",
+                    "label"
+                   ],
+                   "@k"
+                  ]
+                 ]
+                ],
+                [
+                 "array/map",
+                 [
+                  "default",
+                  "@acc",
+                  []
+                 ],
+                 [
+                  "fn",
+                  "g",
+                  [
+                   "if",
+                   [
+                    "=",
+                    [
+                     "object/get",
+                     "@g",
+                     "label"
+                    ],
+                    "@k"
+                   ],
+                   [
+                    "object/set",
+                    "@g",
+                    "items",
+                    [
+                     "array/append",
+                     [
+                      "object/get",
+                      "@g",
+                      "items"
+                     ],
+                     "@row"
+                    ]
+                   ],
+                   "@g"
+                  ]
+                 ]
+                ],
+                [
+                 "array/append",
+                 [
+                  "default",
+                  "@acc",
+                  []
+                 ],
+                 {
+                  "label": "@k",
+                  "items": [
+                   "@row"
+                  ]
+                 }
+                ]
+               ]
+              ]
+             ]
+            ]
            }
           ],
           "className": "w-full p-card-md @container",
@@ -2117,7 +2521,11 @@
                  "i18n/t",
                  "std-calendar:search"
                 ],
-                "type": "search-input"
+                "type": "search-input",
+                "aria-label": [
+                 "i18n/t",
+                 "std-calendar:search"
+                ]
                }
               ],
               "direction": "horizontal",
@@ -2269,7 +2677,11 @@
                  "i18n/t",
                  "std-calendar:search"
                 ],
-                "type": "search-input"
+                "type": "search-input",
+                "aria-label": [
+                 "i18n/t",
+                 "std-calendar:search"
+                ]
                }
               ],
               "direction": "horizontal",

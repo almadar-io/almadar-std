@@ -1,7 +1,7 @@
 app std-agent-builder [
   version: "3.0.0",
   kernel: { "guest": [spawn] },
-  description: "Agent builder — turns a request into a behavior by walking a ladder of caching tiers, cheapest first. START { request, orbitalName, context } embeds the request with std-llm (LLM_EMBED) and walks `ladder`: each step ranks its source by cosine similarity — installed behaviors under its registry folders (`behavior/catalog`), or a pool (POOL_SEARCH, answered by POOL_FOUND from std-agent-pool) — and when the best match reaches the step's threshold runs the step's action, otherwise goes to the next step. Actions: `mount` builds the best match's own orbital, with its traits and pages, as a program of its own (`program/eval`); `adopt` serves the best match as it is, no model call; `fill` describes the best match (`behavior/describe`), asks the model once to set its knobs and the extra `fillFields`, applies them (`behavior/apply`) and evaluates the result (`program/eval`), then checks the written program with the std lints (`orb validate <file> --final --deny-warnings --json` through std-cli; the binary ORB_BIN names when it is set, else the `orb` on PATH), feeding validator and lint issues back for up to `maxRepairs` repair turns. BUILD_PROGRESS streams each step; BUILD_COMPLETE { orbitalName, behavior, value, tier, fields } carries the behavior and the step that served it; BUILD_REJECTED { error, errors } follows an exhausted ladder or a failed build. The default ladder mounts the closest UI molecule, as earlier versions did. A ladder step out of range, a missing fill target, or a fill tool that cannot be built from the knobs ends in BUILD_REJECTED with a named error.",
+  description: "Agent builder — turns a request into a behavior by walking a ladder of caching tiers, cheapest first. START { request, orbitalName, context } embeds the request with std-llm (LLM_EMBED) and walks `ladder`: each step ranks its source by cosine similarity — installed behaviors under its registry folders (asked of std-catalog-vectors with CATALOG_VECTORS_ASK, which answers rows with their vectors, ranked by std-catalog-rank), or a pool (POOL_SEARCH, answered by POOL_FOUND from std-agent-pool) — and when the best match reaches the step's threshold runs the step's action, otherwise goes to the next step. Actions: `mount` builds the best match's own orbital, with its traits and pages, as a program of its own (`program/eval`); `adopt` serves the best match as it is, no model call; `fill` describes the best match (`behavior/describe`), asks the model once to set its knobs and the extra `fillFields`, applies them (`behavior/apply`) and evaluates the result (`program/eval`), then checks the written program with the std lints (`orb validate <file> --final --deny-warnings --json` through std-cli; the binary ORB_BIN names when it is set, else the `orb` on PATH), feeding validator and lint issues back for up to `maxRepairs` repair turns. BUILD_PROGRESS streams each step; BUILD_COMPLETE { orbitalName, behavior, value, tier, fields } carries the behavior and the step that served it; BUILD_REJECTED { error, errors } follows an exhausted ladder or a failed build. The default ladder mounts the closest UI molecule, as earlier versions did. A ladder step out of range, a missing fill target, or a fill tool that cannot be built from the knobs ends in BUILD_REJECTED with a named error.",
   net: { "api.openai.com:443": [tcp], "openrouter.ai:443": [tcp] },
   exec: [env ORB_BIN, "orb"],
   env: ["PATH", "HOME"]
@@ -10,10 +10,19 @@ app std-agent-builder [
 
 type AgentBuilderCatalogHit = {
   behavior : string!
-  description : string
-  traits : [trait]!
+  package : string!
+  topic : string!
+  level : string!
+  description : string!
+  traits : [trait]
   value : behavior!
-  vectors : Map string [number]
+  vectors : Map string [number]!
+}
+type AgentBuilderRankedHit = {
+  behavior : string!
+  description : string!
+  value : behavior!
+  score : number!
 }
 type PoolHit = {
   id : string!
@@ -170,6 +179,7 @@ uses Http from "std/behaviors/std-http-client"
 uses Frame from "std/behaviors/std-http-frame"
 
 uses Delay from "std/behaviors/std-delay"
+uses Rank from "std/behaviors/std-catalog-rank"
 uses Cli from "std/behaviors/std-cli"
 
 type JsonValue = string | number | boolean | [JsonValue] | Map string JsonValue
@@ -289,31 +299,26 @@ orbital AgentBuilderOrbital {
         (set @entity.status failed)
         (emit BUILD_REJECTED { error: "The model returned no embedding", errors: [] })
       STEP -> searching when (and (validate/required (array/nth @config.ladder @entity.step)) (and (< @entity.step (array/len @config.ladder)) (= (object/get (array/nth @config.ladder @entity.step) source) "catalog")))
-        (behavior/catalog { paths: (object/get (array/nth @config.ladder @entity.step) scope []) } {
-          emit: { failure: BUILD_FAILED, success: CATALOG_LISTED }
-        })
+        (emit CATALOG_VECTORS_ASK { paths: (object/get (array/nth @config.ladder @entity.step) scope []), exposure: [], traits: true })
       STEP -> searching when (and (validate/required (array/nth @config.ladder @entity.step)) (and (< @entity.step (array/len @config.ladder)) (= (object/get (array/nth @config.ladder @entity.step) source) "pool")))
         (emit POOL_SEARCH { vector: @entity.queryVector, take: (object/get (array/nth @config.ladder @entity.step) take 5) })
       STEP -> failed when (>= @entity.step (array/len @config.ladder))
         (set @entity.error "No tier of the ladder could serve the request")
         (set @entity.status failed)
         (emit BUILD_REJECTED { error: "No tier of the ladder could serve the request", errors: [] })
-      CATALOG_LISTED -> failed when (> (array/len (array/filter ?value (fn e (= (array/len (object/get (default @e.vectors {}) description [])) 0)))) 0)
-        (let ((msg (str/concat "candidate " (object/get (default (array/first (array/filter ?value (fn e (= (array/len (object/get (default @e.vectors {}) description [])) 0)))) {}) behavior "") " has no embedding vector: a plain behavior/catalog listing carries none, and a tier ranks by meaning only over rows from std-catalog-vectors")))
-          (do
-            (set @entity.error @msg)
-            (set @entity.status failed)
-            (emit BUILD_REJECTED { error: @msg, errors: [] })))
-      CATALOG_LISTED -> failed when (> (array/len (array/filter (array/filter ?value (fn e (> (array/len (object/get (default @e.vectors {}) description [])) 0))) (fn e (= (array/cosine (object/get (default @e.vectors {}) description []) @entity.queryVector) null)))) 0)
-        (let ((bad (array/first (array/filter (array/filter ?value (fn e (> (array/len (object/get (default @e.vectors {}) description [])) 0))) (fn e (= (array/cosine (object/get (default @e.vectors {}) description []) @entity.queryVector) null))))))
-          (let ((msg (str/concat "candidate " (object/get @bad behavior) " was embedded with " (array/len (object/get (default @bad.vectors {}) description [])) " dims, the query with " (array/len @entity.queryVector))))
-            (do
-              (set @entity.error @msg)
-              (set @entity.status failed)
-              (emit BUILD_REJECTED { error: @msg, errors: [] }))))
-      CATALOG_LISTED -> searching when (= (array/len (array/filter (array/filter ?value (fn e (> (array/len (object/get (default @e.vectors {}) description [])) 0))) (fn e (= (array/cosine (object/get (default @e.vectors {}) description []) @entity.queryVector) null)))) 0)
-        (set @entity.ranked (array/sort (array/flatten (array/map (array/filter ?value (fn e (> (array/len (object/get (default @e.vectors {}) description [])) 0))) (fn e (let ((s (array/cosine (object/get (default @e.vectors {}) description []) @entity.queryVector))) (if (= @s null) [] [{ behavior: @e.behavior, value: @e.value, description: (object/get @e description ""), fields: {}, score: @s }]))))) score desc))
+      CATALOG_VECTORS_ROWS -> searching
+        (emit BLD_RANK { rows: ?rows, queryVector: @entity.queryVector })
+      CATALOG_VECTORS_REFUSED -> failed
+        (set @entity.error ?detail)
+        (set @entity.status failed)
+        (emit BUILD_REJECTED { error: ?detail, errors: [] })
+      BLD_RANKED -> searching
+        (set @entity.ranked (array/map ?rows (fn e { behavior: @e.behavior, value: @e.value, description: @e.description, fields: {}, score: @e.score })))
         (emit RANKED {})
+      BLD_RANK_REFUSED -> failed
+        (set @entity.error ?detail)
+        (set @entity.status failed)
+        (emit BUILD_REJECTED { error: ?detail, errors: [] })
       POOL_FOUND -> searching
         (set @entity.ranked (array/map ?hits (fn h { behavior: @h.behavior, value: @h.value, description: (object/get @h description ""), fields: (object/get @h fields {}), score: @h.score })))
         (emit RANKED {})
@@ -657,9 +662,18 @@ orbital AgentBuilderOrbital {
       }
         @description "Ask std-llm's decision model to pick one of the ranked building blocks."
         @tier "internal"
-      CATALOG_LISTED {
-        value : [AgentBuilderCatalogHit]!
+      CATALOG_VECTORS_ASK -> external {
+        paths : [string]!
+        exposure : [string]!
+        traits : boolean!
       }
+        @description "A catalog step asks std-catalog-vectors for its folders with their description vectors; its CATALOG_VECTORS_ROWS or CATALOG_VECTORS_REFUSED answers."
+        @tier "internal"
+      BLD_RANK {
+        rows : [AgentBuilderCatalogHit]!
+        queryVector : [number]!
+      }
+        @description "Internal: ask std-catalog-rank to rank the step's rows against the request's vector."
         @tier "internal"
       DESCRIBED {
         value : BehaviorDescription!
@@ -701,6 +715,25 @@ orbital AgentBuilderOrbital {
       }
         @description "Build a behavior for the request; orbitalName names the program a mount or fill writes; context is any extra the fill turn should know."
       RESET
+      CATALOG_VECTORS_ROWS {
+        rows : [AgentBuilderCatalogHit]!
+        model : string!
+      }
+        @description "std-catalog-vectors' answer to a catalog step's ask: the folders' behaviors with their vectors."
+      CATALOG_VECTORS_REFUSED {
+        code : string!
+        detail : string!
+      }
+        @description "std-catalog-vectors' refusal of a catalog step's ask."
+      BuilderRank.CATALOG_RANKED -> BLD_RANKED
+      BuilderRank.CATALOG_RANK_REFUSED -> BLD_RANK_REFUSED
+      BLD_RANKED {
+        rows : [AgentBuilderRankedHit]!
+      }
+      BLD_RANK_REFUSED {
+        code : string!
+        detail : string!
+      }
       POOL_FOUND {
         hits : [PoolHit]!
       }
@@ -738,6 +771,12 @@ orbital AgentBuilderOrbital {
       TOOLS_FAILED {
         error : string!
       }
+    }
+  }
+
+  trait BuilderRank = Rank.traits.CatalogRank {
+    listens {
+      BuilderPipeline.BLD_RANK -> CATALOG_RANK
     }
   }
 
@@ -945,5 +984,5 @@ orbital AgentBuilderOrbital {
     }
   }
 
-  page boot as AgentBuilderPage -> BuilderPipeline, BuilderLintCli, BuilderTools, BuilderLlm, BldEmbedWait, BldEmbedRequest, BldEmbedRequestDelay, BldEmbedRequestDeadline, BldEmbedHttp, BldEmbedHttpFrame, BldChatRequest, BldChatRequestDelay, BldChatRequestDeadline, BldChatHttp, BldChatHttpFrame, BldJevRequest, BldJevRequestDelay, BldJevRequestDeadline, BldJevHttp, BldJevHttpFrame
+  page boot as AgentBuilderPage -> BuilderPipeline, BuilderRank, BuilderLintCli, BuilderTools, BuilderLlm, BldEmbedWait, BldEmbedRequest, BldEmbedRequestDelay, BldEmbedRequestDeadline, BldEmbedHttp, BldEmbedHttpFrame, BldChatRequest, BldChatRequestDelay, BldChatRequestDeadline, BldChatHttp, BldChatHttpFrame, BldJevRequest, BldJevRequestDelay, BldJevRequestDeadline, BldJevHttp, BldJevHttpFrame
 }

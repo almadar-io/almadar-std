@@ -7,7 +7,7 @@ app std-review-pins [
 ;; @capabilities "pin feedback on a live app, review comments on a prototype, client questions on a page, design review pins, annotate a running screen"
 
 type ReviewPinRow = { id : string!, subject : string!, route : string!, x : number!, y : number!, kind : "feedback" | "question"!, body : string!, authorId : string!, authorName : string!, status : "open" | "resolved"!, parentId : string!, createdAt : string!, targetTrait : string, targetPattern : string, targetText : string, targetOrbital : string, targetState : string, targetEvent : string, targetSlot : string, targetPath : string, actionStatus : string, actionLabel : string, actionDetail : string, actionOffers : [string] }
-type ReviewLink = { name : string!, version : string!, behavior : string!, label : string!, route : string!, path : string? }
+type ReviewLink = { name : string!, version : string!, behavior : behavior!, label : string!, route : string!, path : string? }
 type ReviewProgram = { name : string, orbitals : [orbital] }
 type ReviewProgramRead = { program : ReviewProgram! }
 type ReviewTraitName = { name : string }
@@ -515,7 +515,7 @@ orbital ReviewPinsOrbital {
         @label "Most pins read"
         @description "The most pins and replies of one subject the board reads."
         @tier "policy"
-      contentTrait : trait
+      contentTrait : trait?
         @label "Reviewed view"
         @description "The trait whose view reviewers pin feedback on."
         @tier "domain"
@@ -820,18 +820,18 @@ orbital ReviewPinsOrbital {
       INIT -> idle when (and (!= (default ?version "") "") (array/some @config.reviews (fn r (and (= @r.name (default ?name "")) (= @r.version (default ?version "")) (= (default @r.path "") "")))))
         (let ((link (array/find @config.reviews (fn r (and (= @r.name ?name) (= @r.version ?version))))))
           (do
-            (set @entity.openedBehavior @link.behavior)
+            (set @entity.openedBehavior @link.behavior.behavior)
             (set @entity.openedRoute @link.route)
             (emit GUEST_START_ROUTE { route: @link.route })
             (emit REVIEW_OPEN { subject: (str/concat @link.name "/" ?version), route: @link.route })
-            (if (array/some @entity.leaves (fn l (= @l.behavior @link.behavior)))
-              (let ((leaf (array/find @entity.leaves (fn l (= @l.behavior @link.behavior)))))
+            (if (array/some @entity.leaves (fn l (= @l.behavior @link.behavior.behavior)))
+              (let ((leaf (array/find @entity.leaves (fn l (= @l.behavior @link.behavior.behavior)))))
                 (do
                   (set @entity.wanted "")
                   (emit LOAD_BEHAVIOR { behavior: @leaf.behavior, value: @leaf.value })))
               (if @entity.listed
-                (emit REVIEW_REFUSED { title: @config.missingTitle, message: @link.behavior })
-                (set @entity.wanted @link.behavior)))))
+                (emit REVIEW_REFUSED { title: @config.missingTitle, message: @link.behavior.behavior })
+                (set @entity.wanted @link.behavior.behavior)))))
       REOPEN -> idle when (!= @entity.openedPath "")
         (emit GUEST_START_ROUTE { route: @entity.openedRoute })
         (emit LOAD_PROGRAM_FILE { path: @entity.openedPath })
