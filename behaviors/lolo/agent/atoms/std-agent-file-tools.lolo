@@ -25,7 +25,7 @@ orbital AgentFileToolsOrbital {
     toLine : number @description "The last line of a line read." = 1
     oldText : string @description "The text an edit replaces." = ""
     newText : string @description "The text an edit puts in its place." = ""
-    scope : [string] @description "The workspace files a write or an edit may touch, as SCOPE_SET named them; empty lets every workspace file be written. Reads are never limited by it." = []
+    scope : [string] @description "The workspace files a write or an edit may touch, as SCOPE_SET named them; empty lets every workspace file be written. Reads are limited by it only when readsInScope is set." = []
   }
 
   trait PdfCli = Pdf.traits.PdfCli {
@@ -65,6 +65,10 @@ orbital AgentFileToolsOrbital {
         @label "Workspace root"
         @description "A directory under the working directory, ending with /, that every tool path is relative to; empty is the working directory itself. The composer sets it and grants the fs access it names."
         @tier "policy"
+      readsInScope : boolean = false
+        @label "Reads stay in the scope's folder"
+        @description "When true and SCOPE_SET named files, read_file, search_file, read_lines, list_files and glob answer only paths in the folders of those files; a composer serving several people sets it so one person's run cannot read another's files."
+        @tier "policy"
       maxReadChars : number = 0
         @label "Largest file read_file returns"
         @description "A file with more characters than this is refused by read_file with directions to search_file and read_lines, so one read cannot fill the model's context; 0 returns every file whole."
@@ -81,9 +85,11 @@ orbital AgentFileToolsOrbital {
 
       READ_FILE -> ready when (or (os/path-is-absolute @payload.path) (== (os/path-normalize @payload.path) "..") (str/startsWith (os/path-normalize @payload.path) "../"))
         (emit TOOL_FAILED { callId: @entity.callId, error: "the path is outside the workspace" })
-      READ_FILE -> ready when (and (not (or (os/path-is-absolute @payload.path) (== (os/path-normalize @payload.path) "..") (str/startsWith (os/path-normalize @payload.path) "../"))) (str/endsWith (str/lower @payload.path) ".pdf"))
+      READ_FILE -> ready when (and (not (or (os/path-is-absolute @payload.path) (== (os/path-normalize @payload.path) "..") (str/startsWith (os/path-normalize @payload.path) "../"))) (and @config.readsInScope (> (array/len @entity.scope) 0) (not (array/some @entity.scope (fn s (or (= (os/path-normalize @payload.path) @s) (= (os/path-dir @s) "") (= (os/path-dir @s) ".") (= (os/path-normalize @payload.path) (os/path-dir @s)) (str/startsWith (os/path-normalize @payload.path) (str/concat (os/path-dir @s) "/"))))))))
+        (emit TOOL_FAILED { callId: @entity.callId, error: "the path is outside the folder this run works in" })
+      READ_FILE -> ready when (and (not (or (os/path-is-absolute @payload.path) (== (os/path-normalize @payload.path) "..") (str/startsWith (os/path-normalize @payload.path) "../"))) (not (and @config.readsInScope (> (array/len @entity.scope) 0) (not (array/some @entity.scope (fn s (or (= (os/path-normalize @payload.path) @s) (= (os/path-dir @s) "") (= (os/path-dir @s) ".") (= (os/path-normalize @payload.path) (os/path-dir @s)) (str/startsWith (os/path-normalize @payload.path) (str/concat (os/path-dir @s) "/")))))))) (str/endsWith (str/lower @payload.path) ".pdf"))
         (os/realpath { anchor: "cwd", path: (str/concat @config.rootDir @payload.path) } { emit: { success: PDF_PATH, failure: FILE_FAILED } })
-      READ_FILE -> ready when (and (not (or (os/path-is-absolute @payload.path) (== (os/path-normalize @payload.path) "..") (str/startsWith (os/path-normalize @payload.path) "../"))) (not (str/endsWith (str/lower @payload.path) ".pdf")))
+      READ_FILE -> ready when (and (not (or (os/path-is-absolute @payload.path) (== (os/path-normalize @payload.path) "..") (str/startsWith (os/path-normalize @payload.path) "../"))) (not (and @config.readsInScope (> (array/len @entity.scope) 0) (not (array/some @entity.scope (fn s (or (= (os/path-normalize @payload.path) @s) (= (os/path-dir @s) "") (= (os/path-dir @s) ".") (= (os/path-normalize @payload.path) (os/path-dir @s)) (str/startsWith (os/path-normalize @payload.path) (str/concat (os/path-dir @s) "/")))))))) (not (str/endsWith (str/lower @payload.path) ".pdf")))
         (set @entity.op read)
         (set @entity.path @payload.path)
         (os/read-file { anchor: "cwd", path: (str/concat @config.rootDir @payload.path) } { emit: { success: FILE_READ, failure: FILE_FAILED } })
@@ -129,7 +135,9 @@ orbital AgentFileToolsOrbital {
 
       SEARCH_FILE -> ready when (or (os/path-is-absolute @payload.path) (== (os/path-normalize @payload.path) "..") (str/startsWith (os/path-normalize @payload.path) "../"))
         (emit TOOL_FAILED { callId: @entity.callId, error: "the path is outside the workspace" })
-      SEARCH_FILE -> ready when (not (or (os/path-is-absolute @payload.path) (== (os/path-normalize @payload.path) "..") (str/startsWith (os/path-normalize @payload.path) "../")))
+      SEARCH_FILE -> ready when (and (not (or (os/path-is-absolute @payload.path) (== (os/path-normalize @payload.path) "..") (str/startsWith (os/path-normalize @payload.path) "../"))) (and @config.readsInScope (> (array/len @entity.scope) 0) (not (array/some @entity.scope (fn s (or (= (os/path-normalize @payload.path) @s) (= (os/path-dir @s) "") (= (os/path-dir @s) ".") (= (os/path-normalize @payload.path) (os/path-dir @s)) (str/startsWith (os/path-normalize @payload.path) (str/concat (os/path-dir @s) "/"))))))))
+        (emit TOOL_FAILED { callId: @entity.callId, error: "the path is outside the folder this run works in" })
+      SEARCH_FILE -> ready when (and (not (or (os/path-is-absolute @payload.path) (== (os/path-normalize @payload.path) "..") (str/startsWith (os/path-normalize @payload.path) "../"))) (not (and @config.readsInScope (> (array/len @entity.scope) 0) (not (array/some @entity.scope (fn s (or (= (os/path-normalize @payload.path) @s) (= (os/path-dir @s) "") (= (os/path-dir @s) ".") (= (os/path-normalize @payload.path) (os/path-dir @s)) (str/startsWith (os/path-normalize @payload.path) (str/concat (os/path-dir @s) "/")))))))))
         (set @entity.op search)
         (set @entity.path @payload.path)
         (set @entity.needle @payload.text)
@@ -137,7 +145,9 @@ orbital AgentFileToolsOrbital {
 
       READ_LINES -> ready when (or (os/path-is-absolute @payload.path) (== (os/path-normalize @payload.path) "..") (str/startsWith (os/path-normalize @payload.path) "../"))
         (emit TOOL_FAILED { callId: @entity.callId, error: "the path is outside the workspace" })
-      READ_LINES -> ready when (not (or (os/path-is-absolute @payload.path) (== (os/path-normalize @payload.path) "..") (str/startsWith (os/path-normalize @payload.path) "../")))
+      READ_LINES -> ready when (and (not (or (os/path-is-absolute @payload.path) (== (os/path-normalize @payload.path) "..") (str/startsWith (os/path-normalize @payload.path) "../"))) (and @config.readsInScope (> (array/len @entity.scope) 0) (not (array/some @entity.scope (fn s (or (= (os/path-normalize @payload.path) @s) (= (os/path-dir @s) "") (= (os/path-dir @s) ".") (= (os/path-normalize @payload.path) (os/path-dir @s)) (str/startsWith (os/path-normalize @payload.path) (str/concat (os/path-dir @s) "/"))))))))
+        (emit TOOL_FAILED { callId: @entity.callId, error: "the path is outside the folder this run works in" })
+      READ_LINES -> ready when (and (not (or (os/path-is-absolute @payload.path) (== (os/path-normalize @payload.path) "..") (str/startsWith (os/path-normalize @payload.path) "../"))) (not (and @config.readsInScope (> (array/len @entity.scope) 0) (not (array/some @entity.scope (fn s (or (= (os/path-normalize @payload.path) @s) (= (os/path-dir @s) "") (= (os/path-dir @s) ".") (= (os/path-normalize @payload.path) (os/path-dir @s)) (str/startsWith (os/path-normalize @payload.path) (str/concat (os/path-dir @s) "/")))))))))
         (set @entity.op lines)
         (set @entity.path @payload.path)
         (set @entity.fromLine @payload.from)
@@ -157,7 +167,9 @@ orbital AgentFileToolsOrbital {
 
       LIST_FILES -> ready when (or (os/path-is-absolute @payload.path) (== (os/path-normalize @payload.path) "..") (str/startsWith (os/path-normalize @payload.path) "../"))
         (emit TOOL_FAILED { callId: @entity.callId, error: "the path is outside the workspace" })
-      LIST_FILES -> ready when (not (or (os/path-is-absolute @payload.path) (== (os/path-normalize @payload.path) "..") (str/startsWith (os/path-normalize @payload.path) "../")))
+      LIST_FILES -> ready when (and (not (or (os/path-is-absolute @payload.path) (== (os/path-normalize @payload.path) "..") (str/startsWith (os/path-normalize @payload.path) "../"))) (and @config.readsInScope (> (array/len @entity.scope) 0) (not (array/some @entity.scope (fn s (or (= (os/path-normalize @payload.path) @s) (= (os/path-dir @s) "") (= (os/path-dir @s) ".") (= (os/path-normalize @payload.path) (os/path-dir @s)) (str/startsWith (os/path-normalize @payload.path) (str/concat (os/path-dir @s) "/"))))))))
+        (emit TOOL_FAILED { callId: @entity.callId, error: "the path is outside the folder this run works in" })
+      LIST_FILES -> ready when (and (not (or (os/path-is-absolute @payload.path) (== (os/path-normalize @payload.path) "..") (str/startsWith (os/path-normalize @payload.path) "../"))) (not (and @config.readsInScope (> (array/len @entity.scope) 0) (not (array/some @entity.scope (fn s (or (= (os/path-normalize @payload.path) @s) (= (os/path-dir @s) "") (= (os/path-dir @s) ".") (= (os/path-normalize @payload.path) (os/path-dir @s)) (str/startsWith (os/path-normalize @payload.path) (str/concat (os/path-dir @s) "/")))))))))
         (set @entity.dir @payload.path)
         (os/list-dir { anchor: "cwd", path: (str/concat @config.rootDir @payload.path) } { emit: { success: DIR_LISTED, failure: FILE_FAILED } })
       DIR_LISTED -> ready
@@ -176,7 +188,9 @@ orbital AgentFileToolsOrbital {
 
       GLOB -> ready when (or (os/path-is-absolute @payload.pattern) (== (os/path-normalize @payload.pattern) "..") (str/startsWith (os/path-normalize @payload.pattern) "../"))
         (emit TOOL_FAILED { callId: @entity.callId, error: "the pattern is outside the workspace" })
-      GLOB -> ready when (not (or (os/path-is-absolute @payload.pattern) (== (os/path-normalize @payload.pattern) "..") (str/startsWith (os/path-normalize @payload.pattern) "../")))
+      GLOB -> ready when (and (not (or (os/path-is-absolute @payload.pattern) (== (os/path-normalize @payload.pattern) "..") (str/startsWith (os/path-normalize @payload.pattern) "../"))) (and @config.readsInScope (> (array/len @entity.scope) 0) (not (array/some @entity.scope (fn s (or (= (os/path-normalize @payload.pattern) @s) (= (os/path-dir @s) "") (= (os/path-dir @s) ".") (= (os/path-normalize @payload.pattern) (os/path-dir @s)) (str/startsWith (os/path-normalize @payload.pattern) (str/concat (os/path-dir @s) "/"))))))))
+        (emit TOOL_FAILED { callId: @entity.callId, error: "the path is outside the folder this run works in" })
+      GLOB -> ready when (and (not (or (os/path-is-absolute @payload.pattern) (== (os/path-normalize @payload.pattern) "..") (str/startsWith (os/path-normalize @payload.pattern) "../"))) (not (and @config.readsInScope (> (array/len @entity.scope) 0) (not (array/some @entity.scope (fn s (or (= (os/path-normalize @payload.pattern) @s) (= (os/path-dir @s) "") (= (os/path-dir @s) ".") (= (os/path-normalize @payload.pattern) (os/path-dir @s)) (str/startsWith (os/path-normalize @payload.pattern) (str/concat (os/path-dir @s) "/")))))))))
         (os/glob { anchor: "cwd", path: (str/concat @config.rootDir @payload.pattern) } { emit: { success: GLOBBED, failure: FILE_FAILED } })
       GLOBBED -> ready
         (emit TOOL_RESULT { callId: @entity.callId, result: (json/stringify (array/map @payload.paths (fn m (os/path-relative @config.rootDir @m)))) })
