@@ -1,2637 +1,2856 @@
 {
- "atom": "../ui/core/atoms/std-browse.lolo",
- "trait": "BrowseItemBrowse",
- "cases": [
-  {
-   "id": "exclude-match-leaves-out-the-rows-of-that-kind-on-the-first-load",
-   "config": {
-    "parentField": "clientId",
-    "excludeMatchField": "kind",
-    "excludeMatchValue": "meeting-minutes"
-   },
-   "steps": [
+  "atom": "../ui/core/atoms/std-browse.lolo",
+  "trait": "BrowseItemBrowse",
+  "cases": [
     {
-     "trait": "BrowseItemBrowse",
-     "from": "browsing",
-     "entity": {
-      "id": "b",
-      "name": "n",
-      "browsePage": 1,
-      "browseTotalCount": 0
-     },
-     "event": "INIT",
-     "payload": {
-      "id": "c1"
-     },
-     "expect": {
-      "fired": true,
-      "state": "loading",
-      "effects": [
-       {
-        "type": "set",
-        "arg0": "@entity.browsePage",
-        "arg1": 1
-       },
-       {
-        "type": "set",
-        "arg0": "@entity.browseParentId"
-       },
-       {
-        "type": "fetch",
-        "arg0": "BrowseItem",
-        "arg1": {
-         "emit": {
-          "failure": "BrowseItemLoadFailed",
-          "success": "BrowseItemLoaded"
-         },
-         "filter": [
-          "and",
-          [
-           "and",
-           [
-            "or",
-            [
-             "=",
-             "clientId",
-             null
-            ],
-            [
-             "and",
-             [
-              "=",
-              [
-               "default",
-               "@payload.id",
-               "@entity.browseParentId"
-              ],
-              ""
-             ],
-             [
-              "=",
-              "parentless",
-              "everything"
-             ]
-            ],
-            [
-             "and",
-             [
-              "or",
-              [
-               "!=",
-               [
-                "default",
-                "@payload.id",
-                "@entity.browseParentId"
-               ],
-               ""
-              ],
-              [
-               "=",
-               "parentless",
-               "parentless"
-              ]
-             ],
-             [
-              "=",
-              [
-               "object/get",
-               "@entity",
-               "clientId"
-              ],
-              [
-               "default",
-               "@payload.id",
-               "@entity.browseParentId"
-              ]
-             ]
+      "id": "exclude-match-leaves-out-the-rows-of-that-kind-on-the-first-load",
+      "config": {
+        "parentField": "clientId",
+        "excludeMatchField": "kind",
+        "excludeMatchValue": "meeting-minutes"
+      },
+      "steps": [
+        {
+          "trait": "BrowseItemBrowse",
+          "from": "browsing",
+          "entity": {
+            "id": "b",
+            "name": "n",
+            "browsePage": 1,
+            "browseTotalCount": 0
+          },
+          "event": "INIT",
+          "payload": {
+            "id": "c1"
+          },
+          "expect": {
+            "fired": true,
+            "state": "loading",
+            "effects": [
+              {
+                "type": "set",
+                "arg0": "@entity.browsePage",
+                "arg1": 1
+              },
+              {
+                "type": "set",
+                "arg0": "@entity.browseParentId"
+              },
+              {
+                "type": "fetch",
+                "arg0": "BrowseItem",
+                "arg1": {
+                  "emit": {
+                    "failure": "BrowseItemLoadFailed",
+                    "success": "BrowseItemLoaded"
+                  },
+                  "filter": [
+                    "and",
+                    [
+                      "and",
+                      [
+                        "or",
+                        [
+                          "=",
+                          "clientId",
+                          null
+                        ],
+                        [
+                          "and",
+                          [
+                            "=",
+                            [
+                              "default",
+                              "@payload.id",
+                              "@entity.browseParentId"
+                            ],
+                            ""
+                          ],
+                          [
+                            "=",
+                            "parentless",
+                            "everything"
+                          ]
+                        ],
+                        [
+                          "and",
+                          [
+                            "or",
+                            [
+                              "!=",
+                              [
+                                "default",
+                                "@payload.id",
+                                "@entity.browseParentId"
+                              ],
+                              ""
+                            ],
+                            [
+                              "=",
+                              "parentless",
+                              "parentless"
+                            ]
+                          ],
+                          [
+                            "=",
+                            [
+                              "object/get",
+                              "@entity",
+                              "clientId"
+                            ],
+                            [
+                              "default",
+                              "@payload.id",
+                              "@entity.browseParentId"
+                            ]
+                          ]
+                        ]
+                      ],
+                      [
+                        "and",
+                        [
+                          "or",
+                          [
+                            "=",
+                            "@config.scopeField",
+                            null
+                          ],
+                          [
+                            "=",
+                            [
+                              "object/get",
+                              "@entity",
+                              "@config.scopeField"
+                            ],
+                            "@user.id"
+                          ]
+                        ],
+                        [
+                          "or",
+                          [
+                            "=",
+                            "@config.initialFilterField",
+                            null
+                          ],
+                          [
+                            "=",
+                            [
+                              "object/get",
+                              "@entity",
+                              "@config.initialFilterField"
+                            ],
+                            ""
+                          ]
+                        ]
+                      ]
+                    ],
+                    [
+                      "or",
+                      [
+                        "=",
+                        "@config.matchField",
+                        null
+                      ],
+                      [
+                        "=",
+                        [
+                          "object/get",
+                          "@entity",
+                          "@config.matchField"
+                        ],
+                        ""
+                      ]
+                    ],
+                    [
+                      "or",
+                      [
+                        "=",
+                        "kind",
+                        null
+                      ],
+                      [
+                        "!=",
+                        [
+                          "object/get",
+                          "@entity",
+                          "kind"
+                        ],
+                        "meeting-minutes"
+                      ]
+                    ],
+                    [
+                      "or",
+                      [
+                        "=",
+                        "@config.excludeOwnField",
+                        null
+                      ],
+                      [
+                        "!=",
+                        [
+                          "object/get",
+                          "@entity",
+                          "@config.excludeOwnField"
+                        ],
+                        "@user.id"
+                      ]
+                    ]
+                  ],
+                  "include": [],
+                  "limit": 10,
+                  "orderBy": "",
+                  "offset": 0
+                }
+              }
             ]
-           ],
-           [
-            "and",
-            [
-             "or",
-             [
-              "=",
-              "@config.scopeField",
-              null
-             ],
-             [
-              "=",
-              [
-               "object/get",
-               "@entity",
-               "@config.scopeField"
-              ],
-              "@user.id"
-             ]
-            ],
-            [
-             "or",
-             [
-              "=",
-              "@config.initialFilterField",
-              null
-             ],
-             [
-              "=",
-              [
-               "object/get",
-               "@entity",
-               "@config.initialFilterField"
-              ],
-              ""
-             ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "match-filter-applies-on-the-first-load",
+      "config": {
+        "parentField": "clientId",
+        "matchField": "kind",
+        "matchValue": "meeting-minutes"
+      },
+      "steps": [
+        {
+          "trait": "BrowseItemBrowse",
+          "from": "browsing",
+          "entity": {
+            "id": "b",
+            "name": "n",
+            "browsePage": 1,
+            "browseTotalCount": 0
+          },
+          "event": "INIT",
+          "payload": {
+            "id": "c1"
+          },
+          "expect": {
+            "fired": true,
+            "state": "loading",
+            "effects": [
+              {
+                "type": "set",
+                "arg0": "@entity.browsePage",
+                "arg1": 1
+              },
+              {
+                "type": "set",
+                "arg0": "@entity.browseParentId"
+              },
+              {
+                "type": "fetch",
+                "arg0": "BrowseItem",
+                "arg1": {
+                  "emit": {
+                    "failure": "BrowseItemLoadFailed",
+                    "success": "BrowseItemLoaded"
+                  },
+                  "filter": [
+                    "and",
+                    [
+                      "and",
+                      [
+                        "or",
+                        [
+                          "=",
+                          "clientId",
+                          null
+                        ],
+                        [
+                          "and",
+                          [
+                            "=",
+                            [
+                              "default",
+                              "@payload.id",
+                              "@entity.browseParentId"
+                            ],
+                            ""
+                          ],
+                          [
+                            "=",
+                            "parentless",
+                            "everything"
+                          ]
+                        ],
+                        [
+                          "and",
+                          [
+                            "or",
+                            [
+                              "!=",
+                              [
+                                "default",
+                                "@payload.id",
+                                "@entity.browseParentId"
+                              ],
+                              ""
+                            ],
+                            [
+                              "=",
+                              "parentless",
+                              "parentless"
+                            ]
+                          ],
+                          [
+                            "=",
+                            [
+                              "object/get",
+                              "@entity",
+                              "clientId"
+                            ],
+                            [
+                              "default",
+                              "@payload.id",
+                              "@entity.browseParentId"
+                            ]
+                          ]
+                        ]
+                      ],
+                      [
+                        "and",
+                        [
+                          "or",
+                          [
+                            "=",
+                            "@config.scopeField",
+                            null
+                          ],
+                          [
+                            "=",
+                            [
+                              "object/get",
+                              "@entity",
+                              "@config.scopeField"
+                            ],
+                            "@user.id"
+                          ]
+                        ],
+                        [
+                          "or",
+                          [
+                            "=",
+                            "@config.initialFilterField",
+                            null
+                          ],
+                          [
+                            "=",
+                            [
+                              "object/get",
+                              "@entity",
+                              "@config.initialFilterField"
+                            ],
+                            ""
+                          ]
+                        ]
+                      ]
+                    ],
+                    [
+                      "or",
+                      [
+                        "=",
+                        "kind",
+                        null
+                      ],
+                      [
+                        "=",
+                        [
+                          "object/get",
+                          "@entity",
+                          "kind"
+                        ],
+                        "meeting-minutes"
+                      ]
+                    ],
+                    [
+                      "or",
+                      [
+                        "=",
+                        "@config.excludeMatchField",
+                        null
+                      ],
+                      [
+                        "!=",
+                        [
+                          "object/get",
+                          "@entity",
+                          "@config.excludeMatchField"
+                        ],
+                        ""
+                      ]
+                    ],
+                    [
+                      "or",
+                      [
+                        "=",
+                        "@config.excludeOwnField",
+                        null
+                      ],
+                      [
+                        "!=",
+                        [
+                          "object/get",
+                          "@entity",
+                          "@config.excludeOwnField"
+                        ],
+                        "@user.id"
+                      ]
+                    ]
+                  ],
+                  "include": [],
+                  "limit": 10,
+                  "orderBy": "",
+                  "offset": 0
+                }
+              }
             ]
-           ]
-          ],
-          [
-           "or",
-           [
-            "=",
-            "@config.matchField",
-            null
-           ],
-           [
-            "=",
-            [
-             "object/get",
-             "@entity",
-             "@config.matchField"
-            ],
-            ""
-           ]
-          ],
-          [
-           "or",
-           [
-            "=",
-            "kind",
-            null
-           ],
-           [
-            "!=",
-            [
-             "object/get",
-             "@entity",
-             "kind"
-            ],
-            "meeting-minutes"
-           ]
-          ],
-          [
-           "or",
-           [
-            "=",
-            "@config.excludeOwnField",
-            null
-           ],
-           [
-            "!=",
-            [
-             "object/get",
-             "@entity",
-             "@config.excludeOwnField"
-            ],
-            "@user.id"
-           ]
-          ]
-         ],
-         "include": [],
-         "limit": 10,
-         "orderBy": "",
-         "offset": 0
+          }
         }
-       }
       ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "match-filter-applies-on-the-first-load",
-   "config": {
-    "parentField": "clientId",
-    "matchField": "kind",
-    "matchValue": "meeting-minutes"
-   },
-   "steps": [
+    },
     {
-     "trait": "BrowseItemBrowse",
-     "from": "browsing",
-     "entity": {
-      "id": "b",
-      "name": "n",
-      "browsePage": 1,
-      "browseTotalCount": 0
-     },
-     "event": "INIT",
-     "payload": {
-      "id": "c1"
-     },
-     "expect": {
-      "fired": true,
-      "state": "loading",
-      "effects": [
-       {
-        "type": "set",
-        "arg0": "@entity.browsePage",
-        "arg1": 1
-       },
-       {
-        "type": "set",
-        "arg0": "@entity.browseParentId"
-       },
-       {
-        "type": "fetch",
-        "arg0": "BrowseItem",
-        "arg1": {
-         "emit": {
-          "failure": "BrowseItemLoadFailed",
-          "success": "BrowseItemLoaded"
-         },
-         "filter": [
-          "and",
-          [
-           "and",
-           [
-            "or",
-            [
-             "=",
-             "clientId",
-             null
-            ],
-            [
-             "and",
-             [
-              "=",
-              [
-               "default",
-               "@payload.id",
-               "@entity.browseParentId"
-              ],
-              ""
-             ],
-             [
-              "=",
-              "parentless",
-              "everything"
-             ]
-            ],
-            [
-             "and",
-             [
-              "or",
-              [
-               "!=",
-               [
-                "default",
-                "@payload.id",
-                "@entity.browseParentId"
-               ],
-               ""
-              ],
-              [
-               "=",
-               "parentless",
-               "parentless"
-              ]
-             ],
-             [
-              "=",
-              [
-               "object/get",
-               "@entity",
-               "clientId"
-              ],
-              [
-               "default",
-               "@payload.id",
-               "@entity.browseParentId"
-              ]
-             ]
+      "id": "match-filter-survives-a-search-refetch",
+      "config": {
+        "parentField": "clientId",
+        "matchField": "kind",
+        "matchValue": "meeting-minutes"
+      },
+      "steps": [
+        {
+          "trait": "BrowseItemBrowse",
+          "from": "browsing",
+          "entity": {
+            "id": "b",
+            "name": "n",
+            "browsePage": 1,
+            "browseTotalCount": 0,
+            "browseParentId": "c1"
+          },
+          "event": "REFETCH_QUERY",
+          "payload": {
+            "searchTerm": "Month"
+          },
+          "expect": {
+            "fired": true,
+            "state": "browsing",
+            "effects": [
+              {
+                "type": "set",
+                "arg0": "@entity.browsePage",
+                "arg1": 1
+              },
+              {
+                "type": "fetch",
+                "arg0": "BrowseItem",
+                "arg1": {
+                  "emit": {
+                    "failure": "BrowseItemLoadFailed",
+                    "success": "BrowseItemLoaded"
+                  },
+                  "filter": [
+                    "and",
+                    [
+                      "and",
+                      [
+                        "or",
+                        [
+                          "=",
+                          "clientId",
+                          null
+                        ],
+                        [
+                          "and",
+                          [
+                            "=",
+                            "@entity.browseParentId",
+                            ""
+                          ],
+                          [
+                            "=",
+                            "parentless",
+                            "everything"
+                          ]
+                        ],
+                        [
+                          "and",
+                          [
+                            "or",
+                            [
+                              "!=",
+                              "@entity.browseParentId",
+                              ""
+                            ],
+                            [
+                              "=",
+                              "parentless",
+                              "parentless"
+                            ]
+                          ],
+                          [
+                            "=",
+                            [
+                              "object/get",
+                              "@entity",
+                              "clientId"
+                            ],
+                            "@entity.browseParentId"
+                          ]
+                        ]
+                      ],
+                      [
+                        "and",
+                        [
+                          "or",
+                          [
+                            "=",
+                            "@config.scopeField",
+                            null
+                          ],
+                          [
+                            "=",
+                            [
+                              "object/get",
+                              "@entity",
+                              "@config.scopeField"
+                            ],
+                            "@user.id"
+                          ]
+                        ],
+                        [
+                          "or",
+                          [
+                            "=",
+                            "@payload.searchTerm",
+                            ""
+                          ],
+                          [
+                            "if",
+                            [
+                              "=",
+                              "name",
+                              null
+                            ],
+                            false,
+                            [
+                              "str/includes",
+                              [
+                                "str/lower",
+                                [
+                                  "default",
+                                  [
+                                    "object/get",
+                                    "@entity",
+                                    "name"
+                                  ],
+                                  ""
+                                ]
+                              ],
+                              [
+                                "str/lower",
+                                "@payload.searchTerm"
+                              ]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ],
+                    [
+                      "or",
+                      [
+                        "=",
+                        "kind",
+                        null
+                      ],
+                      [
+                        "=",
+                        [
+                          "object/get",
+                          "@entity",
+                          "kind"
+                        ],
+                        "meeting-minutes"
+                      ]
+                    ],
+                    [
+                      "or",
+                      [
+                        "=",
+                        "@config.excludeMatchField",
+                        null
+                      ],
+                      [
+                        "!=",
+                        [
+                          "object/get",
+                          "@entity",
+                          "@config.excludeMatchField"
+                        ],
+                        ""
+                      ]
+                    ],
+                    [
+                      "or",
+                      [
+                        "=",
+                        "@config.excludeOwnField",
+                        null
+                      ],
+                      [
+                        "!=",
+                        [
+                          "object/get",
+                          "@entity",
+                          "@config.excludeOwnField"
+                        ],
+                        "@user.id"
+                      ]
+                    ]
+                  ],
+                  "include": [],
+                  "limit": 10,
+                  "orderBy": "",
+                  "offset": 0
+                }
+              }
             ]
-           ],
-           [
-            "and",
-            [
-             "or",
-             [
-              "=",
-              "@config.scopeField",
-              null
-             ],
-             [
-              "=",
-              [
-               "object/get",
-               "@entity",
-               "@config.scopeField"
-              ],
-              "@user.id"
-             ]
-            ],
-            [
-             "or",
-             [
-              "=",
-              "@config.initialFilterField",
-              null
-             ],
-             [
-              "=",
-              [
-               "object/get",
-               "@entity",
-               "@config.initialFilterField"
-              ],
-              ""
-             ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "match-filter-survives-a-page-change",
+      "config": {
+        "parentField": "clientId",
+        "matchField": "kind",
+        "matchValue": "meeting-minutes"
+      },
+      "steps": [
+        {
+          "trait": "BrowseItemBrowse",
+          "from": "browsing",
+          "entity": {
+            "id": "b",
+            "name": "n",
+            "browsePage": 1,
+            "browseTotalCount": 0,
+            "browseParentId": "c1"
+          },
+          "event": "REFETCH_PAGE",
+          "payload": {
+            "page": 2
+          },
+          "expect": {
+            "fired": true,
+            "state": "browsing",
+            "effects": [
+              {
+                "type": "set",
+                "arg0": "@entity.browsePage",
+                "arg1": "@payload.page"
+              },
+              {
+                "type": "fetch",
+                "arg0": "BrowseItem",
+                "arg1": {
+                  "filter": [
+                    "and",
+                    [
+                      "and",
+                      [
+                        "or",
+                        [
+                          "=",
+                          "clientId",
+                          null
+                        ],
+                        [
+                          "and",
+                          [
+                            "=",
+                            "@entity.browseParentId",
+                            ""
+                          ],
+                          [
+                            "=",
+                            "parentless",
+                            "everything"
+                          ]
+                        ],
+                        [
+                          "and",
+                          [
+                            "or",
+                            [
+                              "!=",
+                              "@entity.browseParentId",
+                              ""
+                            ],
+                            [
+                              "=",
+                              "parentless",
+                              "parentless"
+                            ]
+                          ],
+                          [
+                            "=",
+                            [
+                              "object/get",
+                              "@entity",
+                              "clientId"
+                            ],
+                            "@entity.browseParentId"
+                          ]
+                        ]
+                      ],
+                      [
+                        "or",
+                        [
+                          "=",
+                          "@config.scopeField",
+                          null
+                        ],
+                        [
+                          "=",
+                          [
+                            "object/get",
+                            "@entity",
+                            "@config.scopeField"
+                          ],
+                          "@user.id"
+                        ]
+                      ]
+                    ],
+                    [
+                      "or",
+                      [
+                        "=",
+                        "kind",
+                        null
+                      ],
+                      [
+                        "=",
+                        [
+                          "object/get",
+                          "@entity",
+                          "kind"
+                        ],
+                        "meeting-minutes"
+                      ]
+                    ],
+                    [
+                      "or",
+                      [
+                        "=",
+                        "@config.excludeMatchField",
+                        null
+                      ],
+                      [
+                        "!=",
+                        [
+                          "object/get",
+                          "@entity",
+                          "@config.excludeMatchField"
+                        ],
+                        ""
+                      ]
+                    ],
+                    [
+                      "or",
+                      [
+                        "=",
+                        "@config.excludeOwnField",
+                        null
+                      ],
+                      [
+                        "!=",
+                        [
+                          "object/get",
+                          "@entity",
+                          "@config.excludeOwnField"
+                        ],
+                        "@user.id"
+                      ]
+                    ]
+                  ],
+                  "include": [],
+                  "limit": 10,
+                  "orderBy": "",
+                  "emit": {
+                    "failure": "BrowseItemLoadFailed",
+                    "success": "BrowseItemLoaded"
+                  },
+                  "offset": [
+                    "*",
+                    [
+                      "-",
+                      "@payload.page",
+                      1
+                    ],
+                    10
+                  ]
+                }
+              }
             ]
-           ]
-          ],
-          [
-           "or",
-           [
-            "=",
-            "kind",
-            null
-           ],
-           [
-            "=",
-            [
-             "object/get",
-             "@entity",
-             "kind"
-            ],
-            "meeting-minutes"
-           ]
-          ],
-          [
-           "or",
-           [
-            "=",
-            "@config.excludeMatchField",
-            null
-           ],
-           [
-            "!=",
-            [
-             "object/get",
-             "@entity",
-             "@config.excludeMatchField"
-            ],
-            ""
-           ]
-          ],
-          [
-           "or",
-           [
-            "=",
-            "@config.excludeOwnField",
-            null
-           ],
-           [
-            "!=",
-            [
-             "object/get",
-             "@entity",
-             "@config.excludeOwnField"
-            ],
-            "@user.id"
-           ]
-          ]
-         ],
-         "include": [],
-         "limit": 10,
-         "orderBy": "",
-         "offset": 0
+          }
         }
-       }
       ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "match-filter-survives-a-search-refetch",
-   "config": {
-    "parentField": "clientId",
-    "matchField": "kind",
-    "matchValue": "meeting-minutes"
-   },
-   "steps": [
+    },
     {
-     "trait": "BrowseItemBrowse",
-     "from": "browsing",
-     "entity": {
-      "id": "b",
-      "name": "n",
-      "browsePage": 1,
-      "browseTotalCount": 0,
-      "browseParentId": "c1"
-     },
-     "event": "REFETCH_QUERY",
-     "payload": {
-      "searchTerm": "Month"
-     },
-     "expect": {
-      "fired": true,
-      "state": "browsing",
-      "effects": [
-       {
-        "type": "set",
-        "arg0": "@entity.browsePage",
-        "arg1": 1
-       },
-       {
-        "type": "fetch",
-        "arg0": "BrowseItem",
-        "arg1": {
-         "emit": {
-          "failure": "BrowseItemLoadFailed",
-          "success": "BrowseItemLoaded"
-         },
-         "filter": [
-          "and",
-          [
-           "and",
-           [
-            "or",
-            [
-             "=",
-             "clientId",
-             null
-            ],
-            [
-             "and",
-             [
-              "=",
-              "@entity.browseParentId",
-              ""
-             ],
-             [
-              "=",
-              "parentless",
-              "everything"
-             ]
-            ],
-            [
-             "and",
-             [
-              "or",
-              [
-               "!=",
-               "@entity.browseParentId",
-               ""
-              ],
-              [
-               "=",
-               "parentless",
-               "parentless"
-              ]
-             ],
-             [
-              "=",
-              [
-               "object/get",
-               "@entity",
-               "clientId"
-              ],
-              "@entity.browseParentId"
-             ]
+      "id": "exclude-own-leaves-out-the-viewers-own-rows-on_every-fetch",
+      "config": {
+        "parentField": "clientId",
+        "excludeOwnField": "requestedBy",
+        "matchField": "status",
+        "matchValue": "submitted"
+      },
+      "steps": [
+        {
+          "trait": "BrowseItemBrowse",
+          "from": "browsing",
+          "entity": {
+            "id": "b",
+            "name": "n",
+            "browsePage": 1,
+            "browseTotalCount": 0,
+            "browseParentId": "c1"
+          },
+          "event": "REFETCH_PAGE",
+          "payload": {
+            "page": 2
+          },
+          "expect": {
+            "fired": true,
+            "state": "browsing",
+            "effects": [
+              {
+                "type": "set",
+                "arg0": "@entity.browsePage",
+                "arg1": "@payload.page"
+              },
+              {
+                "type": "fetch",
+                "arg0": "BrowseItem",
+                "arg1": {
+                  "filter": [
+                    "and",
+                    [
+                      "and",
+                      [
+                        "or",
+                        [
+                          "=",
+                          "clientId",
+                          null
+                        ],
+                        [
+                          "and",
+                          [
+                            "=",
+                            "@entity.browseParentId",
+                            ""
+                          ],
+                          [
+                            "=",
+                            "parentless",
+                            "everything"
+                          ]
+                        ],
+                        [
+                          "and",
+                          [
+                            "or",
+                            [
+                              "!=",
+                              "@entity.browseParentId",
+                              ""
+                            ],
+                            [
+                              "=",
+                              "parentless",
+                              "parentless"
+                            ]
+                          ],
+                          [
+                            "=",
+                            [
+                              "object/get",
+                              "@entity",
+                              "clientId"
+                            ],
+                            "@entity.browseParentId"
+                          ]
+                        ]
+                      ],
+                      [
+                        "or",
+                        [
+                          "=",
+                          "@config.scopeField",
+                          null
+                        ],
+                        [
+                          "=",
+                          [
+                            "object/get",
+                            "@entity",
+                            "@config.scopeField"
+                          ],
+                          "@user.id"
+                        ]
+                      ]
+                    ],
+                    [
+                      "or",
+                      [
+                        "=",
+                        "status",
+                        null
+                      ],
+                      [
+                        "=",
+                        [
+                          "object/get",
+                          "@entity",
+                          "status"
+                        ],
+                        "submitted"
+                      ]
+                    ],
+                    [
+                      "or",
+                      [
+                        "=",
+                        "@config.excludeMatchField",
+                        null
+                      ],
+                      [
+                        "!=",
+                        [
+                          "object/get",
+                          "@entity",
+                          "@config.excludeMatchField"
+                        ],
+                        ""
+                      ]
+                    ],
+                    [
+                      "or",
+                      [
+                        "=",
+                        "requestedBy",
+                        null
+                      ],
+                      [
+                        "!=",
+                        [
+                          "object/get",
+                          "@entity",
+                          "requestedBy"
+                        ],
+                        "@user.id"
+                      ]
+                    ]
+                  ],
+                  "include": [],
+                  "limit": 10,
+                  "orderBy": "",
+                  "emit": {
+                    "failure": "BrowseItemLoadFailed",
+                    "success": "BrowseItemLoaded"
+                  },
+                  "offset": [
+                    "*",
+                    [
+                      "-",
+                      "@payload.page",
+                      1
+                    ],
+                    10
+                  ]
+                }
+              }
             ]
-           ],
-           [
-            "and",
-            [
-             "or",
-             [
-              "=",
-              "@config.scopeField",
-              null
-             ],
-             [
-              "=",
-              [
-               "object/get",
-               "@entity",
-               "@config.scopeField"
-              ],
-              "@user.id"
-             ]
-            ],
-            [
-             "or",
-             [
-              "=",
-              "@payload.searchTerm",
-              ""
-             ],
-             [
-              "if",
-              [
-               "=",
-               "name",
-               null
-              ],
-              false,
-              [
-               "str/includes",
-               [
-                "str/lower",
-                [
-                 "default",
-                 [
-                  "object/get",
-                  "@entity",
-                  "name"
-                 ],
-                 ""
-                ]
-               ],
-               [
-                "str/lower",
-                "@payload.searchTerm"
-               ]
-              ]
-             ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-unset-match-adds-no-extra-filter",
+      "config": {
+        "parentField": "clientId"
+      },
+      "steps": [
+        {
+          "trait": "BrowseItemBrowse",
+          "from": "browsing",
+          "entity": {
+            "id": "b",
+            "name": "n",
+            "browsePage": 1,
+            "browseTotalCount": 0,
+            "browseParentId": "c1"
+          },
+          "event": "REFETCH_PAGE",
+          "payload": {
+            "page": 2
+          },
+          "expect": {
+            "fired": true,
+            "state": "browsing",
+            "effects": [
+              {
+                "type": "set",
+                "arg0": "@entity.browsePage",
+                "arg1": "@payload.page"
+              },
+              {
+                "type": "fetch",
+                "arg0": "BrowseItem",
+                "arg1": {
+                  "filter": [
+                    "and",
+                    [
+                      "and",
+                      [
+                        "or",
+                        [
+                          "=",
+                          "clientId",
+                          null
+                        ],
+                        [
+                          "and",
+                          [
+                            "=",
+                            "@entity.browseParentId",
+                            ""
+                          ],
+                          [
+                            "=",
+                            "parentless",
+                            "everything"
+                          ]
+                        ],
+                        [
+                          "and",
+                          [
+                            "or",
+                            [
+                              "!=",
+                              "@entity.browseParentId",
+                              ""
+                            ],
+                            [
+                              "=",
+                              "parentless",
+                              "parentless"
+                            ]
+                          ],
+                          [
+                            "=",
+                            [
+                              "object/get",
+                              "@entity",
+                              "clientId"
+                            ],
+                            "@entity.browseParentId"
+                          ]
+                        ]
+                      ],
+                      [
+                        "or",
+                        [
+                          "=",
+                          "@config.scopeField",
+                          null
+                        ],
+                        [
+                          "=",
+                          [
+                            "object/get",
+                            "@entity",
+                            "@config.scopeField"
+                          ],
+                          "@user.id"
+                        ]
+                      ]
+                    ],
+                    [
+                      "or",
+                      [
+                        "=",
+                        "@config.matchField",
+                        null
+                      ],
+                      [
+                        "=",
+                        [
+                          "object/get",
+                          "@entity",
+                          "@config.matchField"
+                        ],
+                        ""
+                      ]
+                    ],
+                    [
+                      "or",
+                      [
+                        "=",
+                        "@config.excludeMatchField",
+                        null
+                      ],
+                      [
+                        "!=",
+                        [
+                          "object/get",
+                          "@entity",
+                          "@config.excludeMatchField"
+                        ],
+                        ""
+                      ]
+                    ],
+                    [
+                      "or",
+                      [
+                        "=",
+                        "@config.excludeOwnField",
+                        null
+                      ],
+                      [
+                        "!=",
+                        [
+                          "object/get",
+                          "@entity",
+                          "@config.excludeOwnField"
+                        ],
+                        "@user.id"
+                      ]
+                    ]
+                  ],
+                  "include": [],
+                  "limit": 10,
+                  "orderBy": "",
+                  "emit": {
+                    "failure": "BrowseItemLoadFailed",
+                    "success": "BrowseItemLoaded"
+                  },
+                  "offset": [
+                    "*",
+                    [
+                      "-",
+                      "@payload.page",
+                      1
+                    ],
+                    10
+                  ]
+                }
+              }
             ]
-           ]
-          ],
-          [
-           "or",
-           [
-            "=",
-            "kind",
-            null
-           ],
-           [
-            "=",
-            [
-             "object/get",
-             "@entity",
-             "kind"
-            ],
-            "meeting-minutes"
-           ]
-          ],
-          [
-           "or",
-           [
-            "=",
-            "@config.excludeMatchField",
-            null
-           ],
-           [
-            "!=",
-            [
-             "object/get",
-             "@entity",
-             "@config.excludeMatchField"
-            ],
-            ""
-           ]
-          ],
-          [
-           "or",
-           [
-            "=",
-            "@config.excludeOwnField",
-            null
-           ],
-           [
-            "!=",
-            [
-             "object/get",
-             "@entity",
-             "@config.excludeOwnField"
-            ],
-            "@user.id"
-           ]
-          ]
-         ],
-         "include": [],
-         "limit": 10,
-         "orderBy": "",
-         "offset": 0
+          }
         }
-       }
       ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "match-filter-survives-a-page-change",
-   "config": {
-    "parentField": "clientId",
-    "matchField": "kind",
-    "matchValue": "meeting-minutes"
-   },
-   "steps": [
+    },
     {
-     "trait": "BrowseItemBrowse",
-     "from": "browsing",
-     "entity": {
-      "id": "b",
-      "name": "n",
-      "browsePage": 1,
-      "browseTotalCount": 0,
-      "browseParentId": "c1"
-     },
-     "event": "REFETCH_PAGE",
-     "payload": {
-      "page": 2
-     },
-     "expect": {
-      "fired": true,
-      "state": "browsing",
-      "effects": [
-       {
-        "type": "set",
-        "arg0": "@entity.browsePage",
-        "arg1": "@payload.page"
-       },
-       {
-        "type": "fetch",
-        "arg0": "BrowseItem",
-        "arg1": {
-         "filter": [
-          "and",
-          [
-           "and",
-           [
-            "or",
-            [
-             "=",
-             "clientId",
-             null
-            ],
-            [
-             "and",
-             [
-              "=",
-              "@entity.browseParentId",
-              ""
-             ],
-             [
-              "=",
-              "parentless",
-              "everything"
-             ]
-            ],
-            [
-             "and",
-             [
-              "or",
-              [
-               "!=",
-               "@entity.browseParentId",
-               ""
-              ],
-              [
-               "=",
-               "parentless",
-               "parentless"
-              ]
-             ],
-             [
-              "=",
-              [
-               "object/get",
-               "@entity",
-               "clientId"
-              ],
-              "@entity.browseParentId"
-             ]
+      "id": "control-match-alone-leaves-the-parent-scope-unset",
+      "config": {
+        "matchField": "kind",
+        "matchValue": "meeting-minutes"
+      },
+      "steps": [
+        {
+          "trait": "BrowseItemBrowse",
+          "from": "browsing",
+          "entity": {
+            "id": "b",
+            "name": "n",
+            "browsePage": 1,
+            "browseTotalCount": 0
+          },
+          "event": "REFETCH_PAGE",
+          "payload": {
+            "page": 2
+          },
+          "expect": {
+            "fired": true,
+            "state": "browsing",
+            "effects": [
+              {
+                "type": "set",
+                "arg0": "@entity.browsePage",
+                "arg1": "@payload.page"
+              },
+              {
+                "type": "fetch",
+                "arg0": "BrowseItem",
+                "arg1": {
+                  "filter": [
+                    "and",
+                    [
+                      "and",
+                      [
+                        "or",
+                        [
+                          "=",
+                          "@config.parentField",
+                          null
+                        ],
+                        [
+                          "and",
+                          [
+                            "=",
+                            "@entity.browseParentId",
+                            ""
+                          ],
+                          [
+                            "=",
+                            "parentless",
+                            "everything"
+                          ]
+                        ],
+                        [
+                          "and",
+                          [
+                            "or",
+                            [
+                              "!=",
+                              "@entity.browseParentId",
+                              ""
+                            ],
+                            [
+                              "=",
+                              "parentless",
+                              "parentless"
+                            ]
+                          ],
+                          [
+                            "=",
+                            [
+                              "object/get",
+                              "@entity",
+                              "@config.parentField"
+                            ],
+                            "@entity.browseParentId"
+                          ]
+                        ]
+                      ],
+                      [
+                        "or",
+                        [
+                          "=",
+                          "@config.scopeField",
+                          null
+                        ],
+                        [
+                          "=",
+                          [
+                            "object/get",
+                            "@entity",
+                            "@config.scopeField"
+                          ],
+                          "@user.id"
+                        ]
+                      ]
+                    ],
+                    [
+                      "or",
+                      [
+                        "=",
+                        "kind",
+                        null
+                      ],
+                      [
+                        "=",
+                        [
+                          "object/get",
+                          "@entity",
+                          "kind"
+                        ],
+                        "meeting-minutes"
+                      ]
+                    ],
+                    [
+                      "or",
+                      [
+                        "=",
+                        "@config.excludeMatchField",
+                        null
+                      ],
+                      [
+                        "!=",
+                        [
+                          "object/get",
+                          "@entity",
+                          "@config.excludeMatchField"
+                        ],
+                        ""
+                      ]
+                    ],
+                    [
+                      "or",
+                      [
+                        "=",
+                        "@config.excludeOwnField",
+                        null
+                      ],
+                      [
+                        "!=",
+                        [
+                          "object/get",
+                          "@entity",
+                          "@config.excludeOwnField"
+                        ],
+                        "@user.id"
+                      ]
+                    ]
+                  ],
+                  "include": [],
+                  "limit": 10,
+                  "orderBy": "",
+                  "emit": {
+                    "failure": "BrowseItemLoadFailed",
+                    "success": "BrowseItemLoaded"
+                  },
+                  "offset": [
+                    "*",
+                    [
+                      "-",
+                      "@payload.page",
+                      1
+                    ],
+                    10
+                  ]
+                }
+              }
             ]
-           ],
-           [
-            "or",
-            [
-             "=",
-             "@config.scopeField",
-             null
+          }
+        }
+      ]
+    },
+    {
+      "id": "loaded-records-the-filter-total-for-the-pager",
+      "steps": [
+        {
+          "trait": "BrowseItemBrowse",
+          "from": "loading",
+          "entity": {
+            "id": "b",
+            "name": "n",
+            "browsePage": 1,
+            "browseTotalCount": 0
+          },
+          "event": "BrowseItemLoaded",
+          "payload": {
+            "data": [
+              {
+                "id": "r0",
+                "name": "Row 0"
+              },
+              {
+                "id": "r1",
+                "name": "Row 1"
+              },
+              {
+                "id": "r2",
+                "name": "Row 2"
+              }
             ],
-            [
-             "=",
-             [
-              "object/get",
-              "@entity",
-              "@config.scopeField"
-             ],
-             "@user.id"
+            "totalCount": 60
+          },
+          "expect": {
+            "fired": true,
+            "state": "browsing",
+            "effects": [
+              {
+                "type": "when",
+                "status": "executed"
+              },
+              {
+                "type": "render-ui"
+              }
             ]
-           ]
-          ],
-          [
-           "or",
-           [
-            "=",
-            "kind",
-            null
-           ],
-           [
-            "=",
-            [
-             "object/get",
-             "@entity",
-             "kind"
-            ],
-            "meeting-minutes"
-           ]
-          ],
-          [
-           "or",
-           [
-            "=",
-            "@config.excludeMatchField",
-            null
-           ],
-           [
-            "!=",
-            [
-             "object/get",
-             "@entity",
-             "@config.excludeMatchField"
-            ],
-            ""
-           ]
-          ],
-          [
-           "or",
-           [
-            "=",
-            "@config.excludeOwnField",
-            null
-           ],
-           [
-            "!=",
-            [
-             "object/get",
-             "@entity",
-             "@config.excludeOwnField"
-            ],
-            "@user.id"
-           ]
-          ]
-         ],
-         "include": [],
-         "limit": 10,
-         "orderBy": "",
-         "emit": {
-          "failure": "BrowseItemLoadFailed",
-          "success": "BrowseItemLoaded"
-         },
-         "offset": [
-          "*",
-          [
-           "-",
-           "@payload.page",
-           1
-          ],
-          10
-         ]
+          }
         }
-       }
       ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "exclude-own-leaves-out-the-viewers-own-rows-on_every-fetch",
-   "config": {
-    "parentField": "clientId",
-    "excludeOwnField": "requestedBy",
-    "matchField": "status",
-    "matchValue": "submitted"
-   },
-   "steps": [
+    },
     {
-     "trait": "BrowseItemBrowse",
-     "from": "browsing",
-     "entity": {
-      "id": "b",
-      "name": "n",
-      "browsePage": 1,
-      "browseTotalCount": 0,
-      "browseParentId": "c1"
-     },
-     "event": "REFETCH_PAGE",
-     "payload": {
-      "page": 2
-     },
-     "expect": {
-      "fired": true,
-      "state": "browsing",
-      "effects": [
-       {
-        "type": "set",
-        "arg0": "@entity.browsePage",
-        "arg1": "@payload.page"
-       },
-       {
-        "type": "fetch",
-        "arg0": "BrowseItem",
-        "arg1": {
-         "filter": [
-          "and",
-          [
-           "and",
-           [
-            "or",
-            [
-             "=",
-             "clientId",
-             null
-            ],
-            [
-             "and",
-             [
-              "=",
-              "@entity.browseParentId",
-              ""
-             ],
-             [
-              "=",
-              "parentless",
-              "everything"
-             ]
-            ],
-            [
-             "and",
-             [
-              "or",
-              [
-               "!=",
-               "@entity.browseParentId",
-               ""
-              ],
-              [
-               "=",
-               "parentless",
-               "parentless"
-              ]
-             ],
-             [
-              "=",
-              [
-               "object/get",
-               "@entity",
-               "clientId"
-              ],
-              "@entity.browseParentId"
-             ]
+      "id": "refetch-page-two-sets-the-page-and-fetches-offset-ten",
+      "steps": [
+        {
+          "trait": "BrowseItemBrowse",
+          "from": "browsing",
+          "entity": {
+            "id": "b",
+            "name": "n",
+            "browsePage": 1,
+            "browseTotalCount": 0
+          },
+          "event": "REFETCH_PAGE",
+          "payload": {
+            "page": 2
+          },
+          "expect": {
+            "fired": true,
+            "state": "browsing",
+            "effects": [
+              {
+                "type": "set",
+                "arg0": "@entity.browsePage",
+                "arg1": "@payload.page"
+              },
+              {
+                "type": "fetch"
+              }
             ]
-           ],
-           [
-            "or",
-            [
-             "=",
-             "@config.scopeField",
-             null
-            ],
-            [
-             "=",
-             [
-              "object/get",
-              "@entity",
-              "@config.scopeField"
-             ],
-             "@user.id"
+          }
+        }
+      ]
+    },
+    {
+      "id": "init-in-browsing-resets-to-page-one",
+      "steps": [
+        {
+          "trait": "BrowseItemBrowse",
+          "from": "browsing",
+          "entity": {
+            "id": "b",
+            "name": "n",
+            "browsePage": 1,
+            "browseTotalCount": 0
+          },
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "loading",
+            "effects": [
+              {
+                "type": "set",
+                "arg0": "@entity.browsePage",
+                "arg1": 1
+              },
+              {
+                "type": "fetch"
+              }
             ]
-           ]
-          ],
-          [
-           "or",
-           [
-            "=",
-            "status",
-            null
-           ],
-           [
-            "=",
-            [
-             "object/get",
-             "@entity",
-             "status"
-            ],
-            "submitted"
-           ]
-          ],
-          [
-           "or",
-           [
-            "=",
-            "@config.excludeMatchField",
-            null
-           ],
-           [
-            "!=",
-            [
-             "object/get",
-             "@entity",
-             "@config.excludeMatchField"
-            ],
-            ""
-           ]
-          ],
-          [
-           "or",
-           [
-            "=",
-            "requestedBy",
-            null
-           ],
-           [
-            "!=",
-            [
-             "object/get",
-             "@entity",
-             "requestedBy"
-            ],
-            "@user.id"
-           ]
-          ]
-         ],
-         "include": [],
-         "limit": 10,
-         "orderBy": "",
-         "emit": {
-          "failure": "BrowseItemLoadFailed",
-          "success": "BrowseItemLoaded"
-         },
-         "offset": [
-          "*",
-          [
-           "-",
-           "@payload.page",
-           1
-          ],
-          10
-         ]
+          }
         }
-       }
       ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "control-unset-match-adds-no-extra-filter",
-   "config": {
-    "parentField": "clientId"
-   },
-   "steps": [
+    },
     {
-     "trait": "BrowseItemBrowse",
-     "from": "browsing",
-     "entity": {
-      "id": "b",
-      "name": "n",
-      "browsePage": 1,
-      "browseTotalCount": 0,
-      "browseParentId": "c1"
-     },
-     "event": "REFETCH_PAGE",
-     "payload": {
-      "page": 2
-     },
-     "expect": {
-      "fired": true,
-      "state": "browsing",
-      "effects": [
-       {
-        "type": "set",
-        "arg0": "@entity.browsePage",
-        "arg1": "@payload.page"
-       },
-       {
-        "type": "fetch",
-        "arg0": "BrowseItem",
-        "arg1": {
-         "filter": [
-          "and",
-          [
-           "and",
-           [
-            "or",
-            [
-             "=",
-             "clientId",
-             null
-            ],
-            [
-             "and",
-             [
-              "=",
-              "@entity.browseParentId",
-              ""
-             ],
-             [
-              "=",
-              "parentless",
-              "everything"
-             ]
-            ],
-            [
-             "and",
-             [
-              "or",
-              [
-               "!=",
-               "@entity.browseParentId",
-               ""
-              ],
-              [
-               "=",
-               "parentless",
-               "parentless"
-              ]
-             ],
-             [
-              "=",
-              [
-               "object/get",
-               "@entity",
-               "clientId"
-              ],
-              "@entity.browseParentId"
-             ]
+      "id": "filter-refetch-resets-to-page-one",
+      "steps": [
+        {
+          "trait": "BrowseItemBrowse",
+          "from": "browsing",
+          "entity": {
+            "id": "b",
+            "name": "n",
+            "browsePage": 1,
+            "browseTotalCount": 0
+          },
+          "event": "REFETCH_FILTER",
+          "payload": {
+            "entity": "BrowseItem",
+            "field": "status",
+            "value": "active"
+          },
+          "expect": {
+            "fired": true,
+            "state": "browsing",
+            "effects": [
+              {
+                "type": "set",
+                "arg0": "@entity.browsePage",
+                "arg1": 1
+              },
+              {
+                "type": "fetch"
+              }
             ]
-           ],
-           [
-            "or",
-            [
-             "=",
-             "@config.scopeField",
-             null
+          }
+        }
+      ]
+    },
+    {
+      "id": "pager-total-pages-comes-from-total-count-not-from-the-loaded-slice",
+      "steps": [
+        {
+          "trait": "BrowseItemBrowse",
+          "from": "loading",
+          "entity": {
+            "id": "b",
+            "name": "n",
+            "browsePage": 1,
+            "browseTotalCount": 0
+          },
+          "event": "BrowseItemLoaded",
+          "payload": {
+            "data": [
+              {
+                "id": "r0",
+                "name": "Row 0"
+              },
+              {
+                "id": "r1",
+                "name": "Row 1"
+              },
+              {
+                "id": "r2",
+                "name": "Row 2"
+              }
             ],
-            [
-             "=",
-             [
-              "object/get",
-              "@entity",
-              "@config.scopeField"
-             ],
-             "@user.id"
+            "totalCount": 25
+          },
+          "expect": {
+            "fired": true,
+            "state": "browsing",
+            "rendered": [
+              {
+                "slot": "main",
+                "props": {
+                  "children.1.type": "pagination",
+                  "children.1.totalPages": 3,
+                  "children.1.currentPage": 1,
+                  "children.1.pageChangeEvent": "REFETCH_PAGE"
+                }
+              }
             ]
-           ]
-          ],
-          [
-           "or",
-           [
-            "=",
-            "@config.matchField",
-            null
-           ],
-           [
-            "=",
-            [
-             "object/get",
-             "@entity",
-             "@config.matchField"
-            ],
-            ""
-           ]
-          ],
-          [
-           "or",
-           [
-            "=",
-            "@config.excludeMatchField",
-            null
-           ],
-           [
-            "!=",
-            [
-             "object/get",
-             "@entity",
-             "@config.excludeMatchField"
-            ],
-            ""
-           ]
-          ],
-          [
-           "or",
-           [
-            "=",
-            "@config.excludeOwnField",
-            null
-           ],
-           [
-            "!=",
-            [
-             "object/get",
-             "@entity",
-             "@config.excludeOwnField"
-            ],
-            "@user.id"
-           ]
-          ]
-         ],
-         "include": [],
-         "limit": 10,
-         "orderBy": "",
-         "emit": {
-          "failure": "BrowseItemLoadFailed",
-          "success": "BrowseItemLoaded"
-         },
-         "offset": [
-          "*",
-          [
-           "-",
-           "@payload.page",
-           1
-          ],
-          10
-         ]
+          },
+          "options": {
+            "render": true,
+            "renderProps": true
+          }
         }
-       }
       ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "control-match-alone-leaves-the-parent-scope-unset",
-   "config": {
-    "matchField": "kind",
-    "matchValue": "meeting-minutes"
-   },
-   "steps": [
+    },
     {
-     "trait": "BrowseItemBrowse",
-     "from": "browsing",
-     "entity": {
-      "id": "b",
-      "name": "n",
-      "browsePage": 1,
-      "browseTotalCount": 0
-     },
-     "event": "REFETCH_PAGE",
-     "payload": {
-      "page": 2
-     },
-     "expect": {
-      "fired": true,
-      "state": "browsing",
-      "effects": [
-       {
-        "type": "set",
-        "arg0": "@entity.browsePage",
-        "arg1": "@payload.page"
-       },
-       {
-        "type": "fetch",
-        "arg0": "BrowseItem",
-        "arg1": {
-         "filter": [
-          "and",
-          [
-           "and",
-           [
-            "or",
-            [
-             "=",
-             "@config.parentField",
-             null
+      "id": "control-a-single-page-total-renders-one-page",
+      "steps": [
+        {
+          "trait": "BrowseItemBrowse",
+          "from": "loading",
+          "entity": {
+            "id": "b",
+            "name": "n",
+            "browsePage": 1,
+            "browseTotalCount": 0
+          },
+          "event": "BrowseItemLoaded",
+          "payload": {
+            "data": [
+              {
+                "id": "r0",
+                "name": "Row 0"
+              },
+              {
+                "id": "r1",
+                "name": "Row 1"
+              },
+              {
+                "id": "r2",
+                "name": "Row 2"
+              }
             ],
-            [
-             "and",
-             [
-              "=",
-              "@entity.browseParentId",
-              ""
-             ],
-             [
-              "=",
-              "parentless",
-              "everything"
-             ]
-            ],
-            [
-             "and",
-             [
-              "or",
-              [
-               "!=",
-               "@entity.browseParentId",
-               ""
-              ],
-              [
-               "=",
-               "parentless",
-               "parentless"
-              ]
-             ],
-             [
-              "=",
-              [
-               "object/get",
-               "@entity",
-               "@config.parentField"
-              ],
-              "@entity.browseParentId"
-             ]
+            "totalCount": 3
+          },
+          "expect": {
+            "fired": true,
+            "state": "browsing",
+            "rendered": [
+              {
+                "slot": "main",
+                "props": {
+                  "children.1.type": "pagination",
+                  "children.1.totalPages": 1
+                }
+              }
             ]
-           ],
-           [
-            "or",
-            [
-             "=",
-             "@config.scopeField",
-             null
+          },
+          "options": {
+            "render": true,
+            "renderProps": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-an-empty-total-still-renders-one-page",
+      "steps": [
+        {
+          "trait": "BrowseItemBrowse",
+          "from": "loading",
+          "entity": {
+            "id": "b",
+            "name": "n",
+            "browsePage": 1,
+            "browseTotalCount": 0
+          },
+          "event": "BrowseItemLoaded",
+          "payload": {
+            "data": [
+              {
+                "id": "r0",
+                "name": "Row 0"
+              },
+              {
+                "id": "r1",
+                "name": "Row 1"
+              },
+              {
+                "id": "r2",
+                "name": "Row 2"
+              }
             ],
-            [
-             "=",
-             [
-              "object/get",
-              "@entity",
-              "@config.scopeField"
-             ],
-             "@user.id"
+            "totalCount": 0
+          },
+          "expect": {
+            "fired": true,
+            "state": "browsing",
+            "rendered": [
+              {
+                "slot": "main",
+                "props": {
+                  "children.1.totalPages": 1
+                }
+              }
             ]
-           ]
-          ],
-          [
-           "or",
-           [
-            "=",
-            "kind",
-            null
-           ],
-           [
-            "=",
-            [
-             "object/get",
-             "@entity",
-             "kind"
+          },
+          "options": {
+            "render": true,
+            "renderProps": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-hidden-single-page-pager-leaves-the-pager-out",
+      "config": {
+        "singlePagePager": "hide"
+      },
+      "steps": [
+        {
+          "trait": "BrowseItemBrowse",
+          "from": "loading",
+          "entity": {
+            "id": "b",
+            "name": "n",
+            "browsePage": 1,
+            "browseTotalCount": 0
+          },
+          "event": "BrowseItemLoaded",
+          "payload": {
+            "data": [
+              {
+                "id": "r0",
+                "name": "Row 0"
+              },
+              {
+                "id": "r1",
+                "name": "Row 1"
+              },
+              {
+                "id": "r2",
+                "name": "Row 2"
+              }
             ],
-            "meeting-minutes"
-           ]
-          ],
-          [
-           "or",
-           [
-            "=",
-            "@config.excludeMatchField",
-            null
-           ],
-           [
-            "!=",
-            [
-             "object/get",
-             "@entity",
-             "@config.excludeMatchField"
+            "totalCount": 3
+          },
+          "expect": {
+            "fired": true,
+            "state": "browsing",
+            "rendered": [
+              {
+                "slot": "main",
+                "props": {
+                  "children.1": null
+                }
+              }
+            ]
+          },
+          "options": {
+            "render": true,
+            "renderProps": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-hidden-single-page-pager-still-pages-a-longer-list",
+      "config": {
+        "singlePagePager": "hide"
+      },
+      "steps": [
+        {
+          "trait": "BrowseItemBrowse",
+          "from": "loading",
+          "entity": {
+            "id": "b",
+            "name": "n",
+            "browsePage": 1,
+            "browseTotalCount": 0
+          },
+          "event": "BrowseItemLoaded",
+          "payload": {
+            "data": [
+              {
+                "id": "r0",
+                "name": "Row 0"
+              },
+              {
+                "id": "r1",
+                "name": "Row 1"
+              },
+              {
+                "id": "r2",
+                "name": "Row 2"
+              }
             ],
-            ""
-           ]
-          ],
-          [
-           "or",
-           [
-            "=",
-            "@config.excludeOwnField",
-            null
-           ],
-           [
-            "!=",
-            [
-             "object/get",
-             "@entity",
-             "@config.excludeOwnField"
+            "totalCount": 25
+          },
+          "expect": {
+            "fired": true,
+            "state": "browsing",
+            "rendered": [
+              {
+                "slot": "main",
+                "props": {
+                  "children.1.type": "pagination",
+                  "children.1.totalPages": 3
+                }
+              }
+            ]
+          },
+          "options": {
+            "render": true,
+            "renderProps": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "fit-height-scrolls-the-grid-inside-its-panel",
+      "note": "fitHeight on: the list fills its height, the grid scrolls inside, the pager stays below",
+      "config": {
+        "fitHeight": true
+      },
+      "steps": [
+        {
+          "trait": "BrowseItemBrowse",
+          "from": "loading",
+          "entity": {
+            "id": "b",
+            "name": "n",
+            "browsePage": 1,
+            "browseTotalCount": 0
+          },
+          "event": "BrowseItemLoaded",
+          "payload": {
+            "data": [
+              {
+                "id": "r0",
+                "name": "Row 0"
+              }
             ],
-            "@user.id"
-           ]
-          ]
-         ],
-         "include": [],
-         "limit": 10,
-         "orderBy": "",
-         "emit": {
-          "failure": "BrowseItemLoadFailed",
-          "success": "BrowseItemLoaded"
-         },
-         "offset": [
-          "*",
-          [
-           "-",
-           "@payload.page",
-           1
-          ],
-          10
-         ]
+            "totalCount": 25
+          },
+          "expect": {
+            "fired": true,
+            "state": "browsing",
+            "rendered": [
+              {
+                "slot": "main",
+                "props": {
+                  "className": "h-full min-h-0 flex-1",
+                  "children.0.className": "h-full min-h-0",
+                  "children.0.children.2.className": "min-h-0 flex-1 overflow-auto",
+                  "children.1.type": "pagination"
+                }
+              }
+            ]
+          },
+          "options": {
+            "render": true,
+            "renderProps": true
+          }
         }
-       }
       ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "loaded-records-the-filter-total-for-the-pager",
-   "steps": [
+    },
     {
-     "trait": "BrowseItemBrowse",
-     "from": "loading",
-     "entity": {
-      "id": "b",
-      "name": "n",
-      "browsePage": 1,
-      "browseTotalCount": 0
-     },
-     "event": "BrowseItemLoaded",
-     "payload": {
-      "data": [
-       {
-        "id": "r0",
-        "name": "Row 0"
-       },
-       {
-        "id": "r1",
-        "name": "Row 1"
-       },
-       {
-        "id": "r2",
-        "name": "Row 2"
-       }
-      ],
-      "totalCount": 60
-     },
-     "expect": {
-      "fired": true,
-      "state": "browsing",
-      "effects": [
-       {
-        "type": "when",
-        "status": "executed"
-       },
-       {
-        "type": "render-ui"
-       }
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "refetch-page-two-sets-the-page-and-fetches-offset-ten",
-   "steps": [
-    {
-     "trait": "BrowseItemBrowse",
-     "from": "browsing",
-     "entity": {
-      "id": "b",
-      "name": "n",
-      "browsePage": 1,
-      "browseTotalCount": 0
-     },
-     "event": "REFETCH_PAGE",
-     "payload": {
-      "page": 2
-     },
-     "expect": {
-      "fired": true,
-      "state": "browsing",
-      "effects": [
-       {
-        "type": "set",
-        "arg0": "@entity.browsePage",
-        "arg1": "@payload.page"
-       },
-       {
-        "type": "fetch"
-       }
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "init-in-browsing-resets-to-page-one",
-   "steps": [
-    {
-     "trait": "BrowseItemBrowse",
-     "from": "browsing",
-     "entity": {
-      "id": "b",
-      "name": "n",
-      "browsePage": 1,
-      "browseTotalCount": 0
-     },
-     "event": "INIT",
-     "payload": {},
-     "expect": {
-      "fired": true,
-      "state": "loading",
-      "effects": [
-       {
-        "type": "set",
-        "arg0": "@entity.browsePage",
-        "arg1": 1
-       },
-       {
-        "type": "fetch"
-       }
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "filter-refetch-resets-to-page-one",
-   "steps": [
-    {
-     "trait": "BrowseItemBrowse",
-     "from": "browsing",
-     "entity": {
-      "id": "b",
-      "name": "n",
-      "browsePage": 1,
-      "browseTotalCount": 0
-     },
-     "event": "REFETCH_FILTER",
-     "payload": {
-      "entity": "BrowseItem",
-      "field": "status",
-      "value": "active"
-     },
-     "expect": {
-      "fired": true,
-      "state": "browsing",
-      "effects": [
-       {
-        "type": "set",
-        "arg0": "@entity.browsePage",
-        "arg1": 1
-       },
-       {
-        "type": "fetch"
-       }
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "pager-total-pages-comes-from-total-count-not-from-the-loaded-slice",
-   "steps": [
-    {
-     "trait": "BrowseItemBrowse",
-     "from": "loading",
-     "entity": {
-      "id": "b",
-      "name": "n",
-      "browsePage": 1,
-      "browseTotalCount": 0
-     },
-     "event": "BrowseItemLoaded",
-     "payload": {
-      "data": [
-       {
-        "id": "r0",
-        "name": "Row 0"
-       },
-       {
-        "id": "r1",
-        "name": "Row 1"
-       },
-       {
-        "id": "r2",
-        "name": "Row 2"
-       }
-      ],
-      "totalCount": 25
-     },
-     "expect": {
-      "fired": true,
-      "state": "browsing",
-      "rendered": [
-       {
-        "slot": "main",
-        "props": {
-         "children.1.type": "pagination",
-         "children.1.totalPages": 3,
-         "children.1.currentPage": 1,
-         "children.1.pageChangeEvent": "REFETCH_PAGE"
+      "id": "control-fit-height-off-leaves-the-grid-unbounded",
+      "note": "control: default leaves the grid unbounded",
+      "config": {},
+      "steps": [
+        {
+          "trait": "BrowseItemBrowse",
+          "from": "loading",
+          "entity": {
+            "id": "b",
+            "name": "n",
+            "browsePage": 1,
+            "browseTotalCount": 0
+          },
+          "event": "BrowseItemLoaded",
+          "payload": {
+            "data": [
+              {
+                "id": "r0",
+                "name": "Row 0"
+              }
+            ],
+            "totalCount": 25
+          },
+          "expect": {
+            "fired": true,
+            "state": "browsing",
+            "rendered": [
+              {
+                "slot": "main",
+                "props": {
+                  "className": "",
+                  "children.0.className": "",
+                  "children.0.children.2.className": "overflow-x-auto",
+                  "children.1.type": "pagination"
+                }
+              }
+            ]
+          },
+          "options": {
+            "render": true,
+            "renderProps": true
+          }
         }
-       }
       ]
-     },
-     "options": {
-      "render": true,
-      "renderProps": true
-     }
-    }
-   ]
-  },
-  {
-   "id": "control-a-single-page-total-renders-one-page",
-   "steps": [
+    },
     {
-     "trait": "BrowseItemBrowse",
-     "from": "loading",
-     "entity": {
-      "id": "b",
-      "name": "n",
-      "browsePage": 1,
-      "browseTotalCount": 0
-     },
-     "event": "BrowseItemLoaded",
-     "payload": {
-      "data": [
-       {
-        "id": "r0",
-        "name": "Row 0"
-       },
-       {
-        "id": "r1",
-        "name": "Row 1"
-       },
-       {
-        "id": "r2",
-        "name": "Row 2"
-       }
-      ],
-      "totalCount": 3
-     },
-     "expect": {
-      "fired": true,
-      "state": "browsing",
-      "rendered": [
-       {
-        "slot": "main",
-        "props": {
-         "children.1.type": "pagination",
-         "children.1.totalPages": 1
+      "id": "fit-height-dense-scrolls-the-table-wrapper",
+      "note": "dense look: the table wrapper takes the remaining height and scrolls both ways",
+      "config": {
+        "fitHeight": true,
+        "browseLook": "dense"
+      },
+      "steps": [
+        {
+          "trait": "BrowseItemBrowse",
+          "from": "loading",
+          "entity": {
+            "id": "b",
+            "name": "n",
+            "browsePage": 1,
+            "browseTotalCount": 0
+          },
+          "event": "BrowseItemLoaded",
+          "payload": {
+            "data": [
+              {
+                "id": "r0",
+                "name": "Row 0"
+              }
+            ],
+            "totalCount": 25
+          },
+          "expect": {
+            "fired": true,
+            "state": "browsing",
+            "rendered": [
+              {
+                "slot": "main",
+                "props": {
+                  "children.0.className": "surface-content overflow-hidden h-full min-h-0",
+                  "children.0.children.2.className": "flex-1 min-h-0 overflow-auto"
+                }
+              }
+            ]
+          },
+          "options": {
+            "render": true,
+            "renderProps": true
+          }
         }
-       }
       ]
-     },
-     "options": {
-      "render": true,
-      "renderProps": true
-     }
-    }
-   ]
-  },
-  {
-   "id": "control-an-empty-total-still-renders-one-page",
-   "steps": [
+    },
     {
-     "trait": "BrowseItemBrowse",
-     "from": "loading",
-     "entity": {
-      "id": "b",
-      "name": "n",
-      "browsePage": 1,
-      "browseTotalCount": 0
-     },
-     "event": "BrowseItemLoaded",
-     "payload": {
-      "data": [
-       {
-        "id": "r0",
-        "name": "Row 0"
-       },
-       {
-        "id": "r1",
-        "name": "Row 1"
-       },
-       {
-        "id": "r2",
-        "name": "Row 2"
-       }
-      ],
-      "totalCount": 0
-     },
-     "expect": {
-      "fired": true,
-      "state": "browsing",
-      "rendered": [
-       {
-        "slot": "main",
-        "props": {
-         "children.1.totalPages": 1
+      "id": "control-dense-without-fit-height-scrolls-sideways-only",
+      "note": "control: dense default keeps the sideways scroll wrapper",
+      "config": {
+        "browseLook": "dense"
+      },
+      "steps": [
+        {
+          "trait": "BrowseItemBrowse",
+          "from": "loading",
+          "entity": {
+            "id": "b",
+            "name": "n",
+            "browsePage": 1,
+            "browseTotalCount": 0
+          },
+          "event": "BrowseItemLoaded",
+          "payload": {
+            "data": [
+              {
+                "id": "r0",
+                "name": "Row 0"
+              }
+            ],
+            "totalCount": 25
+          },
+          "expect": {
+            "fired": true,
+            "state": "browsing",
+            "rendered": [
+              {
+                "slot": "main",
+                "props": {
+                  "children.0.className": "surface-content overflow-hidden",
+                  "children.0.children.2.className": "overflow-x-auto"
+                }
+              }
+            ]
+          },
+          "options": {
+            "render": true,
+            "renderProps": true
+          }
         }
-       }
       ]
-     },
-     "options": {
-      "render": true,
-      "renderProps": true
-     }
-    }
-   ]
-  },
-  {
-   "id": "a-hidden-single-page-pager-leaves-the-pager-out",
-   "config": {
-    "singlePagePager": "hide"
-   },
-   "steps": [
+    },
     {
-     "trait": "BrowseItemBrowse",
-     "from": "loading",
-     "entity": {
-      "id": "b",
-      "name": "n",
-      "browsePage": 1,
-      "browseTotalCount": 0
-     },
-     "event": "BrowseItemLoaded",
-     "payload": {
-      "data": [
-       {
-        "id": "r0",
-        "name": "Row 0"
-       },
-       {
-        "id": "r1",
-        "name": "Row 1"
-       },
-       {
-        "id": "r2",
-        "name": "Row 2"
-       }
-      ],
-      "totalCount": 3
-     },
-     "expect": {
-      "fired": true,
-      "state": "browsing",
-      "rendered": [
-       {
-        "slot": "main",
-        "props": {
-         "children.1": null
+      "id": "query-without-relation-fetches-the-rows-directly",
+      "steps": [
+        {
+          "trait": "BrowseItemBrowse",
+          "from": "browsing",
+          "entity": {
+            "id": "b",
+            "name": "n",
+            "browsePage": 1,
+            "browseTotalCount": 0
+          },
+          "event": "REFETCH_QUERY",
+          "payload": {
+            "searchTerm": "Month"
+          },
+          "expect": {
+            "fired": true,
+            "state": "browsing",
+            "effects": [
+              {
+                "type": "set",
+                "arg0": "@entity.browsePage",
+                "arg1": 1
+              },
+              {
+                "type": "fetch",
+                "arg0": "BrowseItem"
+              }
+            ]
+          }
         }
-       }
       ]
-     },
-     "options": {
-      "render": true,
-      "renderProps": true
-     }
-    }
-   ]
-  },
-  {
-   "id": "control-a-hidden-single-page-pager-still-pages-a-longer-list",
-   "config": {
-    "singlePagePager": "hide"
-   },
-   "steps": [
+    },
     {
-     "trait": "BrowseItemBrowse",
-     "from": "loading",
-     "entity": {
-      "id": "b",
-      "name": "n",
-      "browsePage": 1,
-      "browseTotalCount": 0
-     },
-     "event": "BrowseItemLoaded",
-     "payload": {
-      "data": [
-       {
-        "id": "r0",
-        "name": "Row 0"
-       },
-       {
-        "id": "r1",
-        "name": "Row 1"
-       },
-       {
-        "id": "r2",
-        "name": "Row 2"
-       }
-      ],
-      "totalCount": 25
-     },
-     "expect": {
-      "fired": true,
-      "state": "browsing",
-      "rendered": [
-       {
-        "slot": "main",
-        "props": {
-         "children.1.type": "pagination",
-         "children.1.totalPages": 3
+      "id": "query-with-relation-remembers-the-term-and-fetches-the-related-rows",
+      "steps": [
+        {
+          "trait": "BrowseItemBrowse",
+          "from": "browsing",
+          "entity": {
+            "id": "b",
+            "name": "n",
+            "browsePage": 1,
+            "browseTotalCount": 0
+          },
+          "event": "REFETCH_QUERY",
+          "payload": {
+            "searchTerm": "Month"
+          },
+          "expect": {
+            "fired": true,
+            "state": "browsing",
+            "effects": [
+              {
+                "type": "set",
+                "arg0": "@entity.browseTerm",
+                "arg1": "@payload.searchTerm"
+              },
+              {
+                "type": "fetch"
+              }
+            ]
+          }
         }
-       }
-      ]
-     },
-     "options": {
-      "render": true,
-      "renderProps": true
-     }
-    }
-   ]
-  },
-  {
-   "id": "fit-height-scrolls-the-grid-inside-its-panel",
-   "note": "fitHeight on: the list fills its height, the grid scrolls inside, the pager stays below",
-   "config": {
-    "fitHeight": true
-   },
-   "steps": [
-    {
-     "trait": "BrowseItemBrowse",
-     "from": "loading",
-     "entity": {
-      "id": "b",
-      "name": "n",
-      "browsePage": 1,
-      "browseTotalCount": 0
-     },
-     "event": "BrowseItemLoaded",
-     "payload": {
-      "data": [
-       {
-        "id": "r0",
-        "name": "Row 0"
-       }
       ],
-      "totalCount": 25
-     },
-     "expect": {
-      "fired": true,
-      "state": "browsing",
-      "rendered": [
-       {
-        "slot": "main",
-        "props": {
-         "className": "h-full min-h-0 flex-1",
-         "children.0.className": "h-full min-h-0",
-         "children.0.children.2.className": "min-h-0 flex-1 overflow-auto",
-         "children.1.type": "pagination"
-        }
-       }
-      ]
-     },
-     "options": {
-      "render": true,
-      "renderProps": true
-     }
-    }
-   ]
-  },
-  {
-   "id": "control-fit-height-off-leaves-the-grid-unbounded",
-   "note": "control: default leaves the grid unbounded",
-   "config": {},
-   "steps": [
+      "config": {
+        "searchRelation": "name",
+        "relatedEntity": "BrowseItem",
+        "relatedSearchField": "name"
+      }
+    },
     {
-     "trait": "BrowseItemBrowse",
-     "from": "loading",
-     "entity": {
-      "id": "b",
-      "name": "n",
-      "browsePage": 1,
-      "browseTotalCount": 0
-     },
-     "event": "BrowseItemLoaded",
-     "payload": {
-      "data": [
-       {
-        "id": "r0",
-        "name": "Row 0"
-       }
+      "id": "control-empty-query-with-relation-takes-the-direct-path",
+      "steps": [
+        {
+          "trait": "BrowseItemBrowse",
+          "from": "browsing",
+          "entity": {
+            "id": "b",
+            "name": "n",
+            "browsePage": 1,
+            "browseTotalCount": 0
+          },
+          "event": "REFETCH_QUERY",
+          "payload": {
+            "searchTerm": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "browsing",
+            "effects": [
+              {
+                "type": "set",
+                "arg0": "@entity.browsePage",
+                "arg1": 1
+              },
+              {
+                "type": "fetch",
+                "arg0": "BrowseItem"
+              }
+            ]
+          }
+        }
       ],
-      "totalCount": 25
-     },
-     "expect": {
-      "fired": true,
-      "state": "browsing",
-      "rendered": [
-       {
-        "slot": "main",
-        "props": {
-         "className": "",
-         "children.0.className": "",
-         "children.0.children.2.className": "overflow-x-auto",
-         "children.1.type": "pagination"
-        }
-       }
-      ]
-     },
-     "options": {
-      "render": true,
-      "renderProps": true
-     }
-    }
-   ]
-  },
-  {
-   "id": "fit-height-dense-scrolls-the-table-wrapper",
-   "note": "dense look: the table wrapper takes the remaining height and scrolls both ways",
-   "config": {
-    "fitHeight": true,
-    "browseLook": "dense"
-   },
-   "steps": [
+      "config": {
+        "searchRelation": "name",
+        "relatedEntity": "BrowseItem",
+        "relatedSearchField": "name"
+      }
+    },
     {
-     "trait": "BrowseItemBrowse",
-     "from": "loading",
-     "entity": {
-      "id": "b",
-      "name": "n",
-      "browsePage": 1,
-      "browseTotalCount": 0
-     },
-     "event": "BrowseItemLoaded",
-     "payload": {
-      "data": [
-       {
-        "id": "r0",
-        "name": "Row 0"
-       }
+      "id": "a-host-chosen-row-click-event-reaches-the-grid",
+      "steps": [
+        {
+          "trait": "BrowseItemBrowse",
+          "from": "loading",
+          "entity": {
+            "id": "b",
+            "name": "n",
+            "browsePage": 1,
+            "browseTotalCount": 0
+          },
+          "event": "BrowseItemLoaded",
+          "payload": {
+            "data": [
+              {
+                "id": "r0",
+                "name": "Row 0"
+              }
+            ],
+            "totalCount": 1
+          },
+          "expect": {
+            "fired": true,
+            "state": "browsing",
+            "rendered": [
+              {
+                "slot": "main",
+                "props": {
+                  "children.0.children.2.itemClickEvent": "OPEN_REQUEST"
+                }
+              }
+            ]
+          },
+          "options": {
+            "render": true,
+            "renderProps": true
+          }
+        }
       ],
-      "totalCount": 25
-     },
-     "expect": {
-      "fired": true,
-      "state": "browsing",
-      "rendered": [
-       {
-        "slot": "main",
-        "props": {
-         "children.0.className": "surface-content overflow-hidden h-full min-h-0",
-         "children.0.children.2.className": "flex-1 min-h-0 overflow-auto"
+      "config": {
+        "itemClickEvent": "OPEN_REQUEST"
+      }
+    },
+    {
+      "id": "control-default-row-click-event-is-view",
+      "steps": [
+        {
+          "trait": "BrowseItemBrowse",
+          "from": "loading",
+          "entity": {
+            "id": "b",
+            "name": "n",
+            "browsePage": 1,
+            "browseTotalCount": 0
+          },
+          "event": "BrowseItemLoaded",
+          "payload": {
+            "data": [
+              {
+                "id": "r0",
+                "name": "Row 0"
+              }
+            ],
+            "totalCount": 1
+          },
+          "expect": {
+            "fired": true,
+            "state": "browsing",
+            "rendered": [
+              {
+                "slot": "main",
+                "props": {
+                  "children.0.children.2.itemClickEvent": "VIEW"
+                }
+              }
+            ]
+          },
+          "options": {
+            "render": true,
+            "renderProps": true
+          }
         }
-       }
       ]
-     },
-     "options": {
-      "render": true,
-      "renderProps": true
-     }
-    }
-   ]
-  },
-  {
-   "id": "control-dense-without-fit-height-scrolls-sideways-only",
-   "note": "control: dense default keeps the sideways scroll wrapper",
-   "config": {
-    "browseLook": "dense"
-   },
-   "steps": [
+    },
     {
-     "trait": "BrowseItemBrowse",
-     "from": "loading",
-     "entity": {
-      "id": "b",
-      "name": "n",
-      "browsePage": 1,
-      "browseTotalCount": 0
-     },
-     "event": "BrowseItemLoaded",
-     "payload": {
-      "data": [
-       {
-        "id": "r0",
-        "name": "Row 0"
-       }
-      ],
-      "totalCount": 25
-     },
-     "expect": {
-      "fired": true,
-      "state": "browsing",
-      "rendered": [
-       {
-        "slot": "main",
-        "props": {
-         "children.0.className": "surface-content overflow-hidden",
-         "children.0.children.2.className": "overflow-x-auto"
+      "id": "composite-column-joins-the-non-empty-keys",
+      "config": {
+        "browseLook": "dense",
+        "columns": [
+          {
+            "key": "crumb",
+            "keys": [
+              "clientName",
+              "projectName",
+              "title"
+            ]
+          }
+        ]
+      },
+      "steps": [
+        {
+          "trait": "BrowseItemBrowse",
+          "from": "loading",
+          "entity": {
+            "id": "b",
+            "name": "n",
+            "browsePage": 1,
+            "browseTotalCount": 0
+          },
+          "event": "BrowseItemLoaded",
+          "payload": {
+            "data": [
+              {
+                "id": "r0",
+                "clientName": "Acme",
+                "projectName": "Site",
+                "title": "Wire"
+              },
+              {
+                "id": "r1",
+                "clientName": "",
+                "projectName": "Site",
+                "title": "Test"
+              }
+            ],
+            "totalCount": 2
+          },
+          "expect": {
+            "fired": true,
+            "state": "browsing",
+            "rendered": [
+              {
+                "slot": "main",
+                "props": {
+                  "children.0.children.2.children.0.entity.0.crumb": "Acme › Site › Wire",
+                  "children.0.children.2.children.0.entity.1.crumb": "Site › Test"
+                }
+              }
+            ]
+          },
+          "options": {
+            "render": true,
+            "renderProps": true
+          }
         }
-       }
       ]
-     },
-     "options": {
-      "render": true,
-      "renderProps": true
-     }
-    }
-   ]
-  },
-  {
-   "id": "query-without-relation-fetches-the-rows-directly",
-   "steps": [
+    },
     {
-     "trait": "BrowseItemBrowse",
-     "from": "browsing",
-     "entity": {
-      "id": "b",
-      "name": "n",
-      "browsePage": 1,
-      "browseTotalCount": 0
-     },
-     "event": "REFETCH_QUERY",
-     "payload": {
-      "searchTerm": "Month"
-     },
-     "expect": {
-      "fired": true,
-      "state": "browsing",
-      "effects": [
-       {
-        "type": "set",
-        "arg0": "@entity.browsePage",
-        "arg1": 1
-       },
-       {
-        "type": "fetch",
-        "arg0": "BrowseItem"
-       }
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "query-with-relation-remembers-the-term-and-fetches-the-related-rows",
-   "steps": [
-    {
-     "trait": "BrowseItemBrowse",
-     "from": "browsing",
-     "entity": {
-      "id": "b",
-      "name": "n",
-      "browsePage": 1,
-      "browseTotalCount": 0
-     },
-     "event": "REFETCH_QUERY",
-     "payload": {
-      "searchTerm": "Month"
-     },
-     "expect": {
-      "fired": true,
-      "state": "browsing",
-      "effects": [
-       {
-        "type": "set",
-        "arg0": "@entity.browseTerm",
-        "arg1": "@payload.searchTerm"
-       },
-       {
-        "type": "fetch"
-       }
-      ]
-     }
-    }
-   ],
-   "config": {
-    "searchRelation": "name",
-    "relatedEntity": "BrowseItem",
-    "relatedSearchField": "name"
-   }
-  },
-  {
-   "id": "control-empty-query-with-relation-takes-the-direct-path",
-   "steps": [
-    {
-     "trait": "BrowseItemBrowse",
-     "from": "browsing",
-     "entity": {
-      "id": "b",
-      "name": "n",
-      "browsePage": 1,
-      "browseTotalCount": 0
-     },
-     "event": "REFETCH_QUERY",
-     "payload": {
-      "searchTerm": ""
-     },
-     "expect": {
-      "fired": true,
-      "state": "browsing",
-      "effects": [
-       {
-        "type": "set",
-        "arg0": "@entity.browsePage",
-        "arg1": 1
-       },
-       {
-        "type": "fetch",
-        "arg0": "BrowseItem"
-       }
-      ]
-     }
-    }
-   ],
-   "config": {
-    "searchRelation": "name",
-    "relatedEntity": "BrowseItem",
-    "relatedSearchField": "name"
-   }
-  },
-  {
-   "id": "a-host-chosen-row-click-event-reaches-the-grid",
-   "steps": [
-    {
-     "trait": "BrowseItemBrowse",
-     "from": "loading",
-     "entity": {
-      "id": "b",
-      "name": "n",
-      "browsePage": 1,
-      "browseTotalCount": 0
-     },
-     "event": "BrowseItemLoaded",
-     "payload": {
-      "data": [
-       {
-        "id": "r0",
-        "name": "Row 0"
-       }
-      ],
-      "totalCount": 1
-     },
-     "expect": {
-      "fired": true,
-      "state": "browsing",
-      "rendered": [
-       {
-        "slot": "main",
-        "props": {
-         "children.0.children.2.itemClickEvent": "OPEN_REQUEST"
+      "id": "composite-column-uses-its-separator",
+      "config": {
+        "browseLook": "dense",
+        "columns": [
+          {
+            "key": "crumb",
+            "keys": [
+              "projectName",
+              "title"
+            ],
+            "separator": " / "
+          }
+        ]
+      },
+      "steps": [
+        {
+          "trait": "BrowseItemBrowse",
+          "from": "loading",
+          "entity": {
+            "id": "b",
+            "name": "n",
+            "browsePage": 1,
+            "browseTotalCount": 0
+          },
+          "event": "BrowseItemLoaded",
+          "payload": {
+            "data": [
+              {
+                "id": "r0",
+                "clientName": "Acme",
+                "projectName": "Site",
+                "title": "Wire"
+              },
+              {
+                "id": "r1",
+                "clientName": "",
+                "projectName": "Site",
+                "title": "Test"
+              }
+            ],
+            "totalCount": 2
+          },
+          "expect": {
+            "fired": true,
+            "state": "browsing",
+            "rendered": [
+              {
+                "slot": "main",
+                "props": {
+                  "children.0.children.2.children.0.entity.0.crumb": "Site / Wire"
+                }
+              }
+            ]
+          },
+          "options": {
+            "render": true,
+            "renderProps": true
+          }
         }
-       }
       ]
-     },
-     "options": {
-      "render": true,
-      "renderProps": true
-     }
-    }
-   ],
-   "config": {
-    "itemClickEvent": "OPEN_REQUEST"
-   }
-  },
-  {
-   "id": "control-default-row-click-event-is-view",
-   "steps": [
+    },
     {
-     "trait": "BrowseItemBrowse",
-     "from": "loading",
-     "entity": {
-      "id": "b",
-      "name": "n",
-      "browsePage": 1,
-      "browseTotalCount": 0
-     },
-     "event": "BrowseItemLoaded",
-     "payload": {
-      "data": [
-       {
-        "id": "r0",
-        "name": "Row 0"
-       }
-      ],
-      "totalCount": 1
-     },
-     "expect": {
-      "fired": true,
-      "state": "browsing",
-      "rendered": [
-       {
-        "slot": "main",
-        "props": {
-         "children.0.children.2.itemClickEvent": "VIEW"
+      "id": "control-a-column-without-keys-leaves-the-rows-as-they-are",
+      "config": {
+        "browseLook": "dense",
+        "columns": [
+          {
+            "key": "title"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "trait": "BrowseItemBrowse",
+          "from": "loading",
+          "entity": {
+            "id": "b",
+            "name": "n",
+            "browsePage": 1,
+            "browseTotalCount": 0
+          },
+          "event": "BrowseItemLoaded",
+          "payload": {
+            "data": [
+              {
+                "id": "r0",
+                "clientName": "Acme",
+                "projectName": "Site",
+                "title": "Wire"
+              },
+              {
+                "id": "r1",
+                "clientName": "",
+                "projectName": "Site",
+                "title": "Test"
+              }
+            ],
+            "totalCount": 2
+          },
+          "expect": {
+            "fired": true,
+            "state": "browsing",
+            "rendered": [
+              {
+                "slot": "main",
+                "props": {
+                  "children.0.children.2.children.0.entity.0.title": "Wire",
+                  "children.0.children.2.children.0.entity.0.id": "r0"
+                }
+              }
+            ]
+          },
+          "options": {
+            "render": true,
+            "renderProps": true
+          }
         }
-       }
       ]
-     },
-     "options": {
-      "render": true,
-      "renderProps": true
-     }
-    }
-   ]
-  },
-  {
-   "id": "composite-column-joins-the-non-empty-keys",
-   "config": {
-    "browseLook": "dense",
-    "columns": [
-     {
-      "key": "crumb",
-      "keys": [
-       "clientName",
-       "projectName",
-       "title"
-      ]
-     }
-    ]
-   },
-   "steps": [
+    },
     {
-     "trait": "BrowseItemBrowse",
-     "from": "loading",
-     "entity": {
-      "id": "b",
-      "name": "n",
-      "browsePage": 1,
-      "browseTotalCount": 0
-     },
-     "event": "BrowseItemLoaded",
-     "payload": {
-      "data": [
-       {
-        "id": "r0",
-        "clientName": "Acme",
-        "projectName": "Site",
-        "title": "Wire"
-       },
-       {
-        "id": "r1",
-        "clientName": "",
-        "projectName": "Site",
-        "title": "Test"
-       }
-      ],
-      "totalCount": 2
-     },
-     "expect": {
-      "fired": true,
-      "state": "browsing",
-      "rendered": [
-       {
-        "slot": "main",
-        "props": {
-         "children.0.children.2.children.0.entity.0.crumb": "Acme › Site › Wire",
-         "children.0.children.2.children.0.entity.1.crumb": "Site › Test"
+      "id": "a-list-look-with-a-reorder-event-lets-rows-be-dragged-and-names-the-event",
+      "config": {
+        "browseLook": "list",
+        "reorderEvent": "MOVE_STEP"
+      },
+      "steps": [
+        {
+          "trait": "BrowseItemBrowse",
+          "from": "browsing",
+          "entity": {
+            "id": "b",
+            "name": "n",
+            "browsePage": 1,
+            "browseTotalCount": 0
+          },
+          "event": "BrowseItemLoaded",
+          "payload": {
+            "data": [
+              {
+                "id": "r0",
+                "name": "Row 0"
+              }
+            ],
+            "totalCount": 1
+          },
+          "expect": {
+            "fired": true,
+            "state": "browsing",
+            "rendered": [
+              {
+                "slot": "main",
+                "props": {
+                  "children.0.children.0.type": "data-list",
+                  "children.0.children.0.sortable": true,
+                  "children.0.children.0.reorderEvent": "MOVE_STEP"
+                }
+              }
+            ]
+          },
+          "options": {
+            "render": true,
+            "renderProps": true
+          }
         }
-       }
       ]
-     },
-     "options": {
-      "render": true,
-      "renderProps": true
-     }
-    }
-   ]
-  },
-  {
-   "id": "composite-column-uses-its-separator",
-   "config": {
-    "browseLook": "dense",
-    "columns": [
-     {
-      "key": "crumb",
-      "keys": [
-       "projectName",
-       "title"
-      ],
-      "separator": " / "
-     }
-    ]
-   },
-   "steps": [
+    },
     {
-     "trait": "BrowseItemBrowse",
-     "from": "loading",
-     "entity": {
-      "id": "b",
-      "name": "n",
-      "browsePage": 1,
-      "browseTotalCount": 0
-     },
-     "event": "BrowseItemLoaded",
-     "payload": {
-      "data": [
-       {
-        "id": "r0",
-        "clientName": "Acme",
-        "projectName": "Site",
-        "title": "Wire"
-       },
-       {
-        "id": "r1",
-        "clientName": "",
-        "projectName": "Site",
-        "title": "Test"
-       }
-      ],
-      "totalCount": 2
-     },
-     "expect": {
-      "fired": true,
-      "state": "browsing",
-      "rendered": [
-       {
-        "slot": "main",
-        "props": {
-         "children.0.children.2.children.0.entity.0.crumb": "Site / Wire"
+      "id": "control-a-list-look-without-a-reorder-event-keeps-the-rows-put",
+      "config": {
+        "browseLook": "list"
+      },
+      "steps": [
+        {
+          "trait": "BrowseItemBrowse",
+          "from": "browsing",
+          "entity": {
+            "id": "b",
+            "name": "n",
+            "browsePage": 1,
+            "browseTotalCount": 0
+          },
+          "event": "BrowseItemLoaded",
+          "payload": {
+            "data": [
+              {
+                "id": "r0",
+                "name": "Row 0"
+              }
+            ],
+            "totalCount": 1
+          },
+          "expect": {
+            "fired": true,
+            "state": "browsing",
+            "rendered": [
+              {
+                "slot": "main",
+                "props": {
+                  "children.0.children.0.type": "data-list",
+                  "children.0.children.0.sortable": false
+                }
+              }
+            ]
+          },
+          "options": {
+            "render": true,
+            "renderProps": true
+          }
         }
-       }
       ]
-     },
-     "options": {
-      "render": true,
-      "renderProps": true
-     }
-    }
-   ]
-  },
-  {
-   "id": "control-a-column-without-keys-leaves-the-rows-as-they-are",
-   "config": {
-    "browseLook": "dense",
-    "columns": [
-     {
-      "key": "title"
-     }
-    ]
-   },
-   "steps": [
+    },
     {
-     "trait": "BrowseItemBrowse",
-     "from": "loading",
-     "entity": {
-      "id": "b",
-      "name": "n",
-      "browsePage": 1,
-      "browseTotalCount": 0
-     },
-     "event": "BrowseItemLoaded",
-     "payload": {
-      "data": [
-       {
-        "id": "r0",
-        "clientName": "Acme",
-        "projectName": "Site",
-        "title": "Wire"
-       },
-       {
-        "id": "r1",
-        "clientName": "",
-        "projectName": "Site",
-        "title": "Test"
-       }
-      ],
-      "totalCount": 2
-     },
-     "expect": {
-      "fired": true,
-      "state": "browsing",
-      "rendered": [
-       {
-        "slot": "main",
-        "props": {
-         "children.0.children.2.children.0.entity.0.title": "Wire",
-         "children.0.children.2.children.0.entity.0.id": "r0"
+      "id": "a-list-look-with-the-compact-row-look-draws-compact-rows",
+      "config": {
+        "browseLook": "list",
+        "rowLook": "compact"
+      },
+      "steps": [
+        {
+          "trait": "BrowseItemBrowse",
+          "from": "browsing",
+          "entity": {
+            "id": "b",
+            "name": "n",
+            "browsePage": 1,
+            "browseTotalCount": 0
+          },
+          "event": "BrowseItemLoaded",
+          "payload": {
+            "data": [
+              {
+                "id": "r0",
+                "name": "Row 0"
+              }
+            ],
+            "totalCount": 1
+          },
+          "expect": {
+            "fired": true,
+            "state": "browsing",
+            "rendered": [
+              {
+                "slot": "main",
+                "props": {
+                  "children.0.children.0.type": "data-list",
+                  "children.0.children.0.variant": "compact"
+                }
+              }
+            ]
+          },
+          "options": {
+            "render": true,
+            "renderProps": true
+          }
         }
-       }
       ]
-     },
-     "options": {
-      "render": true,
-      "renderProps": true
-     }
-    }
-   ]
-  },
-  {
-   "id": "a-list-look-with-a-reorder-event-lets-rows-be-dragged-and-names-the-event",
-   "config": {
-    "browseLook": "list",
-    "reorderEvent": "MOVE_STEP"
-   },
-   "steps": [
+    },
     {
-     "trait": "BrowseItemBrowse",
-     "from": "browsing",
-     "entity": {
-      "id": "b",
-      "name": "n",
-      "browsePage": 1,
-      "browseTotalCount": 0
-     },
-     "event": "BrowseItemLoaded",
-     "payload": {
-      "data": [
-       {
-        "id": "r0",
-        "name": "Row 0"
-       }
-      ],
-      "totalCount": 1
-     },
-     "expect": {
-      "fired": true,
-      "state": "browsing",
-      "rendered": [
-       {
-        "slot": "main",
-        "props": {
-         "children.0.children.0.type": "data-list",
-         "children.0.children.0.sortable": true,
-         "children.0.children.0.reorderEvent": "MOVE_STEP"
+      "id": "control-a-list-look-keeps-the-default-row-look-unless-asked",
+      "config": {
+        "browseLook": "list"
+      },
+      "steps": [
+        {
+          "trait": "BrowseItemBrowse",
+          "from": "browsing",
+          "entity": {
+            "id": "b",
+            "name": "n",
+            "browsePage": 1,
+            "browseTotalCount": 0
+          },
+          "event": "BrowseItemLoaded",
+          "payload": {
+            "data": [
+              {
+                "id": "r0",
+                "name": "Row 0"
+              }
+            ],
+            "totalCount": 1
+          },
+          "expect": {
+            "fired": true,
+            "state": "browsing",
+            "rendered": [
+              {
+                "slot": "main",
+                "props": {
+                  "children.0.children.0.type": "data-list",
+                  "children.0.children.0.variant": "default"
+                }
+              }
+            ]
+          },
+          "options": {
+            "render": true,
+            "renderProps": true
+          }
         }
-       }
       ]
-     },
-     "options": {
-      "render": true,
-      "renderProps": true
-     }
-    }
-   ]
-  },
-  {
-   "id": "control-a-list-look-without-a-reorder-event-keeps-the-rows-put",
-   "config": {
-    "browseLook": "list"
-   },
-   "steps": [
+    },
     {
-     "trait": "BrowseItemBrowse",
-     "from": "browsing",
-     "entity": {
-      "id": "b",
-      "name": "n",
-      "browsePage": 1,
-      "browseTotalCount": 0
-     },
-     "event": "BrowseItemLoaded",
-     "payload": {
-      "data": [
-       {
-        "id": "r0",
-        "name": "Row 0"
-       }
-      ],
-      "totalCount": 1
-     },
-     "expect": {
-      "fired": true,
-      "state": "browsing",
-      "rendered": [
-       {
-        "slot": "main",
-        "props": {
-         "children.0.children.0.type": "data-list",
-         "children.0.children.0.sortable": false
+      "id": "an-empty-list-look-with-the-line-look-renders-one-quiet-line",
+      "config": {
+        "browseLook": "list",
+        "whenEmpty": "line",
+        "emptyTitle": "No subtasks yet"
+      },
+      "steps": [
+        {
+          "trait": "BrowseItemBrowse",
+          "from": "browsing",
+          "entity": {
+            "id": "b",
+            "name": "n",
+            "browsePage": 1,
+            "browseTotalCount": 0
+          },
+          "event": "BrowseItemLoaded",
+          "payload": {
+            "data": [],
+            "totalCount": 0
+          },
+          "expect": {
+            "fired": true,
+            "state": "browsing",
+            "rendered": [
+              {
+                "slot": "main",
+                "props": {
+                  "children.0.children.0.type": "typography",
+                  "children.0.children.0.content": "No subtasks yet"
+                }
+              }
+            ]
+          },
+          "options": {
+            "render": true,
+            "renderProps": true
+          }
         }
-       }
       ]
-     },
-     "options": {
-      "render": true,
-      "renderProps": true
-     }
-    }
-   ]
-  },
-  {
-   "id": "a-list-look-with-the-compact-row-look-draws-compact-rows",
-   "config": {
-    "browseLook": "list",
-    "rowLook": "compact"
-   },
-   "steps": [
+    },
     {
-     "trait": "BrowseItemBrowse",
-     "from": "browsing",
-     "entity": {
-      "id": "b",
-      "name": "n",
-      "browsePage": 1,
-      "browseTotalCount": 0
-     },
-     "event": "BrowseItemLoaded",
-     "payload": {
-      "data": [
-       {
-        "id": "r0",
-        "name": "Row 0"
-       }
-      ],
-      "totalCount": 1
-     },
-     "expect": {
-      "fired": true,
-      "state": "browsing",
-      "rendered": [
-       {
-        "slot": "main",
-        "props": {
-         "children.0.children.0.type": "data-list",
-         "children.0.children.0.variant": "compact"
+      "id": "control-a-line-look-list-with-rows-still-renders-the-data-list",
+      "config": {
+        "browseLook": "list",
+        "whenEmpty": "line"
+      },
+      "steps": [
+        {
+          "trait": "BrowseItemBrowse",
+          "from": "browsing",
+          "entity": {
+            "id": "b",
+            "name": "n",
+            "browsePage": 1,
+            "browseTotalCount": 0
+          },
+          "event": "BrowseItemLoaded",
+          "payload": {
+            "data": [
+              {
+                "id": "r0",
+                "name": "Row 0"
+              }
+            ],
+            "totalCount": 1
+          },
+          "expect": {
+            "fired": true,
+            "state": "browsing",
+            "rendered": [
+              {
+                "slot": "main",
+                "props": {
+                  "children.0.children.0.type": "data-list"
+                }
+              }
+            ]
+          },
+          "options": {
+            "render": true,
+            "renderProps": true
+          }
         }
-       }
       ]
-     },
-     "options": {
-      "render": true,
-      "renderProps": true
-     }
-    }
-   ]
-  },
-  {
-   "id": "control-a-list-look-keeps-the-default-row-look-unless-asked",
-   "config": {
-    "browseLook": "list"
-   },
-   "steps": [
+    },
     {
-     "trait": "BrowseItemBrowse",
-     "from": "browsing",
-     "entity": {
-      "id": "b",
-      "name": "n",
-      "browsePage": 1,
-      "browseTotalCount": 0
-     },
-     "event": "BrowseItemLoaded",
-     "payload": {
-      "data": [
-       {
-        "id": "r0",
-        "name": "Row 0"
-       }
-      ],
-      "totalCount": 1
-     },
-     "expect": {
-      "fired": true,
-      "state": "browsing",
-      "rendered": [
-       {
-        "slot": "main",
-        "props": {
-         "children.0.children.0.type": "data-list",
-         "children.0.children.0.variant": "default"
+      "id": "set-scope-keeps-the-parent-for-the-rows-it-loads",
+      "config": {
+        "parentField": "clientId",
+        "whenUnscoped": "nothing"
+      },
+      "steps": [
+        {
+          "trait": "BrowseItemBrowse",
+          "from": "browsing",
+          "entity": {
+            "id": "b",
+            "name": "n",
+            "browsePage": 1,
+            "browseTotalCount": 0
+          },
+          "event": "SET_SCOPE",
+          "payload": {
+            "value": "t1"
+          },
+          "expect": {
+            "fired": true,
+            "state": "browsing",
+            "effects": [
+              {
+                "type": "set",
+                "arg0": "@entity.browseParentId",
+                "arg1": "@payload.value"
+              }
+            ]
+          }
         }
-       }
       ]
-     },
-     "options": {
-      "render": true,
-      "renderProps": true
-     }
-    }
-   ]
-  },
-  {
-   "id": "an-empty-list-look-with-the-line-look-renders-one-quiet-line",
-   "config": {
-    "browseLook": "list",
-    "whenEmpty": "line",
-    "emptyTitle": "No subtasks yet"
-   },
-   "steps": [
+    },
     {
-     "trait": "BrowseItemBrowse",
-     "from": "browsing",
-     "entity": {
-      "id": "b",
-      "name": "n",
-      "browsePage": 1,
-      "browseTotalCount": 0
-     },
-     "event": "BrowseItemLoaded",
-     "payload": {
-      "data": [],
-      "totalCount": 0
-     },
-     "expect": {
-      "fired": true,
-      "state": "browsing",
-      "rendered": [
-       {
-        "slot": "main",
-        "props": {
-         "children.0.children.0.type": "typography",
-         "children.0.children.0.content": "No subtasks yet"
+      "id": "search-in-filter-bar-puts-the-search-box-in-the-filter-row",
+      "note": "searchInFilterBar on: the standalone search row is empty and the filter row holds the search box beside the filter group",
+      "config": {
+        "browseLook": "dense",
+        "searchInFilterBar": true,
+        "filters": [
+          {
+            "field": "name",
+            "label": "Name",
+            "options": [
+              "a"
+            ]
+          }
+        ]
+      },
+      "steps": [
+        {
+          "trait": "BrowseItemBrowse",
+          "from": "loading",
+          "entity": {
+            "id": "b",
+            "name": "n",
+            "browsePage": 1,
+            "browseTotalCount": 0
+          },
+          "event": "BrowseItemLoaded",
+          "payload": {
+            "data": [
+              {
+                "id": "r0",
+                "name": "Row 0"
+              }
+            ],
+            "totalCount": 1
+          },
+          "expect": {
+            "fired": true,
+            "state": "browsing",
+            "rendered": [
+              {
+                "slot": "main",
+                "props": {
+                  "children.0.children.0.children.0": null,
+                  "children.0.children.1.children.0.type": "search-input",
+                  "children.0.children.1.children.1.type": "filter-group"
+                }
+              }
+            ]
+          },
+          "options": {
+            "render": true,
+            "renderProps": true
+          }
         }
-       }
       ]
-     },
-     "options": {
-      "render": true,
-      "renderProps": true
-     }
-    }
-   ]
-  },
-  {
-   "id": "control-a-line-look-list-with-rows-still-renders-the-data-list",
-   "config": {
-    "browseLook": "list",
-    "whenEmpty": "line"
-   },
-   "steps": [
+    },
     {
-     "trait": "BrowseItemBrowse",
-     "from": "browsing",
-     "entity": {
-      "id": "b",
-      "name": "n",
-      "browsePage": 1,
-      "browseTotalCount": 0
-     },
-     "event": "BrowseItemLoaded",
-     "payload": {
-      "data": [
-       {
-        "id": "r0",
-        "name": "Row 0"
-       }
-      ],
-      "totalCount": 1
-     },
-     "expect": {
-      "fired": true,
-      "state": "browsing",
-      "rendered": [
-       {
-        "slot": "main",
-        "props": {
-         "children.0.children.0.type": "data-list"
+      "id": "control-search-in-filter-bar-off-keeps-the-search-row",
+      "note": "control: default keeps the search box on its own row above the filter row",
+      "config": {
+        "browseLook": "dense",
+        "filters": [
+          {
+            "field": "name",
+            "label": "Name",
+            "options": [
+              "a"
+            ]
+          }
+        ]
+      },
+      "steps": [
+        {
+          "trait": "BrowseItemBrowse",
+          "from": "loading",
+          "entity": {
+            "id": "b",
+            "name": "n",
+            "browsePage": 1,
+            "browseTotalCount": 0
+          },
+          "event": "BrowseItemLoaded",
+          "payload": {
+            "data": [
+              {
+                "id": "r0",
+                "name": "Row 0"
+              }
+            ],
+            "totalCount": 1
+          },
+          "expect": {
+            "fired": true,
+            "state": "browsing",
+            "rendered": [
+              {
+                "slot": "main",
+                "props": {
+                  "children.0.children.0.children.0.type": "search-input",
+                  "children.0.children.1.children.0.type": "filter-group"
+                }
+              }
+            ]
+          },
+          "options": {
+            "render": true,
+            "renderProps": true
+          }
         }
-       }
       ]
-     },
-     "options": {
-      "render": true,
-      "renderProps": true
-     }
-    }
-   ]
-  },
-  {
-   "id": "set-scope-keeps-the-parent-for-the-rows-it-loads",
-   "config": {
-    "parentField": "clientId",
-    "whenUnscoped": "nothing"
-   },
-   "steps": [
+    },
     {
-     "trait": "BrowseItemBrowse",
-     "from": "browsing",
-     "entity": {
-      "id": "b",
-      "name": "n",
-      "browsePage": 1,
-      "browseTotalCount": 0
-     },
-     "event": "SET_SCOPE",
-     "payload": {
-      "value": "t1"
-     },
-     "expect": {
-      "fired": true,
-      "state": "browsing",
-      "effects": [
-       {
-        "type": "set",
-        "arg0": "@entity.browseParentId",
-        "arg1": "@payload.value"
-       }
+      "id": "a-parent-scoped-list-showing-nothing-unscoped-reads-nothing-at-mount (a drawer list mounted before its parent is picked)",
+      "config": {
+        "parentField": "taskId",
+        "whenUnscoped": "nothing"
+      },
+      "steps": [
+        {
+          "trait": "BrowseItemBrowse",
+          "from": "loading",
+          "entity": {
+            "id": "b",
+            "name": "n",
+            "browsePage": 1,
+            "browseTotalCount": 0
+          },
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "loading",
+            "emits": [
+              {
+                "event": "BrowseItemLoaded",
+                "payload": {
+                  "data": [],
+                  "totalCount": 0
+                }
+              }
+            ],
+            "neverEmits": [
+              "BrowseItemLoadFailed"
+            ],
+            "effects": [
+              {
+                "type": "set",
+                "arg0": "@entity.browsePage",
+                "arg1": 1
+              },
+              {
+                "type": "set",
+                "arg0": "@entity.browseParentId",
+                "arg1": ""
+              },
+              {
+                "type": "emit",
+                "arg0": "BrowseItemLoaded"
+              }
+            ]
+          }
+        }
       ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "search-in-filter-bar-puts-the-search-box-in-the-filter-row",
-   "note": "searchInFilterBar on: the standalone search row is empty and the filter row holds the search box beside the filter group",
-   "config": {"browseLook": "dense", "searchInFilterBar": true, "filters": [{"field": "name", "label": "Name", "options": ["a"]}]},
-   "steps": [
+    },
     {
-     "trait": "BrowseItemBrowse",
-     "from": "loading",
-     "entity": {"id": "b", "name": "n", "browsePage": 1, "browseTotalCount": 0},
-     "event": "BrowseItemLoaded",
-     "payload": {"data": [{"id": "r0", "name": "Row 0"}], "totalCount": 1},
-     "expect": {"fired": true, "state": "browsing", "rendered": [{"slot": "main", "props": {"children.0.children.0.children.0": null, "children.0.children.1.children.0.type": "search-input", "children.0.children.1.children.1.type": "filter-group"}}]},
-     "options": {"render": true, "renderProps": true}
-    }
-   ]
-  },
-  {
-   "id": "control-search-in-filter-bar-off-keeps-the-search-row",
-   "note": "control: default keeps the search box on its own row above the filter row",
-   "config": {"browseLook": "dense", "filters": [{"field": "name", "label": "Name", "options": ["a"]}]},
-   "steps": [
+      "id": "control-the-same-list-given-its-parent-at-mount-reads-it",
+      "config": {
+        "parentField": "taskId",
+        "whenUnscoped": "nothing"
+      },
+      "steps": [
+        {
+          "trait": "BrowseItemBrowse",
+          "from": "loading",
+          "entity": {
+            "id": "b",
+            "name": "n",
+            "browsePage": 1,
+            "browseTotalCount": 0
+          },
+          "event": "INIT",
+          "payload": {
+            "id": "t1"
+          },
+          "expect": {
+            "fired": true,
+            "neverEmits": [
+              "BrowseItemLoadFailed"
+            ],
+            "effects": [
+              {
+                "type": "set",
+                "arg0": "@entity.browsePage",
+                "arg1": 1
+              },
+              {
+                "type": "set",
+                "arg0": "@entity.browseParentId"
+              },
+              {
+                "type": "fetch",
+                "arg0": "BrowseItem"
+              }
+            ]
+          }
+        }
+      ]
+    },
     {
-     "trait": "BrowseItemBrowse",
-     "from": "loading",
-     "entity": {"id": "b", "name": "n", "browsePage": 1, "browseTotalCount": 0},
-     "event": "BrowseItemLoaded",
-     "payload": {"data": [{"id": "r0", "name": "Row 0"}], "totalCount": 1},
-     "expect": {"fired": true, "state": "browsing", "rendered": [{"slot": "main", "props": {"children.0.children.0.children.0.type": "search-input", "children.0.children.1.children.0.type": "filter-group"}}]},
-     "options": {"render": true, "renderProps": true}
+      "id": "control-a-parent-scoped-list-showing-parentless-rows-reads-at-mount",
+      "config": {
+        "parentField": "taskId",
+        "whenUnscoped": "parentless"
+      },
+      "steps": [
+        {
+          "trait": "BrowseItemBrowse",
+          "from": "loading",
+          "entity": {
+            "id": "b",
+            "name": "n",
+            "browsePage": 1,
+            "browseTotalCount": 0
+          },
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "neverEmits": [
+              "BrowseItemLoadFailed"
+            ],
+            "effects": [
+              {
+                "type": "set",
+                "arg0": "@entity.browsePage",
+                "arg1": 1
+              },
+              {
+                "type": "set",
+                "arg0": "@entity.browseParentId"
+              },
+              {
+                "type": "fetch",
+                "arg0": "BrowseItem"
+              }
+            ]
+          }
+        }
+      ]
     }
-   ]
-  }
- ]
+  ]
 }

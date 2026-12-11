@@ -79,6 +79,10 @@ orbital BrowseItemOrbital {
     initial: loading
 
     state loading {
+      INIT -> loading when (and (validate/required @config.parentField) (= (default ?id @entity.browseParentId) "") (= @config.whenUnscoped "nothing"))
+        (set @entity.browsePage 1)
+        (set @entity.browseParentId "")
+        (emit BrowseItemLoaded { data: [], totalCount: 0 })
       INIT -> loading
         (set @entity.browsePage 1)
         (set @entity.browseParentId (default ?id @entity.browseParentId))

@@ -65,6 +65,52 @@
           }
         }
       ]
+    },
+    {
+      "id": "init-reads-nothing-while-the-form-is-closed",
+      "note": "a modal mounted on a page with nobody opening it costs no read (Friday's My work mounted 15 closed forms, each reading its entity)",
+      "steps": [
+        {
+          "trait": "BudgetCreate",
+          "from": "closed",
+          "event": "INIT",
+          "entity": {
+            "id": "e"
+          },
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "closed",
+            "neverEmits": [
+              "ModalRecordLoaded",
+              "ModalRecordLoadFailed"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-opening-the-form-reads-its-entity",
+      "steps": [
+        {
+          "trait": "BudgetCreate",
+          "from": "closed",
+          "event": "CREATE",
+          "entity": {
+            "id": "e"
+          },
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "open",
+            "emits": [
+              {
+                "event": "ModalRecordLoaded"
+              }
+            ]
+          }
+        }
+      ]
     }
   ]
 }

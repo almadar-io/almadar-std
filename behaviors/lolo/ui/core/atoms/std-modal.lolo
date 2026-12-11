@@ -48,10 +48,6 @@ orbital ModalRecordOrbital {
 
     state closed {
       INIT -> closed
-        (fetch ModalRecord {
-          limit: @config.maxRows
-          emit: { failure: ModalRecordLoadFailed, success: ModalRecordLoaded }
-        })
       ModalRecordLoadFailed -> closed
         (notify error (if (validate/required ?error) (str/concat (i18n/t "loadFailed") " " ?error) (i18n/t "loadFailedShort")))
       ;; stash only — a SEED never opens anything; OPEN reads it on demand
@@ -64,6 +60,10 @@ orbital ModalRecordOrbital {
       ;; substituted at molecule inline time — atoms validate this with
       ;; @config allowed-but-unresolved.
       OPEN -> open when (or (= @config.mode create) (validate/required ?row) (if (= @entity.seedRow null) false (!= (default (object/get @entity.seedRow id) "") "")))
+        (fetch ModalRecord {
+          limit: @config.maxRows
+          emit: { failure: ModalRecordLoadFailed, success: ModalRecordLoaded }
+        })
         (when (validate/required ?id) (set @entity.id ?id))
         (render-ui @config.detailSlot {
           children: [{
@@ -97,6 +97,9 @@ orbital ModalRecordOrbital {
     }
 
     state open {
+      ModalRecordLoaded -> open
+      ModalRecordLoadFailed -> open
+        (notify error (if (validate/required ?error) (str/concat (i18n/t "loadFailed") " " ?error) (i18n/t "loadFailedShort")))
       INIT -> closed
         (render-ui @config.detailSlot null)
       ;; reopenOnOpen: a second OPEN repaints the showing form with its own row
