@@ -1,5 +1,6 @@
 app std-agent-suggestions [
   version: "1.0.0",
+  locales: [en, ar, sl],
   description: "std-agent-suggestions — an agent that proactively proposes things to the signed-in person, who accepts or dismisses each one. The agent proposes through one declared input, PROPOSE_SUGGESTION (its @description is the tool text): a kind, a title, a body that gives its reasoning, an optional action (a name the app routes) with a payload, an optional href, and a subject (what it is about). A suggestion's signature is kind:action:subject; a signature that was ever proposed to this person, accepted or dismissed included, is never stored again (SUGGESTION_DUPLICATE), and no more than `maxPending` wait at once (SUGGESTION_LIMIT_REACHED). `kinds` and `actions`, when listed, are the only values accepted (SUGGESTION_REJECTED). The agent runs on its own: any trait emitting SUGGESTIONS_TRIGGERED (or an app event routed into AgentSuggestionTrigger's TRIGGERED by re-binding that trait in the import body with `omit { AgentSuggestionTrigger }` and its own `listens`) asks for a run, and once `cooldownMinutes` have passed since this person's last run a second std-agent-tool-loop answers `prompt` with `tools` as the signed-in person — `quiet`, so it streams no live steps and toasts no failure, and its reply and failure are renamed PROACTIVE_REPLIED / PROACTIVE_FAILED so they never reach the assistant's chat. AgentSuggestionInbox lists the pending suggestions with Accept and Dismiss and an empty state that offers to look again (SUGGESTIONS_ANALYZE_REQUESTED). Accept stores accepted, emits SUGGESTION_ACCEPTED { action, payload, href, … } for the app to route (and navigates to `href` when the suggestion has one); Dismiss stores dismissed and emits SUGGESTION_DISMISSED. The inbox renders into `panelSlot`: `main` inline (the content of a std-panel-launcher), or `modal`/`drawer` opened with OPEN and closed with CLOSE (set std-app-layout's notificationClickEvent, or a topBarActions event, to SUGGESTIONS_OPEN_REQUESTED). Import the orbital once per app: `orbital Suggestions = Suggest.orbitals.AgentSuggestionsOrbital { entity MySuggestion  entities { AgentSuggestionRun: MySuggestionRun } config { … } }`, retargeting the records onto owner-scoped entities (`ownerId` a relation to your [identity] roster, with @read/@create/@update); a suggestion's proposer, inbox and trigger read only the rows whose ownerId is the signed-in person. PROPOSE_SUGGESTION's refusals (SUGGESTION_DUPLICATE, SUGGESTION_LIMIT_REACHED, SUGGESTION_REJECTED) are the agent's tool response; no trait listens to them. Suggestion kinds, actions and prompts are the app's vocabulary, declared in config.",
   net: { "api.openai.com:443": [tcp] },
 ]
@@ -67,6 +68,7 @@ type SuggestionRow = {
   createdAt : instant
   resolvedAt : instant
 }
+type SuggestionCrumb = { label : string!, href : string }
 type RunRow = {
   id : string!
   ownerId : string!
@@ -216,6 +218,18 @@ orbital AgentSuggestionsOrbital {
     startOpen : boolean = true
       @label "Show the inbox as soon as it mounts?"
       @description "Off for an overlay that waits for OPEN."
+      @tier "presentation"
+    expandLabel : string = (i18n/t "showMore")
+      @label "Show-more button"
+      @description "Expands a suggestion's clamped text."
+      @tier "presentation"
+    collapseLabel : string = (i18n/t "showLess")
+      @label "Show-less button"
+      @description "Collapses an expanded suggestion's text back to the preview."
+      @tier "presentation"
+    expandFrom : number = 160
+      @label "Characters before the show-more button appears"
+      @description "A suggestion's text is clamped to three lines; the show-more button shows only for text longer than this. 0 shows it on every suggestion."
       @tier "presentation"
   }
 
@@ -441,6 +455,17 @@ orbital AgentSuggestionsOrbital {
         @label "Show the inbox as soon as it mounts?"
         @description "Off for an overlay that waits for OPEN."
         @tier "presentation"
+      showMoreLabel : string = @config.expandLabel
+        @label "Show-more button label"
+        @synonyms "expand, read more"
+        @tier "presentation"
+      showLessLabel : string = @config.collapseLabel
+        @label "Show-less button label"
+        @synonyms "collapse, read less"
+        @tier "presentation"
+      showMoreFrom : number = @config.expandFrom
+        @label "Characters before show more appears"
+        @tier "presentation"
     }
     initial: closed
 
@@ -505,40 +530,79 @@ orbital AgentSuggestionsOrbital {
             gap: sm
             justify: between
             type: stack
-          }, { type: divider }, {
-            emptyAction: { label: @config.lookAgainLabel, event: ANALYZE }
-            emptyDescription: @config.emptyHint
-            emptyTitle: @config.emptyHeading
-            entity: (array/sort (array/filter ?data (fn item (= @item.status "pending"))) createdAt desc)
-            fields: [{
-              label: Kind
-              name: kind
-              variant: badge
-            }, {
-              label: Suggestion
-              name: title
-              variant: h4
-            }, {
-              label: Why
-              name: body
+          }, { type: divider }, (if (= (array/len (array/sort (array/filter ?data (fn item (= @item.status "pending"))) createdAt desc)) 0) {
+            actionEvent: ANALYZE
+            actionLabel: @config.lookAgainLabel
+            description: @config.emptyHint
+            title: @config.emptyHeading
+            type: empty-state
+          } {
+            children: (array/map (array/sort (array/filter ?data (fn item (= @item.status "pending"))) createdAt desc) (fn item {
+              children: [{
+              children: [{
+                align: center
+                children: [{
+                  label: @item.kind
+                  size: sm
+                  type: badge
+                  variant: neutral
+                }]
+                direction: horizontal
+                gap: sm
+                type: stack
+              }, {
+                content: @item.title
+                type: typography
+                variant: h4
+              }, {
+              type: typography
               variant: body
-            }]
-            gap: sm
-            itemActions: [{
-              event: ACCEPT
-              icon: check
-              label: @config.approveLabel
-              variant: primary
-            }, {
-              event: DISMISS
-              icon: x
-              label: @config.declineLabel
+              content: @item.body
+              overflow: (if (array/includes @entity.expanded @item.id) "wrap" "clamp-3")
+            }, (if (> (str/len (default @item.body "")) @config.showMoreFrom) {
+              action: TOGGLE_BODY
+              actionPayload: { id: @item.id }
+              label: (if (array/includes @entity.expanded @item.id) @config.showLessLabel @config.showMoreLabel)
+              size: sm
+              type: button
               variant: ghost
+            } null), {
+                align: center
+                children: [{
+                  action: ACCEPT
+                  actionPayload: { id: @item.id }
+                  icon: check
+                  label: @config.approveLabel
+                  type: button
+                  variant: primary
+                }, {
+                  action: DISMISS
+                  actionPayload: { id: @item.id }
+                  icon: x
+                  label: @config.declineLabel
+                  type: button
+                  variant: ghost
+                }]
+                direction: horizontal
+                gap: sm
+                type: stack
+              }]
+              direction: vertical
+              gap: sm
+              type: stack
             }]
-            itemClickEvent: SUGGESTION_PICK
-            type: data-list
-            variant: card
-          }, <Pagination currentPage={@entity.page} totalPages={(math/max 1 (math/ceil (/ ?totalCount @config.pageSize)))} pageChangeEvent={REFETCH_PAGE} showPageSize={false} />, (if (not (= @config.historyLink "")) {
+              type: card
+            }))
+            direction: vertical
+            gap: sm
+            type: stack
+          }), (if (> (math/ceil (/ ?totalCount @config.pageSize)) 1) {
+            currentPage: @entity.page
+            pageChangeEvent: REFETCH_PAGE
+            showPageSize: false
+            totalPages: (math/ceil (/ ?totalCount @config.pageSize))
+            type: pagination
+          } null), (if (not (= @config.historyLink "")) {
             href: @config.historyLink
             label: @config.historyLinkLabel
             size: sm
@@ -677,6 +741,15 @@ orbital AgentSuggestionsOrbital {
       SUGGESTION_PICK -> open when (not (= (default ?row.href "") ""))
         (emit SUGGESTION_OPENED { id: ?id, kind: (default ?row.kind ""), action: (default ?row.action ""), href: ?row.href, subject: (default ?row.subject ""), payload: (default ?row.payload {}) })
         (navigate ?row.href)
+      TOGGLE_BODY -> open
+        (set @entity.expanded (if (array/includes @entity.expanded ?id) (array/removeItem @entity.expanded ?id) (array/append @entity.expanded ?id)))
+        (fetch AgentSuggestion {
+          filter: (and (= (object/get @entity ownerId) @user.id) (= (object/get @entity status) pending))
+          emit: { failure: SuggestionsLoadFailed, success: SuggestionsLoaded }
+          limit: @config.pageSize
+          offset: (* (- @entity.page 1) @config.pageSize)
+          orderBy: "createdAt:desc"
+        })
       CLOSE -> closed
         (render-ui @config.inboxSlot null)
     }
@@ -782,6 +855,11 @@ orbital AgentSuggestionsOrbital {
         row : SuggestionRow!
       }
         @description "A suggestion row was clicked."
+        @tier "presentation"
+      TOGGLE_BODY {
+        id : string!
+      }
+        @description "Expand or collapse the full text of one suggestion."
         @tier "presentation"
       ACCEPT {
         id : string!
@@ -1037,6 +1115,36 @@ orbital AgentSuggestionRecordsOrbital {
       @description "Stored suggestions and their runs older than this many days are deleted. 0 turns the clean-up off and keeps them all."
       @synonyms "retention, retention days, ttl, expire, delete old, keep for"
       @tier "policy"
+    historyTitle : string = (i18n/t "historyTitle")
+      @label "History page heading"
+      @description "The title of the suggestion history page's header. Empty shows no header."
+      @tier "presentation"
+    historySubtitle : string = (i18n/t "historySubtitle")
+      @label "History page subheading"
+      @tier "presentation"
+    historyCrumbs : [SuggestionCrumb] = []
+      @label "History page breadcrumb"
+      @description "The trail above the history page's heading, each entry a label and optionally the page it opens."
+      @tier "presentation"
+    historyWidthClass : string = "mx-auto w-full max-w-4xl"
+      @label "History page content width"
+      @description "CSS classes of the history list's container; the default centres it at a readable width. Empty fills the page."
+      @tier "presentation"
+    openButtonLabel : string = (i18n/t "open")
+      @label "Open button on a past suggestion"
+      @tier "presentation"
+    expandLabel : string = (i18n/t "showMore")
+      @label "Show-more button"
+      @description "Expands a suggestion's clamped text."
+      @tier "presentation"
+    collapseLabel : string = (i18n/t "showLess")
+      @label "Show-less button"
+      @description "Collapses an expanded suggestion's text back to the preview."
+      @tier "presentation"
+    expandFrom : number = 160
+      @label "Characters before the show-more button appears"
+      @description "A suggestion's text is clamped to three lines; the show-more button shows only for text longer than this. 0 shows it on every suggestion."
+      @tier "presentation"
   }
 
   entity AgentSuggestion [persistent: agentSuggestions] {
@@ -1062,6 +1170,7 @@ orbital AgentSuggestionRecordsOrbital {
     resolvedAt : instant @description "When it was accepted or dismissed."
     pendingProposal : SuggestionProposal @intrinsic @description "The proposal being checked for a duplicate." = { kind: "", title: "", body: "", action: "", href: "", subject: "", signature: "", payload: {} }
     page : number @intrinsic @description "The page the list shows." = 1
+    expanded : [string] @intrinsic @description "Ids of the suggestions whose full text the list shows; the rest show a clamped preview." = []
   }
 
   entity AgentSuggestionRun [persistent: agentSuggestionRuns] {
@@ -1097,6 +1206,34 @@ orbital AgentSuggestionRecordsOrbital {
       emptyHeading : string = "Nothing suggested yet"
         @label "What shows when nothing was ever suggested?"
         @tier "presentation"
+      heading : string = @config.historyTitle
+        @label "Page heading"
+        @synonyms "page title, header title"
+        @tier "presentation"
+      subheading : string = @config.historySubtitle
+        @label "Page subheading"
+        @synonyms "page subtitle, description"
+        @tier "presentation"
+      breadcrumbs : [SuggestionCrumb] = @config.historyCrumbs
+        @label "Breadcrumb"
+        @synonyms "breadcrumb trail, path"
+        @tier "presentation"
+      contentClass : string = @config.historyWidthClass
+        @label "Content width"
+        @synonyms "page width, max width, container"
+        @tier "presentation"
+      openLabel : string = @config.openButtonLabel
+        @label "Open button label"
+        @tier "presentation"
+      showMoreLabel : string = @config.expandLabel
+        @label "Show-more button label"
+        @tier "presentation"
+      showLessLabel : string = @config.collapseLabel
+        @label "Show-less button label"
+        @tier "presentation"
+      showMoreFrom : number = @config.expandFrom
+        @label "Characters before show more appears"
+        @tier "presentation"
     }
     initial: browsing
 
@@ -1122,30 +1259,82 @@ orbital AgentSuggestionRecordsOrbital {
         })
       SuggestionsLoaded -> browsing
         (render-ui main {
-          children: [{
-            emptyTitle: @config.emptyHeading
-            entity: (array/sort ?data createdAt desc)
-            fields: [{
-              label: Status
-              name: status
-              variant: badge
-            }, {
-              label: Suggestion
-              name: title
-              variant: h4
-            }, {
-              label: Why
-              name: body
+          children: [(if (= @config.heading "") null {
+            breadcrumbs: @config.breadcrumbs
+            subtitle: @config.subheading
+            title: @config.heading
+            type: page-header
+          }), (if (= (array/len (array/sort ?data createdAt desc)) 0) {
+            title: @config.emptyHeading
+            type: empty-state
+          } {
+            children: (array/map (array/sort ?data createdAt desc) (fn item {
+              children: [{
+              children: [{
+                align: center
+                children: [{
+                  label: @item.status
+                  size: sm
+                  type: badge
+                  variant: neutral
+                }]
+                direction: horizontal
+                gap: sm
+                type: stack
+              }, {
+                content: @item.title
+                type: typography
+                variant: h4
+              }, {
+              type: typography
               variant: body
+              content: @item.body
+              overflow: (if (array/includes @entity.expanded @item.id) "wrap" "clamp-3")
+            }, (if (> (str/len (default @item.body "")) @config.showMoreFrom) {
+              action: TOGGLE_BODY
+              actionPayload: { id: @item.id }
+              label: (if (array/includes @entity.expanded @item.id) @config.showLessLabel @config.showMoreLabel)
+              size: sm
+              type: button
+              variant: ghost
+            } null), (if (or (!= (default @item.href "") "") (!= (default @item.action "") "")) {
+                action: SUGGESTION_PICK
+                actionPayload: { id: @item.id, row: @item }
+                icon: arrow-right
+                label: @config.openLabel
+                size: sm
+                type: button
+                variant: secondary
+              } null)]
+              direction: vertical
+              gap: sm
+              type: stack
             }]
+              type: card
+            }))
+            direction: vertical
             gap: sm
-            itemClickEvent: SUGGESTION_PICK
-            type: data-list
-            variant: card
-          }, <Pagination currentPage={@entity.page} totalPages={(math/max 1 (math/ceil (/ ?totalCount @config.pageSize)))} pageChangeEvent={REFETCH_PAGE} showPageSize={false} />]
+            type: stack
+          }), (if (> (math/ceil (/ ?totalCount @config.pageSize)) 1) {
+            currentPage: @entity.page
+            pageChangeEvent: REFETCH_PAGE
+            showPageSize: false
+            totalPages: (math/ceil (/ ?totalCount @config.pageSize))
+            type: pagination
+          } null)]
+          className: @config.contentClass
           direction: vertical
           gap: md
           type: stack
+        })
+      TOGGLE_BODY -> browsing
+        (set @entity.expanded (if (array/includes @entity.expanded ?id) (array/removeItem @entity.expanded ?id) (array/append @entity.expanded ?id)))
+        (fetch AgentSuggestion {
+          filter: (= (object/get @entity ownerId) @user.id)
+          emit: { failure: SuggestionsLoadFailed, success: SuggestionsLoaded }
+          limit: @config.pageSize
+          offset: (* (- @entity.page 1) @config.pageSize)
+          orderBy: "createdAt:desc"
         })
       SuggestionsLoadFailed -> browsing
         (render-ui main {
@@ -1190,6 +1379,11 @@ orbital AgentSuggestionRecordsOrbital {
         row : SuggestionRow!
       }
         @description "A suggestion row was clicked."
+        @tier "presentation"
+      TOGGLE_BODY {
+        id : string!
+      }
+        @description "Expand or collapse the full text of one suggestion."
         @tier "presentation"
       REFETCH_PAGE {
         page : number!

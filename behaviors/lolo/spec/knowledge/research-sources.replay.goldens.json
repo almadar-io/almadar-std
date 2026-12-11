@@ -1,0 +1,1454 @@
+{
+ "atom": "knowledge/atoms/std-research-sources.lolo",
+ "trait": "SourceLookup",
+ "cases": [
+  {
+   "id": "consent-denied",
+   "steps": [
+    {
+     "event": "SOURCE_LOOKUP",
+     "payload": {
+      "requestId": "r1",
+      "claimId": "c1",
+      "provider": "crossref_metadata",
+      "identifier": "10.1234/test",
+      "consent": false,
+      "remainingFetches": 2,
+      "remainingUnits": 2
+     },
+     "expect": {
+      "state": "idle",
+      "neverEmits": [
+       "CROSSREF_SEND",
+       "EUROPEPMC_SEND"
+      ],
+      "emits": [
+       {
+        "event": "SOURCE_UNAVAILABLE",
+        "payload": {
+         "requestId": "r1",
+         "claimId": "c1",
+         "kind": "consent_required",
+         "costUnits": 0,
+         "fetches": 0
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "defaults": [
+    "CrossrefFetch",
+    "EuropePmcFetch"
+   ]
+  },
+  {
+   "id": "budget-fetches",
+   "steps": [
+    {
+     "event": "SOURCE_LOOKUP",
+     "payload": {
+      "requestId": "r1",
+      "claimId": "c1",
+      "provider": "crossref_metadata",
+      "identifier": "10.1234/test",
+      "consent": true,
+      "remainingFetches": 0,
+      "remainingUnits": 2
+     },
+     "expect": {
+      "state": "idle",
+      "neverEmits": [
+       "CROSSREF_SEND",
+       "EUROPEPMC_SEND"
+      ],
+      "emits": [
+       {
+        "event": "SOURCE_UNAVAILABLE",
+        "payload": {
+         "requestId": "r1",
+         "claimId": "c1",
+         "kind": "budget_exhausted",
+         "costUnits": 0,
+         "fetches": 0
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "defaults": [
+    "CrossrefFetch",
+    "EuropePmcFetch"
+   ]
+  },
+  {
+   "id": "budget-units",
+   "steps": [
+    {
+     "event": "SOURCE_LOOKUP",
+     "payload": {
+      "requestId": "r1",
+      "claimId": "c1",
+      "provider": "crossref_metadata",
+      "identifier": "10.1234/test",
+      "consent": true,
+      "remainingFetches": 2,
+      "remainingUnits": 0
+     },
+     "expect": {
+      "state": "idle",
+      "neverEmits": [
+       "CROSSREF_SEND",
+       "EUROPEPMC_SEND"
+      ],
+      "emits": [
+       {
+        "event": "SOURCE_UNAVAILABLE",
+        "payload": {
+         "requestId": "r1",
+         "claimId": "c1",
+         "kind": "budget_exhausted",
+         "costUnits": 0,
+         "fetches": 0
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "defaults": [
+    "CrossrefFetch",
+    "EuropePmcFetch"
+   ]
+  },
+  {
+   "id": "doi-invalid",
+   "steps": [
+    {
+     "event": "SOURCE_LOOKUP",
+     "payload": {
+      "requestId": "r1",
+      "claimId": "c1",
+      "provider": "crossref_metadata",
+      "identifier": "https://malicious.test/",
+      "consent": true,
+      "remainingFetches": 2,
+      "remainingUnits": 2
+     },
+     "expect": {
+      "state": "idle",
+      "neverEmits": [
+       "CROSSREF_SEND",
+       "EUROPEPMC_SEND"
+      ],
+      "emits": [
+       {
+        "event": "SOURCE_UNAVAILABLE",
+        "payload": {
+         "requestId": "r1",
+         "claimId": "c1",
+         "kind": "invalid",
+         "costUnits": 0,
+         "fetches": 0
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "defaults": [
+    "CrossrefFetch",
+    "EuropePmcFetch"
+   ]
+  },
+  {
+   "id": "metadata-is-not-direct-evidence",
+   "steps": [
+    {
+     "event": "SOURCE_LOOKUP",
+     "payload": {
+      "requestId": "r1",
+      "claimId": "c1",
+      "provider": "crossref_metadata",
+      "identifier": "10.1234/test",
+      "consent": true,
+      "remainingFetches": 2,
+      "remainingUnits": 2
+     },
+     "expect": {
+      "state": "awaiting",
+      "emits": [
+       {
+        "event": "CROSSREF_SEND",
+        "payload": {
+         "key": "r1",
+         "method": "GET",
+         "target": "/works/10.1234%2Ftest",
+         "stream": "none"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "SOURCE_REPLIED",
+     "payload": {
+      "key": "r1",
+      "status": 200,
+      "headers": {},
+      "body": "eyJzdGF0dXMiOiJvayIsIm1lc3NhZ2UiOnsiRE9JIjoiMTAuMTIzNC90ZXN0IiwidGl0bGUiOlsiQSBzb3VyY2UiXSwidXBkYXRlZC1ieSI6W119fQ=="
+     },
+     "expect": {
+      "state": "decoding",
+      "emits": [
+       {
+        "event": "SOURCE_RESULT",
+        "payload": {
+         "requestId": "r1",
+         "claimId": "c1",
+         "metadataOnly": true,
+         "verifiedDirectly": false,
+         "retractionStatus": "unknown",
+         "body": "{\"status\":\"ok\",\"message\":{\"DOI\":\"10.1234/test\",\"title\":[\"A source\"],\"updated-by\":[]}}",
+         "versionId": "13c75186a5b2ae0981c12370e5c96a112dcbf5421978b166ab6ccf590faaca79",
+         "costUnits": 1,
+         "fetches": 1,
+         "complete": false
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "defaults": [
+    "CrossrefFetch",
+    "EuropePmcFetch"
+   ]
+  },
+  {
+   "id": "retraction-preserves-all-update-notices",
+   "steps": [
+    {
+     "event": "SOURCE_LOOKUP",
+     "payload": {
+      "requestId": "r1",
+      "claimId": "c1",
+      "provider": "crossref_metadata",
+      "identifier": "10.1234/test",
+      "consent": true,
+      "remainingFetches": 2,
+      "remainingUnits": 2
+     },
+     "expect": {
+      "state": "awaiting",
+      "emits": [
+       {
+        "event": "CROSSREF_SEND",
+        "payload": {
+         "key": "r1",
+         "method": "GET",
+         "target": "/works/10.1234%2Ftest",
+         "stream": "none"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "SOURCE_REPLIED",
+     "payload": {
+      "key": "r1",
+      "status": 200,
+      "headers": {},
+      "body": "eyJzdGF0dXMiOiAib2siLCAibWVzc2FnZSI6IHsiRE9JIjogIjEwLjEyMzQvdGVzdCIsICJ1cGRhdGVkLWJ5IjogW3siRE9JIjogIjEwLjEyMzQvbm90aWNlIiwgInR5cGUiOiAicmV0cmFjdGlvbiIsICJzb3VyY2UiOiAicmV0cmFjdGlvbi13YXRjaCJ9LCB7IkRPSSI6ICIxMC4xMjM0L2NvcnJlY3Rpb24iLCAidHlwZSI6ICJjb3JyZWN0aW9uIiwgInNvdXJjZSI6ICJwdWJsaXNoZXIifV19fQ=="
+     },
+     "expect": {
+      "state": "decoding",
+      "emits": [
+       {
+        "event": "SOURCE_RESULT",
+        "payload": {
+         "retractionStatus": "retracted",
+         "updates": [
+          {
+           "doi": "10.1234/notice",
+           "type": "retraction",
+           "source": "retraction-watch"
+          },
+          {
+           "doi": "10.1234/correction",
+           "type": "correction",
+           "source": "publisher"
+          }
+         ],
+         "body": "{\"status\": \"ok\", \"message\": {\"DOI\": \"10.1234/test\", \"updated-by\": [{\"DOI\": \"10.1234/notice\", \"type\": \"retraction\", \"source\": \"retraction-watch\"}, {\"DOI\": \"10.1234/correction\", \"type\": \"correction\", \"source\": \"publisher\"}]}}"
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "defaults": [
+    "CrossrefFetch",
+    "EuropePmcFetch"
+   ]
+  },
+  {
+   "id": "correction-without-retraction",
+   "steps": [
+    {
+     "event": "SOURCE_LOOKUP",
+     "payload": {
+      "requestId": "r1",
+      "claimId": "c1",
+      "provider": "crossref_metadata",
+      "identifier": "10.1234/test",
+      "consent": true,
+      "remainingFetches": 2,
+      "remainingUnits": 2
+     },
+     "expect": {
+      "state": "awaiting",
+      "emits": [
+       {
+        "event": "CROSSREF_SEND",
+        "payload": {
+         "key": "r1",
+         "method": "GET",
+         "target": "/works/10.1234%2Ftest",
+         "stream": "none"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "SOURCE_REPLIED",
+     "payload": {
+      "key": "r1",
+      "status": 200,
+      "headers": {},
+      "body": "eyJzdGF0dXMiOiAib2siLCAibWVzc2FnZSI6IHsiRE9JIjogIjEwLjEyMzQvdGVzdCIsICJ1cGRhdGVkLWJ5IjogW3siRE9JIjogIjEwLjEyMzQvY29ycmVjdGlvbiIsICJ0eXBlIjogImNvcnJlY3Rpb24iLCAic291cmNlIjogInB1Ymxpc2hlciJ9XX19"
+     },
+     "expect": {
+      "state": "decoding",
+      "emits": [
+       {
+        "event": "SOURCE_RESULT",
+        "payload": {
+         "retractionStatus": "corrected"
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "defaults": [
+    "CrossrefFetch",
+    "EuropePmcFetch"
+   ]
+  },
+  {
+   "id": "missing-update-field-remains-unknown",
+   "steps": [
+    {
+     "event": "SOURCE_LOOKUP",
+     "payload": {
+      "requestId": "r1",
+      "claimId": "c1",
+      "provider": "crossref_metadata",
+      "identifier": "10.1234/test",
+      "consent": true,
+      "remainingFetches": 2,
+      "remainingUnits": 2
+     },
+     "expect": {
+      "state": "awaiting",
+      "emits": [
+       {
+        "event": "CROSSREF_SEND",
+        "payload": {
+         "key": "r1",
+         "method": "GET",
+         "target": "/works/10.1234%2Ftest",
+         "stream": "none"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "SOURCE_REPLIED",
+     "payload": {
+      "key": "r1",
+      "status": 200,
+      "headers": {},
+      "body": "eyJzdGF0dXMiOiAib2siLCAibWVzc2FnZSI6IHsiRE9JIjogIjEwLjEyMzQvdGVzdCJ9fQ=="
+     },
+     "expect": {
+      "state": "decoding",
+      "emits": [
+       {
+        "event": "SOURCE_RESULT",
+        "payload": {
+         "retractionStatus": "unknown",
+         "updates": []
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "defaults": [
+    "CrossrefFetch",
+    "EuropePmcFetch"
+   ]
+  },
+  {
+   "id": "bad-json",
+   "steps": [
+    {
+     "event": "SOURCE_LOOKUP",
+     "payload": {
+      "requestId": "r1",
+      "claimId": "c1",
+      "provider": "crossref_metadata",
+      "identifier": "10.1234/test",
+      "consent": true,
+      "remainingFetches": 2,
+      "remainingUnits": 2
+     },
+     "expect": {
+      "state": "awaiting",
+      "emits": [
+       {
+        "event": "CROSSREF_SEND",
+        "payload": {
+         "key": "r1",
+         "method": "GET",
+         "target": "/works/10.1234%2Ftest",
+         "stream": "none"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "SOURCE_REPLIED",
+     "payload": {
+      "key": "r1",
+      "status": 200,
+      "headers": {},
+      "body": "bm8gSlNPTg=="
+     },
+     "expect": {
+      "state": "decoding",
+      "neverEmits": [
+       "SOURCE_RESULT"
+      ],
+      "emits": [
+       {
+        "event": "SOURCE_UNAVAILABLE",
+        "payload": {
+         "kind": "malformed",
+         "costUnits": 1,
+         "fetches": 1
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "defaults": [
+    "CrossrefFetch",
+    "EuropePmcFetch"
+   ]
+  },
+  {
+   "id": "wrong-doi",
+   "steps": [
+    {
+     "event": "SOURCE_LOOKUP",
+     "payload": {
+      "requestId": "r1",
+      "claimId": "c1",
+      "provider": "crossref_metadata",
+      "identifier": "10.1234/test",
+      "consent": true,
+      "remainingFetches": 2,
+      "remainingUnits": 2
+     },
+     "expect": {
+      "state": "awaiting",
+      "emits": [
+       {
+        "event": "CROSSREF_SEND",
+        "payload": {
+         "key": "r1",
+         "method": "GET",
+         "target": "/works/10.1234%2Ftest",
+         "stream": "none"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "SOURCE_REPLIED",
+     "payload": {
+      "key": "r1",
+      "status": 200,
+      "headers": {},
+      "body": "eyJzdGF0dXMiOiAib2siLCAibWVzc2FnZSI6IHsiRE9JIjogIjEwLjk5OTkvZGlmZmVyZW50In19"
+     },
+     "expect": {
+      "state": "decoding",
+      "neverEmits": [
+       "SOURCE_RESULT"
+      ],
+      "emits": [
+       {
+        "event": "SOURCE_UNAVAILABLE",
+        "payload": {
+         "kind": "malformed",
+         "costUnits": 1,
+         "fetches": 1
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "defaults": [
+    "CrossrefFetch",
+    "EuropePmcFetch"
+   ]
+  },
+  {
+   "id": "wrong-shape",
+   "steps": [
+    {
+     "event": "SOURCE_LOOKUP",
+     "payload": {
+      "requestId": "r1",
+      "claimId": "c1",
+      "provider": "crossref_metadata",
+      "identifier": "10.1234/test",
+      "consent": true,
+      "remainingFetches": 2,
+      "remainingUnits": 2
+     },
+     "expect": {
+      "state": "awaiting",
+      "emits": [
+       {
+        "event": "CROSSREF_SEND",
+        "payload": {
+         "key": "r1",
+         "method": "GET",
+         "target": "/works/10.1234%2Ftest",
+         "stream": "none"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "SOURCE_REPLIED",
+     "payload": {
+      "key": "r1",
+      "status": 200,
+      "headers": {},
+      "body": "eyJzdGF0dXMiOiAib2siLCAibWVzc2FnZSI6IHsidGl0bGUiOiBbIk5vIERPSSJdfX0="
+     },
+     "expect": {
+      "state": "decoding",
+      "neverEmits": [
+       "SOURCE_RESULT"
+      ],
+      "emits": [
+       {
+        "event": "SOURCE_UNAVAILABLE",
+        "payload": {
+         "kind": "malformed",
+         "costUnits": 1,
+         "fetches": 1
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "defaults": [
+    "CrossrefFetch",
+    "EuropePmcFetch"
+   ]
+  },
+  {
+   "id": "http-403-is-not-false",
+   "steps": [
+    {
+     "event": "SOURCE_LOOKUP",
+     "payload": {
+      "requestId": "r1",
+      "claimId": "c1",
+      "provider": "crossref_metadata",
+      "identifier": "10.1234/test",
+      "consent": true,
+      "remainingFetches": 2,
+      "remainingUnits": 2
+     },
+     "expect": {
+      "state": "awaiting",
+      "emits": [
+       {
+        "event": "CROSSREF_SEND",
+        "payload": {
+         "key": "r1",
+         "method": "GET",
+         "target": "/works/10.1234%2Ftest",
+         "stream": "none"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "SOURCE_REPLIED",
+     "payload": {
+      "key": "r1",
+      "status": 403,
+      "headers": {},
+      "body": "VW5hdmFpbGFibGU="
+     },
+     "expect": {
+      "state": "idle",
+      "neverEmits": [
+       "SOURCE_RESULT"
+      ],
+      "emits": [
+       {
+        "event": "SOURCE_UNAVAILABLE",
+        "payload": {
+         "kind": "inaccessible",
+         "costUnits": 1,
+         "fetches": 1
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "defaults": [
+    "CrossrefFetch",
+    "EuropePmcFetch"
+   ]
+  },
+  {
+   "id": "http-404-is-not-false",
+   "steps": [
+    {
+     "event": "SOURCE_LOOKUP",
+     "payload": {
+      "requestId": "r1",
+      "claimId": "c1",
+      "provider": "crossref_metadata",
+      "identifier": "10.1234/test",
+      "consent": true,
+      "remainingFetches": 2,
+      "remainingUnits": 2
+     },
+     "expect": {
+      "state": "awaiting",
+      "emits": [
+       {
+        "event": "CROSSREF_SEND",
+        "payload": {
+         "key": "r1",
+         "method": "GET",
+         "target": "/works/10.1234%2Ftest",
+         "stream": "none"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "SOURCE_REPLIED",
+     "payload": {
+      "key": "r1",
+      "status": 404,
+      "headers": {},
+      "body": "VW5hdmFpbGFibGU="
+     },
+     "expect": {
+      "state": "idle",
+      "neverEmits": [
+       "SOURCE_RESULT"
+      ],
+      "emits": [
+       {
+        "event": "SOURCE_UNAVAILABLE",
+        "payload": {
+         "kind": "inaccessible",
+         "costUnits": 1,
+         "fetches": 1
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "defaults": [
+    "CrossrefFetch",
+    "EuropePmcFetch"
+   ]
+  },
+  {
+   "id": "http-429-is-not-false",
+   "steps": [
+    {
+     "event": "SOURCE_LOOKUP",
+     "payload": {
+      "requestId": "r1",
+      "claimId": "c1",
+      "provider": "crossref_metadata",
+      "identifier": "10.1234/test",
+      "consent": true,
+      "remainingFetches": 2,
+      "remainingUnits": 2
+     },
+     "expect": {
+      "state": "awaiting",
+      "emits": [
+       {
+        "event": "CROSSREF_SEND",
+        "payload": {
+         "key": "r1",
+         "method": "GET",
+         "target": "/works/10.1234%2Ftest",
+         "stream": "none"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "SOURCE_REPLIED",
+     "payload": {
+      "key": "r1",
+      "status": 429,
+      "headers": {},
+      "body": "VW5hdmFpbGFibGU="
+     },
+     "expect": {
+      "state": "idle",
+      "neverEmits": [
+       "SOURCE_RESULT"
+      ],
+      "emits": [
+       {
+        "event": "SOURCE_UNAVAILABLE",
+        "payload": {
+         "kind": "inaccessible",
+         "costUnits": 1,
+         "fetches": 1
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "defaults": [
+    "CrossrefFetch",
+    "EuropePmcFetch"
+   ]
+  },
+  {
+   "id": "http-503-is-not-false",
+   "steps": [
+    {
+     "event": "SOURCE_LOOKUP",
+     "payload": {
+      "requestId": "r1",
+      "claimId": "c1",
+      "provider": "crossref_metadata",
+      "identifier": "10.1234/test",
+      "consent": true,
+      "remainingFetches": 2,
+      "remainingUnits": 2
+     },
+     "expect": {
+      "state": "awaiting",
+      "emits": [
+       {
+        "event": "CROSSREF_SEND",
+        "payload": {
+         "key": "r1",
+         "method": "GET",
+         "target": "/works/10.1234%2Ftest",
+         "stream": "none"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "SOURCE_REPLIED",
+     "payload": {
+      "key": "r1",
+      "status": 503,
+      "headers": {},
+      "body": "VW5hdmFpbGFibGU="
+     },
+     "expect": {
+      "state": "idle",
+      "neverEmits": [
+       "SOURCE_RESULT"
+      ],
+      "emits": [
+       {
+        "event": "SOURCE_UNAVAILABLE",
+        "payload": {
+         "kind": "inaccessible",
+         "costUnits": 1,
+         "fetches": 1
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "defaults": [
+    "CrossrefFetch",
+    "EuropePmcFetch"
+   ]
+  },
+  {
+   "id": "transport-timeout-is-unknown",
+   "steps": [
+    {
+     "event": "SOURCE_LOOKUP",
+     "payload": {
+      "requestId": "r1",
+      "claimId": "c1",
+      "provider": "crossref_metadata",
+      "identifier": "10.1234/test",
+      "consent": true,
+      "remainingFetches": 2,
+      "remainingUnits": 2
+     },
+     "expect": {
+      "state": "awaiting",
+      "emits": [
+       {
+        "event": "CROSSREF_SEND",
+        "payload": {
+         "key": "r1",
+         "method": "GET",
+         "target": "/works/10.1234%2Ftest",
+         "stream": "none"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "SOURCE_FAILED",
+     "payload": {
+      "key": "r1",
+      "error": "deadline elapsed",
+      "kind": "timeout"
+     },
+     "expect": {
+      "state": "idle",
+      "neverEmits": [
+       "SOURCE_RESULT"
+      ],
+      "emits": [
+       {
+        "event": "SOURCE_UNAVAILABLE",
+        "payload": {
+         "kind": "timeout",
+         "reason": "deadline elapsed",
+         "costUnits": 1,
+         "fetches": 1
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "defaults": [
+    "CrossrefFetch",
+    "EuropePmcFetch"
+   ]
+  },
+  {
+   "id": "late-foreign-result-does-not-complete-request",
+   "steps": [
+    {
+     "event": "SOURCE_LOOKUP",
+     "payload": {
+      "requestId": "r1",
+      "claimId": "c1",
+      "provider": "crossref_metadata",
+      "identifier": "10.1234/test",
+      "consent": true,
+      "remainingFetches": 2,
+      "remainingUnits": 2
+     },
+     "expect": {
+      "state": "awaiting",
+      "emits": [
+       {
+        "event": "CROSSREF_SEND",
+        "payload": {
+         "key": "r1",
+         "method": "GET",
+         "target": "/works/10.1234%2Ftest",
+         "stream": "none"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "SOURCE_REPLIED",
+     "payload": {
+      "key": "old-request",
+      "status": 200,
+      "headers": {},
+      "body": "eyJzdGF0dXMiOiJvayIsIm1lc3NhZ2UiOnsiRE9JIjoiMTAuMTIzNC90ZXN0IiwidGl0bGUiOlsiQSBzb3VyY2UiXSwidXBkYXRlZC1ieSI6W119fQ=="
+     },
+     "expect": {
+      "state": "awaiting",
+      "neverEmits": [
+       "SOURCE_RESULT",
+       "SOURCE_UNAVAILABLE"
+      ]
+     }
+    },
+    {
+     "event": "SOURCE_REPLIED",
+     "payload": {
+      "key": "r1",
+      "status": 200,
+      "headers": {},
+      "body": "eyJzdGF0dXMiOiJvayIsIm1lc3NhZ2UiOnsiRE9JIjoiMTAuMTIzNC90ZXN0IiwidGl0bGUiOlsiQSBzb3VyY2UiXSwidXBkYXRlZC1ieSI6W119fQ=="
+     },
+     "expect": {
+      "state": "decoding",
+      "emits": [
+       {
+        "event": "SOURCE_RESULT",
+        "payload": {
+         "requestId": "r1"
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "defaults": [
+    "CrossrefFetch",
+    "EuropePmcFetch"
+   ]
+  },
+  {
+   "id": "cancel-discards-late-result",
+   "steps": [
+    {
+     "event": "SOURCE_LOOKUP",
+     "payload": {
+      "requestId": "r1",
+      "claimId": "c1",
+      "provider": "crossref_metadata",
+      "identifier": "10.1234/test",
+      "consent": true,
+      "remainingFetches": 2,
+      "remainingUnits": 2
+     },
+     "expect": {
+      "state": "awaiting",
+      "emits": [
+       {
+        "event": "CROSSREF_SEND",
+        "payload": {
+         "key": "r1",
+         "method": "GET",
+         "target": "/works/10.1234%2Ftest",
+         "stream": "none"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "SOURCE_CANCEL",
+     "payload": {
+      "requestId": "r1"
+     },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       {
+        "event": "SOURCE_CANCELLED",
+        "payload": {
+         "requestId": "r1",
+         "claimId": "c1",
+         "costUnits": 1,
+         "fetches": 1
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "SOURCE_REPLIED",
+     "payload": {
+      "key": "r1",
+      "status": 200,
+      "headers": {},
+      "body": "eyJzdGF0dXMiOiJvayIsIm1lc3NhZ2UiOnsiRE9JIjoiMTAuMTIzNC90ZXN0IiwidGl0bGUiOlsiQSBzb3VyY2UiXSwidXBkYXRlZC1ieSI6W119fQ=="
+     },
+     "expect": {
+      "state": "idle",
+      "neverEmits": [
+       "SOURCE_RESULT",
+       "SOURCE_UNAVAILABLE"
+      ]
+     }
+    }
+   ],
+   "defaults": [
+    "CrossrefFetch",
+    "EuropePmcFetch"
+   ]
+  },
+  {
+   "id": "cancel-other-request-does-not-cancel-current",
+   "steps": [
+    {
+     "event": "SOURCE_LOOKUP",
+     "payload": {
+      "requestId": "r1",
+      "claimId": "c1",
+      "provider": "crossref_metadata",
+      "identifier": "10.1234/test",
+      "consent": true,
+      "remainingFetches": 2,
+      "remainingUnits": 2
+     },
+     "expect": {
+      "state": "awaiting",
+      "emits": [
+       {
+        "event": "CROSSREF_SEND",
+        "payload": {
+         "key": "r1",
+         "method": "GET",
+         "target": "/works/10.1234%2Ftest",
+         "stream": "none"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "SOURCE_CANCEL",
+     "payload": {
+      "requestId": "other"
+     },
+     "expect": {
+      "state": "awaiting",
+      "neverEmits": [
+       "SOURCE_CANCELLED"
+      ]
+     }
+    }
+   ],
+   "defaults": [
+    "CrossrefFetch",
+    "EuropePmcFetch"
+   ]
+  },
+  {
+   "id": "concurrent-request-is-explicit-busy",
+   "steps": [
+    {
+     "event": "SOURCE_LOOKUP",
+     "payload": {
+      "requestId": "r1",
+      "claimId": "c1",
+      "provider": "crossref_metadata",
+      "identifier": "10.1234/test",
+      "consent": true,
+      "remainingFetches": 2,
+      "remainingUnits": 2
+     },
+     "expect": {
+      "state": "awaiting",
+      "emits": [
+       {
+        "event": "CROSSREF_SEND",
+        "payload": {
+         "key": "r1",
+         "method": "GET",
+         "target": "/works/10.1234%2Ftest",
+         "stream": "none"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "SOURCE_LOOKUP",
+     "payload": {
+      "requestId": "r2",
+      "claimId": "c1",
+      "provider": "crossref_metadata",
+      "identifier": "10.1234/test",
+      "consent": true,
+      "remainingFetches": 2,
+      "remainingUnits": 2
+     },
+     "expect": {
+      "state": "awaiting",
+      "emits": [
+       {
+        "event": "SOURCE_UNAVAILABLE",
+        "payload": {
+         "requestId": "r2",
+         "kind": "busy",
+         "costUnits": 0,
+         "fetches": 0
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "defaults": [
+    "CrossrefFetch",
+    "EuropePmcFetch"
+   ]
+  },
+  {
+   "id": "fulltext-valid",
+   "steps": [
+    {
+     "event": "SOURCE_LOOKUP",
+     "payload": {
+      "requestId": "r1",
+      "claimId": "c1",
+      "provider": "europepmc_fulltext",
+      "identifier": "PMC123",
+      "consent": true,
+      "remainingFetches": 2,
+      "remainingUnits": 2
+     },
+     "expect": {
+      "state": "awaiting",
+      "emits": [
+       {
+        "event": "EUROPEPMC_SEND",
+        "payload": {
+         "key": "r1",
+         "method": "GET",
+         "target": "/europepmc/webservices/rest/PMC123/fullTextXML",
+         "stream": "none"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "SOURCE_REPLIED",
+     "payload": {
+      "key": "r1",
+      "status": 200,
+      "headers": {},
+      "body": "PGFydGljbGU+PGZyb250PjxhcnRpY2xlLW1ldGE+PGFydGljbGUtaWQgcHViLWlkLXR5cGU9InBtY2lkIj5QTUMxMjM8L2FydGljbGUtaWQ+PC9hcnRpY2xlLW1ldGE+PC9mcm9udD48Ym9keT48cD5TdHVkeSB0ZXh0LCBpbmNsdWRpbmcgb3Bwb3NpbmcgZmluZGluZ3MuPC9wPjwvYm9keT48L2FydGljbGU+"
+     },
+     "expect": {
+      "state": "decoding",
+      "emits": [
+       {
+        "event": "SOURCE_RESULT",
+        "payload": {
+         "provider": "europepmc_fulltext",
+         "metadataOnly": false,
+         "verifiedDirectly": false,
+         "body": "<article><front><article-meta><article-id pub-id-type=\"pmcid\">PMC123</article-id></article-meta></front><body><p>Study text, including opposing findings.</p></body></article>",
+         "versionId": "f311e6320f84740bad4f8f8fc7a04d43fec79eefc9430f42d7d8ad9a62a37529",
+         "complete": true,
+         "retractionStatus": "unknown"
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "defaults": [
+    "CrossrefFetch",
+    "EuropePmcFetch"
+   ]
+  },
+  {
+   "id": "fulltext-malformed",
+   "steps": [
+    {
+     "event": "SOURCE_LOOKUP",
+     "payload": {
+      "requestId": "r1",
+      "claimId": "c1",
+      "provider": "europepmc_fulltext",
+      "identifier": "PMC123",
+      "consent": true,
+      "remainingFetches": 2,
+      "remainingUnits": 2
+     },
+     "expect": {
+      "state": "awaiting",
+      "emits": [
+       {
+        "event": "EUROPEPMC_SEND",
+        "payload": {
+         "key": "r1",
+         "method": "GET",
+         "target": "/europepmc/webservices/rest/PMC123/fullTextXML",
+         "stream": "none"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "SOURCE_REPLIED",
+     "payload": {
+      "key": "r1",
+      "status": 200,
+      "headers": {},
+      "body": "PGFydGljbGU+"
+     },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       {
+        "event": "SOURCE_UNAVAILABLE",
+        "payload": {
+         "kind": "malformed"
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "defaults": [
+    "CrossrefFetch",
+    "EuropePmcFetch"
+   ]
+  },
+  {
+   "id": "wellformed-error-is-not-source",
+   "defaults": [
+    "CrossrefFetch",
+    "EuropePmcFetch"
+   ],
+   "steps": [
+    {
+     "event": "SOURCE_LOOKUP",
+     "payload": {
+      "requestId": "r1",
+      "claimId": "c1",
+      "provider": "europepmc_fulltext",
+      "identifier": "PMC123",
+      "consent": true,
+      "remainingFetches": 2,
+      "remainingUnits": 2
+     },
+     "expect": {
+      "state": "awaiting",
+      "emits": [
+       {
+        "event": "EUROPEPMC_SEND",
+        "payload": {
+         "key": "r1",
+         "method": "GET",
+         "target": "/europepmc/webservices/rest/PMC123/fullTextXML",
+         "stream": "none"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "SOURCE_REPLIED",
+     "payload": {
+      "key": "r1",
+      "status": 200,
+      "headers": {},
+      "body": "PGVycm9yPk5vdCBmb3VuZDwvZXJyb3I+"
+     },
+     "expect": {
+      "state": "decoding",
+      "neverEmits": [
+       "SOURCE_RESULT"
+      ],
+      "emits": [
+       {
+        "event": "SOURCE_UNAVAILABLE",
+        "payload": {
+         "kind": "identity_unverified"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "wrong-pmcid-is-not-source",
+   "defaults": [
+    "CrossrefFetch",
+    "EuropePmcFetch"
+   ],
+   "steps": [
+    {
+     "event": "SOURCE_LOOKUP",
+     "payload": {
+      "requestId": "r1",
+      "claimId": "c1",
+      "provider": "europepmc_fulltext",
+      "identifier": "PMC123",
+      "consent": true,
+      "remainingFetches": 2,
+      "remainingUnits": 2
+     },
+     "expect": {
+      "state": "awaiting",
+      "emits": [
+       {
+        "event": "EUROPEPMC_SEND",
+        "payload": {
+         "key": "r1",
+         "method": "GET",
+         "target": "/europepmc/webservices/rest/PMC123/fullTextXML",
+         "stream": "none"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "SOURCE_REPLIED",
+     "payload": {
+      "key": "r1",
+      "status": 200,
+      "headers": {},
+      "body": "PGFydGljbGU+PGZyb250PjxhcnRpY2xlLW1ldGE+PGFydGljbGUtaWQgcHViLWlkLXR5cGU9InBtY2lkIj5QTUM5OTk8L2FydGljbGUtaWQ+PC9hcnRpY2xlLW1ldGE+PC9mcm9udD48L2FydGljbGU+"
+     },
+     "expect": {
+      "state": "decoding",
+      "neverEmits": [
+       "SOURCE_RESULT"
+      ],
+      "emits": [
+       {
+        "event": "SOURCE_UNAVAILABLE",
+        "payload": {
+         "kind": "identity_unverified"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "reused-request-id-cannot-adopt-late-outcome",
+   "defaults": [
+    "CrossrefFetch"
+   ],
+   "steps": [
+    {
+     "event": "SOURCE_LOOKUP",
+     "payload": {
+      "requestId": "r1",
+      "claimId": "c1",
+      "provider": "crossref_metadata",
+      "identifier": "10.1234/test",
+      "consent": true,
+      "remainingFetches": 2,
+      "remainingUnits": 2
+     },
+     "expect": {
+      "state": "awaiting",
+      "emits": [
+       {
+        "event": "CROSSREF_SEND",
+        "payload": {
+         "key": "r1",
+         "method": "GET",
+         "target": "/works/10.1234%2Ftest",
+         "stream": "none"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "SOURCE_CANCEL",
+     "payload": {
+      "requestId": "r1"
+     },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       {
+        "event": "SOURCE_CANCELLED",
+        "payload": {
+         "requestId": "r1",
+         "claimId": "c1",
+         "costUnits": 1,
+         "fetches": 1
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "SOURCE_LOOKUP",
+     "payload": {
+      "requestId": "r1",
+      "claimId": "c1",
+      "provider": "crossref_metadata",
+      "identifier": "10.1234/test",
+      "consent": true,
+      "remainingFetches": 2,
+      "remainingUnits": 2
+     },
+     "expect": {
+      "state": "idle",
+      "neverEmits": [
+       "CROSSREF_SEND",
+       "EUROPEPMC_SEND"
+      ],
+      "emits": [
+       {
+        "event": "SOURCE_UNAVAILABLE",
+        "payload": {
+         "kind": "invalid",
+         "costUnits": 0,
+         "fetches": 0
+        }
+       }
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}

@@ -44,6 +44,13 @@ orbital ModalRecordOrbital {
 
     type ModalAskNext = Event { remaining : number } "Internal: ask for the next relation field's options."
 
+    type ModalSection = {
+      id : string!
+      title : string!
+      fields : [string]!
+      collapsible : boolean
+    }
+
     type ModalRecordLoaded = Event { data : [ModalRecord]! }
 
     type ModalRecordLoadFailed = Event { error : string, code : string }
@@ -72,10 +79,6 @@ orbital ModalRecordOrbital {
         (set @entity.relationPlan (if (> (array/len @config.relationFields) 0) @config.relationFields (array/map (array/filter (entity/relations "ModalRecord") (fn r (array/includes @config.fields @r.field))) (fn r { field: @r.field, entity: @r.entity, labelField: (if (= @r.display "") "id" @r.display) }))))
         (set @entity.askQueue @entity.relationPlan)
         (emit ModalAskNext { remaining: (array/len @entity.askQueue) })
-        (fetch ModalRecord {
-          limit: @config.maxRows
-          emit: { failure: ModalRecordLoadFailed, success: ModalRecordLoaded }
-        })
       ModalOptionsLoaded -> closed
         (let ((rf : ModalRelationField (default (array/find @entity.relationPlan (fn r (= @r.field ?key))) { field: "", entity: "", labelField: "" }))
               (scopeField (object/get @config.relationScopes ?key "")))
@@ -109,6 +112,10 @@ orbital ModalRecordOrbital {
       ;; substituted at molecule inline time — atoms validate this with
       ;; @config allowed-but-unresolved.
       OPEN -> open when (or (= @config.mode create) (validate/required ?row) (if (= @entity.seedRow null) false (!= (default (object/get @entity.seedRow id) "") "")))
+        (fetch ModalRecord {
+          limit: @config.maxRows
+          emit: { failure: ModalRecordLoadFailed, success: ModalRecordLoaded }
+        })
         (when (validate/required ?id) (set @entity.id ?id))
         (render-ui @config.detailSlot {
           children: [{
@@ -129,6 +136,7 @@ orbital ModalRecordOrbital {
             relationsData: @entity.relationsData
             relationOptions: @config.relationOptions
             fieldOverrides: @config.fieldOverrides
+            sections: @config.sections
             fields: @config.fields
             mode: @config.mode
             submitEvent: SAVE
@@ -142,6 +150,9 @@ orbital ModalRecordOrbital {
     }
 
     state open {
+      ModalRecordLoaded -> open
+      ModalRecordLoadFailed -> open
+        (notify error (if (validate/required ?error) (str/concat (i18n/t "loadFailed") " " ?error) (i18n/t "loadFailedShort")))
       INIT -> closed
         (render-ui @config.detailSlot null)
       ;; reopenOnOpen: a second OPEN repaints the showing form with its own row
@@ -166,6 +177,7 @@ orbital ModalRecordOrbital {
             relationsData: @entity.relationsData
             relationOptions: @config.relationOptions
             fieldOverrides: @config.fieldOverrides
+            sections: @config.sections
             fields: @config.fields
             mode: @config.mode
             submitEvent: SAVE
@@ -226,6 +238,7 @@ orbital ModalRecordOrbital {
             relationsData: @entity.relationsData
             relationOptions: @config.relationOptions
             fieldOverrides: @config.fieldOverrides
+            sections: @config.sections
             fields: @config.fields
             mode: @config.mode
             submitEvent: SAVE
@@ -348,6 +361,11 @@ orbital ModalRecordOrbital {
         @label "Any per-field display copy overrides?"
         @description "Per-field label/placeholder/hint overrides, and readonly to show a value that cannot be changed, keyed by field name. Types, options and required-ness stay entity-schema-driven (declare once on the entity); override only display copy the entity's @description doesn't fit."
         @synonyms "field labels, custom labels, help text overrides, placeholder text"
+        @tier "presentation"
+      sections : [ModalSection] = []
+        @label "Which fieldsets group the fields?"
+        @description "Titled fieldsets over `fields`, each { id, title, fields: [names] }. Group into 3-5 fields per fieldset once the form passes about seven fields (Almadar_UX.md Miller). Empty = one ungrouped list."
+        @synonyms "fieldsets, form sections, field groups, form groups"
         @tier "presentation"
       conditionalFields : Map string SExpr = {}
         @label "Which fields show only under a condition?"

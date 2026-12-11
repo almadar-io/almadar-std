@@ -35,13 +35,13 @@ orbital NotifyOnEventOrbital {
     severity : string @description "Indicates the importance or urgency level of the notification." @synonyms "priority, level, importance" = info
     dispatched : boolean @description "Indicates whether the notification has been successfully sent." @synonyms "sent, delivered, status" = false
     error : string @description "Failure detail from the delivery service when dispatched is false, or the suppression reason (quiet-hours / digest-deferred / muted-by-preference / frequency-cap / no-push-subscription)." @synonyms "error message, failure reason, dispatch error" = ""
-    recordedAt : instant! @description "When the notification record was created (ISO-8601 instant)." @synonyms "creation time, timestamp, date, when"
+    recordedAt : instant! @description "When the notification record was created (ISO-8601 instant)." @synonyms "creation time, timestamp, date, when" @mock "-5m, -1h, -3h, -1d, -2d, -4d"
     read : boolean @description "Whether the recipient has read this notification in their inbox." @synonyms "seen, opened, unread" = false
     link : string @description "Where opening the notification takes the recipient; blank = nowhere." @synonyms "url, target, href" = ""
     eventKey : string @description "The event key the notification was raised for (matches preference rows)." @synonyms "event, topic" = ""
-    subjectKind : string? @description "What kind of record the notification is about (the app's own word); absent = none." @synonyms "subject type, about kind"
-    subjectId : string? @description "Id of the record the notification is about; absent = none." @synonyms "subject, about id"
-    subjectLabel : string? @description "Display name of the record the notification is about." @synonyms "subject name, about label"
+    subjectKind : string? @description "What kind of record the notification is about (the app's own word); absent = none." @synonyms "subject type, about kind" @mock "task, invoice, document, meeting, request, task"
+    subjectId : string? @description "Id of the record the notification is about; absent = none." @synonyms "subject, about id" @mock "Task Id 1, Invoice Id 2, Document Id 1, Meeting Id 3, Request Id 2, Task Id 4"
+    subjectLabel : string? @description "Display name of the record the notification is about." @synonyms "subject name, about label" @mock "Prepare Q3 report, Invoice 2026-0142, Brand guidelines v2, Weekly planning meeting, Leave request 14-18 Jan, Review launch checklist"
     browsePage : number @intrinsic = 1
     browseTotalCount : number @intrinsic = 0
     browseParentId : string @intrinsic = ""
@@ -76,7 +76,7 @@ orbital NotifyOnEventOrbital {
     @update (or (= @user.roster false) (!= @user.role "anonymous"))
     @delete (or (= @user.roster false) (!= @user.role "anonymous"))
     id : string!
-    personId : string! @description "Owner of this preference row." @synonyms "user, owner, account"
+    personId : string! @description "Owner of this preference row." @synonyms "user, owner, account" @mock "Person Id 1, Person Id 2, Person Id 3, Person Id 4, Person Id 5, Person Id 6"
     eventKey : string @description "Event key this preference applies to (matches the listener's eventKey); blank = all events." @synonyms "event, trigger, subscription" = ""
     channel : "in_app" | "email" | "push" | "slack" | "sms" | "webhook" @description "Channel override for this user." @synonyms "preferred channel, delivery method" = in_app
     mode : "instant" | "digest" | "off" @description "Delivery mode: instant, digest, or off." @synonyms "delivery mode, frequency, cadence" = instant

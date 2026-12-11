@@ -44,6 +44,7 @@ type AgentLlmResponseActivity = {
   timestamp : instant!
 }
 type AgentActivity = AgentToolCallActivity | AgentToolResultActivity | AgentLlmResponseActivity
+type AgentCrumb = { label : string!, href : string }
 type AgentUsage = {
   promptTokens : number!
   completionTokens : number!
@@ -82,7 +83,7 @@ orbital AgentTraceOrbital {
     runId : AgentRun! @description "The AgentRun this step belongs to." @synonyms "run"
     position : number! @description "The step's place in its run, from 0." @synonyms "order, index"
     step : AgentActivity! @description "What happened: a model call, a tool used, or what the app answered." @synonyms "activity, action"
-    recordedAt : instant @description "When the run finished."
+    recordedAt : instant @description "When the run finished." @mock "-10m, -1h, -3h, -1d, -2d, -3d"
   }
 
   trait AgentTraceRecorder -> @rebindable AgentRun {
@@ -162,7 +163,12 @@ orbital AgentTraceOrbital {
           type: stack
           direction: vertical
           gap: md
-          children: [{
+          children: [(if (= @config.heading "") null {
+            breadcrumbs: @config.breadcrumbs
+            subtitle: @config.subheading
+            title: @config.heading
+            type: page-header
+          }), {
               emptyTitle: (i18n/t "noRunsYet")
               entity: (array/sort ?data recordedAt desc)
               fields: []
@@ -188,13 +194,14 @@ orbital AgentTraceOrbital {
               })
               itemClickEvent: RUN_OPENED
               type: data-list
-          }, {
+          }, (if (> (math/ceil (/ ?totalCount @config.pageSize)) 1) {
             currentPage: @entity.page
             pageChangeEvent: REFETCH_PAGE
             showPageSize: false
-            totalPages: (math/max 1 (math/ceil (/ ?totalCount @config.pageSize)))
+            totalPages: (math/ceil (/ ?totalCount @config.pageSize))
             type: pagination
-          }]
+          } null)]
+          className: @config.contentClass
         })
       AgentRunsLoadFailed -> browsing
         (render-ui main {
@@ -289,6 +296,26 @@ orbital AgentTraceOrbital {
     }
 
     config {
+      heading : string = (i18n/t "runHistoryTitle")
+        @label "Page heading"
+        @description "The title of the run history's page header. Empty shows no header."
+        @synonyms "page title, header title"
+        @tier "presentation"
+      subheading : string = (i18n/t "runHistorySubtitle")
+        @label "Page subheading"
+        @description "The line under the page heading."
+        @synonyms "page subtitle, description"
+        @tier "presentation"
+      breadcrumbs : [AgentCrumb] = []
+        @label "Breadcrumb"
+        @description "The trail above the page heading, each entry a label and optionally the page it opens."
+        @synonyms "breadcrumb trail, path"
+        @tier "presentation"
+      contentClass : string = "mx-auto w-full max-w-4xl"
+        @label "Content width"
+        @description "CSS classes of the run list's container; the default centres it at a readable width. Empty fills the page."
+        @synonyms "page width, max width, container"
+        @tier "presentation"
       pageSize : number = 25
         @label "How many runs per page?"
         @description "Runs fetched per page request, newest first; a run's steps load when it is opened. The list's own pager loads later pages through REFETCH_PAGE."

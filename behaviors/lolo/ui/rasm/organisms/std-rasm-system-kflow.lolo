@@ -1,0 +1,139 @@
+app std-rasm-system-kflow [
+  version: "1.0.0",
+  locales: [en, ar, sl],
+  description: "std-rasm-system-kflow — the KFlow design system for a Rasm page: a study notebook brought to life, ink indigo on warm paper with neon highlighter marks, anchored on highlighted textbooks and concept maps (Joseph Novak's concept mapping, https://en.wikipedia.org/wiki/Concept_map). Its palette is the core kflow theme's, value for value, light and dark. Colour: #FBF8F1 paper, #24206B ink, #2E27A6 indigo, highlighters #FFE45C yellow, #FF9BDF pink, #86F2C0 mint and #5CE1F0 cyan. Type: Bricolage Grotesque over Nunito. Grid: a 12-column page around one branching map of ideas. Motion: the flow-snap easing; entrance: things slide in along their link and snap into place; a pulse flows along each link as it lights. Interaction: a soft pill squishes when pressed and glows when hovered. Imagery: pieces of a map with connector nubs that snap together. Voice: cheerful, plain, a study friend who asks before telling. Components: buttons are glowing pills; cards are puzzle pieces with a nub; labels are highlighter marks. Data: rounded highlighter-coloured marks joined by cyan links. Sound: a soft click on press, off until the viewer turns it on. A page extends RasmPage from this file and overrides any layer knob."
+]
+
+uses Shell from "std/behaviors/std-rasm-page"
+
+orbital RasmPage = Shell.orbitals.RasmPage {
+  config {
+    system: "kflow"
+    palette: {primary: "#2e27a6", "primary-hover": "#3a32c4", "primary-foreground": "#ffffff", "primary-text": "#2e27a6", secondary: "#ffffff", "secondary-hover": "#f4f1fa", "secondary-foreground": "#2e27a6", accent: "#ffe45c", "accent-foreground": "#24206b", muted: "#f1effa", "muted-foreground": "#5b5790", background: "#fbf8f1", foreground: "#24206b", card: "#ffffff", "card-foreground": "#24206b", surface: "#ffffff", border: "#e4e0f2", input: "#c9c4e6", ring: "#2e27a6", error: "#dc2626", "error-foreground": "#ffffff", success: "#047857", "success-foreground": "#ffffff", warning: "#b45309", "warning-foreground": "#ffffff", info: "#2f5bea", "info-foreground": "#ffffff", "series-1": "#0891b2", "series-2": "#c026d3", "series-3": "#65a30d", "series-4": "#ea580c", "series-5": "#db2777", "series-6": "#2563eb", "series-7": "#854d0e", "series-8": "#0d9488", "diagram-ink": "#1a1640", "diagram-label": "#5b5790", "diagram-guide": "#b9b4e8", "diagram-axis": "#24206b", "diagram-grid": "#ebe8f5", "diagram-highlight": "#2e27a6", "diagram-fill": "#fff3a8", "table-border": "#ebe8f5", "table-header": "#f4f1fa", "table-row-hover": "#fffbe0", "highlighter-yellow": "#ffe45c", "highlighter-pink": "#ff9bdf", "highlighter-mint": "#86f2c0", "highlighter-cyan": "#5ce1f0", band: "#24206b", "band-foreground": "#ffffff", "band-muted": "#cfccf5"}
+    modes: {
+      light: { palette: {}, looks: {} }
+      dark: { palette: {primary: "#ffe45c", "primary-hover": "#fff08f", "primary-foreground": "#24206b", "primary-text": "#ffe45c", secondary: "#262260", "secondary-hover": "#2f2a73", "secondary-foreground": "#f4f1fa", accent: "#5ce1f0", "accent-foreground": "#141233", muted: "#221e55", "muted-foreground": "#b3aee0", background: "#141233", foreground: "#f4f1fa", card: "#1e1b4a", "card-foreground": "#f4f1fa", surface: "#1a1742", border: "#34307a", input: "#4a4596", ring: "#ffe45c", error: "#f87171", "error-foreground": "#16151f", success: "#34d399", "success-foreground": "#062b20", warning: "#fbbf24", "warning-foreground": "#16151f", info: "#7aa2ff", "info-foreground": "#16151f", "series-1": "#22d3ee", "series-2": "#e879f9", "series-3": "#a3e635", "series-4": "#fb923c", "series-5": "#f472b6", "series-6": "#60a5fa", "series-7": "#fda4af", "series-8": "#2dd4bf", "diagram-ink": "#f4f1fa", "diagram-label": "#b3aee0", "diagram-guide": "#5d58a0", "diagram-axis": "#e4e0f2", "diagram-grid": "#2a2666", "diagram-highlight": "#ffe45c", "diagram-fill": "#3a3480", "table-border": "#2a2666", "table-header": "#1a1742", "table-row-hover": "#221e55", "highlighter-yellow": "#ffe45c", "highlighter-pink": "#ff9bdf", "highlighter-mint": "#86f2c0", "highlighter-cyan": "#5ce1f0", band: "#0d0b26", "band-foreground": "#ffffff", "band-muted": "#cfccf5"}, looks: {} }
+    }
+    mode: "light"
+    fonts: { display: { family: "Bricolage Grotesque", file: "https://almadar-public.fsn1.your-objectstorage.com/assets/kflow-assets/fonts/bricolagegrotesque/BricolageGrotesque%5Bopsz%2Cwdth%2Cwght%5D.ttf", generic: "sans-serif" }, body: { family: "Nunito", file: "https://almadar-public.fsn1.your-objectstorage.com/assets/kflow-assets/fonts/nunito/Nunito%5Bwght%5D.ttf", generic: "sans-serif" } }
+    looks: {
+        "surface/ground/idle": { fill: "background" },
+        "stack/card/idle": { fill: "card", material: { wgsl: "fn kp_rr(p: vec2<f32>, b: vec2<f32>, r: f32) -> f32 {\n  let q = abs(p) - b + vec2<f32>(r, r);\n  return length(max(q, vec2<f32>(0.0, 0.0))) + min(max(q.x, q.y), 0.0) - r;\n}\nfn shade(px: Pixel) -> vec4<f32> {\n  let lo = vec2<f32>(12.0, 2.0);\n  let hi = px.size - vec2<f32>(14.0, 18.0);\n  let c = (lo + hi) * 0.5;\n  let b = max((hi - lo) * 0.5, vec2<f32>(1.0, 1.0));\n  var d = kp_rr(px.local - c, b, 26.0);\n  d = min(d, length(px.local - vec2<f32>(lo.x, lo.y + 48.0)) - 10.0);\n  let ds = kp_rr(px.local - c - vec2<f32>(0.0, 7.0), b, 26.0);\n  let sa = (1.0 - smoothstep(-6.0, 11.0, ds)) * 0.08;\n  let ca = 1.0 - smoothstep(-1.0, 1.0, d);\n  let ink = vec3<f32>(0.141, 0.125, 0.42);\n  return vec4<f32>(mix(ink, px.color.rgb, ca), max(ca, sa) * px.color.a);\n}\n", params: [0, 0, 0, 0], live: false }, spring: { stiffness: 340, damping: 14 } },
+        "stack/panel/idle": { fill: "card", corners: { radius: [26, 26, 26, 26], kind: "round" }, shadow: { color: "rgba(36, 32, 107, 0.10)", blur: 30, offsetX: 0, offsetY: 12 } },
+        "stack/hero/idle": { fill: "background", corners: { radius: [0, 0, 0, 0], kind: "round" } },
+        "stack/bar/idle": { fill: "background", stroke: "border", strokeWidth: 2.5, corners: { radius: [0, 0, 0, 0], kind: "round" } },
+        "stack/star/idle": { fill: "star", corners: { radius: [26, 26, 26, 26], kind: "round" }, shadow: { color: "rgba(36, 32, 107, 0.10)", blur: 30, offsetX: 0, offsetY: 12 } },
+        "stack/link/idle": { fill: "accent", corners: { radius: [26, 26, 26, 26], kind: "round" }, shadow: { color: "rgba(36, 32, 107, 0.10)", blur: 30, offsetX: 0, offsetY: 12 } },
+        "pressable/primary/idle": { fill: "primary", corners: { radius: [999, 999, 999, 999], kind: "round" }, textColor: "primary-foreground", font: "800 17px body", spring: { stiffness: 340, damping: 14 }, shadow: { color: "rgba(46, 39, 166, 0.38)", blur: 26, offsetX: 0, offsetY: 10 } },
+        "pressable/primary/hovered": { fill: "primary-hover", corners: { radius: [999, 999, 999, 999], kind: "round" }, textColor: "primary-foreground", font: "800 17px body", spring: { stiffness: 340, damping: 14 }, shadow: { color: "rgba(46, 39, 166, 0.45)", blur: 32, offsetX: 0, offsetY: 14 } },
+        "pressable/primary/pressed": { fill: "primary", corners: { radius: [999, 999, 999, 999], kind: "round" }, textColor: "primary-foreground", font: "800 17px body", spring: { stiffness: 340, damping: 14 }, shadow: { color: "rgba(46, 39, 166, 0.38)", blur: 10, offsetX: 0, offsetY: 3 } },
+        "pressable/primary/focused": { fill: "primary", stroke: "ring", strokeWidth: 3, corners: { radius: [999, 999, 999, 999], kind: "round" }, textColor: "primary-foreground", font: "800 17px body", spring: { stiffness: 340, damping: 14 }, shadow: { color: "rgba(46, 39, 166, 0.38)", blur: 26, offsetX: 0, offsetY: 10 } },
+        "pressable/secondary/idle": { fill: "secondary", corners: { radius: [999, 999, 999, 999], kind: "round" }, textColor: "secondary-foreground", font: "800 17px body", spring: { stiffness: 340, damping: 14 }, shadow: { color: "rgba(36, 32, 107, 0.12)", blur: 26, offsetX: 0, offsetY: 10 } },
+        "pressable/secondary/hovered": { fill: "secondary-hover", corners: { radius: [999, 999, 999, 999], kind: "round" }, textColor: "secondary-foreground", font: "800 17px body", spring: { stiffness: 340, damping: 14 }, shadow: { color: "rgba(36, 32, 107, 0.18)", blur: 32, offsetX: 0, offsetY: 14 } },
+        "pressable/secondary/pressed": { fill: "secondary", corners: { radius: [999, 999, 999, 999], kind: "round" }, textColor: "secondary-foreground", font: "800 17px body", spring: { stiffness: 340, damping: 14 }, shadow: { color: "rgba(36, 32, 107, 0.12)", blur: 10, offsetX: 0, offsetY: 3 } },
+        "pressable/secondary/focused": { fill: "secondary", stroke: "ring", strokeWidth: 3, corners: { radius: [999, 999, 999, 999], kind: "round" }, textColor: "secondary-foreground", font: "800 17px body", spring: { stiffness: 340, damping: 14 }, shadow: { color: "rgba(36, 32, 107, 0.12)", blur: 26, offsetX: 0, offsetY: 10 } },
+        "pressable/secondary/disabled": { fill: "muted", stroke: "muted-foreground", strokeWidth: 2, corners: { radius: [16, 16, 16, 16], kind: "round" }, textColor: "muted-foreground", font: "600 16px display" },
+        "pressable/inverse/idle": { fill: "highlighter-yellow", corners: { radius: [999, 999, 999, 999], kind: "round" }, textColor: "foreground", font: "800 17px body", spring: { stiffness: 340, damping: 14 }, shadow: { color: "rgba(255, 228, 92, 0.35)", blur: 26, offsetX: 0, offsetY: 10 } },
+        "pressable/inverse/hovered": { fill: "highlighter-yellow", corners: { radius: [999, 999, 999, 999], kind: "round" }, textColor: "foreground", font: "800 17px body", spring: { stiffness: 340, damping: 14 }, shadow: { color: "rgba(255, 228, 92, 0.5)", blur: 32, offsetX: 0, offsetY: 14 } },
+        "pressable/inverse/pressed": { fill: "highlighter-yellow", corners: { radius: [999, 999, 999, 999], kind: "round" }, textColor: "foreground", font: "800 17px body", spring: { stiffness: 340, damping: 14 }, shadow: { color: "rgba(255, 228, 92, 0.35)", blur: 10, offsetX: 0, offsetY: 3 } },
+        "pressable/inverse/focused": { fill: "highlighter-yellow", stroke: "ring", strokeWidth: 3, corners: { radius: [999, 999, 999, 999], kind: "round" }, textColor: "foreground", font: "800 17px body", spring: { stiffness: 340, damping: 14 }, shadow: { color: "rgba(255, 228, 92, 0.35)", blur: 26, offsetX: 0, offsetY: 10 } },
+        "pressable/onband/idle": { fill: "rgba(255, 255, 255, 0.10)", corners: { radius: [999, 999, 999, 999], kind: "round" }, textColor: "band-foreground", font: "800 17px body", spring: { stiffness: 340, damping: 14 } },
+        "pressable/onband/hovered": { fill: "rgba(255, 255, 255, 0.18)", corners: { radius: [999, 999, 999, 999], kind: "round" }, textColor: "band-foreground", font: "800 17px body", spring: { stiffness: 340, damping: 14 } },
+        "pressable/onband/pressed": { fill: "rgba(255, 255, 255, 0.10)", corners: { radius: [999, 999, 999, 999], kind: "round" }, textColor: "band-foreground", font: "800 17px body", spring: { stiffness: 340, damping: 14 } },
+        "pressable/onband/focused": { fill: "rgba(255, 255, 255, 0.10)", stroke: "ring", strokeWidth: 3, corners: { radius: [999, 999, 999, 999], kind: "round" }, textColor: "band-foreground", font: "800 17px body", spring: { stiffness: 340, damping: 14 } },
+        "pressable/ghost/idle": { textColor: "foreground", font: "600 15px display", corners: { radius: [999, 999, 999, 999], kind: "round" } },
+        "pressable/ghost/hovered": { fill: "muted", textColor: "foreground", font: "600 15px display", corners: { radius: [999, 999, 999, 999], kind: "round" } },
+        "pressable/ghost/focused": { stroke: "ring", strokeWidth: 3, textColor: "foreground", font: "600 15px display", corners: { radius: [999, 999, 999, 999], kind: "round" } },
+        "pressable/ghost/pressed": { fill: "muted", textColor: "foreground", font: "600 15px display", corners: { radius: [999, 999, 999, 999], kind: "round" } },
+        "grid/soft/idle": { fill: "card" },
+        "grid/band/idle": { fill: "band" },
+        "text/title/inverse": { textColor: "band-foreground", font: "800 48px display" },
+        "text/body/inverse": { textColor: "band-muted", font: "500 19px body" },
+        "text/eyebrow/inverse": { textColor: "foreground", font: "800 15px body" },
+        "stack/marker/idle": { fill: "highlighter-yellow", material: { wgsl: "fn shade(px: Pixel) -> vec4<f32> {\n  let h = max(px.size.y, 1.0);\n  let v = px.local.y / h;\n  let wob = sin(px.local.x * 0.09) * 0.025 + sin(px.local.x * 0.23) * 0.015;\n  let top = 0.12 + wob;\n  let bot = 0.92 - wob * 0.6;\n  var a = smoothstep(top - 0.05, top + 0.02, v) * (1.0 - smoothstep(bot - 0.02, bot + 0.05, v));\n  let ex = select(px.local.x, px.size.x - px.local.x, px.a.x > 0.5);\n  let rag = 3.0 + 2.5 * sin(px.local.y * 0.7) + 1.5 * sin(px.local.y * 1.9);\n  a = a * smoothstep(rag - 1.0, rag + 1.0, ex);\n  let streak = 0.97 + 0.03 * sin(px.local.y * 0.45 + px.local.x * 0.03);\n  return vec4<f32>(px.color.rgb * streak, a * 0.95 * px.color.a);\n}\n", params: [0, 0, 0, 0], live: false } },
+        "stack/marker/end": { fill: "highlighter-yellow", material: { wgsl: "fn shade(px: Pixel) -> vec4<f32> {\n  let h = max(px.size.y, 1.0);\n  let v = px.local.y / h;\n  let wob = sin(px.local.x * 0.09) * 0.025 + sin(px.local.x * 0.23) * 0.015;\n  let top = 0.12 + wob;\n  let bot = 0.92 - wob * 0.6;\n  var a = smoothstep(top - 0.05, top + 0.02, v) * (1.0 - smoothstep(bot - 0.02, bot + 0.05, v));\n  let ex = select(px.local.x, px.size.x - px.local.x, px.a.x > 0.5);\n  let rag = 3.0 + 2.5 * sin(px.local.y * 0.7) + 1.5 * sin(px.local.y * 1.9);\n  a = a * smoothstep(rag - 1.0, rag + 1.0, ex);\n  let streak = 0.97 + 0.03 * sin(px.local.y * 0.45 + px.local.x * 0.03);\n  return vec4<f32>(px.color.rgb * streak, a * 0.95 * px.color.a);\n}\n", params: [1, 0, 0, 0], live: false } },
+        "text/display/idle": { textColor: "foreground", font: "800 62px display", spring: { stiffness: 340, damping: 14 } },
+        "text/title/idle": { textColor: "foreground", font: "800 46px display", spring: { stiffness: 340, damping: 14 } },
+        "text/eyebrow/idle": { textColor: "foreground", font: "800 15px body" },
+        "text/body/idle": { textColor: "muted-foreground", font: "500 19px body", spring: { stiffness: 340, damping: 14 } },
+        "text/card/idle": { textColor: "card-foreground", font: "800 22px display" },
+        "text/card/inverse": { textColor: "card", font: "700 22px display" },
+        "text/plate/idle": { textColor: "foreground", font: "400 17px body" },
+        "text/plate/inverse": { textColor: "card", font: "400 17px body" },
+        "text/numeral/idle": { textColor: "primary", font: "800 180px display" },
+        "icon/accent/idle": { on: "surface/ground/idle", textColor: "foreground" },
+        "card/surface/idle": { fill: "card", corners: { radius: [26, 26, 26, 26], kind: "round" }, shadow: { color: "rgba(36, 32, 107, 0.10)", blur: 30, offsetX: 0, offsetY: 12 }, spring: { stiffness: 150, damping: 10 } },
+        "card/surface/hovered": { fill: "card", corners: { radius: [26, 26, 26, 26], kind: "round" }, shadow: { color: "rgba(36, 32, 107, 0.16)", blur: 36, offsetX: 0, offsetY: 16 }, spring: { stiffness: 150, damping: 10 } },
+        "card/surface/focused": { fill: "card", stroke: "ring", strokeWidth: 4, corners: { radius: [26, 26, 26, 26], kind: "round" }, shadow: { color: "rgba(36, 32, 107, 0.16)", blur: 36, offsetX: 0, offsetY: 16 }, spring: { stiffness: 150, damping: 10 } },
+        "card/surface/pressed": { fill: "card", corners: { radius: [26, 26, 26, 26], kind: "round" }, shadow: { color: "rgba(36, 32, 107, 0.12)", blur: 10, offsetX: 0, offsetY: 4 }, spring: { stiffness: 160, damping: 12 } },
+        "card/header/idle": { fill: "accent", corners: { radius: [20, 20, 0, 0], kind: "round" }, textColor: "accent-foreground", font: "700 14px display", on: "card/header/idle" },
+        "card/divider/idle": { stroke: "border", strokeWidth: 2 },
+        "card/media/idle": { fill: "surface", corners: { radius: [26, 26, 26, 26], kind: "round" } },
+        "card/meta/idle": { textColor: "muted-foreground", font: "400 14px body", on: "card/surface/idle" },
+        "panel/surface/idle": { fill: "card", corners: { radius: [26, 26, 26, 26], kind: "round" }, shadow: { color: "rgba(36, 32, 107, 0.10)", blur: 30, offsetX: 0, offsetY: 12 } },
+        "overlay/dialog/idle": { fill: "card", corners: { radius: [26, 26, 26, 26], kind: "round" }, shadow: { color: "rgba(36, 32, 107, 0.10)", blur: 30, offsetX: 0, offsetY: 12 }, spring: { stiffness: 160, damping: 14 } },
+        "overlay/scrim/idle": { fill: "rgba(31,29,43,0.28)", spring: { stiffness: 140, damping: 22 } },
+        "chat/panel/idle": { fill: "card", corners: { radius: [26, 26, 26, 26], kind: "round" }, shadow: { color: "rgba(36, 32, 107, 0.10)", blur: 30, offsetX: 0, offsetY: 12 } },
+        "chat/header/idle": { textColor: "foreground", font: "700 17px display" },
+        "chat/user/idle": { fill: "primary", corners: { radius: [20, 20, 6, 20], kind: "round" }, shadow: { color: "rgba(36, 32, 107, 0.10)", blur: 30, offsetX: 0, offsetY: 12 }, textColor: "primary-foreground", font: "500 16px body" },
+        "chat/agent/idle": { fill: "surface", corners: { radius: [20, 20, 20, 6], kind: "round" }, shadow: { color: "rgba(36, 32, 107, 0.10)", blur: 30, offsetX: 0, offsetY: 12 }, textColor: "foreground", font: "500 16px body" },
+        "board/ground/idle": { fill: "background" },
+        "board/floor/idle": { fill: "foreground", corners: { radius: [3, 3, 3, 3], kind: "round" } },
+        "board/guard/idle": { fill: "primary", corners: { radius: [10, 10, 4, 4], kind: "round" }, textColor: "primary-foreground", font: "800 11px display" },
+        "board/token/idle": { fill: "accent", textColor: "accent-foreground", font: "700 10px display" },
+        "balloon/body/idle": { fill: "card", corners: { radius: [26, 26, 26, 26], kind: "round" }, shadow: { color: "rgba(36, 32, 107, 0.10)", blur: 30, offsetX: 0, offsetY: 12 }, spring: { stiffness: 150, damping: 10 } },
+        "chat/meta/user": { textColor: "primary-foreground", font: "600 12px body" },
+        "chat/meta/agent": { textColor: "muted-foreground", font: "600 12px body" },
+        "chat/meta/idle": { textColor: "muted-foreground", font: "600 12px body" },
+        "chat/sender/idle": { textColor: "accent-ink", font: "700 13px display" },
+        "chat/alert/idle": { fill: "primary", textColor: "primary-foreground", font: "800 15px body" },
+        "chat/skeleton/idle": { fill: "muted" },
+        "panel/header/idle": { fill: "secondary", corners: { radius: [20, 20, 0, 0], kind: "round" }, textColor: "secondary-foreground", font: "700 15px display" },
+        "panel/divider/idle": { stroke: "border", strokeWidth: 2 },
+        "section/band/idle": { fill: "surface" },
+        "section/rule/idle": { stroke: "border", strokeWidth: 2.5, strokeDash: [2, 8] },
+        "diagram/node/idle": { fill: "muted", corners: { radius: [18, 18, 18, 18], kind: "round" }, textColor: "muted-foreground", font: "800 16px body", shadow: { color: "rgba(36, 32, 107, 0.10)", blur: 18, offsetX: 0, offsetY: 6 } },
+        "diagram/node/primary": { fill: "primary", corners: { radius: [18, 18, 18, 18], kind: "round" }, textColor: "primary-foreground", font: "800 16px body", shadow: { color: "rgba(36, 32, 107, 0.10)", blur: 18, offsetX: 0, offsetY: 6 } },
+        "diagram/node/accent": { fill: "highlighter-yellow", corners: { radius: [18, 18, 18, 18], kind: "round" }, textColor: "foreground", font: "800 16px body", shadow: { color: "rgba(36, 32, 107, 0.10)", blur: 18, offsetX: 0, offsetY: 6 } },
+        "diagram/node/quiet": { fill: "highlighter-pink", corners: { radius: [18, 18, 18, 18], kind: "round" }, textColor: "foreground", font: "800 16px body", shadow: { color: "rgba(36, 32, 107, 0.10)", blur: 18, offsetX: 0, offsetY: 6 } },
+        "diagram/node/lit": { fill: "highlighter-mint", corners: { radius: [18, 18, 18, 18], kind: "round" }, textColor: "foreground", font: "800 16px body", shadow: { color: "rgba(36, 32, 107, 0.10)", blur: 18, offsetX: 0, offsetY: 6 } },
+        "diagram/note/idle": { textColor: "muted-foreground", font: "400 12px body" },
+        "diagram/edge/idle": { stroke: "border", strokeWidth: 4 },
+        "diagram/edge/lit": { stroke: "highlighter-cyan", strokeWidth: 5 },
+        "diagram/label/idle": { textColor: "muted-foreground", font: "700 12px body" },
+        "diagram/pill/idle": { fill: "card", corners: { radius: [999, 999, 999, 999], kind: "round" } },
+        "diagram/token/idle": { fill: "highlighter-cyan" },
+        "machine/state/idle": { fill: "card", corners: { radius: [999, 999, 999, 999], kind: "round" }, textColor: "foreground", font: "700 14px display", shadow: { color: "rgba(36, 32, 107, 0.10)", blur: 30, offsetX: 0, offsetY: 12 } },
+        "machine/state/active": { fill: "primary", corners: { radius: [999, 999, 999, 999], kind: "round" }, textColor: "primary-foreground", font: "700 14px display", shadow: { color: "rgba(36, 32, 107, 0.10)", blur: 30, offsetX: 0, offsetY: 12 } },
+        "machine/wire/idle": { stroke: "border", strokeWidth: 2 },
+        "machine/wire/next": { stroke: "primary", strokeWidth: 2.5 },
+        "machine/wire/lit": { stroke: "accent", strokeWidth: 3.5 },
+        "machine/event/idle": { textColor: "muted-foreground", font: "400 13px mono" },
+        "machine/event/lit": { textColor: "primary-foreground", font: "700 13px mono" },
+        "orbit/label/active": { textColor: "accent-ink", font: "700 18px display" },
+        "source/code/idle": { fill: "card", corners: { radius: [26, 26, 26, 26], kind: "round" }, textColor: "foreground", font: "400 14px mono", shadow: { color: "rgba(36, 32, 107, 0.10)", blur: 30, offsetX: 0, offsetY: 12 } },
+        "focus/ring/outer": { stroke: "background", strokeWidth: 7 },
+        "focus/ring/inner": { stroke: "ring", strokeWidth: 3 },
+        "textfield/default/idle": { fill: "card", corners: { radius: [18, 18, 18, 18], kind: "round" }, textColor: "foreground", font: "400 17px body", stroke: "input", strokeWidth: 2.5 },
+        "textfield/default/hovered": { fill: "card", corners: { radius: [18, 18, 18, 18], kind: "round" }, textColor: "foreground", font: "400 17px body", stroke: "input", strokeWidth: 3 },
+        "textfield/default/focused": { fill: "card", corners: { radius: [18, 18, 18, 18], kind: "round" }, textColor: "foreground", font: "400 17px body", stroke: "ring", strokeWidth: 4 },
+        "textfield/default/placeholder": { textColor: "muted-foreground", font: "400 17px body" },
+        "morph/default/idle": { fill: "primary" },
+        "image/none/idle": { corners: { radius: [26, 26, 26, 26], kind: "round" }, shadow: { color: "rgba(36, 32, 107, 0.10)", blur: 30, offsetX: 0, offsetY: 12 } }
+      }
+    systemBreakpointLooks: {
+        phone: {
+          "text/display/idle": { textColor: "foreground", font: "600 38px display" },
+          "text/title/idle": { textColor: "foreground", font: "700 28px display" },
+          "text/body/idle": { textColor: "muted-foreground", font: "400 17px body" },
+          "text/numeral/idle": { textColor: "primary", font: "800 96px display" }
+        },
+        tablet: {
+          "text/display/idle": { textColor: "foreground", font: "600 52px display" },
+          "text/title/idle": { textColor: "foreground", font: "700 34px display" }
+        }
+      }
+    layout: { hero: "split", columns: 12, asymmetry: 0, ornament: "none", align: "start", imageTreatment: "none", sectionGap: 96, gutter: 24 }
+    motion: { signature: "flow-snap", stiffness: 340, damping: 14, stagger: 60, enterMs: 640, keyframes: [{ at: 0, opacity: 0, offsetX: -22, offsetY: 0, scale: 0.92, rotate: 0 }, { at: 0.45, opacity: 1, offsetX: 5, offsetY: 0, scale: 1.03, rotate: 0 }, { at: 0.72, opacity: 1, offsetX: -2, offsetY: 0, scale: 0.99, rotate: 0 }, { at: 1, opacity: 1, offsetX: 0, offsetY: 0, scale: 1, rotate: 0 }] }
+  }
+}

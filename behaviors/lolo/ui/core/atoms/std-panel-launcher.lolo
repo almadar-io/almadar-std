@@ -4,11 +4,14 @@ app std-panel-launcher [
   description: "std-panel-launcher — a floating button on the page that opens a side panel holding one trait (an assistant, a help panel, a cart). Closed: the button floats bottom-right. Open: the panel shows `contentTrait` under `title` and the button steps aside; the panel's close button (or Escape on small screens) brings the button back. The panel slot defaults to `dock`, which pushes the page aside on wide screens and becomes a side sheet below 1024px. List the trait on every page that should carry the button — it never injects itself."
 ]
 ;; @capabilities "floating action button, launcher, side panel, docked panel, chat launcher, help panel, assistant button"
+type PanelHeading = { key : string!, title : string! }
+
 orbital PanelLauncherOrbital {
   entity PanelLauncherView [runtime] {
     id : string!
     busy : boolean @description "The panel's content is working; the button shows busyImage." = false
     hint : string @description "The line in the speech bubble beside the closed button; empty shows none." = ""
+    heading : string @description "The heading key LAUNCHER_OPEN gave the open panel; one not in `headings` shows `title`." = ""
   }
 
   trait PanelLauncher -> @rebindable PanelLauncherView [client] {
@@ -21,6 +24,14 @@ orbital PanelLauncherOrbital {
       title : string = (i18n/t "panel")
         @label "Panel title"
         @description "Heading at the top of the open panel."
+        @tier "presentation"
+      headingTrait : trait = none
+        @label "What does a heading open show?"
+        @description "The trait the panel shows when LAUNCHER_OPEN names a heading (set it to `contentTrait` when both are the same); the button and a heading-less open show `contentTrait`. One panel per page can then serve the button's content and every action that opens it."
+        @tier "presentation"
+      headings : [PanelHeading] = []
+        @label "Headings by opener"
+        @description "When several actions open one panel, the heading each one shows: LAUNCHER_OPEN { heading } picks the row with that key; no match shows `title`."
         @tier "presentation"
       icon : icon = message-circle
         @label "Button icon"
@@ -45,134 +56,92 @@ orbital PanelLauncherOrbital {
         @label "Where the panel opens"
         @description "`dock` pushes the page aside (a side sheet on small screens); `drawer` slides over it."
         @tier "presentation"
+      button : boolean = true
+        @label "Show the floating button?"
+        @description "Off: no button floats; the panel opens only on LAUNCHER_OPEN, sent by an action elsewhere on the page (a header button), and closes on its own close button or LAUNCHER_CLOSE."
+        @synonyms "hide button, event only, no fab"
+        @tier "presentation"
+      buttonView : render-ui = {
+        action: OPEN
+        icon: @config.icon
+        image: (if (and @entity.busy (!= @config.busyImage "")) @config.busyImage @config.image)
+        hint: @entity.hint
+        hintAction: HINT_HUSHED
+        label: @config.label
+        type: floating-action-button
+      }
+        @label "Button view"
+        @tier "internal"
+      panelView : render-ui = {
+        children: [{
+          align: center
+          children: [{
+            content: (object/get (default (array/find @config.headings (fn h (= (object/get @h key) @entity.heading))) { key: "", title: @config.title }) title)
+            type: typography
+            variant: h4
+          }, {
+            action: CLOSE
+            aria-label: @config.closeLabel
+            icon: x
+            type: button
+            variant: ghost
+          }]
+          direction: horizontal
+          justify: between
+          type: stack
+        }, (if (= @entity.heading "") @config.contentTrait @config.headingTrait)]
+        direction: vertical
+        gap: md
+        className: "h-full min-h-0 p-4"
+        type: stack
+      }
+        @label "Panel view"
+        @tier "internal"
     }
     initial: closed
 
     state closed {
       INIT -> closed
-        (render-ui floating {
-          action: OPEN
-          icon: @config.icon
-          image: (if (and @entity.busy (!= @config.busyImage "")) @config.busyImage @config.image)
-          hint: @entity.hint
-          hintAction: HINT_HUSHED
-          label: @config.label
-          type: floating-action-button
-        })
+        (when @config.button (render-ui floating @config.buttonView))
       LAUNCHER_HINT -> closed
         (set @entity.hint ?hint)
-        (render-ui floating {
-          action: OPEN
-          icon: @config.icon
-          image: (if (and @entity.busy (!= @config.busyImage "")) @config.busyImage @config.image)
-          hint: @entity.hint
-          hintAction: HINT_HUSHED
-          label: @config.label
-          type: floating-action-button
-        })
+        (when @config.button (render-ui floating @config.buttonView))
       LAUNCHER_BUSY -> closed
         (set @entity.busy ?busy)
-        (render-ui floating {
-          action: OPEN
-          icon: @config.icon
-          image: (if (and @entity.busy (!= @config.busyImage "")) @config.busyImage @config.image)
-          hint: @entity.hint
-          hintAction: HINT_HUSHED
-          label: @config.label
-          type: floating-action-button
-        })
+        (when @config.button (render-ui floating @config.buttonView))
       HINT_HUSHED -> closed
         (set @entity.hint "")
         (emit LAUNCHER_HINT_HUSHED { hint: ?hint })
-        (render-ui floating {
-          action: OPEN
-          icon: @config.icon
-          image: (if (and @entity.busy (!= @config.busyImage "")) @config.busyImage @config.image)
-          hint: @entity.hint
-          hintAction: HINT_HUSHED
-          label: @config.label
-          type: floating-action-button
-        })
+        (when @config.button (render-ui floating @config.buttonView))
       LAUNCHER_OPEN -> open
+        (set @entity.heading (default ?heading ""))
         (render-ui floating null)
-        (render-ui @config.panelSlot {
-          children: [{
-            align: center
-            children: [{
-              content: @config.title
-              type: typography
-              variant: h4
-            }, {
-              action: CLOSE
-              aria-label: @config.closeLabel
-              icon: x
-              type: button
-              variant: ghost
-            }]
-            direction: horizontal
-            justify: between
-            type: stack
-          }, @config.contentTrait]
-          direction: vertical
-          gap: md
-          className: "h-full min-h-0 p-4"
-          type: stack
-        })
+        (render-ui @config.panelSlot @config.panelView)
       OPEN -> open
+        (set @entity.heading "")
         (render-ui floating null)
-        (render-ui @config.panelSlot {
-          children: [{
-            align: center
-            children: [{
-              content: @config.title
-              type: typography
-              variant: h4
-            }, {
-              action: CLOSE
-              aria-label: @config.closeLabel
-              icon: x
-              type: button
-              variant: ghost
-            }]
-            direction: horizontal
-            justify: between
-            type: stack
-          }, @config.contentTrait]
-          direction: vertical
-          gap: md
-          className: "h-full min-h-0 p-4"
-          type: stack
-        })
+        (render-ui @config.panelSlot @config.panelView)
     }
 
     state open {
       LAUNCHER_OPEN -> open
+        (set @entity.heading (default ?heading ""))
+        (render-ui @config.panelSlot @config.panelView)
       LAUNCHER_HINT -> open
         (set @entity.hint ?hint)
       LAUNCHER_BUSY -> open
         (set @entity.busy ?busy)
       INIT -> closed
         (render-ui @config.panelSlot null)
-        (render-ui floating {
-          action: OPEN
-          icon: @config.icon
-          image: (if (and @entity.busy (!= @config.busyImage "")) @config.busyImage @config.image)
-          hint: @entity.hint
-          hintAction: HINT_HUSHED
-          label: @config.label
-          type: floating-action-button
-        })
+        (when @config.button (render-ui floating @config.buttonView))
       CLOSE -> closed
         (render-ui @config.panelSlot null)
-        (render-ui floating {
-          action: OPEN
-          icon: @config.icon
-          image: (if (and @entity.busy (!= @config.busyImage "")) @config.busyImage @config.image)
-          hint: @entity.hint
-          hintAction: HINT_HUSHED
-          label: @config.label
-          type: floating-action-button
-        })
+        (when @config.button (render-ui floating @config.buttonView))
+        (emit LAUNCHER_CLOSED)
+      LAUNCHER_CLOSE -> closed
+        (render-ui @config.panelSlot null)
+        (when @config.button (render-ui floating @config.buttonView))
+        (emit LAUNCHER_CLOSED)
     }
 
     emits {
@@ -190,11 +159,16 @@ orbital PanelLauncherOrbital {
       LAUNCHER_HINT_HUSHED -> external { hint : string! }
         @description "Tell the composer which line was dismissed, so it stops offering it."
         @tier "presentation"
+      LAUNCHER_CLOSED -> external
+        @description "The panel closed (its close button, Escape or LAUNCHER_CLOSE), so the content can reset."
+        @tier "presentation"
     }
 
     listens {
-      LAUNCHER_OPEN { }
-        @description "Open the panel, as if its button was clicked; nothing happens when it is open already."
+      LAUNCHER_OPEN { heading : string }
+        @description "Open the panel, as if its button was clicked, headed by the `headings` row whose key is `heading` (else `title`); open already, it only takes the new heading."
+      LAUNCHER_CLOSE { }
+        @description "Close the panel from elsewhere (the content finished); nothing happens when it is closed already."
       LAUNCHER_HINT { hint : string! }
         @description "Show this line in a speech bubble beside the closed button; empty hides it."
       LAUNCHER_BUSY { busy : boolean! }

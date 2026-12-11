@@ -799,7 +799,7 @@ orbital LlmOrbital {
         (emit LLM_CHAT_SEND {
           job: (json/stringify {
             action: "extract", attempt: 0,
-            system: (if (and (object/has @payload "systemPrompt") (!= @payload.systemPrompt "")) @payload.systemPrompt (str/concat "You are a structured data extractor. Extract data from the given text according to this schema:\n\n" @payload.schema "\n\nReturn ONLY valid JSON matching the schema.")),
+            system: (if (and (object/has @payload "systemPrompt") (!= @payload.systemPrompt "")) (str/concat (default @payload.systemPrompt "") "\n\nAnswer with JSON matching this schema:\n\n" @payload.schema "\n\nReturn ONLY valid JSON matching the schema.") (str/concat "You are a structured data extractor. Extract data from the given text according to this schema:\n\n" @payload.schema "\n\nReturn ONLY valid JSON matching the schema.")),
             user: @payload.text, base: @payload.text,
             model: (if (and (object/has @payload "model") (!= @payload.model "")) @payload.model (if @config.fromEnv @entity.envModel @config.model)),
             temperature: (if (object/has @payload "temperature") @payload.temperature 0.2), maxTokens: (if (object/has @payload "maxTokens") @payload.maxTokens 0),

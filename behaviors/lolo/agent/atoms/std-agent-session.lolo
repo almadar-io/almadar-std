@@ -24,6 +24,7 @@ type AgentFocus = {
   label : string!
 }
 type AgentAction = { id : string!, label : string!, icon : string }
+type AgentPageName = { path : string!, label : string! }
 type AgentLink = {
   label : string!
   href : string!
@@ -228,6 +229,16 @@ orbital AgentConversationOrbital {
         @label "Content above the message input"
         @description "Shown between the conversation and the message input: a question the assistant is waiting on, a notice, suggested prompts. Empty shows nothing."
         @tier "presentation"
+      pageNames : [AgentPageName] = []
+        @label "Page names"
+        @description "What the chat bar's page chip shows for each page the app states by path: the label of the entry whose path equals the page's stated label exactly. A page with no entry shows its stated label as is."
+        @synonyms "route names, page titles, path labels, page labels"
+        @tier "presentation"
+      pageHeight : string = ""
+        @label "Height of the conversation on a full page"
+        @description "A CSS height (for example calc(100dvh - 9rem)) that makes the conversation fill a page so the message input docks at the bottom even when the conversation is empty. Empty leaves the height to the container."
+        @synonyms "full page height, dock input, composer at bottom, viewport height"
+        @tier "presentation"
       ephemeral : boolean = false
         @label "Ephemeral conversation?"
         @description "A self-contained conversation: it runs under the instructions, tools, greeting and header the app starts it with (ASSISTANT_CHAT_START), is never stored among the person's conversations or remembered, shows no conversation, past-chat or memory buttons, and ignores the assistant's own replies."
@@ -278,6 +289,7 @@ orbital AgentConversationOrbital {
             type: chat-bar
           }])
           className: "h-full min-h-0 flex-1"
+          style: (if (= @config.pageHeight "") {} { height: @config.pageHeight })
           direction: vertical
           gap: sm
           type: stack
@@ -322,6 +334,7 @@ orbital AgentConversationOrbital {
             type: chat-bar
           }])
           className: "h-full min-h-0 flex-1"
+          style: (if (= @config.pageHeight "") {} { height: @config.pageHeight })
           direction: vertical
           gap: sm
           type: stack
@@ -367,6 +380,7 @@ orbital AgentConversationOrbital {
             type: chat-bar
           }])
           className: "h-full min-h-0 flex-1"
+          style: (if (= @config.pageHeight "") {} { height: @config.pageHeight })
           direction: vertical
           gap: sm
           type: stack
@@ -374,7 +388,7 @@ orbital AgentConversationOrbital {
       PAGE_CONTEXT -> idle when (!= (default ?label "") @entity.pageLabel)
         (set @entity.pageContext (default ?context ""))
         (set @entity.pageLabel (default ?label ""))
-        (set @entity.focus (if (= (default ?label "") "") null { level: "page", orbital: "", label: (default ?label "") }))
+        (set @entity.focus (if (= (default ?label "") "") null { level: "page", orbital: "", label: (default (array/first (array/map (array/filter @config.pageNames (fn n (= @n.path (default ?label "")))) (fn n @n.label))) (default ?label "")) }))
         (set @entity.focusText (if (= (default ?label "") "") "" (str/concat "The question is about what is on this page (" (default ?label "") "): read \"this\" and \"here\" as it.")))
       PAGE_CONTEXT -> idle when (= (default ?label "") @entity.pageLabel)
         (set @entity.pageContext (default ?context ""))
@@ -391,7 +405,7 @@ orbital AgentConversationOrbital {
         (set @entity.entries (array/append @entity.entries { type: message, role: user, content: ?message, timestamp: @now }))
         (set @entity.working true)
         (emit ASSISTANT_SEND { message: ?message, page: (if (= @entity.focusText "") @entity.pageContext (str/concat @entity.pageContext (if (= @entity.pageContext "") "" "\n\n") @entity.focusText)) })
-        (set @entity.focus (if (= @entity.pageLabel "") null { level: "page", orbital: "", label: @entity.pageLabel }))
+        (set @entity.focus (if (= @entity.pageLabel "") null { level: "page", orbital: "", label: (default (array/first (array/map (array/filter @config.pageNames (fn n (= @n.path @entity.pageLabel))) (fn n @n.label))) @entity.pageLabel) }))
         (set @entity.focusText (if (= @entity.pageLabel "") "" (str/concat "The question is about what is on this page (" @entity.pageLabel "): read \"this\" and \"here\" as it.")))
         (render-ui main {
           children: (array/concat (array/concat [(if @config.ephemeral { type: stack, direction: horizontal, align: center, gap: sm, className: shrink-0, children: [{ type: avatar, src: (object/get @entity chatAvatar ""), name: @entity.chatTitle, size: md, className: (if (= @entity.chatAvatar "") hidden "") }, { type: stack, direction: vertical, gap: none, children: [{ type: typography, variant: h4, content: @entity.chatTitle }, { type: typography, variant: caption, content: @entity.chatSubtitle }] }] } {
@@ -432,6 +446,7 @@ orbital AgentConversationOrbital {
             type: chat-bar
           }])
           className: "h-full min-h-0 flex-1"
+          style: (if (= @config.pageHeight "") {} { height: @config.pageHeight })
           direction: vertical
           gap: sm
           type: stack
@@ -486,6 +501,7 @@ orbital AgentConversationOrbital {
             type: chat-bar
           }])
           className: "h-full min-h-0 flex-1"
+          style: (if (= @config.pageHeight "") {} { height: @config.pageHeight })
           direction: vertical
           gap: sm
           type: stack
@@ -541,6 +557,7 @@ orbital AgentConversationOrbital {
             type: chat-bar
           }])
           className: "h-full min-h-0 flex-1"
+          style: (if (= @config.pageHeight "") {} { height: @config.pageHeight })
           direction: vertical
           gap: sm
           type: stack
@@ -595,6 +612,7 @@ orbital AgentConversationOrbital {
             type: chat-bar
           }])
           className: "h-full min-h-0 flex-1"
+          style: (if (= @config.pageHeight "") {} { height: @config.pageHeight })
           direction: vertical
           gap: sm
           type: stack
@@ -640,6 +658,53 @@ orbital AgentConversationOrbital {
             type: chat-bar
           }])
           className: "h-full min-h-0 flex-1"
+          style: (if (= @config.pageHeight "") {} { height: @config.pageHeight })
+          direction: vertical
+          gap: sm
+          type: stack
+        })
+      FILE -> idle when (or (not @config.ephemeral) @entity.chatLive)
+        (set @entity.entries (array/append @entity.entries { type: "message", role: "assistant", content: (str/concat "**" ?path "**\n\n```" (default ?language "") "\n" ?content "\n```"), timestamp: @now }))
+        (render-ui main {
+          children: (array/concat (array/concat [(if @config.ephemeral { type: stack, direction: horizontal, align: center, gap: sm, className: shrink-0, children: [{ type: avatar, src: (object/get @entity chatAvatar ""), name: @entity.chatTitle, size: md, className: (if (= @entity.chatAvatar "") hidden "") }, { type: stack, direction: vertical, gap: none, children: [{ type: typography, variant: h4, content: @entity.chatTitle }, { type: typography, variant: caption, content: @entity.chatSubtitle }] }] } {
+            children: (array/concat [{
+              action: NEW_CHAT_CLICKED
+              aria-label: @config.newChatLabel
+              icon: message-square-plus
+              label: @config.newChatLabel
+              size: sm
+              type: button
+              variant: secondary
+            }] [] (array/map @config.actions (fn a { type: button, variant: ghost, size: sm, icon: @a.icon, aria-label: @a.label, action: ACTION_PICKED, actionPayload: { id: @a.id } })) (if (= @config.entryPoints none) [] [{
+              type: menu
+              position: bottom-end
+              trigger: { type: button, variant: ghost, size: sm, icon: ellipsis, aria-label: @config.moreLabel }
+              items: (array/concat [{ id: "chats", label: @config.chatsLabel, icon: history, event: OPEN_CHATS_CLICKED }, { id: "memory", label: @config.memoryLabel, icon: brain, event: OPEN_MEMORY_CLICKED }] (array/map @config.links (fn item { id: @item.href, label: @item.label, href: @item.href })))
+            }]))
+            align: center
+            className: shrink-0
+            direction: horizontal
+            gap: sm
+            justify: between
+            type: stack
+          }), {
+            activities: @entity.entries
+            toolLabels: @config.toolLabels
+            className: flex-1
+            emptyTitle: @config.emptyTitle
+            idPrefix: agent-conversation
+            rawLlmPreferenceKey: agent-conversation-raw-llm
+            type: agent-chat-feed
+            working: @entity.working
+          }] (array/concat (if (= @entity.confirmAsk null) [] [{ type: stack, direction: vertical, gap: sm, className: "shrink-0 rounded-lg border border-primary bg-surface p-3", role: "alertdialog", aria-label: @config.confirmTitle, children: [{ type: typography, variant: caption, content: @config.confirmTitle }, { type: typography, variant: body, content: (default (object/get @entity.confirmAsk says) "") }, { type: typography, variant: small, className: "font-mono break-all text-muted-foreground", content: (default (object/get @entity.confirmAsk arguments) "") }, { type: stack, direction: horizontal, gap: sm, children: [{ type: button, variant: primary, size: sm, label: @config.confirmYesLabel, action: CONFIRM_YES }, { type: button, variant: ghost, size: sm, label: @config.confirmNoLabel, action: CONFIRM_NO }] }] }]) @config.aboveInput)) [{
+            focusRequest: (if (= @entity.draft "") null { id: @entity.draftNo, text: @entity.draft })
+            placeholder: @config.placeholder
+            sendEvent: ASK
+            editFocus: @entity.focus
+            type: chat-bar
+          }])
+          className: "h-full min-h-0 flex-1"
+          style: (if (= @config.pageHeight "") {} { height: @config.pageHeight })
           direction: vertical
           gap: sm
           type: stack
@@ -685,6 +750,7 @@ orbital AgentConversationOrbital {
             type: chat-bar
           }])
           className: "h-full min-h-0 flex-1"
+          style: (if (= @config.pageHeight "") {} { height: @config.pageHeight })
           direction: vertical
           gap: sm
           type: stack
@@ -731,6 +797,7 @@ orbital AgentConversationOrbital {
             type: chat-bar
           }])
           className: "h-full min-h-0 flex-1"
+          style: (if (= @config.pageHeight "") {} { height: @config.pageHeight })
           direction: vertical
           gap: sm
           type: stack
@@ -777,6 +844,7 @@ orbital AgentConversationOrbital {
             type: chat-bar
           }])
           className: "h-full min-h-0 flex-1"
+          style: (if (= @config.pageHeight "") {} { height: @config.pageHeight })
           direction: vertical
           gap: sm
           type: stack
@@ -823,6 +891,7 @@ orbital AgentConversationOrbital {
             type: chat-bar
           }])
           className: "h-full min-h-0 flex-1"
+          style: (if (= @config.pageHeight "") {} { height: @config.pageHeight })
           direction: vertical
           gap: sm
           type: stack
@@ -869,6 +938,7 @@ orbital AgentConversationOrbital {
             type: chat-bar
           }])
           className: "h-full min-h-0 flex-1"
+          style: (if (= @config.pageHeight "") {} { height: @config.pageHeight })
           direction: vertical
           gap: sm
           type: stack
@@ -915,6 +985,7 @@ orbital AgentConversationOrbital {
             type: chat-bar
           }])
           className: "h-full min-h-0 flex-1"
+          style: (if (= @config.pageHeight "") {} { height: @config.pageHeight })
           direction: vertical
           gap: sm
           type: stack
@@ -1016,6 +1087,7 @@ orbital AgentConversationOrbital {
             type: chat-bar
           }])
           className: "h-full min-h-0 flex-1"
+          style: (if (= @config.pageHeight "") {} { height: @config.pageHeight })
           direction: vertical
           gap: sm
           type: stack
@@ -1116,6 +1188,7 @@ orbital AgentConversationOrbital {
             type: chat-bar
           }])
           className: "h-full min-h-0 flex-1"
+          style: (if (= @config.pageHeight "") {} { height: @config.pageHeight })
           direction: vertical
           gap: sm
           type: stack
@@ -1162,6 +1235,7 @@ orbital AgentConversationOrbital {
             type: chat-bar
           }])
           className: "h-full min-h-0 flex-1"
+          style: (if (= @config.pageHeight "") {} { height: @config.pageHeight })
           direction: vertical
           gap: sm
           type: stack
@@ -1302,6 +1376,8 @@ orbital AgentConversationOrbital {
         @description "Cancel was clicked on the confirm card."
       *.ASSISTANT_REPLIED -> REPLIED
       *.ASSISTANT_REPLY_FAILED -> REPLY_FAILED
+      *.ASSISTANT_ANSWERED -> REPLIED
+      *.ASSISTANT_ANSWER_FAILED -> REPLY_FAILED
       *.ASSISTANT_CHATS_LOADED -> CHATS_LISTED
       *.ASSISTANT_MEMORIES_LOADED -> MEMORIES_LISTED
       *.ASSISTANT_CHAT_START -> START_CHAT
@@ -1344,6 +1420,14 @@ orbital AgentConversationOrbital {
       }
         @description "One step the assistant just took, shown as it happens."
         @synonyms "progress, activity, working"
+      *.ASSISTANT_FILE -> FILE
+      FILE {
+        path : string!
+        content : string!
+        language : string
+      }
+        @description "A file the assistant wrote, shown in the conversation as its path and its text in a code block (`language` names the highlighting, e.g. lolo)."
+        @synonyms "written file, result file, generated code"
       DRAFT {
         message : string!
       }
@@ -1353,12 +1437,12 @@ orbital AgentConversationOrbital {
         reply : string!
         ephemeral : boolean
       }
-        @description "The assistant answered."
+        @description "The assistant answered: a tool loop's ASSISTANT_REPLIED, or ASSISTANT_ANSWERED from a front that is not a tool loop (it ends the turn the same way)."
       REPLY_FAILED {
         error : string!
         ephemeral : boolean
       }
-        @description "The assistant could not answer."
+        @description "The assistant could not answer: a tool loop's ASSISTANT_REPLY_FAILED, or ASSISTANT_ANSWER_FAILED from a front that is not a tool loop."
     }
   }
 
@@ -1870,6 +1954,7 @@ orbital AgentChatsOrbital {
       *.ASSISTANT_NEW_CHAT -> NEW_CHAT
       *.ASSISTANT_CHAT_SELECTED -> SELECT_CHAT
       *.ASSISTANT_REPLIED -> REPLIED
+      *.ASSISTANT_ANSWERED -> REPLIED
       *.ASSISTANT_CHATS_REQUESTED -> LIST_CHATS
       LIST_CHATS {
       }
@@ -1889,7 +1974,7 @@ orbital AgentChatsOrbital {
         reply : string!
         ephemeral : boolean
       }
-        @description "The assistant answered; place the answer in the current conversation."
+        @description "The assistant answered (ASSISTANT_REPLIED from a tool loop, ASSISTANT_ANSWERED from any other front); place the answer in the current conversation."
       LOAD_HISTORY {
       }
         @description "A conversation view opened; open the current conversation."
@@ -1959,13 +2044,13 @@ orbital AgentChatsOrbital {
             })
             type: data-list
             variant: compact
-          }, {
+          }, (if (> (math/ceil (/ ?totalCount @config.pageSize)) 1) {
             currentPage: @entity.page
             pageChangeEvent: REFETCH_PAGE
             showPageSize: false
-            totalPages: (math/max 1 (math/ceil (/ ?totalCount @config.pageSize)))
+            totalPages: (math/ceil (/ ?totalCount @config.pageSize))
             type: pagination
-          }]
+          } null)]
           className: "h-full min-h-0 overflow-y-auto"
           direction: vertical
           gap: sm
@@ -2024,13 +2109,13 @@ orbital AgentChatsOrbital {
             })
             type: data-list
             variant: compact
-          }, {
+          }, (if (> (math/ceil (/ ?totalCount @config.pageSize)) 1) {
             currentPage: @entity.page
             pageChangeEvent: REFETCH_PAGE
             showPageSize: false
-            totalPages: (math/max 1 (math/ceil (/ ?totalCount @config.pageSize)))
+            totalPages: (math/ceil (/ ?totalCount @config.pageSize))
             type: pagination
-          }]
+          } null)]
           className: "h-full min-h-0 overflow-y-auto"
           direction: vertical
           gap: sm

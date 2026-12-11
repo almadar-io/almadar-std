@@ -1,0 +1,651 @@
+{
+ "atom": "knowledge/atoms/std-claim-check.lolo",
+ "trait": "ClaimCheck",
+ "description": "Headless claim check: critique, arXiv search, stance filter, posterior verdict; each step paired with a failure or control.",
+ "cases": [
+  {
+   "id": "a-check-asks-the-model-for-a-critique-of-the-claim",
+   "steps": [
+    {
+     "from": "idle",
+     "event": "CLAIM_CHECK",
+     "payload": {
+      "key": "k",
+      "statement": "spaced study improves recall"
+     },
+     "expect": {
+      "state": "critiquing",
+      "emits": [
+       {
+        "event": "CLAIM_EXTRACT",
+        "payload": {
+         "text": "Claim: spaced study improves recall"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-topic-is-told-beside-the-claim",
+   "steps": [
+    {
+     "from": "idle",
+     "event": "CLAIM_CHECK",
+     "payload": {
+      "key": "k",
+      "statement": "spaced study improves recall",
+      "topic": "Memory"
+     },
+     "expect": {
+      "state": "critiquing",
+      "emits": [
+       {
+        "event": "CLAIM_EXTRACT",
+        "payload": {
+         "text": "Topic: Memory\nClaim: spaced study improves recall"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-critique-in-shape-searches-arxiv-with-its-query",
+   "steps": [
+    {
+     "from": "critiquing",
+     "event": "CRITIQUED",
+     "payload": {
+      "json": "{\"query\":\"spacing effect recall\",\"counterpoints\":[\"ceiling effects\"],\"wouldChangeMind\":[\"null replications\"],\"biases\":[\"publication bias\"]}"
+     },
+     "expect": {
+      "state": "searching",
+      "emits": [
+       {
+        "event": "CLAIM_ARXIV_SEARCH",
+        "payload": {
+         "query": "spacing effect recall",
+         "maxResults": 8
+        }
+       }
+      ]
+     },
+     "entity": {
+      "id": "c",
+      "key": "k",
+      "statement": "spaced study improves recall",
+      "query": "",
+      "counterpoints": [],
+      "wouldChangeMind": [],
+      "biases": [],
+      "papers": [],
+      "evidence": [],
+      "supports": 0,
+      "contradicts": 0,
+      "unrelated": 0
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-critique-out-of-shape-fails-the-check",
+   "steps": [
+    {
+     "from": "critiquing",
+     "event": "CRITIQUED",
+     "payload": {
+      "json": "not json"
+     },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       {
+        "event": "CLAIM_CHECK_FAILED",
+        "payload": {
+         "key": "k",
+         "stage": "critique",
+         "error": "the model's reply was not in the expected shape"
+        }
+       }
+      ],
+      "neverEmits": [
+       "CLAIM_ARXIV_SEARCH"
+      ]
+     },
+     "entity": {
+      "id": "c",
+      "key": "k",
+      "statement": "spaced study improves recall",
+      "query": "",
+      "counterpoints": [],
+      "wouldChangeMind": [],
+      "biases": [],
+      "papers": [],
+      "evidence": [],
+      "supports": 0,
+      "contradicts": 0,
+      "unrelated": 0
+     }
+    }
+   ]
+  },
+  {
+   "id": "an-empty-critique-query-searches-the-claim-itself",
+   "steps": [
+    {
+     "from": "critiquing",
+     "event": "CRITIQUED",
+     "payload": {
+      "json": "{\"query\":\"  \"}"
+     },
+     "expect": {
+      "state": "searching",
+      "emits": [
+       {
+        "event": "CLAIM_ARXIV_SEARCH",
+        "payload": {
+         "query": "spaced study improves recall",
+         "maxResults": 8
+        }
+       }
+      ]
+     },
+     "entity": {
+      "id": "c",
+      "key": "k",
+      "statement": "spaced study improves recall",
+      "query": "",
+      "counterpoints": [],
+      "wouldChangeMind": [],
+      "biases": [],
+      "papers": [],
+      "evidence": [],
+      "supports": 0,
+      "contradicts": 0,
+      "unrelated": 0
+     }
+    }
+   ]
+  },
+  {
+   "id": "no-papers-weighs-zero-counts",
+   "steps": [
+    {
+     "from": "searching",
+     "event": "PAPERS_FOUND",
+     "payload": {
+      "results": []
+     },
+     "expect": {
+      "state": "scoring",
+      "emits": [
+       {
+        "event": "CLAIM_OBSERVE_COUNTS",
+        "payload": {
+         "successes": 0,
+         "failures": 0
+        }
+       }
+      ],
+      "neverEmits": [
+       "CLAIM_CLASSIFY"
+      ]
+     },
+     "entity": {
+      "id": "c",
+      "key": "k",
+      "statement": "spaced study improves recall",
+      "query": "q",
+      "counterpoints": [],
+      "wouldChangeMind": [],
+      "biases": [],
+      "papers": [],
+      "evidence": [],
+      "supports": 0,
+      "contradicts": 0,
+      "unrelated": 0
+     }
+    }
+   ]
+  },
+  {
+   "id": "papers-found-ask-each-paper-s-stance",
+   "steps": [
+    {
+     "from": "searching",
+     "event": "PAPERS_FOUND",
+     "payload": {
+      "results": [
+       {
+        "id": "p1",
+        "title": "T1",
+        "summary": "S1",
+        "authors": [
+         "A"
+        ],
+        "published": "2020-01-01",
+        "url": "u1"
+       },
+       {
+        "id": "p2",
+        "title": "T2",
+        "summary": "S2",
+        "authors": [
+         "B"
+        ],
+        "published": "2021-01-01",
+        "url": "u2"
+       },
+       {
+        "id": "p3",
+        "title": "T3",
+        "summary": "S3",
+        "authors": [
+         "C"
+        ],
+        "published": "2022-01-01",
+        "url": "u3"
+       }
+      ]
+     },
+     "expect": {
+      "state": "weighing",
+      "emits": [
+       {
+        "event": "CLAIM_CLASSIFY",
+        "payload": {
+         "items": [
+          {
+           "id": "p1",
+           "text": "Claim: spaced study improves recall\nPaper: T1. S1"
+          },
+          {
+           "id": "p2",
+           "text": "Claim: spaced study improves recall\nPaper: T2. S2"
+          },
+          {
+           "id": "p3",
+           "text": "Claim: spaced study improves recall\nPaper: T3. S3"
+          }
+         ],
+         "categories": [
+          "supports",
+          "contradicts",
+          "unrelated"
+         ]
+        }
+       }
+      ]
+     },
+     "entity": {
+      "id": "c",
+      "key": "k",
+      "statement": "spaced study improves recall",
+      "query": "q",
+      "counterpoints": [],
+      "wouldChangeMind": [],
+      "biases": [],
+      "papers": [],
+      "evidence": [],
+      "supports": 0,
+      "contradicts": 0,
+      "unrelated": 0
+     }
+    }
+   ]
+  },
+  {
+   "id": "stances-below-confidence-are-dropped-before-weighing",
+   "steps": [
+    {
+     "from": "weighing",
+     "event": "STANCES",
+     "payload": {
+      "verdicts": [
+       {
+        "id": "p1",
+        "category": "supports",
+        "confidence": 0.9
+       },
+       {
+        "id": "p2",
+        "category": "contradicts",
+        "confidence": 0.7
+       },
+       {
+        "id": "p3",
+        "category": "supports",
+        "confidence": 0.4
+       }
+      ]
+     },
+     "expect": {
+      "state": "scoring",
+      "emits": [
+       {
+        "event": "CLAIM_OBSERVE_COUNTS",
+        "payload": {
+         "successes": 1,
+         "failures": 1
+        }
+       }
+      ]
+     },
+     "entity": {
+      "id": "c",
+      "key": "k",
+      "statement": "spaced study improves recall",
+      "query": "q",
+      "counterpoints": [],
+      "wouldChangeMind": [],
+      "biases": [],
+      "papers": [
+       {
+        "id": "p1",
+        "title": "T1",
+        "summary": "S1",
+        "authors": [
+         "A"
+        ],
+        "published": "2020-01-01",
+        "url": "u1"
+       },
+       {
+        "id": "p2",
+        "title": "T2",
+        "summary": "S2",
+        "authors": [
+         "B"
+        ],
+        "published": "2021-01-01",
+        "url": "u2"
+       },
+       {
+        "id": "p3",
+        "title": "T3",
+        "summary": "S3",
+        "authors": [
+         "C"
+        ],
+        "published": "2022-01-01",
+        "url": "u3"
+       }
+      ],
+      "evidence": [],
+      "supports": 0,
+      "contradicts": 0,
+      "unrelated": 0
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-the-search-failing-fails-the-check",
+   "steps": [
+    {
+     "from": "searching",
+     "event": "PAPERS_FAILED",
+     "payload": {
+      "error": "down",
+      "kind": "network"
+     },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       {
+        "event": "CLAIM_CHECK_FAILED",
+        "payload": {
+         "key": "k",
+         "stage": "search",
+         "error": "down"
+        }
+       }
+      ]
+     },
+     "entity": {
+      "id": "c",
+      "key": "k",
+      "statement": "spaced study improves recall",
+      "query": "q",
+      "counterpoints": [],
+      "wouldChangeMind": [],
+      "biases": [],
+      "papers": [],
+      "evidence": [],
+      "supports": 0,
+      "contradicts": 0,
+      "unrelated": 0
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-check-asked-while-one-runs-is-refused-busy",
+   "steps": [
+    {
+     "from": "searching",
+     "event": "CLAIM_CHECK",
+     "payload": {
+      "key": "k2",
+      "statement": "other"
+     },
+     "expect": {
+      "state": "searching",
+      "emits": [
+       {
+        "event": "CLAIM_CHECK_FAILED",
+        "payload": {
+         "key": "k2",
+         "stage": "busy",
+         "error": "another claim is being checked"
+        }
+       }
+      ],
+      "neverEmits": [
+       "CLAIM_EXTRACT"
+      ]
+     },
+     "entity": {
+      "id": "c",
+      "key": "k",
+      "statement": "spaced study improves recall",
+      "query": "q",
+      "counterpoints": [],
+      "wouldChangeMind": [],
+      "biases": [],
+      "papers": [],
+      "evidence": [],
+      "supports": 0,
+      "contradicts": 0,
+      "unrelated": 0
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-supported-verdict-answers-the-whole-check",
+   "steps": [
+    {
+     "from": "scoring",
+     "event": "BELIEF_SUPPORTED",
+     "payload": {
+      "mean": 0.8,
+      "intervalLow": 0.7,
+      "intervalHigh": 0.9
+     },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       {
+        "event": "CLAIM_CHECKED",
+        "payload": {
+         "key": "k",
+         "statement": "spaced study improves recall",
+         "query": "q",
+         "counterpoints": [
+          "x"
+         ],
+         "wouldChangeMind": [
+          "y"
+         ],
+         "biases": [
+          "z"
+         ],
+         "evidence": [
+          {
+           "paperId": "p1",
+           "title": "T1",
+           "authors": [
+            "A"
+           ],
+           "published": "2020-01-01",
+           "url": "u1",
+           "summary": "S1",
+           "stance": "supports",
+           "confidence": 0.9
+          }
+         ],
+         "supports": 1,
+         "contradicts": 0,
+         "unrelated": 0,
+         "verdict": "supported",
+         "mean": 0.8,
+         "hasInterval": true,
+         "intervalLow": 0.7,
+         "intervalHigh": 0.9
+        }
+       }
+      ]
+     },
+     "entity": {
+      "id": "c",
+      "key": "k",
+      "statement": "spaced study improves recall",
+      "query": "q",
+      "counterpoints": [
+       "x"
+      ],
+      "wouldChangeMind": [
+       "y"
+      ],
+      "biases": [
+       "z"
+      ],
+      "papers": [],
+      "evidence": [
+       {
+        "paperId": "p1",
+        "title": "T1",
+        "authors": [
+         "A"
+        ],
+        "published": "2020-01-01",
+        "url": "u1",
+        "summary": "S1",
+        "stance": "supports",
+        "confidence": 0.9
+       }
+      ],
+      "supports": 1,
+      "contradicts": 0,
+      "unrelated": 0
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-an-uncertain-verdict-with-no-interval-says-so",
+   "steps": [
+    {
+     "from": "scoring",
+     "event": "BELIEF_UNCERTAIN",
+     "payload": {
+      "mean": 0.5,
+      "intervalLow": null,
+      "intervalHigh": null
+     },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       {
+        "event": "CLAIM_CHECKED",
+        "payload": {
+         "key": "k",
+         "statement": "spaced study improves recall",
+         "query": "q",
+         "counterpoints": [
+          "x"
+         ],
+         "wouldChangeMind": [
+          "y"
+         ],
+         "biases": [
+          "z"
+         ],
+         "evidence": [
+          {
+           "paperId": "p1",
+           "title": "T1",
+           "authors": [
+            "A"
+           ],
+           "published": "2020-01-01",
+           "url": "u1",
+           "summary": "S1",
+           "stance": "supports",
+           "confidence": 0.9
+          }
+         ],
+         "supports": 1,
+         "contradicts": 0,
+         "unrelated": 0,
+         "verdict": "uncertain",
+         "mean": 0.5,
+         "hasInterval": false,
+         "intervalLow": 0,
+         "intervalHigh": 1
+        }
+       }
+      ]
+     },
+     "entity": {
+      "id": "c",
+      "key": "k",
+      "statement": "spaced study improves recall",
+      "query": "q",
+      "counterpoints": [
+       "x"
+      ],
+      "wouldChangeMind": [
+       "y"
+      ],
+      "biases": [
+       "z"
+      ],
+      "papers": [],
+      "evidence": [
+       {
+        "paperId": "p1",
+        "title": "T1",
+        "authors": [
+         "A"
+        ],
+        "published": "2020-01-01",
+        "url": "u1",
+        "summary": "S1",
+        "stance": "supports",
+        "confidence": 0.9
+       }
+      ],
+      "supports": 1,
+      "contradicts": 0,
+      "unrelated": 0
+     }
+    }
+   ]
+  }
+ ]
+}

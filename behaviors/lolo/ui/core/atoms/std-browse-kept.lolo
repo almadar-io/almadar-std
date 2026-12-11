@@ -6,7 +6,8 @@ app std-browse-kept [
 ]
 type BadgeColor = "default" | "primary" | "secondary" | "success" | "warning" | "danger" | "error" | "info" | "neutral" | "destructive"
 type BrowseFieldSpec = { name : field @entity!, label : string, variant : h3 | h4 | overline | avatar | body | caption | badge | small | progress, icon : string, format : date | time | datetime | currency | number | boolean | percent, key : string, header : string, colorMap : Map string BadgeColor, labels : Map string string }
-type ColumnSpec = { key : string!, field : field @entity, header : string, label : string, width : string, align : left | center | right, className : string, weight : normal | medium | semibold, format : badge | date | datetime | currency | number | percent | boolean, icon : icon, sortable : boolean, colorMap : Map string BadgeColor, labels : Map string string, variant : h3 | h4, keys : [string], separator : string }
+type ColumnSpec = { key : string!, field : field @entity, header : string, label : string, width : string, align : left | center | right, className : string, weight : normal | medium | semibold, format : badge | date | datetime | currency | number | percent | boolean | bar, icon : icon, sortable : boolean, colorMap : Map string BadgeColor, labels : Map string string, iconMap : Map string string, variant : h3 | h4, keys : [string], separator : string, emptyValue : string, emptyOnZero : boolean, tone : "negative" }
+type MobileCardSpec = { primary : string!, secondary : string, meta : [string] }
 type ItemAction = { label : string!, event : event, navigatesTo : string | SExpr, variant : primary | secondary | ghost | danger, icon : string, roles : [string], when : SExpr }
 
 orbital BrowseKeptOrbital {
@@ -44,7 +45,7 @@ orbital BrowseKeptOrbital {
       INIT -> waiting
         (if (= @config.browseLook gallery)
           (render-ui main { type: skeleton, variant: grid, rows: 6 })
-          (if (or (= @config.browseLook feed) (= @config.browseLook master-detail) (= @config.browseLook triage))
+          (if (or (= @config.browseLook feed) (= @config.browseLook master-detail) (= @config.browseLook triage) (= @config.browseLook list))
             (render-ui main { type: skeleton, variant: list, rows: 6 })
             (render-ui main { type: skeleton, variant: table, rows: 6 })))
       BROWSE_KEPT -> kept when (and (= ?key @config.keptKey) (or (= @config.browseLook dense) (or (= @config.browseLook table) (= @config.browseLook gallery))))
@@ -54,6 +55,7 @@ orbital BrowseKeptOrbital {
             look: dense
             surface: none
             columns: @config.columns
+            mobileCard: (as @config.mobileCard MobileCardSpec)
             entity: (as ?rows BrowseKeptItems)
             itemActions: (array/filter @config.itemActions (fn item (or (= (array/len (object/get @item roles [])) 0) (array/includes (object/get @item roles []) @config.viewerRole))))
             itemClickEvent: @config.itemClickEvent
@@ -106,7 +108,7 @@ orbital BrowseKeptOrbital {
       INIT -> waiting
         (if (= @config.browseLook gallery)
           (render-ui main { type: skeleton, variant: grid, rows: 6 })
-          (if (or (= @config.browseLook feed) (= @config.browseLook master-detail) (= @config.browseLook triage))
+          (if (or (= @config.browseLook feed) (= @config.browseLook master-detail) (= @config.browseLook triage) (= @config.browseLook list))
             (render-ui main { type: skeleton, variant: list, rows: 6 })
             (render-ui main { type: skeleton, variant: table, rows: 6 })))
       BROWSE_LIVE -> live when (= ?key @config.keptKey)
@@ -117,7 +119,7 @@ orbital BrowseKeptOrbital {
       INIT -> waiting
         (if (= @config.browseLook gallery)
           (render-ui main { type: skeleton, variant: grid, rows: 6 })
-          (if (or (= @config.browseLook feed) (= @config.browseLook master-detail) (= @config.browseLook triage))
+          (if (or (= @config.browseLook feed) (= @config.browseLook master-detail) (= @config.browseLook triage) (= @config.browseLook list))
             (render-ui main { type: skeleton, variant: list, rows: 6 })
             (render-ui main { type: skeleton, variant: table, rows: 6 })))
     }
@@ -153,13 +155,17 @@ orbital BrowseKeptOrbital {
         @label "Kept copy key"
         @description "The key of the list this view stands in for (the list's keptKey and parent id); reads under any other key are not drawn."
         @tier "internal"
-      browseLook : "table" | "dense" | "feed" | "gallery" | "master-detail" | "triage" = dense
+      browseLook : "table" | "dense" | "feed" | "gallery" | "master-detail" | "triage" | "list" = dense
         @label "Look"
         @description "The list's look. Dense draws its table, table and gallery its grid; feed, master-detail and triage draw only a skeleton until the live list lands."
         @tier "presentation"
       columns : [ColumnSpec] = []
         @label "Columns"
         @description "The list's columns (dense look)."
+        @tier "presentation"
+      mobileCard : MobileCardSpec?
+        @label "Phone card layout"
+        @description "Dense look only: under phone width each row draws as a card, the primary column as its title, the secondary column under it and the meta columns on one quiet line. Unset keeps the table at every width."
         @tier "presentation"
       fields : [BrowseFieldSpec] = []
         @label "Fields"

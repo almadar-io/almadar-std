@@ -4,7 +4,8 @@ app std-theme-picker [
   description: "std-theme-picker — the viewer's theme switcher: a select listing the themes the app offers, the one in effect selected. Picking one runs theme/set where the pick happens, in the viewer's browser, so @currentTheme of every orbital, an orbital's own theme included, becomes that key and the whole app repaints at once; the empty entry (the default label) runs theme/clear and the declared themes apply again. A key the program does not declare (the app's theme, an orbital's theme or the app's themes list) is refused with undeclared-theme and the reason is shown under the select. The kernel holds the pick for the viewer's session. With keep on, it is also kept in the bound ThemePick entity, one row per viewer (id the viewer's @user.id), and bound again when the picker mounts; an importing orbital that wants it kept beyond the session turns keep on and retags the entity, for example [persistent: theme_picks]. Compose ThemePicker once per page, in the slot where the select belongs."
 ]
 type ThemeChoiceOption = { value : string!, label : string! }
-type ThemeFamilyOption = { label : string!, light : string!, dark : string! }
+type ThemeFamilyOption = { label : string!, light : string!, dark : string!, style : string }
+type ThemeStyleOption = { key : string!, label : string! }
 orbital ThemePickerOrbital {
   entity ThemePick [runtime] {
     id : string! @description "The viewer the pick belongs to: their @user.id."
@@ -60,6 +61,7 @@ orbital ThemePickerOrbital {
         (set @entity.current (if (== ?theme "") @currentTheme ?theme))
         (render-ui @config.slot @config.pickerContent)
       PICK_KEPT -> idle
+      THEME_MENU_OPENED -> idle
       PICK_UNKEPT -> idle
         (set @entity.problem (default ?error "the pick could not be kept"))
         (render-ui @config.slot @config.pickerContent)
@@ -76,6 +78,8 @@ orbital ThemePickerOrbital {
         @description "The viewer chose a theme key from the select; empty returns to the declared themes."
       THEME_MODE_TOGGLED
         @description "The viewer switched light and dark: the other key of the current theme's family is bound."
+      THEME_MENU_OPENED
+        @description "The viewer opened the theme panel from its icon (opener on); the panel opens where it is drawn."
       PICKS_READ { data : [ThemePick]!, totalCount : number }
         @description "The kept picks were read."
       PICKS_UNREAD { error : string, code : string }
@@ -124,6 +128,20 @@ orbital ThemePickerOrbital {
         @description "Off: a labelled select of themes, for a settings page. On: a searchable select of families with no visible label (label is its accessible name) and a light/dark button beside it, for a header; the families knob lists what it offers."
         @synonyms "header theme picker, theme dropdown, toolbar theme switcher"
         @tier "presentation"
+      opener : boolean = false
+        @label "Open from an icon"
+        @description "With compact on: the header shows one theme icon instead of the select; clicking it opens a panel listing every family in the current mode (the one in effect marked) and the light/dark switch."
+        @synonyms "theme icon, theme popover, appearance button"
+        @tier "presentation"
+      styles : [ThemeStyleOption] = []
+        @label "Style filters"
+        @description "With opener on: the style chips above the theme list, each a key that families name in their style and its label; empty shows one plain list."
+        @synonyms "theme categories, theme filters, style chips"
+        @tier "presentation"
+      allStylesLabel : string = "All"
+        @label "All-styles chip"
+        @description "The label of the first chip, which lists every family."
+        @tier "presentation"
       families : [ThemeFamilyOption] = []
         @label "Theme families"
         @description "With compact on: each family's label and its light and dark registry keys. The select lists the families in the current theme's mode and the button binds the other key of the current family; a family with one mode names the same key twice and hides the button. Every key must be declared as for themes."
@@ -143,6 +161,76 @@ orbital ThemePickerOrbital {
         gap: xs
         className: "min-w-0 max-w-full"
         children: [
+          (if (and @config.compact @config.opener)
+            {
+              type: popover
+              position: bottom
+              children: [{
+                type: button
+                variant: ghost
+                size: sm
+                icon: palette
+                label: ""
+                action: THEME_MENU_OPENED
+                "aria-label": @config.label
+                title: @config.label
+              }]
+              content: {
+                type: stack
+                direction: vertical
+                gap: xs
+                className: "w-72 max-w-[80vw]"
+                children: [
+                  { type: typography, variant: caption, color: muted, weight: bold, content: @config.label },
+                  (if (= (array/len @config.styles) 0)
+                    { type: stack, direction: vertical, gap: none, className: "max-h-80 overflow-y-auto", children: (array/map @config.families (fn f {
+                      type: button
+                      size: sm
+                      className: "justify-start"
+                      variant: (if (or (== @f.light @entity.current) (== @f.dark @entity.current)) secondary ghost)
+                      icon: (if (or (== @f.light @entity.current) (== @f.dark @entity.current)) check "")
+                      label: @f.label
+                      action: THEME_PICKED
+                      actionPayload: { value: (if (array/some @config.families (fn g (and (== @g.dark @entity.current) (!= @g.light @entity.current)))) @f.dark @f.light) }
+                    })) }
+                    {
+                      type: tabs
+                      variant: pills
+                      defaultActiveTab: "all"
+                      items: (array/concat
+                        [{ id: "all", label: @config.allStylesLabel, content: { type: stack, direction: vertical, gap: none, className: "max-h-80 overflow-y-auto", children: (array/map @config.families (fn f {
+                      type: button
+                      size: sm
+                      className: "justify-start"
+                      variant: (if (or (== @f.light @entity.current) (== @f.dark @entity.current)) secondary ghost)
+                      icon: (if (or (== @f.light @entity.current) (== @f.dark @entity.current)) check "")
+                      label: @f.label
+                      action: THEME_PICKED
+                      actionPayload: { value: (if (array/some @config.families (fn g (and (== @g.dark @entity.current) (!= @g.light @entity.current)))) @f.dark @f.light) }
+                    })) } }]
+                        (array/map @config.styles (fn st { id: @st.key, label: @st.label, content: { type: stack, direction: vertical, gap: none, className: "max-h-80 overflow-y-auto", children: (array/map (array/filter @config.families (fn f (== (default @f.style "") @st.key))) (fn f {
+                      type: button
+                      size: sm
+                      className: "justify-start"
+                      variant: (if (or (== @f.light @entity.current) (== @f.dark @entity.current)) secondary ghost)
+                      icon: (if (or (== @f.light @entity.current) (== @f.dark @entity.current)) check "")
+                      label: @f.label
+                      action: THEME_PICKED
+                      actionPayload: { value: (if (array/some @config.families (fn g (and (== @g.dark @entity.current) (!= @g.light @entity.current)))) @f.dark @f.light) }
+                    })) } })))
+                    }),
+                  {
+                    type: button
+                    size: sm
+                    variant: ghost
+                    className: (if (array/some @config.families (fn f (and (!= @f.light @f.dark) (or (== @f.light @entity.current) (== @f.dark @entity.current))))) "justify-start" "hidden")
+                    icon: (if (array/some @config.families (fn f (and (== @f.dark @entity.current) (!= @f.light @entity.current)))) "sun" "moon")
+                    label: (if (array/some @config.families (fn f (and (== @f.dark @entity.current) (!= @f.light @entity.current)))) @config.lightLabel @config.darkLabel)
+                    action: THEME_MODE_TOGGLED
+                  }
+                ]
+              }
+            }
           (if @config.compact
             {
               type: stack
@@ -179,7 +267,7 @@ orbital ThemePickerOrbital {
               options: (array/concat [{ value: "", label: @config.defaultLabel }] @config.themes)
               value: @entity.current
               action: THEME_PICKED
-            }),
+            })),
           { type: typography, variant: caption, color: error, className: (if (== @entity.problem "") hidden ""), content: @entity.problem }
         ]
       }

@@ -198,7 +198,7 @@ orbital ChatWorkspaceOrbital {
               type: stack
               direction: vertical
               gap: none
-              className: "flex-1 min-w-0 min-h-0"
+              className: "h-full flex-1 min-w-0 min-h-0"
               children: [@config.headerTrait, { type: stack, direction: vertical, gap: none, className: "flex-1 min-h-0 overflow-y-auto", children: [@config.feedTrait] }, @config.composerTrait]
             }, @config.threadPanelTrait, @config.membersPanelTrait, @config.peoplePickerTrait, @config.searchPanelTrait]
           }
@@ -502,19 +502,33 @@ orbital ChatWorkspaceOrbital {
 
 
   trait ChannelBrowser -> @rebindable WorkspaceChannel {
-    initial: listing
+    initial: closed
 
-    state listing {
-      INIT -> listing
-        (render-ui main { type: stack, direction: vertical, gap: none, className: "w-full max-w-sm shrink-0 min-h-0 bg-card border-s border-border p-4", children: [{ type: skeleton, spec: list, rows: 4 }] })
+    state closed {
+      INIT -> closed
+        (render-ui main { type: stack, direction: vertical, gap: none, children: [{ type: button, variant: ghost, size: sm, icon: chevron-right, label: @config.browseLabel, action: BROWSE_OPEN, className: "px-3 w-full justify-start" }] })
+      BROWSE_OPEN -> listing
+        (render-ui main { type: stack, direction: vertical, gap: none, children: [{ type: button, variant: ghost, size: sm, icon: chevron-down, label: @config.browseLabel, action: BROWSE_CLOSE, className: "px-3 w-full justify-start" }, { type: skeleton, spec: list, rows: 4 }] })
         (fetch WorkspaceChannel {
           limit: @config.maxRows
           emit: { failure: BrowseLoadFailed, success: BrowseChannelsLoaded }
           filter: (and (= (object/get @entity isPrivate) false) (= (object/get @entity archived) false))
         })
+      BROWSE_CLOSE -> closed
+        (render-ui main { type: stack, direction: vertical, gap: none, children: [{ type: button, variant: ghost, size: sm, icon: chevron-right, label: @config.browseLabel, action: BROWSE_OPEN, className: "px-3 w-full justify-start" }] })
+      JOINED -> closed
+        (set @entity.joinedIds ?channels)
+      BrowseChannelsLoaded -> closed
+        (set @entity.publicRows ?data)
+    }
+
+    state listing {
+      INIT -> listing
+      BROWSE_CLOSE -> closed
+        (render-ui main { type: stack, direction: vertical, gap: none, children: [{ type: button, variant: ghost, size: sm, icon: chevron-right, label: @config.browseLabel, action: BROWSE_OPEN, className: "px-3 w-full justify-start" }] })
       BrowseChannelsLoaded -> listing
         (set @entity.publicRows ?data)
-        (render-ui main {
+        (render-ui main { type: stack, direction: vertical, gap: none, children: [{ type: button, variant: ghost, size: sm, icon: chevron-down, label: @config.browseLabel, action: BROWSE_CLOSE, className: "px-3 w-full justify-start" }, {
           type: data-list
           variant: compact
           look: borderless
@@ -525,10 +539,10 @@ orbital ChatWorkspaceOrbital {
           itemClickEvent: JOIN_ROW
           surface: none
           emptyMessage: ""
-        })
+        }] })
       JOINED -> listing
         (set @entity.joinedIds ?channels)
-        (render-ui main {
+        (render-ui main { type: stack, direction: vertical, gap: none, children: [{ type: button, variant: ghost, size: sm, icon: chevron-down, label: @config.browseLabel, action: BROWSE_CLOSE, className: "px-3 w-full justify-start" }, {
           type: data-list
           variant: compact
           look: borderless
@@ -539,7 +553,7 @@ orbital ChatWorkspaceOrbital {
           itemClickEvent: JOIN_ROW
           surface: none
           emptyMessage: ""
-        })
+        }] })
       JOIN_ROW -> listing
         (emit CHANNEL_JOIN { channel: ?row.id, channelName: ?row.name, id: @user.id, name: (default @user.name "") })
       BrowseLoadFailed -> listing
@@ -569,6 +583,12 @@ orbital ChatWorkspaceOrbital {
         row : WorkspaceChannel!
       }
         @tier "presentation"
+      BROWSE_OPEN { }
+        @description "Open the list of public channels to join; it is read when opened."
+        @tier "presentation"
+      BROWSE_CLOSE { }
+        @description "Collapse the list of public channels."
+        @tier "presentation"
       JOINED {
         channels : [string]!
       }
@@ -581,6 +601,9 @@ orbital ChatWorkspaceOrbital {
       maxRows : number = 200
         @label "Most channels listed"
         @tier "policy"
+      browseLabel : string = (i18n/t "browseChannels")
+        @label "Label of the collapsible list of public channels"
+        @tier "presentation"
     }
   }
 
@@ -608,7 +631,9 @@ orbital ChatWorkspaceOrbital {
             itemClickEvent: PERSON_ROW
             selectedId: @entity.openPerson
             surface: none
-            emptyMessage: (if (= @config.directList "everyone") @config.noPeople @config.noConversations)
+            emptyIcon: (if (= @config.directList "everyone") "users" "message-square")
+            emptyTitle: (if (= @config.directList "everyone") @config.noPeople @config.noConversations)
+            emptyDescription: (if (= @config.directList "everyone") "" @config.noConversationsHint)
           }]
         })
       UNREAD -> listing
@@ -628,7 +653,9 @@ orbital ChatWorkspaceOrbital {
             itemClickEvent: PERSON_ROW
             selectedId: @entity.openPerson
             surface: none
-            emptyMessage: (if (= @config.directList "everyone") @config.noPeople @config.noConversations)
+            emptyIcon: (if (= @config.directList "everyone") "users" "message-square")
+            emptyTitle: (if (= @config.directList "everyone") @config.noPeople @config.noConversations)
+            emptyDescription: (if (= @config.directList "everyone") "" @config.noConversationsHint)
           }]
         })
       PEOPLE_FAILED -> listing
@@ -649,7 +676,8 @@ orbital ChatWorkspaceOrbital {
             fields: [{ name: name, variant: avatar }, { name: name, variant: h4 }]
             itemClickEvent: PERSON_ROW
             surface: none
-            emptyMessage: @config.noPeople
+            emptyIcon: users
+            emptyTitle: @config.noPeople
           }]
         })
       NEW_MESSAGE_CANCEL -> listing
@@ -669,7 +697,9 @@ orbital ChatWorkspaceOrbital {
             itemClickEvent: PERSON_ROW
             selectedId: @entity.openPerson
             surface: none
-            emptyMessage: @config.noConversations
+            emptyIcon: message-square
+            emptyTitle: @config.noConversations
+            emptyDescription: @config.noConversationsHint
           }]
         })
       PERSON_ROW -> listing
@@ -749,6 +779,9 @@ orbital ChatWorkspaceOrbital {
         @tier "presentation"
       noConversations : string = (i18n/t "noConversations")
         @label "Shown when the viewer has no direct message yet"
+        @tier "presentation"
+      noConversationsHint : string = (i18n/t "noConversationsHint")
+        @label "Line under the no-conversations title"
         @tier "presentation"
     }
   }
@@ -1016,7 +1049,7 @@ orbital ChatWorkspaceOrbital {
           replyCountField: replyCount
           repliersField: repliers
           replyEvent: THREAD_OPEN
-          fields: [{ name: content, variant: body }, { name: timestamp, format: datetime }, { name: reactionSummary, variant: caption }, { name: linkLabel, variant: badge, hrefField: linkHref }, { name: attachmentName, variant: badge }]
+          fields: (array/concat [{ name: content, variant: body }, { name: timestamp, format: datetime }, { name: reactionSummary, variant: caption }] (if (array/some ?rows (fn m (validate/required @m.linkLabel))) [{ name: linkLabel, variant: badge, hrefField: linkHref }] []) [{ name: attachmentName, variant: badge }])
           itemActions: (array/concat [{ label: @config.replyLabel, event: THREAD_OPEN, icon: message-square }, { label: @config.pinLabel, event: PIN_TOGGLE, icon: pin }] (if (= @config.senderActionLabel "") [] [{ label: @config.senderActionLabel, event: SENDER_OPEN, icon: user }]) @config.extraActions (if (default ?moderator false) @config.moderatorActions []))
           emptyIcon: hash
           emptyTitle: @config.emptyTitle

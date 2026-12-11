@@ -68,16 +68,16 @@ orbital ShareLinkReviewOrbital {
     @update anyone
     @delete (!= @user.role "anonymous")
     id : string!
-    targetId : string! @description "The item under review (an asset, a draft)." @synonyms "asset, item, document"
+    targetId : string! @description "The item under review (an asset, a draft)." @synonyms "asset, item, document" @mock "Asset Id 1, Asset Id 2, Asset Id 3, Asset Id 4"
     title : string @description "What the reviewer is asked to approve." @synonyms "name, subject" = ""
     mediaUrl : string @description "Where the item's image or video is served from; blank for a text-only item." @synonyms "file url, preview" = ""
     mediaType : "image" | "video" | "none" @description "What mediaUrl is." @synonyms "kind" = none
     status : "open" | "approved" | "changes-requested" | "revoked" @description "Where the review stands." @synonyms "state, decision" = open
-    expiresAt : instant @description "When the link stops working." @synonyms "expiry, valid until"
+    expiresAt : instant @description "When the link stops working." @synonyms "expiry, valid until" @mock "+3d, +7d, +14d, +30d"
     issuedBy : string @description "Who issued the link." @synonyms "owner, sender" = ""
     reviewerName : string @description "The name the reviewer gave." @synonyms "approver, client contact" = ""
     decisionNote : string @description "The reviewer's note." @synonyms "comment, feedback" = ""
-    decidedAt : instant @description "When the reviewer decided." @synonyms "approved at, answered at"
+    decidedAt : instant @description "When the reviewer decided." @synonyms "approved at, answered at" @mock "-1d, -2d, -4d, -6d"
     linkKind : "item" | "hub" @description "Whether the link opens one item or a hub listing the requests of a scope." @synonyms "link type" = item
     scopeId : string @description "The scope the link opens (a client, a project); every request the link reaches belongs to it." @synonyms "hub, client id, owner scope" = ""
     issuerName : string @description "The name of the person who issued a hub link; the hub's intro line names them." @synonyms "sender, account manager" = ""
@@ -92,8 +92,8 @@ orbital ShareLinkReviewOrbital {
     @update none "Only the link's server trait writes a request, after resolving the token and checking its scope."
     @delete (!= @user.role "anonymous")
     id : string!
-    scopeId : string! @description "The scope the request belongs to (a client); a link reaches only the requests of its own scope." @synonyms "hub, client id"
-    itemId : string! @description "The item the request is about; its versions are requests with the same itemId." @synonyms "asset, post, document"
+    scopeId : string! @description "The scope the request belongs to (a client); a link reaches only the requests of its own scope." @synonyms "hub, client id" @mock "Client Id 1, Client Id 1, Client Id 2, Client Id 3"
+    itemId : string! @description "The item the request is about; its versions are requests with the same itemId." @synonyms "asset, post, document" @mock "Asset Id 1, Asset Id 2, Asset Id 3, Asset Id 4"
     parentId : string @description "The record this review request belongs to (for example a task); blank when it belongs to none." @synonyms "parent, owner record" = ""
     version : number @description "Which version of the item the request asks about." @synonyms "revision" = 1
     kind : string @description "What the team calls this kind of request (for example creative, post, form); the hub shows it as a badge." @synonyms "type, category" = ""
@@ -101,11 +101,11 @@ orbital ShareLinkReviewOrbital {
     description : string @description "One line saying what is wanted." @synonyms "summary, ask" = ""
     status : "waiting" | "done" | "upcoming" @description "Which hub group it sits in: waiting for the holder, done, or coming up." @synonyms "state, group" = waiting
     decision : "none" | "approved" | "changes-requested" @description "How the holder answered." @synonyms "answer, outcome" = none
-    dueAt : instant? @description "When the answer is wanted." @synonyms "due date, deadline"
+    dueAt : instant? @description "When the answer is wanted." @synonyms "due date, deadline" @mock "+2d, +4d, +7d, +10d"
     body : string @description "The item's text (a post's copy); blank when it has none." @synonyms "text, copy, content" = ""
     mediaUrl : string @description "The item's image or video; blank when it has none." @synonyms "image, file url" = ""
     mediaType : "image" | "video" | "none" @description "What mediaUrl is." = none
-    publishAt : instant? @description "When the item goes out once approved (a post)." @synonyms "publish time, schedule"
+    publishAt : instant? @description "When the item goes out once approved (a post)." @synonyms "publish time, schedule" @mock "+5d, +9d, +14d"
     openPath : string @description "A path prefix (for example /questionnaire/) the hub's Open goes to as prefix + token + / + itemId; blank opens the generic review page." @synonyms "open page, own page" = ""
     files : [ReviewFile] @description "The files of a set the request holds (a banner set); empty for a request with one file or none, which uses mediaUrl. Each file is its own tile with its own comments." @synonyms "file set, attachments, banner set" = []
   }
@@ -124,7 +124,7 @@ orbital ShareLinkReviewOrbital {
     reviewerName : string! @description "The name the holder typed." @synonyms "approver" = ""
     note : string @description "The holder's note." @synonyms "comment, feedback" = ""
     tokenId : string! @description "The id of the token the decision came in on, so a colleague's decision is told from the first holder's." = ""
-    decidedAt : instant @description "When it was decided."
+    decidedAt : instant @description "When it was decided." @mock "-1d, -2d, -4d, -6d"
   }
 
   ;; Issues one link per request; the plain token leaves only in LINK_ISSUED.

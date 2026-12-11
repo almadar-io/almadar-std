@@ -1,0 +1,106 @@
+{
+  "atom": "ui/core/atoms/std-chat-workspace.lolo",
+  "trait": "ChannelBrowser",
+  "note": "The list of public channels to join is a collapsed Browse channels section; the channels are read only when it is opened.",
+  "cases": [
+    {
+      "id": "closed-by-default-the-channels-are-not-read",
+      "entity": {
+        "id": "x"
+      },
+      "steps": [
+        {
+          "from": "closed",
+          "event": "INIT",
+          "payload": {},
+          "options": {
+            "render": true,
+            "renderProps": true
+          },
+          "expect": {
+            "state": "closed",
+            "effects": [
+              {
+                "type": "render-ui"
+              }
+            ],
+            "rendered": [
+              {
+                "slot": "main",
+                "props": {
+                  "children.0.action": "BROWSE_OPEN",
+                  "children.0.label": "Browse channels"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "opening-the-section-reads-the-public-channels",
+      "entity": {
+        "id": "x"
+      },
+      "steps": [
+        {
+          "from": "closed",
+          "event": "BROWSE_OPEN",
+          "payload": {},
+          "options": {
+            "render": true,
+            "renderProps": true
+          },
+          "expect": {
+            "state": "listing",
+            "effects": [
+              {
+                "type": "render-ui"
+              },
+              {
+                "type": "fetch",
+                "arg0": "WorkspaceChannel"
+              }
+            ],
+            "rendered": [
+              {
+                "slot": "main",
+                "props": {
+                  "children.0.action": "BROWSE_CLOSE"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-closing-the-section-reads-nothing",
+      "entity": {
+        "id": "x"
+      },
+      "steps": [
+        {
+          "from": "listing",
+          "event": "BROWSE_CLOSE",
+          "payload": {},
+          "options": {
+            "render": true,
+            "renderProps": true
+          },
+          "expect": {
+            "state": "closed",
+            "rendered": [
+              {
+                "slot": "main",
+                "props": {
+                  "children.0.action": "BROWSE_OPEN"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

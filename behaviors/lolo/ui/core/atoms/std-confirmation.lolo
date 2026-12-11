@@ -16,7 +16,7 @@ orbital ConfirmActionOrbital {
 
   entity ConfirmAction [runtime] {
     id : string
-    name : string @description "A user-facing identifier for the confirmation action." @synonyms "label, title, identifier"
+    name : string @description "A user-facing identifier for the confirmation action." @synonyms "label, title, identifier" @mock "Delete draft, Archive project, Send for approval, Remove team member, Publish post"
     description : string @description "A detailed explanation of the action being confirmed." @synonyms "details, explanation, notes, information"
     status : "active" | "inactive" | "pending" @description "Indicates the current operational state of the action." @synonyms "state, condition, enabled" = active
     createdAt : string
@@ -28,13 +28,13 @@ orbital ConfirmActionOrbital {
 
     state idle {
       INIT -> idle
+      ConfirmActionLoadFailed -> idle
+        (notify error (if (validate/required ?error) (str/concat (i18n/t "couldntLoadItem") " — " ?error) (i18n/t "couldntLoadItem")))
+      REQUEST -> confirming
         (fetch ConfirmAction {
           limit: @config.maxRows
           emit: { failure: ConfirmActionLoadFailed, success: ConfirmActionLoaded }
         })
-      ConfirmActionLoadFailed -> idle
-        (notify error (if (validate/required ?error) (str/concat (i18n/t "couldntLoadItem") " — " ?error) (i18n/t "couldntLoadItem")))
-      REQUEST -> confirming
         (set @entity.pendingId ?id)
         (set @entity.name ?row.name)
         (render-ui modal {
@@ -87,6 +87,9 @@ orbital ConfirmActionOrbital {
     }
 
     state confirming {
+      ConfirmActionLoaded -> confirming
+      ConfirmActionLoadFailed -> confirming
+        (notify error (if (validate/required ?error) (str/concat (i18n/t "couldntLoadItem") " — " ?error) (i18n/t "couldntLoadItem")))
       INIT -> idle
         (render-ui modal null)
       CONFIRM -> idle

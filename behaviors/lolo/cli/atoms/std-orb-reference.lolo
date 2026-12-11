@@ -20,10 +20,12 @@ type RefTopics = Map string RefTopic
 type RefPropLeaf = { types : [string]!, enumValues : [string]? }
 type RefPropItems = { types : [string]?, properties : Map string RefPropLeaf?, required : [string]? }
 type RefPropSchema = { types : [string]!, required : boolean?, enumValues : [string]?, nonAuthorable : boolean?, items : RefPropItems?, properties : Map string RefPropLeaf?, propertyRequired : [string]? }
-type RefPattern = { type : string!, description : string?, propsSchema : Map string RefPropSchema! }
+type RefPattern = { type : string!, description : string?, category : string?, tier : string?, family : string?, propsSchema : Map string RefPropSchema! }
 type RefPatternRegistry = { patterns : Map string RefPattern! }
 type RefEntry = { name : string!, kind : string! }
-type RefBehKnob = { type : string!, label : string?, tier : string? }
+type RefDefault = string | number | boolean | [RefDefault?] | Map string RefDefault?
+type RefDefaults = [RefDefault?]
+type RefBehKnob = { type : string!, label : string?, tier : string?, default : RefDefault? }
 type RefBehKnobs = Map string RefBehKnob
 type RefBehField = { name : string!, type : string!, required : boolean?, values : [string]? }
 type RefBehEmit = { event : string!, scope : string?, tier : string?, payloadSchema : [RefBehField]? }
@@ -164,7 +166,9 @@ orbital OrbReferenceOrbital {
         (let ((c : RefConstruct (default (array/find @payload.constructs (fn c (= (str/lower (object/get @c "name")) (str/lower @payload.topic)))) { name: "", kind: "", doc: "", fields: [] }))
               (t : RefTopic (default (object/get @entity.topics @c.name) { syntax: @c.doc, parts: [], example: "" })))
           (emit REFERENCE_ANSWERED { status: 200, body: (json/stringify { name: @c.name, kind: @c.kind, syntax: @t.syntax, parts: @t.parts, example: @t.example }) }))
-      REFERENCE_RUN -> idle when (and (and (!= @payload.topic "") (!= @payload.topic "vocabulary") (not (str/startsWith @payload.topic "codes/")) (not (array/some @payload.constructs (fn c (= (str/lower (object/get @c "name")) (str/lower @payload.topic)))))) (!= (array/find (object/keys @entity.topics) (fn k (= (str/lower @k) (str/lower @payload.topic)))) null))
+      REFERENCE_RUN -> patterning when (= (str/lower @payload.topic) "render-ui")
+        (os/read-file { anchor: "cwd" path: "node_modules/@almadar/core/dist/patterns/patterns-registry.json" } { key: "patterns" emit: { success: PATTERNS_READ, failure: PATTERNS_FAILED } })
+      REFERENCE_RUN -> idle when (and (!= (str/lower @payload.topic) "render-ui") (and (!= @payload.topic "") (!= @payload.topic "vocabulary") (not (str/startsWith @payload.topic "codes/")) (not (array/some @payload.constructs (fn c (= (str/lower (object/get @c "name")) (str/lower @payload.topic)))))) (!= (array/find (object/keys @entity.topics) (fn k (= (str/lower @k) (str/lower @payload.topic)))) null))
         (let ((k : string (default (array/find (object/keys @entity.topics) (fn k (= (str/lower @k) (str/lower @payload.topic)))) "")) (t : RefTopic (default (object/get @entity.topics @k) { syntax: "", parts: [], example: "" })))
           (emit REFERENCE_ANSWERED { status: 200, body: (json/stringify { name: @k, kind: "effect", syntax: @t.syntax, parts: @t.parts, example: @t.example }) }))
       REFERENCE_RUN -> behaving when (and (and (!= @payload.topic "") (!= @payload.topic "vocabulary") (not (str/startsWith @payload.topic "codes/")) (not (array/some @payload.constructs (fn c (= (str/lower (object/get @c "name")) (str/lower @payload.topic)))))) (= (array/find (object/keys @entity.topics) (fn k (= (str/lower @k) (str/lower @payload.topic)))) null) (str/includes @payload.topic "/"))
@@ -183,7 +187,7 @@ orbital OrbReferenceOrbital {
             behavior: @entity.topic,
             description: (default @b.description ""),
             compose: (str/concat "uses Alias from \"" @entity.topic "\", then trait Name = Alias.traits.<Trait> -> YourEntity { config { knob: value } }"),
-            traits: (array/flatten (array/map @b.orbitals (fn o (array/map (default @o.traits []) (fn t { trait: @t.name, orbital: @o.name, knobs: (let ((none : RefBehKnobs {})) (let ((cf : RefBehKnobs (default @t.config @none))) (array/map (array/filter (object/keys @cf) (fn k (!= (default (object/get (object/get @cf @k) "tier") "") "internal"))) (fn k (let ((kn : RefBehKnob (object/get @cf @k))) (str/concat @k ": " @kn.type (if (= (default @kn.label "") "") "" (str/concat " — " @kn.label)))))))), emits: (array/map (array/filter (default @t.emits []) (fn e (and (= (default @e.scope "") "external") (!= (default @e.tier "") "internal")))) (fn e (str/concat @e.event " { " (str/join (array/map (default @e.payloadSchema []) (fn f (str/concat @f.name ": " @f.type (if (default @f.required false) "!" "")))) ", ") " }"))) }))))),
+            traits: (array/flatten (array/map @b.orbitals (fn o (array/map (default @o.traits []) (fn t { trait: @t.name, orbital: @o.name, knobs: (let ((none : RefBehKnobs {})) (let ((cf : RefBehKnobs (default @t.config @none))) (array/map (array/filter (object/keys @cf) (fn k (!= (default (object/get (object/get @cf @k) "tier") "") "internal"))) (fn k (let ((kn : RefBehKnob (object/get @cf @k))) (str/concat @k ": " @kn.type (let ((dv @kn.default)) (if (and (!= @dv null) (or (validate/string @dv) (validate/number @dv) (validate/boolean @dv) (and (validate/array @dv) (not (array/some (default (as @dv RefDefaults) []) (fn x (not (or (validate/string @x) (validate/number @x) (validate/boolean @x))))))))) (str/concat " = " (json/stringify @dv)) "")) (if (= (default @kn.label "") "") "" (str/concat " — " @kn.label)))))))), emits: (array/map (array/filter (default @t.emits []) (fn e (and (= (default @e.scope "") "external") (!= (default @e.tier "") "internal")))) (fn e (str/concat @e.event " { " (str/join (array/map (default @e.payloadSchema []) (fn f (str/concat @f.name ": " @f.type (if (default @f.required false) "!" "")))) ", ") " }"))) }))))),
             types: (let ((nt : RefBehTypes {})) (let ((ts : RefBehTypes (default @b.types @nt))) (array/map (object/keys @ts) (fn n (str/concat @n " { " (str/join (array/map (object/get @ts @n) (fn f (str/concat @f.name ": " (if (> (array/len (default @f.values [])) 0) (str/join (default @f.values []) "|") @f.type) (if (default @f.required false) "!" "")))) ", ") " }")))))
           }) }))
     }
@@ -194,7 +198,15 @@ orbital OrbReferenceOrbital {
         (emit REFERENCE_ANSWERED { status: 500, body: (str/concat "orb reference: " (default @payload.error "")) })
       PATTERNS_READ -> patterning
         (emit PATTERNS_TEXT { text: (default (bytes/to-string @payload.value.data) "") })
-      PATTERNS_TEXT -> idle
+      PATTERNS_TEXT -> idle when (= (str/lower @entity.topic) "render-ui")
+        (let ((reg (json/parse @payload.text RefPatternRegistry)))
+          (if (= @reg null)
+            (emit REFERENCE_ANSWERED { status: 500, body: "orb reference: the installed pattern registry is not valid JSON of the expected shape" })
+            (let ((t : RefTopic (default (object/get @entity.topics "render-ui") { syntax: "", parts: [], example: "" }))
+                  (core : [RefPattern] (array/filter (object/values @reg.patterns) (fn q (and (= (default @q.family "") "core") (array/includes ["atoms", "molecules"] (default @q.tier "")))))))
+              (emit REFERENCE_ANSWERED { status: 200, body: (json/stringify { name: "render-ui", kind: "effect", syntax: @t.syntax, parts: @t.parts, example: @t.example,
+                patterns: (array/map (array/sort (array/unique (array/map @core (fn q (default @q.category ""))))) (fn c (str/concat @c ": " (str/join (array/sort (array/map (array/filter @core (fn q (= (default @q.category "") @c))) (fn q @q.type))) ", ")))) }) }))))
+      PATTERNS_TEXT -> idle when (!= (str/lower @entity.topic) "render-ui")
         (let ((reg (json/parse @payload.text RefPatternRegistry)))
           (if (= @reg null)
             (emit REFERENCE_ANSWERED { status: 500, body: "orb reference: the installed pattern registry is not valid JSON of the expected shape" })

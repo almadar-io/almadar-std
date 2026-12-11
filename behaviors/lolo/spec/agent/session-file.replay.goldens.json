@@ -1,0 +1,74 @@
+{
+  "atom": "agent/atoms/std-agent-session.lolo",
+  "trait": "AgentConversation",
+  "note": "ASSISTANT_FILE shows a file the assistant wrote as an assistant entry: its path, then its text in a code block named by language",
+  "cases": [
+    {
+      "id": "file-with-language-becomes-a-code-entry",
+      "steps": [
+        {
+          "trait": "AgentConversation",
+          "event": "FILE",
+          "from": "idle",
+          "entity": {
+            "id": "c",
+            "entries": []
+          },
+          "payload": {
+            "path": "tasks.lolo",
+            "content": "app tasks []",
+            "language": "lolo"
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "entity": {
+              "entries": [
+                {
+                  "type": "message",
+                  "role": "assistant",
+                  "content": "**tasks.lolo**\n\n```lolo\napp tasks []\n```",
+                  "timestamp": "2023-11-14T22:13:20.000Z"
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "now": 1700000000000
+    },
+    {
+      "id": "file-without-language-has-a-plain-fence",
+      "steps": [
+        {
+          "trait": "AgentConversation",
+          "event": "FILE",
+          "from": "idle",
+          "entity": {
+            "id": "c",
+            "entries": []
+          },
+          "payload": {
+            "path": "notes.txt",
+            "content": "hello"
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "entity": {
+              "entries": [
+                {
+                  "type": "message",
+                  "role": "assistant",
+                  "content": "**notes.txt**\n\n```\nhello\n```",
+                  "timestamp": "2023-11-14T22:13:20.000Z"
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "now": 1700000000000
+    }
+  ]
+}
