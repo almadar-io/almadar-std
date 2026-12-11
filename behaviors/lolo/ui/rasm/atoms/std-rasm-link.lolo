@@ -40,13 +40,12 @@ orbital RasmLinkOrbital {
         (set @entity.reduced ?reduced)
         (set @entity.paints (+ @entity.paints 1))
         (emit LINK_PAINT { n: @entity.paints })
-      RASM_PLACE -> ready when (array/some ?placed (fn p (or (= @p.id @config.source) (= @p.id @config.target))))
+      RASM_PLACE -> ready
         (set @entity.fromRect (let ((mine (array/find ?placed (fn p (= @p.id @config.source))))) (if (= @mine null) @entity.fromRect @mine.rect)))
         (set @entity.toRect (let ((mine (array/find ?placed (fn p (= @p.id @config.target))))) (if (= @mine null) @entity.toRect @mine.rect)))
         (set @entity.origin (let ((mine (array/find ?placed (fn p (= @p.id @config.source))))) (if (= @mine null) @entity.origin (default @mine.origin ""))))
         (set @entity.paints (+ @entity.paints 1))
         (emit LINK_PAINT { n: @entity.paints })
-      RASM_PLACE -> ready when (not (array/some ?placed (fn p (or (= @p.id @config.source) (= @p.id @config.target)))))
       LINK_FIRE -> ready
         (set @entity.firedMs (time/epoch-ms @now))
         (set @entity.paints (+ @entity.paints 1))
@@ -121,6 +120,7 @@ orbital RasmLinkOrbital {
         @description "Reduced motion: the wire lights without the token."
       RASM_PLACE { placed : [RasmPlaced]!  n : number }
         @description "Take the rects of the `source` and `target` ids."
+      when (array/some ?placed (fn p (or (= @p.id @config.source) (= @p.id @config.target))))
       LINK_FIRE { }
         @description "Something just travelled the link: run the token from `source` to `target` and light the wire."
     }

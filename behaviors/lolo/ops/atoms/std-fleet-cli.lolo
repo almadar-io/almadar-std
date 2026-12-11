@@ -155,13 +155,13 @@ orbital FleetCliOrbital {
       FLEET_HOST_READ -> ready
         (let ((host (default (array/find @config.targets (fn x (= @x.name @entity.target))) { name: "", env: {}, indexes: false, stackEnv: {} })))
           (let ((granted (array/concat (default (object/get (default @payload.value.program.osGrants { env: [] }) "env" []) []) (array/flatten (array/map (default @payload.value.program.orbitals []) (fn o (default (object/get (default @o.osGrants { env: [] }) "env" []) []))))))
-                (names (array/unique (array/flatten (array/map (array/filter @entity.apps (fn a (or (= (array/len @entity.only) 0) (array/includes @entity.only @a.name)))) (fn a (array/concat (object/keys (default @a.env {})) (object/keys (default @a.secrets {})))))))))
-            (let ((ungranted (array/filter @names (fn n (not (array/includes @granted @n))))))
-              (if (> (array/len @ungranted) 0)
-                (do
-                  (set @entity.busy false)
-                  (emit FLEET_ANSWERED { status: 400, body: (str/concat "deploy refused: env names [" (str/join @ungranted ", ") "] are not granted by " (default @host.hostProgram "") ", the target's host program") }))
-                (emit FLEET_DEPLOY_GO {})))))
+                (pairs (array/flatten (array/map (array/filter @entity.apps (fn a (or (= (array/len @entity.only) 0) (array/includes @entity.only @a.name)))) (fn a (array/map (array/unique (array/concat (object/keys (default @a.env {})) (object/keys (default @a.secrets {})))) (fn n { app: @a.name, name: @n }))))))
+                (ungrantedPairs (array/filter @pairs (fn p (not (array/includes @granted @p.name))))))
+            (if (> (array/len @ungrantedPairs) 0)
+              (do
+                (set @entity.busy false)
+                (emit FLEET_ANSWERED { status: 400, body: (str/concat "deploy refused: env names [" (str/join (array/map @ungrantedPairs (fn p (str/concat @p.name " (app " @p.app ")"))) ", ") "] are not granted by " (default @host.hostProgram "") ", the target's host program") }))
+              (emit FLEET_DEPLOY_GO {}))))
       FLEET_HOST_UNREAD -> ready
         (set @entity.busy false)
         (emit FLEET_ANSWERED { status: 400, body: (str/concat "error: cannot read the host program of target " @entity.target ": " (default ?error "")) })

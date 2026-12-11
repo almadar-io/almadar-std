@@ -1,6 +1,7 @@
 app row-store-postgres-pool-max-fixture [
   version: "1.0.0",
   net: { "postgres.example.test:5432": [tcp] },
+  kv: { "pg-pool": [read, write] },
   description: "Replay fixture for std-row-store-postgres with the kv connection pool on (pool pg-pool) bounded to 2 idle sessions per URL: the twin fixture with only the pool knobs set, because a replay case cannot set a fixture knob (G-STD-535)."
 ]
 
@@ -59,12 +60,13 @@ orbital RowStorePostgresPoolMaxFixtureOrbital {
   type RowWriteOutcome = CreatedOutcome | UpdatedOutcome | DeletedOutcome | NotFoundOutcome | DuplicateIdOutcome | RefusedOutcome | FailedOutcome | RolledBackOutcome
 
   type RowReadVerb = { key : string!, entityType : string!, id : string!, collection : string }
-  type RowListVerb = { key : string!, entityType : string!, collection : string }
+  type RowListVerb = { key : string!, entityType : string!, collection : string, limit : number }
   type RowsQueryVerb = { key : string!, entityType : string!, query : RowQuery!, project : "rows" | "ids", collection : string }
   type RowsWriteVerb = { key : string!, batch : RowWriteBatch!, collections : Map string string }
   type IndexNearest = { field : string!, dimension : number! }
   type IndexPath = { fields : [string]!, orderBy : string?, nearest : IndexNearest? }
-  type StoredColumn = { name : string!, type : string!, many : boolean? }
+  type StoredReference = { entityType : string!, collection : string?, onDelete : "cascade" | "nullify" | "restrict" }
+  type StoredColumn = { name : string!, type : string!, many : boolean?, references : StoredReference? }
   type RowsEnsureIndexesVerb = { key : string!, entityType : string!, indexes : [IndexPath]! }
 
   type SqlColumn = { name : string!, typeOid : number! }

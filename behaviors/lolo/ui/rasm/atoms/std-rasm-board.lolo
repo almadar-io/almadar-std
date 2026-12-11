@@ -53,7 +53,6 @@ orbital RasmBoardOrbital {
         (set @entity.home (let ((c (array/find ?placed (fn p (= @p.id @config.child))))) (if (= @c null) @entity.home @c.rect)))
         (set @entity.places (+ @entity.places 1))
         (emit BOARD_CARRY_PLACE { n: @entity.places })
-      RASM_PLACE -> ready when (and (not (array/some ?placed (fn p (= @p.id @config.id)))) (not (and (!= @config.child "") (array/some ?placed (fn p (= @p.id @config.child))))))
       RASM_PAGE_ORIGINS -> ready
         (set @entity.pageOrigins ?offsets)
         (set @entity.places (+ @entity.places 1))
@@ -128,6 +127,7 @@ orbital RasmBoardOrbital {
         @description "Store the looks and repaint."
       RASM_PLACE { placed : [RasmPlaced]!  n : number }
         @description "The board's own rect, or the child's home rect from its own placer."
+      when (array/some ?placed (fn p (or (= @p.id @config.id) (and (!= @config.child "") (= @p.id @config.child)))))
       RASM_PAGE_ORIGINS { offsets : Map string RasmPoint! }
         @description "Every origin's page offset, to place the carried child in view coordinates."
       RASM_PAGE_SCROLLED { offset : number!  max : number! }

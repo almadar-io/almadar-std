@@ -10,24 +10,6 @@ type AssessmentSnapshotRow = {
 type AssessmentSnapshotRows = [AssessmentSnapshotRow]
 
 orbital AssessmentSnapshotsOrbital {
-  entity AssessmentSnapshot [persistent: assessment_snapshots, browser] {
-    @create none "A program that holds these rows signs no one in, so any visitor may create them."
-    @read none "This program declares no identity entity, so it has no signed-in viewer to scope reads to: every visitor may read these rows."
-    id : string!
-    graphId : string!
-    claimId : string!
-    scope : string!
-    evidenceSnapshotHash : string!
-    assessorVersion : string!
-    assessmentText : string!
-    sourceVersions : [AssessmentSourceVersion] = []
-    dependencyClaimIds : [string] = []
-    expiresAt : instant!
-    assessedAt : instant!
-    stale : boolean = false
-    staleReason : string = ""
-  }
-
   entity AssessmentSnapshotRequest [runtime] {
     id : string!
     requestId : string = ""
@@ -45,6 +27,25 @@ orbital AssessmentSnapshotsOrbital {
     retracted : boolean = false
     affectedClaimIds : [string] = []
     affectedSnapshotIds : [string] = []
+  }
+
+  entity AssessmentSnapshot [persistent: assessment_snapshots, browser] {
+    @create none "A program that holds these rows signs no one in, so any visitor may create them."
+    @read none "This program declares no identity entity, so it has no signed-in viewer to scope reads to: every visitor may read these rows."
+    @update none "A program that holds these rows signs no one in, so any visitor may mark them stale when a source is revised."
+    id : string!
+    graphId : string!
+    claimId : string!
+    scope : string!
+    evidenceSnapshotHash : string!
+    assessorVersion : string!
+    assessmentText : string!
+    sourceVersions : [AssessmentSourceVersion] = []
+    dependencyClaimIds : [string] = []
+    expiresAt : instant!
+    assessedAt : instant!
+    stale : boolean = false
+    staleReason : string = ""
   }
 
   trait KnowledgeCache -> AssessmentSnapshotRequest [client] {

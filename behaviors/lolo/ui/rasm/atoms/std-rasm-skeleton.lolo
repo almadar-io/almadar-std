@@ -36,11 +36,10 @@ orbital RasmSkeletonOrbital {
         (set @entity.dir ?direction)
         (set @entity.paints (+ @entity.paints 1))
         (emit SKELETON_PAINT { n: @entity.paints })
-      RASM_PLACE -> ready when (array/some ?placed (fn p (= @p.id @config.id)))
+      RASM_PLACE -> ready
         (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) null @mine.rect)))
         (set @entity.paints (+ @entity.paints 1))
         (emit SKELETON_PAINT { n: @entity.paints })
-      RASM_PLACE -> ready when (not (array/some ?placed (fn p (= @p.id @config.id))))
       SKELETON_PAINT -> ready when (!= @entity.rect null)
         (let ((r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 })) (bl (default (object/get @entity.looks "skeleton/bar/idle" null) {})) (rtl (= @entity.dir "rtl")) (pulse { durationMs: @config.shimmerMs, loop: true, keyframes: [{ at: 0, opacity: 1, offsetY: 0 }, { at: 0.5, opacity: 0.45, offsetY: 0 }, { at: 1, opacity: 1, offsetY: 0 }] }))
           (let ((n (math/max 1 @config.rows)) (cols (math/max 1 @config.columns)) (cellLayout (or (= @config.variant "table") (= @config.variant "grid") (= @config.variant "stats"))))
@@ -79,6 +78,7 @@ orbital RasmSkeletonOrbital {
         @description "The reading direction; the layout mirrors under rtl."
       RASM_PLACE { placed : [RasmPlaced]!  n : number }
         @description "Take the control's rect when it is placed."
+      when (array/some ?placed (fn p (= @p.id @config.id)))
     }
 
     config {

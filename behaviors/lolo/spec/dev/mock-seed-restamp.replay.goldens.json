@@ -1676,6 +1676,151 @@
      }
     }
    ]
+  },
+  {
+   "id": "restamp-of-an-empty-store-whose-journal-names-a-row-writes-nothing-and-finishes",
+   "steps": [
+    {
+     "event": "INIT",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "CORPUS_ASK",
+        "payload": {}
+       },
+       {
+        "event": "CORPUS_IS",
+        "payload": {}
+       }
+      ]
+     }
+    },
+    {
+     "event": "DS_WRITE_CHUNK",
+     "payload": {
+      "ops": [
+       [
+        "create",
+        "Task",
+        {
+         "id": "t9",
+         "ownerRef": "old"
+        }
+       ]
+      ]
+     },
+     "expect": {
+      "fired": true,
+      "neverEmits": [
+       "DS_CHUNK_REFUSED"
+      ]
+     }
+    },
+    {
+     "event": "RESTAMP_INPUT",
+     "payload": {
+      "program": {
+       "orbitals": [
+        {
+         "entity": {
+          "name": "Person",
+          "identity": true,
+          "collection": "people",
+          "fields": [
+           {
+            "name": "id",
+            "type": "string",
+            "required": true
+           },
+           {
+            "name": "role",
+            "type": "string"
+           }
+          ]
+         }
+        },
+        {
+         "entity": {
+          "name": "Task",
+          "collection": "tasks",
+          "fields": [
+           {
+            "name": "id",
+            "type": "string",
+            "required": true
+           },
+           {
+            "name": "ownerRef",
+            "type": "string"
+           }
+          ]
+         }
+        }
+       ]
+      },
+      "stores": {
+       "people": [
+        {
+         "id": "agent",
+         "role": "agent"
+        },
+        {
+         "id": "reader",
+         "role": "reader"
+        }
+       ],
+       "tasks": []
+      },
+      "journal": {
+       "viewerId": "old",
+       "stamped": [
+        {
+         "store": "tasks",
+         "id": "t1",
+         "column": "ownerRef"
+        }
+       ],
+       "deferred": []
+      },
+      "viewer": {
+       "id": "new",
+       "role": "reader",
+       "name": "New viewer"
+      },
+      "firstOwner": true
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "RESTAMP_DONE",
+        "payload": {
+         "journal": {
+          "viewerId": "new",
+          "stamped": [
+           {
+            "store": "tasks",
+            "id": "t1",
+            "column": "ownerRef"
+           }
+          ],
+          "deferred": []
+         },
+         "changes": []
+        }
+       }
+      ],
+      "emitCounts": {
+       "RESTAMP_DONE": 1
+      },
+      "neverEmits": [
+       "DATASET_FAILED",
+       "DS_WRITE_FAILED"
+      ]
+     }
+    }
+   ]
   }
  ]
 }

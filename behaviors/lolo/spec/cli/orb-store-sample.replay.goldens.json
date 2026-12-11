@@ -1,0 +1,525 @@
+{
+  "atom": "cli/atoms/std-orb-store-sample.lolo",
+  "trait": "OrbStoreSample",
+  "defaults": [],
+  "cases": [
+    {
+      "id": "unreadable-arguments-answer-400",
+      "steps": [
+        {
+          "trait": "OrbStoreSample",
+          "event": "SAMPLE_CALLED",
+          "payload": {
+            "headers": {},
+            "rawBody": "not json"
+          },
+          "entity": {
+            "id": "s"
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "exactEmits": [
+              {
+                "event": "SAMPLE_ANSWERED",
+                "payload": {
+                  "status": 400,
+                  "body": "usage: orb store-sample --size <n> --app <name> -- <app.orb> <Entity.field>..."
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "now": 1760531445678
+    },
+    {
+      "id": "a-call-without-the-separator-answers-400",
+      "steps": [
+        {
+          "trait": "OrbStoreSample",
+          "event": "SAMPLE_CALLED",
+          "payload": {
+            "headers": {},
+            "rawBody": "{\"argv\": [\"--size\", \"50\", \"current/app.orb\", \"Task.due\"], \"cwd\": \"/w\"}"
+          },
+          "entity": {
+            "id": "s"
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "exactEmits": [
+              {
+                "event": "SAMPLE_ANSWERED",
+                "payload": {
+                  "status": 400,
+                  "body": "usage: orb store-sample --size <n> --app <name> -- <app.orb> <Entity.field>..."
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "now": 1760531445678
+    },
+    {
+      "id": "a-size-that-is-no-number-answers-400",
+      "steps": [
+        {
+          "trait": "OrbStoreSample",
+          "event": "SAMPLE_CALLED",
+          "payload": {
+            "headers": {},
+            "rawBody": "{\"argv\": [\"--size\", \"many\", \"--app\", \"shop\", \"--\", \"current/app.orb\", \"Task.due\"], \"cwd\": \"/w\"}"
+          },
+          "entity": {
+            "id": "s"
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "exactEmits": [
+              {
+                "event": "SAMPLE_ANSWERED",
+                "payload": {
+                  "status": 400,
+                  "body": "usage: orb store-sample --size <n> --app <name> -- <app.orb> <Entity.field>..."
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "now": 1760531445678
+    },
+    {
+      "id": "a-call-naming-no-target-answers-400",
+      "steps": [
+        {
+          "trait": "OrbStoreSample",
+          "event": "SAMPLE_CALLED",
+          "payload": {
+            "headers": {},
+            "rawBody": "{\"argv\": [\"--size\", \"50\", \"--app\", \"shop\", \"--\", \"current/app.orb\"], \"cwd\": \"/w\"}"
+          },
+          "entity": {
+            "id": "s"
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "exactEmits": [
+              {
+                "event": "SAMPLE_ANSWERED",
+                "payload": {
+                  "status": 400,
+                  "body": "usage: orb store-sample --size <n> --app <name> -- <app.orb> <Entity.field>..."
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "now": 1760531445678
+    },
+    {
+      "id": "a-program-path-that-is-no-app-orb-answers-400",
+      "steps": [
+        {
+          "trait": "OrbStoreSample",
+          "event": "SAMPLE_CALLED",
+          "payload": {
+            "headers": {},
+            "rawBody": "{\"argv\": [\"--size\", \"50\", \"--app\", \"shop\", \"--\", \"other.orb\", \"Task.due\"], \"cwd\": \"/w\"}"
+          },
+          "entity": {
+            "id": "s"
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "exactEmits": [
+              {
+                "event": "SAMPLE_ANSWERED",
+                "payload": {
+                  "status": 400,
+                  "body": "usage: orb store-sample --size <n> --app <name> -- <app.orb> <Entity.field>..."
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "now": 1760531445678
+    },
+    {
+      "id": "a-valid-call-reads-the-apps-env-first",
+      "steps": [
+        {
+          "trait": "OrbStoreSample",
+          "event": "SAMPLE_CALLED",
+          "payload": {
+            "headers": {},
+            "rawBody": "{\"argv\": [\"--size\", \"50\", \"--app\", \"shop\", \"--\", \"current/app.orb\", \"Task.due\", \"Task.state\"], \"cwd\": \"/w\"}"
+          },
+          "entity": {
+            "id": "s"
+          },
+          "expect": {
+            "fired": true,
+            "state": "envReading",
+            "effects": [
+              {
+                "type": "set"
+              },
+              {
+                "type": "set"
+              },
+              {
+                "type": "set"
+              },
+              {
+                "type": "set"
+              },
+              {
+                "type": "set"
+              },
+              {
+                "type": "set"
+              },
+              {
+                "type": "set"
+              },
+              {
+                "type": "set"
+              },
+              {
+                "type": "os/read-file"
+              }
+            ]
+          }
+        }
+      ],
+      "now": 1760531445678
+    },
+    {
+      "id": "the-program-read-opens-the-app-with-its-env",
+      "steps": [
+        {
+          "trait": "OrbStoreSample",
+          "from": "reading",
+          "event": "SAMPLE_PROGRAM",
+          "payload": {
+            "value": {
+              "program": "{}"
+            }
+          },
+          "entity": {
+            "id": "s",
+            "path": "current/app.orb",
+            "env": {
+              "DATABASE_URL": "postgres://x"
+            }
+          },
+          "expect": {
+            "fired": true,
+            "state": "opening",
+            "effects": [
+              {
+                "type": "program/open"
+              }
+            ]
+          }
+        }
+      ],
+      "now": 1760531445678
+    },
+    {
+      "id": "the-app-env-opens-the-guest-with-its-lines-as-env",
+      "steps": [
+        {
+          "trait": "OrbStoreSample",
+          "from": "envReading",
+          "event": "SAMPLE_ENV_READ",
+          "payload": {
+            "value": {
+              "data": "REFUQUJBU0VfVVJMPSJwb3N0Z3JlczovL3giCiMgYwpNT0RFPXByb2QK"
+            }
+          },
+          "entity": {
+            "id": "s",
+            "path": "current/app.orb"
+          },
+          "expect": {
+            "fired": true,
+            "state": "reading",
+            "effects": [
+              {
+                "type": "let"
+              },
+              {
+                "type": "program/read"
+              }
+            ]
+          }
+        }
+      ],
+      "now": 1760531445678
+    },
+    {
+      "id": "an-app-without-an-env-file-opens-with-no-env",
+      "steps": [
+        {
+          "trait": "OrbStoreSample",
+          "from": "envReading",
+          "event": "SAMPLE_ENV_UNREAD",
+          "payload": {
+            "error": "no such file",
+            "kind": "not-found"
+          },
+          "entity": {
+            "id": "s",
+            "path": "current/app.orb"
+          },
+          "expect": {
+            "fired": true,
+            "state": "reading",
+            "effects": [
+              {
+                "type": "set"
+              },
+              {
+                "type": "program/read"
+              }
+            ]
+          }
+        }
+      ],
+      "now": 1760531445678
+    },
+    {
+      "id": "an-env-file-that-cannot-be-read-answers-500",
+      "steps": [
+        {
+          "trait": "OrbStoreSample",
+          "from": "envReading",
+          "event": "SAMPLE_ENV_UNREAD",
+          "payload": {
+            "error": "denied",
+            "kind": "denied"
+          },
+          "entity": {
+            "id": "s"
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "exactEmits": [
+              {
+                "event": "SAMPLE_ANSWERED",
+                "payload": {
+                  "status": 500,
+                  "body": "store-sample: app.env could not be read: denied"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "now": 1760531445678
+    },
+    {
+      "id": "the-opened-guest-is-asked-for-the-first-target",
+      "steps": [
+        {
+          "trait": "OrbStoreSample",
+          "from": "opening",
+          "event": "SAMPLE_OPENED",
+          "payload": {
+            "value": {
+              "guest": "g1"
+            }
+          },
+          "entity": {
+            "id": "s",
+            "size": 50,
+            "targets": [
+              {
+                "entity": "Task",
+                "field": "due"
+              },
+              {
+                "entity": "Task",
+                "field": "state"
+              }
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "state": "sampling",
+            "effects": [
+              {
+                "type": "set"
+              },
+              {
+                "type": "store/sample"
+              }
+            ]
+          }
+        }
+      ],
+      "now": 1760531445678
+    },
+    {
+      "id": "a-read-with-targets-left-asks-the-next-one",
+      "steps": [
+        {
+          "trait": "OrbStoreSample",
+          "from": "sampling",
+          "event": "SAMPLE_READ",
+          "payload": {
+            "value": {
+              "cells": [
+                {
+                  "entity": "Task",
+                  "field": "due",
+                  "value": "2026-12-01"
+                }
+              ],
+              "misfits": []
+            }
+          },
+          "entity": {
+            "id": "s",
+            "size": 50,
+            "guest": "g1",
+            "targets": [
+              {
+                "entity": "Task",
+                "field": "due"
+              },
+              {
+                "entity": "Task",
+                "field": "state"
+              }
+            ],
+            "cursor": 0
+          },
+          "expect": {
+            "fired": true,
+            "state": "sampling",
+            "effects": [
+              {
+                "type": "set"
+              },
+              {
+                "type": "set"
+              },
+              {
+                "type": "store/sample"
+              }
+            ]
+          }
+        }
+      ],
+      "now": 1760531445678
+    },
+    {
+      "id": "the-last-read-answers-every-cell-and-misfit-as-json",
+      "steps": [
+        {
+          "trait": "OrbStoreSample",
+          "from": "sampling",
+          "event": "SAMPLE_READ",
+          "payload": {
+            "value": {
+              "cells": [
+                {
+                  "entity": "Task",
+                  "field": "state",
+                  "value": "open"
+                }
+              ],
+              "misfits": [
+                {
+                  "entity": "Task",
+                  "id": "t2",
+                  "reason": "store row Task \"t2\" does not fit its declaration: Task.state is a number"
+                }
+              ]
+            }
+          },
+          "entity": {
+            "id": "s",
+            "size": 50,
+            "guest": "g1",
+            "targets": [
+              {
+                "entity": "Task",
+                "field": "due"
+              },
+              {
+                "entity": "Task",
+                "field": "state"
+              }
+            ],
+            "cursor": 1,
+            "cells": [
+              {
+                "entity": "Task",
+                "field": "due",
+                "value": "2026-12-01"
+              }
+            ],
+            "misfits": []
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "exactEmits": [
+              {
+                "event": "SAMPLE_ANSWERED",
+                "payload": {
+                  "status": 200,
+                  "body": "{\"cells\":[{\"entity\":\"Task\",\"field\":\"due\",\"value\":\"2026-12-01\"},{\"entity\":\"Task\",\"field\":\"state\",\"value\":\"open\"}],\"misfits\":[{\"entity\":\"Task\",\"id\":\"t2\",\"reason\":\"store row Task \\\"t2\\\" does not fit its declaration: Task.state is a number\"}]}"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "now": 1760531445678
+    },
+    {
+      "id": "a-refused-sample-answers-500",
+      "steps": [
+        {
+          "trait": "OrbStoreSample",
+          "from": "sampling",
+          "event": "SAMPLE_FAILED",
+          "payload": {
+            "error": "store/sample: 'Ghost' is not a persisted entity of this program"
+          },
+          "entity": {
+            "id": "s"
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "exactEmits": [
+              {
+                "event": "SAMPLE_ANSWERED",
+                "payload": {
+                  "status": 500,
+                  "body": "store-sample: store/sample: 'Ghost' is not a persisted entity of this program"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "now": 1760531445678
+    }
+  ]
+}

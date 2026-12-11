@@ -26,12 +26,11 @@ orbital RasmZoomthroughOrbital {
 
     state ready {
       INIT -> ready
-      RASM_PLACE -> ready when (array/some ?placed (fn p (or (= @p.id @config.id) (and (!= @config.anchor "") (= @p.id @config.anchor)))))
+      RASM_PLACE -> ready
         (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) @entity.rect @mine.rect)))
         (set @entity.scene (let ((it (array/find ?placed (fn p (and (!= @config.anchor "") (= @p.id @config.anchor))))) (end (array/find ?placed (fn p (and (!= @config.until "") (= @p.id @config.until)))))) (if (= @it null) @entity.scene (if (= @end null) @it.rect { x: @it.rect.x, y: @it.rect.y, w: @it.rect.w, h: (- (+ @end.rect.y @end.rect.h) @it.rect.y) }))))
         (set @entity.paints (+ @entity.paints 1))
         (emit ZOOM_PAINT { n: @entity.paints })
-      RASM_PLACE -> ready when (not (array/some ?placed (fn p (or (= @p.id @config.id) (and (!= @config.anchor "") (= @p.id @config.anchor))))))
       RASM_RESIZE -> ready
         (set @entity.viewH ?height)
         (set @entity.paints (+ @entity.paints 1))
@@ -75,6 +74,7 @@ orbital RasmZoomthroughOrbital {
     listens {
       RASM_PLACE { placed : [RasmPlaced]!  n : number }
         @description "Take the stage's rect when its id is placed, and the anchor section's rect."
+      when (array/some ?placed (fn p (or (= @p.id @config.id) (and (!= @config.anchor "") (= @p.id @config.anchor)))))
       RASM_RESIZE { width : number!  height : number! }
         @description "Take the canvas height, the view the scroll range is measured in."
       RASM_MOTION { reduced : boolean! }

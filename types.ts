@@ -410,7 +410,7 @@ export type OperatorTypeRef =
   /** The constraint "a record": a struct, a `Map K V` or an entity row. Only valid as a variable `bound`. */
   | { kind: 'record' }
   /** A function type: a lambda parameter `(T) -> U`, or the value of `fn`. */
-  | { kind: 'fn'; params: OperatorTypeRef[]; returns: OperatorTypeRef }
+  | { kind: 'fn'; params: OperatorTypeRef[]; returns: OperatorTypeRef; exact?: boolean }
   /** An argument naming a field of record variable `of` (a dot path through nested records). */
   /** `value`: the type every field the key names must have (`array/groupBy`'s key is text). */
   | { kind: 'keyOf'; of: string; value?: OperatorTypeRef }

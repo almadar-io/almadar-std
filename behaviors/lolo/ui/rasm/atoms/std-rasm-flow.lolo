@@ -112,17 +112,16 @@ orbital RasmFlowOrbital {
         (set @entity.reduced ?reduced)
         (set @entity.paints (+ @entity.paints 1))
         (emit FLOW_PAINT { n: @entity.paints })
-      RASM_PLACE -> ready when (and (array/some ?placed (fn p (= @p.id @config.id))) (not @entity.touched))
+      RASM_PLACE -> ready when (not @entity.touched)
         (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) null @mine.rect)))
         (set @entity.origin (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) "" (default @mine.origin ""))))
         (set @entity.paints (+ @entity.paints 1))
         (emit FLOW_FIT { n: @entity.paints })
-      RASM_PLACE -> ready when (and (array/some ?placed (fn p (= @p.id @config.id))) @entity.touched)
+      RASM_PLACE -> ready when @entity.touched
         (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) null @mine.rect)))
         (set @entity.origin (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) "" (default @mine.origin ""))))
         (set @entity.paints (+ @entity.paints 1))
         (emit FLOW_PAINT { n: @entity.paints })
-      RASM_PLACE -> ready when (not (array/some ?placed (fn p (= @p.id @config.id))))
       FLOW_FIT -> ready when (!= @entity.rect null)
         (let ((r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 })) (nodesNow (let ((vs (default (object/get @config.variants @entity.variant null) { nodes: [], frames: [], edges: [] }))) (array/map @config.nodes (fn nd (let ((p (array/find (default @vs.nodes []) (fn q (= @q.id @nd.id))))) (if (= @p null) @nd (as { id: @nd.id, label: @nd.label, note: @nd.note, kind: @nd.kind, col: @p.col, row: @p.row, name: @nd.name, lines: @nd.lines, colSpan: (default @p.colSpan @nd.colSpan), rowSpan: (default @p.rowSpan @nd.rowSpan), step: @nd.step, slot: @nd.slot, icon: @nd.icon, iconDash: @nd.iconDash, from: @nd.from } FlowNode))))))) (framesNow (let ((vs (default (object/get @config.variants @entity.variant null) { nodes: [], frames: [], edges: [] }))) (array/map @config.frames (fn f (let ((p (array/find (default @vs.frames []) (fn q (= @q.id @f.id))))) (if (= @p null) @f (as { id: @f.id, label: @f.label, name: @f.name, kind: @f.kind, col: @p.col, row: @p.row, colSpan: (default @p.colSpan @f.colSpan), rowSpan: (default @p.rowSpan @f.rowSpan), step: @f.step, icon: @f.icon, iconDash: @f.iconDash, from: @f.from } FlowFrame))))))) (cw (+ @config.nodeWidth @config.colGap)) (rh (+ @config.nodeHeight @config.rowGap)) (nw @config.nodeWidth) (nh @config.nodeHeight) (fp @config.framePad))
           (let ((ww (+ (* (array/reduce @framesNow (array/reduce @nodesNow 0 (fn acc nd (math/max @acc (+ @nd.col (- (default @nd.colSpan 1) 1))))) (fn acc f (math/max @acc (+ @f.col (- @f.colSpan 1))))) @cw) @nw)) (wh (+ (* (array/reduce @framesNow (array/reduce @nodesNow 0 (fn acc nd (math/max @acc (+ @nd.row (- (default @nd.rowSpan 1) 1))))) (fn acc f (math/max @acc (+ @f.row (- @f.rowSpan 1))))) @rh) @nh)) (fx (if (> (array/len @framesNow) 0) @config.framePad 0)) (fh (if (> (array/len @framesNow) 0) (+ @config.framePad 44) 0))
@@ -407,6 +406,7 @@ orbital RasmFlowOrbital {
         @description "Under reduced motion the wires' dashes stand still."
       RASM_PLACE { placed : [RasmPlaced]!  n : number }
         @description "Take the canvas rect; the first placement fits the flow."
+      when (array/some ?placed (fn p (= @p.id @config.id)))
       RASM_POINTER { kind : "down" | "up" | "enter" | "leave" | "move"!  id : string!  x : number!  y : number! }
         @description "A drag on the ground pans; a release on a node selects it; a release on a control zooms or fits."
       RASM_WHEEL { target : string!  x : number!  y : number!  dx : number!  dy : number!  zoom : boolean? }

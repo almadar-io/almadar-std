@@ -39,11 +39,10 @@ orbital RasmProgressOrbital {
         (set @entity.dir ?direction)
         (set @entity.paints (+ @entity.paints 1))
         (emit PROGRESS_PAINT { n: @entity.paints })
-      RASM_PLACE -> ready when (array/some ?placed (fn p (= @p.id @config.id)))
+      RASM_PLACE -> ready
         (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) null @mine.rect)))
         (set @entity.paints (+ @entity.paints 1))
         (emit PROGRESS_PAINT { n: @entity.paints })
-      RASM_PLACE -> ready when (not (array/some ?placed (fn p (= @p.id @config.id))))
       RASM_MOTION -> ready
         (set @entity.clocked (not ?reduced))
         (set @entity.paints (+ @entity.paints 1))
@@ -98,6 +97,7 @@ orbital RasmProgressOrbital {
         @description "The reading direction: the fill grows from its start."
       RASM_PLACE { placed : [RasmPlaced]!  n : number }
         @description "Take the bar's rect when it is placed."
+      when (array/some ?placed (fn p (= @p.id @config.id)))
       RASM_PAGE_SCROLLED { offset : number!  max : number! }
         @description "Take the page scroll offset and range; the fill is their quotient. On the scroll clock only a new range repaints."
       RASM_MOTION { reduced : boolean! }

@@ -22,7 +22,7 @@ type HostTraitInstances = { trait : string!, instances : number!, sessions : num
 type HostApp = { name : string!, guest : string!, release : string!, current : boolean!, loading : boolean!, lastUsedMs : instant?, heldBytes : number!, instances : number!, cachedEntities : number!, traits : [HostTraitInstances]!, diskBytes : number!, loaded : boolean! }
 type HostLogFile = { level : string!, day : string!, bytes : number! }
 type HostLogText = { level : string!, day : string!, bytes : number!, text : string! }
-type HostHeldBytes = { rows : number!, frames : number!, guests : number!, arenas : number! }
+type HostHeldBytes = { rows : number!, frames : number!, program : number!, guests : number!, arenas : number!, resolvedCacheBytes : number! }
 type HostTurn = { owner : string!, entries : number!, waits : number!, waitedMs : number!, heldMs : number!, parkedMs : number! }
 type HostKernelStats = { heldBytes : HostHeldBytes!, activeInstances : number!, cachedEntities : number!, traits : [HostTraitInstances]! }
 type HostStep = { owner : string!, trait : string!, event : string!, count : number!, ms : number! }
@@ -186,7 +186,7 @@ orbital HostReportOrbital {
         (set @entity.next (object/merge @entity.next { problems: (array/append @entity.next.problems (str/concat "processes: " ?error)) }))
         (program/inputs { stats: true } { emit: { success: HOST_SELF_READ, failure: HOST_SELF_FAILED } })
       HOST_SELF_READ -> ready
-        (set @entity.next (object/merge @entity.next { host: { heldBytes: (+ ?value.stats.heldBytes.rows ?value.stats.heldBytes.frames ?value.stats.heldBytes.guests ?value.stats.heldBytes.arenas), instances: ?value.stats.activeInstances, cachedEntities: ?value.stats.cachedEntities, traits: (array/sort ?value.stats.traits "instances" "desc") } }))
+        (set @entity.next (object/merge @entity.next { host: { heldBytes: (+ ?value.stats.heldBytes.rows ?value.stats.heldBytes.frames ?value.stats.heldBytes.program ?value.stats.heldBytes.guests ?value.stats.heldBytes.arenas ?value.stats.heldBytes.resolvedCacheBytes), instances: ?value.stats.activeInstances, cachedEntities: ?value.stats.cachedEntities, traits: (array/sort ?value.stats.traits "instances" "desc") } }))
         (emit APPS_LIST { key: "host-report" })
       HOST_SELF_FAILED -> ready
         (set @entity.next (object/merge @entity.next { problems: (array/append @entity.next.problems (str/concat "host stats: " ?error)) }))
@@ -212,7 +212,7 @@ orbital HostReportOrbital {
       HOST_HELD_NEXT -> ready when (>= ?index (array/len @entity.next.apps))
         (os/glob (str/concat @config.appsDir "*/releases/*/*") { emit: { success: HOST_RELEASES_GLOBBED, failure: HOST_RELEASES_UNGLOBBED } })
       HOST_HELD_READ -> ready
-        (let ((held (+ ?value.stats.heldBytes.rows ?value.stats.heldBytes.frames ?value.stats.heldBytes.guests ?value.stats.heldBytes.arenas)) (at @entity.index))
+        (let ((held (+ ?value.stats.heldBytes.rows ?value.stats.heldBytes.frames ?value.stats.heldBytes.program ?value.stats.heldBytes.guests ?value.stats.heldBytes.arenas)) (at @entity.index))
           (set @entity.next (object/merge @entity.next { apps: (array/map (array/zip @entity.next.apps (array/range 0 (array/len @entity.next.apps))) (fn p (if (= (array/nth @p 1) @at) (object/merge (array/nth @p 0) { heldBytes: @held, instances: ?value.stats.activeInstances, cachedEntities: ?value.stats.cachedEntities, traits: (array/sort ?value.stats.traits "instances" "desc") }) (array/nth @p 0)))) })))
         (emit HOST_HELD_NEXT { index: (+ @entity.index 1) })
       HOST_HELD_FAILED -> ready

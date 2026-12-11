@@ -1527,6 +1527,118 @@
         }
       ],
       "note": "G-STD-518: a read that fails after the open still closes the descriptor, then answers STORE_FAILED with the read's reason"
+    },
+    {
+      "id": "good-list-with-a-limit-answers-at-most-that-many-rows",
+      "steps": [
+        {
+          "event": "ROW_LIST",
+          "payload": {
+            "key": "k",
+            "entityType": "Invoice",
+            "limit": 2
+          }
+        },
+        {
+          "event": "ROWS_LOADED",
+          "from": "loading",
+          "payload": {},
+          "entity": {
+            "id": "f",
+            "key": "k",
+            "op": "list",
+            "listLimit": 2,
+            "rows": [
+              {
+                "id": "a"
+              },
+              {
+                "id": "b"
+              },
+              {
+                "id": "c"
+              }
+            ]
+          },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "ROWS_LISTED",
+                "payload": {
+                  "key": "k",
+                  "rows": [
+                    {
+                      "id": "a"
+                    },
+                    {
+                      "id": "b"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "note": "G-CROSS-850: the verb carries limit"
+    },
+    {
+      "id": "control-list-without-a-limit-answers-every-row",
+      "steps": [
+        {
+          "event": "ROW_LIST",
+          "payload": {
+            "key": "k",
+            "entityType": "Invoice"
+          }
+        },
+        {
+          "event": "ROWS_LOADED",
+          "from": "loading",
+          "payload": {},
+          "entity": {
+            "id": "f",
+            "key": "k",
+            "op": "list",
+            "listLimit": -1,
+            "rows": [
+              {
+                "id": "a"
+              },
+              {
+                "id": "b"
+              },
+              {
+                "id": "c"
+              }
+            ]
+          },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "ROWS_LISTED",
+                "payload": {
+                  "key": "k",
+                  "rows": [
+                    {
+                      "id": "a"
+                    },
+                    {
+                      "id": "b"
+                    },
+                    {
+                      "id": "c"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "note": "G-CROSS-850: no limit leaves the list unchanged"
     }
   ]
 }

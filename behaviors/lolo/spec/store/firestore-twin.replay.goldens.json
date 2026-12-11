@@ -10363,6 +10363,44 @@
       ]
     },
     {
+      "id": "from-env-a-later-ask-uses-the-held-settings-without-reading-the-environment",
+      "config": {
+        "fromEnv": true
+      },
+      "steps": [
+        {
+          "event": "FS_ENV",
+          "payload": {},
+          "from": "busy",
+          "entity": {
+            "envRead": true,
+            "envProject": "proj-a",
+            "envDatabase": "hosted",
+            "envAuth": "token",
+            "key": "k",
+            "verb": "read"
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "FS_GO",
+                "payload": {}
+              }
+            ],
+            "neverEmits": [
+              "FS_WIRE"
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "FirestoreTokenHttp",
+        "FirestoreHttp",
+        "FirestoreTimeout"
+      ]
+    },
+    {
       "id": "control-from-env-blank-variables-keep-the-knobs",
       "config": {
         "fromEnv": true
@@ -10783,6 +10821,82 @@
             ]
           }
         }
+      ]
+    },
+    {
+      "id": "good-list-with-a-limit-asks-for-at-most-that-many-documents",
+      "steps": [
+        {
+          "event": "ROW_LIST",
+          "payload": {
+            "key": "k",
+            "entityType": "Task",
+            "limit": 2
+          },
+          "from": "ready",
+          "expect": {
+            "emits": [
+              {
+                "event": "FS_WIRE",
+                "payload": {
+                  "phase": "list",
+                  "path": ":runQuery",
+                  "body": {
+                    "structuredQuery": {
+                      "from": [
+                        {
+                          "collectionId": "Task"
+                        }
+                      ],
+                      "limit": 2
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "FirestoreHttp",
+        "FirestoreTimeout"
+      ]
+    },
+    {
+      "id": "control-list-without-a-limit-asks-for-every-document",
+      "steps": [
+        {
+          "event": "ROW_LIST",
+          "payload": {
+            "key": "k",
+            "entityType": "Task"
+          },
+          "from": "ready",
+          "expect": {
+            "emits": [
+              {
+                "event": "FS_WIRE",
+                "payload": {
+                  "phase": "list",
+                  "path": ":runQuery",
+                  "body": {
+                    "structuredQuery": {
+                      "from": [
+                        {
+                          "collectionId": "Task"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "FirestoreHttp",
+        "FirestoreTimeout"
       ]
     }
   ],

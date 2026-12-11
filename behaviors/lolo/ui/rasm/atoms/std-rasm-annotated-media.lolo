@@ -39,11 +39,10 @@ orbital RasmAnnotatedMediaOrbital {
         (set @entity.dir ?direction)
         (set @entity.paints (+ @entity.paints 1))
         (emit ANNOTATED_MEDIA_PAINT { n: @entity.paints })
-      RASM_PLACE -> ready when (array/some ?placed (fn p (= @p.id @config.id)))
+      RASM_PLACE -> ready
         (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) null @mine.rect)))
         (set @entity.paints (+ @entity.paints 1))
         (emit ANNOTATED_MEDIA_PAINT { n: @entity.paints })
-      RASM_PLACE -> ready when (not (array/some ?placed (fn p (= @p.id @config.id))))
       RASM_POINTER -> ready when (and (= ?kind "up") @config.placing (= ?id (str/concat @config.id ":media")) (!= @entity.rect null) (> @entity.rect.w 0) (> @entity.rect.h 0))
         (emit @config.placeEvent { x: (math/clamp (default (/ (- ?x @entity.rect.x) @entity.rect.w) 0) 0 1), y: (math/clamp (default (/ (- ?y @entity.rect.y) @entity.rect.h) 0) 0 1) })
       RASM_POINTER -> ready when (and (= ?kind "up") @config.selectable (array/some @config.pins (fn p (= (str/concat @config.id ":pin:" @p.id) ?id))))
@@ -103,6 +102,7 @@ orbital RasmAnnotatedMediaOrbital {
         @description "The reading direction; the layout mirrors under rtl."
       RASM_PLACE { placed : [RasmPlaced]!  n : number }
         @description "Take the control's rect when it is placed."
+      when (array/some ?placed (fn p (= @p.id @config.id)))
       RASM_POINTER { kind : "down" | "up" | "enter" | "leave" | "move"!  id : string!  x : number!  y : number! }
         @description "A release over the picture or a pin."
     }

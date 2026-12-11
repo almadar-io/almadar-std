@@ -316,6 +316,64 @@
           }
         }
       ]
+    },
+    {
+      "id": "a failed related fetch still passes the held rows on, each row with a foreign key marked unavailable (null under attachAs), and emits the failure",
+      "config": {
+        "relatedEntity": "RelationIncludeRun",
+        "foreignKeyField": "customerId",
+        "attachAs": "customer",
+        "toMany": false
+      },
+      "steps": [
+        {
+          "from": "loading",
+          "event": "IncludeFailed",
+          "payload": {
+            "error": "store down"
+          },
+          "entity": {
+            "pending": [
+              {
+                "id": "o1",
+                "customerId": "c1"
+              },
+              {
+                "id": "o2"
+              }
+            ],
+            "wanted": [
+              "c1"
+            ]
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "RowsIncluded",
+                "payload": {
+                  "rows": [
+                    {
+                      "id": "o1",
+                      "customerId": "c1",
+                      "customer": null
+                    },
+                    {
+                      "id": "o2"
+                    }
+                  ]
+                }
+              },
+              {
+                "event": "RelationIncludeFailed",
+                "payload": {
+                  "error": "store down"
+                }
+              }
+            ]
+          }
+        }
+      ]
     }
   ]
 }

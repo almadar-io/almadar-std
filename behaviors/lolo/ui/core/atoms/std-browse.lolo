@@ -34,6 +34,8 @@ orbital BrowseItemOrbital {
     type BrowseItemLoaded = Event { data : [BrowseItem]!, totalCount : number } "Fired when the BrowseItem collection finishes loading; payload.data holds the (possibly paginated) slice and totalCount holds the unsliced filter total. totalCount is optional so compiled-path emitters that haven't been migrated yet still validate"
 
 
+    type BrowseMasterRows = Event { data : [BrowseItem]!, totalCount : number } "Internal: the loaded rows, handed to the master-detail list pane again after the body that mounts it has painted, so a pane that mounted on the load itself still receives them."
+
     type BrowseItemLoadedFetched = Event { data : [BrowseItem]!, totalCount : number } "Internal: the rows as the store read them, before any relation is attached."
 
     type BrowseItemLoadFailed = Event { error : string, code : string } "Fired when the BrowseItem collection fails to load"
@@ -71,6 +73,9 @@ orbital BrowseItemOrbital {
   ;; path restrict a listens guard's context to @payload only), so all three
   ;; used to race for slot main on every load.
 
+  ;; A sibling mounts when the body that embeds it is first painted, and an embedded trait hears only the events
+  ;; that arrive after it mounted. master-detail therefore paints its body (the list pane drawing its loading skeleton) while the first load
+  ;; runs, so MasterListView is already mounted when BrowseItemLoaded reaches it.
   trait MasterListView = DataList.traits.DataListRender -> BrowseItem {
     config {
       fields: @config.fields
@@ -81,10 +86,12 @@ orbital BrowseItemOrbital {
       variant: compact
       surface: none
       selfFetch: false
+      isLoading: true
     }
 
     listens {
       BrowseItemBrowse.BrowseItemLoaded -> DataListLoaded
+      BrowseItemBrowse.BrowseMasterRows -> DataListLoaded
     }
   }
 
@@ -112,11 +119,13 @@ orbital BrowseItemOrbital {
         (when @config.keptCopy (emit BROWSE_ASK { key: (str/concat @config.keptKey ":" (default ?id @entity.browseParentId)) }))
         (if @config.keptCopy
           (render-ui main <Kept.traits.BrowseKeptView linkedEntity={BrowseItem} keptKey={(str/concat @config.keptKey ":" (default ?id @entity.browseParentId))} browseLook={@config.browseLook} columns={@config.columns} fields={@config.fields} cols={@config.cols} gap={@config.gap} imageField={@config.imageField} imageLook={@config.imageLook} surface={@config.surface} displayPageSize={@config.displayPageSize} itemActions={@config.itemActions} itemClickEvent={@config.itemClickEvent} maxInlineActions={@config.maxInlineActions} viewerRole={@config.viewerRole} emptyTitle={@config.emptyTitle} emptyDescription={@config.emptyDescription} emptyIcon={@config.emptyIcon} mobileCard={@config.mobileCard} />)
-          (if (= @config.browseLook gallery)
-            (render-ui main { type: skeleton, variant: grid, rows: 6 })
-            (if (or (= @config.browseLook feed) (= @config.browseLook master-detail) (= @config.browseLook triage) (= @config.browseLook list))
-              (render-ui main { type: skeleton, variant: list, rows: 6 })
-              (render-ui main { type: skeleton, variant: table, rows: 6 }))))
+          (if (= @config.browseLook master-detail)
+            (render-ui main { children: [@config.masterDetailBodyContent], className: (if @config.fitHeight "h-full min-h-0 flex-1" ""), direction: vertical, gap: md, type: stack })
+            (if (= @config.browseLook gallery)
+              (render-ui main { type: skeleton, variant: grid, rows: 6 })
+              (if (or (= @config.browseLook feed) (= @config.browseLook triage) (= @config.browseLook list))
+                (render-ui main { type: skeleton, variant: list, rows: 6 })
+                (render-ui main { type: skeleton, variant: table, rows: 6 })))))
       BrowseItemLoadedFetched -> loading when @config.relationsIncluded
         (set @entity.fetchedTotal (default ?totalCount 0))
         (emit IncludeRows { rows: ?data })
@@ -136,7 +145,7 @@ orbital BrowseItemOrbital {
         })
       BrowseItemLoaded -> browsing
         (when (validate/required ?totalCount) (set @entity.browseTotalCount ?totalCount))
-        (when @config.keptCopy (emit BROWSE_ROWS { key: (str/concat @config.keptKey ":" @entity.browseParentId), rows: ?data }))
+        (when @config.keptCopy (emit BROWSE_ROWS { key: (str/concat @config.keptKey ":" (default @entity.browseParentId "")), rows: ?data }))
         (render-ui main {
           children: [(if (= @config.browseLook dense)
           @config.denseBodyContent
@@ -160,6 +169,7 @@ orbital BrowseItemOrbital {
           gap: md
           type: stack
         })
+        (when (= @config.browseLook master-detail) (emit BrowseMasterRows { data: ?data, totalCount: (default ?totalCount 0) }))
       BrowseItemLoadFailed -> error
         (render-ui main { message: ?error, title: (i18n/t "loadListFailed"), type: alert, variant: error })
     }
@@ -221,7 +231,7 @@ orbital BrowseItemOrbital {
         })
       REFETCH_FILTER -> browsing
         (set @entity.browsePage 1)
-        (set @entity.filterSelections (if (= ?value "") [] [{ field: ?field, value: ?value }]))
+        (set @entity.filterSelections (array/concat (array/filter @entity.filterSelections (fn s (!= @s.field ?field))) (if (= ?value "") [] [{ field: ?field, value: ?value }])))
         (emit BrowseFiltersReapplied { selections: @entity.filterSelections, page: 1, searchTerm: "" })
       APPLY_FILTERS -> browsing
         (set @entity.browsePage 1)
@@ -299,6 +309,7 @@ orbital BrowseItemOrbital {
           gap: md
           type: stack
         })
+        (when (= @config.browseLook master-detail) (emit BrowseMasterRows { data: ?data, totalCount: (default ?totalCount 0) }))
       ;; A refetch keeps the populated body on screen; only the failure
       ;; itself has to reach the user.
       BrowseItemLoadFailed -> browsing
@@ -329,14 +340,22 @@ orbital BrowseItemOrbital {
         (when @config.keptCopy (emit BROWSE_ASK { key: (str/concat @config.keptKey ":" (default ?id @entity.browseParentId)) }))
         (if @config.keptCopy
           (render-ui main <Kept.traits.BrowseKeptView linkedEntity={BrowseItem} keptKey={(str/concat @config.keptKey ":" (default ?id @entity.browseParentId))} browseLook={@config.browseLook} columns={@config.columns} fields={@config.fields} cols={@config.cols} gap={@config.gap} imageField={@config.imageField} imageLook={@config.imageLook} surface={@config.surface} displayPageSize={@config.displayPageSize} itemActions={@config.itemActions} itemClickEvent={@config.itemClickEvent} maxInlineActions={@config.maxInlineActions} viewerRole={@config.viewerRole} emptyTitle={@config.emptyTitle} emptyDescription={@config.emptyDescription} emptyIcon={@config.emptyIcon} mobileCard={@config.mobileCard} />)
-          (if (= @config.browseLook gallery)
-            (render-ui main { type: skeleton, variant: grid, rows: 6 })
-            (if (or (= @config.browseLook feed) (= @config.browseLook master-detail) (= @config.browseLook triage) (= @config.browseLook list))
-              (render-ui main { type: skeleton, variant: list, rows: 6 })
-              (render-ui main { type: skeleton, variant: table, rows: 6 }))))
+          (if (= @config.browseLook master-detail)
+            (render-ui main { children: [@config.masterDetailBodyContent], className: (if @config.fitHeight "h-full min-h-0 flex-1" ""), direction: vertical, gap: md, type: stack })
+            (if (= @config.browseLook gallery)
+              (render-ui main { type: skeleton, variant: grid, rows: 6 })
+              (if (or (= @config.browseLook feed) (= @config.browseLook triage) (= @config.browseLook list))
+                (render-ui main { type: skeleton, variant: list, rows: 6 })
+                (render-ui main { type: skeleton, variant: table, rows: 6 })))))
     }
 
     emits {
+      BrowseMasterRows {
+        data : [BrowseItem]!
+        totalCount : number
+      }
+        @description "The loaded rows again, after the master-detail body mounted its list pane."
+        @tier "internal"
       BrowseFiltersReapplied {
         selections : [BrowseFilterSelection]!
         page : number!

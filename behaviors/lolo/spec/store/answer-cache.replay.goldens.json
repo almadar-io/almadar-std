@@ -6,51 +6,307 @@
   {
    "id": "an-ask-reads-the-answer-kept-under-its-key",
    "steps": [
-    { "event": "ASKED", "payload": { "key": "|Grid|LIST_LOADED" }, "expect": { "state": "idle", "effects": [{ "type": "kv/get" }] } }
+    {
+     "event": "ASKED",
+     "payload": {
+      "key": "|Grid|LIST_LOADED"
+     },
+     "expect": {
+      "state": "idle",
+      "effects": [
+       {
+        "type": "kv/get"
+       }
+      ]
+     }
+    }
    ]
   },
   {
    "id": "a-kept-answer-is-shown-as-the-answer",
    "steps": [
-    { "event": "ASKED", "payload": { "key": "k1" }, "expect": { "state": "idle" } },
-    { "event": "CACHE_READ", "payload": { "value": {"found": true, "value": {"key": "k1"}}, "key": "k1" }, "expect": { "state": "idle", "emits": [{ "event": "CACHED_ANSWER", "payload": { "key": "k1" } }] } }
+    {
+     "event": "ASKED",
+     "payload": {
+      "key": "k1"
+     },
+     "expect": {
+      "state": "idle"
+     }
+    },
+    {
+     "event": "CACHE_READ",
+     "payload": {
+      "value": {
+       "found": true,
+       "value": {
+        "key": "k1"
+       }
+      },
+      "key": "k1"
+     },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       {
+        "event": "CACHED_ANSWER",
+        "payload": {
+         "key": "k1"
+        }
+       }
+      ]
+     }
+    }
    ]
   },
   {
    "id": "a-kept-answer-read-after-the-hosts-answer-is-not-shown",
    "steps": [
-    { "event": "ASKED", "payload": { "key": "k1" }, "expect": { "state": "idle" } },
-    { "event": "ANSWERED", "payload": { "key": "k1" }, "expect": { "state": "idle", "effects": [{ "type": "kv/put" }] } },
-    { "event": "CACHE_READ", "payload": { "value": {"found": true, "value": {"key": "k1"}}, "key": "k1" }, "expect": { "state": "idle", "neverEmits": ["CACHED_ANSWER"] } }
+    {
+     "event": "ASKED",
+     "payload": {
+      "key": "k1"
+     },
+     "expect": {
+      "state": "idle"
+     }
+    },
+    {
+     "event": "ANSWERED",
+     "payload": {
+      "key": "k1"
+     },
+     "expect": {
+      "state": "idle",
+      "effects": [
+       {
+        "type": "kv/put"
+       }
+      ]
+     }
+    },
+    {
+     "event": "CACHE_READ",
+     "payload": {
+      "value": {
+       "found": true,
+       "value": {
+        "key": "k1"
+       }
+      },
+      "key": "k1"
+     },
+     "expect": {
+      "state": "idle",
+      "neverEmits": [
+       "CACHED_ANSWER"
+      ]
+     }
+    }
    ]
   },
   {
    "id": "control-another-keys-answer-does-not-hold-back-this-keys-kept-answer",
    "steps": [
-    { "event": "ASKED", "payload": { "key": "k1" }, "expect": { "state": "idle" } },
-    { "event": "ANSWERED", "payload": { "key": "k2" }, "expect": { "state": "idle" } },
-    { "event": "CACHE_READ", "payload": { "value": {"found": true, "value": {"key": "k1"}}, "key": "k1" }, "expect": { "state": "idle", "emits": [{ "event": "CACHED_ANSWER", "payload": { "key": "k1" } }] } }
+    {
+     "event": "ASKED",
+     "payload": {
+      "key": "k1"
+     },
+     "expect": {
+      "state": "idle"
+     }
+    },
+    {
+     "event": "ANSWERED",
+     "payload": {
+      "key": "k2"
+     },
+     "expect": {
+      "state": "idle"
+     }
+    },
+    {
+     "event": "CACHE_READ",
+     "payload": {
+      "value": {
+       "found": true,
+       "value": {
+        "key": "k1"
+       }
+      },
+      "key": "k1"
+     },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       {
+        "event": "CACHED_ANSWER",
+        "payload": {
+         "key": "k1"
+        }
+       }
+      ]
+     }
+    }
    ]
   },
   {
    "id": "a-miss-shows-nothing",
    "steps": [
-    { "event": "ASKED", "payload": { "key": "k1" }, "expect": { "state": "idle" } },
-    { "event": "CACHE_READ", "payload": { "value": {"found": false}, "key": "k1" }, "expect": { "state": "idle", "neverEmits": ["CACHED_ANSWER"] } },
-    { "event": "CACHE_MISSED", "payload": { "error": "unavailable", "kind": "unsupported" }, "expect": { "state": "idle", "neverEmits": ["CACHED_ANSWER"] } }
+    {
+     "event": "ASKED",
+     "payload": {
+      "key": "k1"
+     },
+     "expect": {
+      "state": "idle"
+     }
+    },
+    {
+     "event": "CACHE_READ",
+     "payload": {
+      "value": {
+       "found": false
+      },
+      "key": "k1"
+     },
+     "expect": {
+      "state": "idle",
+      "neverEmits": [
+       "CACHED_ANSWER"
+      ]
+     }
+    },
+    {
+     "event": "CACHE_MISSED",
+     "payload": {
+      "error": "unavailable",
+      "kind": "unsupported"
+     },
+     "expect": {
+      "state": "idle",
+      "neverEmits": [
+       "CACHED_ANSWER"
+      ]
+     }
+    }
    ]
   },
   {
    "id": "sign-out-empties-the-store",
    "steps": [
-    { "event": "CLEAR", "payload": {}, "expect": { "state": "idle", "effects": [{ "type": "kv/scan" }] } },
-    { "event": "CACHE_LISTED", "payload": { "value": {"entries": [{"key": "k1", "value": {"key": "k1"}},{"key": "k2", "value": {"key": "k2"}}]} }, "expect": { "state": "idle", "effects": [{ "type": "kv/batch" }] } }
+    {
+     "event": "CLEAR",
+     "payload": {},
+     "expect": {
+      "state": "idle",
+      "effects": [
+       {
+        "type": "kv/scan"
+       }
+      ]
+     }
+    },
+    {
+     "event": "CACHE_LISTED",
+     "payload": {
+      "value": {
+       "entries": [
+        {
+         "key": "k1",
+         "value": {
+          "key": "k1"
+         }
+        },
+        {
+         "key": "k2",
+         "value": {
+          "key": "k2"
+         }
+        }
+       ]
+      }
+     },
+     "expect": {
+      "state": "idle",
+      "effects": [
+       {
+        "type": "kv/batch"
+       }
+      ]
+     }
+    }
    ]
   },
   {
    "id": "control-an-empty-store-has-nothing-to-delete",
    "steps": [
-    { "event": "CACHE_LISTED", "payload": { "value": {"entries": []} }, "expect": { "state": "idle", "neverEmits": ["CACHED_ANSWER"] } }
+    {
+     "event": "CACHE_LISTED",
+     "payload": {
+      "value": {
+       "entries": []
+      }
+     },
+     "expect": {
+      "state": "idle",
+      "neverEmits": [
+       "CACHED_ANSWER"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "an-answer-whose-key-carries-the-locale-is-kept-apart-from-the-other-languages",
+   "steps": [
+    {
+     "event": "ASKED",
+     "payload": {
+      "key": "sl:Path|LIST"
+     },
+     "expect": {
+      "state": "idle"
+     }
+    },
+    {
+     "event": "ANSWERED",
+     "payload": {
+      "key": "en:Path|LIST"
+     },
+     "expect": {
+      "state": "idle",
+      "effects": [
+       {
+        "type": "kv/put"
+       }
+      ]
+     }
+    },
+    {
+     "event": "CACHE_READ",
+     "payload": {
+      "value": {
+       "found": true,
+       "value": {
+        "key": "sl:Path|LIST"
+       }
+      },
+      "key": "sl:Path|LIST"
+     },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       {
+        "event": "CACHED_ANSWER",
+        "payload": {
+         "key": "sl:Path|LIST"
+        }
+       }
+      ]
+     }
+    }
    ]
   }
  ]

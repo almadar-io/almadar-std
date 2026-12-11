@@ -4,7 +4,7 @@ app std-orb-lint-identity-unique [
   env: ["PATH"],
   exec: [exe],
   fs: { cwd: "**": [read], "/**": [read], "~/.orb/node_modules/**": [read] },
-  description: "std-orb-lint-identity-unique — the `orb lint identity-unique <file>` command, the port of ORB_S_IDENTITY_NOT_UNIQUE (user_identity.rs validate_user_identity, roster check). It lowers the file with program/read and reports when more than one differently named entity is tagged [identity]; primary entities shadow imported auxiliary copies. Status 500, exit 1. Clean answers `lint identity-unique: clean` (status 200, exit 0). Anything but one file argument is the usage (status 400, exit 2); an unreadable or unlowerable file is status 500."
+  description: "std-orb-lint-identity-unique — the `orb lint identity-unique <file>` command, the port of ORB_S_IDENTITY_NOT_UNIQUE (user_identity.rs validate_user_identity, roster check). It lowers the file with program/read and refuses a createRoles entry that gives an admin role to a public mail domain (ORB_S_IDENTITY_PUBLIC_DOMAIN_ROLE, an error unless the binding's `publicDomainWaiver` config names a reason) and reports when more than one differently named entity is tagged [identity]; primary entities shadow imported auxiliary copies. Status 500, exit 1. Clean answers `lint identity-unique: clean` (status 200, exit 0). Anything but one file argument is the usage (status 400, exit 2); an unreadable or unlowerable file is status 500."
 ]
 uses Spec from "almadar-std/lint-identity-unique"
 type OrbCommandArgs = { argv : [string]!, cwd : string! }
@@ -73,8 +73,8 @@ orbital OrbLintIdentityUniqueOrbital {
                                 (let ((r (array/nth @rules @ri)))
                                   (if (validate/object @r)
                                     (let ((dom (object/get @r "domain" "")) (rl (object/get @r "role" "")))
-                                      (if (and (validate/string @dom) (validate/string @rl) (array/includes @config.publicMailDomains (str/lower @dom)) (array/includes @config.adminRoles (str/lower @rl)))
-                                        [{ code: @config.codes.sIdentityPublicDomainRole.code, path: (str/concat "orbitals[" @oi " (" (object/get @o "name" "") ")].traits[" @ti " (" (object/get @t "name" "") ")].config.createRoles.default[" @ri "]"), message: (str/concat "createRoles gives the role \"" @rl "\" to the public mail domain " @dom ", so any account at that domain becomes " @rl " on its first sign-in."), suggestion: "Give an admin role only to a domain the app's owner controls, or invite people by email instead of listing a public mail domain.", severity: "warning" }]
+                                      (if (and (validate/string @dom) (validate/string @rl) (array/includes @config.publicMailDomains (str/lower @dom)) (array/includes @config.adminRoles (str/lower @rl)) (not (let ((wv (object/get (object/get @cfg "publicDomainWaiver" { default: "" }) "default" ""))) (and (validate/string @wv) (!= (str/trim @wv) "")))))
+                                        [{ code: @config.codes.sIdentityPublicDomainRole.code, path: (str/concat "orbitals[" @oi " (" (object/get @o "name" "") ")].traits[" @ti " (" (object/get @t "name" "") ")].config.createRoles.default[" @ri "]"), message: (str/concat "createRoles gives the role \"" @rl "\" to the public mail domain " @dom ", so any account at that domain becomes " @rl " on its first sign-in."), suggestion: "Give an admin role only to a domain the app's owner controls, or invite people by email instead of listing a public mail domain, or waive the rule with a written reason in the binding's `publicDomainWaiver` config (milestone builds only).", severity: "error" }]
                                         []))
                                     [])))))
                               []))
@@ -101,7 +101,7 @@ orbital OrbLintIdentityUniqueOrbital {
     config {
       publicMailDomains : [string] = ["gmail.com", "googlemail.com", "outlook.com", "hotmail.com", "live.com", "yahoo.com", "icloud.com", "me.com", "aol.com", "proton.me", "protonmail.com", "gmx.com", "mail.com"]
         @label "Public mail domains"
-        @description "Mail domains anyone can register an account at, lower case. A createRoles entry for one of them with an admin role is reported (a warning)."
+        @description "Mail domains anyone can register an account at, lower case. A createRoles entry for one of them with an admin role is refused unless the binding's `publicDomainWaiver` knob carries a written reason (G-CROSS-904)."
       adminRoles : [string] = ["owner", "admin"]
         @label "Admin roles"
         @description "Role names, lower case, that a public mail domain must not be given in createRoles."

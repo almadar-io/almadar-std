@@ -119,7 +119,7 @@ orbital RasmOverlayOrbital {
         (when (> (array/len @config.trap) 0) (emit RASM_FOCUS_RELEASE { owner: @config.id }))
         (set @entity.hasPanel false)
         (emit RASM_OVERLAY_DISMISSED { id: @config.id, reason: "escape" })
-      RASM_PLACE -> open when (array/some ?placed (fn p (= @p.id (str/concat @config.id ":panel"))))
+      RASM_PLACE -> open
         (set @entity.panel (let ((mine (default (array/find ?placed (fn p (= @p.id (str/concat @config.id ":panel")))) { id: "", rect: { x: 0, y: 0, w: 0, h: 0 } }))) @mine.rect))
         (set @entity.hasPanel true)
         (set @entity.paints (+ @entity.paints 1))
@@ -214,6 +214,7 @@ orbital RasmOverlayOrbital {
         @description "The surface size the scrim covers and the panel is placed in."
       RASM_PLACE { placed : [RasmPlaced]!  n : number }
         @description "Anchor's answer for the panel id, in anchor placement."
+      when (array/some ?placed (fn p (= @p.id (str/concat @config.id ":panel"))))
       RASM_POINTER { kind : "down" | "up" | "enter" | "leave" | "move"!  id : string!  x : number!  y : number! }
         @description "A press released on the scrim dismisses."
       RASM_KEYPRESS { target : string!  key : string!  shift : boolean!  alt : boolean!  ctrl : boolean!  meta : boolean! }

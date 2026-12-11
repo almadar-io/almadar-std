@@ -353,10 +353,11 @@ orbital BoardOrbital {
           filter: (and (or (= @config.matchField null) (= (default (object/get @entity @config.matchField) "") @config.matchValue)) (and (or (= @config.scopeField null) (= (object/get @entity @config.scopeField) @user.id)) (and (or (= @config.parentField null) (= (object/get @entity @config.parentField) @entity.boardParentId)) (if (= @config.searchRelation null) false (array/includes (array/map ?data (fn r (object/get @r id))) (object/get @entity @config.searchRelation))))))
         })
       REFETCH_FILTER -> viewing_board
+        (set @entity.filterSelections (array/concat (array/filter @entity.filterSelections (fn s (!= @s.field ?field))) (if (= ?value "") [] [{ field: ?field, value: ?value }])))
         (fetch BoardView {
           emit: { failure: BoardItemsLoadFailed, success: BoardItemsLoadedFetched }
           limit: @config.maxRows
-          filter: (and (or (= @config.matchField null) (= (default (object/get @entity @config.matchField) "") @config.matchValue)) (and (or (= @config.scopeField null) (= (object/get @entity @config.scopeField) @user.id)) (and (or (= @config.parentField null) (= (object/get @entity @config.parentField) @entity.boardParentId)) (or (= ?value "") (= (object/get @entity ?field) ?value)))))
+          filter: (and (or (= @config.matchField null) (= (default (object/get @entity @config.matchField) "") @config.matchValue)) (and (or (= @config.scopeField null) (= (object/get @entity @config.scopeField) @user.id)) (and (or (= @config.parentField null) (= (object/get @entity @config.parentField) @entity.boardParentId)) (array/every (array/concat (array/filter @entity.filterSelections (fn s (!= @s.field ?field))) (if (= ?value "") [] [{ field: ?field, value: ?value }])) (fn s (= (object/get @entity @s.field) @s.value))))))
         })
       APPLY_FILTERS -> viewing_board
         (set @entity.filterSelections ?selections)

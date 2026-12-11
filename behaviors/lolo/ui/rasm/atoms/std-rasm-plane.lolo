@@ -43,7 +43,7 @@ orbital RasmPlaneOrbital {
     state idle {
       INIT -> idle
       RASM_EXTENT -> idle
-      RASM_PLACE -> idle when (array/some ?placed (fn p (= @p.id @config.id)))
+      RASM_PLACE -> idle
         (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) @entity.rect @mine.rect)))
         (set @entity.origin (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) "" (default @mine.origin ""))))
         (set @entity.hasRect true)
@@ -51,7 +51,6 @@ orbital RasmPlaneOrbital {
         (emit PLANE_LAYOUT { n: @entity.layouts })
         (set @entity.paints (+ @entity.paints 1))
         (emit PLANE_PAINT { n: @entity.paints })
-      RASM_PLACE -> idle when (not (array/some ?placed (fn p (= @p.id @config.id))))
       RASM_MOTION -> idle
         (set @entity.reduced ?reduced)
       RASM_FOCUS -> idle
@@ -124,7 +123,7 @@ orbital RasmPlaneOrbital {
     state dragging {
       INIT -> idle
       RASM_EXTENT -> dragging
-      RASM_PLACE -> dragging when (array/some ?placed (fn p (= @p.id @config.id)))
+      RASM_PLACE -> dragging
         (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) @entity.rect @mine.rect)))
         (set @entity.origin (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) "" (default @mine.origin ""))))
         (set @entity.hasRect true)
@@ -132,7 +131,6 @@ orbital RasmPlaneOrbital {
         (emit PLANE_LAYOUT { n: @entity.layouts })
         (set @entity.paints (+ @entity.paints 1))
         (emit PLANE_PAINT { n: @entity.paints })
-      RASM_PLACE -> dragging when (not (array/some ?placed (fn p (= @p.id @config.id))))
       RASM_MOTION -> dragging
         (set @entity.reduced ?reduced)
       RASM_FOCUS -> dragging
@@ -175,7 +173,7 @@ orbital RasmPlaneOrbital {
     state moving {
       INIT -> idle
       RASM_EXTENT -> moving
-      RASM_PLACE -> moving when (array/some ?placed (fn p (= @p.id @config.id)))
+      RASM_PLACE -> moving
         (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) @entity.rect @mine.rect)))
         (set @entity.origin (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) "" (default @mine.origin ""))))
         (set @entity.hasRect true)
@@ -183,7 +181,6 @@ orbital RasmPlaneOrbital {
         (emit PLANE_LAYOUT { n: @entity.layouts })
         (set @entity.paints (+ @entity.paints 1))
         (emit PLANE_PAINT { n: @entity.paints })
-      RASM_PLACE -> moving when (not (array/some ?placed (fn p (= @p.id @config.id))))
       RASM_MOTION -> moving
         (set @entity.reduced ?reduced)
       RASM_FOCUS -> moving
@@ -321,6 +318,7 @@ orbital RasmPlaneOrbital {
     listens {
       RASM_PLACE { placed : [RasmPlaced]!  n : number }
         @description "Take the plane's own rect when it is placed and place the items in it."
+      when (array/some ?placed (fn p (= @p.id @config.id)))
       RASM_POINTER { kind : "down" | "up" | "enter" | "leave" | "move"!  id : string!  x : number!  y : number! }
         @description "A press on the plane starts a drag; moves carry the content; the release hands the speed to the inertia."
       RASM_KEYPRESS { target : string!  key : string!  shift : boolean!  alt : boolean!  ctrl : boolean!  meta : boolean! }

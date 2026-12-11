@@ -1254,6 +1254,8 @@ orbital ShareLinkReviewOrbital {
     days : number @description "The days of the hub link to issue." = 0
     managerName : string @description "The name of the person the hub link to issue is from." = ""
     key : string @description "The caller's key of the scope check in flight, echoed on its answer." = ""
+    queuedKeys : [string] @description "The keys of the scope checks that arrived while one was in flight, oldest first; one per key, the latest token." = []
+    queuedTokens : [string] @description "The token of each queued key, in the same order." = []
   }
 
   ;; The one resolver another page composes: turns a link token into who and what it names (the link id, its hub scope, the colleague's address), through LinkResolve's hash check, and refuses a link that is revoked, expired, unknown or not a hub link.
@@ -1271,10 +1273,34 @@ orbital ShareLinkReviewOrbital {
 
     state asking {
       INIT -> idle
+      SCOPE_ASK -> asking when (validate/required ?token)
+        (let ((at (array/indexOf @entity.queuedKeys (default ?key "")))) (do
+          (set @entity.queuedKeys (array/append (if (>= @at 0) (array/remove @entity.queuedKeys @at) @entity.queuedKeys) (default ?key "")))
+          (set @entity.queuedTokens (array/append (if (>= @at 0) (array/remove @entity.queuedTokens @at) @entity.queuedTokens) ?token))))
+      SCOPE_ASK -> asking
+        (emit LINK_SCOPE_REFUSED { key: (default ?key ""), code: "unknown" })
+      SCOPE_RESOLVED -> asking when (and (= ?key @entity.key) (= ?row.status "open") (= (default ?row.linkKind "item") "hub") (> (array/len @entity.queuedKeys) 0))
+        (emit LINK_SCOPE_FOUND { key: @entity.key, linkId: ?id, scopeId: (default ?row.scopeId ""), holderEmail: (default ?row.holderEmail ""), invitedBy: (default ?row.invitedBy "") })
+        (set @entity.key (array/first @entity.queuedKeys))
+        (emit LINK_SCOPE_RESOLVE { key: (array/first @entity.queuedKeys), token: (default (array/first @entity.queuedTokens) "") })
+        (set @entity.queuedKeys (array/drop @entity.queuedKeys 1))
+        (set @entity.queuedTokens (array/drop @entity.queuedTokens 1))
       SCOPE_RESOLVED -> idle when (and (= ?key @entity.key) (= ?row.status "open") (= (default ?row.linkKind "item") "hub"))
         (emit LINK_SCOPE_FOUND { key: @entity.key, linkId: ?id, scopeId: (default ?row.scopeId ""), holderEmail: (default ?row.holderEmail ""), invitedBy: (default ?row.invitedBy "") })
+      SCOPE_RESOLVED -> asking when (and (= ?key @entity.key) (> (array/len @entity.queuedKeys) 0))
+        (emit LINK_SCOPE_REFUSED { key: @entity.key, code: (if (= ?row.status "open") "scope" "closed") })
+        (set @entity.key (array/first @entity.queuedKeys))
+        (emit LINK_SCOPE_RESOLVE { key: (array/first @entity.queuedKeys), token: (default (array/first @entity.queuedTokens) "") })
+        (set @entity.queuedKeys (array/drop @entity.queuedKeys 1))
+        (set @entity.queuedTokens (array/drop @entity.queuedTokens 1))
       SCOPE_RESOLVED -> idle when (= ?key @entity.key)
         (emit LINK_SCOPE_REFUSED { key: @entity.key, code: (if (= ?row.status "open") "scope" "closed") })
+      SCOPE_REFUSED -> asking when (and (= ?key @entity.key) (> (array/len @entity.queuedKeys) 0))
+        (emit LINK_SCOPE_REFUSED { key: @entity.key, code: ?code })
+        (set @entity.key (array/first @entity.queuedKeys))
+        (emit LINK_SCOPE_RESOLVE { key: (array/first @entity.queuedKeys), token: (default (array/first @entity.queuedTokens) "") })
+        (set @entity.queuedKeys (array/drop @entity.queuedKeys 1))
+        (set @entity.queuedTokens (array/drop @entity.queuedTokens 1))
       SCOPE_REFUSED -> idle when (= ?key @entity.key)
         (emit LINK_SCOPE_REFUSED { key: @entity.key, code: ?code })
     }

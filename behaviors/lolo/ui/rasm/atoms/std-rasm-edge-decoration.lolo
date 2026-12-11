@@ -36,11 +36,10 @@ orbital RasmEdgeDecorationOrbital {
         (set @entity.dir ?direction)
         (set @entity.paints (+ @entity.paints 1))
         (emit EDGE_DECORATION_PAINT { n: @entity.paints })
-      RASM_PLACE -> ready when (array/some ?placed (fn p (= @p.id @config.id)))
+      RASM_PLACE -> ready
         (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) null @mine.rect)))
         (set @entity.paints (+ @entity.paints 1))
         (emit EDGE_DECORATION_PAINT { n: @entity.paints })
-      RASM_PLACE -> ready when (not (array/some ?placed (fn p (= @p.id @config.id))))
       EDGE_DECORATION_PAINT -> ready when (!= @entity.rect null)
         (let ((r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 })) (lk (default (object/get @entity.looks (str/concat "edge-decoration/" @config.variant "/idle") null) {})) (w (math/max 4 @config.width)))
           (let ((n (math/ceil (/ @r.h @w))) (sides (if (= @config.side "both") ["left" "right"] [@config.side])))
@@ -78,6 +77,7 @@ orbital RasmEdgeDecorationOrbital {
         @description "The reading direction; the layout mirrors under rtl."
       RASM_PLACE { placed : [RasmPlaced]!  n : number }
         @description "Take the control's rect when it is placed."
+      when (array/some ?placed (fn p (= @p.id @config.id)))
     }
 
     config {

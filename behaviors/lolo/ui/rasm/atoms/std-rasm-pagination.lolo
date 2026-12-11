@@ -44,12 +44,11 @@ orbital RasmPaginationOrbital {
         (set @entity.dir ?direction)
         (set @entity.paints (+ @entity.paints 1))
         (emit PAGINATION_PAINT { n: @entity.paints })
-      RASM_PLACE -> ready when (array/some ?placed (fn p (= @p.id @config.id)))
+      RASM_PLACE -> ready
         (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) { x: 0, y: 0, w: 0, h: 0 } @mine.rect)))
         (set @entity.hasRect true)
         (set @entity.paints (+ @entity.paints 1))
         (emit PAGINATION_PAINT { n: @entity.paints })
-      RASM_PLACE -> ready when (not (array/some ?placed (fn p (= @p.id @config.id))))
       RASM_POINTER -> ready when (and (= ?kind "up") (array/some (let ((xs : [RasmNavItem] (let ((win (math/max 1 (math/min @config.maxVisiblePages @config.totalPages)))) (let ((first (math/clamp (- @entity.page (default (math/floor (default (/ @win 2) 0)) 0)) 1 (math/max 1 (+ (- @config.totalPages @win) 1))))) (array/concat [{ id: "prev", label: @config.prevLabel, disabled: (<= @entity.page 1) }] (array/map (array/range @win) (fn k { id: (str/concat "p" (+ @first @k)), label: (let ((kk (as { k: (str/concat "" (+ @first @k)) } RasmKey))) @kk.k) })) [{ id: "next", label: @config.nextLabel, disabled: (>= @entity.page @config.totalPages) }]))))) @xs) (fn it (and (not (default @it.disabled false)) (= ?id (str/concat @config.id ":item:" @it.id))))))
         (let ((hit (array/find (let ((xs : [RasmNavItem] (let ((win (math/max 1 (math/min @config.maxVisiblePages @config.totalPages)))) (let ((first (math/clamp (- @entity.page (default (math/floor (default (/ @win 2) 0)) 0)) 1 (math/max 1 (+ (- @config.totalPages @win) 1))))) (array/concat [{ id: "prev", label: @config.prevLabel, disabled: (<= @entity.page 1) }] (array/map (array/range @win) (fn k { id: (str/concat "p" (+ @first @k)), label: (let ((kk (as { k: (str/concat "" (+ @first @k)) } RasmKey))) @kk.k) })) [{ id: "next", label: @config.nextLabel, disabled: (>= @entity.page @config.totalPages) }]))))) @xs) (fn it (= ?id (str/concat @config.id ":item:" @it.id))))))
           (do
@@ -113,6 +112,7 @@ orbital RasmPaginationOrbital {
         @description "The reading direction: start and end follow it."
       RASM_PLACE { placed : [RasmPlaced]!  n : number }
         @description "Take this atom's rect when it is placed."
+      when (array/some ?placed (fn p (= @p.id @config.id)))
       RASM_POINTER { kind : "down" | "up" | "enter" | "leave" | "move"!  id : string!  x : number!  y : number! }
         @description "A pointer event from the surface; the atom acts on the ids it painted."
       RASM_ITEM_ACTIVE { id : string!  active : string! }

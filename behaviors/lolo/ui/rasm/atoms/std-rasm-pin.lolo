@@ -25,11 +25,10 @@ orbital RasmPinOrbital {
       RASM_DIRECTION -> ready
         (set @entity.dir ?direction)
         (emit PIN_PLACE { })
-      RASM_PLACE -> ready when (array/some ?placed (fn p (= @p.id @config.anchor)))
+      RASM_PLACE -> ready
         (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.anchor))))) @mine.rect))
         (set @entity.origin (let ((mine (array/find ?placed (fn p (= @p.id @config.anchor))))) (default @mine.origin "")))
         (emit PIN_PLACE { })
-      RASM_PLACE -> ready when (not (array/some ?placed (fn p (= @p.id @config.anchor))))
       RASM_RESIZE -> ready
         (set @entity.viewH ?height)
         (emit PIN_PLACE { })
@@ -58,6 +57,7 @@ orbital RasmPinOrbital {
         @description "The surface's reading direction: the pinned corner follows the reading end."
       RASM_PLACE { placed : [RasmPlaced]!  n : number }
         @description "Take the anchor's rect when it is placed and place the child."
+      when (array/some ?placed (fn p (= @p.id @config.anchor)))
       RASM_RESIZE { width : number!  height : number! }
         @description "Take the surface height: a bottom-edge child sits that far down from the anchor's top."
       RASM_BREAKPOINT { name : "phone" | "tablet" | "desktop" | "wide"!  width : number!  chain : [string]! }

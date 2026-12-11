@@ -35,11 +35,10 @@ orbital RasmWaveformOrbital {
         (set @entity.looks ?looks)
         (set @entity.paints (+ @entity.paints 1))
         (emit WAVE_PAINT { n: @entity.paints })
-      RASM_PLACE -> ready when (array/some ?placed (fn p (= @p.id @config.id)))
+      RASM_PLACE -> ready
         (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) null @mine.rect)))
         (set @entity.paints (+ @entity.paints 1))
         (emit WAVE_PAINT { n: @entity.paints })
-      RASM_PLACE -> ready when (not (array/some ?placed (fn p (= @p.id @config.id))))
       RASM_WAVE_SET -> ready when (= ?id @config.id)
         (set @entity.samples ?samples)
         (set @entity.marks ?marks)
@@ -124,6 +123,7 @@ orbital RasmWaveformOrbital {
         @description "Store the looks and repaint."
       RASM_PLACE { placed : [RasmPlaced]!  n : number }
         @description "Take the strip's rect when it is placed."
+      when (array/some ?placed (fn p (= @p.id @config.id)))
       RASM_POINTER { kind : "down" | "up" | "enter" | "leave" | "move"!  id : string!  x : number!  y : number!  index : number }
         @description "A press on the strip announces where it landed while `pressable` is on."
       RASM_WAVE_SET { id : string!  samples : [number]!  marks : [RasmWaveMark]!  ticks : [number]! }

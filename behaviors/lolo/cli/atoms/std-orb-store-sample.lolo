@@ -1,0 +1,135 @@
+app std-orb-store-sample [
+  version: "1.0.0",
+  inbound: ["cli-store-sample"],
+  kernel: { "guest": [spawn, declared] },
+  fs: { cwd: "**/*.orb": [read], cwd: "**/*.lolo": [read], "/srv/orb/apps/**": [read], "/**/*.orb": [read] },
+  description: "std-orb-store-sample — the `orb store-sample --size <n> --app <name> -- <app.orb> <Entity.field>...` command (G-CROSS-850). It reads the app's program (program/read) and the app.env of its current release (the same NAME=value lines std-program-host opens an app with, so a driver-bound store opens), opens it as a guest (program/open) and, for each Entity.field named, asks the app's store for up to n raw rows with store/sample, a program-session step that reads no policy and checks no row shape. It prints { cells: [{ entity, field, value }] } as JSON, so a release can check the stored values against its new declaration before it replaces the old one (std-deploy-host)."
+]
+uses Spec from "almadar-std/orb-store-sample"
+type OrbCommandArgs = { argv : [string]!, cwd : string! }
+type SampleTarget = { entity : string!, field : string! }
+type SampleValue = string | number | boolean
+type SampleCell = { entity : string!, field : string!, value : SampleValue }
+type SampleMisfit = { entity : string!, id : string!, reason : string! }
+type SampleCells = { cells : [SampleCell]!, misfits : [SampleMisfit]! }
+
+orbital OrbStoreSampleOrbital {
+  entity OrbStoreSampleRun [runtime] {
+    id : string!
+    argv : [string] = []
+    size : number = 0
+    app : string = ""
+    path : string = ""
+    env : Map string string = {}
+    targets : [SampleTarget] = []
+    cursor : number = 0
+    guest : string = ""
+    cells : [SampleCell] = []
+    misfits : [SampleMisfit] = []
+  }
+
+  trait OrbStoreSample -> OrbStoreSampleRun {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      SAMPLE_CALLED -> ready when (= (json/parse @payload.rawBody OrbCommandArgs) null)
+        (emit SAMPLE_ANSWERED { status: 400, body: "usage: orb store-sample --size <n> --app <name> -- <app.orb> <Entity.field>..." })
+      SAMPLE_CALLED -> ready when (and (!= (json/parse @payload.rawBody OrbCommandArgs) null) (not (and (= (default (array/nth (object/get (json/parse @payload.rawBody OrbCommandArgs) "argv") 0) "") "--size") (!= (str/to-number (default (array/nth (object/get (json/parse @payload.rawBody OrbCommandArgs) "argv") 1) "")) null) (= (default (array/nth (object/get (json/parse @payload.rawBody OrbCommandArgs) "argv") 2) "") "--app") (validate/pattern (default (array/nth (object/get (json/parse @payload.rawBody OrbCommandArgs) "argv") 3) "") "^[A-Za-z0-9_-][A-Za-z0-9._-]*$") (= (default (array/nth (object/get (json/parse @payload.rawBody OrbCommandArgs) "argv") 4) "") "--") (>= (array/len (object/get (json/parse @payload.rawBody OrbCommandArgs) "argv")) 7) (str/endsWith (default (array/nth (object/get (json/parse @payload.rawBody OrbCommandArgs) "argv") 5) "") "app.orb"))))
+        (emit SAMPLE_ANSWERED { status: 400, body: "usage: orb store-sample --size <n> --app <name> -- <app.orb> <Entity.field>..." })
+      SAMPLE_CALLED -> envReading when (and (!= (json/parse @payload.rawBody OrbCommandArgs) null) (and (= (default (array/nth (object/get (json/parse @payload.rawBody OrbCommandArgs) "argv") 0) "") "--size") (!= (str/to-number (default (array/nth (object/get (json/parse @payload.rawBody OrbCommandArgs) "argv") 1) "")) null) (= (default (array/nth (object/get (json/parse @payload.rawBody OrbCommandArgs) "argv") 2) "") "--app") (validate/pattern (default (array/nth (object/get (json/parse @payload.rawBody OrbCommandArgs) "argv") 3) "") "^[A-Za-z0-9_-][A-Za-z0-9._-]*$") (= (default (array/nth (object/get (json/parse @payload.rawBody OrbCommandArgs) "argv") 4) "") "--") (>= (array/len (object/get (json/parse @payload.rawBody OrbCommandArgs) "argv")) 7) (str/endsWith (default (array/nth (object/get (json/parse @payload.rawBody OrbCommandArgs) "argv") 5) "") "app.orb")))
+        (set @entity.argv (object/get (json/parse @payload.rawBody OrbCommandArgs) "argv"))
+        (set @entity.size (default (str/to-number (default (array/nth (object/get (json/parse @payload.rawBody OrbCommandArgs) "argv") 1) "")) 0))
+        (set @entity.app (default (array/nth (object/get (json/parse @payload.rawBody OrbCommandArgs) "argv") 3) ""))
+        (set @entity.path (default (array/nth (object/get (json/parse @payload.rawBody OrbCommandArgs) "argv") 5) ""))
+        (set @entity.targets (array/map (array/drop (object/get (json/parse @payload.rawBody OrbCommandArgs) "argv") 6) (fn t (let ((parts (str/split @t "."))) { entity: (default (array/first @parts) ""), field: (str/join (array/drop @parts 1) ".") }))))
+        (set @entity.cursor 0)
+        (set @entity.cells [])
+        (set @entity.misfits [])
+        (os/read-file (str/concat @config.appsDir "/" (default (array/nth (object/get (json/parse @payload.rawBody OrbCommandArgs) "argv") 3) "") "/current/app.env") { emit: { success: SAMPLE_ENV_READ, failure: SAMPLE_ENV_UNREAD } })
+    }
+
+    state envReading {
+      INIT -> envReading
+      SAMPLE_ENV_READ -> reading
+        (let ((entries (array/map (array/filter (array/map (str/split (default (bytes/to-string @payload.value.data) "") "\n") (fn l (str/trim @l))) (fn l (and (!= @l "") (not (str/startsWith @l "#")) (str/includes @l "=")))) (fn l (let ((parts (str/split @l "=")) (raw (str/trim (str/join (array/drop (str/split @l "=") 1) "=")))) [(str/trim (default (array/first @parts) "")) (if (str/startsWith @raw "\"") (json/parse @raw string) @raw)])))))
+          (set @entity.env (object/fromEntries @entries)))
+        (program/read "" { resolve: true text: false path: @entity.path } { key: "program" emit: { success: SAMPLE_PROGRAM, failure: SAMPLE_FAILED } })
+      SAMPLE_ENV_UNREAD -> reading when (= (default @payload.kind "") "not-found")
+        (set @entity.env {})
+        (program/read "" { resolve: true text: false path: @entity.path } { key: "program" emit: { success: SAMPLE_PROGRAM, failure: SAMPLE_FAILED } })
+      SAMPLE_ENV_UNREAD -> ready when (!= (default @payload.kind "") "not-found")
+        (emit SAMPLE_ANSWERED { status: 500, body: (str/concat "store-sample: app.env could not be read: " (default @payload.error "")) })
+      SAMPLE_FAILED -> ready
+        (emit SAMPLE_ANSWERED { status: 500, body: (str/concat "store-sample: " (default @payload.error "")) })
+    }
+
+    state reading {
+      INIT -> reading
+      SAMPLE_PROGRAM -> opening
+        (program/open @payload.value.program { declared: true, env: @entity.env } { emit: { success: SAMPLE_OPENED, failure: SAMPLE_FAILED } })
+      SAMPLE_FAILED -> ready
+        (emit SAMPLE_ANSWERED { status: 500, body: (str/concat "store-sample: " (default @payload.error "")) })
+    }
+
+    state opening {
+      INIT -> opening
+      SAMPLE_OPENED -> sampling
+        (set @entity.guest @payload.value.guest)
+        (store/sample { guest: @payload.value.guest, entity: (object/get (default (array/nth @entity.targets 0) { entity: "", field: "" }) "entity"), fields: [(object/get (default (array/nth @entity.targets 0) { entity: "", field: "" }) "field")], limit: @entity.size } { emit: { success: SAMPLE_READ, failure: SAMPLE_FAILED } })
+      SAMPLE_FAILED -> ready
+        (emit SAMPLE_ANSWERED { status: 500, body: (str/concat "store-sample: " (default @payload.error "")) })
+    }
+
+    state sampling {
+      INIT -> sampling
+      SAMPLE_READ -> sampling when (< (+ @entity.cursor 1) (array/len @entity.targets))
+        (set @entity.cells (array/concat @entity.cells (default (object/get @payload.value "cells") [])))
+        (set @entity.misfits (array/concat @entity.misfits (default (object/get @payload.value "misfits") [])))
+        (set @entity.cursor (+ @entity.cursor 1))
+        (store/sample { guest: @entity.guest, entity: (object/get (default (array/nth @entity.targets (+ @entity.cursor 1)) { entity: "", field: "" }) "entity"), fields: [(object/get (default (array/nth @entity.targets (+ @entity.cursor 1)) { entity: "", field: "" }) "field")], limit: @entity.size } { emit: { success: SAMPLE_READ, failure: SAMPLE_FAILED } })
+      SAMPLE_READ -> ready when (>= (+ @entity.cursor 1) (array/len @entity.targets))
+        (emit SAMPLE_ANSWERED { status: 200, body: (json/stringify { cells: (array/concat @entity.cells (default (object/get @payload.value "cells") [])), misfits: (array/concat @entity.misfits (default (object/get @payload.value "misfits") [])) }) })
+      SAMPLE_FAILED -> ready
+        (emit SAMPLE_ANSWERED { status: 500, body: (str/concat "store-sample: " (default @payload.error "")) })
+    }
+
+    emits {
+      SAMPLE_ANSWERED -> internal {
+        status : number!
+        body : string!
+      }
+        @description "Internal: the command's answer, which the cli hook prints."
+        @tier "internal"
+    }
+
+    config {
+      appsDir : string = "/srv/orb/apps"
+        @label "Apps folder"
+        @description "The folder holding one subfolder per app (the std-deploy-host layout), each with its release at <appsDir>/<app>/current holding app.env, which the app opens with (NAME=value lines, as std-program-host reads it); a composer that moves it grants fs read on its own folder."
+    }
+
+    listens {
+      SAMPLE_CALLED -> inbound "cli-store-sample" answers SAMPLE_ANSWERED {
+        headers : Map string string
+        rawBody : string!
+      }
+        @description "Run `orb store-sample` with its arguments and working directory."
+        @synonyms "orb store-sample, sample stored rows, read stored values raw"
+      SAMPLE_PROGRAM { value : { program : string } }
+        @description "The app's program, read and resolved."
+      SAMPLE_ENV_READ { value : { data : bytes! }! }
+        @description "The app.env beside the app's program, read."
+      SAMPLE_ENV_UNREAD { error : string, kind : string }
+        @description "The app.env could not be read: not-found opens the app with no env of its own, anything else fails."
+      SAMPLE_OPENED { value : { guest : string! } }
+        @description "The app opened as a guest."
+      SAMPLE_READ { value : SampleCells! }
+        @description "One entity.field's raw cells."
+      SAMPLE_FAILED { error : string }
+        @description "The program could not be read, opened or sampled."
+    }
+  }
+
+  page boot as OrbStoreSampleOrbitalStart -> OrbStoreSample
+}

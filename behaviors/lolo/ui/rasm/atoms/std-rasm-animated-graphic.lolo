@@ -36,11 +36,10 @@ orbital RasmAnimatedGraphicOrbital {
         (set @entity.dir ?direction)
         (set @entity.paints (+ @entity.paints 1))
         (emit ANIMATED_GRAPHIC_PAINT { n: @entity.paints })
-      RASM_PLACE -> ready when (array/some ?placed (fn p (= @p.id @config.id)))
+      RASM_PLACE -> ready
         (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) null @mine.rect)))
         (set @entity.paints (+ @entity.paints 1))
         (emit ANIMATED_GRAPHIC_PAINT { n: @entity.paints })
-      RASM_PLACE -> ready when (not (array/some ?placed (fn p (= @p.id @config.id))))
       ANIMATED_GRAPHIC_PAINT -> ready when (and (!= @entity.rect null) (!= @config.src ""))
         (let ((r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 })) (al : MessageKey? @config.alt) (anim (if @config.animate (if (= @config.animation "pulse") { durationMs: @config.durationMs, loop: true, keyframes: [{ at: 0, opacity: 1, offsetY: 0 }, { at: 0.5, opacity: 0.55, offsetY: 0 }, { at: 1, opacity: 1, offsetY: 0 }] } { durationMs: @config.durationMs, loop: false, keyframes: [{ at: 0, opacity: 0, offsetY: 0 }, { at: 1, opacity: 1, offsetY: 0 }] }) null)))
           (emit RASM_PAINT {
@@ -75,6 +74,7 @@ orbital RasmAnimatedGraphicOrbital {
         @description "The reading direction; the layout mirrors under rtl."
       RASM_PLACE { placed : [RasmPlaced]!  n : number }
         @description "Take the control's rect when it is placed."
+      when (array/some ?placed (fn p (= @p.id @config.id)))
     }
 
     config {

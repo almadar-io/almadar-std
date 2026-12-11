@@ -10,6 +10,9 @@ type FleetAuthSpec = { issuer : string!, googleClientId : string!, app : string?
 type FleetAppSpec = { name : string!, program : string!, site : string, clientBuild : string, clientDir : string, staticDir : string, dataDir : string, env : Map string string, firestoreDatabase : string, database : string, clientOrigin : string, auth : FleetAuthSpec? }
 type StackReload = { service : string!, argv : [string]! }
 type StackMount = { file : string!, service : string! }
+type SampleTarget = { entity : string!, field : string! }
+type SampledMisfit = { entity : string!, id : string!, reason : string! }
+type SampleAnswer = { misfits : [SampledMisfit]! }
 type FleetResult = { app : string!, version : number!, ok : boolean!, failures : [string]! }
 
 orbital DeployHostOrbital {
@@ -73,6 +76,8 @@ orbital DeployHostOrbital {
     owner : string @description "DeployHost's owner knob, carried with the run: the data folder is handed to it." = ""
     database : string @description "The Postgres database and role ensured before the release is numbered; empty for none." = ""
     storedProgram : string @description "The app.orb of the release current held, read before the new release is checked against it; empty when there was none." = ""
+    sampleSize : number @description "DeployHost's sampleSize knob, carried with the run: the rows sampled per entity from the store." = 200
+    sampleTargets : [SampleTarget] @description "The persistent fields whose declared type or values changed since the release current held (row/fits `changed`), each checked against a sample of the stored values before the release goes live." = []
   }
 
   entity ClientReleaseRun [runtime] {
@@ -172,6 +177,7 @@ orbital DeployHostOrbital {
         (set @entity.dataDir @payload.dataDir)
         (set @entity.owner @payload.owner)
         (set @entity.database (default @payload.database ""))
+        (set @entity.sampleSize (default @payload.sampleSize 200))
         (set @entity.version 0)
         (emit AR_REMOTE { stage: (str/concat @payload.app "|number"), host: @payload.host, cmd: (str/concat "mkdir -p '" (str/join (str/split (str/concat @payload.root "/apps/" @payload.app "/releases") "'") "'\\''") "' && cd '" (str/join (str/split (str/concat @payload.root "/apps/" @payload.app) "'") "'\\''") "' && ls -1 releases | grep -E '^[0-9]+$' | sort -n | tail -n 1; true") })
       AR_START -> ensuring when (!= (default @payload.database "") "")
@@ -183,6 +189,7 @@ orbital DeployHostOrbital {
         (set @entity.dataDir @payload.dataDir)
         (set @entity.owner @payload.owner)
         (set @entity.database (default @payload.database ""))
+        (set @entity.sampleSize (default @payload.sampleSize 200))
         (set @entity.version 0)
         (emit AR_REMOTE { stage: (str/concat @payload.app "|database"), host: @payload.host, cmd: (str/concat "cd '" (str/join (str/split (str/concat @payload.root "/stack") "'") "'\\''") "' && for i in $(seq 1 30); do docker compose exec -T postgres pg_isready -U postgres -q && break; sleep 2; done && PW0=$(grep '^POSTGRES_PASSWORD=' .env | cut -d= -f2-) && PW=$(printf '%s' \"$PW0\" | sed \"s/'/''/g\") && PP=$(printf '%s' \"$PW0\" | sed 's/[\\\\:]/\\\\&/g') && { docker compose exec -T postgres psql -U postgres -tAc \"SELECT 1 FROM pg_roles WHERE rolname='" @payload.database "'\" | grep -q 1 || printf \"CREATE ROLE " @payload.database " LOGIN PASSWORD '%s';
 \" \"$PW\" | docker compose exec -T postgres psql -U postgres -v ON_ERROR_STOP=1; } && { docker compose exec -T postgres psql -U postgres -tAc \"SELECT 1 FROM pg_database WHERE datname='" @payload.database "'\" | grep -q 1 || docker compose exec -T postgres psql -U postgres -v ON_ERROR_STOP=1 -c \"CREATE DATABASE " @payload.database " OWNER " @payload.database "\"; } && docker compose exec -T postgres psql -U postgres -d postgres -v ON_ERROR_STOP=1 -c \"CREATE EXTENSION IF NOT EXISTS pg_stat_statements\" && " (str/join (array/map (default @payload.extensions []) (fn ax (str/concat "docker compose exec -T postgres psql -U postgres -d " @payload.database " -v ON_ERROR_STOP=1 -c \"CREATE EXTENSION IF NOT EXISTS " @ax "\" && "))) "") "mkdir -p pgpass.d && { for i in $(seq 1 100); do mkdir pgpass.d/.lock 2>/dev/null && break; sleep 0.2; done; touch pgpass.d/pgpass; grep -v '^postgres:5432:" @payload.database ":' pgpass.d/pgpass > pgpass.d/pgpass.next; printf 'postgres:5432:" @payload.database ":" @payload.database ":%s\\n' \"$PP\" >> pgpass.d/pgpass.next; chmod 600 pgpass.d/pgpass.next; [ -z '" (str/join (str/split @payload.owner "'") "'\\''") "' ] || chown '" (str/join (str/split @payload.owner "'") "'\\''") "' pgpass.d/pgpass.next; mv pgpass.d/pgpass.next pgpass.d/pgpass; rmdir pgpass.d/.lock; }") })
@@ -288,10 +295,9 @@ orbital DeployHostOrbital {
 
     state fitDeclared {
       INIT -> fitDeclared
-      AR_REMOTE_DONE -> linking when (and (= @payload.exitCode 0) (= @entity.dataDir "") (and (!= (str/trim @payload.stdout) "") (and (!= (row/fits @entity.storedProgram @payload.stdout) null) (= (object/get (row/fits @entity.storedProgram @payload.stdout) "fits") true))))
-        (emit AR_REMOTE { stage: (str/concat @entity.app "|link"), host: @entity.host, cmd: (str/concat "cd '" (str/join (str/split (str/concat @entity.root "/apps/" @entity.app) "'") "'\\''") "' && if [ -d current ] && [ ! -L current ]; then mkdir -p releases && rm -rf releases/0 && mv current releases/0; fi && ln -sfn 'releases/" @entity.version "' current.next && perl -e 'rename shift, shift or exit 1' current.next current && { cd releases && ls -1 | sort -rn | tail -n +" (+ (if (< @entity.keep 1) 1 @entity.keep) 1) " | while read -r d; do rm -rf -- \"$d\"; done; true; }") })
-      AR_REMOTE_DONE -> dataFolder when (and (= @payload.exitCode 0) (!= @entity.dataDir "") (and (!= (str/trim @payload.stdout) "") (and (!= (row/fits @entity.storedProgram @payload.stdout) null) (= (object/get (row/fits @entity.storedProgram @payload.stdout) "fits") true))))
-        (emit AR_REMOTE { stage: (str/concat @entity.app "|data-folder"), host: @entity.host, cmd: (str/concat "mkdir -p '" (str/join (str/split (str/concat @entity.root "/data/" @entity.app) "'") "'\\''") "'") })
+      AR_REMOTE_DONE -> sampling when (and (= @payload.exitCode 0) (and (!= (str/trim @payload.stdout) "") (and (!= (row/fits @entity.storedProgram @payload.stdout) null) (= (object/get (row/fits @entity.storedProgram @payload.stdout) "fits") true))))
+        (set @entity.sampleTargets (array/map (object/get (row/fits @entity.storedProgram @payload.stdout) "changed") (fn c (let ((tg : SampleTarget { entity: @c.entity, field: @c.field })) @tg))))
+        (emit AR_SAMPLE_PLAN { app: @entity.app })
       AR_REMOTE_DONE -> idle when (and (= @payload.exitCode 0) (= (str/trim @payload.stdout) ""))
         (emit AR_FAILED { app: @entity.app, step: "fit", error: "the new release's app.orb reads empty, so it cannot be checked against the stored rows" })
         (set @entity.app "")
@@ -337,6 +343,64 @@ orbital DeployHostOrbital {
         (set @entity.root "")
         (set @entity.keep 0)
         (set @entity.storedProgram "")
+    }
+
+    state sampling {
+      INIT -> sampling
+      AR_SAMPLE_PLAN -> linking when (and (= (array/len @entity.sampleTargets) 0) (= @entity.dataDir ""))
+        (emit AR_REMOTE { stage: (str/concat @entity.app "|link"), host: @entity.host, cmd: (str/concat "cd '" (str/join (str/split (str/concat @entity.root "/apps/" @entity.app) "'") "'\\''") "' && if [ -d current ] && [ ! -L current ]; then mkdir -p releases && rm -rf releases/0 && mv current releases/0; fi && ln -sfn 'releases/" @entity.version "' current.next && perl -e 'rename shift, shift or exit 1' current.next current && { cd releases && ls -1 | sort -rn | tail -n +" (+ (if (< @entity.keep 1) 1 @entity.keep) 1) " | while read -r d; do rm -rf -- \"$d\"; done; true; }") })
+      AR_SAMPLE_PLAN -> dataFolder when (and (= (array/len @entity.sampleTargets) 0) (!= @entity.dataDir ""))
+        (emit AR_REMOTE { stage: (str/concat @entity.app "|data-folder"), host: @entity.host, cmd: (str/concat "mkdir -p '" (str/join (str/split (str/concat @entity.root "/data/" @entity.app) "'") "'\\''") "'") })
+      AR_SAMPLE_PLAN -> sampleReading when (> (array/len @entity.sampleTargets) 0)
+        (emit AR_REMOTE { stage: (str/concat @entity.app "|sample"), host: @entity.host, cmd: (str/concat "cd '" (str/join (str/split (str/concat @entity.root "/apps/" @entity.app) "'") "'\\''") "' && orb store-sample --size " @entity.sampleSize " --app '" @entity.app "' -- current/app.orb" (str/join (array/map @entity.sampleTargets (fn t (str/concat " '" (str/join (str/split (str/concat @t.entity "." @t.field) "'") "'\\''") "'"))) "")) })
+    }
+
+    state sampleReading {
+      INIT -> sampleReading
+      AR_REMOTE_DONE -> linking when (and (= @payload.exitCode 0) (!= (json/parse @payload.stdout SampleAnswer) null) (= (array/len (object/get (json/parse @payload.stdout SampleAnswer) "misfits")) 0) (= @entity.dataDir ""))
+        (emit AR_REMOTE { stage: (str/concat @entity.app "|link"), host: @entity.host, cmd: (str/concat "cd '" (str/join (str/split (str/concat @entity.root "/apps/" @entity.app) "'") "'\\''") "' && if [ -d current ] && [ ! -L current ]; then mkdir -p releases && rm -rf releases/0 && mv current releases/0; fi && ln -sfn 'releases/" @entity.version "' current.next && perl -e 'rename shift, shift or exit 1' current.next current && { cd releases && ls -1 | sort -rn | tail -n +" (+ (if (< @entity.keep 1) 1 @entity.keep) 1) " | while read -r d; do rm -rf -- \"$d\"; done; true; }") })
+      AR_REMOTE_DONE -> dataFolder when (and (= @payload.exitCode 0) (!= (json/parse @payload.stdout SampleAnswer) null) (= (array/len (object/get (json/parse @payload.stdout SampleAnswer) "misfits")) 0) (!= @entity.dataDir ""))
+        (emit AR_REMOTE { stage: (str/concat @entity.app "|data-folder"), host: @entity.host, cmd: (str/concat "mkdir -p '" (str/join (str/split (str/concat @entity.root "/data/" @entity.app) "'") "'\\''") "'") })
+      AR_REMOTE_DONE -> idle when (and (= @payload.exitCode 0) (!= (json/parse @payload.stdout SampleAnswer) null) (> (array/len (object/get (json/parse @payload.stdout SampleAnswer) "misfits")) 0))
+        (emit AR_FAILED { app: @entity.app, step: "fit", error: (str/concat "the stored rows do not fit the new declaration: " (str/join (array/map (object/get (json/parse @payload.stdout SampleAnswer) "misfits") (fn m (str/concat @m.entity " " @m.id ": " @m.reason))) "; ") "; declare a migration") })
+        (set @entity.app "")
+        (set @entity.localDir "")
+        (set @entity.version 0)
+        (set @entity.host "")
+        (set @entity.root "")
+        (set @entity.keep 0)
+        (set @entity.storedProgram "")
+        (set @entity.sampleTargets [])
+      AR_REMOTE_DONE -> idle when (and (= @payload.exitCode 0) (= (json/parse @payload.stdout SampleAnswer) null))
+        (emit AR_FAILED { app: @entity.app, step: "fit", error: "the stored-row sample could not be read, so the new declaration is not checked against the rows; declare a migration or fix the read" })
+        (set @entity.app "")
+        (set @entity.localDir "")
+        (set @entity.version 0)
+        (set @entity.host "")
+        (set @entity.root "")
+        (set @entity.keep 0)
+        (set @entity.storedProgram "")
+        (set @entity.sampleTargets [])
+      AR_REMOTE_DONE -> idle when (!= @payload.exitCode 0)
+        (emit AR_FAILED { app: @entity.app, step: "fit", error: (str/concat "the stored rows could not be sampled: " @payload.stderr) })
+        (set @entity.app "")
+        (set @entity.localDir "")
+        (set @entity.version 0)
+        (set @entity.host "")
+        (set @entity.root "")
+        (set @entity.keep 0)
+        (set @entity.storedProgram "")
+        (set @entity.sampleTargets [])
+      AR_REMOTE_FAILED -> idle
+        (emit AR_FAILED { app: @entity.app, step: "fit", error: (str/concat "the stored rows could not be sampled: " @payload.error) })
+        (set @entity.app "")
+        (set @entity.localDir "")
+        (set @entity.version 0)
+        (set @entity.host "")
+        (set @entity.root "")
+        (set @entity.keep 0)
+        (set @entity.storedProgram "")
+        (set @entity.sampleTargets [])
     }
 
     state dataFolder {
@@ -444,10 +508,14 @@ orbital DeployHostOrbital {
         @tier "internal"
       AR_REMOTE -> internal { stage : string!  cmd : string!  host : string! }
         @tier "internal"
+      AR_SAMPLE_PLAN -> internal { app : string! }
+        @tier "internal"
     }
 
     listens {
-      AR_START { app : string!  localDir : string!  host : string!  root : string!  keep : number!  dataDir : string!  owner : string!  database : string? extensions : [string]? }
+      AR_SAMPLE_PLAN { app : string! }
+        @tier "internal"
+      AR_START { app : string!  localDir : string!  host : string!  root : string!  keep : number!  dataDir : string!  owner : string!  database : string? extensions : [string]? sampleSize : number? }
         @tier "internal"
       AR_RSYNC_DONE { stage : string!  exitCode : number!  signal : number!  stdout : string!  stdoutBytes : bytes!  stderr : string! }
         @tier "internal"
@@ -505,6 +573,11 @@ orbital DeployHostOrbital {
         @description "How many releases an app deploy leaves per app (the newest ones), and how many docker image tags a runtime deploy leaves (at least 2: the running one and the one before it)."
         @synonyms "retention"
         @tier "domain"
+      sampleSize : number = 200
+        @label "Rows sampled"
+        @description "How many stored rows per entity a deploy reads, through the app's own store on the server, to check a field whose declared type changed against the values it holds. A value that does not fit the new type refuses the release; a failed read refuses it too."
+        @synonyms "store sample, migration check"
+        @tier "policy"
       pruneBuildCache : boolean = false
         @label "Clear build cache"
         @description "After a healthy runtime deploy, also delete docker's whole build cache on the server (docker builder prune -af), so cached layers from earlier builds do not pile up; the next build starts cold."
@@ -575,7 +648,7 @@ orbital DeployHostOrbital {
         (emit DH_APP_FAILED { app: @payload.app, step: "busy", error: "a deploy of this app is in flight" })
       DEPLOY_APP -> idle when (and (!= @config.host "") (validate/pattern @payload.app "^[A-Za-z0-9_-][A-Za-z0-9._-]*$") (or (= (default ?database "") "") (validate/pattern (default ?database "") "^[a-z_][a-z0-9_]{0,62}$")) (not (array/includes @entity.apps @payload.app)))
         (set @entity.apps (array/append @entity.apps @payload.app))
-        (emit DH_APP_START { app: @payload.app, localDir: @payload.localDir, host: @config.host, root: @config.root, keep: @config.keep, dataDir: (default ?dataDir ""), owner: @config.owner, database: (default ?database ""), extensions: @config.appExtensions })
+        (emit DH_APP_START { app: @payload.app, localDir: @payload.localDir, host: @config.host, root: @config.root, keep: @config.keep, dataDir: (default ?dataDir ""), owner: @config.owner, database: (default ?database ""), extensions: @config.appExtensions, sampleSize: @config.sampleSize })
       PUBLISH_CLIENT -> idle when (= @config.host "")
         (emit CLIENT_RELEASE_FAILED { app: @payload.app, step: "config", error: "the host knob is empty" })
       PUBLISH_CLIENT -> idle when (and (!= @config.host "") (not (validate/pattern @payload.app "^[A-Za-z0-9_-][A-Za-z0-9._-]*$")))
@@ -889,7 +962,7 @@ orbital DeployHostOrbital {
       DH_APP_FAILED -> internal { app : string!  step : string!  error : string! }
         @description "An app deploy failed: DEPLOY_FAILED for an app, never empty, so a per-app listener can key on it."
         @tier "internal"
-      DH_APP_START -> internal { app : string!  localDir : string!  host : string!  root : string!  keep : number!  dataDir : string!  owner : string!  database : string! extensions : [string]! }
+      DH_APP_START -> internal { app : string!  localDir : string!  host : string!  root : string!  keep : number!  dataDir : string!  owner : string!  database : string! extensions : [string]! sampleSize : number! }
         @tier "internal"
       DH_RSYNC_RUN -> internal { stage : string!  argv : [string]! }
         @tier "internal"
@@ -1043,9 +1116,9 @@ orbital DeployHostOrbital {
       CR_REMOTE_DONE -> uploading when (and (= @payload.exitCode 0) (= @entity.shellDir ""))
         (set @entity.version (+ (default (str/to-number (str/trim @payload.stdout)) 0) 1))
         (emit CR_RSYNC_RUN { stage: (str/concat @entity.app "|rsync"), argv: ["-a", "--delete", "--", (str/concat @entity.dir "/"), (str/concat (if (= @entity.host "local") "" (str/concat @entity.host ":")) @entity.root "/public/" @entity.app "/releases/" (+ (default (str/to-number (str/trim @payload.stdout)) 0) 1) "/")] })
-      CR_REMOTE_DONE -> sharing when (and (= @payload.exitCode 0) (!= @entity.shellDir ""))
+      CR_REMOTE_DONE -> compressing when (and (= @payload.exitCode 0) (!= @entity.shellDir ""))
         (set @entity.version (+ (default (str/to-number (str/trim @payload.stdout)) 0) 1))
-        (emit CR_RSYNC_RUN { stage: (str/concat @entity.app "|shell"), argv: ["-a", "--ignore-existing", "--", (str/concat @entity.shellDir "/"), (str/concat (if (= @entity.host "local") "" (str/concat @entity.host ":")) @entity.root "/public/_shell/")] })
+        (emit CR_SH_RUN { stage: (str/concat @entity.app "|brotli"), argv: ["-c", "command -v brotli >/dev/null 2>&1 || { echo 'brotli is not installed on the build machine' >&2; exit 127; }; find \"$1\" -type f \\( -name '*.wasm' -o -name '*.js' \\) -exec brotli -q 11 -k -f {} +", "sh", @entity.shellDir] })
       CR_REMOTE_DONE -> idle when (!= @payload.exitCode 0)
         (emit CR_FAILED { app: @entity.app, step: "number", error: @payload.stderr })
         (set @entity.app "")
@@ -1061,6 +1134,38 @@ orbital DeployHostOrbital {
         (set @entity.shellDir "")
       CR_REMOTE_FAILED -> idle
         (emit CR_FAILED { app: @entity.app, step: "number", error: @payload.error })
+        (set @entity.app "")
+        (set @entity.dir "")
+        (set @entity.version 0)
+        (set @entity.host "")
+        (set @entity.root "")
+        (set @entity.keep 0)
+        (set @entity.authIssuer "")
+        (set @entity.authApp "")
+        (set @entity.googleClientId "")
+        (set @entity.firebaseInit "")
+        (set @entity.shellDir "")
+    }
+
+    state compressing {
+      INIT -> compressing
+      CR_REMOTE_DONE -> sharing when (= @payload.exitCode 0)
+        (emit CR_RSYNC_RUN { stage: (str/concat @entity.app "|shell"), argv: ["-a", "--ignore-existing", "--", (str/concat @entity.shellDir "/"), (str/concat (if (= @entity.host "local") "" (str/concat @entity.host ":")) @entity.root "/public/_shell/")] })
+      CR_REMOTE_DONE -> idle when (!= @payload.exitCode 0)
+        (emit CR_FAILED { app: @entity.app, step: "shell", error: @payload.stderr })
+        (set @entity.app "")
+        (set @entity.dir "")
+        (set @entity.version 0)
+        (set @entity.host "")
+        (set @entity.root "")
+        (set @entity.keep 0)
+        (set @entity.authIssuer "")
+        (set @entity.authApp "")
+        (set @entity.googleClientId "")
+        (set @entity.firebaseInit "")
+        (set @entity.shellDir "")
+      CR_REMOTE_FAILED -> idle
+        (emit CR_FAILED { app: @entity.app, step: "shell", error: @payload.error })
         (set @entity.app "")
         (set @entity.dir "")
         (set @entity.version 0)

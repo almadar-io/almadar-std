@@ -1,0 +1,211 @@
+{
+  "atom": "spec/store/row-store-postgres-max-open-fixture.lolo",
+  "trait": "OpenGate",
+  "note": "std-row-store-postgres's maxOpen knob (G-CROSS-975): the open-session slots are held on the shared gate entity; an ask that finds maxOpen busy waits, oldest first, and runs when an answered ask frees its slot.",
+  "cases": [
+    {
+      "id": "an ask under the cap is granted a slot at once",
+      "steps": [
+        {
+          "event": "SLOT_ASK",
+          "payload": {
+            "key": "b",
+            "limit": 2
+          },
+          "from": "counting",
+          "entity": {
+            "id": "g",
+            "holders": [
+              "a"
+            ],
+            "waiting": []
+          },
+          "expect": {
+            "state": "counting",
+            "emits": [
+              {
+                "event": "SLOT_GRANTED",
+                "payload": {
+                  "key": "b"
+                }
+              }
+            ],
+            "entity": {
+              "holders": [
+                "a",
+                "b"
+              ],
+              "waiting": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "the (maxOpen+1)th ask waits and is not granted",
+      "steps": [
+        {
+          "event": "SLOT_ASK",
+          "payload": {
+            "key": "c",
+            "limit": 2
+          },
+          "from": "counting",
+          "entity": {
+            "id": "g",
+            "holders": [
+              "a",
+              "b"
+            ],
+            "waiting": []
+          },
+          "expect": {
+            "state": "counting",
+            "neverEmits": [
+              "SLOT_GRANTED"
+            ],
+            "entity": {
+              "holders": [
+                "a",
+                "b"
+              ],
+              "waiting": [
+                {
+                  "key": "c",
+                  "limit": 2
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a finished ask frees its slot and the oldest waiting ask is granted it",
+      "steps": [
+        {
+          "event": "SLOT_DONE",
+          "payload": {
+            "key": "a"
+          },
+          "from": "counting",
+          "entity": {
+            "id": "g",
+            "holders": [
+              "a",
+              "b"
+            ],
+            "waiting": [
+              {
+                "key": "c",
+                "limit": 2
+              },
+              {
+                "key": "d",
+                "limit": 2
+              }
+            ]
+          },
+          "expect": {
+            "state": "counting",
+            "emits": [
+              {
+                "event": "SLOT_GRANTED",
+                "payload": {
+                  "key": "c"
+                }
+              }
+            ],
+            "entity": {
+              "holders": [
+                "b",
+                "c"
+              ],
+              "waiting": [
+                {
+                  "key": "d",
+                  "limit": 2
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a finished ask with nobody waiting just frees its slot",
+      "steps": [
+        {
+          "event": "SLOT_DONE",
+          "payload": {
+            "key": "a"
+          },
+          "from": "counting",
+          "entity": {
+            "id": "g",
+            "holders": [
+              "a",
+              "b"
+            ],
+            "waiting": []
+          },
+          "expect": {
+            "state": "counting",
+            "neverEmits": [
+              "SLOT_GRANTED"
+            ],
+            "entity": {
+              "holders": [
+                "b"
+              ],
+              "waiting": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control an answer for an ask that holds no slot changes nothing",
+      "steps": [
+        {
+          "event": "SLOT_DONE",
+          "payload": {
+            "key": "z"
+          },
+          "from": "counting",
+          "entity": {
+            "id": "g",
+            "holders": [
+              "a",
+              "b"
+            ],
+            "waiting": [
+              {
+                "key": "c",
+                "limit": 2
+              }
+            ]
+          },
+          "expect": {
+            "state": "counting",
+            "neverEmits": [
+              "SLOT_GRANTED"
+            ],
+            "entity": {
+              "holders": [
+                "a",
+                "b"
+              ],
+              "waiting": [
+                {
+                  "key": "c",
+                  "limit": 2
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

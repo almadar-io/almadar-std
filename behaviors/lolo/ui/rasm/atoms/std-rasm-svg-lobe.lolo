@@ -36,11 +36,10 @@ orbital RasmSvgLobeOrbital {
         (set @entity.dir ?direction)
         (set @entity.paints (+ @entity.paints 1))
         (emit SVG_LOBE_PAINT { n: @entity.paints })
-      RASM_PLACE -> ready when (array/some ?placed (fn p (= @p.id @config.id)))
+      RASM_PLACE -> ready
         (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) null @mine.rect)))
         (set @entity.paints (+ @entity.paints 1))
         (emit SVG_LOBE_PAINT { n: @entity.paints })
-      RASM_PLACE -> ready when (not (array/some ?placed (fn p (= @p.id @config.id))))
       SVG_LOBE_PAINT -> ready when (!= @entity.rect null)
         (let ((r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 })) (lk (default (object/get @entity.looks @config.look null) {})) (rtl (= @entity.dir "rtl")))
           (let ((sc (math/min (default (/ @r.w @config.width) 1) (default (/ @r.h @config.height) 1)))) (let ((th (* @config.rotation 0.0174533)) (n (math/clamp @config.shells 1 3))) (emit RASM_PAINT {
@@ -75,6 +74,7 @@ orbital RasmSvgLobeOrbital {
         @description "The reading direction."
       RASM_PLACE { placed : [RasmPlaced]!  n : number }
         @description "Take the rect placed for the id."
+      when (array/some ?placed (fn p (= @p.id @config.id)))
     }
 
     config {

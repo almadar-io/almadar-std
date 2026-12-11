@@ -37,11 +37,10 @@ orbital RasmAtlasImageOrbital {
         (set @entity.dir ?direction)
         (set @entity.paints (+ @entity.paints 1))
         (emit ATLAS_IMAGE_PAINT { n: @entity.paints })
-      RASM_PLACE -> ready when (array/some ?placed (fn p (= @p.id @config.id)))
+      RASM_PLACE -> ready
         (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) null @mine.rect)))
         (set @entity.paints (+ @entity.paints 1))
         (emit ATLAS_IMAGE_PAINT { n: @entity.paints })
-      RASM_PLACE -> ready when (not (array/some ?placed (fn p (= @p.id @config.id))))
       ATLAS_IMAGE_PAINT -> ready when (and (!= @entity.rect null) (!= @config.atlas "") (> @config.region.w 0) (> @config.region.h 0) (> @config.sheetWidth 0) (> @config.sheetHeight 0))
         (let ((r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 })) (al : MessageKey? @config.alt) (g @config.region))
           (let ((kx (default (/ @r.w @g.w) 1)) (ky (default (/ @r.h @g.h) 1)))
@@ -80,6 +79,7 @@ orbital RasmAtlasImageOrbital {
         @description "The reading direction; the layout mirrors under rtl."
       RASM_PLACE { placed : [RasmPlaced]!  n : number }
         @description "Take the control's rect when it is placed."
+      when (array/some ?placed (fn p (= @p.id @config.id)))
     }
 
     config {

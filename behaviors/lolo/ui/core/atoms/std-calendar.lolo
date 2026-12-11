@@ -8,6 +8,7 @@ type ItemAction = { label : string!, event : event, navigatesTo : string | SExpr
 type FilterSpec = { field : string!, label : string, options : [string], optionLabels : Map string string, primary : boolean }
 type CalendarFieldSpec = { name : field @entity!, label : string, variant : h3 | h4 | body | caption | badge | small | progress, icon : string, format : date | currency | number | boolean | percent }
 type CalendarEventRelatedRow = { id : string! }
+type CalendarFilterSelection = { field : string!, value : string! }
 orbital CalendarEventOrbital {
     type IncludeRows = Event { rows : [CalendarEvent]! } "The fetched rows, handed to the relation includes the app composes (std-relation-include)."
 
@@ -34,6 +35,7 @@ orbital CalendarEventOrbital {
     selectedRange : string @intrinsic = month
     weekAnchor : instant @intrinsic
     calendarParentId : string @intrinsic @description "The detail page's :id the list is scoped to when parentField is set." = ""
+    calendarFilterSelections : [CalendarFilterSelection] @intrinsic @description "Every facet the embedded filter bar holds; each facet keeps its own value and an empty value clears it." = []
   }
 
   trait CalendarEventCalendar -> @rebindable CalendarEvent {
@@ -153,10 +155,11 @@ orbital CalendarEventOrbital {
           limit: @config.relatedMaxRows
         })
       REFETCH_FILTER -> loading
+        (set @entity.calendarFilterSelections (array/concat (array/filter @entity.calendarFilterSelections (fn s (!= @s.field ?field))) (if (= ?value "") [] [{ field: ?field, value: ?value }])))
         (fetch CalendarEvent {
           emit: { failure: CalendarEventLoadFailed, success: CalendarEventLoadedFetched }
           limit: @config.maxRows
-          filter: (and (and (or (not (validate/required @config.scopeField)) (= (object/get @entity @config.scopeField) @user.id)) (or (not (validate/required @config.parentField)) (= (object/get @entity @config.parentField) @entity.calendarParentId))) (or (= ?value "") (= (object/get @entity ?field) ?value)))
+          filter: (and (and (or (not (validate/required @config.scopeField)) (= (object/get @entity @config.scopeField) @user.id)) (or (not (validate/required @config.parentField)) (= (object/get @entity @config.parentField) @entity.calendarParentId))) (array/every (array/concat (array/filter @entity.calendarFilterSelections (fn s (!= @s.field ?field))) (if (= ?value "") [] [{ field: ?field, value: ?value }])) (fn s (= (object/get @entity @s.field) @s.value))))
         })
     }
 

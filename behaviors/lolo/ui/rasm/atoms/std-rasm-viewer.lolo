@@ -39,11 +39,10 @@ orbital RasmViewerOrbital {
         (set @entity.dir ?direction)
         (set @entity.paints (+ @entity.paints 1))
         (emit VIEWER_PAINT { n: @entity.paints })
-      RASM_PLACE -> ready when (array/some ?placed (fn p (= @p.id @config.id)))
+      RASM_PLACE -> ready
         (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) null @mine.rect)))
         (set @entity.paints (+ @entity.paints 1))
         (emit VIEWER_PAINT { n: @entity.paints })
-      RASM_PLACE -> ready when (not (array/some ?placed (fn p (= @p.id @config.id))))
       RASM_VIEWER_OPEN -> ready when (= ?id @config.id)
         (set @entity.urls ?urls)
         (set @entity.index (math/max 0 (math/min (- (array/len ?urls) 1) ?index)))
@@ -133,6 +132,7 @@ orbital RasmViewerOrbital {
         @description "The reading direction: next is toward its end."
       RASM_PLACE { placed : [RasmPlaced]!  n : number }
         @description "Take the viewer's rect when it is placed."
+      when (array/some ?placed (fn p (= @p.id @config.id)))
       RASM_VIEWER_OPEN { id : string!  urls : [string]!  index : number! }
         @description "Show these pictures, starting at `index`, in the viewer `id` names."
       RASM_POINTER { kind : "down" | "up" | "enter" | "leave" | "move"!  id : string!  x : number!  y : number! }

@@ -3,7 +3,7 @@ app std-orb-serve [
   inbound: ["cli-serve"],
   env: ["HOME"],
   fs: { "~/.almadar/serve": [create], "~/.almadar/serve/**": [write, create, read], env HOME: ".almadar/serve/**": [write, create] },
-  description: "std-orb-serve — the `orb serve <file> [--port N] [--host H] [--no-mock] [--client-dir DIR] [--open] [--no-emulators] [--session-expiry MINUTES]` command (spec/cli/orb-serve.lolo; port of orbital-cli program_command.rs serve_program and server_overrides). It resolves the app with program/read { resolve: true, path }. An app that declares its own http endpoint is composed alone, and --port, --host or --client-dir is refused (status 400): its server's options are set in the program. Without --client-dir the app gets a browser client prepared first: program/eval generate { mode: client, webClient: true } compiles it client-mode into ~/.almadar/serve/<source>.web and lays the typescript shell's prebuilt web client, with the app's runtime files over it, out in ~/.almadar/serve/<source>.web/web-client, which becomes the clientDir; when FIREBASE_AUTH_EMULATOR_HOST and FIREBASE_PROJECT_ID are both set, that folder's __/firebase/init.json names the Auth emulator for the page. Otherwise it writes ~/.almadar/serve/<app path with / as _>.server.lolo, which imports std-http-server's HttpServerOrbital with the serve options as its call-site config (host, port, portFromEnv false and, with --client-dir made absolute against the working directory and required to lie under it, clientDir relative to the working directory), resolves it with program/read so each knob reaches the trait bodies, and composes the app with std-http-server's resolved program (behavior/resolve, for its header grants) carrying that configured orbital, adding the listen grant for host:port and the anchored cwd read grant of the client dir. The compose, prepare-client and answer half is std-orb-serve-handoff's ServeHandoff, which std-orb-launchpad composes as well. The command never runs the program: it answers a hand-off the bootloader acts on, status 200 with headers orb-run: server, orb-app: the absolute app path, and the composed program's JSON as the body. --session-expiry MINUTES (a whole number, at least 1) adds the header orb-session-expiry-minutes, the time a session whose live stream never opened may stay quiet before the served kernel frees it (EXEC-DIST-9); without it such a session is never freed, and a value that is not a whole number of at least 1 answers the usage. --open and --no-emulators answer status 500 on stderr with the texts the Rust command bailed with; a port that is not an integer in 0..65535 answers status 400 on stderr; a client dir outside the working directory, an app that names no app or a program that does not resolve or compose answers status 500 on stderr `Error: <reason>`; a missing or second file or an unknown flag answers the usage (status 400, exit 2). Defaults: port 3030, host 127.0.0.1. The resolved app is written (with its catalogs and lazy behaviors) to ~/.almadar/serve/<app path with / as _>.orb, the directory read from the HOME env grant and written under the fs grant ~/.almadar/serve/**; orb-app names that file, so the bootloader finds the catalogs. Unless --no-mock, and when the app does not already seed itself, the server program also composes std-mock-page-seed, and, when the app declares an [identity] entity no trait of it signs in, std-dev-personas over that entity (std-mock-seed-marks answers both texts), so the seeder can sign each owner in and the session starts as the first declared role."
+  description: "std-orb-serve — the `orb serve <file> [--port N] [--host H] [--no-mock] [--client-dir DIR] [--open] [--no-emulators] [--session-expiry MINUTES] [--clean]` command (spec/cli/orb-serve.lolo; port of orbital-cli program_command.rs serve_program and server_overrides). It resolves the app with program/read { resolve: true, path }. An app that declares its own http endpoint is composed alone, and --port, --host or --client-dir is refused (status 400): its server's options are set in the program. Without --client-dir the app gets a browser client prepared first: program/eval generate { mode: client, webClient: true } compiles it client-mode into ~/.almadar/serve/<source>.web and lays the typescript shell's prebuilt web client, with the app's runtime files over it, out in ~/.almadar/serve/<source>.web/web-client, which becomes the clientDir; when FIREBASE_AUTH_EMULATOR_HOST and FIREBASE_PROJECT_ID are both set, that folder's __/firebase/init.json names the Auth emulator for the page. Otherwise it writes ~/.almadar/serve/<app path with / as _>.server.lolo, which imports std-http-server's HttpServerOrbital with the serve options as its call-site config (host, port, portFromEnv false and, with --client-dir made absolute against the working directory and required to lie under it, clientDir relative to the working directory), resolves it with program/read so each knob reaches the trait bodies, and composes the app with std-http-server's resolved program (behavior/resolve, for its header grants) carrying that configured orbital, adding the listen grant for host:port and the anchored cwd read grant of the client dir. The compose, prepare-client and answer half is std-orb-serve-handoff's ServeHandoff, which std-orb-launchpad composes as well. The command never runs the program: it answers a hand-off the bootloader acts on, status 200 with headers orb-run: server, orb-app: the absolute app path, and the composed program's JSON as the body. --session-expiry MINUTES (a whole number, at least 1) adds the header orb-session-expiry-minutes, the time a session whose live stream never opened may stay quiet before the served kernel frees it (EXEC-DIST-9); without it such a session is never freed, and a value that is not a whole number of at least 1 answers the usage. --open and --no-emulators answer status 500 on stderr with the texts the Rust command bailed with; a port that is not an integer in 0..65535 answers status 400 on stderr; a client dir outside the working directory, an app that names no app or a program that does not resolve or compose answers status 500 on stderr `Error: <reason>`; a missing or second file or an unknown flag answers the usage (status 400, exit 2). Defaults: port 3030, host 127.0.0.1. The resolved app is written (with its catalogs and lazy behaviors) to ~/.almadar/serve/<app path with / as _>.orb, the directory read from the HOME env grant and written under the fs grant ~/.almadar/serve/**; orb-app names that file, so the bootloader finds the catalogs. Unless --no-mock, and when the app does not already seed itself, the server program also composes std-mock-page-seed, and, when the app declares an [identity] entity no trait of it signs in, std-dev-personas over that entity (std-mock-seed-marks answers both texts), so the seeder can sign each owner in and the session starts as the first declared role."
 ]
 uses Spec from "almadar-std/orb-serve"
 uses Args from "std/behaviors/std-args"
@@ -38,6 +38,7 @@ orbital OrbServeOrbital {
     serverName : string = ""
     serverPath : string = ""
     serverOrbitals : [ServeOrbital] = []
+    clean : boolean @description "--clean: every prepared client scaffold under ~/.almadar/serve but the one this run serves is removed before it is served." = false
     appName : string = ""
     app : ServeProgram = { name: "" }
     cwd : string = ""
@@ -69,16 +70,16 @@ orbital OrbServeOrbital {
     state ready {
       INIT -> ready
       SERVE_CALLED -> ready when (= (json/parse @payload.rawBody OrbCommandArgs) null)
-        (emit SERVE_ANSWERED { status: 400, body: "", stderr: "usage: orb serve <FILE> [--port N] [--host H] [--no-mock] [--client-dir DIR] [--open] [--no-emulators] [--session-expiry MINUTES]" })
+        (emit SERVE_ANSWERED { status: 400, body: "", stderr: "usage: orb serve <FILE> [--port N] [--host H] [--no-mock] [--client-dir DIR] [--open] [--no-emulators] [--session-expiry MINUTES] [--clean]" })
       SERVE_CALLED -> parsing when (!= (json/parse @payload.rawBody OrbCommandArgs) null)
         (set @entity.path (object/get (json/parse @payload.rawBody OrbCommandArgs) "cwd"))
-        (emit SERVE_ARGS_PARSE { stage: "serve" argv: (object/get (json/parse @payload.rawBody OrbCommandArgs) "argv") flags: [{ name: "port" aliases: ["-p"] takesValue: true repeatable: false }, { name: "host" aliases: [] takesValue: true repeatable: false }, { name: "client-dir" aliases: [] takesValue: true repeatable: false }, { name: "no-mock" aliases: [] takesValue: false repeatable: false }, { name: "session-expiry" aliases: [] takesValue: true repeatable: false }, { name: "open" aliases: [] takesValue: false repeatable: false }, { name: "no-emulators" aliases: [] takesValue: false repeatable: false }] })
+        (emit SERVE_ARGS_PARSE { stage: "serve" argv: (object/get (json/parse @payload.rawBody OrbCommandArgs) "argv") flags: [{ name: "port" aliases: ["-p"] takesValue: true repeatable: false }, { name: "host" aliases: [] takesValue: true repeatable: false }, { name: "client-dir" aliases: [] takesValue: true repeatable: false }, { name: "no-mock" aliases: [] takesValue: false repeatable: false }, { name: "session-expiry" aliases: [] takesValue: true repeatable: false }, { name: "open" aliases: [] takesValue: false repeatable: false }, { name: "no-emulators" aliases: [] takesValue: false repeatable: false }, { name: "clean" aliases: [] takesValue: false repeatable: false }] })
     }
 
     state parsing {
       INIT -> parsing
       SERVE_ARGS_DONE -> ready when (or (> (array/len @payload.errors) 0) (!= (array/len @payload.positionals) 1) (and (object/has @payload.flags "session-expiry") (not (>= (default (str/to-int (default (array/first (default (object/get @payload.flags "session-expiry") [""])) "")) 0) 1))))
-        (emit SERVE_ANSWERED { status: 400, body: "", stderr: "usage: orb serve <FILE> [--port N] [--host H] [--no-mock] [--client-dir DIR] [--open] [--no-emulators] [--session-expiry MINUTES]" })
+        (emit SERVE_ANSWERED { status: 400, body: "", stderr: "usage: orb serve <FILE> [--port N] [--host H] [--no-mock] [--client-dir DIR] [--open] [--no-emulators] [--session-expiry MINUTES] [--clean]" })
       SERVE_ARGS_DONE -> working when (and (= (array/len @payload.errors) 0) (= (array/len @payload.positionals) 1) (not (and (object/has @payload.flags "session-expiry") (not (>= (default (str/to-int (default (array/first (default (object/get @payload.flags "session-expiry") [""])) "")) 0) 1)))))
         (set @entity.sessionExpiry (default (array/first (default (object/get @payload.flags "session-expiry") [""])) ""))
         (emit SERVE_START {
@@ -94,6 +95,7 @@ orbital OrbServeOrbital {
           mock: (not (object/has @payload.flags "no-mock"))
           open: (object/has @payload.flags "open")
           noEmulators: (object/has @payload.flags "no-emulators")
+          clean: (object/has @payload.flags "clean")
           flagged: (or (object/has @payload.flags "port") (object/has @payload.flags "host") (object/has @payload.flags "client-dir"))
           rateLimit: true
         })
@@ -134,6 +136,7 @@ orbital OrbServeOrbital {
         mock : boolean!
         open : boolean!
         noEmulators : boolean!
+        clean : boolean!
         flagged : boolean!
         rateLimit : boolean!
       }
@@ -186,6 +189,7 @@ orbital OrbServeOrbital {
         (set @entity.rel (if @payload.hasClient (str/slice @payload.clientDir (+ (str/len @payload.cwd) 1) (str/len @payload.clientDir)) ""))
         (set @entity.mock @payload.mock)
         (set @entity.flagged @payload.flagged)
+        (set @entity.clean (default @payload.clean false))
         (set @entity.rateLimit @payload.rateLimit)
         (set @entity.cwd @payload.cwd)
         (os/getenv "HOME" { key: "home" emit: { success: SERVE_HOME, failure: SERVE_REFUSED } })
@@ -232,7 +236,7 @@ orbital OrbServeOrbital {
         (set @entity.serveKey (if @entity.prepare (str/slice @entity.declaredDir 15 (- (str/len @entity.declaredDir) 11)) @entity.serveKey))
         (set @entity.serveDir (if @entity.prepare (os/path-join @entity.home ".almadar/serve" @entity.serveKey) ""))
         (set @entity.rel (if @entity.prepare @entity.declaredDir @entity.rel))
-        (emit SERVE_DECLARED_READY { program: (object/get @payload.value "program"), serverOrbital: (let ((so (array/find (object/get @payload.value.program "orbitals" []) (fn o (array/some (object/get @o "pages" []) (fn pg (= (object/get @pg "protocol" "route") "http"))))))) (if (= @so null) "" (object/get @so "name"))), appName: @entity.appName, host: @entity.host, port: @entity.port, rel: @entity.rel, hasClient: (or @entity.hasClient @entity.prepare), path: @entity.out, prepare: @entity.prepare, serveKey: @entity.serveKey, serveDir: @entity.serveDir, cwd: @entity.cwd, source: @entity.path })
+        (emit SERVE_DECLARED_READY { program: (object/get @payload.value "program"), serverOrbital: (let ((so (array/find (object/get @payload.value.program "orbitals" []) (fn o (array/some (object/get @o "pages" []) (fn pg (= (object/get @pg "protocol" "route") "http"))))))) (if (= @so null) "" (object/get @so "name"))), appName: @entity.appName, host: @entity.host, port: @entity.port, rel: @entity.rel, hasClient: (or @entity.hasClient @entity.prepare), path: @entity.out, prepare: @entity.prepare, serveKey: @entity.serveKey, serveDir: @entity.serveDir, cwd: @entity.cwd, source: @entity.path, clean: @entity.clean })
       SERVE_APP_READ -> writing when (and (and (!= (default (object/get (object/get @payload.value "program") "name") "") "") (not (array/some (object/get @payload.value.program "orbitals" []) (fn o (array/some (object/get @o "pages" []) (fn pg (= (object/get @pg "protocol" "route") "http"))))))) @entity.hasClient)
         (set @entity.appName (default (object/get (object/get @payload.value "program") "name") ""))
         (set @entity.out @payload.value.programPath)
@@ -282,7 +286,7 @@ orbital OrbServeOrbital {
         (set @entity.serverOrbitals (object/get (object/get @payload.value "program") "orbitals" []))
         (behavior/resolve { behavior: "std/behaviors/std-http-server" } {} { key: "serverHeader" emit: { success: SERVE_SERVER_RESOLVED, failure: SERVE_REFUSED } })
       SERVE_SERVER_RESOLVED -> idle
-        (emit SERVE_COMPOSE_READY { programs: [@entity.app, (object/set @payload.value "orbitals" @entity.serverOrbitals)], appName: @entity.appName, host: @entity.host, port: @entity.port, rel: @entity.rel, hasClient: @entity.hasClient, path: @entity.out, prepare: @entity.prepare, cwd: @entity.cwd, source: @entity.path, serveKey: @entity.serveKey, serveDir: @entity.serveDir })
+        (emit SERVE_COMPOSE_READY { programs: [@entity.app, (object/set @payload.value "orbitals" @entity.serverOrbitals)], appName: @entity.appName, host: @entity.host, port: @entity.port, rel: @entity.rel, hasClient: @entity.hasClient, path: @entity.out, prepare: @entity.prepare, cwd: @entity.cwd, source: @entity.path, serveKey: @entity.serveKey, serveDir: @entity.serveDir, clean: @entity.clean })
     }
 
     emits {
@@ -358,6 +362,7 @@ orbital OrbServeOrbital {
         serveDir : string!
         cwd : string!
         source : string!
+        clean : boolean!
       }
         @tier "internal"
         @description "The app declares its own http endpoint, served by its orbital serverOrbital: composed alone, with the serve options set on that orbital. When that orbital's clientDir is home-anchored at .almadar/serve/<key>/web-client, prepare is true and the client is built there."
@@ -374,6 +379,7 @@ orbital OrbServeOrbital {
         source : string!
         serveKey : string!
         serveDir : string!
+        clean : boolean!
       }
         @description "Internal: the resolved server, ready to compose with the app."
         @tier "internal"
@@ -393,6 +399,7 @@ orbital OrbServeOrbital {
         mock : boolean!
         open : boolean!
         noEmulators : boolean!
+        clean : boolean
         flagged : boolean!
         rateLimit : boolean!
       }

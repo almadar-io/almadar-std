@@ -100,11 +100,10 @@ orbital RasmWizardOrbital {
         (set @entity.looks ?looks)
         (set @entity.paints (+ @entity.paints 1))
         (emit WIZARD_PAINT { n: @entity.paints })
-      RASM_PLACE -> ready when (array/some ?placed (fn p (= @p.id @config.id)))
+      RASM_PLACE -> ready
         (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) null @mine.rect)))
         (set @entity.paints (+ @entity.paints 1))
         (emit WIZARD_PAINT { n: @entity.paints })
-      RASM_PLACE -> ready when (not (array/some ?placed (fn p (= @p.id @config.id))))
       WIZARD_PAINT -> ready
         (let ((t (object/get @entity.looks "range/default/track" null)) (f (object/get @entity.looks "range/default/fill" null)) (r @entity.rect))
           (when (and (!= @t null) (!= @f null) (!= @r null) @config.bar)
@@ -189,6 +188,7 @@ orbital RasmWizardOrbital {
         @description "Store the looks and repaint the bar."
       RASM_PLACE { placed : [RasmPlaced]!  n : number }
         @description "Take the bar's rect when it is placed."
+      when (array/some ?placed (fn p (= @p.id @config.id)))
     }
 
     config {

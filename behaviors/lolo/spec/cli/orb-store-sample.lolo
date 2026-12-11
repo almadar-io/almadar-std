@@ -1,0 +1,16 @@
+app orb-store-sample-spec [
+  version: "1.0.0",
+  description: "Design contract for `orb store-sample --size <n> --app <name> -- <app.orb> <Entity.field>...`: open the app's program, ask its store for up to n raw rows of each named entity (store/sample, a program-session step), and print { cells: [{ entity, field, value }], misfits: [{ entity, id, reason }] } as JSON, misfits being the sampled rows the app's declaration does not fit. The read is raw: a stored row that no longer fits its declaration is read, never refused."
+]
+
+orbital OrbStoreSampleSpec {
+  expects trait OrbStoreSample {
+    state ready {
+      SAMPLE_CALLED -> envReading
+    }
+    emits {
+      SAMPLE_ANSWERED { status : number!  body : string! }
+    }
+  }
+  expects page boot -> OrbStoreSample
+}

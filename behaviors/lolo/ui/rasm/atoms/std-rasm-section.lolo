@@ -36,11 +36,10 @@ orbital RasmSectionOrbital {
         (set @entity.dir ?direction)
         (set @entity.paints (+ @entity.paints 1))
         (emit SECTION_PAINT { n: @entity.paints })
-      RASM_PLACE -> ready when (array/some ?placed (fn p (= @p.id @config.id)))
+      RASM_PLACE -> ready
         (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) null @mine.rect)))
         (set @entity.paints (+ @entity.paints 1))
         (emit SECTION_PAINT { n: @entity.paints })
-      RASM_PLACE -> ready when (not (array/some ?placed (fn p (= @p.id @config.id))))
       SECTION_PAINT -> ready when (!= @entity.rect null)
         (let ((r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 })) (lk (default (object/get @entity.looks (str/concat @config.look "/" @config.variant) null) {})) (rtl (= @entity.dir "rtl")))
           (emit RASM_PAINT {
@@ -75,6 +74,7 @@ orbital RasmSectionOrbital {
         @description "The reading direction."
       RASM_PLACE { placed : [RasmPlaced]!  n : number }
         @description "Take the rect placed for the id."
+      when (array/some ?placed (fn p (= @p.id @config.id)))
     }
 
     config {

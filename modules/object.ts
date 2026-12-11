@@ -310,18 +310,19 @@ export const OBJECT_OPERATORS: Record<string, StdOperatorMeta> = {
     evaluation: 'strict',
     minArity: 2,
     maxArity: 2,
-    description: "Whether the persistent entities of the program text `declared` still fit the rows the store holds under the program text `stored` (the program the rows were written under), decided once in the kernel, which reads each program's orbital entities itself. Answers `{ fits, misfits: [{ entity, field, reason, stored, declared }] }`: a misfit is a stored required field the declaration dropped (`removed`), a field whose stored type is not statically assignable to the declared one so a stored value may not fit (`retyped`; a widening such as int to number is not one), or a required field with no default the stored rows cannot hold (`added`); `stored` and `declared` are the field's two declarations as JSON text, null on the side that lacks it. An entity absent on either side, or not persistent on both, is not compared, and a dropped optional field is not a misfit. An absent operand is an absent result; text that is not a program is an error",
+    description: "Whether the persistent entities of the program text `declared` still fit the rows the store holds under the program text `stored` (the program the rows were written under), decided once in the kernel, which reads each program's orbital entities itself. Answers `{ fits, misfits: [{ entity, field, reason, stored, declared }], changed: [{ entity, field, from, to }] }`, `changed` every field of a persistent entity on both sides whose declared type or values changed, misfit or not (`from` and `to` its two declarations as JSON text): a misfit is a stored required field the declaration dropped (`removed`), a field whose stored type is not statically assignable to the declared one so a stored value may not fit (`retyped`; a widening such as int to number is not one), or a required field with no default the stored rows cannot hold (`added`); `stored` and `declared` are the field's two declarations as JSON text, null on the side that lacks it. An entity absent on either side, or not persistent on both, is not compared, and a dropped optional field is not a misfit. An absent operand is an absent result; text that is not a program is an error",
     hasSideEffects: false,
     failable: {},
     returnType: nullable(shape({
       fits: BOOLEAN,
       misfits: list(shape({ entity: STRING, field: STRING, reason: STRING, stored: nullable(STRING), declared: nullable(STRING) })),
+      changed: list(shape({ entity: STRING, field: STRING, from: STRING, to: STRING })),
     })),
     params: [
       { name: 'stored', type: STRING, description: 'The program text the stored rows were written under' },
       { name: 'declared', type: STRING, description: 'The program text about to run on the store' },
     ],
-    example: "[\"row/fits\", \"@payload.stored\", \"@payload.declared\"] // => {\"fits\": true, \"misfits\": []}",
+    example: "[\"row/fits\", \"@payload.stored\", \"@payload.declared\"] // => {\"fits\": true, \"misfits\": [], \"changed\": []}",
   },
   'row/matches': {
     module: 'object',

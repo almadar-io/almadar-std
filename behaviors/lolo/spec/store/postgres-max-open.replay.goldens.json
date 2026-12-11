@@ -1,0 +1,89 @@
+{
+  "atom": "spec/store/row-store-postgres-max-open-fixture.lolo",
+  "trait": "RowStoreDriver",
+  "note": "std-row-store-postgres's maxOpen knob (G-CROSS-975): with maxOpen set an ask asks the OpenGate for a slot before it connects, and connects when its slot is granted.",
+  "cases": [
+    {
+      "id": "an ask under maxOpen asks the gate for a slot and does not connect yet",
+      "steps": [
+        {
+          "event": "PG_OPEN",
+          "payload": {},
+          "from": "connecting",
+          "entity": {
+            "id": "f",
+            "key": "k",
+            "op": "read"
+          },
+          "expect": {
+            "state": "connecting",
+            "emits": [
+              {
+                "event": "PG_SLOT_ASK",
+                "payload": {
+                  "key": "k",
+                  "limit": 2
+                }
+              }
+            ],
+            "neverEmits": [
+              "STORE_FAILED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "the ask connects once its own slot is granted",
+      "steps": [
+        {
+          "event": "PG_SLOT_GRANTED",
+          "payload": {
+            "key": "k"
+          },
+          "from": "connecting",
+          "entity": {
+            "id": "f",
+            "key": "k",
+            "op": "read"
+          },
+          "expect": {
+            "state": "connecting",
+            "effects": [
+              {
+                "type": "os/tcp-connect"
+              }
+            ],
+            "neverEmits": [
+              "STORE_FAILED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control a grant for another ask does not start this one",
+      "steps": [
+        {
+          "event": "PG_SLOT_GRANTED",
+          "payload": {
+            "key": "other"
+          },
+          "from": "connecting",
+          "entity": {
+            "id": "f",
+            "key": "k",
+            "op": "read"
+          },
+          "expect": {
+            "state": "connecting",
+            "neverEmits": [
+              "STORE_FAILED",
+              "PG_SLOT_ASK"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

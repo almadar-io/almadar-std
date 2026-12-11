@@ -3,6 +3,7 @@ app std-tree [
   description: "std-tree — generic hierarchical node browser. Fetches a flat TreeNode collection and renders it through file-tree's flat `items` mode (parentId-nested at render time by the component, not the .lolo); OPEN_NODE is the external handoff for a selected node's id. Rebindable: pass `fields` at the call site to retarget it at any parent-pointer entity (categories, org units, comment threads). Search/filter are wired (REFETCH_QUERY/REFETCH_FILTER re-fetch the flat node set server-side). `look: rail` renders the compact sidebar-navigation form (slim caption, nav-styled rows) for mounting in an app layout's sidebarTrait; SET_CURRENT marks the open record so the row highlights and its ancestors auto-expand; `childAction: true` renders a hover plus-affordance per row emitting CHILD_REQUESTED { parentId } for the host's create-draft writer; pagination is deliberately NOT offered — a hierarchy is not a paged list, and paging a flat node set would sever children from parents that fell on another page."
 ]
 type FilterSpec = { field : string!, label : string, options : [string], optionLabels : Map string string, primary : boolean }
+type TreeFilterSelection = { field : string!, value : string! }
 orbital TreeNodeOrbital {
     type TreeNodeLoaded = Event { data : [TreeNode]!, totalCount : number! } "Fired when the tree node collection finishes loading"
 
@@ -16,6 +17,7 @@ orbital TreeNodeOrbital {
     parentId : string @description "Reference to the parent node in the hierarchy; empty marks a root." @synonyms "parent, superior, ancestor" = ""
     icon : string @description "Icon name shown beside the node." @synonyms "glyph, symbol, pictogram" = ""
     createdAt : string
+    treeFilterSelections : [TreeFilterSelection] @intrinsic @description "Every facet the embedded filter bar holds; each facet keeps its own value and an empty value clears it." = []
   }
 
   trait TreeBrowse -> @rebindable TreeNode {
@@ -175,9 +177,10 @@ orbital TreeNodeOrbital {
           limit: @config.maxRows
         })
       REFETCH_FILTER -> browsing
+        (set @entity.treeFilterSelections (array/concat (array/filter @entity.treeFilterSelections (fn s (!= @s.field ?field))) (if (= ?value "") [] [{ field: ?field, value: ?value }])))
         (fetch TreeNode {
           emit: { failure: TreeNodeLoadFailed, success: TreeNodeLoaded }
-          filter: (or (= ?value "") (= (object/get @entity ?field) ?value))
+          filter: (array/every (array/concat (array/filter @entity.treeFilterSelections (fn s (!= @s.field ?field))) (if (= ?value "") [] [{ field: ?field, value: ?value }])) (fn s (= (object/get @entity @s.field) @s.value)))
           limit: @config.maxRows
         })
       OPEN_NODE -> browsing

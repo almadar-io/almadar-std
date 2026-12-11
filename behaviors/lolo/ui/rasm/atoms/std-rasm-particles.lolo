@@ -33,12 +33,11 @@ orbital RasmParticlesOrbital {
         (set @entity.looks ?looks)
         (set @entity.paints (+ @entity.paints 1))
         (emit PARTICLES_PAINT { n: @entity.paints })
-      RASM_PLACE -> ready when (array/some ?placed (fn p (= @p.id @config.id)))
+      RASM_PLACE -> ready
         (set @entity.startMs (if (= @entity.rect null) (time/epoch-ms @now) @entity.startMs))
         (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) null @mine.rect)))
         (set @entity.paints (+ @entity.paints 1))
         (emit PARTICLES_PAINT { n: @entity.paints })
-      RASM_PLACE -> ready when (not (array/some ?placed (fn p (= @p.id @config.id))))
       RASM_PARTICLES_BURST -> ready when (= ?id @config.id)
         (set @entity.startMs (time/epoch-ms @now))
         (set @entity.fired true)
@@ -73,6 +72,7 @@ orbital RasmParticlesOrbital {
         @description "Store the looks and repaint."
       RASM_PLACE { placed : [RasmPlaced]!  n : number }
         @description "Take this emitter's rect when it is placed; the first placement is the emitter's t0."
+      when (array/some ?placed (fn p (= @p.id @config.id)))
       RASM_PARTICLES_BURST { id : string! }
         @description "Restart the emitter for this id at the dispatch time, so its burst plays once more."
     }

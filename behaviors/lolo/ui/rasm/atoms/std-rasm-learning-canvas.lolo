@@ -42,12 +42,11 @@ orbital RasmLearningCanvasOrbital {
         (set @entity.dir ?direction)
         (set @entity.paints (+ @entity.paints 1))
         (emit LEARNING_CANVAS_PAINT { n: @entity.paints })
-      RASM_PLACE -> ready when (array/some ?placed (fn p (= @p.id @config.id)))
+      RASM_PLACE -> ready
         (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) { x: 0, y: 0, w: 0, h: 0 } @mine.rect)))
         (set @entity.hasRect true)
         (set @entity.paints (+ @entity.paints 1))
         (emit LEARNING_CANVAS_PAINT { n: @entity.paints })
-      RASM_PLACE -> ready when (not (array/some ?placed (fn p (= @p.id @config.id))))
       LEARNING_CANVAS_PAINT -> ready when @entity.hasRect
         (let ((r @entity.rect) (rtl (= @entity.dir "rtl")) (sl (default (object/get @entity.looks @config.surfaceLook null) {})) (tl (default (object/get @entity.looks @config.titleLook null) {})) (ll (default (object/get @entity.looks @config.labelLook null) {})) (p @config.pad) (th (if (validate/required @config.title) @config.titleHeight 0)) (ox (+ @r.x @p)) (oy (+ @r.y (+ @p @th))) (sw (math/max 1 (- @r.w (* 2 @p)))) (sh (math/max 1 (- (- @r.h @th) (* 2 @p)))))
           (emit RASM_PAINT {
@@ -82,6 +81,7 @@ orbital RasmLearningCanvasOrbital {
         @description "The reading direction: start and end follow it."
       RASM_PLACE { placed : [RasmPlaced]!  n : number }
         @description "Take this atom's rect when it is placed."
+      when (array/some ?placed (fn p (= @p.id @config.id)))
     }
 
     config {

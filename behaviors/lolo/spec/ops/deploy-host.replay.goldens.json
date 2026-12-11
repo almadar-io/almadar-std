@@ -441,7 +441,7 @@
             "stderr": ""
           },
           "expect": {
-            "state": "linking",
+            "state": "sampling",
             "emits": [
               {
                 "event": "AR_REMOTE",
@@ -4001,7 +4001,7 @@
             "stderr": ""
           },
           "expect": {
-            "state": "dataFolder",
+            "state": "sampling",
             "emits": [
               {
                 "event": "AR_REMOTE",
@@ -4056,7 +4056,7 @@
             "stderr": ""
           },
           "expect": {
-            "state": "linking",
+            "state": "sampling",
             "emits": [
               {
                 "event": "AR_REMOTE",
@@ -6810,7 +6810,7 @@
       ]
     },
     {
-      "id": "P062 7a a numbered client with a shell build publishes the shell first, never replacing a published file",
+      "id": "P062 7a a numbered client with a shell build compresses the shell build, then publishes it first, never replacing a published file",
       "config": {
         "host": "deploy@box",
         "healthUrl": "https://api.example/api/health"
@@ -6856,18 +6856,17 @@
             "stderr": ""
           },
           "expect": {
-            "state": "sharing",
+            "state": "compressing",
             "emits": [
               {
-                "event": "CR_RSYNC_RUN",
+                "event": "CR_SH_RUN",
                 "payload": {
-                  "stage": "shop|shell",
+                  "stage": "shop|brotli",
                   "argv": [
-                    "-a",
-                    "--ignore-existing",
-                    "--",
-                    "/w/shop/web-shell/",
-                    "deploy@box:/srv/orb/public/_shell/"
+                    "-c",
+                    "command -v brotli >/dev/null 2>&1 || { echo 'brotli is not installed on the build machine' >&2; exit 127; }; find \"$1\" -type f \\( -name '*.wasm' -o -name '*.js' \\) -exec brotli -q 11 -k -f {} +",
+                    "sh",
+                    "/w/shop/web-shell"
                   ]
                 }
               }
@@ -6920,6 +6919,202 @@
           "event": "CR_REMOTE_DONE",
           "payload": {
             "stage": "shop|number",
+            "exitCode": 0,
+            "signal": 0,
+            "stdout": "",
+            "stdoutBytes": "",
+            "stderr": ""
+          },
+          "expect": {
+            "state": "compressing",
+            "emits": [
+              {
+                "event": "CR_SH_RUN",
+                "payload": {
+                  "stage": "shop|brotli",
+                  "argv": [
+                    "-c",
+                    "command -v brotli >/dev/null 2>&1 || { echo 'brotli is not installed on the build machine' >&2; exit 127; }; find \"$1\" -type f \\( -name '*.wasm' -o -name '*.js' \\) -exec brotli -q 11 -k -f {} +",
+                    "sh",
+                    "/w/shop/web-shell"
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "P062 7a a numbered client with a shell build compresses the shell build, then publishes it first, never replacing a published file (after brotli)",
+      "config": {
+        "host": "deploy@box",
+        "healthUrl": "https://api.example/api/health"
+      },
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease",
+        "ClientRelease",
+        "ClientRsync",
+        "ClientSsh",
+        "ClientSh"
+      ],
+      "steps": [
+        {
+          "trait": "ClientRelease",
+          "from": "compressing",
+          "entity": {
+            "id": "shop",
+            "app": "shop",
+            "dir": "/w/shop/client",
+            "shellDir": "/w/shop/web-shell",
+            "version": 0,
+            "host": "deploy@box",
+            "root": "/srv/orb",
+            "keep": 3,
+            "authIssuer": "",
+            "googleClientId": "",
+            "firebaseInit": ""
+          },
+          "event": "CR_REMOTE_DONE",
+          "payload": {
+            "stage": "shop|brotli",
+            "exitCode": 0,
+            "signal": 0,
+            "stdout": "",
+            "stdoutBytes": "",
+            "stderr": ""
+          },
+          "expect": {
+            "state": "sharing",
+            "emits": [
+              {
+                "event": "CR_RSYNC_RUN",
+                "payload": {
+                  "stage": "shop|shell",
+                  "argv": [
+                    "-a",
+                    "--ignore-existing",
+                    "--",
+                    "/w/shop/web-shell/",
+                    "deploy@box:/srv/orb/public/_shell/"
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "P062 control: a missing brotli fails the stage before anything is published",
+      "config": {
+        "host": "deploy@box",
+        "healthUrl": "https://api.example/api/health"
+      },
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease",
+        "ClientRelease",
+        "ClientRsync",
+        "ClientSsh",
+        "ClientSh"
+      ],
+      "steps": [
+        {
+          "trait": "ClientRelease",
+          "from": "compressing",
+          "entity": {
+            "id": "shop",
+            "app": "shop",
+            "dir": "/w/shop/client",
+            "shellDir": "/w/shop/web-shell",
+            "version": 0,
+            "host": "deploy@box",
+            "root": "/srv/orb",
+            "keep": 3,
+            "authIssuer": "",
+            "googleClientId": "",
+            "firebaseInit": ""
+          },
+          "event": "CR_REMOTE_DONE",
+          "payload": {
+            "stage": "shop|brotli",
+            "exitCode": 127,
+            "signal": 0,
+            "stdout": "",
+            "stdoutBytes": "",
+            "stderr": "brotli is not installed on the build machine\n"
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "CR_FAILED",
+                "payload": {
+                  "app": "shop",
+                  "step": "shell",
+                  "error": "brotli is not installed on the build machine\n"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "P062 7a control: on a local host the shell goes to the local root (after brotli)",
+      "config": {
+        "host": "local",
+        "root": "srv",
+        "healthUrl": "http://x/api/health"
+      },
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease",
+        "ClientRelease",
+        "ClientRsync",
+        "ClientSsh",
+        "ClientSh"
+      ],
+      "steps": [
+        {
+          "trait": "ClientRelease",
+          "from": "compressing",
+          "entity": {
+            "id": "shop",
+            "app": "shop",
+            "dir": "/w/shop/client",
+            "shellDir": "/w/shop/web-shell",
+            "version": 0,
+            "host": "local",
+            "root": "srv",
+            "keep": 3,
+            "authIssuer": "",
+            "googleClientId": "",
+            "firebaseInit": ""
+          },
+          "event": "CR_REMOTE_DONE",
+          "payload": {
+            "stage": "shop|brotli",
             "exitCode": 0,
             "signal": 0,
             "stdout": "",
@@ -7770,6 +7965,106 @@
             "stderr": ""
           },
           "expect": {
+            "state": "sampling",
+            "emits": [
+              {
+                "event": "AR_REMOTE",
+                "payload": {
+                  "stage": "shop|link"
+                }
+              }
+            ],
+            "neverEmits": [
+              "AR_FAILED"
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease"
+      ]
+    },
+    {
+      "id": "a widened field type fits the stored rows and proceeds to the link",
+      "config": {
+        "host": "deploy@box",
+        "healthUrl": "https://api.example/api/health"
+      },
+      "steps": [
+        {
+          "trait": "AppRelease",
+          "from": "fitDeclared",
+          "entity": {
+            "id": "shop",
+            "app": "shop",
+            "localDir": "/w/shop",
+            "version": 3,
+            "host": "deploy@box",
+            "root": "/srv/orb",
+            "keep": 3,
+            "storedProgram": "{\"name\":\"app\",\"orbitals\":[{\"name\":\"LeaveOrbital\",\"entity\":{\"name\":\"Leave\",\"persistence\":\"persistent\",\"fields\":[{\"name\":\"id\",\"type\":\"string\",\"required\":true},{\"name\":\"startDate\",\"type\":\"datetime\",\"required\":true},{\"name\":\"days\",\"type\":\"int\"}]},\"traits\":[]}]}"
+          },
+          "event": "AR_REMOTE_DONE",
+          "payload": {
+            "stage": "shop|declared",
+            "exitCode": 0,
+            "signal": 0,
+            "stdout": "{\"name\":\"app\",\"orbitals\":[{\"name\":\"LeaveOrbital\",\"entity\":{\"name\":\"Leave\",\"persistence\":\"persistent\",\"fields\":[{\"name\":\"id\",\"type\":\"string\",\"required\":true},{\"name\":\"startDate\",\"type\":\"datetime\",\"required\":true},{\"name\":\"days\",\"type\":\"number\"}]},\"traits\":[]}]}",
+            "stdoutBytes": "",
+            "stderr": ""
+          },
+          "expect": {
+            "state": "sampling",
+            "emits": [
+              {
+                "event": "AR_REMOTE",
+                "payload": {
+                  "stage": "shop|sample",
+                  "cmd": "cd '/srv/orb/apps/shop' && orb store-sample --size 200 --app 'shop' -- current/app.orb 'Leave.days'"
+                }
+              }
+            ],
+            "neverEmits": [
+              "AR_FAILED"
+            ]
+          }
+        },
+        {
+          "trait": "AppRelease",
+          "from": "sampleReading",
+          "entity": {
+            "id": "shop",
+            "app": "shop",
+            "localDir": "/w/shop",
+            "version": 3,
+            "host": "deploy@box",
+            "root": "/srv/orb",
+            "keep": 3,
+            "sampleSize": 200,
+            "sampleTargets": [
+              {
+                "entity": "Leave",
+                "field": "days"
+              }
+            ]
+          },
+          "event": "AR_REMOTE_DONE",
+          "payload": {
+            "stage": "shop|sample",
+            "exitCode": 0,
+            "signal": 0,
+            "stdout": "{\"cells\": [{\"entity\": \"Leave\", \"field\": \"days\", \"value\": 3}, {\"entity\": \"Leave\", \"field\": \"days\", \"value\": null}], \"misfits\": []}",
+            "stdoutBytes": "",
+            "stderr": ""
+          },
+          "expect": {
             "state": "linking",
             "emits": [
               {
@@ -7781,6 +8076,384 @@
             ],
             "neverEmits": [
               "AR_FAILED"
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease"
+      ]
+    },
+    {
+      "id": "a sample holding a datetime for a field now declared date is refused and nothing goes live",
+      "config": {
+        "host": "deploy@box",
+        "healthUrl": "https://api.example/api/health"
+      },
+      "steps": [
+        {
+          "trait": "AppRelease",
+          "from": "sampleReading",
+          "entity": {
+            "id": "shop",
+            "app": "shop",
+            "localDir": "/w/shop",
+            "version": 3,
+            "host": "deploy@box",
+            "root": "/srv/orb",
+            "keep": 3,
+            "sampleSize": 200,
+            "sampleTargets": [
+              {
+                "entity": "Leave",
+                "field": "startDate"
+              }
+            ]
+          },
+          "event": "AR_REMOTE_DONE",
+          "payload": {
+            "stage": "shop|sample",
+            "exitCode": 0,
+            "signal": 0,
+            "stdout": "{\"cells\": [{\"entity\": \"Leave\", \"field\": \"startDate\", \"value\": \"2026-11-23T07:00:00.000Z\"}, {\"entity\": \"Leave\", \"field\": \"startDate\", \"value\": \"2026-11-24\"}], \"misfits\": [{\"entity\": \"Leave\", \"id\": \"l1\", \"reason\": \"store row Leave \\\"l1\\\" does not fit its declaration: Leave.startDate is \\\"2026-11-23T07:00:00.000Z\\\"\"}]}",
+            "stdoutBytes": "",
+            "stderr": ""
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "AR_FAILED",
+                "payload": {
+                  "app": "shop",
+                  "step": "fit",
+                  "error": "the stored rows do not fit the new declaration: Leave l1: store row Leave \"l1\" does not fit its declaration: Leave.startDate is \"2026-11-23T07:00:00.000Z\"; declare a migration"
+                }
+              }
+            ],
+            "neverEmits": [
+              "AR_REMOTE"
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease"
+      ]
+    },
+    {
+      "id": "control: a sample whose values all fit a field declared date goes on to the link",
+      "config": {
+        "host": "deploy@box",
+        "healthUrl": "https://api.example/api/health"
+      },
+      "steps": [
+        {
+          "trait": "AppRelease",
+          "from": "sampleReading",
+          "entity": {
+            "id": "shop",
+            "app": "shop",
+            "localDir": "/w/shop",
+            "version": 3,
+            "host": "deploy@box",
+            "root": "/srv/orb",
+            "keep": 3,
+            "sampleSize": 200,
+            "sampleTargets": [
+              {
+                "entity": "Leave",
+                "field": "startDate"
+              }
+            ]
+          },
+          "event": "AR_REMOTE_DONE",
+          "payload": {
+            "stage": "shop|sample",
+            "exitCode": 0,
+            "signal": 0,
+            "stdout": "{\"cells\": [{\"entity\": \"Leave\", \"field\": \"startDate\", \"value\": \"2026-11-23\"}, {\"entity\": \"Leave\", \"field\": \"startDate\", \"value\": null}], \"misfits\": []}",
+            "stdoutBytes": "",
+            "stderr": ""
+          },
+          "expect": {
+            "state": "linking",
+            "emits": [
+              {
+                "event": "AR_REMOTE",
+                "payload": {
+                  "stage": "shop|link"
+                }
+              }
+            ],
+            "neverEmits": [
+              "AR_FAILED"
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease"
+      ]
+    },
+    {
+      "id": "a stored value outside a declared enum is refused",
+      "config": {
+        "host": "deploy@box",
+        "healthUrl": "https://api.example/api/health"
+      },
+      "steps": [
+        {
+          "trait": "AppRelease",
+          "from": "sampleReading",
+          "entity": {
+            "id": "shop",
+            "app": "shop",
+            "localDir": "/w/shop",
+            "version": 3,
+            "host": "deploy@box",
+            "root": "/srv/orb",
+            "keep": 3,
+            "sampleSize": 200,
+            "sampleTargets": [
+              {
+                "entity": "Client",
+                "field": "churnReason"
+              }
+            ]
+          },
+          "event": "AR_REMOTE_DONE",
+          "payload": {
+            "stage": "shop|sample",
+            "exitCode": 0,
+            "signal": 0,
+            "stdout": "{\"cells\": [{\"entity\": \"Client\", \"field\": \"churnReason\", \"value\": \"\"}], \"misfits\": [{\"entity\": \"Client\", \"id\": \"c1\", \"reason\": \"store row Client \\\"c1\\\" does not fit its declaration: Client.churnReason is \\\"\\\"\"}]}",
+            "stdoutBytes": "",
+            "stderr": ""
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "AR_FAILED",
+                "payload": {
+                  "app": "shop",
+                  "step": "fit",
+                  "error": "the stored rows do not fit the new declaration: Client c1: store row Client \"c1\" does not fit its declaration: Client.churnReason is \"\"; declare a migration"
+                }
+              }
+            ],
+            "neverEmits": [
+              "AR_REMOTE"
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease"
+      ]
+    },
+    {
+      "id": "a failed store read fails closed at the fit step",
+      "config": {
+        "host": "deploy@box",
+        "healthUrl": "https://api.example/api/health"
+      },
+      "steps": [
+        {
+          "trait": "AppRelease",
+          "from": "sampleReading",
+          "entity": {
+            "id": "shop",
+            "app": "shop",
+            "localDir": "/w/shop",
+            "version": 3,
+            "host": "deploy@box",
+            "root": "/srv/orb",
+            "keep": 3,
+            "sampleSize": 200,
+            "sampleTargets": [
+              {
+                "entity": "Leave",
+                "field": "startDate"
+              }
+            ]
+          },
+          "event": "AR_REMOTE_DONE",
+          "payload": {
+            "stage": "shop|sample",
+            "exitCode": 1,
+            "signal": 0,
+            "stdout": "",
+            "stdoutBytes": "",
+            "stderr": "store unreachable"
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "AR_FAILED",
+                "payload": {
+                  "app": "shop",
+                  "step": "fit",
+                  "error": "the stored rows could not be sampled: store unreachable"
+                }
+              }
+            ],
+            "neverEmits": [
+              "AR_REMOTE"
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease"
+      ]
+    },
+    {
+      "id": "a sample that is not readable fails closed at the fit step",
+      "config": {
+        "host": "deploy@box",
+        "healthUrl": "https://api.example/api/health"
+      },
+      "steps": [
+        {
+          "trait": "AppRelease",
+          "from": "sampleReading",
+          "entity": {
+            "id": "shop",
+            "app": "shop",
+            "localDir": "/w/shop",
+            "version": 3,
+            "host": "deploy@box",
+            "root": "/srv/orb",
+            "keep": 3,
+            "sampleSize": 200,
+            "sampleTargets": [
+              {
+                "entity": "Leave",
+                "field": "startDate"
+              }
+            ]
+          },
+          "event": "AR_REMOTE_DONE",
+          "payload": {
+            "stage": "shop|sample",
+            "exitCode": 0,
+            "signal": 0,
+            "stdout": "not json",
+            "stdoutBytes": "",
+            "stderr": ""
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "AR_FAILED",
+                "payload": {
+                  "app": "shop",
+                  "step": "fit"
+                }
+              }
+            ],
+            "neverEmits": [
+              "AR_REMOTE"
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease"
+      ]
+    },
+    {
+      "id": "a sample ask that could not run fails closed at the fit step",
+      "config": {
+        "host": "deploy@box",
+        "healthUrl": "https://api.example/api/health"
+      },
+      "steps": [
+        {
+          "trait": "AppRelease",
+          "from": "sampleReading",
+          "entity": {
+            "id": "shop",
+            "app": "shop",
+            "localDir": "/w/shop",
+            "version": 3,
+            "host": "deploy@box",
+            "root": "/srv/orb",
+            "keep": 3,
+            "sampleSize": 200,
+            "sampleTargets": [
+              {
+                "entity": "Leave",
+                "field": "startDate"
+              }
+            ]
+          },
+          "event": "AR_REMOTE_FAILED",
+          "payload": {
+            "stage": "shop|sample",
+            "error": "ssh refused",
+            "code": "E"
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "AR_FAILED",
+                "payload": {
+                  "app": "shop",
+                  "step": "fit",
+                  "error": "the stored rows could not be sampled: ssh refused"
+                }
+              }
+            ],
+            "neverEmits": [
+              "AR_REMOTE"
             ]
           }
         }
@@ -8000,7 +8673,7 @@
             "stderr": ""
           },
           "expect": {
-            "state": "linking",
+            "state": "sampling",
             "neverEmits": [
               "AR_FAILED"
             ]

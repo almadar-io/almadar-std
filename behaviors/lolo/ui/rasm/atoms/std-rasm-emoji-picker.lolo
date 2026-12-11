@@ -35,11 +35,10 @@ orbital RasmEmojiPickerOrbital {
         (set @entity.dir ?direction)
         (set @entity.paints (+ @entity.paints 1))
         (emit EMOJI_PAINT { n: @entity.paints })
-      RASM_PLACE -> ready when (array/some ?placed (fn p (= @p.id @config.id)))
+      RASM_PLACE -> ready
         (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) null @mine.rect)))
         (set @entity.paints (+ @entity.paints 1))
         (emit EMOJI_PAINT { n: @entity.paints })
-      RASM_PLACE -> ready when (not (array/some ?placed (fn p (= @p.id @config.id))))
       RASM_EMOJI_TARGET -> ready when (= ?id @config.id)
         (set @entity.target ?target)
       RASM_EMOJI_TARGET -> ready when (!= ?id @config.id)
@@ -92,6 +91,7 @@ orbital RasmEmojiPickerOrbital {
         @description "The reading direction: the cells run from its start."
       RASM_PLACE { placed : [RasmPlaced]!  n : number }
         @description "Take the picker's rect when it is placed."
+      when (array/some ?placed (fn p (= @p.id @config.id)))
       RASM_EMOJI_TARGET { id : string!  target : string! }
         @description "What the next pick from the picker `id` names is for: a message id, or empty for the composer."
       RASM_POINTER { kind : "down" | "up" | "enter" | "leave" | "move"!  id : string!  x : number!  y : number! }

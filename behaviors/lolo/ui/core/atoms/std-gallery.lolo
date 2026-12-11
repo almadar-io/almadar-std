@@ -5,6 +5,7 @@ app std-gallery [
 ]
 type FilterSpec = { field : string!, label : string, options : [string], optionLabels : Map string string, primary : boolean }
 type GalleryItemRelatedRow = { id : string! }
+type GalleryFilterSelection = { field : string!, value : string! }
 orbital GalleryItemOrbital {
   uses Spinner from "std/behaviors/ui-spinner"
   uses Typography from "std/behaviors/ui-typography"
@@ -30,8 +31,7 @@ orbital GalleryItemOrbital {
     galleryPage : number @intrinsic @description "The page the gallery shows." = 1
     galleryTotalCount : number @intrinsic @description "Images the active search and filter match, across every page." = 0
     gallerySearchTerm : string @intrinsic @description "The search query the paged gallery applies." = ""
-    galleryFilterField : string @intrinsic @description "The field the paged gallery's active filter matches." = ""
-    galleryFilterValue : string @intrinsic @description "The value the paged gallery's active filter matches; empty means no filter." = ""
+    galleryFilterSelections : [GalleryFilterSelection] @intrinsic @description "Every facet the embedded filter bar holds; each facet keeps its own value and an empty value clears it." = []
   }
 
   trait LoadingSpinner = Spinner.traits.SpinnerRender -> GalleryItem {
@@ -105,8 +105,7 @@ orbital GalleryItemOrbital {
       GalleryItemLoaded -> browsing
         (set @entity.galleryPage 1)
         (set @entity.gallerySearchTerm "")
-        (set @entity.galleryFilterField "")
-        (set @entity.galleryFilterValue "")
+        (set @entity.galleryFilterSelections [])
         (render-ui main {
           children: [{
             align: center
@@ -179,7 +178,7 @@ orbital GalleryItemOrbital {
         (fetch GalleryItem {
           emit: { failure: GalleryItemLoadFailed, success: GalleryItemPageLoaded }
           ;; no search field means nothing matches the term
-          filter: (and (or (= ?searchTerm "") (if (= @config.searchField null) false (str/includes (default (object/get @entity @config.searchField) "") ?searchTerm))) (or (= @entity.galleryFilterValue "") (= (object/get @entity @entity.galleryFilterField) @entity.galleryFilterValue)))
+          filter: (and (or (= ?searchTerm "") (if (= @config.searchField null) false (str/includes (default (object/get @entity @config.searchField) "") ?searchTerm))) (array/every @entity.galleryFilterSelections (fn s (= (object/get @entity @s.field) @s.value))))
           limit: @config.pageSize
           offset: 0
         })
@@ -196,24 +195,22 @@ orbital GalleryItemOrbital {
       GalleryItemRelatedLoaded -> browsing
         (fetch GalleryItem {
           emit: { failure: GalleryItemLoadFailed, success: GalleryItemPageLoaded }
-          filter: (and (if (not (validate/required @config.searchRelation)) false (array/includes (array/map ?data (fn r (object/get @r id))) (object/get @entity @config.searchRelation))) (or (= @entity.galleryFilterValue "") (= (object/get @entity @entity.galleryFilterField) @entity.galleryFilterValue)))
+          filter: (and (if (not (validate/required @config.searchRelation)) false (array/includes (array/map ?data (fn r (object/get @r id))) (object/get @entity @config.searchRelation))) (array/every @entity.galleryFilterSelections (fn s (= (object/get @entity @s.field) @s.value))))
           limit: @config.pageSize
           offset: (* (- @entity.galleryPage 1) @config.pageSize)
         })
       REFETCH_FILTER -> browsing when (or (not (validate/required @config.searchRelation)) (= @entity.gallerySearchTerm ""))
-        (set @entity.galleryFilterField ?field)
-        (set @entity.galleryFilterValue ?value)
+        (set @entity.galleryFilterSelections (array/concat (array/filter @entity.galleryFilterSelections (fn s (!= @s.field ?field))) (if (= ?value "") [] [{ field: ?field, value: ?value }])))
         (set @entity.galleryPage 1)
         (fetch GalleryItem {
           emit: { failure: GalleryItemLoadFailed, success: GalleryItemPageLoaded }
           ;; no search field means nothing matches the term
-          filter: (and (or (= @entity.gallerySearchTerm "") (if (= @config.searchField null) false (str/includes (default (object/get @entity @config.searchField) "") @entity.gallerySearchTerm))) (or (= ?value "") (= (object/get @entity ?field) ?value)))
+          filter: (and (or (= @entity.gallerySearchTerm "") (if (= @config.searchField null) false (str/includes (default (object/get @entity @config.searchField) "") @entity.gallerySearchTerm))) (array/every (array/concat (array/filter @entity.galleryFilterSelections (fn s (!= @s.field ?field))) (if (= ?value "") [] [{ field: ?field, value: ?value }])) (fn s (= (object/get @entity @s.field) @s.value))))
           limit: @config.pageSize
           offset: 0
         })
       REFETCH_FILTER -> browsing when (and (validate/required @config.searchRelation) (!= @entity.gallerySearchTerm ""))
-        (set @entity.galleryFilterField ?field)
-        (set @entity.galleryFilterValue ?value)
+        (set @entity.galleryFilterSelections (array/concat (array/filter @entity.galleryFilterSelections (fn s (!= @s.field ?field))) (if (= ?value "") [] [{ field: ?field, value: ?value }])))
         (set @entity.galleryPage 1)
         (fetch @config.relatedEntity {
           emit: { failure: GalleryItemLoadFailed, success: GalleryItemRelatedLoaded }
@@ -225,7 +222,7 @@ orbital GalleryItemOrbital {
         (fetch GalleryItem {
           emit: { failure: GalleryItemLoadFailed, success: GalleryItemPageLoaded }
           ;; no search field means nothing matches the term
-          filter: (and (or (= @entity.gallerySearchTerm "") (if (= @config.searchField null) false (str/includes (default (object/get @entity @config.searchField) "") @entity.gallerySearchTerm))) (or (= @entity.galleryFilterValue "") (= (object/get @entity @entity.galleryFilterField) @entity.galleryFilterValue)))
+          filter: (and (or (= @entity.gallerySearchTerm "") (if (= @config.searchField null) false (str/includes (default (object/get @entity @config.searchField) "") @entity.gallerySearchTerm))) (array/every @entity.galleryFilterSelections (fn s (= (object/get @entity @s.field) @s.value))))
           limit: @config.pageSize
           offset: (* (- ?page 1) @config.pageSize)
         })

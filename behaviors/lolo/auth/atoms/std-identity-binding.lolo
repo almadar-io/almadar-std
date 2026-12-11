@@ -19,6 +19,7 @@ orbital IdentityBindingOrbital {
     name : string @description "The name claim." = ""
     created : boolean @description "The first identity row was written (or its write failed) for this ask." = false
     emailVerified : boolean @description "The email_verified claim." = false
+    waiver : string @description "The publicDomainWaiver reason in force when this ask wrote its first identity row, empty when none." = ""
     claimChecked : boolean @description "The ask already looked for an invitation of its email (claimInvites)." = false
     inviteId : string @description "The invitation row the ask is claiming; empty when none." = ""
   }
@@ -111,6 +112,7 @@ orbital IdentityBindingOrbital {
       IDENTITY_SIGN_IN_FAILED -> idle when (and (= @entity.stage "signing") (not (and @config.claimInvites (= (default @payload.kind "") "no-identity") @entity.emailVerified (!= @entity.email "") (not @entity.created) (not @entity.claimChecked))) (= (default @payload.kind "") "no-identity") @config.createIdentity (not @entity.created) (or (= (array/len @config.createRoles) 0) (and @entity.emailVerified (array/some @config.createRoles (fn r (and (str/includes @entity.email (quote "@")) (= (str/lower (default (array/last (str/split @entity.email (quote "@"))) "")) (str/lower @r.domain)))))) (and (!= @config.createRole "") (not (array/some @config.createRoles (fn r (and (str/includes @entity.email (quote "@")) (= (str/lower (default (array/last (str/split @entity.email (quote "@"))) "")) (str/lower @r.domain)))))))))
         (do
           (set @entity.stage "creating")
+          (set @entity.waiver @config.publicDomainWaiver)
           (emit CREATE_ROW { subject: @entity.subject, email: @entity.email, name: @entity.name, role: (let ((rule (array/find @config.createRoles (fn r (= (str/lower (default (array/last (str/split @entity.email (quote "@"))) "")) (str/lower @r.domain)))))) (if (= @rule null) @config.createRole @rule.role)) }))
       IDENTITY_SIGN_IN_FAILED -> idle when (and (= @entity.stage "signing") (not (and @config.claimInvites (= (default @payload.kind "") "no-identity") @entity.emailVerified (!= @entity.email "") (not @entity.created) (not @entity.claimChecked))) (not (and (= (default @payload.kind "") "no-identity") @config.createIdentity (not @entity.created) (or (= (array/len @config.createRoles) 0) (and @entity.emailVerified (array/some @config.createRoles (fn r (and (str/includes @entity.email (quote "@")) (= (str/lower (default (array/last (str/split @entity.email (quote "@"))) "")) (str/lower @r.domain)))))) (and (!= @config.createRole "") (not (array/some @config.createRoles (fn r (and (str/includes @entity.email (quote "@")) (= (str/lower (default (array/last (str/split @entity.email (quote "@"))) "")) (str/lower @r.domain)))))))))))
         (log (str/concat "identity.sign-in-refused: " (default @payload.kind "") " " (default @payload.error "")) warn)
@@ -364,6 +366,10 @@ orbital IdentityBindingOrbital {
         @label "Roles of a first identity row by email domain"
         @description "When it lists any rule, createIdentity writes a first row only for a verified email whose domain (the text after the @, any letter case) equals a rule's domain, with that rule's role; a listed domain also needs the token's email_verified claim true, else identity-unverified-email (an email-and-password account proves no ownership of its address). Any other first sign-in gets createRole when createRole names one, and is refused identity-domain when it does not. Empty, createRole applies to every first sign-in."
         @synonyms "allowed email domains, domain roles, sign-in domain allow-list"
+        @tier "policy"
+      publicDomainWaiver : string = ""
+        @label "Public-domain admin waiver"
+        @description "A written reason that waives the validate refusal of a createRoles entry giving an admin role to a public mail domain (a milestone build where any account at that domain may test as an owner). Empty, the program is refused; name the ruling and when the waiver ends."
         @tier "policy"
     }
   }

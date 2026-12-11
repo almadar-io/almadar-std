@@ -39,11 +39,10 @@ orbital RasmMapViewOrbital {
         (set @entity.dir ?direction)
         (set @entity.paints (+ @entity.paints 1))
         (emit MAP_VIEW_PAINT { n: @entity.paints })
-      RASM_PLACE -> ready when (array/some ?placed (fn p (= @p.id @config.id)))
+      RASM_PLACE -> ready
         (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) null @mine.rect)))
         (set @entity.paints (+ @entity.paints 1))
         (emit MAP_VIEW_PAINT { n: @entity.paints })
-      RASM_PLACE -> ready when (not (array/some ?placed (fn p (= @p.id @config.id))))
       RASM_POINTER -> ready when (and (= ?kind "up") (array/some @config.markers (fn m (= (str/concat @config.id ":marker:" @m.id) ?id))))
         (let ((m (default (array/find @config.markers (fn q (= (str/concat @config.id ":marker:" @q.id) ?id))) { id: "", lat: 0, lng: 0 })))
           (emit @config.markerEvent { id: @m.id }))
@@ -103,6 +102,7 @@ orbital RasmMapViewOrbital {
         @description "The reading direction; the layout mirrors under rtl."
       RASM_PLACE { placed : [RasmPlaced]!  n : number }
         @description "Take the control's rect when it is placed."
+      when (array/some ?placed (fn p (= @p.id @config.id)))
       RASM_POINTER { kind : "down" | "up" | "enter" | "leave" | "move"!  id : string!  x : number!  y : number! }
         @description "A release over a marker or the tiles."
     }

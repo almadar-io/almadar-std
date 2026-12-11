@@ -70,6 +70,7 @@ orbital CouchdbOrbital {
   entity CouchCall [runtime] {
     id : string!
     key : string @description "The kernel's key for the ask in flight; every reply carries it" = ""
+    listLimit : number @description "The most rows a list reads, -1 for every row" = -1
     mode : string @description "The typed ask in flight: read, list, query or write; empty while idle" = ""
     entityType : string @description "The entity type of the op in flight" = ""
     project : string @description "What a query answers: rows or ids" = ""
@@ -159,6 +160,7 @@ orbital CouchdbOrbital {
         (set @entity.key @payload.key)
         (set @entity.entityType @payload.entityType)
         (set @entity.mode "list")
+        (set @entity.listLimit (default @payload.limit -1))
         (set @entity.db (let ((et @payload.entityType) (dc (default @payload.collection ""))) (if (!= @dc "") @dc (let ((snake (let ((cs (str/split @et ""))) (str/join (array/map (array/range 0 (array/len @cs)) (fn i (let ((c (default (array/nth @cs @i) ""))) (if (validate/pattern @c "^[A-Z]$") (str/concat (if (and (> @i 0) (validate/pattern (default (let ((nxi (- @i 1))) (if (>= @nxi 0) (array/nth @cs @nxi) null)) "") "^[a-z0-9]$")) "_" "") (str/lower @c)) @c)))) "")))) (if (validate/pattern @snake "y$") (str/replace-pattern @snake "y$" "ies") (if (validate/pattern @snake "s$") (str/concat @snake "es") (str/concat @snake "s")))))))
         (emit COUCH_LIST { db: @entity.db })
 
@@ -443,7 +445,7 @@ orbital CouchdbOrbital {
         (emit COUCH_HTTP_SEND {
           key: "list",
           method: "GET",
-          target: (str/concat "/" (str/encode-uri-component @payload.db) "/_all_docs?include_docs=true"),
+          target: (str/concat "/" (str/encode-uri-component @payload.db) "/_all_docs?include_docs=true" (if (>= @entity.listLimit 0) (str/template "&limit={{n}}" { n: @entity.listLimit }) "")),
           headers: [{ name: "accept", value: "application/json" }],
           body: (bytes/from-string ""),
           stream: "none"
@@ -904,6 +906,7 @@ orbital CouchdbOrbital {
         key : string!
         entityType : string!
         collection : string?
+        limit : number?
       }
         @description "List every row of an entity type."
         @tier "internal"

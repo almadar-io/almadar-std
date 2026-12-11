@@ -107,7 +107,7 @@ type AgentToolBinding = {
   description : string!
   parameters : LlmSchema!
   label : string!
-  kind : "input" | "read" | "guest"!
+  kind : "input" | "read" | "guest" | "guestRead"!
   address : string
   entity : string
   readAny : boolean!
@@ -145,6 +145,7 @@ type AgentToolListed = {
 }
 type AgentGuestReflection = {
   inputs : [AgentReflectedInput]!
+  entities : [string]!
 }
 type AgentJson = string | number | boolean | [AgentJson?] | Map string AgentJson?
 type AgentGuestAsk = { trait : string!, op : string!, ask : string! }
@@ -525,8 +526,8 @@ orbital AgentToolLoopOrbital {
       ToolsCancelled -> idle when (and @entity.cancelled (= ?key "agent-tool-loop"))
         (set @entity.cancelled false)
       GUEST_INPUTS_KNOWN -> thinking when (not @entity.cancelled)
-        (let ((table : [AgentToolBinding] (array/concat @entity.table (array/map @payload.value.inputs (fn x
-            { name: (str/concat "guest__" @x.event "_" (+ (array/findIndex @payload.value.inputs (fn z (= @z.address @x.address))) 1)), description: (str/concat (default @x.description @x.event) " (in the open program: " @x.orbital " → " @x.trait ")"), parameters: (if (= (array/len (array/map (array/filter (default @x.payloadSchema []) (fn f (= @f.type "CallKey"))) (fn f @f.name))) 0) @x.parameters (object/merge @x.parameters { properties: (object/omit (default @x.parameters.properties {}) (array/map (array/filter (default @x.payloadSchema []) (fn f (= @f.type "CallKey"))) (fn f @f.name))), required: (array/filter (default @x.parameters.required []) (fn q (not (array/includes (array/map (array/filter (default @x.payloadSchema []) (fn f (= @f.type "CallKey"))) (fn f @f.name)) @q)))) })), keyFields: (array/map (array/filter (default @x.payloadSchema []) (fn f (= @f.type "CallKey"))) (fn f @f.name)), label: @x.address, kind: guest, address: @x.address, readAny: false, contracted: false, fireAndForget: true })))))
+        (let ((table : [AgentToolBinding] (array/concat (array/concat @entity.table (array/map @payload.value.inputs (fn x
+            { name: (str/concat "guest__" @x.event "_" (+ (array/findIndex @payload.value.inputs (fn z (= @z.address @x.address))) 1)), description: (str/concat (default @x.description @x.event) " (in the open program: " @x.orbital " → " @x.trait ")"), parameters: (if (= (array/len (array/map (array/filter (default @x.payloadSchema []) (fn f (= @f.type "CallKey"))) (fn f @f.name))) 0) @x.parameters (object/merge @x.parameters { properties: (object/omit (default @x.parameters.properties {}) (array/map (array/filter (default @x.payloadSchema []) (fn f (= @f.type "CallKey"))) (fn f @f.name))), required: (array/filter (default @x.parameters.required []) (fn q (not (array/includes (array/map (array/filter (default @x.payloadSchema []) (fn f (= @f.type "CallKey"))) (fn f @f.name)) @q)))) })), keyFields: (array/map (array/filter (default @x.payloadSchema []) (fn f (= @f.type "CallKey"))) (fn f @f.name)), label: @x.address, kind: guest, address: @x.address, readAny: false, contracted: false, fireAndForget: true }))) (array/map @payload.value.entities (fn e { name: (str/concat "guest_read__" @e), description: (str/concat "Read the " @e " rows you may see in the open program"), parameters: { type: "object", properties: {} }, label: @e, kind: guestRead, entity: @e, readAny: false, contracted: false, fireAndForget: false })))))
           (do
             (set @entity.table @table)
             (emit LLM_CALL_TOOLS {
@@ -673,6 +674,11 @@ orbital AgentToolLoopOrbital {
           (do
             (set @entity.binding @b)
             (persist/read-named @b.entity { emit: { success: READ_DONE, failure: READ_FAILED } })))
+      CALL_BEGIN -> running when (let ((b (array/find @entity.table (fn x (= @x.name @entity.current.name))))) (and (!= @b null) (= @b.kind "guestRead")))
+        (let ((b (array/find @entity.table (fn x (= @x.name @entity.current.name)))))
+          (do
+            (set @entity.binding @b)
+            (persist/read-named @b.entity { guest: @entity.turnGuest, emit: { success: READ_DONE, failure: READ_FAILED } })))
       CALL_BEGIN -> running when (let ((b (array/find @entity.table (fn x (= @x.name @entity.current.name))))) (and (!= @config.caller "identity") (!= @b null) (= @b.kind "read") @b.readAny))
         (let ((b (array/find @entity.table (fn x (= @x.name @entity.current.name)))))
           (do

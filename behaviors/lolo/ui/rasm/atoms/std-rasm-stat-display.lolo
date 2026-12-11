@@ -36,11 +36,10 @@ orbital RasmStatDisplayOrbital {
         (set @entity.dir ?direction)
         (set @entity.paints (+ @entity.paints 1))
         (emit STAT_DISPLAY_PAINT { n: @entity.paints })
-      RASM_PLACE -> ready when (array/some ?placed (fn p (= @p.id @config.id)))
+      RASM_PLACE -> ready
         (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) null @mine.rect)))
         (set @entity.paints (+ @entity.paints 1))
         (emit STAT_DISPLAY_PAINT { n: @entity.paints })
-      RASM_PLACE -> ready when (not (array/some ?placed (fn p (= @p.id @config.id))))
       RASM_POINTER -> ready when (and (= ?kind "up") (= ?id (str/concat @config.id ":hit")))
         (emit @config.clickEvent { })
       STAT_DISPLAY_PAINT -> ready when (!= @entity.rect null)
@@ -81,6 +80,7 @@ orbital RasmStatDisplayOrbital {
         @description "The reading direction."
       RASM_PLACE { placed : [RasmPlaced]!  n : number }
         @description "Take the rect placed for the id."
+      when (array/some ?placed (fn p (= @p.id @config.id)))
       RASM_POINTER { kind : "down" | "up" | "enter" | "leave" | "move"!  id : string!  x : number!  y : number! }
         @description "A pointer event from the surface; the control acts on its own ids."
     }

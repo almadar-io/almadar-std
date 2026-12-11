@@ -38,11 +38,10 @@ orbital RasmProgressDotsOrbital {
         (set @entity.dir ?direction)
         (set @entity.paints (+ @entity.paints 1))
         (emit PROGRESS_DOTS_PAINT { n: @entity.paints })
-      RASM_PLACE -> ready when (array/some ?placed (fn p (= @p.id @config.id)))
+      RASM_PLACE -> ready
         (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) null @mine.rect)))
         (set @entity.paints (+ @entity.paints 1))
         (emit PROGRESS_DOTS_PAINT { n: @entity.paints })
-      RASM_PLACE -> ready when (not (array/some ?placed (fn p (= @p.id @config.id))))
       RASM_POINTER -> ready when (and (= ?kind "up") (array/some (array/range @config.count) (fn i (= (str/concat @config.id ":dot:" @i) ?id))))
         (let ((i (default (array/find (array/range @config.count) (fn j (= (str/concat @config.id ":dot:" @j) ?id))) 0)))
           (do
@@ -96,6 +95,7 @@ orbital RasmProgressDotsOrbital {
         @description "The reading direction; the layout mirrors under rtl."
       RASM_PLACE { placed : [RasmPlaced]!  n : number }
         @description "Take the control's rect when it is placed."
+      when (array/some ?placed (fn p (= @p.id @config.id)))
       RASM_POINTER { kind : "down" | "up" | "enter" | "leave" | "move"!  id : string!  x : number!  y : number! }
         @description "A release over a dot makes it current."
       PROGRESS_DOTS_SET { id : string!  index : number! }

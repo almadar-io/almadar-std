@@ -38,11 +38,10 @@ orbital RasmTypewriterTextOrbital {
         (set @entity.dir ?direction)
         (set @entity.paints (+ @entity.paints 1))
         (emit TYPEWRITER_TEXT_PAINT { n: @entity.paints })
-      RASM_PLACE -> typing when (array/some ?placed (fn p (= @p.id @config.id)))
+      RASM_PLACE -> typing
         (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) null @mine.rect)))
         (set @entity.paints (+ @entity.paints 1))
         (emit TYPEWRITER_TEXT_PAINT { n: @entity.paints })
-      RASM_PLACE -> typing when (not (array/some ?placed (fn p (= @p.id @config.id))))
       TYPEWRITER_TEXT_TICK -> typing when (< (math/clamp (math/floor (default (/ (- (+ @entity.elapsed 20) @config.startDelay) (math/max 1 @config.speed)) 0)) 0 (str/len @config.text)) (str/len @config.text))
         (set @entity.elapsed (+ @entity.elapsed 20))
         (set @entity.shown (math/clamp (math/floor (default (/ (- @entity.elapsed @config.startDelay) (math/max 1 @config.speed)) 0)) 0 (str/len @config.text)))
@@ -81,11 +80,10 @@ orbital RasmTypewriterTextOrbital {
         (set @entity.dir ?direction)
         (set @entity.paints (+ @entity.paints 1))
         (emit TYPEWRITER_TEXT_PAINT { n: @entity.paints })
-      RASM_PLACE -> done when (array/some ?placed (fn p (= @p.id @config.id)))
+      RASM_PLACE -> done
         (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) null @mine.rect)))
         (set @entity.paints (+ @entity.paints 1))
         (emit TYPEWRITER_TEXT_PAINT { n: @entity.paints })
-      RASM_PLACE -> done when (not (array/some ?placed (fn p (= @p.id @config.id))))
       RASM_MOTION -> done
       TYPEWRITER_TEXT_PAINT -> done when (!= @entity.rect null)
         (let ((r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 })) (lk (default (object/get @entity.looks @config.look null) {})) (rtl (= @entity.dir "rtl")))
@@ -135,6 +133,7 @@ orbital RasmTypewriterTextOrbital {
         @description "The reading direction."
       RASM_PLACE { placed : [RasmPlaced]!  n : number }
         @description "Take the rect placed for the id."
+      when (array/some ?placed (fn p (= @p.id @config.id)))
       RASM_MOTION { reduced : boolean! }
         @description "The surface's reduced-motion preference: reduced shows the whole text at once."
     }

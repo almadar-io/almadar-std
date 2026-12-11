@@ -8,6 +8,7 @@ type FilterSpec = { field : string!, label : string, options : [string], optionL
 type EventLogRelatedRow = { id : string! }
 type EventLogRelationAnswer = { id : string!, label : string! }
 type EventLogFormOption = { value : string!, label : string! }
+type EventLogFilterSelection = { field : string!, value : string! }
 orbital EventLogOrbital {
     type EventLogEntry = { id : string!, title : string!, description : string, date : string, status : "complete" | "active" | "pending" | "error", kind : string }
 
@@ -47,8 +48,7 @@ orbital EventLogOrbital {
     eventLogPage : number @intrinsic @description "The page the log shows." = 1
     eventLogTotalCount : number @intrinsic @description "Entries the log's filter matches, across every page." = 0
     eventLogSearchTerm : string @intrinsic @description "The search query the log applies to every page." = ""
-    eventLogFilterField : string @intrinsic @description "The field the log's extra filter matches." = ""
-    eventLogFilterValue : string @intrinsic @description "The value the log's extra filter matches; empty means no extra filter." = ""
+    eventLogFilterSelections : [EventLogFilterSelection] @intrinsic @description "Every facet the embedded filter bar holds; each facet keeps its own value and an empty value clears it." = []
     backfillRelations : Map string [EventLogFormOption] @intrinsic @description "The options the log form offers for its relation field, field name to options, filled by RELATION_OPTIONS." = {}
   }
 
@@ -59,8 +59,7 @@ orbital EventLogOrbital {
       INIT -> loading
         (set @entity.eventLogPage 1)
         (set @entity.eventLogSearchTerm "")
-        (set @entity.eventLogFilterField "")
-        (set @entity.eventLogFilterValue "")
+        (set @entity.eventLogFilterSelections [])
         (fetch EventLogView {
           emit: { failure: EventLogLoadFailed, success: EventLogLoaded }
           filter: (or (= @entity.filterKind "") (= (object/get @entity @config.kindField) @entity.filterKind))
@@ -189,8 +188,7 @@ orbital EventLogOrbital {
       EventLogSaved -> loading
         (set @entity.eventLogPage 1)
         (set @entity.eventLogSearchTerm "")
-        (set @entity.eventLogFilterField "")
-        (set @entity.eventLogFilterValue "")
+        (set @entity.eventLogFilterSelections [])
         (fetch EventLogView {
           emit: { failure: EventLogLoadFailed, success: EventLogLoaded }
           filter: (or (= @entity.filterKind "") (= (object/get @entity @config.kindField) @entity.filterKind))
@@ -219,8 +217,7 @@ orbital EventLogOrbital {
       INIT -> loading
         (set @entity.eventLogPage 1)
         (set @entity.eventLogSearchTerm "")
-        (set @entity.eventLogFilterField "")
-        (set @entity.eventLogFilterValue "")
+        (set @entity.eventLogFilterSelections [])
         (fetch EventLogView {
           emit: { failure: EventLogLoadFailed, success: EventLogLoaded }
           filter: (or (= @entity.filterKind "") (= (object/get @entity @config.kindField) @entity.filterKind))
@@ -234,7 +231,7 @@ orbital EventLogOrbital {
         (fetch EventLogView {
           emit: { failure: EventLogLoadFailed, success: EventLogLoaded }
           ;; no search field means nothing matches the term
-          filter: (and (or (= ?tabId "") (= (object/get @entity @config.kindField) ?tabId)) (or (= @entity.eventLogSearchTerm "") (if (= @config.searchField null) false (str/includes (default (object/get @entity @config.searchField) "") @entity.eventLogSearchTerm))) (or (= @entity.eventLogFilterValue "") (= (object/get @entity @entity.eventLogFilterField) @entity.eventLogFilterValue)))
+          filter: (and (or (= ?tabId "") (= (object/get @entity @config.kindField) ?tabId)) (or (= @entity.eventLogSearchTerm "") (if (= @config.searchField null) false (str/includes (default (object/get @entity @config.searchField) "") @entity.eventLogSearchTerm))) (array/every @entity.eventLogFilterSelections (fn s (= (object/get @entity @s.field) @s.value))))
           limit: @config.pageSize
           offset: 0
           orderBy: (str/concat @config.dateField ":desc")
@@ -260,7 +257,7 @@ orbital EventLogOrbital {
         (fetch EventLogView {
           emit: { failure: EventLogLoadFailed, success: EventLogLoaded }
           ;; no search field means nothing matches the term
-          filter: (and (or (= @entity.filterKind "") (= (object/get @entity @config.kindField) @entity.filterKind)) (or (= ?searchTerm "") (if (= @config.searchField null) false (str/includes (default (object/get @entity @config.searchField) "") ?searchTerm))) (or (= @entity.eventLogFilterValue "") (= (object/get @entity @entity.eventLogFilterField) @entity.eventLogFilterValue)))
+          filter: (and (or (= @entity.filterKind "") (= (object/get @entity @config.kindField) @entity.filterKind)) (or (= ?searchTerm "") (if (= @config.searchField null) false (str/includes (default (object/get @entity @config.searchField) "") ?searchTerm))) (array/every @entity.eventLogFilterSelections (fn s (= (object/get @entity @s.field) @s.value))))
           limit: @config.pageSize
           offset: 0
           orderBy: (str/concat @config.dateField ":desc")
@@ -278,26 +275,24 @@ orbital EventLogOrbital {
       EventLogRelatedLoaded -> viewing
         (fetch EventLogView {
           emit: { failure: EventLogLoadFailed, success: EventLogLoaded }
-          filter: (and (or (= @entity.filterKind "") (= (object/get @entity @config.kindField) @entity.filterKind)) (if (= @config.searchRelation null) false (array/includes (array/map ?data (fn r (object/get @r id))) (object/get @entity @config.searchRelation))) (or (= @entity.eventLogFilterValue "") (= (object/get @entity @entity.eventLogFilterField) @entity.eventLogFilterValue)))
+          filter: (and (or (= @entity.filterKind "") (= (object/get @entity @config.kindField) @entity.filterKind)) (if (= @config.searchRelation null) false (array/includes (array/map ?data (fn r (object/get @r id))) (object/get @entity @config.searchRelation))) (array/every @entity.eventLogFilterSelections (fn s (= (object/get @entity @s.field) @s.value))))
           limit: @config.pageSize
           offset: (* (- @entity.eventLogPage 1) @config.pageSize)
           orderBy: (str/concat @config.dateField ":desc")
         })
       REFETCH_FILTER -> viewing when (or (= @config.searchRelation null) (= @entity.eventLogSearchTerm ""))
-        (set @entity.eventLogFilterField ?field)
-        (set @entity.eventLogFilterValue ?value)
+        (set @entity.eventLogFilterSelections (array/concat (array/filter @entity.eventLogFilterSelections (fn s (!= @s.field ?field))) (if (= ?value "") [] [{ field: ?field, value: ?value }])))
         (set @entity.eventLogPage 1)
         (fetch EventLogView {
           emit: { failure: EventLogLoadFailed, success: EventLogLoaded }
           ;; no search field means nothing matches the term
-          filter: (and (or (= @entity.filterKind "") (= (object/get @entity @config.kindField) @entity.filterKind)) (or (= @entity.eventLogSearchTerm "") (if (= @config.searchField null) false (str/includes (default (object/get @entity @config.searchField) "") @entity.eventLogSearchTerm))) (or (= ?value "") (= (object/get @entity ?field) ?value)))
+          filter: (and (or (= @entity.filterKind "") (= (object/get @entity @config.kindField) @entity.filterKind)) (or (= @entity.eventLogSearchTerm "") (if (= @config.searchField null) false (str/includes (default (object/get @entity @config.searchField) "") @entity.eventLogSearchTerm))) (array/every (array/concat (array/filter @entity.eventLogFilterSelections (fn s (!= @s.field ?field))) (if (= ?value "") [] [{ field: ?field, value: ?value }])) (fn s (= (object/get @entity @s.field) @s.value))))
           limit: @config.pageSize
           offset: 0
           orderBy: (str/concat @config.dateField ":desc")
         })
       REFETCH_FILTER -> viewing when (and (!= @config.searchRelation null) (!= @entity.eventLogSearchTerm ""))
-        (set @entity.eventLogFilterField ?field)
-        (set @entity.eventLogFilterValue ?value)
+        (set @entity.eventLogFilterSelections (array/concat (array/filter @entity.eventLogFilterSelections (fn s (!= @s.field ?field))) (if (= ?value "") [] [{ field: ?field, value: ?value }])))
         (set @entity.eventLogPage 1)
         (fetch @config.relatedEntity {
           emit: { failure: EventLogLoadFailed, success: EventLogRelatedLoaded }
@@ -309,7 +304,7 @@ orbital EventLogOrbital {
         (fetch EventLogView {
           emit: { failure: EventLogLoadFailed, success: EventLogLoaded }
           ;; no search field means nothing matches the term
-          filter: (and (or (= @entity.filterKind "") (= (object/get @entity @config.kindField) @entity.filterKind)) (or (= @entity.eventLogSearchTerm "") (if (= @config.searchField null) false (str/includes (default (object/get @entity @config.searchField) "") @entity.eventLogSearchTerm))) (or (= @entity.eventLogFilterValue "") (= (object/get @entity @entity.eventLogFilterField) @entity.eventLogFilterValue)))
+          filter: (and (or (= @entity.filterKind "") (= (object/get @entity @config.kindField) @entity.filterKind)) (or (= @entity.eventLogSearchTerm "") (if (= @config.searchField null) false (str/includes (default (object/get @entity @config.searchField) "") @entity.eventLogSearchTerm))) (array/every @entity.eventLogFilterSelections (fn s (= (object/get @entity @s.field) @s.value))))
           limit: @config.pageSize
           offset: (* (- ?page 1) @config.pageSize)
           orderBy: (str/concat @config.dateField ":desc")
@@ -514,8 +509,7 @@ orbital EventLogOrbital {
       INIT -> loading
         (set @entity.eventLogPage 1)
         (set @entity.eventLogSearchTerm "")
-        (set @entity.eventLogFilterField "")
-        (set @entity.eventLogFilterValue "")
+        (set @entity.eventLogFilterSelections [])
         (fetch EventLogView {
           emit: { failure: EventLogLoadFailed, success: EventLogLoaded }
           filter: (or (= @entity.filterKind "") (= (object/get @entity @config.kindField) @entity.filterKind))

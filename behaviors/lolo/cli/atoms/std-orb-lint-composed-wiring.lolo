@@ -32,6 +32,9 @@ type CwCh = { n : string!, c : [string]! }
 type CwTr = { f : [string]!, e : string!, to : string!, live : boolean! }
 type CwStrs = Map string [string]
 type CwKy = { p : boolean!, k : boolean! }
+type CwEm = { e : string!, n : string! }
+type CwPr = { s : string!, x : CwTr! }
+type CwWl = { seen : [string]!, fr : [string]! }
 
 type LintCodeDecl = { code : string!, category : string!, description : string! }
 type LintComposedWiringCodes = { composedStateUnreachable : LintCodeDecl , composedTransitionUnreachable : LintCodeDecl , stateTrapped : LintCodeDecl , initArmNeverFires : LintCodeDecl , composedSharedAnswer : LintCodeDecl }
@@ -100,16 +103,17 @@ orbital OrbLintComposedWiringOrbital {
                             @nos)))))))))))))
                 (prodSet (default (object/fromEntries (array/map @prodList (fn e [@e, true]))) {}))
                 (allT : [CwTrait] (array/flatten (array/map @orbitals (fn o (object/get @o "traits" @notd)))))
+                (nameSet (default (object/fromEntries (array/map @allT (fn a [(object/get @a "name" ""), true]))) {}))
+                (emitIx : Map string [CwEm] (array/groupBy (array/flatten (array/map (array/filter (object/keys @entity.byEffect) (fn n (object/has @nameSet @n))) (fn n (array/map (object/get @entity.byEffect @n @nos) (fn e CwEm { e: @e, n: @n }))))) "e"))
                 (shared : [OrbFinding] (array/flatten (array/map @allT (fn h
                   (let ((hn (object/get @h "name" "")) (hl (object/get @h "listens" @nolis)))
                     (if (not (object/has @h "sourceBehavior")) @nof
-                      (let ((reqs : [string] (array/sort (array/unique (array/flatten (array/map @allT (fn a
-                              (let ((an (object/get @a "name" "")))
-                                (if (= @an @hn) @nos
-                                  (if (array/some @hl (fn l (and (array/includes (object/get @entity.byEffect @an @nos) (object/get @l "event" "")) (or (!= (object/get @l "source.kind" "any") "trait") (= (object/get @l "source.trait" "") @an))))) [@an] @nos))))))))))
-                        (if (< (array/len @reqs) 2) @nof
-                          (array/flatten (array/map (array/sort (array/unique (object/get @entity.byEffect @hn @nos))) (fn ev
-                            (let ((htr : [CwHt] (array/map (object/get @h "stateMachine.transitions" @notr) (fn tr
+                      (let ((reqs : [string] (array/sort (array/unique (array/flatten (array/map @hl (fn l
+                              (array/flatten (array/map (object/get @emitIx (object/get @l "event" "") []) (fn r
+                                (let ((an (object/get @r "n")))
+                                  (if (and (!= @an @hn) (or (!= (object/get @l "source.kind" "any") "trait") (= (object/get @l "source.trait" "") @an))) [@an] @nos))))))))))))
+                        (if (<(array/len @reqs) 2) @nof
+                          (let ((htr : [CwHt] (array/map (object/get @h "stateMachine.transitions" @notr) (fn tr
                                     (let ((q (tree/fold (object/get @tr "effects" []) (fn (n k)
                                               (if (validate/array @n)
                                                 (let ((kr (array/map @k (fn q (if (= @q null) @np @q)))) (h0 (if (> (array/len @n) 0) (array/nth @n 0) null)) (h1 (if (> (array/len @n) 1) (array/nth @n 1) null)))
@@ -125,6 +129,7 @@ orbital OrbLintComposedWiringOrbital {
                                       c: (let ((c0 : [string] (array/unique (array/map (array/filter @hl (fn l (and (array/includes (object/get @entity.byEffect @rn @nos) (object/get @l "event" "")) (or (!= (object/get @l "source.kind" "any") "trait") (= (object/get @l "source.trait" "") @rn))))) (fn l (object/get @l "triggers" ""))))))
                                         (array/reduce (array/range 0 (array/len @htr)) @c0 (fn (acc i)
                                           (array/unique (array/concat @acc (array/flatten (array/map (array/filter @htr (fn x (array/includes @acc (object/get @x "e")))) (fn x (array/concat (object/get @x "s") (object/get @x "r")))))))))) }))))
+                              (array/flatten (array/map (array/sort (array/unique (object/get @entity.byEffect @hn @nos))) (fn ev
                               (let ((reqsE (array/filter @reqs (fn rn
                                   (let ((cn (object/get (default (array/find @chains (fn x (= (object/get @x "n") @rn))) {}) "c" @nos)))
                                     (array/some @htr (fn x (and (array/includes @cn (object/get @x "e")) (array/includes (object/get @x "s") @ev))))))))
@@ -186,11 +191,20 @@ orbital OrbLintComposedWiringOrbital {
                                 (declared (let ((dropTrig @dropAll))
                                   (array/map (array/filter (object/get @t "stateMachine.events" @noev) (fn e (and (= (object/get @e "listened" false) true) (not (array/includes @dropTrig (object/get @e "key" "")))))) (fn e (object/get @e "key" ""))))))
                             (let ((live (array/filter @tl (fn x (object/get @x "live")))))
-                              (let ((reached (array/reduce (array/range 0 (array/len @sts)) (array/append @nos @initial) (fn (acc i) (array/unique (array/concat @acc (array/map (array/filter @live (fn x (and (or (array/includes (object/get @x "f") "*") (array/some (object/get @x "f") (fn s (array/includes @acc @s)))) (or (object/has @prodSet (object/get @x "e")) (array/includes @locIn (object/get @x "e")))))) (fn x (object/get @x "to")))))))))
-                                (let ((dead (array/filter (array/unique (array/map @sts (fn s (object/get @s "name" "")))) (fn s (and (not (array/includes @reached @s)) (array/some @live (fn x (and (= (object/get @x "to") @s) (or (array/includes (object/get @x "f") "*") (array/some (object/get @x "f") (fn q (array/includes @reached @q)))) (not (object/has @prodSet (object/get @x "e"))) (not (array/includes @locIn (object/get @x "e")))))))))))
+                              (let ((reached (let ((fired : [CwTr] (array/filter @live (fn x (or (object/has @prodSet (object/get @x "e")) (array/includes @locIn (object/get @x "e"))))))
+                                                    (fe : [CwPr] (array/flatten (array/map @fired (fn x (array/map (object/get @x "f") (fn s { s: @s, x: @x }))))))
+                                                    (fix : Map string [CwPr] (array/groupBy @fe "s")))
+                                                (object/get (array/reduce (array/range 0 (array/len @sts)) { seen: (array/append @nos @initial), fr: (array/append @nos @initial) } (fn (acc i)
+                                                  (if (= (array/len (object/get @acc "fr")) 0) @acc
+                                                    (let ((seen : [string] (object/get @acc "seen"))
+                                                          (nw : [string] (array/filter (array/unique (array/map (array/flatten (array/map (array/append (object/get @acc "fr") "*") (fn s (object/get @fix @s [])))) (fn p (object/get (object/get @p "x") "to")))) (fn t (not (array/includes @seen @t))))))
+                                                      { seen: (array/concat @seen @nw), fr: @nw })))) "seen"))))
+                                (let ((unprod : [CwTr] (array/filter @live (fn x (and (or (array/includes (object/get @x "f") "*") (array/some (object/get @x "f") (fn q (array/includes @reached @q)))) (not (object/has @prodSet (object/get @x "e"))) (not (array/includes @locIn (object/get @x "e")))))))
+                                      (exIx : Map string [CwPr] (array/groupBy (array/flatten (array/map @live (fn x (array/map (object/get @x "f") (fn s { s: @s, x: @x }))))) "s"))
+                                      (dead (array/filter (array/unique (array/map @sts (fn s (object/get @s "name" "")))) (fn s (and (not (array/includes @reached @s)) (array/some @unprod (fn x (= (object/get @x "to") @s))))))))
                                   (array/concat (array/concat
                                     (if (or (not @composed) (= (array/len @dead) 0)) @nof
-                                      (let ((missing (array/sort (array/unique (array/map (array/filter @live (fn x (and (array/includes @dead (object/get @x "to")) (or (array/includes (object/get @x "f") "*") (array/some (object/get @x "f") (fn q (array/includes @reached @q)))) (not (object/has @prodSet (object/get @x "e"))) (not (array/includes @locIn (object/get @x "e")))))) (fn x (object/get @x "e")))))))
+                                      (let ((missing (array/sort (array/unique (array/map (array/filter @unprod (fn x (array/includes @dead (object/get @x "to")))) (fn x (object/get @x "e")))))))
                                         [{ code: @config.codes.composedStateUnreachable.code, path: @tp, message: (str/concat "'" @tn "' can never enter " (str/join (array/map @dead (fn s (str/concat "'" @s "'"))) ", ") " — it is entered only on " (str/join @missing ", ") ", which nothing in the program sends: no listens route, no control or effect fires it, and it is not a declared input"), suggestion: (str/concat "route a control's event to it: `listens { <Trait>.<EVENT> -> " (let ((m0 (array/first @missing))) (if (= @m0 null) "<EVENT>" @m0)) " }` on '" @tn "'"), severity: "error" }]))
                                     (let ((deadEv (array/sort (array/unique (array/map (array/filter @live (fn x (and (not (object/has @prodSet (object/get @x "e"))) (not (array/includes @locIn (object/get @x "e"))) (not (array/includes @declared (object/get @x "e"))) (array/includes @reached (object/get @x "to")) (or (array/includes (object/get @x "f") "*") (array/some (object/get @x "f") (fn s (array/includes @reached @s))))))) (fn x (object/get @x "e")))))))
                                       (if (or (not @composed) (= (array/len @deadEv) 0)) @nof
@@ -201,7 +215,7 @@ orbital OrbLintComposedWiringOrbital {
                                     (array/flatten (array/map @sts (fn (srow si)
                                       (let ((sn (object/get @srow "name" "")))
                                         (if (or (not (array/includes @reached @sn)) (= (object/get @srow "isTerminal" false) true)) @nof
-                                          (let ((ex (array/filter @tl (fn x (and (object/get @x "live") (!= (object/get @x "to") @sn) (or (array/includes (object/get @x "f") "*") (array/includes (object/get @x "f") @sn)))))))
+                                          (let ((ex : [CwTr] (array/filter (array/map (array/concat (object/get @exIx @sn []) (object/get @exIx "*" [])) (fn p (object/get @p "x"))) (fn x (!= (object/get @x "to") @sn)))))
                                             (if (or (= (array/len @ex) 0)
                                                     (array/every @ex (fn x (array/includes @entity.busExcluded (object/get @x "e"))))
                                                     (array/some @ex (fn x (and (or (= @sn @initial) (not (array/includes @entity.busExcluded (object/get @x "e")))) (or (object/has @prodSet (object/get @x "e")) (array/includes @locIn (object/get @x "e")) (array/includes @declared (object/get @x "e"))))))

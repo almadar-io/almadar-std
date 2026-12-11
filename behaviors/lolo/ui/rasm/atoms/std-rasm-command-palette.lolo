@@ -41,11 +41,10 @@ orbital RasmCommandPaletteOrbital {
         (set @entity.dir ?direction)
         (set @entity.paints (+ @entity.paints 1))
         (emit COMMAND_PALETTE_PAINT { n: @entity.paints })
-      RASM_PLACE -> ready when (array/some ?placed (fn p (= @p.id @config.id)))
+      RASM_PLACE -> ready
         (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) null @mine.rect)))
         (set @entity.paints (+ @entity.paints 1))
         (emit COMMAND_PALETTE_PAINT { n: @entity.paints })
-      RASM_PLACE -> ready when (not (array/some ?placed (fn p (= @p.id @config.id))))
       RASM_POINTER -> ready when (and (= ?kind "up") (and (array/some @config.items (fn it (and (= (str/concat @config.id ":row:" @it.id) ?id) (not (default @it.disabled false))))) @entity.open))
         (let ((it (array/find @config.items (fn i (= (str/concat @config.id ":row:" @i.id) ?id)))))
           (do
@@ -125,6 +124,7 @@ orbital RasmCommandPaletteOrbital {
         @description "The reading direction; the layout mirrors under rtl."
       RASM_PLACE { placed : [RasmPlaced]!  n : number }
         @description "Take the control's rect when it is placed."
+      when (array/some ?placed (fn p (= @p.id @config.id)))
       RASM_POINTER { kind : "down" | "up" | "enter" | "leave" | "move"!  id : string!  x : number!  y : number! }
         @description "A pointer event from the surface; a release over a row selects it."
       RASM_ACTIVATE { id : string! }

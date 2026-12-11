@@ -38,11 +38,10 @@ orbital RasmNumberStepperOrbital {
         (set @entity.dir ?direction)
         (set @entity.paints (+ @entity.paints 1))
         (emit NUMBER_STEPPER_PAINT { n: @entity.paints })
-      RASM_PLACE -> ready when (array/some ?placed (fn p (= @p.id @config.id)))
+      RASM_PLACE -> ready
         (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) null @mine.rect)))
         (set @entity.paints (+ @entity.paints 1))
         (emit NUMBER_STEPPER_PAINT { n: @entity.paints })
-      RASM_PLACE -> ready when (not (array/some ?placed (fn p (= @p.id @config.id))))
       RASM_POINTER -> ready when (and (= ?kind "up") (= ?id (str/concat @config.id ":minus")) (not @config.disabled))
         (set @entity.value (if @config.bounded (math/max @config.min (- @entity.value @config.step)) (- @entity.value @config.step)))
         (emit @config.changed { value: @entity.value })
@@ -103,6 +102,7 @@ orbital RasmNumberStepperOrbital {
         @description "The reading direction; the layout mirrors under rtl."
       RASM_PLACE { placed : [RasmPlaced]!  n : number }
         @description "Take the control's rect when it is placed."
+      when (array/some ?placed (fn p (= @p.id @config.id)))
       RASM_POINTER { kind : "down" | "up" | "enter" | "leave" | "move"!  id : string!  x : number!  y : number! }
         @description "A release over a button changes the value."
       NUMBER_STEPPER_SET { id : string!  value : number! }

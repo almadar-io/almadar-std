@@ -36,11 +36,10 @@ orbital RasmSpinnerOrbital {
         (set @entity.dir ?direction)
         (set @entity.paints (+ @entity.paints 1))
         (emit SPINNER_PAINT { n: @entity.paints })
-      RASM_PLACE -> ready when (array/some ?placed (fn p (= @p.id @config.id)))
+      RASM_PLACE -> ready
         (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) null @mine.rect)))
         (set @entity.paints (+ @entity.paints 1))
         (emit SPINNER_PAINT { n: @entity.paints })
-      RASM_PLACE -> ready when (not (array/some ?placed (fn p (= @p.id @config.id))))
       SPINNER_PAINT -> ready when (!= @entity.rect null)
         (let ((r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 })) (rg (default (object/get @entity.looks "spinner/ring/idle" null) {})) (sc (default (object/get @entity.looks "spinner/scrim/idle" null) {})) (lb : MessageKey? @config.label))
           (let ((d (math/max 1 (math/min @r.w @r.h))) (cx (+ @r.x (/ @r.w 2))) (cy (+ @r.y (/ @r.h 2))))
@@ -78,6 +77,7 @@ orbital RasmSpinnerOrbital {
         @description "The reading direction; the layout mirrors under rtl."
       RASM_PLACE { placed : [RasmPlaced]!  n : number }
         @description "Take the control's rect when it is placed."
+      when (array/some ?placed (fn p (= @p.id @config.id)))
     }
 
     config {

@@ -1,7 +1,7 @@
 {
   "version": "2.0.0",
   "description": "Canonical operator registry for Almadar. Generated from @almadar/std/modules. Consumed by orbital-compiler via include_str!.",
-  "generated": "2026-12-11T04:58:39.591Z",
+  "generated": "2026-12-11T20:05:31.421Z",
   "categories": {
     "arithmetic": {
       "description": "Numeric operations",
@@ -29778,8 +29778,10 @@
                 "fields": {
                   "rows": "number",
                   "frames": "number",
+                  "program": "number",
                   "guests": "number",
-                  "arenas": "number"
+                  "arenas": "number",
+                  "resolvedCacheBytes": "number"
                 }
               },
               "traits": {
@@ -29872,7 +29874,7 @@
         },
         "open": true
       },
-      "description": "Reflect the running program's declared external inputs, the events an outside client may send: `inputs` lists each with its orbital, trait, event, qualified `address`, description, declared `payloadSchema` and the JSON Schema of that payload (`parameters`), so a tool-calling model can be offered them as tools; `entities` lists the persisted entities `persist/read-named` accepts. An optional `{ select: [{ event, payload? }] }` also answers `selected`: the inputs those addresses (`EVENT`, `Trait.EVENT` or `Orbital.Trait.EVENT`, resolved from the calling trait) name, in order, each with the stated `payload` in place of its own; an address that is not a declared external input fails the call. Success carries `{ result: { inputs, entities, selected }, text }`. Nothing is filtered by caller: `program/dispatch` decides at dispatch. The same options can also ask for runtime reads, each answered only when asked: `{ state: orbital }` adds `state: { orbital, traits: [{ trait, entityId, state, entity }] }` (every running instance of that orbital's traits, with its entity; an orbital that is not registered fails the call; with `frames: true` beside it, each `entity` is instead the frame that trait's next step on that row reads, what `kernel/step` answers as `before`: a trait on no row with its declared defaults, a keyed row with its `id`, a trait on a `[shared]` entity with the shared row and its own `@intrinsic` fields, so a kernel that steps the guest itself can compare the rows it holds; `frames` without `state` fails the call), `{ stats: true }` adds `stats: { registeredSchemas, registeredTraits, activeInstances, cachedEntities, heldBytes: { rows, frames, guests, arenas } }` (the kernel's counters, and the bytes of value data each table holds, EXEC-COST-2), `{ turns: true }` adds `turns: [{ owner, entries, waits, waitedMs, heldMs, parkedMs }]` (each owner's dispatch turns so far, measured on the wall clock: the program kernel, each scheduler and each scheduler's row turn, with the entries that waited and the time waited, held, and held while parked on an ask, EXEC-CONC-10, and `steps: [{ owner, trait, event, count, ms }]`, the steps each owner kernel ran by trait and event with their wall time, costliest first, and `tables: [{ table, entries }]`, how many entries each kernel table holds now: `renders` (trait instances holding a render), `renderMaps` (their map memos), `frames`, `states` (trait instances), `deferredAsks` (open keyed asks), `sessions` (identities held), `endedSessions` and `mailboxes` (messages waiting for an owner, 0 with no owner pool)), `{ ended: [session] }` adds `ended: [session]`, those of the named client sessions the kernel has freed (EXEC-DIST-9), so a host program can drop what it keeps per client, `{ owners: true }` adds `owners: { traits: [{ trait, owner }], edges: [{ event, from?, to, triggers, keyed, crossing }] }` (whose state each trait is: `session` (one instance per viewer), `shared` (a boot trait or a store driver's, one program-wide instance) or `row` (a keyed trait, an owner per row); an edge is `crossing` when it is keyed or joins two owner classes, so its delivery is a message between owners, P-057), and `{ trace: n }` adds `trace`, the host's last `n` traced dispatch steps, oldest first (asked of the host, which keeps the trace; empty while tracing is off). With `{ guest: id }` (a session `program/open` answered) every question is asked of that guest session's program instead of the running one. `{ session: id }` (with `state`) reads that client session's instances instead of the program session's (EXEC-DIST-9): a session trait's instance in that session, with its frame; absent, the program session as before. `{ guest, schedule: true }` adds `schedule: [{ mailbox, kind, what }]`, the mailbox messages a served guest (`program/open { serve: true }`) started, in order: the owner kernel whose mailbox it was (`program` or `scheduler-<n>`, a kernel several owners share), the message kind (`dispatch`, `deliver`, `call`, `continue`, `completion`, `tick`, `due-tick`, `tick-pass`, `end-session`) and what it names (`<trait>:<event>`, a completion's `<kind>:<key>`); a guest not opened with `serve` fails the call.",
+      "description": "Reflect the running program's declared external inputs, the events an outside client may send: `inputs` lists each with its orbital, trait, event, qualified `address`, description, declared `payloadSchema` and the JSON Schema of that payload (`parameters`), so a tool-calling model can be offered them as tools; `entities` lists the persisted entities `persist/read-named` accepts. An optional `{ select: [{ event, payload? }] }` also answers `selected`: the inputs those addresses (`EVENT`, `Trait.EVENT` or `Orbital.Trait.EVENT`, resolved from the calling trait) name, in order, each with the stated `payload` in place of its own; an address that is not a declared external input fails the call. Success carries `{ result: { inputs, entities, selected }, text }`. Nothing is filtered by caller: `program/dispatch` decides at dispatch. The same options can also ask for runtime reads, each answered only when asked: `{ state: orbital }` adds `state: { orbital, traits: [{ trait, entityId, state, entity }] }` (every running instance of that orbital's traits, with its entity; an orbital that is not registered fails the call; with `frames: true` beside it, each `entity` is instead the frame that trait's next step on that row reads, what `kernel/step` answers as `before`: a trait on no row with its declared defaults, a keyed row with its `id`, a trait on a `[shared]` entity with the shared row and its own `@intrinsic` fields, so a kernel that steps the guest itself can compare the rows it holds; `frames` without `state` fails the call), `{ stats: true }` adds `stats: { registeredSchemas, registeredTraits, activeInstances, cachedEntities, heldBytes: { rows, frames, program, guests, arenas, resolvedCacheBytes } }` (the kernel's counters, and the bytes of value data each table holds, EXEC-COST-2), `{ turns: true }` adds `turns: [{ owner, entries, waits, waitedMs, heldMs, parkedMs }]` (each owner's dispatch turns so far, measured on the wall clock: the program kernel, each scheduler and each scheduler's row turn, with the entries that waited and the time waited, held, and held while parked on an ask, EXEC-CONC-10, and `steps: [{ owner, trait, event, count, ms }]`, the steps each owner kernel ran by trait and event with their wall time, costliest first, and `tables: [{ table, entries }]`, how many entries each kernel table holds now: `renders` (trait instances holding a render), `renderMaps` (their map memos), `frames`, `states` (trait instances), `deferredAsks` (open keyed asks), `sessions` (identities held), `endedSessions` and `mailboxes` (messages waiting for an owner, 0 with no owner pool)), `{ ended: [session] }` adds `ended: [session]`, those of the named client sessions the kernel has freed (EXEC-DIST-9), so a host program can drop what it keeps per client, `{ owners: true }` adds `owners: { traits: [{ trait, owner }], edges: [{ event, from?, to, triggers, keyed, crossing }] }` (whose state each trait is: `session` (one instance per viewer), `shared` (a boot trait or a store driver's, one program-wide instance) or `row` (a keyed trait, an owner per row); an edge is `crossing` when it is keyed or joins two owner classes, so its delivery is a message between owners, P-057), and `{ trace: n }` adds `trace`, the host's last `n` traced dispatch steps, oldest first (asked of the host, which keeps the trace; empty while tracing is off). With `{ guest: id }` (a session `program/open` answered) every question is asked of that guest session's program instead of the running one. `{ session: id }` (with `state`) reads that client session's instances instead of the program session's (EXEC-DIST-9): a session trait's instance in that session, with its frame; absent, the program session as before. `{ guest, schedule: true }` adds `schedule: [{ mailbox, kind, what }]`, the mailbox messages a served guest (`program/open { serve: true }`) started, in order: the owner kernel whose mailbox it was (`program` or `scheduler-<n>`, a kernel several owners share), the message kind (`dispatch`, `deliver`, `call`, `continue`, `completion`, `tick`, `due-tick`, `tick-pass`, `end-session`) and what it names (`<trait>:<event>`, a completion's `<kind>:<key>`); a guest not opened with `serve` fails the call.",
       "module": "program",
       "visual": {
         "form": "actuator"
@@ -31498,6 +31500,10 @@
                           {
                             "kind": "literal",
                             "value": "derived-failed"
+                          },
+                          {
+                            "kind": "literal",
+                            "value": "undeclared-entity"
                           }
                         ]
                       },
@@ -31738,6 +31744,10 @@
                                 {
                                   "kind": "literal",
                                   "value": "derived-failed"
+                                },
+                                {
+                                  "kind": "literal",
+                                  "value": "undeclared-entity"
                                 }
                               ]
                             },
@@ -31940,6 +31950,10 @@
                                     {
                                       "kind": "literal",
                                       "value": "derived-failed"
+                                    },
+                                    {
+                                      "kind": "literal",
+                                      "value": "undeclared-entity"
                                     }
                                   ]
                                 },
@@ -32188,6 +32202,10 @@
                               {
                                 "kind": "literal",
                                 "value": "derived-failed"
+                              },
+                              {
+                                "kind": "literal",
+                                "value": "undeclared-entity"
                               }
                             ]
                           },
@@ -32871,6 +32889,18 @@
                     }
                   }
                 }
+              },
+              "changed": {
+                "kind": "array",
+                "of": {
+                  "kind": "object",
+                  "fields": {
+                    "entity": "string",
+                    "field": "string",
+                    "from": "string",
+                    "to": "string"
+                  }
+                }
               }
             }
           },
@@ -32880,7 +32910,7 @@
           }
         ]
       },
-      "description": "Whether the persistent entities of the program text `declared` still fit the rows the store holds under the program text `stored` (the program the rows were written under), decided once in the kernel, which reads each program's orbital entities itself. Answers `{ fits, misfits: [{ entity, field, reason, stored, declared }] }`: a misfit is a stored required field the declaration dropped (`removed`), a field whose stored type is not statically assignable to the declared one so a stored value may not fit (`retyped`; a widening such as int to number is not one), or a required field with no default the stored rows cannot hold (`added`); `stored` and `declared` are the field's two declarations as JSON text, null on the side that lacks it. An entity absent on either side, or not persistent on both, is not compared, and a dropped optional field is not a misfit. An absent operand is an absent result; text that is not a program is an error",
+      "description": "Whether the persistent entities of the program text `declared` still fit the rows the store holds under the program text `stored` (the program the rows were written under), decided once in the kernel, which reads each program's orbital entities itself. Answers `{ fits, misfits: [{ entity, field, reason, stored, declared }], changed: [{ entity, field, from, to }] }`, `changed` every field of a persistent entity on both sides whose declared type or values changed, misfit or not (`from` and `to` its two declarations as JSON text): a misfit is a stored required field the declaration dropped (`removed`), a field whose stored type is not statically assignable to the declared one so a stored value may not fit (`retyped`; a widening such as int to number is not one), or a required field with no default the stored rows cannot hold (`added`); `stored` and `declared` are the field's two declarations as JSON text, null on the side that lacks it. An entity absent on either side, or not persistent on both, is not compared, and a dropped optional field is not a misfit. An absent operand is an absent result; text that is not a program is an error",
       "module": "object",
       "visual": {
         "form": "block"
@@ -33661,6 +33691,99 @@
       ],
       "examples": [
         "(spawn \"Bullet\" {\"x\":10,\"y\":20})"
+      ],
+      "docsSource": "generated"
+    },
+    "store/sample": {
+      "category": "std-program",
+      "minArity": 1,
+      "maxArity": 2,
+      "returnType": {
+        "kind": "object",
+        "fields": {
+          "cells": {
+            "kind": "array",
+            "of": {
+              "kind": "object",
+              "fields": {
+                "entity": "string",
+                "field": "string",
+                "value": {
+                  "kind": "union",
+                  "of": [
+                    {
+                      "kind": "union",
+                      "of": [
+                        "string",
+                        "number",
+                        "boolean"
+                      ]
+                    },
+                    {
+                      "kind": "literal",
+                      "value": null
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "description": "Read up to `limit` raw rows of a persisted entity through the app's store and answer the named `fields` of each as cells `{ entity, field, value }` (a field a row lacks is a null value). The read is raw: no `@read` policy, no row-shape check, no order, so a stored row that no longer fits its declaration is read, not refused. Only a program-session step may ask; a client session's step fails. The entity must be one of the program's persisted entities, otherwise the effect fails with a typed `unknown-entity` error in `errors`. Success carries `{ result: { cells }, text }`.",
+      "module": "program",
+      "visual": {
+        "form": "actuator"
+      },
+      "hasSideEffects": true,
+      "runsOn": "server",
+      "host": "program",
+      "params": [
+        {
+          "name": "request",
+          "type": {
+            "kind": "object",
+            "fields": {
+              "entity": "string",
+              "fields": {
+                "kind": "array",
+                "of": "string"
+              },
+              "limit": "number"
+            }
+          },
+          "description": "The persisted entity to sample, the fields to read of each row, and the most rows to read"
+        },
+        {
+          "name": "options",
+          "type": {
+            "kind": "object",
+            "fields": {
+              "key": "string",
+              "emit": {
+                "kind": "object",
+                "fields": {
+                  "success": {
+                    "kind": "eventKey"
+                  },
+                  "failure": {
+                    "kind": "eventKey"
+                  },
+                  "cancelled": {
+                    "kind": "eventKey"
+                  }
+                },
+                "open": true
+              }
+            },
+            "open": true
+          },
+          "description": "Emit configuration ({ emit: { success, failure } })",
+          "optional": true
+        }
+      ],
+      "examples": [
+        "(store/sample {\"entity\":\"Task\",\"fields\":[\"dueDate\"],\"limit\":50} {\"emit\":{\"success\":\"SAMPLED\",\"failure\":\"SAMPLE_REFUSED\"}})"
       ],
       "docsSource": "generated"
     },
