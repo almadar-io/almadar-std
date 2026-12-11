@@ -5,6 +5,7 @@ app std-global-search [
 ]
 type SearchHitTone = "default" | "primary" | "secondary" | "success" | "warning" | "danger" | "info" | "neutral"
 type SearchHit = { id : string!, title : string!, href : string, kind : string, badge : string, badgeTone : SearchHitTone, detail : string }
+type SearchCrumb = { label : string!, href : string }
 type SearchResultGroup = { moduleKey : string!, resultsJson : string!, hits : [SearchHit]!, receivedAt : instant!, answeredBy : string! }
 orbital GlobalSearchOrbital {
     uses Typography from "std/behaviors/ui-typography"
@@ -55,11 +56,11 @@ orbital GlobalSearchOrbital {
     state idle {
       INIT -> idle
         (render-ui main {
-          children: [{
+          children: [(if @config.showSearchBox {
             event: SEARCH
             placeholder: @config.placeholder
             type: search-input
-          }, <Typography.traits.TypographyRender color={muted} content={@config.helperText} linkedEntity={SearchQuery} variant={caption} />]
+          } { type: stack, direction: horizontal, gap: none, children: [] }), <Typography.traits.TypographyRender color={muted} content={@config.helperText} linkedEntity={SearchQuery} variant={caption} />]
           direction: vertical
           gap: md
           type: stack
@@ -95,11 +96,11 @@ orbital GlobalSearchOrbital {
         (when (> (array/len @entity.pendingModules) 0)
           (emit FAN_OUT_STEP { remaining: (array/len @entity.pendingModules) }))
         (render-ui main {
-          children: [{
+          children: [(if @config.showHeader { type: page-header, title: (i18n/t "resultsFor" { query: @entity.queryText }), subtitle: (i18n/t "searching"), breadcrumbs: @config.breadcrumbs } { type: stack, direction: horizontal, gap: none, children: [] }), (if @config.showSearchBox {
             event: SEARCH
             placeholder: @config.placeholder
             type: search-input
-          }, {
+          } { type: stack, direction: horizontal, gap: none, children: [] }), {
             align: center
             children: [<Spinner.traits.SpinnerRender linkedEntity={SearchQuery} />, <Typography.traits.TypographyRender color={muted} content={(i18n/t "searching")} linkedEntity={SearchQuery} variant={caption} />]
             direction: horizontal
@@ -175,11 +176,11 @@ orbital GlobalSearchOrbital {
         }))
         (set @entity.resultsSummary (str/concat @entity.resultsSummary (str/concat (default ?moduleKey (default @event.source.orbital "")) (str/concat ": " (str/concat (default ?resultsJson "") "\n")))))
         (render-ui main {
-          children: [{
+          children: [(if @config.showHeader { type: page-header, title: (i18n/t "resultsFor" { query: @entity.queryText }), subtitle: (if (and @entity.fanOutDone (>= @entity.respondedCount @entity.requestedCount)) (i18n/t "resultCount" { count: (array/len (array/flatten (array/map @entity.results (fn g (object/get @g hits))))) }) (i18n/t "searching")), breadcrumbs: @config.breadcrumbs } { type: stack, direction: horizontal, gap: none, children: [] }), (if @config.showSearchBox {
             event: SEARCH
             placeholder: @config.placeholder
             type: search-input
-          }, (if (> (array/len (array/filter @entity.results (fn g (or (!= @g.resultsJson "") (> (array/len @g.hits) 0))))) 0)
+          } { type: stack, direction: horizontal, gap: none, children: [] }), (if (> (array/len (array/filter @entity.results (fn g (or (!= @g.resultsJson "") (> (array/len @g.hits) 0))))) 0)
             {
               type: stack
               direction: vertical
@@ -346,6 +347,18 @@ orbital GlobalSearchOrbital {
       helperText : string = (i18n/t "searchHelper")
         @label "Line under the search box"
         @description "Caption shown under the search box; empty shows none."
+        @tier "presentation"
+      showSearchBox : boolean = true
+        @label "Show the search box"
+        @description "Whether the results view repeats the search input; turn it off where the app already has a search field."
+        @tier "presentation"
+      showHeader : boolean = false
+        @label "Show a results header"
+        @description "Show a page header above the results (title \"Results for <query>\", the result count as subtitle, and the breadcrumbs below)."
+        @tier "presentation"
+      breadcrumbs : [SearchCrumb] = []
+        @label "Header breadcrumbs"
+        @description "The breadcrumb trail of the results header, in the page language; only used when the header is shown."
         @tier "presentation"
       moduleLabels : Map string string = {}
         @label "Group headings"
