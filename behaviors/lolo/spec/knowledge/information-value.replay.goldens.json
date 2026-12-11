@@ -1,0 +1,1149 @@
+{
+ "atom": "knowledge/atoms/std-information-value.lolo",
+ "trait": "InformationValue",
+ "description": "Hopper's value of information over typed items: blocking (urgency), dependents, overdue review, fade and archive; every rule paired with a control.",
+ "cases": [
+  {
+   "id": "blocking-an-unlearned-prerequisite-of-what-is-studied-now",
+   "now": 1796947200000,
+   "steps": [
+    {
+     "from": "idle",
+     "event": "VALUE_RANK",
+     "payload": {
+      "key": "k",
+      "items": [
+       {
+        "id": "a",
+        "group": "g",
+        "closure": [],
+        "level": 0,
+        "lastStudied": null,
+        "dueAt": null
+       },
+       {
+        "id": "b",
+        "group": "g",
+        "closure": [
+         "a"
+        ],
+        "level": 1,
+        "lastStudied": "2026-12-09T00:00:00.000Z",
+        "dueAt": null
+       }
+      ],
+      "groups": [
+       {
+        "id": "g",
+        "lastTouched": "2026-12-09T00:00:00.000Z"
+       }
+      ]
+     },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       {
+        "event": "VALUE_RANKED",
+        "payload": {
+         "key": "k",
+         "ranked": [
+          {
+           "id": "a",
+           "group": "g",
+           "value": 4.0,
+           "reason": "blocking",
+           "blocking": 1,
+           "dependents": 1,
+           "overdueDays": 0,
+           "fade": false
+          },
+          {
+           "id": "b",
+           "group": "g",
+           "value": 0.0,
+           "reason": "none",
+           "blocking": 0,
+           "dependents": 0,
+           "overdueDays": 0,
+           "fade": false
+          }
+         ],
+         "archive": []
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-an-understood-prerequisite-blocks-nothing",
+   "now": 1796947200000,
+   "steps": [
+    {
+     "from": "idle",
+     "event": "VALUE_RANK",
+     "payload": {
+      "key": "k",
+      "items": [
+       {
+        "id": "a",
+        "group": "g",
+        "closure": [],
+        "level": 2,
+        "lastStudied": "2026-11-01T00:00:00.000Z",
+        "dueAt": null
+       },
+       {
+        "id": "b",
+        "group": "g",
+        "closure": [
+         "a"
+        ],
+        "level": 1,
+        "lastStudied": "2026-12-09T00:00:00.000Z",
+        "dueAt": null
+       }
+      ],
+      "groups": [
+       {
+        "id": "g",
+        "lastTouched": "2026-12-09T00:00:00.000Z"
+       }
+      ]
+     },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       {
+        "event": "VALUE_RANKED",
+        "payload": {
+         "key": "k",
+         "ranked": [
+          {
+           "id": "a",
+           "group": "g",
+           "value": 1.0,
+           "reason": "dependents",
+           "blocking": 0,
+           "dependents": 1,
+           "overdueDays": 0,
+           "fade": false
+          },
+          {
+           "id": "b",
+           "group": "g",
+           "value": 0.0,
+           "reason": "none",
+           "blocking": 0,
+           "dependents": 0,
+           "overdueDays": 0,
+           "fade": false
+          }
+         ],
+         "archive": []
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-studied-outside-the-window-is-not-studying-now",
+   "now": 1796947200000,
+   "steps": [
+    {
+     "from": "idle",
+     "event": "VALUE_RANK",
+     "payload": {
+      "key": "k",
+      "items": [
+       {
+        "id": "a",
+        "group": "g",
+        "closure": [],
+        "level": 0,
+        "lastStudied": null,
+        "dueAt": null
+       },
+       {
+        "id": "b",
+        "group": "g",
+        "closure": [
+         "a"
+        ],
+        "level": 1,
+        "lastStudied": "2026-12-01T00:00:00.000Z",
+        "dueAt": null
+       }
+      ],
+      "groups": [
+       {
+        "id": "g",
+        "lastTouched": "2026-11-01T00:00:00.000Z"
+       }
+      ]
+     },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       {
+        "event": "VALUE_RANKED",
+        "payload": {
+         "key": "k",
+         "ranked": [
+          {
+           "id": "a",
+           "group": "g",
+           "value": 0.0,
+           "reason": "none",
+           "blocking": 0,
+           "dependents": 0,
+           "overdueDays": 0,
+           "fade": false
+          },
+          {
+           "id": "b",
+           "group": "g",
+           "value": 0.0,
+           "reason": "none",
+           "blocking": 0,
+           "dependents": 0,
+           "overdueDays": 0,
+           "fade": false
+          }
+         ],
+         "archive": []
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "dependents-count-pending-items-of-an-active-group",
+   "now": 1796947200000,
+   "steps": [
+    {
+     "from": "idle",
+     "event": "VALUE_RANK",
+     "payload": {
+      "key": "k",
+      "items": [
+       {
+        "id": "a",
+        "group": "g",
+        "closure": [],
+        "level": 0,
+        "lastStudied": null,
+        "dueAt": null
+       },
+       {
+        "id": "c",
+        "group": "g",
+        "closure": [
+         "a"
+        ],
+        "level": 0,
+        "lastStudied": null,
+        "dueAt": null
+       }
+      ],
+      "groups": [
+       {
+        "id": "g",
+        "lastTouched": "2026-12-06T00:00:00.000Z"
+       }
+      ]
+     },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       {
+        "event": "VALUE_RANKED",
+        "payload": {
+         "key": "k",
+         "ranked": [
+          {
+           "id": "a",
+           "group": "g",
+           "value": 1.0,
+           "reason": "dependents",
+           "blocking": 0,
+           "dependents": 1,
+           "overdueDays": 0,
+           "fade": false
+          },
+          {
+           "id": "c",
+           "group": "g",
+           "value": 0.0,
+           "reason": "none",
+           "blocking": 0,
+           "dependents": 0,
+           "overdueDays": 0,
+           "fade": false
+          }
+         ],
+         "archive": []
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-an-inactive-group-adds-no-dependents",
+   "now": 1796947200000,
+   "steps": [
+    {
+     "from": "idle",
+     "event": "VALUE_RANK",
+     "payload": {
+      "key": "k",
+      "items": [
+       {
+        "id": "a",
+        "group": "g",
+        "closure": [],
+        "level": 0,
+        "lastStudied": null,
+        "dueAt": null
+       },
+       {
+        "id": "c",
+        "group": "g",
+        "closure": [
+         "a"
+        ],
+        "level": 0,
+        "lastStudied": null,
+        "dueAt": null
+       }
+      ],
+      "groups": [
+       {
+        "id": "g",
+        "lastTouched": "2026-11-01T00:00:00.000Z"
+       }
+      ]
+     },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       {
+        "event": "VALUE_RANKED",
+        "payload": {
+         "key": "k",
+         "ranked": [
+          {
+           "id": "a",
+           "group": "g",
+           "value": 0.0,
+           "reason": "none",
+           "blocking": 0,
+           "dependents": 0,
+           "overdueDays": 0,
+           "fade": false
+          },
+          {
+           "id": "c",
+           "group": "g",
+           "value": 0.0,
+           "reason": "none",
+           "blocking": 0,
+           "dependents": 0,
+           "overdueDays": 0,
+           "fade": false
+          }
+         ],
+         "archive": []
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "overdue-review-ranks-by-days-past-due",
+   "now": 1796947200000,
+   "steps": [
+    {
+     "from": "idle",
+     "event": "VALUE_RANK",
+     "payload": {
+      "key": "k",
+      "items": [
+       {
+        "id": "a",
+        "group": "g",
+        "closure": [],
+        "level": 1,
+        "lastStudied": null,
+        "dueAt": "2026-12-06T00:00:00.000Z"
+       },
+       {
+        "id": "b",
+        "group": "g",
+        "closure": [],
+        "level": 1,
+        "lastStudied": null,
+        "dueAt": "2026-12-10T00:00:00.000Z"
+       }
+      ],
+      "groups": [
+       {
+        "id": "g",
+        "lastTouched": "2026-11-01T00:00:00.000Z"
+       }
+      ]
+     },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       {
+        "event": "VALUE_RANKED",
+        "payload": {
+         "key": "k",
+         "ranked": [
+          {
+           "id": "a",
+           "group": "g",
+           "value": 1.0,
+           "reason": "overdue",
+           "blocking": 0,
+           "dependents": 0,
+           "overdueDays": 5,
+           "fade": false
+          },
+          {
+           "id": "b",
+           "group": "g",
+           "value": 0.2,
+           "reason": "overdue",
+           "blocking": 0,
+           "dependents": 0,
+           "overdueDays": 1,
+           "fade": false
+          }
+         ],
+         "archive": []
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-review-due-later-is-not-overdue",
+   "now": 1796947200000,
+   "steps": [
+    {
+     "from": "idle",
+     "event": "VALUE_RANK",
+     "payload": {
+      "key": "k",
+      "items": [
+       {
+        "id": "a",
+        "group": "g",
+        "closure": [],
+        "level": 1,
+        "lastStudied": null,
+        "dueAt": "2026-12-14T00:00:00.000Z"
+       }
+      ],
+      "groups": [
+       {
+        "id": "g",
+        "lastTouched": "2026-11-01T00:00:00.000Z"
+       }
+      ]
+     },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       {
+        "event": "VALUE_RANKED",
+        "payload": {
+         "key": "k",
+         "ranked": [
+          {
+           "id": "a",
+           "group": "g",
+           "value": 0.0,
+           "reason": "none",
+           "blocking": 0,
+           "dependents": 0,
+           "overdueDays": 0,
+           "fade": false
+          }
+         ],
+         "archive": []
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "overdue-days-stop-at-the-cap",
+   "now": 1796947200000,
+   "steps": [
+    {
+     "from": "idle",
+     "event": "VALUE_RANK",
+     "payload": {
+      "key": "k",
+      "items": [
+       {
+        "id": "a",
+        "group": "g",
+        "closure": [],
+        "level": 1,
+        "lastStudied": null,
+        "dueAt": "2026-09-02T00:00:00.000Z"
+       }
+      ],
+      "groups": [
+       {
+        "id": "g",
+        "lastTouched": "2026-11-01T00:00:00.000Z"
+       }
+      ]
+     },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       {
+        "event": "VALUE_RANKED",
+        "payload": {
+         "key": "k",
+         "ranked": [
+          {
+           "id": "a",
+           "group": "g",
+           "value": 6.0,
+           "reason": "overdue",
+           "blocking": 0,
+           "dependents": 0,
+           "overdueDays": 30,
+           "fade": false
+          }
+         ],
+         "archive": []
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "fade-a-learned-item-nothing-rests-on-studied-long-ago",
+   "now": 1796947200000,
+   "steps": [
+    {
+     "from": "idle",
+     "event": "VALUE_RANK",
+     "payload": {
+      "key": "k",
+      "items": [
+       {
+        "id": "a",
+        "group": "g",
+        "closure": [],
+        "level": 3,
+        "lastStudied": "2026-11-01T00:00:00.000Z",
+        "dueAt": null
+       }
+      ],
+      "groups": [
+       {
+        "id": "g",
+        "lastTouched": "2026-11-01T00:00:00.000Z"
+       }
+      ]
+     },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       {
+        "event": "VALUE_RANKED",
+        "payload": {
+         "key": "k",
+         "ranked": [
+          {
+           "id": "a",
+           "group": "g",
+           "value": 0.0,
+           "reason": "none",
+           "blocking": 0,
+           "dependents": 0,
+           "overdueDays": 0,
+           "fade": true
+          }
+         ],
+         "archive": []
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-learned-item-studied-recently-does-not-fade",
+   "now": 1796947200000,
+   "steps": [
+    {
+     "from": "idle",
+     "event": "VALUE_RANK",
+     "payload": {
+      "key": "k",
+      "items": [
+       {
+        "id": "a",
+        "group": "g",
+        "closure": [],
+        "level": 3,
+        "lastStudied": "2026-12-01T00:00:00.000Z",
+        "dueAt": null
+       }
+      ],
+      "groups": [
+       {
+        "id": "g",
+        "lastTouched": "2026-11-01T00:00:00.000Z"
+       }
+      ]
+     },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       {
+        "event": "VALUE_RANKED",
+        "payload": {
+         "key": "k",
+         "ranked": [
+          {
+           "id": "a",
+           "group": "g",
+           "value": 0.0,
+           "reason": "none",
+           "blocking": 0,
+           "dependents": 0,
+           "overdueDays": 0,
+           "fade": false
+          }
+         ],
+         "archive": []
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-learned-item-something-pending-rests-on-does-not-fade",
+   "now": 1796947200000,
+   "steps": [
+    {
+     "from": "idle",
+     "event": "VALUE_RANK",
+     "payload": {
+      "key": "k",
+      "items": [
+       {
+        "id": "a",
+        "group": "g",
+        "closure": [],
+        "level": 3,
+        "lastStudied": "2026-11-01T00:00:00.000Z",
+        "dueAt": null
+       },
+       {
+        "id": "c",
+        "group": "g",
+        "closure": [
+         "a"
+        ],
+        "level": 0,
+        "lastStudied": null,
+        "dueAt": null
+       }
+      ],
+      "groups": [
+       {
+        "id": "g",
+        "lastTouched": "2026-12-06T00:00:00.000Z"
+       }
+      ]
+     },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       {
+        "event": "VALUE_RANKED",
+        "payload": {
+         "key": "k",
+         "ranked": [
+          {
+           "id": "a",
+           "group": "g",
+           "value": 1.0,
+           "reason": "dependents",
+           "blocking": 0,
+           "dependents": 1,
+           "overdueDays": 0,
+           "fade": false
+          },
+          {
+           "id": "c",
+           "group": "g",
+           "value": 0.0,
+           "reason": "none",
+           "blocking": 0,
+           "dependents": 0,
+           "overdueDays": 0,
+           "fade": false
+          }
+         ],
+         "archive": []
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "archive-a-group-untouched-long-with-nothing-studied",
+   "now": 1796947200000,
+   "steps": [
+    {
+     "from": "idle",
+     "event": "VALUE_RANK",
+     "payload": {
+      "key": "k",
+      "items": [
+       {
+        "id": "a",
+        "group": "g",
+        "closure": [],
+        "level": 0,
+        "lastStudied": null,
+        "dueAt": null
+       },
+       {
+        "id": "b",
+        "group": "g",
+        "closure": [],
+        "level": 0,
+        "lastStudied": null,
+        "dueAt": null
+       }
+      ],
+      "groups": [
+       {
+        "id": "g",
+        "lastTouched": "2026-10-02T00:00:00.000Z"
+       }
+      ]
+     },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       {
+        "event": "VALUE_RANKED",
+        "payload": {
+         "key": "k",
+         "ranked": [
+          {
+           "id": "a",
+           "group": "g",
+           "value": 0.0,
+           "reason": "none",
+           "blocking": 0,
+           "dependents": 0,
+           "overdueDays": 0,
+           "fade": false
+          },
+          {
+           "id": "b",
+           "group": "g",
+           "value": 0.0,
+           "reason": "none",
+           "blocking": 0,
+           "dependents": 0,
+           "overdueDays": 0,
+           "fade": false
+          }
+         ],
+         "archive": [
+          "g"
+         ]
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-group-with-a-studied-item-is-not-archived",
+   "now": 1796947200000,
+   "steps": [
+    {
+     "from": "idle",
+     "event": "VALUE_RANK",
+     "payload": {
+      "key": "k",
+      "items": [
+       {
+        "id": "a",
+        "group": "g",
+        "closure": [],
+        "level": 1,
+        "lastStudied": "2026-10-02T00:00:00.000Z",
+        "dueAt": null
+       },
+       {
+        "id": "b",
+        "group": "g",
+        "closure": [],
+        "level": 0,
+        "lastStudied": null,
+        "dueAt": null
+       }
+      ],
+      "groups": [
+       {
+        "id": "g",
+        "lastTouched": "2026-10-02T00:00:00.000Z"
+       }
+      ]
+     },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       {
+        "event": "VALUE_RANKED",
+        "payload": {
+         "key": "k",
+         "ranked": [
+          {
+           "id": "a",
+           "group": "g",
+           "value": 0.0,
+           "reason": "none",
+           "blocking": 0,
+           "dependents": 0,
+           "overdueDays": 0,
+           "fade": false
+          },
+          {
+           "id": "b",
+           "group": "g",
+           "value": 0.0,
+           "reason": "none",
+           "blocking": 0,
+           "dependents": 0,
+           "overdueDays": 0,
+           "fade": false
+          }
+         ],
+         "archive": []
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-group-never-touched-is-not-archived",
+   "now": 1796947200000,
+   "steps": [
+    {
+     "from": "idle",
+     "event": "VALUE_RANK",
+     "payload": {
+      "key": "k",
+      "items": [
+       {
+        "id": "a",
+        "group": "g",
+        "closure": [],
+        "level": 0,
+        "lastStudied": null,
+        "dueAt": null
+       }
+      ],
+      "groups": [
+       {
+        "id": "g",
+        "lastTouched": null
+       }
+      ]
+     },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       {
+        "event": "VALUE_RANKED",
+        "payload": {
+         "key": "k",
+         "ranked": [
+          {
+           "id": "a",
+           "group": "g",
+           "value": 0.0,
+           "reason": "none",
+           "blocking": 0,
+           "dependents": 0,
+           "overdueDays": 0,
+           "fade": false
+          }
+         ],
+         "archive": []
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "ties-order-by-id-and-unknown-closure-ids-count-nothing",
+   "now": 1796947200000,
+   "steps": [
+    {
+     "from": "idle",
+     "event": "VALUE_RANK",
+     "payload": {
+      "key": "k",
+      "items": [
+       {
+        "id": "z",
+        "group": "g",
+        "closure": [],
+        "level": 0,
+        "lastStudied": null,
+        "dueAt": null
+       },
+       {
+        "id": "m",
+        "group": "g",
+        "closure": [],
+        "level": 0,
+        "lastStudied": null,
+        "dueAt": null
+       },
+       {
+        "id": "b",
+        "group": "g",
+        "closure": [
+         "ghost"
+        ],
+        "level": 1,
+        "lastStudied": "2026-12-10T00:00:00.000Z",
+        "dueAt": null
+       }
+      ],
+      "groups": [
+       {
+        "id": "g",
+        "lastTouched": "2026-11-01T00:00:00.000Z"
+       }
+      ]
+     },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       {
+        "event": "VALUE_RANKED",
+        "payload": {
+         "key": "k",
+         "ranked": [
+          {
+           "id": "b",
+           "group": "g",
+           "value": 0.0,
+           "reason": "none",
+           "blocking": 0,
+           "dependents": 0,
+           "overdueDays": 0,
+           "fade": false
+          },
+          {
+           "id": "m",
+           "group": "g",
+           "value": 0.0,
+           "reason": "none",
+           "blocking": 0,
+           "dependents": 0,
+           "overdueDays": 0,
+           "fade": false
+          },
+          {
+           "id": "z",
+           "group": "g",
+           "value": 0.0,
+           "reason": "none",
+           "blocking": 0,
+           "dependents": 0,
+           "overdueDays": 0,
+           "fade": false
+          }
+         ],
+         "archive": []
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "blocking-outweighs-dependents-on-a-tie-of-weights",
+   "now": 1796947200000,
+   "steps": [
+    {
+     "from": "idle",
+     "event": "VALUE_RANK",
+     "payload": {
+      "key": "k",
+      "items": [
+       {
+        "id": "a",
+        "group": "g",
+        "closure": [],
+        "level": 0,
+        "lastStudied": null,
+        "dueAt": null
+       },
+       {
+        "id": "b",
+        "group": "g",
+        "closure": [
+         "a"
+        ],
+        "level": 1,
+        "lastStudied": "2026-12-10T00:00:00.000Z",
+        "dueAt": null
+       },
+       {
+        "id": "c",
+        "group": "g",
+        "closure": [
+         "a"
+        ],
+        "level": 0,
+        "lastStudied": null,
+        "dueAt": null
+       },
+       {
+        "id": "d",
+        "group": "g",
+        "closure": [
+         "a"
+        ],
+        "level": 0,
+        "lastStudied": null,
+        "dueAt": null
+       },
+       {
+        "id": "e",
+        "group": "g",
+        "closure": [
+         "a"
+        ],
+        "level": 0,
+        "lastStudied": null,
+        "dueAt": null
+       }
+      ],
+      "groups": [
+       {
+        "id": "g",
+        "lastTouched": "2026-12-10T00:00:00.000Z"
+       }
+      ]
+     },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       {
+        "event": "VALUE_RANKED",
+        "payload": {
+         "key": "k",
+         "ranked": [
+          {
+           "id": "a",
+           "group": "g",
+           "value": 7.0,
+           "reason": "dependents",
+           "blocking": 1,
+           "dependents": 4,
+           "overdueDays": 0,
+           "fade": false
+          },
+          {
+           "id": "b",
+           "group": "g",
+           "value": 0.0,
+           "reason": "none",
+           "blocking": 0,
+           "dependents": 0,
+           "overdueDays": 0,
+           "fade": false
+          },
+          {
+           "id": "c",
+           "group": "g",
+           "value": 0.0,
+           "reason": "none",
+           "blocking": 0,
+           "dependents": 0,
+           "overdueDays": 0,
+           "fade": false
+          },
+          {
+           "id": "d",
+           "group": "g",
+           "value": 0.0,
+           "reason": "none",
+           "blocking": 0,
+           "dependents": 0,
+           "overdueDays": 0,
+           "fade": false
+          },
+          {
+           "id": "e",
+           "group": "g",
+           "value": 0.0,
+           "reason": "none",
+           "blocking": 0,
+           "dependents": 0,
+           "overdueDays": 0,
+           "fade": false
+          }
+         ],
+         "archive": []
+        }
+       }
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}

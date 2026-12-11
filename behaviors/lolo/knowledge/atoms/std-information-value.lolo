@@ -1,0 +1,130 @@
+app std-information-value [
+  version: "1.0.0",
+  description: "std-information-value — Hopper's value of information as a declared formula over what a person already holds: it sets priority, never truth. VALUE_RANK { key, items, groups } takes items (an id, the group it sits in, the ids it rests on transitively, a level from 0 to learnedLevel, when it was last studied and when it is due for review) and groups (an id and when it was last touched) and answers VALUE_RANKED { key, ranked, archive }. Each ranked item carries three terms: blocking, how many items being studied now (studied within studyingDays and below understoodLevel) rest on it while it is itself below understoodLevel, the urgency term (learning it after what needs it is late); dependents, how many items still to learn in an active group (touched within activeDays) rest on it; and overdueDays, how many days its review is past due, up to overdueCapDays. value is the weighted sum, reason names the largest weighted term (blocking first on a tie, then dependents, then overdue; none when all are 0), and fade is true for an item at or above understoodLevel that nothing rests on (dependents and blocking 0) and that was last studied more than fadeAfterDays ago. ranked is ordered by value, highest first, ties by id. archive lists the groups last touched more than archiveAfterDays ago in which no item was ever studied; a group never touched is not archived. Ids in an item's closure that are not items count nothing. The formula reads only what it is given: no model, no fetch."
+]
+
+type ValueItem = { id : string!, group : string!, closure : [string]!, level : number!, lastStudied : instant?, dueAt : instant? }
+type ValueGroup = { id : string!, lastTouched : instant? }
+type ValueReason = "blocking" | "dependents" | "overdue" | "none"
+type ValueRanked = { id : string!, group : string!, value : number!, reason : ValueReason!, blocking : number!, dependents : number!, overdueDays : number!, fade : boolean! }
+type ValueCounts = Map string [string]
+
+orbital InformationValueOrbital {
+  entity InformationValueRun [runtime] {
+    id : string!
+    ranked : [ValueRanked] @description "The last ranking answered." = []
+    archive : [string] @description "The groups the last ranking would archive." = []
+  }
+
+  trait InformationValue -> @rebindable InformationValueRun {
+    @description "Ranks items by Hopper-style value of information (blocking, dependents, overdue review), marks what may fade and which groups may be archived."
+    initial: idle
+
+    state idle {
+      INIT -> idle
+
+      VALUE_RANK -> idle
+        (let ((studyingSince : instant (time/subtract @now @config.studyingDays "day"))
+              (activeSince : instant (time/subtract @now @config.activeDays "day"))
+              (fadeBefore : instant (time/subtract @now @config.fadeAfterDays "day"))
+              (archiveBefore : instant (time/subtract @now @config.archiveAfterDays "day"))
+              (activeGroups : [string] (array/map (array/filter ?groups (fn g (and (!= @g.lastTouched null) (time/isAfter (default @g.lastTouched @now) @activeSince)))) (fn g @g.id)))
+              (studying : [ValueItem] (array/filter ?items (fn i (and (< @i.level @config.understoodLevel) (!= @i.lastStudied null) (time/isAfter (default @i.lastStudied @now) @studyingSince)))))
+              (pending : [ValueItem] (array/filter ?items (fn i (and (< @i.level @config.understoodLevel) (array/includes @activeGroups @i.group)))))
+              (blockCounts : ValueCounts (array/groupBy (array/flatten (array/map @studying (fn i @i.closure))) (fn s @s)))
+              (depCounts : ValueCounts (array/groupBy (array/flatten (array/map @pending (fn i @i.closure))) (fn s @s)))
+              (noIds : [string] []))
+          (let ((ranked : [ValueRanked]
+                  (array/sort
+                    (array/sort
+                      (array/map ?items (fn i
+                        (let ((blocking (if (< @i.level @config.understoodLevel) (array/len (default (object/get @blockCounts @i.id) @noIds)) 0))
+                              (dependents (array/len (default (object/get @depCounts @i.id) @noIds)))
+                              (overdueDays (if (and (!= @i.dueAt null) (time/isAfter @now (default @i.dueAt @now))) (math/min (time/diff @now (default @i.dueAt @now) "day") @config.overdueCapDays) 0)))
+                          (let ((wb (* @config.blockingWeight @blocking))
+                                (wd (* @config.dependentsWeight @dependents))
+                                (wo (* @config.overdueWeight @overdueDays)))
+                           (let ((reason : ValueReason (if (and (> @wb 0) (>= @wb @wd) (>= @wb @wo)) "blocking" (if (and (> @wd 0) (>= @wd @wo)) "dependents" (if (> @wo 0) "overdue" "none"))))
+                                 (row : ValueRanked {
+                              id: @i.id
+                              group: @i.group
+                              value: (+ @wb @wd @wo)
+                              reason: @reason
+                              blocking: @blocking
+                              dependents: @dependents
+                              overdueDays: @overdueDays
+                              fade: (and (>= @i.level @config.understoodLevel) (= @blocking 0) (= @dependents 0) (!= @i.lastStudied null) (time/isBefore (default @i.lastStudied @now) @fadeBefore))
+                            }))
+                             @row)))))
+                      "id" "asc")
+                    "value" "desc"))
+                (archive : [string]
+                  (array/map
+                    (array/filter ?groups (fn g
+                      (and
+                        (!= @g.lastTouched null)
+                        (time/isBefore (default @g.lastTouched @now) @archiveBefore)
+                        (not (array/some ?items (fn i (and (= @i.group @g.id) (or (> @i.level 0) (!= @i.lastStudied null)))))))))
+                    (fn g @g.id))))
+            (do
+              (set @entity.ranked @ranked)
+              (set @entity.archive @archive)
+              (emit VALUE_RANKED { key: ?key, ranked: @ranked, archive: @archive }))))
+    }
+
+    emits {
+      VALUE_RANKED -> external { key : string!, ranked : [ValueRanked]!, archive : [string]! }
+        @description "The items ranked by value, highest first, each with its blocking, dependents and overdue terms, the reason that names the largest, and whether it may fade; and the groups that may be archived."
+        @synonyms "ranked, prioritized, value ranking"
+        @tier "primary"
+    }
+
+    listens {
+      VALUE_RANK -> input { key : string!, items : [ValueItem]!, groups : [ValueGroup]! }
+        @description "Rank items by value of information: what is blocking current study, what other items still to learn rest on, and what review is overdue."
+        @synonyms "rank, prioritize, value, triage, filter"
+        @tier "domain"
+    }
+
+    config {
+      understoodLevel : number = 2
+        @label "Understood level"
+        @description "The level at and above which an item counts as understood: it blocks nothing, counts as no one's pending item, and may fade."
+        @tier "domain"
+      studyingDays : number = 7
+        @label "Studying window in days"
+        @description "An item below the understood level studied within this many days is being studied now; what it rests on is blocking."
+        @tier "domain"
+      activeDays : number = 30
+        @label "Active group window in days"
+        @description "A group touched within this many days is active; its items still to learn count as dependents of what they rest on."
+        @tier "domain"
+      fadeAfterDays : number = 30
+        @label "Fade after days"
+        @description "An understood item nothing rests on, last studied longer ago than this, may fade: it stops asking for review."
+        @tier "policy"
+      archiveAfterDays : number = 60
+        @label "Archive after days"
+        @description "A group untouched for longer than this in which nothing was ever studied may be archived."
+        @tier "policy"
+      overdueCapDays : number = 30
+        @label "Overdue cap in days"
+        @description "Days past a review's due date counted at most, so one long-forgotten item does not outrank everything."
+        @tier "policy"
+      blockingWeight : number = 3
+        @label "Blocking weight"
+        @description "Weight of each item being studied now that rests on this one."
+        @tier "domain"
+      dependentsWeight : number = 1
+        @label "Dependents weight"
+        @description "Weight of each item still to learn in an active group that rests on this one."
+        @tier "domain"
+      overdueWeight : number = 0.2
+        @label "Overdue weight"
+        @description "Weight of each day a review is past due."
+        @tier "domain"
+    }
+  }
+
+  page boot as InformationValueStart -> InformationValue
+}

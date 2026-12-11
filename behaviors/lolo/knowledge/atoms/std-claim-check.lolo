@@ -1,0 +1,317 @@
+app std-claim-check [
+  version: "1.0.0",
+  description: "std-claim-check — tests a claim against research instead of confirming it, with no view of its own. CLAIM_CHECK { key, statement, topic? } asks the model for a paper search query, the strongest counterarguments, what evidence would change one's mind and the biases that could shape the claim; searches arXiv for paperLimit papers; asks the model whether each paper supports, contradicts or does not address the claim; keeps a stance only when the model's confidence reaches minConfidence; and folds the supporting and contradicting papers into a Beta posterior (std-ml-posterior). It answers CLAIM_CHECKED { key, statement, query, counterpoints, wouldChangeMind, biases, evidence, supports, contradicts, unrelated, verdict, mean, hasInterval, intervalLow, intervalHigh }: verdict is supported or contradicted when the credible interval is narrow enough, uncertain otherwise, and no papers found is an uncertain verdict with zero counts. A model reply out of shape, a failed model call or a failed search answers CLAIM_CHECK_FAILED { key, stage, error } with stage critique, search or stance; a check asked while another runs answers stage busy. It never stores anything: the caller keeps the result.",
+  egress: ["https://export.arxiv.org"]
+]
+uses Llm from "std/behaviors/std-llm"
+uses Delay from "std/behaviors/std-delay"
+uses Req from "std/behaviors/std-http-request"
+uses Http from "std/behaviors/std-http-client"
+uses Frame from "std/behaviors/std-http-frame"
+uses Arxiv from "std/behaviors/std-arxiv"
+uses Posterior from "std/behaviors/std-ml-posterior"
+
+type ClaimSourcePaper = { id : string, title : string, summary : string, authors : [string], published : string, url : string }
+type ClaimEvidence = { paperId : string!, title : string!, authors : [string]!, published : string!, url : string!, summary : string!, stance : string!, confidence : number! }
+type ClaimStance = { id : string!, category : string!, confidence : number! }
+type ClaimCritique = { query : string, counterpoints : [string], wouldChangeMind : [string], biases : [string] }
+
+orbital ClaimCheckOrbital {
+  config {
+    chatProvider : "openai" | "anthropic" | "deepseek" | "kimi" | "openrouter" | "orbgen" | "masar" | "lmstudio" = lmstudio
+      @label "Model provider"
+      @description "The chat provider the composed std-llm uses; lmstudio is keyless and local."
+      @tier "infra"
+    chatBasePath : string = "/v1"
+      @label "Model base path"
+      @description "The path before /chat/completions."
+      @tier "infra"
+    chatModel : string = "local-model"
+      @label "Model"
+      @description "The model that writes the critique and judges each paper's stance."
+      @tier "infra"
+    chatHost : string = "127.0.0.1"
+      @label "Model host"
+      @tier "infra"
+    chatPort : number = 1234
+      @label "Model port"
+      @tier "infra"
+    chatTls : boolean = false
+      @label "Model over TLS"
+      @tier "infra"
+    chatCredential : string = "LLM_API_KEY"
+      @label "Model key name"
+      @description "The name of the credential the host resolves; the program never holds its value."
+      @tier "infra"
+    chatCredentialOptional : boolean = true
+      @label "Key optional"
+      @description "True for a keyless local model."
+      @tier "infra"
+  }
+
+  entity ClaimCheckRun [runtime] {
+    id : string!
+    key : string @description "The key of the check in flight, echoed on its answer." = ""
+    statement : string @description "The claim being checked." = ""
+    query : string @description "The paper search query." = ""
+    counterpoints : [string] = []
+    wouldChangeMind : [string] = []
+    biases : [string] = []
+    papers : [ClaimSourcePaper] = []
+    evidence : [ClaimEvidence] = []
+    supports : number = 0
+    contradicts : number = 0
+    unrelated : number = 0
+  }
+
+  trait ClaimCheck -> ClaimCheckRun {
+    @description "Critiques a claim, searches arXiv, judges each paper's stance and weighs the stances into a posterior verdict."
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      CLAIM_CHECK -> critiquing
+        (set @entity.key ?key)
+        (set @entity.statement ?statement)
+        (set @entity.query "")
+        (set @entity.counterpoints [])
+        (set @entity.wouldChangeMind [])
+        (set @entity.biases [])
+        (set @entity.papers [])
+        (set @entity.evidence [])
+        (set @entity.supports 0)
+        (set @entity.contradicts 0)
+        (set @entity.unrelated 0)
+        (emit CLAIM_EXTRACT { text: (if (= (default ?topic "") "") (str/concat "Claim: " ?statement) (str/concat "Topic: " ?topic "\nClaim: " ?statement)), schema: @config.critiqueSchema, systemPrompt: @config.critiquePrompt })
+    }
+
+    state critiquing {
+      INIT -> idle
+      CLAIM_CHECK -> critiquing
+        (emit CLAIM_CHECK_FAILED { key: ?key, stage: "busy", error: "another claim is being checked" })
+      CRITIQUED -> searching when (!= (json/parse ?json ClaimCritique) null)
+        (let ((c (json/parse ?json ClaimCritique)))
+          (do
+            (set @entity.query (if (!= (str/trim (default @c.query "")) "") (str/trim (default @c.query "")) @entity.statement))
+            (set @entity.counterpoints (default @c.counterpoints []))
+            (set @entity.wouldChangeMind (default @c.wouldChangeMind []))
+            (set @entity.biases (default @c.biases []))))
+        (emit CLAIM_ARXIV_SEARCH { query: @entity.query, maxResults: @config.paperLimit })
+      CRITIQUED -> idle when (= (json/parse ?json ClaimCritique) null)
+        (emit CLAIM_CHECK_FAILED { key: @entity.key, stage: "critique", error: "the model's reply was not in the expected shape" })
+      CLAIM_LLM_FAILED -> idle
+        (emit CLAIM_CHECK_FAILED { key: @entity.key, stage: "critique", error: ?message })
+    }
+
+    state searching {
+      INIT -> idle
+      CLAIM_CHECK -> searching
+        (emit CLAIM_CHECK_FAILED { key: ?key, stage: "busy", error: "another claim is being checked" })
+      PAPERS_FOUND -> scoring when (= (array/len ?results) 0)
+        (emit CLAIM_OBSERVE_COUNTS { successes: 0, failures: 0 })
+      PAPERS_FOUND -> weighing when (> (array/len ?results) 0)
+        (set @entity.papers ?results)
+        (emit CLAIM_CLASSIFY {
+          items: (array/map ?results (fn p { id: (default @p.id ""), text: (str/concat "Claim: " @entity.statement "\nPaper: " (default @p.title "") ". " (default @p.summary "")) })),
+          categories: ["supports", "contradicts", "unrelated"]
+        })
+      PAPERS_FAILED -> idle
+        (emit CLAIM_CHECK_FAILED { key: @entity.key, stage: "search", error: ?error })
+    }
+
+    state weighing {
+      INIT -> idle
+      CLAIM_CHECK -> weighing
+        (emit CLAIM_CHECK_FAILED { key: ?key, stage: "busy", error: "another claim is being checked" })
+      STANCES -> scoring
+        (let ((kept (array/filter ?verdicts (fn v (and (!= @v.category "unrelated") (>= @v.confidence @config.minConfidence))))))
+          (do
+            (set @entity.evidence (array/map @kept (fn v (let ((p (default (array/find @entity.papers (fn x (= (default @x.id "") @v.id))) { id: @v.id, title: "", summary: "", authors: [], published: "", url: "" })))
+              { paperId: @v.id, title: (default (object/get @p title) ""), authors: (default (object/get @p authors) []), published: (default (object/get @p published) ""), url: (default (object/get @p url) ""), summary: (default (object/get @p summary) ""), stance: @v.category, confidence: @v.confidence }))))
+            (set @entity.supports (array/count @kept (fn v (= @v.category "supports"))))
+            (set @entity.contradicts (array/count @kept (fn v (= @v.category "contradicts"))))
+            (set @entity.unrelated (- (array/len ?verdicts) (array/len @kept)))))
+        (emit CLAIM_OBSERVE_COUNTS { successes: @entity.supports, failures: @entity.contradicts })
+      CLAIM_LLM_FAILED -> idle
+        (emit CLAIM_CHECK_FAILED { key: @entity.key, stage: "stance", error: ?message })
+    }
+
+    state scoring {
+      INIT -> idle
+      CLAIM_CHECK -> scoring
+        (emit CLAIM_CHECK_FAILED { key: ?key, stage: "busy", error: "another claim is being checked" })
+      BELIEF_SUPPORTED -> idle
+        (emit CLAIM_CHECKED { key: @entity.key, statement: @entity.statement, query: @entity.query, counterpoints: @entity.counterpoints, wouldChangeMind: @entity.wouldChangeMind, biases: @entity.biases, evidence: @entity.evidence, supports: @entity.supports, contradicts: @entity.contradicts, unrelated: @entity.unrelated, verdict: "supported", mean: ?mean, hasInterval: true, intervalLow: ?intervalLow, intervalHigh: ?intervalHigh })
+      BELIEF_CONTRADICTED -> idle
+        (emit CLAIM_CHECKED { key: @entity.key, statement: @entity.statement, query: @entity.query, counterpoints: @entity.counterpoints, wouldChangeMind: @entity.wouldChangeMind, biases: @entity.biases, evidence: @entity.evidence, supports: @entity.supports, contradicts: @entity.contradicts, unrelated: @entity.unrelated, verdict: "contradicted", mean: ?mean, hasInterval: true, intervalLow: ?intervalLow, intervalHigh: ?intervalHigh })
+      BELIEF_UNCERTAIN -> idle
+        (emit CLAIM_CHECKED { key: @entity.key, statement: @entity.statement, query: @entity.query, counterpoints: @entity.counterpoints, wouldChangeMind: @entity.wouldChangeMind, biases: @entity.biases, evidence: @entity.evidence, supports: @entity.supports, contradicts: @entity.contradicts, unrelated: @entity.unrelated, verdict: "uncertain", mean: ?mean, hasInterval: (!= ?intervalLow null), intervalLow: (default ?intervalLow 0), intervalHigh: (default ?intervalHigh 1) })
+    }
+
+    emits {
+      CLAIM_CHECKED -> external { key : string!, statement : string!, query : string!, counterpoints : [string]!, wouldChangeMind : [string]!, biases : [string]!, evidence : [ClaimEvidence]!, supports : number!, contradicts : number!, unrelated : number!, verdict : "supported" | "contradicted" | "uncertain"!, mean : number!, hasInterval : boolean!, intervalLow : number!, intervalHigh : number! }
+        @description "The claim's verdict and everything that led to it: the query, the counterarguments, what would change one's mind, the biases, and each paper kept with its stance and the model's confidence."
+        @synonyms "claim checked, evidence verdict, fact check result"
+        @tier "primary"
+      CLAIM_CHECK_FAILED -> external { key : string!, stage : "busy" | "critique" | "search" | "stance"!, error : string! }
+        @description "The check could not finish: another check was running, the critique failed or came back out of shape, the paper search failed, or the stance call failed."
+        @tier "primary"
+      CLAIM_EXTRACT -> external { text : string!, schema : string!, systemPrompt : string }
+        @tier "internal"
+      CLAIM_ARXIV_SEARCH -> external { query : string!, maxResults : number }
+        @tier "internal"
+      CLAIM_CLASSIFY -> external { items : [{ id : string!, text : string! }]!, categories : [string]! }
+        @tier "internal"
+      CLAIM_OBSERVE_COUNTS -> external { successes : number!, failures : number! }
+        @tier "internal"
+    }
+
+    listens {
+      CLAIM_CHECK -> input { key : string!, statement : string!, topic : string? }
+        @description "Test a claim against research: a critique, an arXiv search, each paper's stance, and a posterior verdict. A topic, when given, is told to the model beside the claim."
+        @synonyms "check claim, fact check, test belief, research claim"
+        @tier "domain"
+      ClaimCheckLlm.LLM_EXTRACT_RESULT -> CRITIQUED
+      CRITIQUED { json : string! }
+        @tier "internal"
+      ClaimCheckLlm.LLM_CLASSIFY_MANY_RESULT -> STANCES
+      STANCES { verdicts : [ClaimStance]! }
+        @tier "internal"
+      ClaimCheckLlm.LLM_FAILED -> CLAIM_LLM_FAILED
+      CLAIM_LLM_FAILED { code : string, message : string! }
+        @tier "internal"
+      ClaimCheckArxiv.ARXIV_SEARCH_RESULT -> PAPERS_FOUND
+      PAPERS_FOUND { results : [ClaimSourcePaper]! }
+        @tier "internal"
+      ClaimCheckArxiv.ARXIV_SEARCH_ERROR -> PAPERS_FAILED
+      PAPERS_FAILED { error : string!, kind : string! }
+        @tier "internal"
+      ClaimCheckBelief.MASTERY_REACHED -> BELIEF_SUPPORTED
+      BELIEF_SUPPORTED { mean : number!, intervalLow : number!, intervalHigh : number! }
+        @tier "internal"
+      ClaimCheckBelief.REMEDIATION_NEEDED -> BELIEF_CONTRADICTED
+      BELIEF_CONTRADICTED { mean : number!, intervalLow : number!, intervalHigh : number! }
+        @tier "internal"
+      ClaimCheckBelief.EVIDENCE_INSUFFICIENT -> BELIEF_UNCERTAIN
+      BELIEF_UNCERTAIN { mean : number!, intervalLow : number?, intervalHigh : number? }
+        @tier "internal"
+    }
+
+    config {
+      paperLimit : number = 8
+        @label "Papers per check"
+        @description "How many arXiv papers one check reads."
+        @tier "policy"
+      minConfidence : number = 0.6
+        @label "Least stance confidence"
+        @description "A paper counts as supporting or contradicting only when the model's confidence in that stance is at least this."
+        @tier "policy"
+      critiqueSchema : string = "{ \"query\": \"string\", \"counterpoints\": [\"string\"], \"wouldChangeMind\": [\"string\"], \"biases\": [\"string\"] }"
+        @label "Critique shape"
+        @tier "internal"
+      critiquePrompt : string = "You help a person test a claim instead of confirming it. Return: query, a short arXiv search query (a few keywords, no quotes) that would find research both for and against the claim; counterpoints, the two or three strongest arguments against the claim; wouldChangeMind, the evidence that would show the claim is wrong; biases, the cognitive or research biases that could make the claim look truer than it is. Be specific to this claim, and write in the language the claim is written in."
+        @label "Critique instructions"
+        @tier "domain"
+    }
+  }
+
+  trait ClaimCheckLlm = Llm.traits.LlmClient {
+    config {
+      provider: @config.chatProvider
+      basePath: @config.chatBasePath
+      model: @config.chatModel
+    }
+    listens {
+      ClaimCheckChatRequest.HTTP_RESULT -> LLM_CHAT_WIRE_RESULT
+      ClaimCheckChatRequest.HTTP_REQUEST_FAILED -> LLM_CHAT_WIRE_FAILED
+      ClaimCheckChatRequest.HTTP_REQUEST_REFUSED -> LLM_CHAT_WIRE_REFUSED
+      ClaimCheckChatHttp.HTTP_STREAM_EVENT -> LLM_CHAT_WIRE_STREAM
+      ClaimCheck.CLAIM_EXTRACT -> LLM_EXTRACT
+      ClaimCheck.CLAIM_CLASSIFY -> LLM_CLASSIFY_MANY
+    }
+  }
+
+  trait ClaimCheckChatRequest = Req.traits.HttpRequest {
+    listens {
+      ClaimCheckChatRequestDelay.ELAPSED -> RETRY_ELAPSED
+      ClaimCheckChatRequestDeadline.ELAPSED -> TIMEOUT_ELAPSED
+      ClaimCheckLlm.LLM_CHAT_WIRE -> HTTP_REQUEST
+      ClaimCheckLlm.LLM_CHAT_WIRE_CANCEL -> HTTP_REQUEST_CANCEL
+      ClaimCheckChatHttp.HTTP_REPLIED -> HTTP_REPLIED
+      ClaimCheckChatHttp.HTTP_FAILED -> HTTP_FAILED
+    }
+  }
+
+  trait ClaimCheckChatRequestDelay = Req.traits.RequestDelay {
+    listens {
+      ClaimCheckChatRequest.RETRY_WAIT -> START
+      ClaimCheckChatRequest.RETRY_STOP -> CANCEL
+    }
+  }
+
+  trait ClaimCheckChatRequestDeadline = Req.traits.RequestDeadline {
+    listens {
+      ClaimCheckChatRequest.TIMEOUT_START -> START
+      ClaimCheckChatRequest.TIMEOUT_STOP -> CANCEL
+    }
+  }
+
+  trait ClaimCheckChatHttpFrame = Frame.traits.HttpFrame {
+    listens {
+      ClaimCheckChatHttp.HC_FRAME -> FRAME_RUN
+    }
+  }
+
+  trait ClaimCheckChatHttp = Http.traits.HttpClient {
+    config {
+      host: @config.chatHost
+      port: @config.chatPort
+      tls: @config.chatTls
+      serverName: @config.chatHost
+      credential: @config.chatCredential
+      credentialHeader: "authorization"
+      credentialPrefix: "Bearer "
+      credentialOptional: @config.chatCredentialOptional
+    }
+    listens {
+      ClaimCheckChatRequest.HTTP_SEND -> HTTP_SEND
+      ClaimCheckChatRequest.HTTP_CANCEL -> HTTP_CANCEL
+      ClaimCheckChatHttpFrame.FRAME_EVENT -> HC_FRAME_EVENT
+      ClaimCheckChatHttpFrame.FRAME_DRAINED -> HC_DRAINED
+      ClaimCheckChatHttpFrame.FRAME_FAILED -> HC_FRAME_FAILED
+    }
+  }
+
+  trait ClaimCheckArxivFetch = Arxiv.traits.ArxivFetch {
+    events {
+      HTTP_REPLIED: CLAIM_ARXIV_FETCH_REPLIED
+      HTTP_FAILED: CLAIM_ARXIV_FETCH_FAILED
+    }
+    listens {
+      ClaimCheckArxiv.ARXIV_HTTP_SEND -> HTTP_SEND
+    }
+  }
+
+  trait ClaimCheckArxiv = Arxiv.traits.ArxivClient {
+    listens {
+      ClaimCheck.CLAIM_ARXIV_SEARCH -> ARXIV_SEARCH
+      ARXIV_SEARCH_REPLIED { key : string!, status : number!, headers : Map string string, body : bytes! }
+      ARXIV_SEARCH_FAILED { key : string, error : string!, kind : string! }
+      ClaimCheckArxivFetch.CLAIM_ARXIV_FETCH_REPLIED -> ARXIV_SEARCH_REPLIED
+      ClaimCheckArxivFetch.CLAIM_ARXIV_FETCH_FAILED -> ARXIV_SEARCH_FAILED
+    }
+  }
+
+  trait ClaimCheckBelief = Posterior.traits.PosteriorBelief {
+    config {
+      masteryFloor: 0.65
+      remediationCeiling: 0.35
+      intervalWidthMax: 0.5
+    }
+    listens {
+      ClaimCheck.CLAIM_OBSERVE_COUNTS -> OBSERVE_COUNTS
+    }
+  }
+
+  page boot as ClaimCheckStart -> ClaimCheck, ClaimCheckLlm, ClaimCheckChatRequest, ClaimCheckChatRequestDelay, ClaimCheckChatRequestDeadline, ClaimCheckChatHttp, ClaimCheckChatHttpFrame, ClaimCheckArxiv, ClaimCheckArxivFetch, ClaimCheckBelief
+}

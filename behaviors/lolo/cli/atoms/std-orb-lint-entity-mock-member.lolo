@@ -4,18 +4,24 @@ app std-orb-lint-entity-mock-member [
   env: ["PATH"],
   exec: [exe],
   fs: { cwd: "**": [read], "/**": [read], "~/.orb/node_modules/**": [read] },
-  description: "std-orb-lint-entity-mock-member — the `orb lint entity-mock-member <file>` command, the port of ORB_E_MOCK_NOT_IN_ENUM (entity.rs validate_field). It lowers the file with program/read and, for every non-union field of a primary or auxiliary entity with declared values and a @mock, reports the comma-separated trimmed candidates that are not among the values, with the Rust path, message and suggestion (status 500, exit 1). Orbitals marked `spec` are skipped, as validate_all_entities skips them. Clean answers `lint entity-mock-member: clean` (status 200, exit 0). Anything but one file argument is the usage (status 400, exit 2); an unreadable or unlowerable file is status 500."
+  description: "std-orb-lint-entity-mock-member — the `orb lint entity-mock-member <file>` command, the port of ORB_E_MOCK_NOT_IN_ENUM (entity.rs validate_field). It lowers the file with program/read and, for every non-union field of a primary or auxiliary entity with declared values and a @mock, reports the comma-separated trimmed candidates that are not among the values, with the Rust path, message and suggestion (status 500, exit 1). Orbitals marked `spec` are skipped, as validate_all_entities skips them. It also warns (ORB_W_MOCK_UNDECLARED, status 200) for a string or instant field with no @mock, no default, no values, no relation and no projection (an optional instant is left unset by the seeder, so it is exempt) when the program composes a seeder (an orbital whose trait declares the seedTargets knob) and the field belongs to a persistent entity named in its seedTargets, or to any persistent entity when no seedTargets are declared: the seeder would invent a placeholder for it. An empty-string default is a declared value. A program with no seeder gets none. Clean answers `lint entity-mock-member: clean` (status 200, exit 0). Anything but one file argument is the usage (status 400, exit 2); an unreadable or unlowerable file is status 500."
 ]
 uses Spec from "almadar-std/lint-entity-mock-member"
 type OrbCommandArgs = { argv : [string]!, cwd : string! }
 type OrbFinding = { code : string!, path : string!, message : string!, suggestion : string!, severity : "warning" | "error", validValues : [string], entity : string, field : string }
-type MockMemberField = { type : string, values : [string], mock : string }
-type MockMemberEntity = { fields : [MockMemberField] }
-type MockMemberOrbital = { entity : MockMemberEntity, auxiliaryEntities : [MockMemberEntity], spec : boolean }
+type MockMemberValue = string | number | boolean | [MockMemberValue?] | Map string MockMemberValue?
+type MockMemberRelation = { entity : string }
+type MockMemberProjection = { type : string }
+type MockMemberField = { name : string, type : string, values : [string], mock : string, default : MockMemberValue?, intrinsic : boolean, required : boolean, nullable : boolean, relation : MockMemberRelation, projectedFrom : MockMemberProjection }
+type MockMemberEntity = { name : string, persistence : string, fields : [MockMemberField] }
+type MockMemberTarget = { default : [string] }
+type MockMemberTraitCfg = { seedTargets : MockMemberTarget }
+type MockMemberTrait = { config : MockMemberTraitCfg }
+type MockMemberOrbital = { traits : [MockMemberTrait], entity : MockMemberEntity, auxiliaryEntities : [MockMemberEntity], spec : boolean }
 type MockMemberProgram = { orbitals : [MockMemberOrbital] }
 
 type LintCodeDecl = { code : string!, category : string!, description : string! }
-type LintEntityMockMemberCodes = { eMockNotInEnum : LintCodeDecl }
+type LintEntityMockMemberCodes = { eMockNotInEnum : LintCodeDecl, wMockUndeclared : LintCodeDecl }
 
 orbital OrbLintEntityMockMemberOrbital {
   uses Input from "std/behaviors/std-orb-lint-input"
@@ -34,6 +40,8 @@ orbital OrbLintEntityMockMemberOrbital {
       LINT_INPUT -> ready
         (set @entity.scope @payload.scope)
         (set @entity.findings (let ((orbitals (object/get @payload.program "orbitals" [])))
+          (let ((seeders (array/filter @orbitals (fn o (> (array/len (array/filter (object/get @o "traits" []) (fn t (object/has (default (object/get @t "config" {}) {}) "seedTargets")))) 0)))))
+          (let ((targets (array/flatten (array/map @seeders (fn o (array/flatten (array/map (object/get @o "traits" []) (fn t (let ((st (object/get (default (object/get (default (object/get @t "config" {}) {}) "seedTargets" {}) {}) "default" []))) (if (validate/array @st) @st []))))))))))
           (array/flatten (array/map (array/range 0 (array/len @orbitals)) (fn oi
             (let ((auxs (object/get (default (array/nth @orbitals @oi) {}) "auxiliaryEntities" [])))
               (array/flatten (array/map
@@ -51,8 +59,10 @@ orbital OrbLintEntityMockMemberOrbital {
                                   (if (> (array/len @outside) 0)
                                     [{ code: @config.codes.eMockNotInEnum.code, path: (str/concat @base ".fields[" @fi "].mock"), message: (str/concat (quote "@") "mock candidate(s) " (str/join @outside ", ") " are not values of this field"), suggestion: "Use only the field's declared values as @mock candidates", severity: "error", validValues: @values }]
                                     []))
-                                [])))))))
-                      [])))))))))))
+                                (if (and (> (array/len @seeders) 0) (or (= (array/len @targets) 0) (array/includes @targets (object/get @ent "name" ""))) (= (object/get @ent "persistence" "") "persistent") (array/includes ["string", "instant"] (object/get @f "type" "")) (not (object/has @f "mock")) (not (object/has @f "default")) (= (array/len @values) 0) (not (object/get @f "intrinsic" false)) (not (array/includes ["id", "createdAt", "updatedAt"] (object/get @f "name" ""))) (not (validate/object (object/get @f "relation" null))) (not (validate/object (object/get @f "projectedFrom" null))) (not (and (= (object/get @f "type" "") "instant") (object/get @f "nullable" false) (not (object/get @f "required" false)))))
+                                  [{ code: @config.codes.wMockUndeclared.code, path: (str/concat @base ".fields[" @fi "]"), message: (str/concat "Field " (object/get @f "name" "") " declares no " (quote "@") "mock and no default, so the mock seeder invents a value for it"), suggestion: (str/concat "Declare " (quote "@") "mock with real sample values, or a default such as = \"\" so the field seeds empty"), severity: "warning", validValues: [], entity: (object/get @ent "name" ""), field: (object/get @f "name" "") }]
+                                  []))))))))
+                      [])))))))))))))
         (emit LINT_FINISH { })
       LINT_FINISH -> ready
         (emit LINT_FOUND { rule: "entity-mock-member", scope: @entity.scope, findings: @entity.findings })
@@ -73,7 +83,7 @@ orbital OrbLintEntityMockMemberOrbital {
       OrbLintInput.LINT_INPUT -> LINT_INPUT
     }
     config {
-      codes : LintEntityMockMemberCodes = { eMockNotInEnum: { code: "ORB_E_MOCK_NOT_IN_ENUM", category: "entity", description: "Mock candidate values are not values of the enum field they belong to" } }
+      codes : LintEntityMockMemberCodes = { eMockNotInEnum: { code: "ORB_E_MOCK_NOT_IN_ENUM", category: "entity", description: "Mock candidate values are not values of the enum field they belong to" }, wMockUndeclared: { code: "ORB_W_MOCK_UNDECLARED", category: "entity", description: "A field of a persistent entity declares no mock and no default, so the mock seeder invents a placeholder value for it" } }
         @label "Emitted codes"
         @description "The finding codes this rule emits, with their category and meaning; the registry is generated from this declaration."
     }

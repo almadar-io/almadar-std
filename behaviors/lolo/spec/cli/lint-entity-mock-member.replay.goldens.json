@@ -1640,6 +1640,556 @@
           }
         }
       ]
+    },
+    {
+      "id": "undeclared-a-seeded-entity-text-field-with-no-mock-and-no-default-warns",
+      "steps": [
+        {
+          "trait": "OrbLintEntityMockMember",
+          "from": "ready",
+          "event": "LINT_INPUT",
+          "payload": {
+            "file": "a.lolo",
+            "raw": "",
+            "latin": true,
+            "program": {
+              "orbitals": [
+                {
+                  "entity": {
+                    "name": "Note",
+                    "persistence": "persistent",
+                    "fields": [
+                      {
+                        "name": "id",
+                        "type": "string",
+                        "required": true
+                      },
+                      {
+                        "name": "title",
+                        "type": "string"
+                      }
+                    ]
+                  }
+                },
+                {
+                  "name": "MockData",
+                  "traits": [
+                    {
+                      "config": {
+                        "seedTargets": {
+                          "default": [
+                            "Note"
+                          ]
+                        }
+                      }
+                    }
+                  ],
+                  "entity": {
+                    "name": "MockCell",
+                    "persistence": "runtime",
+                    "fields": []
+                  }
+                }
+              ]
+            },
+            "scope": ""
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FINISH",
+                "payload": {}
+              }
+            ]
+          }
+        },
+        {
+          "trait": "OrbLintEntityMockMember",
+          "from": "ready",
+          "event": "LINT_FINISH",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FOUND",
+                "payload": {
+                  "rule": "entity-mock-member",
+                  "findings": [
+                    {
+                      "code": "ORB_W_MOCK_UNDECLARED",
+                      "path": "orbitals[0].entity.fields[1]",
+                      "message": "Field title declares no @mock and no default, so the mock seeder invents a value for it",
+                      "suggestion": "Declare @mock with real sample values, or a default such as = \"\" so the field seeds empty",
+                      "severity": "warning",
+                      "validValues": [],
+                      "entity": "Note",
+                      "field": "title"
+                    }
+                  ],
+                  "scope": ""
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-undeclared-a-program-with-no-seeder-is-clean",
+      "steps": [
+        {
+          "trait": "OrbLintEntityMockMember",
+          "from": "ready",
+          "event": "LINT_INPUT",
+          "payload": {
+            "file": "a.lolo",
+            "raw": "",
+            "latin": true,
+            "program": {
+              "orbitals": [
+                {
+                  "entity": {
+                    "name": "Note",
+                    "persistence": "persistent",
+                    "fields": [
+                      {
+                        "name": "title",
+                        "type": "string"
+                      }
+                    ]
+                  }
+                }
+              ]
+            },
+            "scope": ""
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FINISH",
+                "payload": {}
+              }
+            ]
+          }
+        },
+        {
+          "trait": "OrbLintEntityMockMember",
+          "from": "ready",
+          "event": "LINT_FINISH",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FOUND",
+                "payload": {
+                  "rule": "entity-mock-member",
+                  "findings": [],
+                  "scope": ""
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-undeclared-an-entity-outside-the-seed-targets-is-clean",
+      "steps": [
+        {
+          "trait": "OrbLintEntityMockMember",
+          "from": "ready",
+          "event": "LINT_INPUT",
+          "payload": {
+            "file": "a.lolo",
+            "raw": "",
+            "latin": true,
+            "program": {
+              "orbitals": [
+                {
+                  "entity": {
+                    "name": "Note",
+                    "persistence": "persistent",
+                    "fields": [
+                      {
+                        "name": "title",
+                        "type": "string"
+                      }
+                    ]
+                  }
+                },
+                {
+                  "name": "MockData",
+                  "traits": [
+                    {
+                      "config": {
+                        "seedTargets": {
+                          "default": [
+                            "Other"
+                          ]
+                        }
+                      }
+                    }
+                  ],
+                  "entity": {
+                    "name": "MockCell",
+                    "persistence": "runtime",
+                    "fields": []
+                  }
+                }
+              ]
+            },
+            "scope": ""
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FINISH",
+                "payload": {}
+              }
+            ]
+          }
+        },
+        {
+          "trait": "OrbLintEntityMockMember",
+          "from": "ready",
+          "event": "LINT_FINISH",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FOUND",
+                "payload": {
+                  "rule": "entity-mock-member",
+                  "findings": [],
+                  "scope": ""
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-undeclared-no-seed-targets-declared-seeds-every-persistent-entity",
+      "steps": [
+        {
+          "trait": "OrbLintEntityMockMember",
+          "from": "ready",
+          "event": "LINT_INPUT",
+          "payload": {
+            "file": "a.lolo",
+            "raw": "",
+            "latin": true,
+            "program": {
+              "orbitals": [
+                {
+                  "entity": {
+                    "name": "Note",
+                    "persistence": "persistent",
+                    "fields": [
+                      {
+                        "name": "title",
+                        "type": "string"
+                      }
+                    ]
+                  }
+                },
+                {
+                  "name": "MockData",
+                  "traits": [
+                    {
+                      "config": {
+                        "seedTargets": {}
+                      }
+                    }
+                  ],
+                  "entity": {
+                    "name": "MockCell",
+                    "persistence": "runtime",
+                    "fields": []
+                  }
+                }
+              ]
+            },
+            "scope": ""
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FINISH",
+                "payload": {}
+              }
+            ]
+          }
+        },
+        {
+          "trait": "OrbLintEntityMockMember",
+          "from": "ready",
+          "event": "LINT_FINISH",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FOUND",
+                "payload": {
+                  "rule": "entity-mock-member",
+                  "findings": [
+                    {
+                      "code": "ORB_W_MOCK_UNDECLARED",
+                      "path": "orbitals[0].entity.fields[0]",
+                      "message": "Field title declares no @mock and no default, so the mock seeder invents a value for it",
+                      "suggestion": "Declare @mock with real sample values, or a default such as = \"\" so the field seeds empty",
+                      "severity": "warning",
+                      "validValues": [],
+                      "entity": "Note",
+                      "field": "title"
+                    }
+                  ],
+                  "scope": ""
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-undeclared-an-empty-string-default-is-a-declared-value",
+      "steps": [
+        {
+          "trait": "OrbLintEntityMockMember",
+          "from": "ready",
+          "event": "LINT_INPUT",
+          "payload": {
+            "file": "a.lolo",
+            "raw": "",
+            "latin": true,
+            "program": {
+              "orbitals": [
+                {
+                  "entity": {
+                    "name": "Note",
+                    "persistence": "persistent",
+                    "fields": [
+                      {
+                        "name": "note",
+                        "type": "string",
+                        "default": ""
+                      }
+                    ]
+                  }
+                },
+                {
+                  "name": "MockData",
+                  "traits": [
+                    {
+                      "config": {
+                        "seedTargets": {
+                          "default": [
+                            "Note"
+                          ]
+                        }
+                      }
+                    }
+                  ],
+                  "entity": {
+                    "name": "MockCell",
+                    "persistence": "runtime",
+                    "fields": []
+                  }
+                }
+              ]
+            },
+            "scope": ""
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FINISH",
+                "payload": {}
+              }
+            ]
+          }
+        },
+        {
+          "trait": "OrbLintEntityMockMember",
+          "from": "ready",
+          "event": "LINT_FINISH",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FOUND",
+                "payload": {
+                  "rule": "entity-mock-member",
+                  "findings": [],
+                  "scope": ""
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-undeclared-a-mocked-field-and-an-optional-instant-are-clean",
+      "steps": [
+        {
+          "trait": "OrbLintEntityMockMember",
+          "from": "ready",
+          "event": "LINT_INPUT",
+          "payload": {
+            "file": "a.lolo",
+            "raw": "",
+            "latin": true,
+            "program": {
+              "orbitals": [
+                {
+                  "entity": {
+                    "name": "Note",
+                    "persistence": "persistent",
+                    "fields": [
+                      {
+                        "name": "title",
+                        "type": "string",
+                        "mock": "Plan"
+                      },
+                      {
+                        "name": "at",
+                        "type": "instant",
+                        "nullable": true
+                      }
+                    ]
+                  }
+                },
+                {
+                  "name": "MockData",
+                  "traits": [
+                    {
+                      "config": {
+                        "seedTargets": {
+                          "default": [
+                            "Note"
+                          ]
+                        }
+                      }
+                    }
+                  ],
+                  "entity": {
+                    "name": "MockCell",
+                    "persistence": "runtime",
+                    "fields": []
+                  }
+                }
+              ]
+            },
+            "scope": ""
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FINISH",
+                "payload": {}
+              }
+            ]
+          }
+        },
+        {
+          "trait": "OrbLintEntityMockMember",
+          "from": "ready",
+          "event": "LINT_FINISH",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FOUND",
+                "payload": {
+                  "rule": "entity-mock-member",
+                  "findings": [],
+                  "scope": ""
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-undeclared-a-number-field-is-not-a-text-or-instant-field",
+      "steps": [
+        {
+          "trait": "OrbLintEntityMockMember",
+          "from": "ready",
+          "event": "LINT_INPUT",
+          "payload": {
+            "file": "a.lolo",
+            "raw": "",
+            "latin": true,
+            "program": {
+              "orbitals": [
+                {
+                  "entity": {
+                    "name": "Note",
+                    "persistence": "persistent",
+                    "fields": [
+                      {
+                        "name": "qty",
+                        "type": "number"
+                      }
+                    ]
+                  }
+                },
+                {
+                  "name": "MockData",
+                  "traits": [
+                    {
+                      "config": {
+                        "seedTargets": {
+                          "default": [
+                            "Note"
+                          ]
+                        }
+                      }
+                    }
+                  ],
+                  "entity": {
+                    "name": "MockCell",
+                    "persistence": "runtime",
+                    "fields": []
+                  }
+                }
+              ]
+            },
+            "scope": ""
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FINISH",
+                "payload": {}
+              }
+            ]
+          }
+        },
+        {
+          "trait": "OrbLintEntityMockMember",
+          "from": "ready",
+          "event": "LINT_FINISH",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FOUND",
+                "payload": {
+                  "rule": "entity-mock-member",
+                  "findings": [],
+                  "scope": ""
+                }
+              }
+            ]
+          }
+        }
+      ]
     }
   ],
   "note": " The real-program-shape cases feed a lowered std atom to the rule: the rule must reach LINT_FINISH (a runtime type error in the findings expression leaves the transition without it). The spec-orbital control follows validate_all_entities, which skips `orbital.is_spec()`."
