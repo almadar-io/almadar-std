@@ -3,7 +3,7 @@ app std-fleet-cli [
   inbound: ["cli-fleet"],
   env: ["HOME"],
   fs: { env HOME: ".almadar/fleet/**": [read] },
-  description: "std-fleet-cli — a deploy command over std-deploy-host fleets: `orb <command> deploy [--target <name>] [--only <app>[,<app>…]] [--runtime]`. The apps knob lists every app the command deploys ({ name, program, site, clientBuild, clientDir, staticDir, dataDir, env, firestoreDatabase, database, clientOrigin, auth, origins, secrets }; a prebuilt site has no program and names clientBuild (a sh -c command run from the working directory, the shell origin as $1 and its client origin as $2) and clientDir (its output, web-client/ and web-shell/), published to disk under its clientOrigin with no server release; database names a Postgres database and role ensured on the server before the release goes live, clientOrigin the origin its web client is compiled against instead of <apiOrigin>/apps/<name>, auth { issuer, googleClientId } the auth the client is published with; an app's secrets map env names to files under secretDir, read at deploy time and laid into that app's env only, so its app.env holds them and no program does, std-deploy-host's FleetAppSpec), and the targets knob the places it deploys to ({ name, env, indexes, stackEnv }): a target's env is laid over each app's env (a target name wins), and a target with indexes false deploys no store indexes (an emulator needs none). FLEET_CALLED { rawBody } (the cli hook, `{ argv, cwd }`) parses the words with std-args; a first word other than deploy, an unknown flag, an unknown target or an --only name the apps knob does not list answers the usage or the error (status 400). Otherwise it emits FLEET_DEPLOY { target, apps, only } once, which the composer routes to the std-deploy-host of that target as DEPLOY_FLEET, and answers when that host's FLEET_DONE arrives: one line per app (`ok <app> release <n>` or `failed <app>: <step error>; …`), status 200 when every app is ok, else 500. With --runtime the target's runtime record ({ steps, context, stack }) is built first: FLEET_RUNTIME_BUILD runs its steps as sh -c through std-step-runner (the first step prints the image tag), FLEET_RUNTIME_DEPLOY then starts that image on the target (std-deploy-host DEPLOY_RUNTIME from context, stack and env: CORS_ORIGIN, every app's origins in apps order without duplicates joined with a comma, under the target's stackEnv, which wins on a shared key), and the apps deploy only once FLEET_RUNTIME_UP arrives; a failed step or a runtime that did not come up answers status 500 and deploys no app. A target's secrets ({ NAME: file }) are read from secretDir under HOME after the build and written with the stack env (a file that cannot be read fails the runtime, status 500); no secret is kept in the manifest. A target without a runtime record refuses --runtime (400). The target defaults to the defaultTarget knob. Two more words run previews on a target whose record declares preview ({ orb, stage, origin, server, env, stopSteps }): `preview <file> [--name <name>] [--app <app>]` names the preview (--name, else the file name before its first dot; lower-case letters, digits and dashes, else 400), resolves the file and, when an orbital of it declares an http page, deploys the file itself (so the deploy resolves and compiles it with its lazy behaviors, as any app); otherwise runs `<orb> compose --app-name preview-<name> --resolve <file> <server> -o <stage>/preview-<name>.orb` (an atom is wrapped into an app with the preview record's server program, a std-http-server whose originFromEnv gives the web client its API origin; file and name reach the shell only as arguments) and deploys that program; either way as the app preview-<name> with its web client on the hosting site of the same name. With --app <app> the preview takes that fleet app as placed on the target (its env, secrets, database, auth and static folder, laid out exactly as a deploy of it would be, the auth naming that app as the issuer client its web client signs in as), then the preview record's env, so a program that names its own Postgres store reaches that app's data and signs in on its issuer, and no Firestore database is named; an --app the apps knob does not list is refused (400). Without --app it takes the env of the target, then of the preview record, then FIRESTORE_DATABASE_ID preview-<name> (each preview its own database). A preview reads its app's secrets as a deploy does before it deploys, and answers the deploy lines plus `preview <origin with {name} replaced>`; `stop <name>` runs the preview record's stopSteps as sh -c with preview-<name> as $1 and answers `stopped preview-<name>`. A target with no preview record refuses both (400). One call at a time: a call while one runs answers status 409."
+  description: "std-fleet-cli — a deploy command over std-deploy-host fleets: `orb <command> deploy [--target <name>] [--only <app>[,<app>…]] [--runtime]`. The apps knob lists every app the command deploys ({ name, program, site, clientBuild, clientDir, staticDir, dataDir, env, firestoreDatabase, database, clientOrigin, auth, origins, secrets }; a prebuilt site has no program and names clientBuild (a sh -c command run from the working directory, the shell origin as $1 and its client origin as $2) and clientDir (its output, web-client/ and web-shell/), published to disk under its clientOrigin with no server release; database names a Postgres database and role ensured on the server before the release goes live, clientOrigin the origin its web client is compiled against instead of <apiOrigin>/apps/<name>, auth { issuer, googleClientId } the auth the client is published with; an app's secrets map env names to files under secretDir, read at deploy time and laid into that app's env only, so its app.env holds them and no program does, std-deploy-host's FleetAppSpec), and the targets knob the places it deploys to ({ name, env, indexes, stackEnv }): a target's env is laid over each app's env (a target name wins), and a target with indexes false deploys no store indexes (an emulator needs none). FLEET_CALLED { rawBody } (the cli hook, `{ argv, cwd }`) parses the words with std-args; a first word other than deploy, an unknown flag, an unknown target or an --only name the apps knob does not list answers the usage or the error (status 400). Otherwise it emits FLEET_DEPLOY { target, apps, only } once, which the composer routes to the std-deploy-host of that target as DEPLOY_FLEET, and answers when that host's FLEET_DONE arrives: one line per app (`ok <app> release <n>` or `failed <app>: <step error>; …`), status 200 when every app is ok, else 500. With --runtime the target's runtime record ({ steps, context, stack }) is built first: FLEET_RUNTIME_BUILD runs its steps as sh -c through std-step-runner (the first step prints the image tag), FLEET_RUNTIME_DEPLOY then starts that image on the target (std-deploy-host DEPLOY_RUNTIME from context, stack and env: CORS_ORIGIN, every app's origins in apps order without duplicates joined with a comma, under the target's stackEnv, which wins on a shared key), and the apps deploy only once FLEET_RUNTIME_UP arrives; a failed step or a runtime that did not come up answers status 500 and deploys no app. A target's secrets ({ NAME: file }) are read from secretDir under HOME after the build and written with the stack env (a file that cannot be read fails the runtime, status 500); no secret is kept in the manifest. A target without a runtime record refuses --runtime (400). A target that names releasesDir (a folder the command can read, holding apps/<app>/current/app.orb) has its live releases checked first: once the runtime is built, the env names each listed app's current release declares are compared with the grants of the new runtime's host program (<runtime context>/central/app.orb), and a runtime whose opener lacks a name a release declares answers status 400 naming each such app and its names, deploying nothing; an app with no current release under releasesDir is skipped; --force deploys without the check. The target defaults to the defaultTarget knob. Two more words run previews on a target whose record declares preview ({ orb, stage, origin, server, env, stopSteps }): `preview <file> [--name <name>] [--app <app>]` names the preview (--name, else the file name before its first dot; lower-case letters, digits and dashes, else 400), resolves the file and, when an orbital of it declares an http page, deploys the file itself (so the deploy resolves and compiles it with its lazy behaviors, as any app); otherwise runs `<orb> compose --app-name preview-<name> --resolve <file> <server> -o <stage>/preview-<name>.orb` (an atom is wrapped into an app with the preview record's server program, a std-http-server whose originFromEnv gives the web client its API origin; file and name reach the shell only as arguments) and deploys that program; either way as the app preview-<name> with its web client on the hosting site of the same name. With --app <app> the preview takes that fleet app as placed on the target (its env, secrets, database, auth and static folder, laid out exactly as a deploy of it would be, the auth naming that app as the issuer client its web client signs in as), then the preview record's env, so a program that names its own Postgres store reaches that app's data and signs in on its issuer, and no Firestore database is named; an --app the apps knob does not list is refused (400). Without --app it takes the env of the target, then of the preview record, then FIRESTORE_DATABASE_ID preview-<name> (each preview its own database). A preview reads its app's secrets as a deploy does before it deploys, and answers the deploy lines plus `preview <origin with {name} replaced>`; `stop <name>` runs the preview record's stopSteps as sh -c with preview-<name> as $1 and answers `stopped preview-<name>`. A target with no preview record refuses both (400). One call at a time: a call while one runs answers status 409."
 ]
 uses Args from "std/behaviors/std-args"
 
@@ -20,11 +20,12 @@ type FleetCliPage = { protocol : string }
 type FleetCliOrbital = { pages : [FleetCliPage] }
 type FleetCliProgram = { orbitals : [FleetCliOrbital] }
 type FleetCliRead = { program : FleetCliProgram! }
-type FleetCliTarget = { name : string!, env : Map string string, indexes : boolean!, runtime : FleetCliRuntime?, stackEnv : Map string string, preview : FleetCliPreview?, secrets : Map string string?, hostProgram : string? }
+type FleetCliTarget = { name : string!, env : Map string string, indexes : boolean!, runtime : FleetCliRuntime?, stackEnv : Map string string, preview : FleetCliPreview?, secrets : Map string string?, hostProgram : string?, releasesDir : string? }
 type FleetCliGrants = { env : [string]? }
 type FleetCliHostOrbital = { osGrants : FleetCliGrants? }
 type FleetCliHostProgram = { osGrants : FleetCliGrants?, orbitals : [FleetCliHostOrbital]? }
 type FleetCliHostRead = { program : FleetCliHostProgram! }
+type FleetCliRefusal = { app : string!, names : [string]! }
 type FleetCliSecret = { name : string!, file : string! }
 type FleetCliDeploy = { target : string!, contextDir : string!, stackDir : string!, tag : string!, env : Map string string! }
 type FleetCliStep = { scope : string!, args : [string]!, stdin : string!, feed : boolean!, tolerate : boolean!, raw : boolean! }
@@ -45,6 +46,10 @@ orbital FleetCliOrbital {
     appSecretsLeft : [FleetCliAppSecret] @description "The apps' own secrets not read yet, in order." = []
     withRuntime : boolean @description "Whether the call in flight builds the target's runtime first." = false
     cwd : string @description "The working directory of the call in flight; a relative preview file is read from it." = ""
+    force : boolean @description "Whether the call in flight deploys the runtime without checking the live releases against its grants." = false
+    openerEnv : [string] @description "The env names the new runtime's host program grants, while the live releases are checked." = []
+    releasesLeft : [string] @description "The apps whose live release is not checked yet, in order." = []
+    refused : [FleetCliRefusal] @description "The live releases the new runtime would refuse, each with the env names it holds no grant for." = []
   }
 
   trait FleetArgs = Args.traits.ArgsParser {
@@ -85,7 +90,7 @@ orbital FleetCliOrbital {
         (let ((args (json/parse @payload.rawBody FleetCommandArgs)))
           (if (= @args null)
             (emit FLEET_ANSWERED { status: 400, body: "error: malformed cli command arguments" })
-            (do (set @entity.cwd (default (object/get @args "cwd") "")) (emit FLEET_ARGS_PARSE { stage: "fleet", argv: (object/get @args "argv"), flags: [{ name: "target", aliases: [], takesValue: true, repeatable: false }, { name: "only", aliases: [], takesValue: true, repeatable: true }, { name: "runtime", aliases: [], takesValue: false, repeatable: false }, { name: "name", aliases: [], takesValue: true, repeatable: false }, { name: "app", aliases: [], takesValue: true, repeatable: false }] }))))
+            (do (set @entity.cwd (default (object/get @args "cwd") "")) (emit FLEET_ARGS_PARSE { stage: "fleet", argv: (object/get @args "argv"), flags: [{ name: "target", aliases: [], takesValue: true, repeatable: false }, { name: "only", aliases: [], takesValue: true, repeatable: true }, { name: "runtime", aliases: [], takesValue: false, repeatable: false }, { name: "name", aliases: [], takesValue: true, repeatable: false }, { name: "app", aliases: [], takesValue: true, repeatable: false }, { name: "force", aliases: [], takesValue: false, repeatable: false }] }))))
       FLEET_ARGS_DONE -> ready when (not (and (= (array/len @payload.errors) 0) (or (and (= (default (array/first @payload.positionals) "") "deploy") (= (array/len @payload.positionals) 1)) (and (array/includes ["preview", "stop"] (default (array/first @payload.positionals) "")) (= (array/len @payload.positionals) 2)))))
         (let ((targets (str/join (array/map @config.targets (fn t @t.name)) "|")))
           (emit FLEET_ANSWERED { status: 400, body: (str/concat (str/join (array/map @payload.errors (fn e (str/concat "error: " @e "\n"))) "") "usage: deploy [--target " @targets "] [--only <app>[,<app>…]] [--runtime]\n       preview <file> [--name <name>] [--app <app>] [--target " @targets "]\n       stop <name> [--target " @targets "]") }))
@@ -115,6 +120,7 @@ orbital FleetCliOrbital {
                         (set @entity.only @only)
                         (set @entity.apps @placed)
                         (set @entity.withRuntime (object/has @payload.flags "runtime"))
+                        (set @entity.force (object/has @payload.flags "force"))
                         (let ((host (default @t.hostProgram "")))
                           (if (= @host "")
                             (emit FLEET_DEPLOY_GO {})
@@ -184,12 +190,52 @@ orbital FleetCliOrbital {
           (let ((origins (array/unique (array/flatten (array/map (array/filter @config.apps (fn a (or (= @a.deployTo null) (array/includes (default @a.deployTo []) @entity.target)))) (fn a (default (object/get (default (array/find (default @a.targets []) (fn x (= @x.name @entity.target))) { name: @entity.target, env: {} }) "origins") (default @a.origins [])))))))
                 (secrets (array/map (object/entries (default (object/get (default @t {}) "secrets") {})) (fn e { name: (array/nth @e 0), file: (array/nth @e 1) }))))
             (let ((deploy : FleetCliDeploy { target: @entity.target, contextDir: (default (object/get (default (object/get (default @t {}) "runtime") {}) "context") ""), stackDir: (default (object/get (default (object/get (default @t {}) "runtime") {}) "stack") ""), tag: (str/trim (default (array/first @payload.outputs) "")), env: (object/merge (if (> (array/len @origins) 0) { CORS_ORIGIN: (str/join @origins ",") } {}) (default (object/get (default @t {}) "stackEnv") {})) }))
-              (if (= (array/len @secrets) 0)
-                (emit FLEET_RUNTIME_DEPLOY @deploy)
+              (if (or @entity.force (= (default (object/get (default @t {}) "releasesDir") "") ""))
+                (if (= (array/len @secrets) 0)
+                  (emit FLEET_RUNTIME_DEPLOY @deploy)
+                  (do
+                    (set @entity.deploy @deploy)
+                    (set @entity.secretsLeft @secrets)
+                    (emit FLEET_SECRET_NEXT { left: (array/len @secrets) })))
                 (do
                   (set @entity.deploy @deploy)
                   (set @entity.secretsLeft @secrets)
-                  (emit FLEET_SECRET_NEXT { left: (array/len @secrets) }))))))
+                  (program/read "" { resolve: true text: false path: (let ((c (default (object/get (default (object/get (default @t {}) "runtime") {}) "context") ""))) (str/concat (if (str/startsWith @c "/") @c (str/concat @entity.cwd "/" @c)) "/central/app.orb")) } { key: "opener" emit: { success: FLEET_OPENER_READ, failure: FLEET_OPENER_UNREAD } }))))))
+      FLEET_OPENER_READ -> ready
+        (do
+          (set @entity.openerEnv (array/concat (default (object/get (default @payload.value.program.osGrants { env: [] }) "env" []) []) (array/flatten (array/map (default @payload.value.program.orbitals []) (fn o (default (object/get (default @o.osGrants { env: [] }) "env" []) []))))))
+          (set @entity.releasesLeft (array/map @entity.apps (fn a @a.name)))
+          (set @entity.refused [])
+          (emit FLEET_RELEASE_NEXT {}))
+      FLEET_OPENER_UNREAD -> ready
+        (set @entity.busy false)
+        (set @entity.deploy null)
+        (set @entity.secretsLeft [])
+        (emit FLEET_ANSWERED { status: 500, body: (str/concat "failed runtime: cannot read the new runtime's host program to check the live releases against it: " (default ?error "") "; pass --force to deploy without the check") })
+      FLEET_RELEASE_NEXT -> ready when (> (array/len @entity.releasesLeft) 0)
+        (let ((t (array/find @config.targets (fn x (= @x.name @entity.target))))
+              (app (default (array/first @entity.releasesLeft) "")))
+          (let ((dir (default (object/get (default @t {}) "releasesDir") "")))
+            (program/read "" { resolve: true text: false path: (str/concat (if (str/startsWith @dir "/") @dir (str/concat @entity.cwd "/" @dir)) "/apps/" @app "/current/app.orb") } { key: @app emit: { success: FLEET_RELEASE_READ, failure: FLEET_RELEASE_UNREAD } })))
+      FLEET_RELEASE_NEXT -> ready when (and (= (array/len @entity.releasesLeft) 0) (> (array/len @entity.refused) 0))
+        (set @entity.busy false)
+        (set @entity.deploy null)
+        (set @entity.secretsLeft [])
+        (emit FLEET_ANSWERED { status: 400, body: (str/concat "runtime refused: the new runtime's host program grants no env name these live releases declare, so it would refuse to open them (redeploy them first, or pass --force):\n" (str/join (array/map @entity.refused (fn r (str/concat "  " @r.app ": " (str/join @r.names ", ")))) "\n")) })
+      FLEET_RELEASE_NEXT -> ready when (and (= (array/len @entity.releasesLeft) 0) (= (array/len @entity.refused) 0))
+        (emit FLEET_SECRET_NEXT { left: (array/len @entity.secretsLeft) })
+      FLEET_RELEASE_READ -> ready
+        (let ((declared (array/unique (array/concat (default (object/get (default @payload.value.program.osGrants { env: [] }) "env" []) []) (array/flatten (array/map (default @payload.value.program.orbitals []) (fn o (default (object/get (default @o.osGrants { env: [] }) "env" []) []))))))))
+          (let ((lacking (array/filter @declared (fn n (not (array/includes @entity.openerEnv @n))))))
+            (do
+              (when (> (array/len @lacking) 0)
+                (set @entity.refused (array/concat @entity.refused [{ app: (default ?key ""), names: @lacking }])))
+              (set @entity.releasesLeft (array/drop @entity.releasesLeft 1))
+              (emit FLEET_RELEASE_NEXT {}))))
+      FLEET_RELEASE_UNREAD -> ready
+        (do
+          (set @entity.releasesLeft (array/drop @entity.releasesLeft 1))
+          (emit FLEET_RELEASE_NEXT {}))
       FLEET_SECRET_NEXT -> ready when (> (array/len @entity.secretsLeft) 0)
         (let ((next (default (array/first @entity.secretsLeft) { name: "", file: "" })))
           (os/read-file { anchor: { env: "HOME" }, path: (str/concat @config.secretDir @next.file) } { key: @next.name emit: { success: FLEET_SECRET_READ, failure: FLEET_SECRET_UNREAD } }))
@@ -264,6 +310,9 @@ orbital FleetCliOrbital {
       FLEET_APP_SECRET_NEXT -> internal { left : number! }
         @description "Read the next secret an app names, or deploy the apps once none is left."
         @tier "internal"
+      FLEET_RELEASE_NEXT -> internal { }
+        @description "Check the next app's live release against the new runtime's env grants, or go on to the secrets once none is left."
+        @tier "internal"
       FLEET_SECRET_NEXT -> internal { left : number! }
         @description "Read the next secret of the runtime deploy, or deploy once none is left."
         @tier "internal"
@@ -299,6 +348,18 @@ orbital FleetCliOrbital {
         @tier "internal"
       FLEET_HOST_UNREAD { error : string, key : string }
         @description "The target's host program could not be read or resolved."
+        @tier "internal"
+      FLEET_OPENER_READ { value : FleetCliHostRead!, key : string }
+        @description "The built runtime's host program (<runtime context>/central/app.orb), resolved: the opener whose env grants every live release is checked against."
+        @tier "internal"
+      FLEET_OPENER_UNREAD { error : string, key : string }
+        @description "The built runtime's host program could not be read or resolved."
+        @tier "internal"
+      FLEET_RELEASE_READ { value : FleetCliHostRead!, key : string }
+        @description "An app's live release (<releasesDir>/apps/<app>/current/app.orb), resolved: its declared env names are compared with the opener's grants."
+        @tier "internal"
+      FLEET_RELEASE_UNREAD { error : string, key : string }
+        @description "The app has no live release under the target's releasesDir; it is skipped."
         @tier "internal"
       FLEET_PREVIEW_UNREAD { error : string, key : string }
         @description "The previewed file could not be read or resolved."

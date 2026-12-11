@@ -2,7 +2,7 @@ app std-linkedin [
   version: "1.0.0",
   description: "std-linkedin — publish a post as an organization page or a member through the LinkedIn Posts API (POST https://api.linkedin.com/rest/posts). PUBLISH_POST { key?, author, text, linkUrl?, linkTitle? } answers POST_PUBLISHED { key?, postUrn } (the URN is the x-restli-id header of the 201 reply) or POST_FAILED { key?, code?, message }; an optional key is echoed on its answer. The text is escaped for LinkedIn's little-text format (| { } @ [ ] ( ) < > # \\ * _ ~ are backslash-escaped) so the post is neither rejected nor mangled. The member or organization OAuth access token is minted and renewed by the host credential store (a refresh_token grant at www.linkedin.com/oauth/v2/accessToken over credential-connect) and carried by the keyed HTTP client, never by an event. LinkedIn has no scheduling API: a caller schedules by sending PUBLISH_POST at the right time. Every call runs on its own row under its own key, so concurrent posts never share state.",
   egress: ["https://api.linkedin.com", "https://www.linkedin.com"],
-  net: { "api.linkedin.com:443": [tcp], "www.linkedin.com:443": [tcp] }
+  net: { "api.linkedin.com:443": [tcp] }
 ]
 uses Keyed from "std/behaviors/std-http-keyed"
 type HttpHeader = { name : string!, value : string! }

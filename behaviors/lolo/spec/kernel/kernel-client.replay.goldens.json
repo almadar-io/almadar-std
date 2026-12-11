@@ -4842,6 +4842,7 @@
       ],
       "defaults": [
         "ClientLegPlanner",
+        "ClientMountPlanner",
         "ClientParityJudge",
         "ClientParityKernel",
         "ClientParityMachine"
@@ -5019,6 +5020,185 @@
       ],
       "defaults": [
         "ClientLegPlanner",
+        "ClientMountPlanner",
+        "ClientParityJudge",
+        "ClientParityKernel",
+        "ClientParityMachine"
+      ]
+    },
+    {
+      "id": "gate-setup-browser-run-button-posts-every-delivery-to-a-server-listener",
+      "note": "The gate: the same dispatch twice. Fit is server-run and its only arm is idle to measuring, so a twin that stepped it in the browser would hold it in measuring after the first CHECK and post nothing for the second; the native client never steps it, and posts each delivery to the host that holds it (EXEC-DIST-1, -17).",
+      "steps": [
+        {
+          "trait": "ClientParity",
+          "event": "CLIENT_PARITY_RUN",
+          "payload": {
+            "program": {
+              "name": "orb",
+              "typeContractVersion": 1,
+              "orbitals": [
+                {
+                  "name": "Setup",
+                  "entity": {
+                    "name": "Probe",
+                    "persistence": "runtime",
+                    "fields": [
+                      {
+                        "name": "id",
+                        "type": "string"
+                      }
+                    ]
+                  },
+                  "traits": [
+                    {
+                      "name": "Page",
+                      "dispatch": "client",
+                      "emits": [
+                        {
+                          "event": "MODEL_FIT",
+                          "scope": "external"
+                        }
+                      ],
+                      "stateMachine": {
+                        "states": [
+                          {
+                            "name": "resting",
+                            "isInitial": true
+                          }
+                        ],
+                        "transitions": [
+                          {
+                            "from": "resting",
+                            "to": "resting",
+                            "event": "CHECK",
+                            "effects": [
+                              [
+                                "emit",
+                                "MODEL_FIT",
+                                {}
+                              ]
+                            ]
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "name": "Fit",
+                      "listens": [
+                        {
+                          "event": "MODEL_FIT",
+                          "triggers": "MEASURE",
+                          "source": {
+                            "kind": "trait",
+                            "trait": "Page"
+                          }
+                        },
+                        {
+                          "event": "STATS_READ",
+                          "triggers": "STATS_READ",
+                          "source": {
+                            "kind": "trait",
+                            "trait": "Stats"
+                          }
+                        }
+                      ],
+                      "stateMachine": {
+                        "states": [
+                          {
+                            "name": "idle",
+                            "isInitial": true
+                          },
+                          {
+                            "name": "measuring"
+                          },
+                          {
+                            "name": "decided"
+                          }
+                        ],
+                        "transitions": [
+                          {
+                            "from": "idle",
+                            "to": "measuring",
+                            "event": "MEASURE",
+                            "effects": []
+                          },
+                          {
+                            "from": "measuring",
+                            "to": "decided",
+                            "event": "STATS_READ",
+                            "effects": []
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "name": "Stats",
+                      "emits": [
+                        {
+                          "event": "STATS_READ",
+                          "scope": "internal"
+                        }
+                      ],
+                      "stateMachine": {
+                        "states": [
+                          {
+                            "name": "reading",
+                            "isInitial": true
+                          }
+                        ],
+                        "transitions": [
+                          {
+                            "from": "reading",
+                            "to": "reading",
+                            "event": "READ",
+                            "effects": [
+                              [
+                                "emit",
+                                "STATS_READ",
+                                {}
+                              ]
+                            ]
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            "topology": "carries",
+            "script": [
+              {
+                "trait": "Page",
+                "event": "CHECK",
+                "payload": {}
+              },
+              {
+                "trait": "Page",
+                "event": "CHECK",
+                "payload": {}
+              }
+            ]
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "CLIENT_PARITY_ANSWERED",
+                "payload": {
+                  "equal": true
+                }
+              }
+            ],
+            "emitCounts": {
+              "CLIENT_PARITY_FAILED": 0
+            }
+          }
+        }
+      ],
+      "defaults": [
+        "ClientLegPlanner",
+        "ClientMountPlanner",
         "ClientParityJudge",
         "ClientParityKernel",
         "ClientParityMachine"
@@ -5195,6 +5375,7 @@
       ],
       "defaults": [
         "ClientLegPlanner",
+        "ClientMountPlanner",
         "ClientParityJudge",
         "ClientParityKernel",
         "ClientParityMachine"
@@ -5371,6 +5552,7 @@
       ],
       "defaults": [
         "ClientLegPlanner",
+        "ClientMountPlanner",
         "ClientParityJudge",
         "ClientParityKernel",
         "ClientParityMachine"
@@ -5517,6 +5699,7 @@
       ],
       "defaults": [
         "ClientLegPlanner",
+        "ClientMountPlanner",
         "ClientParityJudge",
         "ClientParityKernel",
         "ClientParityMachine"
@@ -5663,6 +5846,7 @@
       ],
       "defaults": [
         "ClientLegPlanner",
+        "ClientMountPlanner",
         "ClientParityJudge",
         "ClientParityKernel",
         "ClientParityMachine"
@@ -5814,6 +5998,7 @@
       ],
       "defaults": [
         "ClientLegPlanner",
+        "ClientMountPlanner",
         "ClientParityJudge",
         "ClientParityKernel",
         "ClientParityMachine"
@@ -5965,6 +6150,7 @@
       ],
       "defaults": [
         "ClientLegPlanner",
+        "ClientMountPlanner",
         "ClientParityJudge",
         "ClientParityKernel",
         "ClientParityMachine"
@@ -6115,6 +6301,7 @@
       ],
       "defaults": [
         "ClientLegPlanner",
+        "ClientMountPlanner",
         "ClientParityJudge",
         "ClientParityKernel",
         "ClientParityMachine"
@@ -6265,6 +6452,7 @@
       ],
       "defaults": [
         "ClientLegPlanner",
+        "ClientMountPlanner",
         "ClientParityJudge",
         "ClientParityKernel",
         "ClientParityMachine"
@@ -6275,6 +6463,7 @@
       "note": "The gate for EXEC-DIST-2b: a server-run seed whose guard reads @user, and a [client] one, on the native client-role guest and the twin. Needs the client role and step facts in the binary.",
       "defaults": [
         "ClientLegPlanner",
+        "ClientMountPlanner",
         "ClientParityJudge",
         "ClientParityKernel",
         "ClientParityMachine"
@@ -6407,6 +6596,7 @@
       "note": "The gate for EXEC-DIST-2b: a server-run seed whose guard reads @user, and a [client] one, on the native client-role guest and the twin. Needs the client role and step facts in the binary.",
       "defaults": [
         "ClientLegPlanner",
+        "ClientMountPlanner",
         "ClientParityJudge",
         "ClientParityKernel",
         "ClientParityMachine"
@@ -6771,8 +6961,8 @@
       ]
     },
     {
-      "id": "seed-2-a-mount-posts-one-stateful-leg-of-its-server-seeds-to-a-host-that-holds-the-state",
-      "note": "bench-stale-server-copy step 0 on a host that holds the circuit state (client_legs/golden.json stateful step 0): Page is [client] and posts nothing; Gate and Workflow have stateful legs, posted as one mount leg on Bench with _awaitingInit after every seed ran.",
+      "id": "seed-2-a-mount-posts-one-leg-of-its-server-seeds-to-a-host-that-holds-the-state",
+      "note": "bench-stale-server-copy step 0 on a host that holds the circuit state (client_legs/golden.json stateful step 0): Page is [client] and posts nothing; Gate and Workflow are server seeds the browser never runs, so each posts its own event (EXEC-DIST-1, -17), as one mount leg on Bench with residence server and _awaitingInit after every seed ran.",
       "defaults": [
         "ClientLegPlanner",
         "ClientMountPlanner"
@@ -7033,7 +7223,7 @@
                         ],
                         "traits": null,
                         "entityByTrait": null,
-                        "residence": null
+                        "residence": "server"
                       }
                     }
                   ]
@@ -7045,8 +7235,8 @@
       ]
     },
     {
-      "id": "control-a-mount-with-no-server-work-posts-nothing-to-a-host-that-carries-the-state",
-      "note": "The same mount on a host that carries the circuit state (client_legs/golden.json carrying step 0): no seed delegated, so nothing is posted.",
+      "id": "control-a-mount-of-server-seeds-posts-the-same-leg-to-a-host-that-carries-the-state",
+      "note": "The same mount on a host that carries the circuit state (client_legs/golden.json carrying step 0): the server seeds post their events as the one mount leg, the same as on a host that holds it.",
       "defaults": [
         "ClientLegPlanner",
         "ClientMountPlanner"
@@ -7285,7 +7475,32 @@
               {
                 "event": "CLIENT_MOUNT_PLANNED",
                 "payload": {
-                  "legs": []
+                  "legs": [
+                    {
+                      "kind": "leg",
+                      "orbital": "Bench",
+                      "request": {
+                        "event": "INIT",
+                        "payload": {
+                          "_awaitingInit": []
+                        },
+                        "framesProtocol": 2,
+                        "mount": [
+                          {
+                            "trait": "Gate",
+                            "event": "INIT"
+                          },
+                          {
+                            "trait": "Workflow",
+                            "event": "INIT"
+                          }
+                        ],
+                        "traits": null,
+                        "entityByTrait": null,
+                        "residence": "server"
+                      }
+                    }
+                  ]
                 }
               }
             ]

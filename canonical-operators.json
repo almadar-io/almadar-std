@@ -1,7 +1,7 @@
 {
   "version": "2.0.0",
   "description": "Canonical operator registry for Almadar. Generated from @almadar/std/modules. Consumed by orbital-compiler via include_str!.",
-  "generated": "2026-12-09T05:18:14.970Z",
+  "generated": "2026-12-11T01:08:09.742Z",
   "categories": {
     "arithmetic": {
       "description": "Numeric operations",
@@ -13146,9 +13146,8 @@
       "minArity": 2,
       "maxArity": 3,
       "returnType": {
-        "kind": "object",
-        "fields": {},
-        "open": true
+        "kind": "var",
+        "name": "R"
       },
       "description": "The one generic host ask: hands the client host a declared contract by name with a typed payload and routes its one reply. The contract (its name, the HOST_ASK payload, the HOST_REPLY payload) is a spec trait declared in std .lolo (spec/host/contracts.lolo). The kernel refuses an undeclared contract, a payload that does not fit it and a reply that does not fit it, and interprets neither otherwise. The host answers by contract name with raw I/O: { ok }, { error, kind } or { unprovided }.",
       "module": "browser",
@@ -13159,9 +13158,8 @@
       "effect": {
         "kind": "custom",
         "produces": {
-          "kind": "object",
-          "fields": {},
-          "open": true
+          "kind": "var",
+          "name": "R"
         }
       },
       "runsOn": "client",
@@ -13174,9 +13172,8 @@
         {
           "name": "payload",
           "type": {
-            "kind": "object",
-            "fields": {},
-            "open": true
+            "kind": "var",
+            "name": "P"
           },
           "description": "The ask payload, a record the contract declares"
         },
@@ -20045,6 +20042,11 @@
           "kind": "fs",
           "access": "read",
           "path": 0
+        },
+        {
+          "kind": "fs",
+          "access": "write",
+          "path": 1
         },
         {
           "kind": "fs",
@@ -30850,7 +30852,8 @@
                       "value": "computed-path"
                     }
                   ]
-                }
+                },
+                "bounded": "boolean"
               },
               "optional": [
                 "orbital",
@@ -30859,13 +30862,14 @@
                 "grant",
                 "app",
                 "argument",
-                "via"
+                "via",
+                "bounded"
               ]
             }
           }
         }
       },
-      "description": "Check the `os/` grants of a program statically with the kernel's own requirement derivation and coverage, and answer typed findings: `{ findings }`, each `{ code, orbital?, call?, entry?, site, grant?, app?, argument?, via? }`. `code` is `missing` (the call at `site` needs `entry` and the grants of `orbital` do not cover it; `grant` is the entry that would, `app` says the app-level bracket takes it too), `unused` (the granted `entry` is used by no call of `orbital`, or of the program when `orbital` is absent), `entry-invalid` (`entry` is the problem with a declared entry that can match nothing) or `target-not-static` (argument number `argument` of `call` is computed, so its grant cannot be checked). With `{ final: true }` the finished program is checked, where a config-fed target is a literal: `via` is `config` for a missing grant of a value the knob can hold, `config-unresolvable` for a read of config the pass cannot resolve, `computed-path` for a computed path no grant can cover. The program is checked as given, or with `{ path }` (absolute) the file is resolved first and the program argument is not read.",
+      "description": "Check the `os/` grants of a program statically with the kernel's own requirement derivation and coverage, and answer typed findings: `{ findings }`, each `{ code, orbital?, call?, entry?, site, grant?, app?, argument?, via?, bounded? }` (`bounded` on a missing finding: false when the target is a host chosen per call, true for a literal target). `code` is `missing` (the call at `site` needs `entry` and the grants of `orbital` do not cover it; `grant` is the entry that would, `app` says the app-level bracket takes it too), `unused` (the granted `entry` is used by no call of `orbital`, or of the program when `orbital` is absent), `entry-invalid` (`entry` is the problem with a declared entry that can match nothing) or `target-not-static` (argument number `argument` of `call` is computed, so its grant cannot be checked). With `{ final: true }` the finished program is checked, where a config-fed target is a literal: `via` is `config` for a missing grant of a value the knob can hold, `config-unresolvable` for a read of config the pass cannot resolve, `computed-path` for a computed path no grant can cover. The program is checked as given, or with `{ path }` (absolute) the file is resolved first and the program argument is not read.",
       "module": "program",
       "visual": {
         "form": "actuator"

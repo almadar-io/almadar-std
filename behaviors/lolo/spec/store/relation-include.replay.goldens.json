@@ -3,7 +3,7 @@
   "trait": "RelationInclude",
   "cases": [
     {
-      "id": "a to-one relation attaches the related row under attachAs, keeps the id, and leaves an unmatched or missing id unchanged",
+      "id": "a to-one relation attaches the related row under attachAs, keeps the id, answers null for a related row the fetch did not return (unreadable or gone), and leaves a missing id unchanged",
       "config": {
         "relatedEntity": "RelationIncludeRun",
         "foreignKeyField": "customerId",
@@ -62,7 +62,8 @@
                     },
                     {
                       "id": "o2",
-                      "customerId": "zz"
+                      "customerId": "zz",
+                      "customer": null
                     },
                     {
                       "id": "o3"
@@ -262,6 +263,51 @@
                     {
                       "id": "o1",
                       "customerId": "c1"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "an include that overwrites its own id field answers null for a related row the viewer cannot read, never the bare id",
+      "config": {
+        "relatedEntity": "RelationIncludeRun",
+        "foreignKeyField": "managerId",
+        "attachAs": "managerId",
+        "toMany": false
+      },
+      "steps": [
+        {
+          "from": "loading",
+          "event": "RelatedLoaded",
+          "payload": {
+            "data": []
+          },
+          "entity": {
+            "pending": [
+              {
+                "id": "p1",
+                "managerId": "ana"
+              }
+            ],
+            "wanted": [
+              "ana"
+            ]
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "RowsIncluded",
+                "payload": {
+                  "rows": [
+                    {
+                      "id": "p1",
+                      "managerId": null
                     }
                   ]
                 }

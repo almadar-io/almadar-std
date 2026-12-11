@@ -80,7 +80,7 @@ export const OS_FS_OPERATORS: Record<string, StdOperatorMeta> = {
   }),
   'os/copy': osEffect({
     answer: shape({}),
-    grant: [{ kind: 'fs', access: 'read', path: 0 }, { kind: 'fs', access: 'create', path: 1 }],
+    grant: [{ kind: 'fs', access: 'read', path: 0 }, { kind: 'fs', access: 'write', path: 1 }, { kind: 'fs', access: 'create', path: 1 }],
     description: 'Copy a file (grant fs: read on from, write and create on to). Success payload: {}.',
     params: [arg('from', OS_PATH, 'Source path'), arg('to', OS_PATH, 'Destination path')],
     example: '["os/copy", "/data/a.txt", "/data/b.txt", { "emit": { "success": "COPIED", "failure": "FILE_FAILED" } }]',

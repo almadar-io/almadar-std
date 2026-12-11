@@ -1,6 +1,6 @@
 app std-data-erasure [
   version: "1.0.0",
-  description: "std-data-erasure — GDPR Art. 17 right-to-be-forgotten queue. Tracks ErasureRequest rows through pending → grace → executed lifecycle with Cancel during grace. v1.0 ships the request lifecycle UI + knob set; auto-emit of ExecuteErasure after grace lands in v1.1 (loop-with-emit gap — docs/Almadar_Std_Factories.md). Target app/ atoms then own the actual delete or piiFields scrub via an ExecuteErasure listener."
+  description: "std-data-erasure — GDPR Art. 17 right-to-be-forgotten queue. Tracks ErasureRequest rows through pending → grace → executed lifecycle (executed is its own flag the scan sets; status stays the viewer's) with Cancel during grace. v1.0 ships the request lifecycle UI + knob set; auto-emit of ExecuteErasure after grace lands in v1.1 (loop-with-emit gap — docs/Almadar_Std_Factories.md). Target app/ atoms then own the actual delete or piiFields scrub via an ExecuteErasure listener."
 ]
 type ItemAction = { label : string!, event : event, navigatesTo : string | SExpr, variant : primary | secondary | ghost | danger, icon : string, roles : [string], when : SExpr }
 orbital DataErasureOrbital {
@@ -35,10 +35,11 @@ orbital DataErasureOrbital {
     id : string!
     subjectId : string @description "Unique identifier for the data subject." @synonyms "data subject ID, identifier, user ID" = ""
     targetEntity : string @description "The entity or system affected by the erasure request." @synonyms "affected entity, target system, destination" = ""
-    status : "pending" | "grace" | "executed" | "cancelled" @description "Current state of the erasure request." @synonyms "state, lifecycle, condition" = pending
+    status : "pending" | "grace" | "executed" | "cancelled" @update (not (object/get @entity executed)) @description "Current state of the erasure request." @synonyms "state, lifecycle, condition" = pending
     requestedAt : instant @description "Timestamp indicating when the erasure request was initially submitted." @synonyms "submission time, creation time, request date" = "1970-01-01T00:00:00Z"
     executesAt : instant @description "Timestamp indicating when the erasure process completed." @synonyms "completion time, finish time, end time" = "1970-01-01T00:00:00Z"
-    executedAt : instant @description "Timestamp indicating when the erasure process completed." @synonyms "completion time, finish time, end time" = "1970-01-01T00:00:00Z"
+    executed : boolean @update server "written by the erasure scan, which runs with no viewer" @description "True once the erasure scan has executed the request; an executed request can no longer be cancelled." @synonyms "done, carried out, finalized" = false
+    executedAt : instant @update server "written by the erasure scan, which runs with no viewer" @description "Timestamp indicating when the erasure process completed." @synonyms "completion time, finish time, end time" = "1970-01-01T00:00:00Z"
     cancelledAt : instant @description "Timestamp when the erasure request was cancelled." @synonyms "cancellation time, cancelled timestamp, cancel date" = "1970-01-01T00:00:00Z"
     notes : string @description "Free-form text providing additional information or context." @synonyms "comment, remark, description, details" = ""
     page : number @intrinsic @description "The page the list shows." = 1
@@ -141,9 +142,9 @@ orbital DataErasureOrbital {
           targetEntity: @entity.targetEntity
         })
         (persist update ErasureRequest {
+          executed: true
           executedAt: @now
           id: @entity.id
-          status: executed
         } {
           emit: { failure: ExecScanFailed, success: ExecStepped }
         })
@@ -158,7 +159,7 @@ orbital DataErasureOrbital {
         (fetch ErasureRequest {
           emit: { failure: ExecScanFailed, success: ExecScanLoaded }
           limit: @config.batchSize
-          filter: (and (= (object/get @entity status) grace) (< (object/get @entity executesAt) @now))
+          filter: (and (= (object/get @entity status) grace) (= (object/get @entity executed) false) (< (object/get @entity executesAt) @now))
         })
       ExecScanLoaded -> execScanning when (> (array/len ?data) 0)
         (set @entity.id (object/get (array/first ?data) id))
@@ -170,9 +171,9 @@ orbital DataErasureOrbital {
           targetEntity: @entity.targetEntity
         })
         (persist update ErasureRequest {
+          executed: true
           executedAt: @now
           id: @entity.id
-          status: executed
         } {
           emit: { failure: ExecScanFailed, success: ExecStepped }
         })
@@ -242,9 +243,7 @@ orbital DataErasureOrbital {
       ;; save on a deaf state and wedged the panel on its spinner — the
       ;; ErasureSaved arm below is what moves to `loading` to re-fetch.
       CANCEL_ERASURE -> browsing
-        (set @entity.id ?id)
-        (set @entity.status cancelled)
-        (persist update ErasureRequest @entity {
+        (persist update ErasureRequest { id: ?id, status: cancelled } {
           emit: { failure: ErasureSaveFailed, success: ErasureSaved }
         })
       ErasureSaved -> loading
@@ -439,7 +438,7 @@ orbital DataErasureOrbital {
         (fetch ErasureRequest {
           emit: { failure: ExecScanFailed, success: ExecScanLoaded }
           limit: @config.batchSize
-          filter: (and (= (object/get @entity status) grace) (< (object/get @entity executesAt) @now))
+          filter: (and (= (object/get @entity status) grace) (= (object/get @entity executed) false) (< (object/get @entity executesAt) @now))
         })
       
     }

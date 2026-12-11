@@ -14,7 +14,7 @@
  */
 
 import type { OperatorTypeRef, StdOperatorMeta } from '../types.js';
-import { BOOLEAN, BYTES, NUMBER, STRING, list, lit, mapOf, nullable, openShape, shape, union } from '../signature.js';
+import { BOOLEAN, BYTES, NUMBER, STRING, list, lit, mapOf, nullable, openShape, shape, tv, union } from '../signature.js';
 
 const EVENT_KEY: OperatorTypeRef = { kind: 'eventKey' };
 
@@ -165,15 +165,15 @@ export const BROWSER_OPERATORS: Record<string, StdOperatorMeta> = {
       'The one generic host ask: hands the client host a declared contract by name with a typed payload and routes its one reply. The contract (its name, the HOST_ASK payload, the HOST_REPLY payload) is a spec trait declared in std .lolo (spec/host/contracts.lolo). The kernel refuses an undeclared contract, a payload that does not fit it and a reply that does not fit it, and interprets neither otherwise. The host answers by contract name with raw I/O: { ok }, { error, kind } or { unprovided }.',
     hasSideEffects: true,
     runsOn: 'client',
-    returnType: openShape({}),
+    returnType: tv('R'),
     params: [
       { name: 'contract', type: 'string', description: 'The declared contract name, a text literal' },
-      { name: 'payload', type: openShape({}), description: 'The ask payload, a record the contract declares' },
+      { name: 'payload', type: tv('P'), description: 'The ask payload, a record the contract declares' },
       { name: 'options', type: MODEL_OPTIONS, description: 'Optional { key, emit: { success, failure } }', optional: true },
     ],
     effect: {
       kind: 'custom',
-      produces: openShape({}),
+      produces: tv('R'),
     },
     example: '["host/ask", "ClipboardWrite", { "text": "copied" }, { "emit": { "success": "COPIED", "failure": "COPY_DENIED" } }]',
   },

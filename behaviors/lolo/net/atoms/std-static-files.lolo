@@ -130,25 +130,25 @@ orbital StaticFilesOrbital [env: ["AUTH_PROVIDER", "OIDC_ISSUER_URL", "OIDC_AUDI
         (emit RESPOND { requestId: @entity.requestId, status: 404, headers: @entity.headers, body: (bytes/from-string "") })
         (emit REQUEST_ANSWERED { requestId: @entity.requestId, status: 404, headers: @entity.headers, body: "" })
         (emit STATIC_DONE { })
-      AUTH_ENV_PROVIDER -> serving when (= (default @payload.value "") "oidc")
+      AUTH_ENV_PROVIDER -> serving when (= (default @payload.value.value "") "oidc")
         (os/getenv "OIDC_ISSUER_URL" { emit: { success: AUTH_ENV_ISSUER, failure: STATIC_MISSING } })
-      AUTH_ENV_PROVIDER -> serving when (!= (default @payload.value "") "oidc")
+      AUTH_ENV_PROVIDER -> serving when (!= (default @payload.value.value "") "oidc")
         (emit STATIC_MISSING { })
-      AUTH_ENV_ISSUER -> serving when (!= (default @payload.value "") "")
-        (set @entity.authIssuer (default @payload.value ""))
+      AUTH_ENV_ISSUER -> serving when (!= (default @payload.value.value "") "")
+        (set @entity.authIssuer (default @payload.value.value ""))
         (os/getenv "OIDC_AUDIENCE" { emit: { success: AUTH_ENV_APP, failure: STATIC_MISSING } })
-      AUTH_ENV_ISSUER -> serving when (= (default @payload.value "") "")
+      AUTH_ENV_ISSUER -> serving when (= (default @payload.value.value "") "")
         (emit STATIC_MISSING { })
-      AUTH_ENV_APP -> serving when (!= (default @payload.value "") "")
-        (set @entity.authApp (default @payload.value ""))
+      AUTH_ENV_APP -> serving when (!= (default @payload.value.value "") "")
+        (set @entity.authApp (default @payload.value.value ""))
         (os/getenv "GOOGLE_CLIENT_ID" { emit: { success: AUTH_ENV_GOOGLE, failure: STATIC_MISSING } })
-      AUTH_ENV_APP -> serving when (= (default @payload.value "") "")
+      AUTH_ENV_APP -> serving when (= (default @payload.value.value "") "")
         (emit STATIC_MISSING { })
-      AUTH_ENV_GOOGLE -> serving when (!= (default @payload.value "") "")
-        (emit RESPOND { requestId: @entity.requestId, status: 200, headers: (array/concat @entity.headers [{ name: "content-type", value: "application/json" }, { name: "cache-control", value: "no-cache" }]), body: (bytes/from-string (json/stringify { issuer: @entity.authIssuer, app: @entity.authApp, googleClientId: (default @payload.value "") })) })
+      AUTH_ENV_GOOGLE -> serving when (!= (default @payload.value.value "") "")
+        (emit RESPOND { requestId: @entity.requestId, status: 200, headers: (array/concat @entity.headers [{ name: "content-type", value: "application/json" }, { name: "cache-control", value: "no-cache" }]), body: (bytes/from-string (json/stringify { issuer: @entity.authIssuer, app: @entity.authApp, googleClientId: (default @payload.value.value "") })) })
         (emit REQUEST_ANSWERED { requestId: @entity.requestId, status: 200, headers: @entity.headers, body: "" })
         (emit STATIC_DONE { })
-      AUTH_ENV_GOOGLE -> serving when (= (default @payload.value "") "")
+      AUTH_ENV_GOOGLE -> serving when (= (default @payload.value.value "") "")
         (emit STATIC_MISSING { })
       STATIC_DONE -> serving
         (set @entity.authIssuer "")
@@ -214,22 +214,22 @@ orbital StaticFilesOrbital [env: ["AUTH_PROVIDER", "OIDC_ISSUER_URL", "OIDC_AUDI
         @tier "internal"
       STATIC_DONE -> internal { }
       AUTH_ENV_PROVIDER -> internal {
-        value : string
+        value : { value : string }
       }
         @description "Internal: the os/getenv answer for AUTH_PROVIDER on a sign-in declaration request."
         @tier "internal"
       AUTH_ENV_ISSUER -> internal {
-        value : string
+        value : { value : string }
       }
         @description "Internal: the os/getenv answer for OIDC_ISSUER_URL."
         @tier "internal"
       AUTH_ENV_APP -> internal {
-        value : string
+        value : { value : string }
       }
         @description "Internal: the os/getenv answer for OIDC_AUDIENCE."
         @tier "internal"
       AUTH_ENV_GOOGLE -> internal {
-        value : string
+        value : { value : string }
       }
         @description "Internal: the os/getenv answer for GOOGLE_CLIENT_ID."
         @tier "internal"

@@ -963,7 +963,9 @@
           "from": "preparing",
           "event": "SERVE_PROGRAM_WRITTEN",
           "payload": {
-            "value": { "bytes": 10 }
+            "value": {
+              "bytes": 10
+            }
           },
           "expect": {
             "fired": true
@@ -980,55 +982,16 @@
           },
           "expect": {
             "state": "preparing",
-            "emitCounts": {
-              "SERVE_ANSWERED": 0
-            }
-          }
-        },
-        {
-          "trait": "ServeHandoff",
-          "from": "preparing",
-          "event": "SERVE_EMU_HOST",
-          "payload": {
-            "value": { "value": "127.0.0.1:9099" }
-          },
-          "expect": {
-            "state": "preparing"
-          }
-        },
-        {
-          "trait": "ServeHandoff",
-          "from": "preparing",
-          "event": "SERVE_EMU_PROJECT",
-          "payload": {
-            "value": "demo-x"
-          },
-          "expect": {
-            "state": "preparing"
-          }
-        },
-        {
-          "trait": "ServeHandoff",
-          "from": "preparing",
-          "event": "SERVE_HOSTING_DIR",
-          "payload": {},
-          "expect": {
-            "state": "preparing"
-          }
-        },
-        {
-          "trait": "ServeHandoff",
-          "from": "preparing",
-          "event": "SERVE_HOSTING_WRITTEN",
-          "payload": {
-            "value": { "bytes": 80 }
-          },
-          "expect": {
-            "state": "preparing",
             "emits": [
               {
                 "event": "SERVE_CLIENT_READY",
                 "payload": {}
+              },
+              {
+                "event": "SERVE_ANSWERED",
+                "payload": {
+                  "status": 200
+                }
               }
             ]
           }
@@ -1057,7 +1020,7 @@
       ]
     },
     {
-      "id": "control: without the Auth emulator the client is ready with no init.json",
+      "id": "control: the built client is ready at once, with no init.json written",
       "entity": {
         "prepare": true
       },
@@ -1065,9 +1028,11 @@
         {
           "trait": "ServeHandoff",
           "from": "preparing",
-          "event": "SERVE_EMU_HOST",
+          "event": "SERVE_CLIENT_BUILT",
           "payload": {
-            "value": { "value": "" }
+            "value": {
+              "webClient": "/home/u/.almadar/serve/x.web/web-client"
+            }
           },
           "expect": {
             "state": "preparing",
@@ -1076,6 +1041,9 @@
                 "event": "SERVE_CLIENT_READY",
                 "payload": {}
               }
+            ],
+            "neverEmits": [
+              "SERVE_PREP_FAILED"
             ]
           }
         }

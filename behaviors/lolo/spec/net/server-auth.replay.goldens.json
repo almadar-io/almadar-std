@@ -1,1191 +1,1195 @@
 {
- "atom": "net/organisms/std-http-server.lolo",
- "trait": "ServerBearer",
- "cases": [
-  {
-   "id": "a-jwt-bearer-never-reaches-the-key-path",
-   "defaults": [
-    "ServerBinding",
-    "ServerBearer",
-    "ServerBearerKeys",
-    "ApiKeys",
-    "BearerX509",
-    "BearerHttp",
-    "BearerHttpFrame",
-    "ServerRouter"
-   ],
-   "steps": [
-    {
-     "trait": "ServerBearerKeys",
-     "event": "KEY_SALT_READ",
-     "payload": {
-      "value": { "value": "00112233445566778899aabbccddeeff" }
-     }
-    },
-    {
-     "trait": "ServerBinding",
-     "event": "BEARER_PRESENT",
-     "from": "idle",
-     "payload": {
-      "requestId": 8,
-      "authorization": "Bearer eyJhbGciOiJSUzI1NiIsImtpZCI6ImsifQ.e30.sig",
-      "clientId": "tab-1"
-     },
-     "expect": {
-      "emits": [
-       {
-        "event": "BEARER_KEYS_ASK",
-        "payload": {
-         "key": "bv-8",
-         "kid": "k",
-         "unsigned": false,
-         "apiKey": false
+    "atom": "net/organisms/std-http-server.lolo",
+    "trait": "ServerBearer",
+    "cases": [
+        {
+            "id": "a-jwt-bearer-never-reaches-the-key-path",
+            "defaults": [
+                "ServerBinding",
+                "ServerBearer",
+                "ServerBearerKeys",
+                "ApiKeys",
+                "BearerX509",
+                "BearerHttp",
+                "BearerHttpFrame",
+                "ServerRouter"
+            ],
+            "steps": [
+                {
+                    "trait": "ServerBearerKeys",
+                    "event": "KEY_SALT_READ",
+                    "payload": {
+                        "value": {
+                            "value": "00112233445566778899aabbccddeeff"
+                        }
+                    }
+                },
+                {
+                    "trait": "ServerBinding",
+                    "event": "BEARER_PRESENT",
+                    "from": "idle",
+                    "payload": {
+                        "requestId": 8,
+                        "authorization": "Bearer eyJhbGciOiJSUzI1NiIsImtpZCI6ImsifQ.e30.sig",
+                        "clientId": "tab-1"
+                    },
+                    "expect": {
+                        "emits": [
+                            {
+                                "event": "BEARER_KEYS_ASK",
+                                "payload": {
+                                    "key": "bv-8",
+                                    "kid": "k",
+                                    "apiKey": false
+                                }
+                            }
+                        ],
+                        "neverEmits": [
+                            "VERIFY_KEY",
+                            "BEARER_KEY_VERIFIED"
+                        ]
+                    }
+                }
+            ]
+        },
+        {
+            "id": "key-with-keys-disabled",
+            "defaults": [
+                "ServerBinding",
+                "ServerBearer",
+                "ServerBearerKeys",
+                "ApiKeys",
+                "BearerX509",
+                "BearerHttp",
+                "BearerHttpFrame",
+                "ServerRouter"
+            ],
+            "steps": [
+                {
+                    "trait": "ServerBinding",
+                    "event": "BEARER_PRESENT",
+                    "from": "idle",
+                    "payload": {
+                        "requestId": 9,
+                        "authorization": "Bearer sk_live_abcdef",
+                        "clientId": "tab-1"
+                    },
+                    "expect": {
+                        "emits": [
+                            {
+                                "event": "BEARER_REFUSED",
+                                "payload": {
+                                    "requestId": 9,
+                                    "reason": "keys-disabled"
+                                }
+                            }
+                        ],
+                        "neverEmits": [
+                            "VERIFY_KEY",
+                            "BEARER_CHECK"
+                        ]
+                    }
+                }
+            ]
+        },
+        {
+            "id": "key-passes",
+            "defaults": [
+                "ServerBinding",
+                "ServerBearer",
+                "ServerBearerKeys",
+                "ApiKeys",
+                "BearerX509",
+                "BearerHttp",
+                "BearerHttpFrame",
+                "ServerRouter"
+            ],
+            "note": "The key verifier answers on its request; the bearer row of that request (bv-<requestId>, in keying) turns the answer into its verdict.",
+            "steps": [
+                {
+                    "trait": "ApiKeys",
+                    "event": "KEY_FOUND",
+                    "payload": {
+                        "data": {
+                            "id": "h",
+                            "owner": "svc-1",
+                            "label": "ci",
+                            "revoked": false,
+                            "expiresAt": "2099-01-01T00:00:00Z"
+                        }
+                    },
+                    "from": "looking",
+                    "expect": {
+                        "emits": [
+                            {
+                                "event": "API_KEY_VERIFIED",
+                                "payload": {
+                                    "owner": "svc-1",
+                                    "claims": [
+                                        {
+                                            "name": "label",
+                                            "value": "ci"
+                                        }
+                                    ],
+                                    "requestId": 4
+                                }
+                            }
+                        ]
+                    },
+                    "entity": {
+                        "requestId": 4
+                    }
+                },
+                {
+                    "trait": "ServerBearer",
+                    "event": "API_KEY_VERIFIED",
+                    "from": "keying",
+                    "entity": {
+                        "id": "bv-4",
+                        "requestId": 4
+                    },
+                    "payload": {
+                        "requestId": 4,
+                        "owner": "svc-1",
+                        "claims": [
+                            {
+                                "name": "label",
+                                "value": "ci"
+                            }
+                        ]
+                    },
+                    "expect": {
+                        "emits": [
+                            {
+                                "event": "BEARER_KEY_VERIFIED",
+                                "payload": {
+                                    "requestId": 4,
+                                    "owner": "svc-1",
+                                    "claims": [
+                                        {
+                                            "name": "label",
+                                            "value": "ci"
+                                        }
+                                    ]
+                                }
+                            }
+                        ]
+                    }
+                }
+            ]
+        },
+        {
+            "id": "bad-key-401",
+            "defaults": [
+                "ServerBinding",
+                "ServerBearer",
+                "ServerBearerKeys",
+                "ApiKeys",
+                "BearerX509",
+                "BearerHttp",
+                "BearerHttpFrame",
+                "ServerRouter"
+            ],
+            "note": "The key verifier answers on its request; the bearer row of that request (bv-<requestId>, in keying) turns the answer into its verdict.",
+            "steps": [
+                {
+                    "trait": "ApiKeys",
+                    "event": "KEY_ABSENT",
+                    "payload": {
+                        "code": "not-found",
+                        "error": "nf"
+                    },
+                    "from": "looking",
+                    "expect": {
+                        "emits": [
+                            {
+                                "event": "API_KEY_REFUSED",
+                                "payload": {
+                                    "reason": "unknown",
+                                    "requestId": 4
+                                }
+                            }
+                        ]
+                    },
+                    "entity": {
+                        "requestId": 4
+                    }
+                },
+                {
+                    "trait": "ServerBearer",
+                    "event": "API_KEY_REFUSED",
+                    "from": "keying",
+                    "entity": {
+                        "id": "bv-4",
+                        "requestId": 4
+                    },
+                    "payload": {
+                        "requestId": 4,
+                        "reason": "unknown",
+                        "message": "unknown API key"
+                    },
+                    "expect": {
+                        "emits": [
+                            {
+                                "event": "BEARER_REFUSED",
+                                "payload": {
+                                    "requestId": 4,
+                                    "reason": "api-key-unknown"
+                                }
+                            }
+                        ]
+                    }
+                }
+            ]
+        },
+        {
+            "id": "lowercase-bearer-not-widened",
+            "defaults": [
+                "ServerBinding",
+                "ServerBearer",
+                "ServerBearerKeys",
+                "ApiKeys",
+                "BearerX509",
+                "BearerHttp",
+                "BearerHttpFrame",
+                "ServerRouter"
+            ],
+            "steps": [
+                {
+                    "trait": "ServerBearerKeys",
+                    "event": "KEY_SALT_READ",
+                    "payload": {
+                        "value": {
+                            "value": "00112233445566778899aabbccddeeff"
+                        }
+                    }
+                },
+                {
+                    "trait": "ServerBinding",
+                    "event": "BEARER_PRESENT",
+                    "from": "idle",
+                    "payload": {
+                        "requestId": 10,
+                        "authorization": "bearer sk_live_abcdef",
+                        "clientId": "tab-1"
+                    },
+                    "expect": {
+                        "emits": [
+                            {
+                                "event": "BEARER_REFUSED",
+                                "payload": {
+                                    "requestId": 10,
+                                    "reason": "malformed"
+                                }
+                            }
+                        ],
+                        "neverEmits": [
+                            "VERIFY_KEY"
+                        ]
+                    }
+                }
+            ]
+        },
+        {
+            "id": "program-session-no-client-and-no-header-is-anonymous",
+            "note": "",
+            "steps": [
+                {
+                    "trait": "ServerBinding",
+                    "event": "BEARER_PRESENT",
+                    "from": "idle",
+                    "payload": {
+                        "requestId": 3,
+                        "authorization": "",
+                        "clientId": ""
+                    },
+                    "expect": {
+                        "fired": true,
+                        "emits": [
+                            {
+                                "event": "IDENTITY_ANONYMOUS",
+                                "payload": {
+                                    "requestId": 3
+                                }
+                            }
+                        ]
+                    }
+                }
+            ],
+            "defaults": [
+                "ServerBearer"
+            ]
+        },
+        {
+            "id": "program-session-no-client-with-a-header-is-refused",
+            "note": "No client session can keep an identity.",
+            "steps": [
+                {
+                    "trait": "ServerBinding",
+                    "event": "BEARER_PRESENT",
+                    "from": "idle",
+                    "payload": {
+                        "requestId": 3,
+                        "authorization": "Bearer a.b.c",
+                        "clientId": ""
+                    },
+                    "expect": {
+                        "fired": true,
+                        "emits": [
+                            {
+                                "event": "IDENTITY_REFUSED",
+                                "payload": {
+                                    "requestId": 3,
+                                    "reason": "no-client-session"
+                                }
+                            }
+                        ],
+                        "neverEmits": [
+                            "IDENTITY_BOUND"
+                        ]
+                    }
+                }
+            ],
+            "defaults": [
+                "ServerBearer"
+            ]
+        },
+        {
+            "id": "control-the-program-session-ignores-a-verdict-it-did-not-ask-for",
+            "note": "The router's own bearer verdicts reach the same trait; it signs nothing.",
+            "steps": [
+                {
+                    "trait": "ServerBinding",
+                    "event": "ANONYMOUS_SEEN",
+                    "from": "idle",
+                    "payload": {
+                        "requestId": 9
+                    },
+                    "expect": {
+                        "fired": true,
+                        "neverEmits": [
+                            "CREDENTIAL_ANONYMOUS"
+                        ],
+                        "effects": []
+                    }
+                }
+            ],
+            "defaults": [
+                "ServerBearer"
+            ],
+            "entity": {
+                "awaiting": false,
+                "requestId": 0
+            }
+        },
+        {
+            "id": "program-session-verifies-the-header-it-is-asked-to-bind",
+            "defaults": [
+                "ServerBearer"
+            ],
+            "steps": [
+                {
+                    "trait": "ServerBinding",
+                    "event": "BEARER_PRESENT",
+                    "from": "idle",
+                    "payload": {
+                        "requestId": 3,
+                        "authorization": "Bearer a.b.c",
+                        "clientId": "tab-1"
+                    },
+                    "expect": {
+                        "fired": true,
+                        "emits": [
+                            {
+                                "event": "BEARER_VERIFY",
+                                "payload": {
+                                    "requestId": 3,
+                                    "authorization": "Bearer a.b.c"
+                                }
+                            }
+                        ]
+                    }
+                }
+            ]
+        },
+        {
+            "id": "a-sign-in-of-the-named-session-answers-identity-bound",
+            "defaults": [
+                "ServerBearer"
+            ],
+            "entity": {
+                "id": "bind-3",
+                "requestId": 3,
+                "session": "tab-1",
+                "self": false,
+                "authorization": "Bearer a.b.c",
+                "stage": "signing",
+                "reason": "",
+                "subject": "u1",
+                "email": "",
+                "name": "",
+                "created": false,
+                "emailVerified": false
+            },
+            "steps": [
+                {
+                    "trait": "ServerBinding",
+                    "event": "IDENTITY_SIGNED_IN",
+                    "from": "idle",
+                    "payload": {
+                        "subject": "u1",
+                        "session": "tab-1"
+                    },
+                    "expect": {
+                        "fired": true,
+                        "emits": [
+                            {
+                                "event": "IDENTITY_BOUND",
+                                "payload": {
+                                    "requestId": 3
+                                }
+                            }
+                        ]
+                    }
+                }
+            ]
+        },
+        {
+            "id": "a-sign-out-with-no-reason-answers-anonymous",
+            "defaults": [
+                "ServerBearer"
+            ],
+            "entity": {
+                "id": "bind-3",
+                "requestId": 3,
+                "session": "tab-1",
+                "self": false,
+                "authorization": "Bearer a.b.c",
+                "stage": "signing-out",
+                "reason": "",
+                "subject": "",
+                "email": "",
+                "name": "",
+                "created": false,
+                "emailVerified": false
+            },
+            "steps": [
+                {
+                    "trait": "ServerBinding",
+                    "event": "IDENTITY_SIGNED_OUT",
+                    "from": "idle",
+                    "payload": {
+                        "subject": "anonymous",
+                        "session": "tab-1"
+                    },
+                    "expect": {
+                        "fired": true,
+                        "emits": [
+                            {
+                                "event": "IDENTITY_ANONYMOUS",
+                                "payload": {
+                                    "requestId": 3
+                                }
+                            }
+                        ]
+                    }
+                }
+            ]
+        },
+        {
+            "id": "a-refused-bearer-signs-the-session-out-and-answers-its-reason",
+            "defaults": [
+                "ServerBearer"
+            ],
+            "entity": {
+                "id": "bind-3",
+                "requestId": 3,
+                "session": "tab-1",
+                "self": false,
+                "authorization": "Bearer a.b.c",
+                "stage": "verifying",
+                "reason": "",
+                "subject": "",
+                "email": "",
+                "name": "",
+                "created": false,
+                "emailVerified": false
+            },
+            "steps": [
+                {
+                    "trait": "ServerBinding",
+                    "event": "REFUSED_SEEN",
+                    "from": "idle",
+                    "payload": {
+                        "requestId": 3,
+                        "reason": "expired"
+                    },
+                    "expect": {
+                        "fired": true,
+                        "emits": [
+                            {
+                                "event": "SIGN_OUT_ASKED",
+                                "payload": {
+                                    "requestId": 3,
+                                    "reason": "expired"
+                                }
+                            }
+                        ]
+                    }
+                }
+            ]
+        },
+        {
+            "id": "an-api-key-binds-no-identity-and-is-refused",
+            "note": "An API key makes no Verified.",
+            "defaults": [
+                "ServerBearer"
+            ],
+            "entity": {
+                "id": "bind-3",
+                "requestId": 3,
+                "session": "tab-1",
+                "self": false,
+                "authorization": "Bearer a.b.c",
+                "stage": "verifying",
+                "reason": "",
+                "subject": "",
+                "email": "",
+                "name": "",
+                "created": false,
+                "emailVerified": false
+            },
+            "steps": [
+                {
+                    "trait": "ServerBinding",
+                    "event": "KEY_SEEN",
+                    "from": "idle",
+                    "payload": {
+                        "requestId": 3
+                    },
+                    "expect": {
+                        "fired": true,
+                        "emits": [
+                            {
+                                "event": "SIGN_OUT_ASKED",
+                                "payload": {
+                                    "requestId": 3,
+                                    "reason": "api-key-identity"
+                                }
+                            }
+                        ]
+                    }
+                }
+            ]
+        },
+        {
+            "id": "control-an-absent-header-signs-the-session-out-as-anonymous",
+            "defaults": [
+                "ServerBearer"
+            ],
+            "entity": {
+                "id": "bind-3",
+                "requestId": 3,
+                "session": "tab-1",
+                "self": false,
+                "authorization": "Bearer a.b.c",
+                "stage": "verifying",
+                "reason": "",
+                "subject": "",
+                "email": "",
+                "name": "",
+                "created": false,
+                "emailVerified": false
+            },
+            "steps": [
+                {
+                    "trait": "ServerBinding",
+                    "event": "ANONYMOUS_SEEN",
+                    "from": "idle",
+                    "payload": {
+                        "requestId": 3
+                    },
+                    "expect": {
+                        "fired": true,
+                        "emits": [
+                            {
+                                "event": "SIGN_OUT_ASKED",
+                                "payload": {
+                                    "requestId": 3,
+                                    "reason": ""
+                                }
+                            }
+                        ]
+                    }
+                }
+            ]
+        },
+        {
+            "id": "a-sign-in-that-answers-no-identity-is-refused-without-createIdentity",
+            "defaults": [
+                "ServerBearer"
+            ],
+            "entity": {
+                "id": "bind-3",
+                "requestId": 3,
+                "session": "tab-1",
+                "self": false,
+                "authorization": "Bearer a.b.c",
+                "stage": "signing",
+                "reason": "",
+                "subject": "u1",
+                "email": "",
+                "name": "",
+                "created": false,
+                "emailVerified": false
+            },
+            "steps": [
+                {
+                    "trait": "ServerBinding",
+                    "event": "IDENTITY_SIGN_IN_FAILED",
+                    "from": "idle",
+                    "payload": {
+                        "error": "no row",
+                        "kind": "no-identity",
+                        "session": "tab-1"
+                    },
+                    "expect": {
+                        "fired": true,
+                        "emits": [
+                            {
+                                "event": "SIGN_OUT_ASKED",
+                                "payload": {
+                                    "requestId": 3,
+                                    "reason": "identity-no-identity"
+                                }
+                            }
+                        ]
+                    }
+                }
+            ]
+        },
+        {
+            "id": "two-bearers-each-answer-their-own-request-while-one-waits-on-the-key-fetch",
+            "defaults": [
+                "ServerBinding",
+                "ServerBearer",
+                "ServerBearerKeys",
+                "ApiKeys",
+                "BearerX509",
+                "BearerHttp",
+                "BearerHttpFrame",
+                "ServerRouter"
+            ],
+            "note": "Each request is its own bearer row (bv-<requestId>). Request 21 needs a key the cache lacks and waits on the fetch in flight; request 22 whose key is cached is answered at once with its own requestId; when the fetch lands only request 21 is answered, once.",
+            "steps": [
+                {
+                    "trait": "ServerBearerKeys",
+                    "event": "INIT",
+                    "from": "fetching",
+                    "payload": {},
+                    "entity": {
+                        "ready": true,
+                        "reading": true,
+                        "issuer": "https://issuer.test",
+                        "audience": "app-client",
+                        "keys": [
+                            {
+                                "kty": "RSA",
+                                "n": "wo1MounmDMHKtfdqQsIPszbTTUYtHgcLnO-aUNBhOGPbPKxnZtPs7Z8PSNHY2__RX8iq422JgTlFXKK8-HK4oKptOUy6B-o3HlxetQDLRVmyD16w6m8IHDu33YxkKF2_gGMXsNo5ggXz_OHuJ1KBJndnOg5O03_3BdASplnzCzcyyXSTzOqxS1PiXYL8JNblD4OlreqLnV9kQM6WB1sm1L8iDJD6GP05L5SdrMuO2diesL2YmEMXHmR4O5SL10GcDLYTeSoyMn9DNbR2Eew-1JjyftAajS5CmwHQCjIoJV_A9OIXWb1xiFzBoQSxYnqBrxJW7o0wEoGo3ksRek4h3w",
+                                "e": "AQAB",
+                                "kid": "k-rsa",
+                                "alg": "RS256",
+                                "use": "sig"
+                            }
+                        ],
+                        "expiresAt": "2100-01-01T00:00:00.000Z",
+                        "waiting": []
+                    },
+                    "expect": {
+                        "state": "fetching"
+                    }
+                },
+                {
+                    "trait": "ServerBinding",
+                    "event": "BEARER_PRESENT",
+                    "from": "idle",
+                    "payload": {
+                        "requestId": 21,
+                        "authorization": "Bearer eyJhbGciOiJFUzI1NiIsImtpZCI6ImstZWMifQ.eyJpc3MiOiJodHRwczovL2lzc3Vlci50ZXN0IiwiYXVkIjoiYXBwLWNsaWVudCIsInN1YiI6ImF1dGgwfGJvYiIsImlhdCI6MTU3NzgzNjgwMCwiZXhwIjo0MTAyNDQ0ODAwfQ.JPrYhp1yI_4pIhMTzN7qh2CUiN-H4mfDXTbYG5tpJ6_663b8uGsSO3fh80MCQDrEi7_twB7MqhyIyih-c14NCw",
+                        "clientId": "tab-1"
+                    },
+                    "expect": {
+                        "emits": [
+                            {
+                                "event": "BEARER_KEYS_ASK",
+                                "payload": {
+                                    "key": "bv-21",
+                                    "kid": "k-ec"
+                                }
+                            }
+                        ],
+                        "emitCounts": {
+                            "BV_GET": 0,
+                            "BEARER_VERIFIED": 0,
+                            "BEARER_REFUSED": 0
+                        }
+                    }
+                },
+                {
+                    "trait": "ServerBinding",
+                    "event": "BEARER_PRESENT",
+                    "from": "idle",
+                    "payload": {
+                        "requestId": 22,
+                        "authorization": "Bearer eyJhbGciOiJSUzI1NiIsImtpZCI6ImstcnNhIn0.eyJpc3MiOiJodHRwczovL2lzc3Vlci50ZXN0IiwiYXVkIjoiYXBwLWNsaWVudCIsInN1YiI6ImF1dGgwfGFkYSIsImlhdCI6MTU3NzgzNjgwMCwiZXhwIjo0MTAyNDQ0ODAwLCJlbWFpbCI6ImFkYUBleGFtcGxlLmNvbSIsIm5hbWUiOiJBZGEiLCJyb2xlIjoidGVhY2hlciJ9.LSCnRbfnVIKJI9aYT1DYmV1X9OxjLu8gIB07wBF0lngbpbzX19J-35jpBljmPL5oVc9hzry6UjVw9VOjTN-jGBqpPwfLx7KWtO4hbs_GLZMA90p9BDLUU8hmvold8IT-Rp4iCIjFsRe1gwfpGD2G1Np5FOKEpJfR-7Yqm9AIF4tBQhFD8gqiDsFF4Utr30ObJfU-q2tc5DXgwVVBfd1Z9XwUh-ow2V2CTDx5xkrlM0YoqAWyQ_NEhYgNNu4UO7H-wEtgzvV-epUWCVurptQqHVsPnImDqkU1peetRcfsv8zuie_K3W6isGXq4eh4qBPlRejJXbCqkvsK-u7IzlYCtg",
+                        "clientId": "tab-2"
+                    },
+                    "expect": {
+                        "emits": [
+                            {
+                                "event": "BEARER_VERIFIED",
+                                "payload": {
+                                    "requestId": 22
+                                }
+                            }
+                        ],
+                        "emitCounts": {
+                            "BV_GET": 0,
+                            "BEARER_VERIFIED": 1,
+                            "BEARER_REFUSED": 0
+                        }
+                    }
+                },
+                {
+                    "trait": "ServerBearerKeys",
+                    "event": "JWKS_REPLIED",
+                    "from": "fetching",
+                    "payload": {
+                        "status": 200,
+                        "headers": {
+                            "cache-control": "max-age=60"
+                        },
+                        "body": "{\"keys\": [{\"kty\": \"RSA\", \"n\": \"wo1MounmDMHKtfdqQsIPszbTTUYtHgcLnO-aUNBhOGPbPKxnZtPs7Z8PSNHY2__RX8iq422JgTlFXKK8-HK4oKptOUy6B-o3HlxetQDLRVmyD16w6m8IHDu33YxkKF2_gGMXsNo5ggXz_OHuJ1KBJndnOg5O03_3BdASplnzCzcyyXSTzOqxS1PiXYL8JNblD4OlreqLnV9kQM6WB1sm1L8iDJD6GP05L5SdrMuO2diesL2YmEMXHmR4O5SL10GcDLYTeSoyMn9DNbR2Eew-1JjyftAajS5CmwHQCjIoJV_A9OIXWb1xiFzBoQSxYnqBrxJW7o0wEoGo3ksRek4h3w\", \"e\": \"AQAB\", \"kid\": \"k-rsa\", \"alg\": \"RS256\", \"use\": \"sig\"}, {\"kty\": \"EC\", \"x\": \"wiG-wmKDTRMuRBOUgmGLZ1FGdTcFAG8qhKkoMvBhvmw\", \"y\": \"1Ux4T36e2-3RE-UN6-Fm2_uLV8zb4vej6xSY0EUSnY4\", \"crv\": \"P-256\", \"kid\": \"k-ec\", \"alg\": \"ES256\", \"use\": \"sig\"}]}"
+                    },
+                    "expect": {
+                        "emits": [
+                            {
+                                "event": "BEARER_KEYS_GIVEN",
+                                "payload": {
+                                    "key": "bv-21",
+                                    "outcome": "fetched"
+                                }
+                            },
+                            {
+                                "event": "BEARER_VERIFIED",
+                                "payload": {
+                                    "requestId": 21
+                                }
+                            }
+                        ],
+                        "emitCounts": {
+                            "BEARER_VERIFIED": 1,
+                            "BEARER_REFUSED": 0,
+                            "BEARER_KEYS_GIVEN": 1
+                        }
+                    }
+                }
+            ]
+        },
+        {
+            "id": "a-malformed-bearer-is-refused-at-once-while-another-waits-on-the-key-fetch",
+            "defaults": [
+                "ServerBinding",
+                "ServerBearer",
+                "ServerBearerKeys",
+                "ApiKeys",
+                "BearerX509",
+                "BearerHttp",
+                "BearerHttpFrame",
+                "ServerRouter"
+            ],
+            "steps": [
+                {
+                    "trait": "ServerBearerKeys",
+                    "event": "INIT",
+                    "from": "fetching",
+                    "payload": {},
+                    "entity": {
+                        "ready": true,
+                        "reading": true,
+                        "issuer": "https://issuer.test",
+                        "audience": "app-client",
+                        "keys": [
+                            {
+                                "kty": "RSA",
+                                "n": "wo1MounmDMHKtfdqQsIPszbTTUYtHgcLnO-aUNBhOGPbPKxnZtPs7Z8PSNHY2__RX8iq422JgTlFXKK8-HK4oKptOUy6B-o3HlxetQDLRVmyD16w6m8IHDu33YxkKF2_gGMXsNo5ggXz_OHuJ1KBJndnOg5O03_3BdASplnzCzcyyXSTzOqxS1PiXYL8JNblD4OlreqLnV9kQM6WB1sm1L8iDJD6GP05L5SdrMuO2diesL2YmEMXHmR4O5SL10GcDLYTeSoyMn9DNbR2Eew-1JjyftAajS5CmwHQCjIoJV_A9OIXWb1xiFzBoQSxYnqBrxJW7o0wEoGo3ksRek4h3w",
+                                "e": "AQAB",
+                                "kid": "k-rsa",
+                                "alg": "RS256",
+                                "use": "sig"
+                            }
+                        ],
+                        "expiresAt": "2100-01-01T00:00:00.000Z",
+                        "waiting": [
+                            {
+                                "key": "bv-20",
+                                "kid": "k-x",
+                                "apiKey": false
+                            }
+                        ]
+                    }
+                },
+                {
+                    "trait": "ServerBinding",
+                    "event": "BEARER_PRESENT",
+                    "from": "idle",
+                    "payload": {
+                        "requestId": 23,
+                        "authorization": "Bearer only.two",
+                        "clientId": "tab-1"
+                    },
+                    "expect": {
+                        "emits": [
+                            {
+                                "event": "BEARER_REFUSED",
+                                "payload": {
+                                    "requestId": 23,
+                                    "reason": "malformed"
+                                }
+                            }
+                        ],
+                        "emitCounts": {
+                            "BEARER_REFUSED": 1,
+                            "BEARER_KEYS_ASK": 0
+                        }
+                    }
+                }
+            ]
+        },
+        {
+            "id": "a-key-fetch-that-fails-refuses-each-waiting-request-on-its-own-requestId",
+            "defaults": [
+                "ServerBinding",
+                "ServerBearer",
+                "ServerBearerKeys",
+                "ApiKeys",
+                "BearerX509",
+                "BearerHttp",
+                "BearerHttpFrame",
+                "ServerRouter"
+            ],
+            "steps": [
+                {
+                    "trait": "ServerBearerKeys",
+                    "event": "INIT",
+                    "from": "fetching",
+                    "payload": {},
+                    "entity": {
+                        "ready": true,
+                        "reading": true,
+                        "issuer": "https://issuer.test",
+                        "audience": "app-client",
+                        "keys": [],
+                        "waiting": []
+                    }
+                },
+                {
+                    "trait": "ServerBinding",
+                    "event": "BEARER_PRESENT",
+                    "from": "idle",
+                    "payload": {
+                        "requestId": 31,
+                        "authorization": "Bearer eyJhbGciOiJFUzI1NiIsImtpZCI6ImstZWMifQ.eyJpc3MiOiJodHRwczovL2lzc3Vlci50ZXN0IiwiYXVkIjoiYXBwLWNsaWVudCIsInN1YiI6ImF1dGgwfGJvYiIsImlhdCI6MTU3NzgzNjgwMCwiZXhwIjo0MTAyNDQ0ODAwfQ.JPrYhp1yI_4pIhMTzN7qh2CUiN-H4mfDXTbYG5tpJ6_663b8uGsSO3fh80MCQDrEi7_twB7MqhyIyih-c14NCw",
+                        "clientId": "tab-1"
+                    },
+                    "expect": {
+                        "emitCounts": {
+                            "BEARER_REFUSED": 0,
+                            "BV_GET": 0
+                        }
+                    }
+                },
+                {
+                    "trait": "ServerBinding",
+                    "event": "BEARER_PRESENT",
+                    "from": "idle",
+                    "payload": {
+                        "requestId": 32,
+                        "authorization": "Bearer eyJhbGciOiJSUzI1NiIsImtpZCI6ImstcnNhIn0.eyJpc3MiOiJodHRwczovL2lzc3Vlci50ZXN0IiwiYXVkIjoiYXBwLWNsaWVudCIsInN1YiI6ImF1dGgwfGFkYSIsImlhdCI6MTU3NzgzNjgwMCwiZXhwIjo0MTAyNDQ0ODAwLCJlbWFpbCI6ImFkYUBleGFtcGxlLmNvbSIsIm5hbWUiOiJBZGEiLCJyb2xlIjoidGVhY2hlciJ9.LSCnRbfnVIKJI9aYT1DYmV1X9OxjLu8gIB07wBF0lngbpbzX19J-35jpBljmPL5oVc9hzry6UjVw9VOjTN-jGBqpPwfLx7KWtO4hbs_GLZMA90p9BDLUU8hmvold8IT-Rp4iCIjFsRe1gwfpGD2G1Np5FOKEpJfR-7Yqm9AIF4tBQhFD8gqiDsFF4Utr30ObJfU-q2tc5DXgwVVBfd1Z9XwUh-ow2V2CTDx5xkrlM0YoqAWyQ_NEhYgNNu4UO7H-wEtgzvV-epUWCVurptQqHVsPnImDqkU1peetRcfsv8zuie_K3W6isGXq4eh4qBPlRejJXbCqkvsK-u7IzlYCtg",
+                        "clientId": "tab-2"
+                    },
+                    "expect": {
+                        "emitCounts": {
+                            "BEARER_REFUSED": 0,
+                            "BV_GET": 0
+                        }
+                    }
+                },
+                {
+                    "trait": "ServerBearerKeys",
+                    "event": "JWKS_UNREACHABLE",
+                    "from": "fetching",
+                    "payload": {
+                        "error": "down",
+                        "kind": "io"
+                    },
+                    "expect": {
+                        "emits": [
+                            {
+                                "event": "BEARER_REFUSED",
+                                "payload": {
+                                    "requestId": 31,
+                                    "reason": "keys-unavailable"
+                                }
+                            },
+                            {
+                                "event": "BEARER_REFUSED",
+                                "payload": {
+                                    "requestId": 32,
+                                    "reason": "keys-unavailable"
+                                }
+                            }
+                        ],
+                        "emitCounts": {
+                            "BEARER_REFUSED": 2,
+                            "BEARER_VERIFIED": 0
+                        }
+                    }
+                }
+            ]
+        },
+        {
+            "id": "a-key-lookup-in-flight-does-not-hold-another-requests-key",
+            "defaults": [
+                "ServerBinding",
+                "ServerBearer",
+                "ServerBearerKeys",
+                "ApiKeys",
+                "BearerX509",
+                "BearerHttp",
+                "BearerHttpFrame",
+                "ServerRouter"
+            ],
+            "note": "Each presented key is its own row (key-<requestId>) and its answer returns to the bearer row of the same request (bv-<requestId>). The runner has no salt credential, so the key is answered salt; what is pinned is that request 6 is answered at once, on its own request, while request 5 is being looked up.",
+            "steps": [
+                {
+                    "trait": "ServerBearerKeys",
+                    "event": "KEY_SALT_READ",
+                    "payload": {
+                        "value": {
+                            "value": "00112233445566778899aabbccddeeff"
+                        }
+                    }
+                },
+                {
+                    "trait": "ApiKeys",
+                    "event": "INIT",
+                    "from": "looking",
+                    "entity": {
+                        "requestId": 5,
+                        "keyHash": "h"
+                    },
+                    "payload": {},
+                    "expect": {
+                        "state": "looking"
+                    }
+                },
+                {
+                    "trait": "ServerBinding",
+                    "event": "BEARER_PRESENT",
+                    "from": "idle",
+                    "payload": {
+                        "requestId": 6,
+                        "authorization": "Bearer sk_live_b",
+                        "clientId": "tab-1"
+                    },
+                    "expect": {
+                        "emits": [
+                            {
+                                "event": "VERIFY_KEY",
+                                "payload": {
+                                    "requestId": 6
+                                }
+                            },
+                            {
+                                "event": "API_KEY_REFUSED",
+                                "payload": {
+                                    "requestId": 6,
+                                    "reason": "salt"
+                                }
+                            },
+                            {
+                                "event": "BEARER_REFUSED",
+                                "payload": {
+                                    "requestId": 6,
+                                    "reason": "api-key-salt"
+                                }
+                            }
+                        ],
+                        "emitCounts": {
+                            "API_KEY_REFUSED": 1,
+                            "BEARER_REFUSED": 1
+                        }
+                    }
+                }
+            ]
+        },
+        {
+            "id": "g-cross-659-a-dispatch-request-is-held-until-its-own-sign-in-and-another-request-is-not-held-by-it",
+            "defaults": [
+                "ServerBinding",
+                "ServerBearer",
+                "ServerBearerKeys",
+                "ApiKeys",
+                "BearerX509",
+                "BearerHttp",
+                "BearerHttpFrame",
+                "ServerRouter",
+                "ServerDispatch"
+            ],
+            "steps": [
+                {
+                    "trait": "ServerBearerKeys",
+                    "event": "INIT",
+                    "from": "fetching",
+                    "payload": {},
+                    "entity": {
+                        "ready": true,
+                        "reading": true,
+                        "issuer": "https://issuer.test",
+                        "audience": "app-client",
+                        "keys": [
+                            {
+                                "kty": "RSA",
+                                "n": "wo1MounmDMHKtfdqQsIPszbTTUYtHgcLnO-aUNBhOGPbPKxnZtPs7Z8PSNHY2__RX8iq422JgTlFXKK8-HK4oKptOUy6B-o3HlxetQDLRVmyD16w6m8IHDu33YxkKF2_gGMXsNo5ggXz_OHuJ1KBJndnOg5O03_3BdASplnzCzcyyXSTzOqxS1PiXYL8JNblD4OlreqLnV9kQM6WB1sm1L8iDJD6GP05L5SdrMuO2diesL2YmEMXHmR4O5SL10GcDLYTeSoyMn9DNbR2Eew-1JjyftAajS5CmwHQCjIoJV_A9OIXWb1xiFzBoQSxYnqBrxJW7o0wEoGo3ksRek4h3w",
+                                "e": "AQAB",
+                                "kid": "k-rsa",
+                                "alg": "RS256",
+                                "use": "sig"
+                            }
+                        ],
+                        "expiresAt": "2100-01-01T00:00:00.000Z",
+                        "waiting": []
+                    },
+                    "expect": {
+                        "state": "fetching"
+                    }
+                },
+                {
+                    "trait": "ServerDispatch",
+                    "event": "ROUTE_EXTERNAL",
+                    "from": "serving",
+                    "entity": {
+                        "id": "req-21"
+                    },
+                    "payload": {
+                        "requestId": 21,
+                        "responseHeaders": [],
+                        "request": {
+                            "method": "POST",
+                            "path": "/api/orbitals/KflowDashboard/events",
+                            "query": "",
+                            "headers": {
+                                "content-type": "application/json",
+                                "authorization": "Bearer eyJhbGciOiJFUzI1NiIsImtpZCI6ImstZWMifQ.eyJpc3MiOiJodHRwczovL2lzc3Vlci50ZXN0IiwiYXVkIjoiYXBwLWNsaWVudCIsInN1YiI6ImF1dGgwfGJvYiIsImlhdCI6MTU3NzgzNjgwMCwiZXhwIjo0MTAyNDQ0ODAwfQ.JPrYhp1yI_4pIhMTzN7qh2CUiN-H4mfDXTbYG5tpJ6_663b8uGsSO3fh80MCQDrEi7_twB7MqhyIyih-c14NCw"
+                            },
+                            "body": "eyJldmVudCI6IklOSVQiLCJjbGllbnRJZCI6InRhYi0xIiwibW91bnQiOlt7InRyYWl0IjoiRGFzaGJvYXJkTWFwIiwiZXZlbnQiOiJJTklUIn1dLCJyb3V0ZSI6Ii9ob21lIn0=",
+                            "peer": "127.0.0.1:5000"
+                        }
+                    },
+                    "expect": {
+                        "emits": [
+                            {
+                                "event": "BEARER_KEYS_ASK",
+                                "payload": {
+                                    "key": "bv-21"
+                                }
+                            }
+                        ],
+                        "emitCounts": {
+                            "BEARER_VERIFIED": 0,
+                            "IDENTITY_BOUND": 0,
+                            "DISPATCH_ADMITTED": 0,
+                            "DISPATCH_REQUESTED": 0
+                        }
+                    }
+                },
+                {
+                    "trait": "ServerDispatch",
+                    "event": "ROUTE_EXTERNAL",
+                    "from": "serving",
+                    "entity": {
+                        "id": "req-22"
+                    },
+                    "payload": {
+                        "requestId": 22,
+                        "responseHeaders": [],
+                        "request": {
+                            "method": "POST",
+                            "path": "/api/orbitals/KflowDashboard/events",
+                            "query": "",
+                            "headers": {
+                                "content-type": "application/json",
+                                "authorization": "Bearer eyJhbGciOiJSUzI1NiIsImtpZCI6ImstcnNhIn0.eyJpc3MiOiJodHRwczovL2lzc3Vlci50ZXN0IiwiYXVkIjoiYXBwLWNsaWVudCIsInN1YiI6ImF1dGgwfGFkYSIsImlhdCI6MTU3NzgzNjgwMCwiZXhwIjo0MTAyNDQ0ODAwLCJlbWFpbCI6ImFkYUBleGFtcGxlLmNvbSIsIm5hbWUiOiJBZGEiLCJyb2xlIjoidGVhY2hlciJ9.LSCnRbfnVIKJI9aYT1DYmV1X9OxjLu8gIB07wBF0lngbpbzX19J-35jpBljmPL5oVc9hzry6UjVw9VOjTN-jGBqpPwfLx7KWtO4hbs_GLZMA90p9BDLUU8hmvold8IT-Rp4iCIjFsRe1gwfpGD2G1Np5FOKEpJfR-7Yqm9AIF4tBQhFD8gqiDsFF4Utr30ObJfU-q2tc5DXgwVVBfd1Z9XwUh-ow2V2CTDx5xkrlM0YoqAWyQ_NEhYgNNu4UO7H-wEtgzvV-epUWCVurptQqHVsPnImDqkU1peetRcfsv8zuie_K3W6isGXq4eh4qBPlRejJXbCqkvsK-u7IzlYCtg"
+                            },
+                            "body": "eyJldmVudCI6IklOSVQiLCJjbGllbnRJZCI6InRhYi0yIiwibW91bnQiOlt7InRyYWl0IjoiRGFzaGJvYXJkTWFwIiwiZXZlbnQiOiJJTklUIn1dLCJyb3V0ZSI6Ii9ob21lIn0=",
+                            "peer": "127.0.0.1:5000"
+                        }
+                    },
+                    "expect": {
+                        "emits": [
+                            {
+                                "event": "BEARER_VERIFIED",
+                                "payload": {
+                                    "requestId": 22
+                                }
+                            }
+                        ],
+                        "emitCounts": {
+                            "BEARER_VERIFIED": 1,
+                            "IDENTITY_BOUND": 0,
+                            "DISPATCH_ADMITTED": 0,
+                            "DISPATCH_REQUESTED": 0
+                        }
+                    }
+                },
+                {
+                    "trait": "ServerBearerKeys",
+                    "event": "JWKS_REPLIED",
+                    "from": "fetching",
+                    "payload": {
+                        "status": 200,
+                        "headers": {
+                            "cache-control": "max-age=60"
+                        },
+                        "body": "{\"keys\": [{\"kty\": \"RSA\", \"n\": \"wo1MounmDMHKtfdqQsIPszbTTUYtHgcLnO-aUNBhOGPbPKxnZtPs7Z8PSNHY2__RX8iq422JgTlFXKK8-HK4oKptOUy6B-o3HlxetQDLRVmyD16w6m8IHDu33YxkKF2_gGMXsNo5ggXz_OHuJ1KBJndnOg5O03_3BdASplnzCzcyyXSTzOqxS1PiXYL8JNblD4OlreqLnV9kQM6WB1sm1L8iDJD6GP05L5SdrMuO2diesL2YmEMXHmR4O5SL10GcDLYTeSoyMn9DNbR2Eew-1JjyftAajS5CmwHQCjIoJV_A9OIXWb1xiFzBoQSxYnqBrxJW7o0wEoGo3ksRek4h3w\", \"e\": \"AQAB\", \"kid\": \"k-rsa\", \"alg\": \"RS256\", \"use\": \"sig\"}, {\"kty\": \"EC\", \"x\": \"wiG-wmKDTRMuRBOUgmGLZ1FGdTcFAG8qhKkoMvBhvmw\", \"y\": \"1Ux4T36e2-3RE-UN6-Fm2_uLV8zb4vej6xSY0EUSnY4\", \"crv\": \"P-256\", \"kid\": \"k-ec\", \"alg\": \"ES256\", \"use\": \"sig\"}]}"
+                    },
+                    "expect": {
+                        "emits": [
+                            {
+                                "event": "BEARER_KEYS_GIVEN",
+                                "payload": {
+                                    "key": "bv-21",
+                                    "outcome": "fetched"
+                                }
+                            },
+                            {
+                                "event": "BEARER_VERIFIED",
+                                "payload": {
+                                    "requestId": 21
+                                }
+                            }
+                        ],
+                        "emitCounts": {
+                            "BEARER_VERIFIED": 1,
+                            "IDENTITY_BOUND": 0,
+                            "DISPATCH_ADMITTED": 0,
+                            "DISPATCH_REQUESTED": 0
+                        }
+                    }
+                }
+            ],
+            "note": "Two signed-in mounts interleaved. Request 21 waits on the key fetch; request 22, whose key is cached, gets its own verdict at once and is not held by 21; neither is dispatched on a verdict alone: std-http-dispatch sends a request to the program only on IDENTITY_BOUND (or IDENTITY_ANONYMOUS) for its own requestId, after the sign-in of its client session."
         }
-       }
-      ],
-      "neverEmits": [
-       "VERIFY_KEY",
-       "BEARER_KEY_VERIFIED"
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "key-with-keys-disabled",
-   "defaults": [
-    "ServerBinding",
-    "ServerBearer",
-    "ServerBearerKeys",
-    "ApiKeys",
-    "BearerX509",
-    "BearerHttp",
-    "BearerHttpFrame",
-    "ServerRouter"
-   ],
-   "steps": [
-    {
-     "trait": "ServerBinding",
-     "event": "BEARER_PRESENT",
-     "from": "idle",
-     "payload": {
-      "requestId": 9,
-      "authorization": "Bearer sk_live_abcdef",
-      "clientId": "tab-1"
-     },
-     "expect": {
-      "emits": [
-       {
-        "event": "BEARER_REFUSED",
-        "payload": {
-         "requestId": 9,
-         "reason": "keys-disabled"
-        }
-       }
-      ],
-      "neverEmits": [
-       "VERIFY_KEY",
-       "BEARER_CHECK"
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "key-passes",
-   "defaults": [
-    "ServerBinding",
-    "ServerBearer",
-    "ServerBearerKeys",
-    "ApiKeys",
-    "BearerX509",
-    "BearerHttp",
-    "BearerHttpFrame",
-    "ServerRouter"
-   ],
-   "note": "The key verifier answers on its request; the bearer row of that request (bv-<requestId>, in keying) turns the answer into its verdict.",
-   "steps": [
-    {
-     "trait": "ApiKeys",
-     "event": "KEY_FOUND",
-     "payload": {
-      "data": {
-       "id": "h",
-       "owner": "svc-1",
-       "label": "ci",
-       "revoked": false,
-       "expiresAt": "2099-01-01T00:00:00Z"
-      }
-     },
-     "from": "looking",
-     "expect": {
-      "emits": [
-       {
-        "event": "API_KEY_VERIFIED",
-        "payload": {
-         "owner": "svc-1",
-         "claims": [
-          {
-           "name": "label",
-           "value": "ci"
-          }
-         ],
-         "requestId": 4
-        }
-       }
-      ]
-     },
-     "entity": {
-      "requestId": 4
-     }
-    },
-    {
-     "trait": "ServerBearer",
-     "event": "API_KEY_VERIFIED",
-     "from": "keying",
-     "entity": {
-      "id": "bv-4",
-      "requestId": 4
-     },
-     "payload": {
-      "requestId": 4,
-      "owner": "svc-1",
-      "claims": [
-       {
-        "name": "label",
-        "value": "ci"
-       }
-      ]
-     },
-     "expect": {
-      "emits": [
-       {
-        "event": "BEARER_KEY_VERIFIED",
-        "payload": {
-         "requestId": 4,
-         "owner": "svc-1",
-         "claims": [
-          {
-           "name": "label",
-           "value": "ci"
-          }
-         ]
-        }
-       }
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "bad-key-401",
-   "defaults": [
-    "ServerBinding",
-    "ServerBearer",
-    "ServerBearerKeys",
-    "ApiKeys",
-    "BearerX509",
-    "BearerHttp",
-    "BearerHttpFrame",
-    "ServerRouter"
-   ],
-   "note": "The key verifier answers on its request; the bearer row of that request (bv-<requestId>, in keying) turns the answer into its verdict.",
-   "steps": [
-    {
-     "trait": "ApiKeys",
-     "event": "KEY_ABSENT",
-     "payload": {
-      "code": "not-found",
-      "error": "nf"
-     },
-     "from": "looking",
-     "expect": {
-      "emits": [
-       {
-        "event": "API_KEY_REFUSED",
-        "payload": {
-         "reason": "unknown",
-         "requestId": 4
-        }
-       }
-      ]
-     },
-     "entity": {
-      "requestId": 4
-     }
-    },
-    {
-     "trait": "ServerBearer",
-     "event": "API_KEY_REFUSED",
-     "from": "keying",
-     "entity": {
-      "id": "bv-4",
-      "requestId": 4
-     },
-     "payload": {
-      "requestId": 4,
-      "reason": "unknown",
-      "message": "unknown API key"
-     },
-     "expect": {
-      "emits": [
-       {
-        "event": "BEARER_REFUSED",
-        "payload": {
-         "requestId": 4,
-         "reason": "api-key-unknown"
-        }
-       }
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "lowercase-bearer-not-widened",
-   "defaults": [
-    "ServerBinding",
-    "ServerBearer",
-    "ServerBearerKeys",
-    "ApiKeys",
-    "BearerX509",
-    "BearerHttp",
-    "BearerHttpFrame",
-    "ServerRouter"
-   ],
-   "steps": [
-    {
-     "trait": "ServerBearerKeys",
-     "event": "KEY_SALT_READ",
-     "payload": {
-      "value": { "value": "00112233445566778899aabbccddeeff" }
-     }
-    },
-    {
-     "trait": "ServerBinding",
-     "event": "BEARER_PRESENT",
-     "from": "idle",
-     "payload": {
-      "requestId": 10,
-      "authorization": "bearer sk_live_abcdef",
-      "clientId": "tab-1"
-     },
-     "expect": {
-      "emits": [
-       {
-        "event": "BEARER_REFUSED",
-        "payload": {
-         "requestId": 10,
-         "reason": "malformed"
-        }
-       }
-      ],
-      "neverEmits": [
-       "VERIFY_KEY"
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "program-session-no-client-and-no-header-is-anonymous",
-   "note": "",
-   "steps": [
-    {
-     "trait": "ServerBinding",
-     "event": "BEARER_PRESENT",
-     "from": "idle",
-     "payload": {
-      "requestId": 3,
-      "authorization": "",
-      "clientId": ""
-     },
-     "expect": {
-      "fired": true,
-      "emits": [
-       {
-        "event": "IDENTITY_ANONYMOUS",
-        "payload": {
-         "requestId": 3
-        }
-       }
-      ]
-     }
-    }
-   ],
-   "defaults": [
-    "ServerBearer"
-   ]
-  },
-  {
-   "id": "program-session-no-client-with-a-header-is-refused",
-   "note": "No client session can keep an identity.",
-   "steps": [
-    {
-     "trait": "ServerBinding",
-     "event": "BEARER_PRESENT",
-     "from": "idle",
-     "payload": {
-      "requestId": 3,
-      "authorization": "Bearer a.b.c",
-      "clientId": ""
-     },
-     "expect": {
-      "fired": true,
-      "emits": [
-       {
-        "event": "IDENTITY_REFUSED",
-        "payload": {
-         "requestId": 3,
-         "reason": "no-client-session"
-        }
-       }
-      ],
-      "neverEmits": [
-       "IDENTITY_BOUND"
-      ]
-     }
-    }
-   ],
-   "defaults": [
-    "ServerBearer"
-   ]
-  },
-  {
-   "id": "control-the-program-session-ignores-a-verdict-it-did-not-ask-for",
-   "note": "The router's own bearer verdicts reach the same trait; it signs nothing.",
-   "steps": [
-    {
-     "trait": "ServerBinding",
-     "event": "ANONYMOUS_SEEN",
-     "from": "idle",
-     "payload": {
-      "requestId": 9
-     },
-     "expect": {
-      "fired": true,
-      "neverEmits": [
-       "CREDENTIAL_ANONYMOUS"
-      ],
-      "effects": []
-     }
-    }
-   ],
-   "defaults": [
-    "ServerBearer"
-   ],
-   "entity": {
-    "awaiting": false,
-    "requestId": 0
-   }
-  },
-  {
-   "id": "program-session-verifies-the-header-it-is-asked-to-bind",
-   "defaults": [
-    "ServerBearer"
-   ],
-   "steps": [
-    {
-     "trait": "ServerBinding",
-     "event": "BEARER_PRESENT",
-     "from": "idle",
-     "payload": {
-      "requestId": 3,
-      "authorization": "Bearer a.b.c",
-      "clientId": "tab-1"
-     },
-     "expect": {
-      "fired": true,
-      "emits": [
-       {
-        "event": "BEARER_VERIFY",
-        "payload": {
-         "requestId": 3,
-         "authorization": "Bearer a.b.c"
-        }
-       }
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "a-sign-in-of-the-named-session-answers-identity-bound",
-   "defaults": [
-    "ServerBearer"
-   ],
-   "entity": {
-    "id": "bind-3",
-    "requestId": 3,
-    "session": "tab-1",
-    "self": false,
-    "authorization": "Bearer a.b.c",
-    "stage": "signing",
-    "reason": "",
-    "subject": "u1",
-    "email": "",
-    "name": "",
-    "created": false,
-    "emailVerified": false
-   },
-   "steps": [
-    {
-     "trait": "ServerBinding",
-     "event": "IDENTITY_SIGNED_IN",
-     "from": "idle",
-     "payload": {
-      "subject": "u1",
-      "session": "tab-1"
-     },
-     "expect": {
-      "fired": true,
-      "emits": [
-       {
-        "event": "IDENTITY_BOUND",
-        "payload": {
-         "requestId": 3
-        }
-       }
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "a-sign-out-with-no-reason-answers-anonymous",
-   "defaults": [
-    "ServerBearer"
-   ],
-   "entity": {
-    "id": "bind-3",
-    "requestId": 3,
-    "session": "tab-1",
-    "self": false,
-    "authorization": "Bearer a.b.c",
-    "stage": "signing-out",
-    "reason": "",
-    "subject": "",
-    "email": "",
-    "name": "",
-    "created": false,
-    "emailVerified": false
-   },
-   "steps": [
-    {
-     "trait": "ServerBinding",
-     "event": "IDENTITY_SIGNED_OUT",
-     "from": "idle",
-     "payload": {
-      "subject": "anonymous",
-      "session": "tab-1"
-     },
-     "expect": {
-      "fired": true,
-      "emits": [
-       {
-        "event": "IDENTITY_ANONYMOUS",
-        "payload": {
-         "requestId": 3
-        }
-       }
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "a-refused-bearer-signs-the-session-out-and-answers-its-reason",
-   "defaults": [
-    "ServerBearer"
-   ],
-   "entity": {
-    "id": "bind-3",
-    "requestId": 3,
-    "session": "tab-1",
-    "self": false,
-    "authorization": "Bearer a.b.c",
-    "stage": "verifying",
-    "reason": "",
-    "subject": "",
-    "email": "",
-    "name": "",
-    "created": false,
-    "emailVerified": false
-   },
-   "steps": [
-    {
-     "trait": "ServerBinding",
-     "event": "REFUSED_SEEN",
-     "from": "idle",
-     "payload": {
-      "requestId": 3,
-      "reason": "expired"
-     },
-     "expect": {
-      "fired": true,
-      "emits": [
-       {
-        "event": "SIGN_OUT_ASKED",
-        "payload": {
-         "requestId": 3,
-         "reason": "expired"
-        }
-       }
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "an-api-key-binds-no-identity-and-is-refused",
-   "note": "An API key makes no Verified.",
-   "defaults": [
-    "ServerBearer"
-   ],
-   "entity": {
-    "id": "bind-3",
-    "requestId": 3,
-    "session": "tab-1",
-    "self": false,
-    "authorization": "Bearer a.b.c",
-    "stage": "verifying",
-    "reason": "",
-    "subject": "",
-    "email": "",
-    "name": "",
-    "created": false,
-    "emailVerified": false
-   },
-   "steps": [
-    {
-     "trait": "ServerBinding",
-     "event": "KEY_SEEN",
-     "from": "idle",
-     "payload": {
-      "requestId": 3
-     },
-     "expect": {
-      "fired": true,
-      "emits": [
-       {
-        "event": "SIGN_OUT_ASKED",
-        "payload": {
-         "requestId": 3,
-         "reason": "api-key-identity"
-        }
-       }
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "control-an-absent-header-signs-the-session-out-as-anonymous",
-   "defaults": [
-    "ServerBearer"
-   ],
-   "entity": {
-    "id": "bind-3",
-    "requestId": 3,
-    "session": "tab-1",
-    "self": false,
-    "authorization": "Bearer a.b.c",
-    "stage": "verifying",
-    "reason": "",
-    "subject": "",
-    "email": "",
-    "name": "",
-    "created": false,
-    "emailVerified": false
-   },
-   "steps": [
-    {
-     "trait": "ServerBinding",
-     "event": "ANONYMOUS_SEEN",
-     "from": "idle",
-     "payload": {
-      "requestId": 3
-     },
-     "expect": {
-      "fired": true,
-      "emits": [
-       {
-        "event": "SIGN_OUT_ASKED",
-        "payload": {
-         "requestId": 3,
-         "reason": ""
-        }
-       }
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "a-sign-in-that-answers-no-identity-is-refused-without-createIdentity",
-   "defaults": [
-    "ServerBearer"
-   ],
-   "entity": {
-    "id": "bind-3",
-    "requestId": 3,
-    "session": "tab-1",
-    "self": false,
-    "authorization": "Bearer a.b.c",
-    "stage": "signing",
-    "reason": "",
-    "subject": "u1",
-    "email": "",
-    "name": "",
-    "created": false,
-    "emailVerified": false
-   },
-   "steps": [
-    {
-     "trait": "ServerBinding",
-     "event": "IDENTITY_SIGN_IN_FAILED",
-     "from": "idle",
-     "payload": {
-      "error": "no row",
-      "kind": "no-identity",
-      "session": "tab-1"
-     },
-     "expect": {
-      "fired": true,
-      "emits": [
-       {
-        "event": "SIGN_OUT_ASKED",
-        "payload": {
-         "requestId": 3,
-         "reason": "identity-no-identity"
-        }
-       }
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "two-bearers-each-answer-their-own-request-while-one-waits-on-the-key-fetch",
-   "defaults": [
-    "ServerBinding",
-    "ServerBearer",
-    "ServerBearerKeys",
-    "ApiKeys",
-    "BearerX509",
-    "BearerHttp",
-    "BearerHttpFrame",
-    "ServerRouter"
-   ],
-   "note": "Each request is its own bearer row (bv-<requestId>). Request 21 needs a key the cache lacks and waits on the fetch in flight; request 22 whose key is cached is answered at once with its own requestId; when the fetch lands only request 21 is answered, once.",
-   "steps": [
-    {
-     "trait": "ServerBearerKeys",
-     "event": "INIT",
-     "from": "fetching",
-     "payload": {},
-     "entity": {
-      "ready": true,
-      "reading": true,
-      "issuer": "https://issuer.test",
-      "audience": "app-client",
-      "keys": [
-       {
-        "kty": "RSA",
-        "n": "wo1MounmDMHKtfdqQsIPszbTTUYtHgcLnO-aUNBhOGPbPKxnZtPs7Z8PSNHY2__RX8iq422JgTlFXKK8-HK4oKptOUy6B-o3HlxetQDLRVmyD16w6m8IHDu33YxkKF2_gGMXsNo5ggXz_OHuJ1KBJndnOg5O03_3BdASplnzCzcyyXSTzOqxS1PiXYL8JNblD4OlreqLnV9kQM6WB1sm1L8iDJD6GP05L5SdrMuO2diesL2YmEMXHmR4O5SL10GcDLYTeSoyMn9DNbR2Eew-1JjyftAajS5CmwHQCjIoJV_A9OIXWb1xiFzBoQSxYnqBrxJW7o0wEoGo3ksRek4h3w",
-        "e": "AQAB",
-        "kid": "k-rsa",
-        "alg": "RS256",
-        "use": "sig"
-       }
-      ],
-      "expiresAt": "2100-01-01T00:00:00.000Z",
-      "waiting": []
-     },
-     "expect": {
-      "state": "fetching"
-     }
-    },
-    {
-     "trait": "ServerBinding",
-     "event": "BEARER_PRESENT",
-     "from": "idle",
-     "payload": {
-      "requestId": 21,
-      "authorization": "Bearer eyJhbGciOiJFUzI1NiIsImtpZCI6ImstZWMifQ.eyJpc3MiOiJodHRwczovL2lzc3Vlci50ZXN0IiwiYXVkIjoiYXBwLWNsaWVudCIsInN1YiI6ImF1dGgwfGJvYiIsImlhdCI6MTU3NzgzNjgwMCwiZXhwIjo0MTAyNDQ0ODAwfQ.JPrYhp1yI_4pIhMTzN7qh2CUiN-H4mfDXTbYG5tpJ6_663b8uGsSO3fh80MCQDrEi7_twB7MqhyIyih-c14NCw",
-      "clientId": "tab-1"
-     },
-     "expect": {
-      "emits": [
-       {
-        "event": "BEARER_KEYS_ASK",
-        "payload": {
-         "key": "bv-21",
-         "kid": "k-ec"
-        }
-       }
-      ],
-      "emitCounts": {
-       "BV_GET": 0,
-       "BEARER_VERIFIED": 0,
-       "BEARER_REFUSED": 0
-      }
-     }
-    },
-    {
-     "trait": "ServerBinding",
-     "event": "BEARER_PRESENT",
-     "from": "idle",
-     "payload": {
-      "requestId": 22,
-      "authorization": "Bearer eyJhbGciOiJSUzI1NiIsImtpZCI6ImstcnNhIn0.eyJpc3MiOiJodHRwczovL2lzc3Vlci50ZXN0IiwiYXVkIjoiYXBwLWNsaWVudCIsInN1YiI6ImF1dGgwfGFkYSIsImlhdCI6MTU3NzgzNjgwMCwiZXhwIjo0MTAyNDQ0ODAwLCJlbWFpbCI6ImFkYUBleGFtcGxlLmNvbSIsIm5hbWUiOiJBZGEiLCJyb2xlIjoidGVhY2hlciJ9.LSCnRbfnVIKJI9aYT1DYmV1X9OxjLu8gIB07wBF0lngbpbzX19J-35jpBljmPL5oVc9hzry6UjVw9VOjTN-jGBqpPwfLx7KWtO4hbs_GLZMA90p9BDLUU8hmvold8IT-Rp4iCIjFsRe1gwfpGD2G1Np5FOKEpJfR-7Yqm9AIF4tBQhFD8gqiDsFF4Utr30ObJfU-q2tc5DXgwVVBfd1Z9XwUh-ow2V2CTDx5xkrlM0YoqAWyQ_NEhYgNNu4UO7H-wEtgzvV-epUWCVurptQqHVsPnImDqkU1peetRcfsv8zuie_K3W6isGXq4eh4qBPlRejJXbCqkvsK-u7IzlYCtg",
-      "clientId": "tab-2"
-     },
-     "expect": {
-      "emits": [
-       {
-        "event": "BEARER_VERIFIED",
-        "payload": {
-         "requestId": 22
-        }
-       }
-      ],
-      "emitCounts": {
-       "BV_GET": 0,
-       "BEARER_VERIFIED": 1,
-       "BEARER_REFUSED": 0
-      }
-     }
-    },
-    {
-     "trait": "ServerBearerKeys",
-     "event": "JWKS_REPLIED",
-     "from": "fetching",
-     "payload": {
-      "status": 200,
-      "headers": {
-       "cache-control": "max-age=60"
-      },
-      "body": "{\"keys\": [{\"kty\": \"RSA\", \"n\": \"wo1MounmDMHKtfdqQsIPszbTTUYtHgcLnO-aUNBhOGPbPKxnZtPs7Z8PSNHY2__RX8iq422JgTlFXKK8-HK4oKptOUy6B-o3HlxetQDLRVmyD16w6m8IHDu33YxkKF2_gGMXsNo5ggXz_OHuJ1KBJndnOg5O03_3BdASplnzCzcyyXSTzOqxS1PiXYL8JNblD4OlreqLnV9kQM6WB1sm1L8iDJD6GP05L5SdrMuO2diesL2YmEMXHmR4O5SL10GcDLYTeSoyMn9DNbR2Eew-1JjyftAajS5CmwHQCjIoJV_A9OIXWb1xiFzBoQSxYnqBrxJW7o0wEoGo3ksRek4h3w\", \"e\": \"AQAB\", \"kid\": \"k-rsa\", \"alg\": \"RS256\", \"use\": \"sig\"}, {\"kty\": \"EC\", \"x\": \"wiG-wmKDTRMuRBOUgmGLZ1FGdTcFAG8qhKkoMvBhvmw\", \"y\": \"1Ux4T36e2-3RE-UN6-Fm2_uLV8zb4vej6xSY0EUSnY4\", \"crv\": \"P-256\", \"kid\": \"k-ec\", \"alg\": \"ES256\", \"use\": \"sig\"}]}"
-     },
-     "expect": {
-      "emits": [
-       {
-        "event": "BEARER_KEYS_GIVEN",
-        "payload": {
-         "key": "bv-21",
-         "outcome": "fetched"
-        }
-       },
-       {
-        "event": "BEARER_VERIFIED",
-        "payload": {
-         "requestId": 21
-        }
-       }
-      ],
-      "emitCounts": {
-       "BEARER_VERIFIED": 1,
-       "BEARER_REFUSED": 0,
-       "BEARER_KEYS_GIVEN": 1
-      }
-     }
-    }
-   ]
-  },
-  {
-   "id": "a-malformed-bearer-is-refused-at-once-while-another-waits-on-the-key-fetch",
-   "defaults": [
-    "ServerBinding",
-    "ServerBearer",
-    "ServerBearerKeys",
-    "ApiKeys",
-    "BearerX509",
-    "BearerHttp",
-    "BearerHttpFrame",
-    "ServerRouter"
-   ],
-   "steps": [
-    {
-     "trait": "ServerBearerKeys",
-     "event": "INIT",
-     "from": "fetching",
-     "payload": {},
-     "entity": {
-      "ready": true,
-      "reading": true,
-      "issuer": "https://issuer.test",
-      "audience": "app-client",
-      "keys": [
-       {
-        "kty": "RSA",
-        "n": "wo1MounmDMHKtfdqQsIPszbTTUYtHgcLnO-aUNBhOGPbPKxnZtPs7Z8PSNHY2__RX8iq422JgTlFXKK8-HK4oKptOUy6B-o3HlxetQDLRVmyD16w6m8IHDu33YxkKF2_gGMXsNo5ggXz_OHuJ1KBJndnOg5O03_3BdASplnzCzcyyXSTzOqxS1PiXYL8JNblD4OlreqLnV9kQM6WB1sm1L8iDJD6GP05L5SdrMuO2diesL2YmEMXHmR4O5SL10GcDLYTeSoyMn9DNbR2Eew-1JjyftAajS5CmwHQCjIoJV_A9OIXWb1xiFzBoQSxYnqBrxJW7o0wEoGo3ksRek4h3w",
-        "e": "AQAB",
-        "kid": "k-rsa",
-        "alg": "RS256",
-        "use": "sig"
-       }
-      ],
-      "expiresAt": "2100-01-01T00:00:00.000Z",
-      "waiting": [
-       {
-        "key": "bv-20",
-        "kid": "k-x",
-        "unsigned": false,
-        "apiKey": false
-       }
-      ]
-     }
-    },
-    {
-     "trait": "ServerBinding",
-     "event": "BEARER_PRESENT",
-     "from": "idle",
-     "payload": {
-      "requestId": 23,
-      "authorization": "Bearer only.two",
-      "clientId": "tab-1"
-     },
-     "expect": {
-      "emits": [
-       {
-        "event": "BEARER_REFUSED",
-        "payload": {
-         "requestId": 23,
-         "reason": "malformed"
-        }
-       }
-      ],
-      "emitCounts": {
-       "BEARER_REFUSED": 1,
-       "BEARER_KEYS_ASK": 0
-      }
-     }
-    }
-   ]
-  },
-  {
-   "id": "a-key-fetch-that-fails-refuses-each-waiting-request-on-its-own-requestId",
-   "defaults": [
-    "ServerBinding",
-    "ServerBearer",
-    "ServerBearerKeys",
-    "ApiKeys",
-    "BearerX509",
-    "BearerHttp",
-    "BearerHttpFrame",
-    "ServerRouter"
-   ],
-   "steps": [
-    {
-     "trait": "ServerBearerKeys",
-     "event": "INIT",
-     "from": "fetching",
-     "payload": {},
-     "entity": {
-      "ready": true,
-      "reading": true,
-      "issuer": "https://issuer.test",
-      "audience": "app-client",
-      "keys": [],
-      "waiting": []
-     }
-    },
-    {
-     "trait": "ServerBinding",
-     "event": "BEARER_PRESENT",
-     "from": "idle",
-     "payload": {
-      "requestId": 31,
-      "authorization": "Bearer eyJhbGciOiJFUzI1NiIsImtpZCI6ImstZWMifQ.eyJpc3MiOiJodHRwczovL2lzc3Vlci50ZXN0IiwiYXVkIjoiYXBwLWNsaWVudCIsInN1YiI6ImF1dGgwfGJvYiIsImlhdCI6MTU3NzgzNjgwMCwiZXhwIjo0MTAyNDQ0ODAwfQ.JPrYhp1yI_4pIhMTzN7qh2CUiN-H4mfDXTbYG5tpJ6_663b8uGsSO3fh80MCQDrEi7_twB7MqhyIyih-c14NCw",
-      "clientId": "tab-1"
-     },
-     "expect": {
-      "emitCounts": {
-       "BEARER_REFUSED": 0,
-       "BV_GET": 0
-      }
-     }
-    },
-    {
-     "trait": "ServerBinding",
-     "event": "BEARER_PRESENT",
-     "from": "idle",
-     "payload": {
-      "requestId": 32,
-      "authorization": "Bearer eyJhbGciOiJSUzI1NiIsImtpZCI6ImstcnNhIn0.eyJpc3MiOiJodHRwczovL2lzc3Vlci50ZXN0IiwiYXVkIjoiYXBwLWNsaWVudCIsInN1YiI6ImF1dGgwfGFkYSIsImlhdCI6MTU3NzgzNjgwMCwiZXhwIjo0MTAyNDQ0ODAwLCJlbWFpbCI6ImFkYUBleGFtcGxlLmNvbSIsIm5hbWUiOiJBZGEiLCJyb2xlIjoidGVhY2hlciJ9.LSCnRbfnVIKJI9aYT1DYmV1X9OxjLu8gIB07wBF0lngbpbzX19J-35jpBljmPL5oVc9hzry6UjVw9VOjTN-jGBqpPwfLx7KWtO4hbs_GLZMA90p9BDLUU8hmvold8IT-Rp4iCIjFsRe1gwfpGD2G1Np5FOKEpJfR-7Yqm9AIF4tBQhFD8gqiDsFF4Utr30ObJfU-q2tc5DXgwVVBfd1Z9XwUh-ow2V2CTDx5xkrlM0YoqAWyQ_NEhYgNNu4UO7H-wEtgzvV-epUWCVurptQqHVsPnImDqkU1peetRcfsv8zuie_K3W6isGXq4eh4qBPlRejJXbCqkvsK-u7IzlYCtg",
-      "clientId": "tab-2"
-     },
-     "expect": {
-      "emitCounts": {
-       "BEARER_REFUSED": 0,
-       "BV_GET": 0
-      }
-     }
-    },
-    {
-     "trait": "ServerBearerKeys",
-     "event": "JWKS_UNREACHABLE",
-     "from": "fetching",
-     "payload": {
-      "error": "down",
-      "kind": "io"
-     },
-     "expect": {
-      "emits": [
-       {
-        "event": "BEARER_REFUSED",
-        "payload": {
-         "requestId": 31,
-         "reason": "keys-unavailable"
-        }
-       },
-       {
-        "event": "BEARER_REFUSED",
-        "payload": {
-         "requestId": 32,
-         "reason": "keys-unavailable"
-        }
-       }
-      ],
-      "emitCounts": {
-       "BEARER_REFUSED": 2,
-       "BEARER_VERIFIED": 0
-      }
-     }
-    }
-   ]
-  },
-  {
-   "id": "a-key-lookup-in-flight-does-not-hold-another-requests-key",
-   "defaults": [
-    "ServerBinding",
-    "ServerBearer",
-    "ServerBearerKeys",
-    "ApiKeys",
-    "BearerX509",
-    "BearerHttp",
-    "BearerHttpFrame",
-    "ServerRouter"
-   ],
-   "note": "Each presented key is its own row (key-<requestId>) and its answer returns to the bearer row of the same request (bv-<requestId>). The runner has no salt credential, so the key is answered salt; what is pinned is that request 6 is answered at once, on its own request, while request 5 is being looked up.",
-   "steps": [
-    {
-     "trait": "ServerBearerKeys",
-     "event": "KEY_SALT_READ",
-     "payload": {
-      "value": { "value": "00112233445566778899aabbccddeeff" }
-     }
-    },
-    {
-     "trait": "ApiKeys",
-     "event": "INIT",
-     "from": "looking",
-     "entity": {
-      "requestId": 5,
-      "keyHash": "h"
-     },
-     "payload": {},
-     "expect": {
-      "state": "looking"
-     }
-    },
-    {
-     "trait": "ServerBinding",
-     "event": "BEARER_PRESENT",
-     "from": "idle",
-     "payload": {
-      "requestId": 6,
-      "authorization": "Bearer sk_live_b",
-      "clientId": "tab-1"
-     },
-     "expect": {
-      "emits": [
-       {
-        "event": "VERIFY_KEY",
-        "payload": {
-         "requestId": 6
-        }
-       },
-       {
-        "event": "API_KEY_REFUSED",
-        "payload": {
-         "requestId": 6,
-         "reason": "salt"
-        }
-       },
-       {
-        "event": "BEARER_REFUSED",
-        "payload": {
-         "requestId": 6,
-         "reason": "api-key-salt"
-        }
-       }
-      ],
-      "emitCounts": {
-       "API_KEY_REFUSED": 1,
-       "BEARER_REFUSED": 1
-      }
-     }
-    }
-   ]
-  },
-  {
-   "id": "g-cross-659-a-dispatch-request-is-held-until-its-own-sign-in-and-another-request-is-not-held-by-it",
-   "defaults": [
-    "ServerBinding",
-    "ServerBearer",
-    "ServerBearerKeys",
-    "ApiKeys",
-    "BearerX509",
-    "BearerHttp",
-    "BearerHttpFrame",
-    "ServerRouter",
-    "ServerDispatch"
-   ],
-   "steps": [
-    {
-     "trait": "ServerBearerKeys",
-     "event": "INIT",
-     "from": "fetching",
-     "payload": {},
-     "entity": {
-      "ready": true,
-      "reading": true,
-      "issuer": "https://issuer.test",
-      "audience": "app-client",
-      "keys": [
-       {
-        "kty": "RSA",
-        "n": "wo1MounmDMHKtfdqQsIPszbTTUYtHgcLnO-aUNBhOGPbPKxnZtPs7Z8PSNHY2__RX8iq422JgTlFXKK8-HK4oKptOUy6B-o3HlxetQDLRVmyD16w6m8IHDu33YxkKF2_gGMXsNo5ggXz_OHuJ1KBJndnOg5O03_3BdASplnzCzcyyXSTzOqxS1PiXYL8JNblD4OlreqLnV9kQM6WB1sm1L8iDJD6GP05L5SdrMuO2diesL2YmEMXHmR4O5SL10GcDLYTeSoyMn9DNbR2Eew-1JjyftAajS5CmwHQCjIoJV_A9OIXWb1xiFzBoQSxYnqBrxJW7o0wEoGo3ksRek4h3w",
-        "e": "AQAB",
-        "kid": "k-rsa",
-        "alg": "RS256",
-        "use": "sig"
-       }
-      ],
-      "expiresAt": "2100-01-01T00:00:00.000Z",
-      "waiting": []
-     },
-     "expect": {
-      "state": "fetching"
-     }
-    },
-    {
-     "trait": "ServerDispatch",
-     "event": "ROUTE_EXTERNAL",
-     "from": "serving",
-     "entity": {
-      "id": "req-21"
-     },
-     "payload": {
-      "requestId": 21,
-      "responseHeaders": [],
-      "request": {
-       "method": "POST",
-       "path": "/api/orbitals/KflowDashboard/events",
-       "query": "",
-       "headers": {
-        "content-type": "application/json",
-        "authorization": "Bearer eyJhbGciOiJFUzI1NiIsImtpZCI6ImstZWMifQ.eyJpc3MiOiJodHRwczovL2lzc3Vlci50ZXN0IiwiYXVkIjoiYXBwLWNsaWVudCIsInN1YiI6ImF1dGgwfGJvYiIsImlhdCI6MTU3NzgzNjgwMCwiZXhwIjo0MTAyNDQ0ODAwfQ.JPrYhp1yI_4pIhMTzN7qh2CUiN-H4mfDXTbYG5tpJ6_663b8uGsSO3fh80MCQDrEi7_twB7MqhyIyih-c14NCw"
-       },
-       "body": "eyJldmVudCI6IklOSVQiLCJjbGllbnRJZCI6InRhYi0xIiwibW91bnQiOlt7InRyYWl0IjoiRGFzaGJvYXJkTWFwIiwiZXZlbnQiOiJJTklUIn1dLCJyb3V0ZSI6Ii9ob21lIn0=",
-       "peer": "127.0.0.1:5000"
-      }
-     },
-     "expect": {
-      "emits": [
-       {
-        "event": "BEARER_KEYS_ASK",
-        "payload": {
-         "key": "bv-21"
-        }
-       }
-      ],
-      "emitCounts": {
-       "BEARER_VERIFIED": 0,
-       "IDENTITY_BOUND": 0,
-       "DISPATCH_ADMITTED": 0,
-       "DISPATCH_REQUESTED": 0
-      }
-     }
-    },
-    {
-     "trait": "ServerDispatch",
-     "event": "ROUTE_EXTERNAL",
-     "from": "serving",
-     "entity": {
-      "id": "req-22"
-     },
-     "payload": {
-      "requestId": 22,
-      "responseHeaders": [],
-      "request": {
-       "method": "POST",
-       "path": "/api/orbitals/KflowDashboard/events",
-       "query": "",
-       "headers": {
-        "content-type": "application/json",
-        "authorization": "Bearer eyJhbGciOiJSUzI1NiIsImtpZCI6ImstcnNhIn0.eyJpc3MiOiJodHRwczovL2lzc3Vlci50ZXN0IiwiYXVkIjoiYXBwLWNsaWVudCIsInN1YiI6ImF1dGgwfGFkYSIsImlhdCI6MTU3NzgzNjgwMCwiZXhwIjo0MTAyNDQ0ODAwLCJlbWFpbCI6ImFkYUBleGFtcGxlLmNvbSIsIm5hbWUiOiJBZGEiLCJyb2xlIjoidGVhY2hlciJ9.LSCnRbfnVIKJI9aYT1DYmV1X9OxjLu8gIB07wBF0lngbpbzX19J-35jpBljmPL5oVc9hzry6UjVw9VOjTN-jGBqpPwfLx7KWtO4hbs_GLZMA90p9BDLUU8hmvold8IT-Rp4iCIjFsRe1gwfpGD2G1Np5FOKEpJfR-7Yqm9AIF4tBQhFD8gqiDsFF4Utr30ObJfU-q2tc5DXgwVVBfd1Z9XwUh-ow2V2CTDx5xkrlM0YoqAWyQ_NEhYgNNu4UO7H-wEtgzvV-epUWCVurptQqHVsPnImDqkU1peetRcfsv8zuie_K3W6isGXq4eh4qBPlRejJXbCqkvsK-u7IzlYCtg"
-       },
-       "body": "eyJldmVudCI6IklOSVQiLCJjbGllbnRJZCI6InRhYi0yIiwibW91bnQiOlt7InRyYWl0IjoiRGFzaGJvYXJkTWFwIiwiZXZlbnQiOiJJTklUIn1dLCJyb3V0ZSI6Ii9ob21lIn0=",
-       "peer": "127.0.0.1:5000"
-      }
-     },
-     "expect": {
-      "emits": [
-       {
-        "event": "BEARER_VERIFIED",
-        "payload": {
-         "requestId": 22
-        }
-       }
-      ],
-      "emitCounts": {
-       "BEARER_VERIFIED": 1,
-       "IDENTITY_BOUND": 0,
-       "DISPATCH_ADMITTED": 0,
-       "DISPATCH_REQUESTED": 0
-      }
-     }
-    },
-    {
-     "trait": "ServerBearerKeys",
-     "event": "JWKS_REPLIED",
-     "from": "fetching",
-     "payload": {
-      "status": 200,
-      "headers": {
-       "cache-control": "max-age=60"
-      },
-      "body": "{\"keys\": [{\"kty\": \"RSA\", \"n\": \"wo1MounmDMHKtfdqQsIPszbTTUYtHgcLnO-aUNBhOGPbPKxnZtPs7Z8PSNHY2__RX8iq422JgTlFXKK8-HK4oKptOUy6B-o3HlxetQDLRVmyD16w6m8IHDu33YxkKF2_gGMXsNo5ggXz_OHuJ1KBJndnOg5O03_3BdASplnzCzcyyXSTzOqxS1PiXYL8JNblD4OlreqLnV9kQM6WB1sm1L8iDJD6GP05L5SdrMuO2diesL2YmEMXHmR4O5SL10GcDLYTeSoyMn9DNbR2Eew-1JjyftAajS5CmwHQCjIoJV_A9OIXWb1xiFzBoQSxYnqBrxJW7o0wEoGo3ksRek4h3w\", \"e\": \"AQAB\", \"kid\": \"k-rsa\", \"alg\": \"RS256\", \"use\": \"sig\"}, {\"kty\": \"EC\", \"x\": \"wiG-wmKDTRMuRBOUgmGLZ1FGdTcFAG8qhKkoMvBhvmw\", \"y\": \"1Ux4T36e2-3RE-UN6-Fm2_uLV8zb4vej6xSY0EUSnY4\", \"crv\": \"P-256\", \"kid\": \"k-ec\", \"alg\": \"ES256\", \"use\": \"sig\"}]}"
-     },
-     "expect": {
-      "emits": [
-       {
-        "event": "BEARER_KEYS_GIVEN",
-        "payload": {
-         "key": "bv-21",
-         "outcome": "fetched"
-        }
-       },
-       {
-        "event": "BEARER_VERIFIED",
-        "payload": {
-         "requestId": 21
-        }
-       }
-      ],
-      "emitCounts": {
-       "BEARER_VERIFIED": 1,
-       "IDENTITY_BOUND": 0,
-       "DISPATCH_ADMITTED": 0,
-       "DISPATCH_REQUESTED": 0
-      }
-     }
-    }
-   ],
-   "note": "Two signed-in mounts interleaved. Request 21 waits on the key fetch; request 22, whose key is cached, gets its own verdict at once and is not held by 21; neither is dispatched on a verdict alone: std-http-dispatch sends a request to the program only on IDENTITY_BOUND (or IDENTITY_ANONYMOUS) for its own requestId, after the sign-in of its client session."
-  }
- ]
+    ]
 }

@@ -5,39 +5,57 @@
   "note": "Twin of the host boot path: production with a problem refuses the boot, elsewhere the problem only warns. The os/getenv effects of INIT and of each READ_<NAME> step are not played (the replay would run them with no grant); READ_ALMADAR_INTEGRATIONS_MODE, the last read, has no effect and is played, and ENV_COLLECTED stands for the nine answers. The replay ignores a case-level entity. The credential-list effect (ENV_COLLECTED with services and no mock) is not played; its answer is stubbed as CRED_LISTED / CRED_UNLISTED, and the services reach the replay in the ENV_COLLECTED payload because the replay ignores case-level config. The Rust twin is boot_env_tests (missing credential and unreadable catalog lines); the line texts come from std-boot-env-check and std-credential-admin, whose own goldens pin them. held is the store entry names plus the credential-list env names; a required credential in neither is owed (CRED_ADMIN_OWED, played through std-credential-admin's own goldens) and reaches the refusal route as missingCredentials. The effects that ask the host (os/stderr-write, os/pid, os/kill) are answered with each step's answers; a step whose asks have no answer emits nothing.",
   "cases": [
     {
-     "event": "READ_ALMADAR_INTEGRATIONS_MODE",
-     "payload": {
-      "value": {
-       "value": "mock"
-      }
-     },
-     "expect": {
-      "emits": [
-       {
-        "event": "ENV_COLLECTED",
-        "payload": {
-         "vars": [
-          {
-           "name": "ALMADAR_INTEGRATIONS_MODE",
-           "value": "mock"
+      "id": "last-variable-collects-all-reads",
+      "steps": [
+        {
+          "event": "READ_ALMADAR_INTEGRATIONS_MODE",
+          "payload": {
+            "value": {
+              "value": "mock"
+            }
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "ENV_COLLECTED",
+                "payload": {
+                  "vars": [
+                    {
+                      "name": "ALMADAR_INTEGRATIONS_MODE",
+                      "value": "mock"
+                    }
+                  ],
+                  "services": []
+                }
+              }
+            ]
           }
         }
       ]
     },
     {
-     "event": "READ_ALMADAR_INTEGRATIONS_MODE",
-     "payload": {
-      "value": {}
-     },
-     "expect": {
-      "emits": [
-       {
-        "event": "ENV_COLLECTED",
-        "payload": {
-         "vars": [
-          {
-           "name": "ALMADAR_INTEGRATIONS_MODE",
-           "value": ""
+      "id": "unset-last-variable-reads-blank",
+      "steps": [
+        {
+          "event": "READ_ALMADAR_INTEGRATIONS_MODE",
+          "payload": {
+            "value": {}
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "ENV_COLLECTED",
+                "payload": {
+                  "vars": [
+                    {
+                      "name": "ALMADAR_INTEGRATIONS_MODE",
+                      "value": ""
+                    }
+                  ],
+                  "services": []
+                }
+              }
+            ]
           }
         }
       ]
@@ -1704,7 +1722,9 @@
         {
           "event": "GATE_PID",
           "payload": {
-            "pid": 4242
+            "value": {
+              "pid": 4242
+            }
           },
           "answers": [
             {
@@ -1795,7 +1815,9 @@
         {
           "event": "GATE_PID",
           "payload": {
-            "pid": 4242
+            "value": {
+              "pid": 4242
+            }
           },
           "from": "refused",
           "answers": [
@@ -1835,146 +1857,6 @@
           }
         }
       ]
-     }
-    },
-    {
-     "event": "GATE_PID",
-     "payload": {
-      "value": {
-       "pid": 4242
-      }
-     },
-     "answers": [
-      {
-       "operator": "os/kill",
-       "ok": null
-      }
-     ],
-     "expect": {
-      "state": "refused",
-      "effects": [
-       {
-        "type": "os/kill"
-       }
-      ]
-     }
     }
-   ]
-  },
-  {
-   "id": "control-outside-production-writes-warning-lines-and-never-asks-to-kill",
-   "steps": [
-    {
-     "event": "ENV_COLLECTED",
-     "payload": {
-      "vars": [
-       {
-        "name": "NODE_ENV",
-        "value": "development"
-       }
-      ],
-      "services": []
-     },
-     "expect": {
-      "emits": [
-       {
-        "event": "ENV_ASK",
-        "payload": {
-         "missing": [],
-         "error": ""
-        }
-       }
-      ]
-     }
-    },
-    {
-     "event": "ENV_CHECKED",
-     "payload": {
-      "problems": [
-       "FIRESTORE_EMULATOR_HOST is set: the Firestore emulator is for local dev only",
-       "AUTH_PROVIDER is not set"
-      ],
-      "ok": false
-     },
-     "answers": [
-      {
-       "operator": "os/stderr-write",
-       "ok": null
-      }
-     ],
-     "expect": {
-      "state": "reading",
-      "emits": [
-       {
-        "event": "BOOT_WARNED",
-        "payload": {
-         "problems": [
-          "FIRESTORE_EMULATOR_HOST is set: the Firestore emulator is for local dev only",
-          "AUTH_PROVIDER is not set"
-         ]
-        }
-       }
-      ],
-      "neverEmits": [
-       "BOOT_REFUSED"
-      ],
-      "effects": [
-       {
-        "type": "os/stderr-write"
-       }
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "control-a-withheld-self-signal-leaves-the-gate-refused-and-says-so",
-   "steps": [
-    {
-     "event": "GATE_PID",
-     "payload": {
-      "value": {
-       "pid": 4242
-      }
-     },
-     "from": "refused",
-     "answers": [
-      {
-       "operator": "os/kill",
-       "error": {
-        "kind": "denied",
-        "message": "self-signal is not granted"
-       }
-      }
-     ],
-     "expect": {
-      "state": "refused",
-      "neverEmits": [
-       "BOOT_CLEARED"
-      ]
-     }
-    },
-    {
-     "event": "GATE_END_FAILED",
-     "payload": {
-      "error": "self-signal is not granted"
-     },
-     "answers": [
-      {
-       "operator": "os/stderr-write",
-       "ok": null
-      }
-     ],
-     "expect": {
-      "state": "refused",
-      "effects": [
-       {
-        "type": "os/stderr-write"
-       }
-      ]
-     }
-    }
-   ]
-  }
- ]
+  ]
 }

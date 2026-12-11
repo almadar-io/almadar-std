@@ -8,6 +8,7 @@ app std-identity [
 orbital IdentityOrbital [env: ["ALMADAR_DEV_ISSUER", "ALMADAR_API_KEY_SALT", "AUTH_PROVIDER", "OIDC_ISSUER_URL", "OIDC_AUDIENCE"], net: { "127.0.0.1:8088": [tcp] }] {
   uses Browse from "std/behaviors/std-browse"
   uses Personas from "std/behaviors/std-dev-personas"
+  uses Binding from "std/behaviors/std-identity-binding"
 
   entity Person [persistent: people, identity] {
     @create none "The identity row: the sign-in persist writes it before the viewer has a role, so no creator check can hold."
@@ -49,18 +50,28 @@ orbital IdentityOrbital [env: ["ALMADAR_DEV_ISSUER", "ALMADAR_API_KEY_SALT", "AU
 
   trait DevPersonas = Personas.traits.DevPersonas -> Person { }
 
-  trait PersonaBinding = Personas.traits.PersonaBinding {
+  ;; the one binder of a program with no real sign-in; renamed so a viewer's bare BEARER_PRESENT never reaches it
+  trait PersonaBinding = Binding.traits.IdentityBinder {
+    events {
+      BEARER_PRESENT: PERSONA_BEARER_PRESENT
+    }
     config {
       identityEntity: Person
+    }
+    listens {
+      DevPersonas.PERSONA_BEARER -> PERSONA_BEARER_PRESENT per (str/concat "bind-" @payload.requestId)
+      DevPersonas.PERSONA_VERIFIED -> BEARER_VERIFIED per (str/concat "bind-" @payload.requestId)
+      DevPersonas.PERSONA_REFUSED -> REFUSED_SEEN per (str/concat "bind-" @payload.requestId)
     }
   }
 
   trait PersonaHttp = Personas.traits.PersonaHttp { }
   trait PersonaHttpFrame = Personas.traits.PersonaHttpFrame { }
   trait PersonaBearer = Personas.traits.PersonaBearer { }
+  trait PersonaBearerKeys = Personas.traits.PersonaBearerKeys { }
   trait PersonaKeys = Personas.traits.PersonaKeys { }
   trait PersonaKeysFrame = Personas.traits.PersonaKeysFrame { }
 
   page "/account" as AccountPage -> MyAccount
-  page boot as IdentityPersonasStart -> DevPersonas, PersonaBinding, PersonaHttp, PersonaHttpFrame, PersonaBearer, PersonaKeys, PersonaKeysFrame
+  page boot as IdentityPersonasStart -> DevPersonas, PersonaBinding, PersonaHttp, PersonaHttpFrame, PersonaBearer, PersonaBearerKeys, PersonaKeys, PersonaKeysFrame
 }

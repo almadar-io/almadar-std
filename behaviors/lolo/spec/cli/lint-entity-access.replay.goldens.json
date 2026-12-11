@@ -9925,6 +9925,309 @@
      "trait": "OrbLintEntityAccess"
     }
    ]
+  },
+  {
+   "id": "a-held-read-over-an-expects-stub-that-declares-the-fields-is-clean",
+   "steps": [
+    {
+     "event": "LINT_INPUT",
+     "from": "ready",
+     "payload": {
+      "file": "a.lolo",
+      "raw": "",
+      "latin": true,
+      "program": {
+       "name": "fixture",
+       "orbitals": [
+        {
+         "name": "ChatOrbital",
+         "entity": {
+          "name": "ChatMessage",
+          "persistence": "persistent",
+          "collection": "chatmessages",
+          "fields": [
+           {
+            "name": "id",
+            "type": "string"
+           },
+           {
+            "name": "channel",
+            "type": "string"
+           }
+          ],
+          "read_policy": [
+           "array/includes",
+           "@held.ChannelMember.channel",
+           [
+            "object/get",
+            "@entity",
+            "channel"
+           ]
+          ],
+          "access_waivers": {
+           "create": "fixture: creation is not what this case checks"
+          }
+         },
+         "traits": []
+        },
+        {
+         "name": "MemberOrbital",
+         "entity": {
+          "name": "MemberAnchor",
+          "persistence": "persistent",
+          "collection": "memberanchors",
+          "fields": [
+           {
+            "name": "id",
+            "type": "string"
+           }
+          ],
+          "access_waivers": {
+           "create": "fixture: creation is not what this case checks"
+          },
+          "read_policy": [
+           "!=",
+           "@user.role",
+           "anonymous"
+          ]
+         },
+         "traits": [],
+         "expects": [
+          {
+           "kind": "entity",
+           "name": "ChannelMember",
+           "shape": [
+            {
+             "name": "id",
+             "type": "string",
+             "required": true
+            },
+            {
+             "name": "channel",
+             "type": "string"
+            },
+            {
+             "name": "member",
+             "type": "relation",
+             "relation": {
+              "entity": "Person",
+              "cardinality": "one"
+             }
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "name": "PersonOrbital",
+         "entity": {
+          "name": "Person",
+          "persistence": "persistent",
+          "collection": "people",
+          "fields": [
+           {
+            "name": "id",
+            "type": "string"
+           }
+          ],
+          "identity": true,
+          "access_waivers": {
+           "read": "fixture: not the entity under test",
+           "create": "fixture: creation is not what this case checks"
+          }
+         },
+         "traits": []
+        }
+       ]
+      },
+      "scope": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "emits": [
+       {
+        "event": "LINT_FINISH",
+        "payload": {}
+       }
+      ]
+     },
+     "trait": "OrbLintEntityAccess"
+    },
+    {
+     "event": "LINT_FINISH",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "LINT_FOUND",
+        "payload": {
+         "rule": "entity-access",
+         "findings": [],
+         "scope": ""
+        }
+       }
+      ]
+     },
+     "trait": "OrbLintEntityAccess"
+    }
+   ]
+  },
+  {
+   "id": "control-a-held-read-over-an-expects-stub-without-the-field-is-still-refused",
+   "steps": [
+    {
+     "event": "LINT_INPUT",
+     "from": "ready",
+     "payload": {
+      "file": "a.lolo",
+      "raw": "",
+      "latin": true,
+      "program": {
+       "name": "fixture",
+       "orbitals": [
+        {
+         "name": "ChatOrbital",
+         "entity": {
+          "name": "ChatMessage",
+          "persistence": "persistent",
+          "collection": "chatmessages",
+          "fields": [
+           {
+            "name": "id",
+            "type": "string"
+           },
+           {
+            "name": "channel",
+            "type": "string"
+           }
+          ],
+          "read_policy": [
+           "array/includes",
+           "@held.ChannelMember.room",
+           [
+            "object/get",
+            "@entity",
+            "channel"
+           ]
+          ],
+          "access_waivers": {
+           "create": "fixture: creation is not what this case checks"
+          }
+         },
+         "traits": []
+        },
+        {
+         "name": "MemberOrbital",
+         "entity": {
+          "name": "MemberAnchor",
+          "persistence": "persistent",
+          "collection": "memberanchors",
+          "fields": [
+           {
+            "name": "id",
+            "type": "string"
+           }
+          ],
+          "access_waivers": {
+           "create": "fixture: creation is not what this case checks"
+          },
+          "read_policy": [
+           "!=",
+           "@user.role",
+           "anonymous"
+          ]
+         },
+         "traits": [],
+         "expects": [
+          {
+           "kind": "entity",
+           "name": "ChannelMember",
+           "shape": [
+            {
+             "name": "id",
+             "type": "string",
+             "required": true
+            },
+            {
+             "name": "channel",
+             "type": "string"
+            },
+            {
+             "name": "member",
+             "type": "relation",
+             "relation": {
+              "entity": "Person",
+              "cardinality": "one"
+             }
+            }
+           ]
+          }
+         ]
+        },
+        {
+         "name": "PersonOrbital",
+         "entity": {
+          "name": "Person",
+          "persistence": "persistent",
+          "collection": "people",
+          "fields": [
+           {
+            "name": "id",
+            "type": "string"
+           }
+          ],
+          "identity": true,
+          "access_waivers": {
+           "read": "fixture: not the entity under test",
+           "create": "fixture: creation is not what this case checks"
+          }
+         },
+         "traits": []
+        }
+       ]
+      },
+      "scope": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "emits": [
+       {
+        "event": "LINT_FINISH",
+        "payload": {}
+       }
+      ]
+     },
+     "trait": "OrbLintEntityAccess"
+    },
+    {
+     "event": "LINT_FINISH",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "LINT_FOUND",
+        "payload": {
+         "rule": "entity-access",
+         "findings": [
+          {
+           "code": "ORB_S_ACCESS_POLICY_INVALID_BINDING",
+           "path": "ChatMessage.@read[1]",
+           "message": "`room` is not a field of entity `ChannelMember`, so `@held.ChannelMember.room` holds nothing and the directive refuses everyone.",
+           "suggestion": "Declare `room` on entity ChannelMember, or name a field it already declares",
+           "severity": "error",
+           "entity": "ChatMessage"
+          }
+         ],
+         "scope": ""
+        }
+       }
+      ]
+     },
+     "trait": "OrbLintEntityAccess"
+    }
+   ]
   }
  ]
 }

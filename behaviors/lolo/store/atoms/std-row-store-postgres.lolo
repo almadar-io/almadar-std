@@ -1761,11 +1761,11 @@ orbital RowStorePostgresOrbital {
       PG_KINDED -> running when (and (and @entity.needKinds (not @entity.fresh) (or (not @entity.covered) (and (= @entity.op "ensure") (> (array/len @entity.columns) 0)))) (!= @config.pool "") (!= @entity.op "ensure") (not @entity.kindsTried))
         (set @entity.kindsTried true)
         (kv/get @config.pool (str/concat (if (= @entity.connUrl "") @config.url @entity.connUrl) "~kinds~" @entity.table) { emit: { success: PG_KINDS_CACHED, failure: PG_KINDS_UNCACHED } })
-      PG_KINDS_CACHED -> running when (and ?found (!= ?value null))
-        (set @entity.schema (default (object/set @entity.schema @entity.table (object/get (default ?value { kinds: {}, types: {} }) "kinds")) @entity.schema))
-        (set @entity.types (default (object/set @entity.types @entity.table (object/get (default ?value { kinds: {}, types: {} }) "types")) @entity.types))
+      PG_KINDS_CACHED -> running when (and ?value.found (!= ?value.value null))
+        (set @entity.schema (default (object/set @entity.schema @entity.table (object/get (default ?value.value { kinds: {}, types: {} }) "kinds")) @entity.schema))
+        (set @entity.types (default (object/set @entity.types @entity.table (object/get (default ?value.value { kinds: {}, types: {} }) "types")) @entity.types))
         (emit PG_KINDS)
-      PG_KINDS_CACHED -> running when (not (and ?found (!= ?value null)))
+      PG_KINDS_CACHED -> running when (not (and ?value.found (!= ?value.value null)))
         (emit PG_KINDS)
       PG_KINDS_UNCACHED -> running
         (emit PG_KINDS)
@@ -2090,8 +2090,7 @@ orbital RowStorePostgresOrbital {
       PG_KINDS -> internal { }
         @tier "internal"
       PG_KINDS_CACHED -> internal {
-        found : boolean!
-        value : PgKindsCached?
+        value : { found : boolean!, value : PgKindsCached? }!
         key : string
       }
         @tier "internal"
@@ -2100,9 +2099,7 @@ orbital RowStorePostgresOrbital {
         kind : string
       }
         @tier "internal"
-      PG_KINDS_KEPT -> internal {
-        storedKey : string
-      }
+      PG_KINDS_KEPT -> internal { }
         @tier "internal"
       PG_KINDS_UNKEPT -> internal {
         error : string

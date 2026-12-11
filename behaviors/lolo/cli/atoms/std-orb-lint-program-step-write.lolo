@@ -1,0 +1,215 @@
+app std-orb-lint-program-step-write [
+  version: "1.0.0",
+  inbound: ["cli-lint-program-step-write"],
+  env: ["PATH"],
+  exec: [exe],
+  fs: { cwd: "**": [read], "/**": [read], "~/.orb/node_modules/**": [read] },
+  description: "std-orb-lint-program-step-write — the `orb lint program-step-write <file>` command (G-CROSS-812). A step of the program session has no viewer: under EXEC-FIELD-1 a `persist update|upsert` that changes a field not declared `@update server` meets the entity's `@update` with the anonymous viewer, so when every `or` arm of that `@update` reads a viewer fact (@user or @held, the arm shape ORB_S_ANONYMOUS_ADMITTED reads) the write is denied on every run, and validate passed it. The rule reports [ORB_T_PROGRAM_STEP_WRITE_DENIED] for such a persist in a transition of a trait that has a `[background]` tick, reached from that tick (an interval or cron tick; a state timeout or deadline tick fires in the session that armed it, EXEC-TICK-9, and is not read) through the events the tick and each reached transition produce (an `emit`, or the `emit` map of a fetch, persist, call-service or program/eval) heard by a transition of the same trait, or of a trait whose `stepOwner` config knob defaults to `program` (every transition of it). A data literal it cannot read to its field names (not an object, or an `object/set` chain ending in one, with literal keys), a persist create (tested by `@create` alone), an entity with no `@update` predicate or one that states `@update anyone`, and a step reached only across traits are not reported. Clean answers `lint program-step-write: clean` (status 200, exit 0); findings answer status 500 (exit 1). Anything but one file argument is the usage (status 400, exit 2); an unreadable or unlowerable file is status 500."
+]
+uses Spec from "almadar-std/lint-program-step-write"
+type OrbCommandArgs = { argv : [string]!, cwd : string! }
+type OrbFinding = { code : string!, path : string!, message : string!, suggestion : string!, severity : "warning" | "error", validValues : [string], entity : string, field : string }
+type PwVal = string | number | boolean | [PwVal?] | Map string PwVal?
+type PwStr = string
+type PwList = [PwVal?]
+type PwObj = Map string PwVal?
+type PwHit = { path : string, node : PwList, at : number }
+type PwIndex = Map string [PwHit]
+type PwField = { name : string, update : PwObj }
+type PwEnt = { name : string, fields : [PwField], update_policy : PwVal, access_waivers : PwObj }
+type PwTick = { runsInBackground : boolean, effects : PwVal }
+type PwTrans = { event : string, effects : PwVal }
+type PwMachine = { transitions : [PwTrans] }
+type PwTrait = { name : string, stateMachine : PwMachine, ticks : [PwTick], config : Map string PwObj }
+type PwOrbital = { name : string, entity : PwEnt, auxiliaryEntities : [PwEnt], traits : [PwTrait] }
+type PwProgram = { orbitals : [PwOrbital]! }
+type PwRaw = { ev : string!, eff : PwVal!, tick : boolean! }
+type PwUnit = { tk : string!, tn : string!, on : string!, ev : string!, tick : boolean!, prog : boolean!, out : [string]!, ps : [PwList]! }
+type PwWalk = { node : PwVal!, keys : [string]!, open : boolean!, done : boolean! }
+type PwReach = { evs : Map string boolean!, hit : [number]!, done : boolean! }
+
+type LintCodeDecl = { code : string!, category : string!, description : string! }
+type LintProgramStepWriteCodes = { tProgramStepWriteDenied : LintCodeDecl }
+
+orbital OrbLintProgramStepWriteOrbital {
+  uses Input from "std/behaviors/std-orb-lint-input"
+
+  entity OrbLintProgramStepWriteRun [runtime] {
+    id : string!
+    scope : string = ""
+    findings : [OrbFinding] = []
+    units : [PwUnit] = []
+    reached : [number] = []
+  }
+
+  trait OrbLintProgramStepWrite -> OrbLintProgramStepWriteRun {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      LINT_INPUT -> ready
+        (set @entity.scope @payload.scope)
+        (set @entity.units (let ((orbs : [PwOrbital] (object/get @payload.program "orbitals" [])) (npw : PwVal "") (nstr : [string] []) (norb : PwOrbital { name: "" }) (ntr : PwTrait { name: "" }))
+ (array/flatten (array/map (array/range 0 (array/len @orbs)) (fn oi
+  (let ((o : PwOrbital (default (array/nth @orbs @oi) @norb)))
+   (let ((trs : [PwTrait] (object/get @o "traits" [])))
+    (array/flatten (array/map (array/range 0 (array/len @trs)) (fn ti
+     (let ((t : PwTrait (default (array/nth @trs @ti) @ntr)))
+      (let ((trans : [PwTrans] (object/get (object/get @t "stateMachine" {}) "transitions" []))
+            (bg : [PwTick] (array/filter (object/get @t "ticks" []) (fn k (and (= (object/get @k "runsInBackground" false) true) (not (object/has @k "afterEntryMs")) (not (object/has @k "at"))))))
+            (prog : boolean (= (object/get (object/get (object/get @t "config" {}) "stepOwner" {}) "default" "") "program")))
+       (if (and (= (array/len @bg) 0) (not @prog)) []
+        (let ((raws : [PwRaw] (array/concat
+                    (array/map @bg (fn k (let ((r : PwRaw { ev: "", eff: (object/get @k "effects" @npw), tick: true })) @r)))
+                    (array/map @trans (fn x (let ((r : PwRaw { ev: (object/get @x "event" ""), eff: (object/get @x "effects" @npw), tick: false })) @r))))))
+         (array/map @raws (fn r
+          (let ((ix : PwIndex (default (as (tree/index (object/get @r "eff") ["emit", "fetch", "persist", "call-service", "program/eval"]) PwIndex) {})))
+           (let ((out : [string] (array/unique (array/flatten (array/map (object/keys @ix) (fn h (array/flatten (array/map (object/get @ix @h []) (fn hit
+                        (let ((nd : PwList (object/get @hit "node" [])))
+                         (if (= @h "emit")
+                          (let ((e1 (array/nth @nd 1))) (if (validate/string @e1) [(default (as @e1 PwStr) "")] @nstr))
+                          (let ((lastN (array/last @nd)))
+                           (if (validate/object @lastN)
+                            (let ((em (object/get (default (as @lastN PwObj) {}) "emit" null)))
+                             (if (validate/object @em) (array/filter (array/map (object/values (default (as @em PwObj) {})) (fn v (if (validate/string @v) (default (as @v PwStr) "") ""))) (fn s (!= @s ""))) @nstr))
+                            @nstr))))))))))))
+                 (ps : [PwList] (array/map (object/get @ix "persist" []) (fn hit (object/get @hit "node" [])))))
+            (let ((u : PwUnit { tk: (str/concat @oi "-" @ti), tn: (object/get @t "name" ""), on: (object/get @o "name" ""), ev: (object/get @r "ev"), tick: (object/get @r "tick"), prog: @prog, out: @out, ps: @ps })) @u)))))))))))))))))))
+        (set @entity.reached (let ((us : [PwUnit] @entity.units) (nstr : [string] []) (nu : PwUnit { tk: "", tn: "", on: "", ev: "", tick: false, prog: false, out: [], ps: [] }))
+ (let ((init : PwReach { evs: (object/fromEntries (array/map (array/flatten (array/map @us (fn u (if (object/get @u "tick") (array/map (object/get @u "out") (fn e (str/concat (object/get @u "tk") "|" @e))) @nstr)))) (fn s [@s, true]))), hit: [], done: false }))
+  (object/get (array/reduce (array/range 0 (+ (array/len @us) 1)) @init
+   (fn (acc i)
+    (if (object/get @acc "done") @acc
+     (let ((evs : Map string boolean (object/get @acc "evs")))
+      (let ((hit : [number] (array/filter (array/range 0 (array/len @us)) (fn ui (let ((u : PwUnit (default (array/nth @us @ui) @nu))) (and (not (object/get @u "tick")) (or (object/get @u "prog") (object/has @evs (str/concat (object/get @u "tk") "|" (object/get @u "ev"))))))))))
+       (let ((evs2 : Map string boolean (object/merge @evs (object/fromEntries (array/map (array/flatten (array/map @hit (fn ui (let ((u : PwUnit (default (array/nth @us @ui) @nu))) (array/map (object/get @u "out") (fn e (str/concat (object/get @u "tk") "|" @e))))))) (fn s [@s, true]))))))
+        (let ((nx : PwReach { evs: @evs2, hit: @hit, done: (= (array/len (object/keys @evs2)) (array/len (object/keys @evs))) })) @nx))))))) "hit"))))
+        (set @entity.findings (let ((orbs : [PwOrbital] (object/get @payload.program "orbitals" [])) (us : [PwUnit] @entity.units) (nstr : [string] []) (nu : PwUnit { tk: "", tn: "", on: "", ev: "", tick: false, prog: false, out: [], ps: [] }) (nent : PwEnt { name: "" }) (nf : [OrbFinding] []))
+ (let ((defs : [PwEnt] (array/flatten (array/map @orbs (fn o (array/filter (array/concat [(object/get @o "entity" {})] (object/get @o "auxiliaryEntities" [])) (fn xe (validate/object @xe))))))))
+  (let ((entMap : Map string PwEnt (object/fromEntries (array/map @defs (fn d [(object/get @d "name" ""), @d])))))
+   (array/unique (array/flatten (array/map @entity.reached (fn ui
+    (let ((u : PwUnit (default (array/nth @us @ui) @nu)))
+     (array/flatten (array/map (object/get @u "ps") (fn nd
+      (let ((op : string (default (as (array/nth @nd 1) PwStr) "")) (en : string (default (as (array/nth @nd 2) PwStr) "")))
+       (let ((ent : PwEnt (object/get @entMap @en @nent)))
+        (let ((hasPol : boolean (object/has @ent "update_policy")) (pol : PwVal (object/get @ent "update_policy" "")) (anyone : boolean (= (object/get (object/get @ent "access_waivers" {}) "update_anyone" false) true)))
+         (if (or (not (array/includes ["update", "upsert"] @op)) (= (object/get @ent "name" "") "") (not @hasPol) @anyone) @nf
+          (let ((w0 : PwWalk { node: (default (array/nth @nd 3) ""), keys: @nstr, open: false, done: false }))
+           (let ((walk : PwWalk (array/reduce (array/range 0 8) @w0
+                  (fn (acc i)
+                   (if (object/get @acc "done") @acc
+                    (let ((n : PwVal (object/get @acc "node")) (ak : [string] (object/get @acc "keys")))
+                     (if (validate/object @n) (let ((w : PwWalk { node: "", keys: (array/concat @ak (object/keys (default (as @n PwObj) {}))), open: false, done: true })) @w)
+                      (if (and (validate/array @n) (= (default (as (array/nth (default (as @n PwList) []) 0) PwStr) "") "object/set"))
+                       (let ((nl : PwList (default (as @n PwList) []))) (let ((w : PwWalk { node: (default (array/nth @nl 1) ""), keys: (array/concat @ak (array/map (array/filter (array/range 2 (array/len @nl)) (fn q (= (% @q 2) 0))) (fn q (default (as (array/nth @nl @q) PwStr) "")))), open: false, done: false })) @w))
+                       (let ((w : PwWalk { node: "", keys: @ak, open: true, done: true })) @w)))))))))
+            (let ((ks : [string] (array/filter (array/unique (object/get @walk "keys")) (fn k (!= @k "id")))))
+             (let ((plain : [string] (array/filter @ks (fn k (= (object/get (object/get (default (array/first (array/filter (object/get @ent "fields" []) (fn f (= (object/get @f "name" "") @k)))) { name: "" }) "update" {}) "server" null) null))))
+                   (arms (let ((r (tree/fold @pol (fn (n k) (if (and (validate/array @n) (> (array/len @n) 0) (= (default (as (array/nth @n 0) PwStr) "") "or")) (array/flatten (array/slice @k 1)) [@n])) PwVal))) (if (validate/array @r) @r []))))
+              (if (or (object/get @walk "open") (array/some @ks (fn k (str/startsWith @k (quote "@")))) (= (array/len @plain) 0) (= (array/len @arms) 0)) @nf
+               (if (array/some @arms (fn arm (not (or (= @arm false) (array/some (if (or (validate/array @arm) (validate/string @arm)) (default (as (json/nodes @arm) PwList) []) []) (fn nd2 (and (validate/string @nd2) (or (= @nd2 (quote "@user")) (str/startsWith @nd2 (quote "@user.")) (str/startsWith @nd2 (quote "@user[")) (str/startsWith @nd2 (quote "@held."))))))))))
+                @nf
+                (let ((fd : OrbFinding { code: @config.codes.tProgramStepWriteDenied.code, path: (str/concat "orbitals." (object/get @u "on") ".traits." (object/get @u "tn")), message: (str/concat "Trait '" (object/get @u "tn") "' persists " (str/join @plain ", ") " of entity " @en " in a step of the program session, which has no viewer; " (str/join @plain ", ") " is not `@update server`, so the write meets " @en "'s @update with the anonymous viewer, and every arm of that @update reads a viewer fact: it is denied on every run (EXEC-FIELD-1)"), suggestion: (str/concat "Declare " (str/join @plain ", ") " `@update server \"<reason>\"` on " @en ", or write it from a viewer's step"), severity: "error", entity: @en, field: (default (array/first @plain) "") })) [@fd])))))))))))))))))))))))
+        (emit LINT_FINISH { })
+      LINT_FINISH -> ready
+        (emit LINT_FOUND { rule: "program-step-write", scope: @entity.scope, findings: @entity.findings })
+    }
+
+    emits {
+      LINT_FOUND -> external { rule : string!  scope : string!  findings : [OrbFinding]! }
+        @description "This rule's findings for the file, offered to the lint-all umbrella."
+        @tier "internal"
+      LINT_FINISH { }
+        @description "Internal: answer with the verdict."
+        @tier "internal"
+    }
+
+    listens {
+      LINT_INPUT { file : string!  raw : string!  latin : boolean!  program : PwProgram!  scope : string! }
+        @description "The lint input: the file read, its language decided and the program lowered."
+      OrbLintInput.LINT_INPUT -> LINT_INPUT
+    }
+    config {
+      codes : LintProgramStepWriteCodes = { tProgramStepWriteDenied: { code: "ORB_T_PROGRAM_STEP_WRITE_DENIED", category: "trait", description: "A persist in a step of the program session writes a field that is not @update server of an entity whose @update reads a viewer fact in every arm, so it is denied on every run" } }
+        @label "Emitted codes"
+        @description "The finding codes this rule emits, with their category and meaning; the registry is generated from this declaration."
+    }
+
+  }
+
+  trait OrbLintProgramStepWriteCli -> OrbLintProgramStepWriteRun [client] {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      LINT_CALLED -> ready when (= (json/parse @payload.rawBody OrbCommandArgs) null)
+        (emit LINT_ANSWERED { status: 500, body: "Error: orb lint program-step-write: the command arguments could not be read" })
+      LINT_CALLED -> ready when (and (!= (json/parse @payload.rawBody OrbCommandArgs) null) (!= (array/len (object/get (json/parse @payload.rawBody OrbCommandArgs) "argv")) 1))
+        (emit LINT_ANSWERED { status: 400, body: "usage: orb lint program-step-write <file>" })
+      LINT_CALLED -> waiting when (and (!= (json/parse @payload.rawBody OrbCommandArgs) null) (= (array/len (object/get (json/parse @payload.rawBody OrbCommandArgs) "argv")) 1))
+        (let ((argFile (array/first (object/get (json/parse @payload.rawBody OrbCommandArgs) "argv")))) (if (= @argFile null) (emit LINT_ANSWERED { status: 400, body: "usage: orb lint program-step-write <file>" }) (emit LINT_REQUEST { file: @argFile })))
+    }
+
+    state waiting {
+      INIT -> waiting
+      LINT_FOUND -> ready when (and (= @payload.rule "program-step-write") (= (array/len @payload.findings) 0))
+        (emit LINT_ANSWERED { status: 200, body: "lint program-step-write: clean" })
+      LINT_FOUND -> ready when (and (= @payload.rule "program-step-write") (> (array/len @payload.findings) 0))
+        (emit LINT_ANSWERED { status: 500, body: (str/join (array/map @payload.findings (fn x (str/concat "[" (object/get @x "code") "] " (object/get @x "path") ": " (object/get @x "message") (if (= (object/get @x "suggestion") "") "" (str/concat "\n  suggestion: " (object/get @x "suggestion")))))) "\n") })
+      LINT_INPUT_UNREAD -> ready
+        (emit LINT_ANSWERED { status: 500, body: "lint program-step-write: the file could not be read or lowered" })
+    }
+
+    emits {
+      LINT_ANSWERED -> internal {
+        status : number!
+        body : string!
+      }
+        @description "Internal: the command's answer, which the cli hook prints."
+        @tier "internal"
+      LINT_REQUEST -> external { file : string! }
+        @description "Ask the lint input to read and lower this file."
+        @tier "internal"
+      LINT_FOUND -> external { rule : string!  scope : string!  findings : [OrbFinding]! }
+        @description "The rule trait's findings for the file."
+        @tier "internal"
+      LINT_INPUT_UNREAD -> external { file : string! }
+        @description "The lint input could not read or lower the file."
+        @tier "internal"
+    }
+
+    listens {
+      LINT_CALLED -> inbound "cli-lint-program-step-write" answers LINT_ANSWERED {
+        headers : Map string string
+        rawBody : string!
+      }
+        @description "Run `orb lint program-step-write` with its arguments and working directory."
+        @synonyms "orb lint program-step-write, program step write, background write, update denied"
+      OrbLintProgramStepWrite.LINT_FOUND -> LINT_FOUND
+      LINT_INPUT_UNREAD { file : string! }
+        @description "The lint input could not read or lower the file."
+      OrbLintInput.LINT_INPUT_UNREAD -> LINT_INPUT_UNREAD
+    }
+  }
+
+  trait Versions = Input.traits.Versions {
+  }
+  trait Packs = Input.traits.Packs {
+  }
+  trait OrbLintInput = Input.traits.OrbLintInput {
+    listens {
+      OrbLintProgramStepWriteCli.LINT_REQUEST -> LINT_REQUEST
+      LANG_SCAN_ANSWERED { status : number!  body : string!  stderr : string! }
+        @description "std-orb-language's SCAN_ANSWERED: a failed scan answers 500 and never reaches LANGUAGE_PACKS_DONE."
+      LANGUAGE_PACK_VOCAB_HEARD { name : string!  text : string! }
+        @description "std-orb-language's LANGUAGE_PACK_VOCAB: a checked pack and its vocabulary text."
+      LANGUAGE_PACKS_DONE_HEARD { problem : string! }
+        @description "std-orb-language's LANGUAGE_PACKS_DONE: the scan finished."
+      Packs.SCAN_ANSWERED -> LANG_SCAN_ANSWERED
+      Packs.LANGUAGE_PACK_VOCAB -> LANGUAGE_PACK_VOCAB_HEARD
+      Packs.LANGUAGE_PACKS_DONE -> LANGUAGE_PACKS_DONE_HEARD
+    }
+  }
+
+  page boot as OrbLintProgramStepWriteOrbitalStart -> OrbLintProgramStepWrite, OrbLintProgramStepWriteCli, OrbLintInput, Packs, Versions
+}

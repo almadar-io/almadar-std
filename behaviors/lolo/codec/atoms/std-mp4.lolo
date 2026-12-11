@@ -188,8 +188,8 @@ orbital Mp4Orbital {
       MP4_MOOV_APPENDED -> closing
         (os/open (str/concat @config.dir @entity.name) "r+" { emit: { success: MP4_PATCH_OPENED, failure: MP4_IO_FAILED } })
       MP4_PATCH_OPENED -> closing
-        (set @entity.fd ?fd)
-        (os/seek ?fd 28 "set" { emit: { success: MP4_PATCH_SOUGHT, failure: MP4_IO_FAILED } })
+        (set @entity.fd ?value.fd)
+        (os/seek ?value.fd 28 "set" { emit: { success: MP4_PATCH_SOUGHT, failure: MP4_IO_FAILED } })
       MP4_PATCH_SOUGHT -> closing
         (os/write @entity.fd (default (bytes/write-uint (+ 16 (array/reduce @entity.sizes 0 (fn a z (+ @a @z)))) 8 "be") (bytes/from-string "")) { emit: { success: MP4_PATCH_WRITTEN, failure: MP4_IO_FAILED } })
       MP4_PATCH_WRITTEN -> closing
@@ -250,22 +250,22 @@ orbital Mp4Orbital {
         durationMs : number!
       }
       MP4_HEAD_WRITTEN {
-        bytes : number!
+        value : { bytes : number! }!
       }
       MP4_FRAME_APPENDED {
-        bytes : number!
+        value : { bytes : number! }!
       }
       MP4_MOOV_APPENDED {
-        bytes : number!
+        value : { bytes : number! }!
       }
       MP4_PATCH_OPENED {
-        fd : number!
+        value : { fd : number! }!
       }
       MP4_PATCH_SOUGHT {
-        offset : number!
+        value : { offset : number! }!
       }
       MP4_PATCH_WRITTEN {
-        bytes : number!
+        value : { bytes : number! }!
       }
       MP4_PATCH_CLOSED { }
       MP4_DIR_MADE { }

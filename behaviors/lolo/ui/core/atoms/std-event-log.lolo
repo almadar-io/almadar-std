@@ -6,6 +6,8 @@ app std-event-log [
 type ObjectSpec = { id : string, label : string, value : string }
 type FilterSpec = { field : string!, label : string, options : [string], optionLabels : Map string string, primary : boolean }
 type EventLogRelatedRow = { id : string! }
+type EventLogRelationAnswer = { id : string!, label : string! }
+type EventLogFormOption = { value : string!, label : string! }
 orbital EventLogOrbital {
     type EventLogEntry = { id : string!, title : string!, description : string, date : string, status : "complete" | "active" | "pending" | "error", kind : string }
 
@@ -22,6 +24,10 @@ orbital EventLogOrbital {
     type EventLogSaved = Event @entity "Fired when an entry has been persisted"
 
     type EventLogSaveFailed = Event { error : string, code : string } "Fired when persist fails"
+
+    type RELATION_OPTIONS_ASK = Event { entity : string!, labelField : string! } "Ask for the options of the form's relation field: the target entity and the field that labels each row."
+
+    type RELATION_OPTIONS = Event { entity : string!, options : [EventLogRelationAnswer]! } "One { id, label } per row of the entity the form's relation field points at."
 
   entity EventLogView [runtime] {
     id : string!
@@ -43,6 +49,7 @@ orbital EventLogOrbital {
     eventLogSearchTerm : string @intrinsic @description "The search query the log applies to every page." = ""
     eventLogFilterField : string @intrinsic @description "The field the log's extra filter matches." = ""
     eventLogFilterValue : string @intrinsic @description "The value the log's extra filter matches; empty means no extra filter." = ""
+    backfillRelations : Map string [EventLogFormOption] @intrinsic @description "The options the log form offers for its relation field, field name to options, filled by RELATION_OPTIONS." = {}
   }
 
   trait EventLogTimeline -> @rebindable EventLogView {
@@ -426,6 +433,10 @@ orbital EventLogOrbital {
         (set @entity.backfillDescription "")
         (set @entity.backfillDate "")
         (set @entity.backfillKind "")
+        (set @entity.backfillRelations {})
+        (let ((rel (array/find (entity/relations "EventLogView") (fn r (array/includes @config.formFields @r.field)))))
+          (when (!= @rel null)
+            (emit RELATION_OPTIONS_ASK { entity: (object/get @rel "entity" ""), labelField: (if (= (object/get @rel "display" "") "") "id" (object/get @rel "display" "")) })))
         (render-ui main {
           children: [{
             align: center
@@ -449,6 +460,7 @@ orbital EventLogOrbital {
               entity: @entity
               fields: @config.formFields
               mode: create
+              relationsData: @entity.backfillRelations
               submitEvent: SAVE_BACKFILL
               type: form-section
             }]
@@ -462,6 +474,43 @@ orbital EventLogOrbital {
     }
 
     state backfilling {
+      RELATION_OPTIONS -> backfilling when (array/some (entity/relations "EventLogView") (fn r (and (array/includes @config.formFields @r.field) (= @r.entity ?entity))))
+        (let ((rel (default (array/find (entity/relations "EventLogView") (fn r (and (array/includes @config.formFields @r.field) (= @r.entity ?entity)))) { field: "" })))
+          (set @entity.backfillRelations (object/set @entity.backfillRelations (object/get @rel "field" "") (array/map ?options (fn o { value: @o.id, label: @o.label })))))
+        (render-ui main {
+          children: [{
+            align: center
+            children: [{
+              action: CANCEL_BACKFILL
+              icon: arrow-left
+              label: (i18n/t "back")
+              type: button
+              variant: ghost
+            }, { name: plus-circle, size: lg, type: icon }, {
+              content: "Log event"
+              type: typography
+              variant: h3
+            }]
+            direction: horizontal
+            gap: sm
+            type: stack
+          }, { type: divider }, {
+            children: [{
+              cancelEvent: CANCEL_BACKFILL
+              entity: @entity
+              fields: @config.formFields
+              mode: create
+              relationsData: @entity.backfillRelations
+              submitEvent: SAVE_BACKFILL
+              type: form-section
+            }]
+            look: @config.cardLook
+            type: card
+          }]
+          direction: vertical
+          gap: md
+          type: stack
+        })
       INIT -> loading
         (set @entity.eventLogPage 1)
         (set @entity.eventLogSearchTerm "")
@@ -614,6 +663,12 @@ orbital EventLogOrbital {
         @description "Indicates that loading the event log failed."
         @synonyms "error, failure, failed, problem"
         @tier "internal"
+      RELATION_OPTIONS_ASK -> external {
+        entity : string!
+        labelField : string!
+      }
+        @description "The log form asks for the options of its relation field."
+        @tier "internal"
       EventLogSaved
         @description "Indicates a new event has been successfully logged."
         @synonyms "saved, added, created, recorded"
@@ -661,6 +716,12 @@ orbital EventLogOrbital {
       }
         @description "Indicates the event log failed to load."
         @synonyms "error, failure, failed, loading error"
+        @tier "internal"
+      RELATION_OPTIONS {
+        entity : string!
+        options : [EventLogRelationAnswer]!
+      }
+        @description "The options of the form's relation field, answered by the trait composed for its entity."
         @tier "internal"
       EventLogSaved
         @description "Indicates a new event has been successfully recorded."

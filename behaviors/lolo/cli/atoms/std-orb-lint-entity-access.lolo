@@ -294,13 +294,15 @@ orbital OrbLintEntityAccessOrbital {
  (if (or (!= (array/len @hp) 3) (!= (array/nth @hp 0) (quote "@held")) (= (array/nth @hp 1) "") (= (array/nth @hp 2) "") (str/includes @n "["))
   [{ rel: "", kind: "held-shape", a: @n, b: "", vv: @nov }]
   (let ((hen (array/nth @hp 1)) (hfn (array/nth @hp 2)))
-   (let ((hde (array/first (array/filter @allDefs (fn hx (= (object/get @hx "name" "") @hen))))))
+   (let ((hde0 (array/first (array/filter @allDefs (fn hx (= (object/get @hx "name" "") @hen)))))
+         (hstub (array/first (array/filter (array/flatten (array/map @orbs (fn ho (object/get @ho "expects" [])))) (fn hx (and (= (let ((hk (object/get @hx "kind" ""))) (if (validate/string @hk) @hk "")) "entity") (= (object/get @hx "name" "") @hen)))))))
+    (let ((hde (if (!= @hde0 null) @hde0 (if (= @hstub null) null { name: @hen, fields: (object/get @hstub "shape" []) }))))
     (if (= @hde null) [{ rel: "", kind: "held-entity", a: @hen, b: "", vv: @nov }]
      (let ((hfs (object/get @hde "fields" [])))
       (let ((hrel (array/map (array/filter @hfs (fn hy (and (object/has @hy "relation") (array/includes @idNames (object/get (object/get @hy "relation" {}) "entity" ""))))) (fn hy (object/get @hy "name" "")))))
        (if (= (array/len (array/filter @hfs (fn hy (= (object/get @hy "name" "") @hfn)))) 0) [{ rel: "", kind: "held-field", a: @hen, b: @hfn, vv: @nov }]
         (if (= (array/len @hrel) 1) []
-         [{ rel: "", kind: (if (= (array/len @hrel) 0) "held-relation-none" "held-relation-many"), a: @hen, b: (str/join @hrel ", "), vv: @nov }])))))))))
+         [{ rel: "", kind: (if (= (array/len @hrel) 0) "held-relation-none" "held-relation-many"), a: @hen, b: (str/join @hrel ", "), vv: @nov }]))))))))))
   [{ rel: "", kind: "invalid-binding", a: @root, b: "", vv: @nov }]))))
  [])
    (if (validate/object @n)

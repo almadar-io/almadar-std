@@ -5348,6 +5348,528 @@
      }
     }
    ]
+  },
+  {
+   "id": "--runtime with a releasesDir reads the new opener before it deploys the runtime: one that cannot be read refuses it",
+   "config": {
+    "apps": [
+     {
+      "name": "shop",
+      "program": "p/shop.lolo",
+      "site": "",
+      "staticDir": "",
+      "env": {},
+      "firestoreDatabase": ""
+     }
+    ],
+    "targets": [
+     {
+      "name": "local",
+      "env": {},
+      "indexes": false,
+      "releasesDir": "/w/srv",
+      "runtime": {
+       "steps": [
+        "date +%Y"
+       ],
+       "context": "/w/ctx",
+       "stack": "/w/stack"
+      }
+     }
+    ],
+    "defaultTarget": "local"
+   },
+   "steps": [
+    {
+     "event": "FLEET_RUNTIME_BUILT",
+     "from": "ready",
+     "entity": {
+      "id": "c",
+      "busy": true,
+      "target": "local",
+      "only": [],
+      "apps": [
+       {
+        "name": "shop",
+        "program": "p/shop.lolo",
+        "site": "",
+        "staticDir": "",
+        "env": {},
+        "firestoreDatabase": ""
+       }
+      ],
+      "withRuntime": true,
+      "cwd": "/w"
+     },
+     "payload": {
+      "requestId": "runtime-local",
+      "outputs": [
+       "2026\n"
+      ],
+      "rawOuts": [
+       ""
+      ],
+      "codes": [
+       0
+      ],
+      "failures": [
+       ""
+      ]
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "FLEET_ANSWERED",
+        "payload": {
+         "status": 500
+        }
+       }
+      ],
+      "neverEmits": [
+       "FLEET_RUNTIME_DEPLOY"
+      ],
+      "entity": {
+       "busy": false
+      }
+     }
+    },
+    {
+     "event": "FLEET_OPENER_READ",
+     "from": "ready",
+     "entity": {
+      "id": "c",
+      "busy": true,
+      "target": "local",
+      "only": [],
+      "apps": [
+       {
+        "name": "shop",
+        "program": "p/shop.lolo",
+        "site": "",
+        "staticDir": "",
+        "env": {},
+        "firestoreDatabase": ""
+       }
+      ],
+      "withRuntime": true,
+      "cwd": "/w"
+     },
+     "payload": {
+      "value": {
+       "program": {
+        "osGrants": {
+         "env": [
+          "PORT"
+         ]
+        },
+        "orbitals": [
+         {
+          "osGrants": {
+           "env": [
+            "CORS_ORIGIN"
+           ]
+          }
+         }
+        ]
+       }
+      },
+      "key": "opener"
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "FLEET_RELEASE_NEXT",
+        "payload": {}
+       }
+      ],
+      "neverEmits": [
+       "FLEET_RUNTIME_DEPLOY"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a live release declaring an env name the new opener lacks is listed and the runtime is refused",
+   "config": {
+    "apps": [
+     {
+      "name": "shop",
+      "program": "p/shop.lolo",
+      "site": "",
+      "staticDir": "",
+      "env": {},
+      "firestoreDatabase": ""
+     }
+    ],
+    "targets": [
+     {
+      "name": "local",
+      "env": {},
+      "indexes": false,
+      "releasesDir": "/w/srv",
+      "runtime": {
+       "steps": [
+        "date +%Y"
+       ],
+       "context": "/w/ctx",
+       "stack": "/w/stack"
+      }
+     }
+    ],
+    "defaultTarget": "local"
+   },
+   "steps": [
+    {
+     "event": "FLEET_RELEASE_READ",
+     "from": "ready",
+     "entity": {
+      "id": "c",
+      "busy": true,
+      "target": "local",
+      "only": [],
+      "apps": [
+       {
+        "name": "shop",
+        "program": "p/shop.lolo",
+        "site": "",
+        "staticDir": "",
+        "env": {},
+        "firestoreDatabase": ""
+       }
+      ],
+      "withRuntime": true,
+      "cwd": "/w",
+      "openerEnv": [
+       "PORT",
+       "CORS_ORIGIN"
+      ],
+      "releasesLeft": [
+       "shop"
+      ],
+      "refused": []
+     },
+     "payload": {
+      "value": {
+       "program": {
+        "osGrants": {
+         "env": [
+          "PORT"
+         ]
+        },
+        "orbitals": [
+         {
+          "osGrants": {
+           "env": [
+            "FIRESTORE_EMULATOR_HOSTNAME"
+           ]
+          }
+         }
+        ]
+       }
+      },
+      "key": "shop"
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "FLEET_RELEASE_NEXT",
+        "payload": {}
+       }
+      ],
+      "entity": {
+       "refused": [
+        {
+         "app": "shop",
+         "names": [
+          "FIRESTORE_EMULATOR_HOSTNAME"
+         ]
+        }
+       ],
+       "releasesLeft": []
+      }
+     }
+    },
+    {
+     "event": "FLEET_RELEASE_NEXT",
+     "from": "ready",
+     "entity": {
+      "id": "c",
+      "busy": true,
+      "target": "local",
+      "only": [],
+      "apps": [
+       {
+        "name": "shop",
+        "program": "p/shop.lolo",
+        "site": "",
+        "staticDir": "",
+        "env": {},
+        "firestoreDatabase": ""
+       }
+      ],
+      "withRuntime": true,
+      "cwd": "/w",
+      "releasesLeft": [],
+      "refused": [
+       {
+        "app": "shop",
+        "names": [
+         "FIRESTORE_EMULATOR_HOSTNAME"
+        ]
+       }
+      ],
+      "deploy": {
+       "target": "local",
+       "contextDir": "/w/ctx",
+       "stackDir": "/w/stack",
+       "tag": "2026",
+       "env": {}
+      }
+     },
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "FLEET_ANSWERED",
+        "payload": {
+         "status": 400,
+         "body": "runtime refused: the new runtime's host program grants no env name these live releases declare, so it would refuse to open them (redeploy them first, or pass --force):\n  shop: FIRESTORE_EMULATOR_HOSTNAME"
+        }
+       }
+      ],
+      "neverEmits": [
+       "FLEET_RUNTIME_DEPLOY",
+       "FLEET_SECRET_NEXT"
+      ],
+      "entity": {
+       "busy": false
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: a live release whose env names the opener grants passes and the runtime goes on",
+   "config": {
+    "apps": [
+     {
+      "name": "shop",
+      "program": "p/shop.lolo",
+      "site": "",
+      "staticDir": "",
+      "env": {},
+      "firestoreDatabase": ""
+     }
+    ],
+    "targets": [
+     {
+      "name": "local",
+      "env": {},
+      "indexes": false,
+      "releasesDir": "/w/srv",
+      "runtime": {
+       "steps": [
+        "date +%Y"
+       ],
+       "context": "/w/ctx",
+       "stack": "/w/stack"
+      }
+     }
+    ],
+    "defaultTarget": "local"
+   },
+   "steps": [
+    {
+     "event": "FLEET_RELEASE_READ",
+     "from": "ready",
+     "entity": {
+      "id": "c",
+      "busy": true,
+      "target": "local",
+      "only": [],
+      "apps": [
+       {
+        "name": "shop",
+        "program": "p/shop.lolo",
+        "site": "",
+        "staticDir": "",
+        "env": {},
+        "firestoreDatabase": ""
+       }
+      ],
+      "withRuntime": true,
+      "cwd": "/w",
+      "openerEnv": [
+       "PORT",
+       "CORS_ORIGIN"
+      ],
+      "releasesLeft": [
+       "shop"
+      ],
+      "refused": []
+     },
+     "payload": {
+      "value": {
+       "program": {
+        "osGrants": {
+         "env": [
+          "PORT"
+         ]
+        },
+        "orbitals": [
+         {
+          "osGrants": {
+           "env": [
+            "CORS_ORIGIN"
+           ]
+          }
+         }
+        ]
+       }
+      },
+      "key": "shop"
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "FLEET_RELEASE_NEXT",
+        "payload": {}
+       }
+      ],
+      "entity": {
+       "refused": [],
+       "releasesLeft": []
+      }
+     }
+    },
+    {
+     "event": "FLEET_RELEASE_NEXT",
+     "from": "ready",
+     "entity": {
+      "id": "c",
+      "busy": true,
+      "target": "local",
+      "only": [],
+      "apps": [
+       {
+        "name": "shop",
+        "program": "p/shop.lolo",
+        "site": "",
+        "staticDir": "",
+        "env": {},
+        "firestoreDatabase": ""
+       }
+      ],
+      "withRuntime": true,
+      "cwd": "/w",
+      "releasesLeft": [],
+      "refused": [],
+      "secretsLeft": []
+     },
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "FLEET_SECRET_NEXT",
+        "payload": {
+         "left": 0
+        }
+       }
+      ],
+      "neverEmits": [
+       "FLEET_ANSWERED"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "--force deploys the runtime without checking the live releases",
+   "config": {
+    "apps": [
+     {
+      "name": "shop",
+      "program": "p/shop.lolo",
+      "site": "",
+      "staticDir": "",
+      "env": {},
+      "firestoreDatabase": ""
+     }
+    ],
+    "targets": [
+     {
+      "name": "local",
+      "env": {},
+      "indexes": false,
+      "releasesDir": "/w/srv",
+      "runtime": {
+       "steps": [
+        "date +%Y"
+       ],
+       "context": "/w/ctx",
+       "stack": "/w/stack"
+      }
+     }
+    ],
+    "defaultTarget": "local"
+   },
+   "steps": [
+    {
+     "event": "FLEET_RUNTIME_BUILT",
+     "from": "ready",
+     "entity": {
+      "id": "c",
+      "busy": true,
+      "target": "local",
+      "only": [],
+      "apps": [
+       {
+        "name": "shop",
+        "program": "p/shop.lolo",
+        "site": "",
+        "staticDir": "",
+        "env": {},
+        "firestoreDatabase": ""
+       }
+      ],
+      "withRuntime": true,
+      "cwd": "/w",
+      "force": true
+     },
+     "payload": {
+      "requestId": "runtime-local",
+      "outputs": [
+       "2026\n"
+      ],
+      "rawOuts": [
+       ""
+      ],
+      "codes": [
+       0
+      ],
+      "failures": [
+       ""
+      ]
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "FLEET_RUNTIME_DEPLOY",
+        "payload": {
+         "target": "local",
+         "contextDir": "/w/ctx",
+         "stackDir": "/w/stack",
+         "tag": "2026"
+        }
+       }
+      ],
+      "neverEmits": [
+       "FLEET_ANSWERED"
+      ]
+     }
+    }
+   ]
   }
  ]
 }

@@ -4,83 +4,6 @@
     "note": "The key owner of std-bearer-verify: the settings, the key cache, the key fetch and the x509 conversion, answering each verification row under the key it asked with. Its row legs (steps naming BearerVerifier) replay the row hearing that answer.",
     "cases": [
         {
-            "id": "CONTROL emulator unset: an unsigned token is not handed to jws/verify as an emulator token",
-            "steps": [
-                {
-                    "from": "idle",
-                    "event": "BEARER_KEYS_ASK",
-                    "entity": {
-                        "ready": true,
-                        "reading": true,
-                        "emulator": false,
-                        "issuer": "firebase-auth-emulator@example.com",
-                        "audience": "demo"
-                    },
-                    "payload": {
-                        "key": "bv-7",
-                        "kid": "",
-                        "unsigned": true,
-                        "apiKey": false
-                    },
-                    "expect": {
-                        "emits": [
-                            {
-                                "event": "BV_GET"
-                            }
-                        ],
-                        "emitCounts": {
-                            "BEARER_KEYS_GIVEN": 0
-                        },
-                        "neverEmits": [
-                            "BEARER_CHECK",
-                            "BEARER_VERIFIED"
-                        ]
-                    }
-                }
-            ]
-        },
-        {
-            "id": "CONTROL emulator host read empty: an unsigned token is still not accepted",
-            "steps": [
-                {
-                    "from": "idle",
-                    "event": "EMULATOR_READ",
-                    "entity": {
-                        "ready": true,
-                        "reading": true,
-                        "emulator": true,
-                        "issuer": "firebase-auth-emulator@example.com",
-                        "audience": "demo"
-                    },
-                    "payload": {
-                        "value": {
-                            "value": ""
-                        }
-                    },
-                    "expect": {}
-                },
-                {
-                    "from": "idle",
-                    "event": "BEARER_KEYS_ASK",
-                    "payload": {
-                        "key": "bv-7",
-                        "kid": "",
-                        "unsigned": true,
-                        "apiKey": false
-                    },
-                    "expect": {
-                        "emitCounts": {
-                            "BEARER_KEYS_GIVEN": 0
-                        },
-                        "neverEmits": [
-                            "BEARER_CHECK",
-                            "BEARER_VERIFIED"
-                        ]
-                    }
-                }
-            ]
-        },
-        {
             "id": "x509 format: the last certificate's key is handed to jws/verify as a base64url JWK",
             "defaults": [
                 "BearerVerifier"
@@ -119,7 +42,6 @@
                             {
                                 "key": "bv-3",
                                 "kid": "fb-key-1",
-                                "unsigned": false,
                                 "apiKey": false
                             }
                         ]
@@ -247,7 +169,6 @@
                             {
                                 "key": "bv-3",
                                 "kid": "943a3a5d7d919625a454e489b75c29adab57acba",
-                                "unsigned": false,
                                 "apiKey": false
                             }
                         ]
@@ -310,7 +231,6 @@
                             {
                                 "key": "bv-3",
                                 "kid": "other",
-                                "unsigned": false,
                                 "apiKey": false
                             }
                         ]
@@ -440,7 +360,6 @@
                             {
                                 "key": "bv-3",
                                 "kid": "fb-key-1",
-                                "unsigned": false,
                                 "apiKey": false
                             }
                         ]
@@ -529,7 +448,6 @@
                             {
                                 "key": "bv-3",
                                 "kid": "fb-key-1",
-                                "unsigned": false,
                                 "apiKey": false
                             }
                         ]
@@ -550,7 +468,6 @@
                     "payload": {
                         "key": "bv-9",
                         "kid": "k1",
-                        "unsigned": false,
                         "apiKey": false
                     },
                     "expect": {
@@ -577,7 +494,6 @@
                                 {
                                     "key": "bv-9",
                                     "kid": "k1",
-                                    "unsigned": false,
                                     "apiKey": false
                                 }
                             ]
@@ -621,7 +537,6 @@
                             {
                                 "key": "bv-3",
                                 "kid": "k1",
-                                "unsigned": false,
                                 "apiKey": false
                             }
                         ]
@@ -659,7 +574,6 @@
                             {
                                 "key": "bv-3",
                                 "kid": "k1",
-                                "unsigned": false,
                                 "apiKey": false
                             }
                         ]
@@ -678,7 +592,6 @@
                     "payload": {
                         "key": "bv-7",
                         "kid": "",
-                        "unsigned": true,
                         "apiKey": false
                     },
                     "expect": {
@@ -694,7 +607,6 @@
                                 "payload": {
                                     "key": "bv-7",
                                     "kid": "",
-                                    "unsigned": true,
                                     "apiKey": false
                                 }
                             },
@@ -719,14 +631,23 @@
                     "entity": {
                         "ready": true,
                         "reading": true,
-                        "emulator": true,
-                        "issuer": "firebase-auth-emulator@example.com",
-                        "audience": "demo"
+                        "keys": [
+                            {
+                                "kty": "RSA",
+                                "n": "wo1MounmDMHKtfdqQsIPszbTTUYtHgcLnO-aUNBhOGPbPKxnZtPs7Z8PSNHY2__RX8iq422JgTlFXKK8-HK4oKptOUy6B-o3HlxetQDLRVmyD16w6m8IHDu33YxkKF2_gGMXsNo5ggXz_OHuJ1KBJndnOg5O03_3BdASplnzCzcyyXSTzOqxS1PiXYL8JNblD4OlreqLnV9kQM6WB1sm1L8iDJD6GP05L5SdrMuO2diesL2YmEMXHmR4O5SL10GcDLYTeSoyMn9DNbR2Eew-1JjyftAajS5CmwHQCjIoJV_A9OIXWb1xiFzBoQSxYnqBrxJW7o0wEoGo3ksRek4h3w",
+                                "e": "AQAB",
+                                "kid": "k-rsa",
+                                "alg": "RS256",
+                                "use": "sig"
+                            }
+                        ],
+                        "expiresAt": "2100-01-01T00:00:00.000Z",
+                        "issuer": "https://issuer.test",
+                        "audience": "app-client"
                     },
                     "payload": {
                         "key": "bv-7",
-                        "kid": "",
-                        "unsigned": true,
+                        "kid": "k-rsa",
                         "apiKey": false
                     },
                     "expect": {
@@ -735,11 +656,20 @@
                                 "event": "BEARER_KEYS_GIVEN",
                                 "payload": {
                                     "key": "bv-7",
-                                    "outcome": "unsigned",
+                                    "outcome": "keys",
                                     "keysEnabled": false,
-                                    "issuer": "firebase-auth-emulator@example.com",
-                                    "audience": "demo",
-                                    "keys": []
+                                    "issuer": "https://issuer.test",
+                                    "audience": "app-client",
+                                    "keys": [
+                                        {
+                                            "kty": "RSA",
+                                            "n": "wo1MounmDMHKtfdqQsIPszbTTUYtHgcLnO-aUNBhOGPbPKxnZtPs7Z8PSNHY2__RX8iq422JgTlFXKK8-HK4oKptOUy6B-o3HlxetQDLRVmyD16w6m8IHDu33YxkKF2_gGMXsNo5ggXz_OHuJ1KBJndnOg5O03_3BdASplnzCzcyyXSTzOqxS1PiXYL8JNblD4OlreqLnV9kQM6WB1sm1L8iDJD6GP05L5SdrMuO2diesL2YmEMXHmR4O5SL10GcDLYTeSoyMn9DNbR2Eew-1JjyftAajS5CmwHQCjIoJV_A9OIXWb1xiFzBoQSxYnqBrxJW7o0wEoGo3ksRek4h3w",
+                                            "e": "AQAB",
+                                            "kid": "k-rsa",
+                                            "alg": "RS256",
+                                            "use": "sig"
+                                        }
+                                    ]
                                 }
                             }
                         ],
@@ -763,7 +693,6 @@
                             {
                                 "key": "bv-7",
                                 "kid": "",
-                                "unsigned": true,
                                 "apiKey": false
                             }
                         ]
@@ -771,7 +700,6 @@
                     "payload": {
                         "key": "bv-8",
                         "kid": "",
-                        "unsigned": true,
                         "apiKey": false
                     },
                     "expect": {
@@ -784,13 +712,11 @@
                                 {
                                     "key": "bv-7",
                                     "kid": "",
-                                    "unsigned": true,
                                     "apiKey": false
                                 },
                                 {
                                     "key": "bv-8",
                                     "kid": "",
-                                    "unsigned": true,
                                     "apiKey": false
                                 }
                             ],
@@ -826,7 +752,6 @@
                             {
                                 "key": "bv-1",
                                 "kid": "k-ec",
-                                "unsigned": false,
                                 "apiKey": false
                             }
                         ]
@@ -834,7 +759,6 @@
                     "payload": {
                         "key": "bv-2",
                         "kid": "k-rsa",
-                        "unsigned": false,
                         "apiKey": false
                     },
                     "expect": {
@@ -869,7 +793,6 @@
                                 {
                                     "key": "bv-1",
                                     "kid": "k-ec",
-                                    "unsigned": false,
                                     "apiKey": false
                                 }
                             ]
@@ -902,7 +825,6 @@
                             {
                                 "key": "bv-1",
                                 "kid": "k-ec",
-                                "unsigned": false,
                                 "apiKey": false
                             }
                         ]
@@ -910,7 +832,6 @@
                     "payload": {
                         "key": "bv-2",
                         "kid": "k-ec",
-                        "unsigned": false,
                         "apiKey": false
                     },
                     "expect": {
@@ -924,13 +845,11 @@
                                 {
                                     "key": "bv-1",
                                     "kid": "k-ec",
-                                    "unsigned": false,
                                     "apiKey": false
                                 },
                                 {
                                     "key": "bv-2",
                                     "kid": "k-ec",
-                                    "unsigned": false,
                                     "apiKey": false
                                 }
                             ]
@@ -955,7 +874,6 @@
                             {
                                 "key": "bv-1",
                                 "kid": "k1",
-                                "unsigned": false,
                                 "apiKey": false
                             }
                         ]
@@ -963,7 +881,6 @@
                     "payload": {
                         "key": "bv-2",
                         "kid": "k1",
-                        "unsigned": false,
                         "apiKey": false
                     },
                     "expect": {
@@ -988,7 +905,6 @@
                                 {
                                     "key": "bv-1",
                                     "kid": "k1",
-                                    "unsigned": false,
                                     "apiKey": false
                                 }
                             ]
@@ -1013,7 +929,6 @@
                             {
                                 "key": "bv-1",
                                 "kid": "",
-                                "unsigned": false,
                                 "apiKey": false
                             }
                         ]
@@ -1021,7 +936,6 @@
                     "payload": {
                         "key": "bv-2",
                         "kid": "",
-                        "unsigned": false,
                         "apiKey": false
                     },
                     "expect": {
@@ -1046,7 +960,6 @@
                                 {
                                     "key": "bv-1",
                                     "kid": "",
-                                    "unsigned": false,
                                     "apiKey": false
                                 }
                             ]
@@ -1068,13 +981,11 @@
                             {
                                 "key": "bv-1",
                                 "kid": "k1",
-                                "unsigned": false,
                                 "apiKey": false
                             },
                             {
                                 "key": "bv-2",
                                 "kid": "k2",
-                                "unsigned": false,
                                 "apiKey": false
                             }
                         ]
@@ -1132,13 +1043,11 @@
                             {
                                 "key": "bv-1",
                                 "kid": "k-rsa",
-                                "unsigned": false,
                                 "apiKey": false
                             },
                             {
                                 "key": "bv-2",
                                 "kid": "k-ec",
-                                "unsigned": false,
                                 "apiKey": false
                             }
                         ]
@@ -1260,7 +1169,6 @@
                     "payload": {
                         "key": "bv-9",
                         "kid": "k1",
-                        "unsigned": false,
                         "apiKey": false
                     },
                     "expect": {
@@ -1302,7 +1210,6 @@
                     "payload": {
                         "key": "bv-9",
                         "kid": "k1",
-                        "unsigned": false,
                         "apiKey": false
                     },
                     "expect": {

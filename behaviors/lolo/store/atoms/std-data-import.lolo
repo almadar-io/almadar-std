@@ -42,7 +42,7 @@ orbital DataImportOrbital {
     id : string!
     batchId : ImportBatch? @description "ImportBatch id this staged row belongs to." @synonyms "batch, import run, parent batch" = null
     rowJson : string @description "The raw parsed CSV row as a JSON string (source shape, pre-mapping). The consumer maps it into its own entity shape after confirm." @synonyms "row, raw row, staged row, record json" = "{}"
-    status : "staged" | "imported" | "failed" @description "staged = awaiting confirm; imported = the consumer persisted it into the target entity; failed = rejected." = staged
+    status : "staged" | "imported" | "failed" @update server "written by this atom's own MARK_IMPORTED step for the consumer that applied the rows, the only writer of this field" @description "staged = awaiting confirm; imported = the consumer applied it to its target entity and asked this atom to mark it; failed = rejected." = staged
     createdAt : instant! @description "When the row was staged; set on every staged row." @synonyms "staged at, staged time"
   }
 
@@ -380,9 +380,33 @@ orbital DataImportOrbital {
         (set @entity.rowCount 0)
         (set @entity.errorCount 0)
         (render-ui main null)
+      ;; The mark half: the consumer that applied IMPORT_ROWS_PARSED asks this
+      ;; atom to flip the batch's staged rows to imported. Only rows of this
+      ;; batch are touched; a batch with nothing left to mark answers
+      ;; IMPORT_MARKED with marked 0.
+      MARK_IMPORTED -> confirmed when (= ?batchId @entity.id)
+        (fetch ImportRow {
+          filter: { batchId: @entity.id }
+          limit: @config.maxRows
+          emit: { failure: IMPORT_MARK_FAILED, success: IMPORT_MARK_ROWS_FETCHED }
+        })
+      IMPORT_MARK_ROWS_FETCHED -> confirmed when (> ?totalCount (array/len ?data))
+        (emit IMPORT_MARK_FAILED { error: (str/concat "ImportRow has " ?totalCount " rows for this batch, over the maxRows cap of " @config.maxRows ", nothing was marked") })
+      IMPORT_MARK_ROWS_FETCHED -> confirmed
+        (let ((open (array/filter ?data (fn row (and (= (object/get @row "batchId") @entity.id) (!= (object/get @row "status") "imported"))))))
+          (if (= (array/len @open) 0)
+            (emit IMPORT_MARKED { batchId: @entity.id, marked: 0 })
+            (persist batch (array/map @open (fn row ["update" "ImportRow" (object/get @row "id") { status: imported }])) {
+              emit: { failure: IMPORT_MARK_FAILED, success: IMPORT_ROWS_MARKED }
+            })))
+      IMPORT_ROWS_MARKED -> confirmed
+        (emit IMPORT_MARKED { batchId: @entity.id, marked: ?totalCount })
+      IMPORT_MARK_FAILED -> confirmed
+        (notify error (str/concat (i18n/t "couldntUpdateStatus") " — " (default ?error "")))
       ;; Self-loop so the validator sees an in-atom listener for the
       ;; externally-consumed confirmation event.
       IMPORT_CONFIRMED -> confirmed
+      IMPORT_MARKED -> confirmed
       IMPORT_ROWS_PARSED -> confirmed
     }
 
@@ -472,6 +496,32 @@ orbital DataImportOrbital {
         @description "Confirmed rows parsed and key-mapped: each staged row's rowJson was parsed via json/parse and remapped through the batch's mappingJson; failed counts rows whose rowJson did not parse to an object (surfaced, never dropped). The consumer persists rows into its own target entity and marks them imported."
         @synonyms "rows parsed, rows mapped, import rows ready"
         @tier "domain"
+      IMPORT_MARK_ROWS_FETCHED {
+        data : [ImportRow]!
+        totalCount : number!
+      }
+        @description "import_rows collection-fetch success on MARK_IMPORTED — the atom keeps this batch's rows not yet imported (self-loop only)"
+        @tier "secondary"
+      IMPORT_ROWS_MARKED {
+        totalCount : number!
+        completedCount : number
+      }
+        @description "import_rows bulk update success on MARK_IMPORTED — the atom answers IMPORT_MARKED (self-loop only)"
+        @tier "secondary"
+      IMPORT_MARKED -> external {
+        batchId : string!
+        marked : number!
+      }
+        @description "The batch's staged rows were flipped to imported at the consumer's request; marked counts the rows flipped (0 when none were left)."
+        @synonyms "rows marked, import marked, mark imported done"
+        @tier "domain"
+      IMPORT_MARK_FAILED {
+        error : string
+        code : string
+      }
+        @description "Marking the batch's rows imported failed (fetch, bulk update, or over the maxRows cap); the rows stay as they were and the consumer may ask again."
+        @synonyms "mark failed, mark rejected"
+        @tier "domain"
       IMPORT_FAILED -> external {
         batchId : string
         error : string!
@@ -499,6 +549,12 @@ orbital DataImportOrbital {
       CONFIRM_IMPORT
         @description "The user approved the staged review; the batch is marked confirmed, IMPORT_CONFIRMED fires, and the atom parses+maps the staged rows into IMPORT_ROWS_PARSED for the consumer's persist half."
         @synonyms "confirm import, approve staged rows, accept import"
+        @tier "domain"
+      MARK_IMPORTED {
+        batchId : string!
+      }
+        @description "The consumer applied IMPORT_ROWS_PARSED to its target entity and asks this atom to mark the batch's staged rows imported; answered by IMPORT_MARKED or IMPORT_MARK_FAILED."
+        @synonyms "mark imported, rows applied, import applied"
         @tier "domain"
       DISCARD_IMPORT
         @description "The user discarded the staged run before confirm; the batch row stays for provenance."

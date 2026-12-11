@@ -49,6 +49,20 @@ orbital BoardOrbital {
 
     type BoardItemsSaveFailed = Event { error : string, code : string } "Fired when a persist intent fails"
 
+    type BoardRelationOption = { value : string!, label : string! }
+
+    type BoardRelationField = { field : string!, entity : string!, labelField : string! }
+
+    type BoardOptionCell = string | number | boolean | [BoardOptionCell?] | Map string BoardOptionCell?
+
+    type BoardOptionRow = Map string BoardOptionCell?
+
+    type BoardOptionsLoaded = Event { data : [BoardOptionRow]!, key : string! } "Internal: the rows of one relation field target entity; key is the field name."
+
+    type BoardOptionsFailed = Event { error : string, code : string, key : string! } "Internal: the rows of one relation field target entity could not be read."
+
+    type BoardAskNext = Event { remaining : number } "Internal: ask for the next relation field options."
+
   entity BoardView [persistent: board_items] {
     fetchedTotal : number @intrinsic @description "Scratch: the unsliced total of the rows being passed through the relation includes." = 0
     includeFor : string @intrinsic @description "Scratch: the load whose rows are passing through the relation includes." = ""
@@ -70,14 +84,39 @@ orbital BoardOrbital {
     childRows : [BoardView] @intrinsic @description "The rows whose childRowsField holds a card's id, for cardChildGroups to list under that card." = []
     linkRows : [BoardLinkRow] @intrinsic @description "The link rows read for linksEntity, each resolved to the title of the card it points at, for cardChildGroups to list under the card that owns the link (a task and the tasks it depends on)." = []
     boardParentId : string @intrinsic @description "The detail page's :id the list is scoped to when parentField is set." = ""
+    relationsData : Map string [BoardRelationOption] @intrinsic @description "The options of each relation field the add form picks from, field name to options." = {}
+    relationPlan : [BoardRelationField] @intrinsic @description "Scratch: the relation fields the add form picks from." = []
+    askQueue : [BoardRelationField] @intrinsic @description "Scratch: relation fields whose options have not been asked for yet." = []
   }
 
   trait BoardItemBoard -> @rebindable BoardView {
     initial: loading
 
     state loading {
+      BoardOptionsLoaded -> loading
+        (let ((rf : BoardRelationField (default (array/find @entity.relationPlan (fn r (= @r.field ?key))) { field: "", entity: "", labelField: "" })))
+          (set @entity.relationsData (object/set @entity.relationsData ?key (array/map ?data (fn d
+            (let ((id (default (as (object/get @d "id" "") string) ""))
+                  (text (default (as (object/get @d @rf.labelField "") string) "")))
+              { value: @id, label: (if (= @text "") @id @text) }))))))
+      BoardOptionsFailed -> loading
+        (notify error (str/concat (i18n/t "failedToLoadBoard") " " (default ?error "")))
+      BoardAskNext -> loading when (> (array/len @entity.askQueue) 0)
+        (let ((head : BoardRelationField (default (array/first @entity.askQueue) { field: "", entity: "", labelField: "" })))
+          (fetch BoardView {
+            entityName: @head.entity
+            key: @head.field
+            limit: @config.maxRows
+            emit: { failure: BoardOptionsFailed, success: BoardOptionsLoaded }
+          }))
+        (set @entity.askQueue (array/drop @entity.askQueue 1))
+        (emit BoardAskNext { remaining: (array/len @entity.askQueue) })
       INIT -> loading
         (set @entity.boardParentId (default ?id ""))
+        (set @entity.relationsData {})
+        (set @entity.relationPlan (if (> (array/len @config.relationFields) 0) @config.relationFields (array/map (array/filter (entity/relations "BoardView") (fn r (array/includes @config.formFields @r.field))) (fn r { field: @r.field, entity: @r.entity, labelField: (if (= @r.display "") "id" @r.display) }))))
+        (set @entity.askQueue @entity.relationPlan)
+        (emit BoardAskNext { remaining: (array/len @entity.askQueue) })
         (fetch BoardView {
           emit: { failure: BoardItemsLoadFailed, success: BoardItemsLoadedFetched }
           limit: @config.maxRows
@@ -143,6 +182,24 @@ orbital BoardOrbital {
     }
 
     state viewing_board {
+      BoardOptionsLoaded -> viewing_board
+        (let ((rf : BoardRelationField (default (array/find @entity.relationPlan (fn r (= @r.field ?key))) { field: "", entity: "", labelField: "" })))
+          (set @entity.relationsData (object/set @entity.relationsData ?key (array/map ?data (fn d
+            (let ((id (default (as (object/get @d "id" "") string) ""))
+                  (text (default (as (object/get @d @rf.labelField "") string) "")))
+              { value: @id, label: (if (= @text "") @id @text) }))))))
+      BoardOptionsFailed -> viewing_board
+        (notify error (str/concat (i18n/t "failedToLoadBoard") " " (default ?error "")))
+      BoardAskNext -> viewing_board when (> (array/len @entity.askQueue) 0)
+        (let ((head : BoardRelationField (default (array/first @entity.askQueue) { field: "", entity: "", labelField: "" })))
+          (fetch BoardView {
+            entityName: @head.entity
+            key: @head.field
+            limit: @config.maxRows
+            emit: { failure: BoardOptionsFailed, success: BoardOptionsLoaded }
+          }))
+        (set @entity.askQueue (array/drop @entity.askQueue 1))
+        (emit BoardAskNext { remaining: (array/len @entity.askQueue) })
       INIT -> viewing_board when (> (array/len @entity.filterSelections) 0)
         (set @entity.boardParentId (default ?id ""))
         (emit BoardFiltersReapplied { selections: @entity.filterSelections })
@@ -240,6 +297,7 @@ orbital BoardOrbital {
             cancelEvent: CANCEL_ADD
             entity: @entity
             fields: @config.formFields
+            relationsData: @entity.relationsData
             initialData: @entity
             mode: create
             submitEvent: SAVE_CARD
@@ -392,6 +450,24 @@ orbital BoardOrbital {
     }
 
     state viewing_card {
+      BoardOptionsLoaded -> viewing_card
+        (let ((rf : BoardRelationField (default (array/find @entity.relationPlan (fn r (= @r.field ?key))) { field: "", entity: "", labelField: "" })))
+          (set @entity.relationsData (object/set @entity.relationsData ?key (array/map ?data (fn d
+            (let ((id (default (as (object/get @d "id" "") string) ""))
+                  (text (default (as (object/get @d @rf.labelField "") string) "")))
+              { value: @id, label: (if (= @text "") @id @text) }))))))
+      BoardOptionsFailed -> viewing_card
+        (notify error (str/concat (i18n/t "failedToLoadBoard") " " (default ?error "")))
+      BoardAskNext -> viewing_card when (> (array/len @entity.askQueue) 0)
+        (let ((head : BoardRelationField (default (array/first @entity.askQueue) { field: "", entity: "", labelField: "" })))
+          (fetch BoardView {
+            entityName: @head.entity
+            key: @head.field
+            limit: @config.maxRows
+            emit: { failure: BoardOptionsFailed, success: BoardOptionsLoaded }
+          }))
+        (set @entity.askQueue (array/drop @entity.askQueue 1))
+        (emit BoardAskNext { remaining: (array/len @entity.askQueue) })
       INIT -> viewing_board when (> (array/len @entity.filterSelections) 0)
         (set @entity.boardParentId (default ?id ""))
         (emit BoardFiltersReapplied { selections: @entity.filterSelections })
@@ -435,6 +511,24 @@ orbital BoardOrbital {
     }
 
     state adding {
+      BoardOptionsLoaded -> adding
+        (let ((rf : BoardRelationField (default (array/find @entity.relationPlan (fn r (= @r.field ?key))) { field: "", entity: "", labelField: "" })))
+          (set @entity.relationsData (object/set @entity.relationsData ?key (array/map ?data (fn d
+            (let ((id (default (as (object/get @d "id" "") string) ""))
+                  (text (default (as (object/get @d @rf.labelField "") string) "")))
+              { value: @id, label: (if (= @text "") @id @text) }))))))
+      BoardOptionsFailed -> adding
+        (notify error (str/concat (i18n/t "failedToLoadBoard") " " (default ?error "")))
+      BoardAskNext -> adding when (> (array/len @entity.askQueue) 0)
+        (let ((head : BoardRelationField (default (array/first @entity.askQueue) { field: "", entity: "", labelField: "" })))
+          (fetch BoardView {
+            entityName: @head.entity
+            key: @head.field
+            limit: @config.maxRows
+            emit: { failure: BoardOptionsFailed, success: BoardOptionsLoaded }
+          }))
+        (set @entity.askQueue (array/drop @entity.askQueue 1))
+        (emit BoardAskNext { remaining: (array/len @entity.askQueue) })
       INIT -> loading
         (set @entity.boardParentId (default ?id ""))
         (fetch BoardView {
@@ -455,6 +549,24 @@ orbital BoardOrbital {
     }
 
     state error {
+      BoardOptionsLoaded -> error
+        (let ((rf : BoardRelationField (default (array/find @entity.relationPlan (fn r (= @r.field ?key))) { field: "", entity: "", labelField: "" })))
+          (set @entity.relationsData (object/set @entity.relationsData ?key (array/map ?data (fn d
+            (let ((id (default (as (object/get @d "id" "") string) ""))
+                  (text (default (as (object/get @d @rf.labelField "") string) "")))
+              { value: @id, label: (if (= @text "") @id @text) }))))))
+      BoardOptionsFailed -> error
+        (notify error (str/concat (i18n/t "failedToLoadBoard") " " (default ?error "")))
+      BoardAskNext -> error when (> (array/len @entity.askQueue) 0)
+        (let ((head : BoardRelationField (default (array/first @entity.askQueue) { field: "", entity: "", labelField: "" })))
+          (fetch BoardView {
+            entityName: @head.entity
+            key: @head.field
+            limit: @config.maxRows
+            emit: { failure: BoardOptionsFailed, success: BoardOptionsLoaded }
+          }))
+        (set @entity.askQueue (array/drop @entity.askQueue 1))
+        (emit BoardAskNext { remaining: (array/len @entity.askQueue) })
       INIT -> loading
         (render-ui main { type: skeleton, variant: card })
     }
@@ -599,6 +711,24 @@ orbital BoardOrbital {
       }
         @description "Indicates a failure to save board items."
         @synonyms "error, failed, save error"
+        @tier "internal"
+      BoardOptionsLoaded {
+        data : [BoardOptionRow]!
+        key : string!
+      }
+        @description "Internal: the rows of one relation field's target entity."
+        @tier "internal"
+      BoardOptionsFailed {
+        error : string
+        code : string
+        key : string!
+      }
+        @description "Internal: the rows of one relation field's target entity could not be read."
+        @tier "internal"
+      BoardAskNext {
+        remaining : number
+      }
+        @description "Internal: ask for the next relation field's options."
         @tier "internal"
     }
 
@@ -778,6 +908,24 @@ orbital BoardOrbital {
         @description "Indicates a failure to save board items."
         @synonyms "error, failed, save error"
         @tier "internal"
+      BoardOptionsLoaded {
+        data : [BoardOptionRow]!
+        key : string!
+      }
+        @description "Internal: the rows of one relation field's target entity."
+        @tier "internal"
+      BoardOptionsFailed {
+        error : string
+        code : string
+        key : string!
+      }
+        @description "Internal: the rows of one relation field's target entity could not be read."
+        @tier "internal"
+      BoardAskNext {
+        remaining : number
+      }
+        @description "Internal: ask for the next relation field's options."
+        @tier "internal"
     }
 
     config {
@@ -870,6 +1018,11 @@ orbital BoardOrbital {
         @label "New-card fields"
         @description "Fields shown in the add-card form"
         @tier "presentation"
+      relationFields : [BoardRelationField] = []
+        @label "Which relation fields does the add form pick from?"
+        @description "One entry per relation field the add-card form picks from: `field`, `entity` (the entity it points at) and `labelField` (the field of that entity that names each option). Empty takes the entity's own relation fields listed in formFields."
+        @synonyms "relation pickers, foreign key dropdowns, lookup fields, options source"
+        @tier "domain"
       cardLook : "elevated" | "flat-bordered" | "borderless-divider" | "ticket" | "invoice" | "chip" | "tile-image-first" = elevated
         @label "Card look"
         @description "Layer 2 visual treatment for cards rendered by this board."

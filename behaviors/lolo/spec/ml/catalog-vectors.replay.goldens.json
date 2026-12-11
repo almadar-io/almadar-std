@@ -4,243 +4,13 @@
   "note": "the controller of the one catalog-with-vectors flow; host answers are fed as the operators' success and failure events, the embed round trip itself is vector-embed-wire.replay.goldens.json",
   "cases": [
     {
-     "event": "CATALOG_VECTORS_ASK",
-     "payload": {
-      "paths": [
-       "almadar-std/ml"
-      ],
-      "exposure": [],
-      "traits": true
-     },
-     "expect": {
-      "effects": [
-       {
-        "type": "behavior/catalog"
-       }
-      ],
-      "emits": [
-       {
-        "event": "CATALOG_VECTORS_REFUSED",
-        "payload": {
-         "code": "ORB_CATALOG_UNREAD",
-         "detail": "no substrate host configured for behavior/catalog"
-        }
-       }
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "packages with a vectors snapshot and a row under them are sourced, and a package with no row is not",
-   "steps": [
-    {
-     "from": "packaging",
-     "event": "CV_PACKAGES",
-     "entity": {
-      "rows": [
-       {
-        "behavior": "almadar-std/std-a",
-        "package": "almadar-std",
-        "topic": "ml",
-        "level": "atom",
-        "description": "does std-a",
-        "value": {
-         "behavior": "almadar-std/std-a"
-        },
-        "name": "std-a",
-        "capabilities": [
-         "read"
-        ]
-       },
-       {
-        "behavior": "almadar-std/std-b",
-        "package": "almadar-std",
-        "topic": "ml",
-        "level": "atom",
-        "description": "does std-b",
-        "value": {
-         "behavior": "almadar-std/std-b"
-        },
-        "name": "std-b"
-       }
-      ]
-     },
-     "payload": {
-      "value": [
-       {
-        "root": "/p/std",
-        "prefix": "almadar-std",
-        "vectors": "/p/std/orb.vectors",
-        "vectorsIn": "node-modules",
-        "vectorsRel": "almadar-std/orb.vectors"
-       },
-       {
-        "root": "/p/other",
-        "prefix": "other",
-        "vectors": "/p/other/orb.vectors",
-        "vectorsIn": "outside"
-       },
-       {
-        "root": "/p/bare",
-        "prefix": "almadar-std"
-       }
-      ]
-     },
-     "expect": {
-      "emits": [
-       {
-        "event": "CV_SOURCES",
-        "payload": {
-         "paths": [
-          {
-           "path": "/p/std/orb.vectors",
-           "in": "node-modules",
-           "rel": "almadar-std/orb.vectors"
-          }
-         ]
-        }
-       }
-      ]
-     }
-    }
-   ],
-   "defaults": [
-    "CvSources"
-   ]
-  },
-  {
-   "id": "the sources are handed to the resolver with the wanted texts",
-   "steps": [
-    {
-     "from": "sourcing",
-     "event": "SOURCES_READY",
-     "entity": {
-      "wanted": [
-       {
-        "key": "std-a",
-        "text": "t"
-       }
-      ]
-     },
-     "payload": {
-      "snapshots": [],
-      "snapshotPaths": [],
-      "userDir": "/u",
-      "userAnchor": "home",
-      "providerModel": "",
-      "providerKind": "",
-      "embedModel": ""
-     },
-     "expect": {
-      "emits": [
-       {
-        "event": "CV_RESOLVE",
-        "payload": {
-         "wanted": [
-          {
-           "key": "std-a",
-           "text": "t"
-          }
-         ],
-         "snapshots": [],
-         "snapshotPaths": [],
-         "userDir": "/u",
-         "userAnchor": "home",
-         "providerModel": "",
-         "providerKind": "",
-         "embedModel": ""
-        }
-       }
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "every row is answered with its description vector and, when it declares capabilities, its capabilities vector",
-   "steps": [
-    {
-     "from": "resolving",
-     "event": "VECTORS_ANSWERED",
-     "entity": {
-      "rows": [
-       {
-        "behavior": "almadar-std/std-a",
-        "package": "almadar-std",
-        "topic": "ml",
-        "level": "atom",
-        "description": "does std-a",
-        "value": {
-         "behavior": "almadar-std/std-a"
-        },
-        "name": "std-a",
-        "capabilities": [
-         "read"
-        ]
-       },
-       {
-        "behavior": "almadar-std/std-b",
-        "package": "almadar-std",
-        "topic": "ml",
-        "level": "atom",
-        "description": "does std-b",
-        "value": {
-         "behavior": "almadar-std/std-b"
-        },
-        "name": "std-b"
-       }
-      ]
-     },
-     "payload": {
-      "model": "m",
-      "vectors": [
-       {
-        "key": "almadar-std/std-a",
-        "vector": [
-         1,
-         0
-        ]
-       },
-       {
-        "key": "almadar-std/std-a#capabilities",
-        "vector": [
-         0,
-         1
-        ]
-       },
-       {
-        "key": "almadar-std/std-b",
-        "vector": [
-         0.5,
-         0.5
-        ]
-       }
-      ]
-     },
-     "expect": {
-      "emits": [
-       {
-        "event": "CATALOG_VECTORS_ROWS",
-        "payload": {
-         "model": "m",
-         "rows": [
-          {
-           "behavior": "almadar-std/std-a",
-           "package": "almadar-std",
-           "topic": "ml",
-           "level": "atom",
-           "description": "does std-a",
-           "capabilities": [
-            "read"
-           ],
-           "value": {
-            "behavior": "almadar-std/std-a"
-           },
-           "vectors": {
-            "description": [
-             1,
-             0
+      "id": "an ask lists the catalog with texts and, when it cannot be read, refuses with the reason (no host here)",
+      "steps": [
+        {
+          "event": "CATALOG_VECTORS_ASK",
+          "payload": {
+            "paths": [
+              "almadar-std/ml"
             ],
             "exposure": [],
             "traits": true
@@ -302,7 +72,7 @@
             ]
           },
           "payload": {
-            "result": [
+            "value": [
               {
                 "root": "/p/std",
                 "prefix": "almadar-std",
@@ -1185,7 +955,7 @@
             ]
           },
           "payload": {
-            "result": [
+            "value": [
               {
                 "behavior": "almadar-std/cli",
                 "importPath": "std/behaviors/cli",
@@ -1266,7 +1036,7 @@
             "skipTopics": []
           },
           "payload": {
-            "result": [
+            "value": [
               {
                 "behavior": "almadar-std/cli",
                 "importPath": "std/behaviors/cli",

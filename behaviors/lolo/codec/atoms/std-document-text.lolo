@@ -1,8 +1,10 @@
 app std-document-text [
   version: "1.0.0",
   exec: ["pdftotext", "pdftoppm", "tesseract", "pandoc"],
+  net: { env DOC_VISION_HOST, 443: [tcp] },
+  env: ["DOC_VISION_HOST"],
   fs: { cwd: "**": [read], "~/.almadar/ocr/**": [read, write, create, remove], "~/.almadar/ocr": [read, create] },
-  description: "std-document-text — the one owner for turning a file into text by pages, composing std-pdf-text, std-ocr and the file read. DOC_TEXT_READ { key, path } chooses by the path's extension, compared case-insensitively against three declared lists: a path in pdfExtensions is read by pdftotext through std-pdf-text and answers DOC_TEXT with method pdftotext, and when the PDF carries no text layer it is read by OCR through std-ocr and answers method ocr; a path in imageExtensions is read by OCR and answers method ocr; a path in textExtensions is read as UTF-8 text and answers one page with method text; a path in docxExtensions (Word documents) is read by the pandoc command through std-cli as `pandoc --to plain --wrap none <path>` and answers one page, the command's stdout, with method docx; a path in sheetExtensions (spreadsheets) is read the same way and answers method sheet. DOC_TEXT { key, pages, method } numbers the pages from 1 in document order, nothing truncated. DOC_TEXT_FAILED { key, error, code } answers doc_unsupported (the extension is in no list), doc_not_text (a text file that is not valid UTF-8), doc_unreadable (a text file that could not be read), doc_no_text (OCR found no text on any page) and doc_busy (a read while another is in flight); a Word document pandoc could not read (it exited non-zero, could not be run, or the path starts with a dash) answers doc_unreadable with the command error; a failure of the composed readers passes through with its own pdf_unreadable, pdf_command_failed, ocr_unreadable, ocr_command_failed or ocr_unsupported code. The pdftotext, pdftoppm, tesseract and pandoc exec grants and the OCR work directory grant are this atom's own; the path is opened by the child or by the host relative to the working directory, so the composer decides which files it can name and may narrow the cwd read grant."
+  description: "std-document-text — the one owner for turning a file into text by pages, composing std-pdf-text, std-ocr and the file read. DOC_TEXT_READ { key, path } chooses by the path's extension, compared case-insensitively against three declared lists: a path in pdfExtensions is read by pdftotext through std-pdf-text and answers DOC_TEXT with method pdftotext, and when the PDF carries no text layer it is read by OCR through std-ocr and answers method ocr; a path in imageExtensions is read by OCR and answers method ocr; a path in textExtensions is read as UTF-8 text and answers one page with method text; a path in docxExtensions (Word documents) is read by the pandoc command through std-cli as `pandoc --to plain --wrap none <path>` and answers one page, the command's stdout, with method docx; a path in sheetExtensions (spreadsheets) is read the same way and answers method sheet. DOC_TEXT { key, pages, method } numbers the pages from 1 in document order, nothing truncated. DOC_TEXT_FAILED { key, error, code } answers doc_unsupported (the extension is in no list), doc_not_text (a text file that is not valid UTF-8), doc_unreadable (a text file that could not be read), doc_no_text (OCR found no text on any page) and doc_busy (a read while another is in flight); a Word document pandoc could not read (it exited non-zero, could not be run, or the path starts with a dash) answers doc_unreadable with the command error; a failure of the composed readers passes through with its own pdf_unreadable, pdf_command_failed, ocr_unreadable, ocr_command_failed or ocr_unsupported code. The pdftotext, pdftoppm, tesseract and pandoc exec grants and the OCR work directory grant are this atom's own; the path is opened by the child or by the host relative to the working directory. The vision reader's model endpoint is the environment variable DOC_VISION_HOST (host, port 443, TLS) by default, granted by this atom's net and env entries; a composer that reads with the model sets the VisionHttp host, port, tls and serverName knobs, the VisionRequest hostEnv knob to empty, and grants that endpoint. The composer decides which files it can name and may narrow the cwd read grant."
 ]
 ;; @capabilities "turn a PDF, a scanned PDF, an image or a text file into text, page by page, with OCR as the fallback for pages without a text layer"
 uses Spec from "almadar-std/document-text"
@@ -169,6 +171,9 @@ orbital DocumentTextOrbital {
   }
 
   trait VisionRequest = Req.traits.HttpRequest {
+    config {
+      hostEnv: "DOC_VISION_HOST"
+    }
     listens {
       VisionRequestDelay.ELAPSED -> RETRY_ELAPSED
       VisionRequestDeadline.ELAPSED -> TIMEOUT_ELAPSED
@@ -200,6 +205,11 @@ orbital DocumentTextOrbital {
   }
 
   trait VisionHttp = Http.traits.HttpClient {
+    config {
+      host: { anchor: { env: "DOC_VISION_HOST" } }
+      port: 443
+      tls: true
+    }
     listens {
       VisionRequest.HTTP_SEND -> HTTP_SEND
       VisionRequest.HTTP_CANCEL -> HTTP_CANCEL

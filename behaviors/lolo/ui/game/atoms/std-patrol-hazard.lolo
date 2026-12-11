@@ -23,7 +23,7 @@ orbital PatrolHazardOrbital {
   entity PatrolState [runtime, shared] {
     id : string!
     patrols : [Patrol] = []
-    paused : boolean @description "PAUSE froze every patrol and its tick; RESUME runs it again." = false
+    patrolsPaused : boolean @description "PAUSE froze every patrol and its tick; RESUME runs it again." = false
     px : number = 0
     py : number = 0
   }
@@ -33,7 +33,7 @@ orbital PatrolHazardOrbital {
 
     state active {
       INIT -> active
-        (set @entity.paused @config.startPaused)
+        (set @entity.patrolsPaused @config.startPaused)
         (set @entity.patrols (array/map @config.patrols (fn p (object/merge @p { x: (object/get @p x0), dir: 1, t: 0, cy: (object/get @p y), touching: false, hit: false }))))
         (set @entity.px @config.playerSpawnX)
         (set @entity.py @config.playerSpawnY)
@@ -48,16 +48,16 @@ orbital PatrolHazardOrbital {
         (set @entity.py @config.playerSpawnY)
 
       PAUSE -> active
-        (set @entity.paused true)
+        (set @entity.patrolsPaused true)
       RESUME -> active
-        (set @entity.paused false)
+        (set @entity.patrolsPaused false)
       RESTART -> active
         (set @entity.patrols (array/map @entity.patrols (fn p (object/merge @p { x: (object/get @p x0), dir: 1, t: 0, cy: (object/get @p y), touching: false, hit: false }))))
     }
 
     ticks {
       patrolTick every 33ms
-        when (and @config.running (not @entity.paused) (> (array/len @entity.patrols) 0))
+        when (and @config.running (not @entity.patrolsPaused) (> (array/len @entity.patrols) 0))
         (set @entity.patrols (array/map @entity.patrols (fn p
           (let ((nx (+ (default (object/get @p x) (object/get @p x0)) (* (* (default (object/get @p dir) 1) (object/get @p speed)) 0.033))))
           (let ((overshoot (> @nx (object/get @p x1))) (undershoot (< @nx (object/get @p x0))))

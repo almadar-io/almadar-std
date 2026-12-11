@@ -124,11 +124,11 @@ orbital DevPersonaPickerOrbital [env: ["ALMADAR_DEV_ISSUER", "ALMADAR_API_KEY_SA
   trait PersonaHttpFrame = Personas.traits.PersonaHttpFrame { }
   trait PersonaBearer = Personas.traits.PersonaBearer {
     listens {
-      PersonaEvents.PERSONA_VERIFY_ASK -> BEARER_VERIFY
-      PersonaKeys.HTTP_REPLIED -> JWKS_RAW
-      PersonaKeys.HTTP_FAILED -> JWKS_UNREACHABLE
+      PersonaEvents.PERSONA_VERIFY_ASK -> BEARER_VERIFY per (str/concat "bv-" (default @payload.requestId 0))
+      PersonaBearerKeys.BEARER_KEYS_GIVEN -> BEARER_KEYS_GIVEN per @payload.key
     }
   }
+  trait PersonaBearerKeys = Personas.traits.PersonaBearerKeys { }
   trait PersonaKeys = Personas.traits.PersonaKeys { }
   trait PersonaKeysFrame = Personas.traits.PersonaKeysFrame { }
 
@@ -398,5 +398,5 @@ orbital DevPersonaPickerOrbital [env: ["ALMADAR_DEV_ISSUER", "ALMADAR_API_KEY_SA
   }
 
   page "/dev/personas" as DevPersonaPickerPage -> PersonaPicker
-  page boot as DevPersonaPickerStart -> PersonaEvents, PersonaBinding, PersonaHttp, PersonaHttpFrame, PersonaBearer, PersonaKeys, PersonaKeysFrame
+  page boot as DevPersonaPickerStart -> PersonaEvents, PersonaBinding, PersonaHttp, PersonaHttpFrame, PersonaBearer, PersonaBearerKeys, PersonaKeys, PersonaKeysFrame
 }

@@ -2,9 +2,8 @@ app std-orb-slides [
   version: "1.0.0",
   inbound: ["cli-slides"],
   exec: [env ORB_CHROME],
-  env: ["ORB_CHROME", "PATH", "HOME"],
   net: { "127.0.0.1:9334": [tcp] },
-  fs: { cwd: "**/*.json": [read], cwd: "**/*.pptx": [write, create], env HOME: ".almadar/slides/**": [read, write, create], env HOME: ".almadar": [create], env HOME: ".almadar/slides": [create] },
+  fs: { cwd: "**/*.json": [read], cwd: "**/*.pptx": [write, create], env HOME: ".almadar/slides/**": [read, write, create], env HOME: ".almadar": [create] },
   description: "std-orb-slides — the `orb slides export --url <deck> --frames <n> --out <file.pptx> [--notes <file.json>] [--width <px>] [--height <px>] [--wait <ms>] [--settle <ms>]` command. It keeps a copy of a running slide deck as a presentation file that Google Slides, Keynote and PowerPoint open, for the day the live deck cannot be shown. It opens the deck in a headless Chrome (std-chrome, the browser named by ORB_CHROME) at width by height (1920 by 1080 unless said), waits `wait` ms (8000) for the first paint, takes a picture, then presses the advance key (ArrowRight) and takes the next picture after `settle` ms (1700), until it holds `frames` pictures: one slide of the file per build of the deck, in order. With each picture it reads the links the frame shows (`linksScript`: every a[href] with an area, by default) and gives them to the slide as clickable areas, so a link button of the deck opens from the file too. `frames` is stated, never guessed: it is the deck's slides plus all their builds. `--out` and `--notes` are paths under the working directory. `--notes` names a JSON array of strings, the speaker notes of each frame in order (a frame past the end of the list has none). std-pptx writes the file; this command holds no file format of its own. It answers `wrote <n> slides to <file>` (status 200), usage (400) for a missing or malformed word, or the failing step's code and message (500); Chrome is stopped before any answer after it started."
 ]
 ;; @capabilities "export a running slide deck as a PowerPoint or Google Slides file"

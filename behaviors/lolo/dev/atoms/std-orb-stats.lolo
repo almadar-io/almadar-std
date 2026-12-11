@@ -1,6 +1,6 @@
 app std-orb-stats [
   version: "1.0.0",
-  exec: [exe, "orb"],
+  exec: ["orb"],
   sys: [processes],
   env: ["PATH", "HOME"],
   description: "std-orb-stats — what the orb running this program reports about itself. ORB_STATS_ASK reads the kernel's counters with program/inputs { stats: true } (registeredSchemas, registeredTraits, activeInstances, cachedEntities, and heldBytes: the bytes of value data its rows, frames, open guests and arenas hold, EXEC-COST-2) and answers ORB_KERNEL_READ { registeredSchemas, registeredTraits, activeInstances, cachedEntities, heldBytes }; every ask also reads the uptime of the orb process: os/pid gives the host process id, the composed std-process-sample reads that process's start time, and the time since it started is answered as ORB_UPTIME_READ { uptimeMs }, so the figure is the process's, not the session's or the first ask's; the first ask also runs `orb --version` through std-cli (the orb on PATH) and answers ORB_VERSION_READ { version } with the output trimmed; the version is read once per mount, and every later ask answers ORB_VERSION_READ again with it, so a client that joined later still gets it. A kernel read that the host refuses, a version run that exits non-zero or cannot start, a pid the host cannot give, a reading the host refuses, or a process the host lists no process for or will not measure (code missing or unmeasured), answers ORB_STATS_FAILED { stat, code, error } (stat kernel, version or process-uptime) and the other stats are still answered. Subject-agnostic: it knows nothing of who asks.",

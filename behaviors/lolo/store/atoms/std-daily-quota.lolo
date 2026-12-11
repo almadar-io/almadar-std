@@ -16,7 +16,8 @@ orbital DailyQuotaOrbital {
   }
 
   entity QuotaDay [persistent: quotaDays] {
-    @read none "Every visitor who starts something is counted, signed in or not: the quota trait is the only writer of these rows and caps them."
+    @read (or (= @user.roster false) (str/endsWith @entity.id (str/concat "|" @user.id)) (str/endsWith @entity.id "|*"))
+    @read public "The `<date>|*` row is the day's total count with no subject in it: every visitor, signed in or not, reads it to know whether the day's cap is reached. A subject's own row is read only by that subject."
     @create none "Every visitor who starts something is counted, signed in or not: the quota trait is the only writer of these rows and caps them."
     @update none "Every visitor who starts something is counted, signed in or not: the quota trait is the only writer of these rows and caps them."
     @delete false

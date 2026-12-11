@@ -1,6 +1,6 @@
 app std-kernel-dispatch [
   version: "0.1.0",
-  kernel: { "guest": [step] },
+  kernel: { "guest": [step, spawn] },
   description: "std-kernel-dispatch — the .lolo kernel's dispatch (P-044): a program's worklist run in .lolo over kernel/step, beside the native kernel and never replacing it. KERNEL_LOAD { program } takes a resolved program (what program/read { resolve } answers), opens it as a guest that only steps (program/open), reads its transition rows and delivery facts from std-machine, and answers KERNEL_OPENED { initial } with each trait's initial state, or KERNEL_FAILED { error }. KERNEL_MOUNT { route } mounts a page: the traits the page at that path lists and those they embed (std-machine mounts; route boot mounts the boot pages) that handle INIT from their current state get INIT in that order as one dispatch (EXEC-SEED-4), and a delivery to a seed whose INIT has not run yet is held and queued again behind it (EXEC-SEED-2). KERNEL_DISPATCH { trait, event, payload } runs one dispatch from that trait; an event other than INIT, LOAD and $MOUNT also runs on each trait that embeds it, innermost first (std-machine hosts, EXEC-SEED-3), and every one of those steps runs before any own emit or listener they queue, own emits first; a listen that would hand the event back to one of those traits as itself is skipped. Both answer KERNEL_DISPATCHED { outcomes, emitted, cut } and keep each trait's state and frame. A step that reorders the worklist (kernel/queue-front, kernel/queue-back) answers its directives (kernel/step's queue), and the kernel moves every queued delivery of each named event to the front or the back, in written order, after that step's own emits and listeners are queued; the steps of a dispatch's own scopes hold theirs until the last of them has run and the main queue forms (EXEC-QUEUE-2, EXEC-METAL-5). A dispatch is one fold of at most 2000 deliveries; the queue left after them is reported as cut, never dropped silently. Each delivery is one step, its own round of the kernel's KERNEL_NEXT loop: kernel/step on a guest the kernel only dry-runs, kernel/commit on an attached guest, keyed, so the guest steps off the kernel's own turn and its answer arrives as KERNEL_STEPPED (a session's step names its session, so it commits to that session's instance in the guest), a leg or \"self\" (a refused step ends the run with KERNEL_FAILED and the reason). the step's own emits that its trait handles from its new state go to the front in written order, and every listener of each emit, and of a dispatch's own seed event, goes to the back (EXEC-QUEUE-2), a listener hearing an emit when its route's source as written matches (any, or the emitting trait in the source orbital, EXEC-QUEUE-6 and 7), in declaration order; a listen's when, per and with run in the guest through kernel/step's delivery (EXEC-QUEUE-3); every delivery runs, an exact repeat of one the dispatch already processed included, so a second identical ask is answered like the first; the per-dispatch cap alone bounds a cycle, and what it leaves is reported as cut (EXEC-QUEUE-4). Each outcome is { trait, event, from, to, fired, owner, crossing }, as a native guest dispatch reports it: owner is the trait's owner class from the guest's owners fact (program/inputs { owners }, EXEC-CONC-10) and crossing says the step ran on an owner other than the one its run's first step ran on (each tick of a pass is a run of its own) (a session's traits are one owner, a row is its own, a shared trait its own). A listen with a per key steps the row it names (EXEC-STEP-1a): the row is made on first use from the trait's initial state and its INIT runs on it first, and its state and frame are kept apart from the trait's own. A guest with no host answers its asks in place, as a native dispatch into it does. KERNEL_TICK { ticks: [{ trait, tick, rows }] } runs ticks the host's clock found due, each as its own run, once per row the host named (program/tick answers them: every row of the trait's entity, once on no row for an empty [runtime] entity; a keyed trait's state held per row, another's on the trait; EXEC-TICK-5); a tick outside its states, or whose guard fails, runs nothing. A run may carry a session and an asker (KERNEL_DISPATCH, KERNEL_MOUNT, KERNEL_MOUNT_SEEDS, a tick, a leg), and every delivery it queues inherits them: a session-class trait steps that session's own instance (state and frame under <session>::<slot>, ownerId session:<id>), any other trait its one instance; a keyed row a session's delivery reaches is that session's own (<session>::<trait>#<row>) unless its trait is mounted only on boot pages. A delivery a session's run makes to a trait mounted only on boot pages waits until the run's own deliveries have run and then runs in the program session; what that reaches of the other traits runs after it in the asking session, each phase with its own visits (EXEC-DIST-9). KERNEL_SESSION_END { session } between runs drops what the session owned and the mail waiting for it, and answers KERNEL_SESSION_ENDED; a tick or completion naming an ended session runs nothing, and a mount naming it revives it. A keyed, routed ask a step leaves unanswered (in kernel/step's effects, with no completion carrying its key among the step's emits) is held by its owner (a keyed row <trait>#<row>, else session:<id>, else program; EXEC-CONC-1); KERNEL_COMPLETE { key, outcome, payload, session } answers it as a completion message to that owner, and a session's end drops its held asks. A dispatch or completion that arrives while a run is in flight, or whose owner already has mail, waits in that owner's mail (KERNEL_QUEUED) and never touches the run; Each owner is a process (EXEC-CONC-0, EXEC-CONC-15): program is the Program, session:<id> a Session, <trait>#<row> a Row; each has its mail and runs one message at a time. KERNEL_SCHEDULE { owners } runs mail between runs, each named owner's first message in the order given; with none given it runs the canonical schedule by the one pick rule (EXEC-CONC-2): a parked rest is rank 0 and runs first, in the order the rests parked, then mail at rank 1 in arrival order, each owner's first message it admits. It answers KERNEL_SCHEDULED with what ran and each process left with mail or a parked rest (its kind, mail, whether parked, and its rank). One run is in flight at a time, so an asking dispatch has always ended before mail is chosen. A step's call-site repaints (what kernel/step answers as repaints: each composed child's lifecycle arm, run by the guest under the composing payload right after the step, EXEC-RENDER-8) are its outcomes right after the step's own and before anything the step queued, and their paints are the step's. A delivery that crosses to another owner is a send (owner rulings 2026-12-01): it stays on the sender's worklist, so the run's loop budget (runLeft, the per-dispatch cap) counts across sends, and it carries the sender's session, asker, the dispatch's instant (now), locale and theme, which every delivery of a run inherits: a run reads the locale and theme it started with, and a step that answers a locale or theme (its own locale/set or theme/set) changes them for the run's later steps. A send whose receiving owner's mail already holds mailBound messages is refused: it is not queued, it is counted (sendsRefused) and its sender hears DELIVERY_REJECTED with reason mailbox-full through its declared listens (EXEC-QUEUE-9; the native mailbox bound is 65,536, this kernel's is mailBound, 1000). A delivery from another trait that reaches an instance with no transition for its event in its state is postponed for that instance (postponed, per instance slot, in arrival order, messagesPostponed) and re-offered, in arrival order, behind what the step queued once that instance changes state; past postponedBound (64) the oldest is dropped and counted (messagesPostponedDropped); a session's end drops its instances' postponed deliveries; a viewer's or host's own dispatch, a trait's own emit, a completion and a lifecycle event are never postponed (EXEC-QUEUE-12). Not yet carried: distribution, a call-site child's mount seed that waits for its composer's paint, Frame processes (this kernel's guest answers store asks in place), calls between processes (a crossing is a send that stays on its sender's worklist, so no message here is rank 0 but a parked rest), and the 64-unit turn budget (a run here never yields; outcomes equal the bounded run's, EXEC-CONC-9)."
 ]
 ;; @capabilities "lolo kernel, dispatch worklist, kernel step fold, parallel kernel"
@@ -57,6 +57,7 @@ type KStep = { fired : boolean!, to : string!, before : SExpr?, entity : SExpr?,
 type KDirective = { event : string!, front : boolean! }
 type KAskAt = { at : number! }
 type KStepAsk = { trait : string!, from : string, event : string, payload : SExpr, entity : SExpr, entityId : string, entry : boolean, delivery : KAskAt, mount : KMountAsk, emitter : string, tick : string, leg : string, run : string, session : string, facts : boolean, now : number, locale : string, theme : string }
+type KHostRead = { fired : boolean!, to : string!, arm : SExpr?, entity : SExpr?, emits : [KStepEmit]!, effects : [SExpr]!, hostRun : boolean! }
 type KStepFacts = { trait : string! }
 type KStepped = { step : SExpr? }
 type KAsk = { wait : boolean!, request : KStepAsk!, acc : KRun! }
@@ -107,6 +108,7 @@ orbital KernelDispatchOrbital {
     ending : [string]! @description "Sessions whose end was asked for while a run was in flight or a run of theirs was open: each ends once no run holds it (EXEC-DIST-9)." = []
     attached : boolean! = false
     browser : [string]! = []
+    host : [string]! @description "Traits the host runs, never this kernel (KERNEL_ATTACH host): with stepFacts, each delivery or seed to one is answered as a delivered step that did not fire and moved nothing, marked hostRun, so a client run reads what reached the host without stepping its trait (EXEC-DIST-1, -17). Empty: every trait is stepped." = []
     asks : [KHeldAsk]! @description "Keyed, routed asks a step left unanswered, each held by its owner until KERNEL_COMPLETE answers it (EXEC-CONC-1)." = []
     mail : [KMail]! @description "Messages waiting for their owner, in arrival order: one that arrived mid-run, or behind its owner's earlier mail." = []
     mailSeq : number! = 0
@@ -170,10 +172,12 @@ orbital KernelDispatchOrbital {
       KERNEL_LOAD -> reading
         (set @entity.attached false)
         (set @entity.browser [])
+        (set @entity.host [])
         (if (= ?route null) (emit KERNEL_READ { result: { program: ?program } }) (emit KERNEL_READ { result: { program: ?program, route: ?route } }))
       KERNEL_ATTACH -> reading
         (set @entity.attached true)
         (set @entity.browser (default ?browser []))
+        (set @entity.host (default ?host []))
         (emit KERNEL_READ { result: { program: ?program, guest: ?guest } })
       KERNEL_MOUNT_SEEDS -> idle
         (emit KERNEL_FAILED { error: "no program is open" })
@@ -261,6 +265,7 @@ orbital KernelDispatchOrbital {
         (set @entity.open [])
         (set @entity.attached false)
         (set @entity.browser [])
+        (set @entity.host [])
         (if (= ?route null) (emit KERNEL_READ { result: { program: ?program } }) (emit KERNEL_READ { result: { program: ?program, route: ?route } }))
       KERNEL_ATTACH -> reading
         (set @entity.frames {})
@@ -273,6 +278,7 @@ orbital KernelDispatchOrbital {
         (set @entity.open [])
         (set @entity.attached true)
         (set @entity.browser (default ?browser []))
+        (set @entity.host (default ?host []))
         (emit KERNEL_READ { result: { program: ?program, guest: ?guest } })
       KERNEL_MOUNT -> ready
         (set @entity.runs (+ @entity.runs 1))
@@ -648,6 +654,10 @@ orbital KernelDispatchOrbital {
           (if @ask.wait
            (if (and (not @config.hostedGuests) (!= @entity.guest "self") (!= @entity.guest ""))
             (emit KERNEL_STEP_REFUSED { error: "program/dispatch: this host starts no guest kernels", kind: "unsupported" })
+            (if (and @config.stepFacts (array/includes @entity.host @ask.request.trait))
+              ;; a host-run trait is read, never kept: kernel/step leaves the guest as it was, and the answer is the delivery's facts (mapped payload, emitter, event) with nothing fired, moved or emitted
+              (let ((unfired : KHostRead { fired: false, to: (default @ask.request.from ""), arm: null, entity: null, emits: [], effects: [], hostRun: true }))
+                (emit KERNEL_STEPPED { value: { step: (object/merge (kernel/step @entity.guest (object/merge @ask.request { facts: true })) @unfired) } }))
             (if (or @entity.attached (!= @entity.leg ""))
               (let ((head : KItem (default (array/first @acc.q) { trait: "", event: "", payload: {}, seen: {}, at: -1, seed: false, row: "", completion: false, src: "" })))
                 (if (and (= @entity.leg "") (!= (default @head.session "") "") (or (= (object/get @entity.owners @head.trait "session") "session") (and (!= @head.row "") (not (array/includes @entity.wide @head.trait)))))
@@ -656,7 +666,7 @@ orbital KernelDispatchOrbital {
                                                  (if @config.stepFacts { facts: true } {}))
                     { key: (str/concat "kernel-commit-" @entity.guest) emit: { success: KERNEL_STEPPED, failure: KERNEL_STEP_REFUSED } })
                   (kernel/commit @entity.guest (object/merge @ask.request (if @config.stepFacts { facts: true } {})) { key: (str/concat "kernel-commit-" @entity.guest) emit: { success: KERNEL_STEPPED, failure: KERNEL_STEP_REFUSED } })))
-              (emit KERNEL_STEPPED { value: { step: (kernel/step @entity.guest (object/merge @ask.request (if @config.stepFacts { facts: true } {}))) } })))
+              (emit KERNEL_STEPPED { value: { step: (kernel/step @entity.guest (object/merge @ask.request (if @config.stepFacts { facts: true } {}))) } }))))
             (do
               (set @entity.last @ask.acc)
               (if (and @entity.unitStop (> (array/len @acc.q) 0)) (emit KERNEL_PARK { left: @entity.runLeft }) (emit KERNEL_NEXT { left: @entity.runLeft }))))))))
@@ -710,7 +720,7 @@ orbital KernelDispatchOrbital {
                                                                                     (or (= (object/get @rt "sourceKind") "any")
                                                                                         (and (= (object/get @rt "sourceTrait") @it.trait) (= (object/get @rt "sourceOrbital") @orbital))))))
                                     (fn rt { trait: (object/get @rt "trait"), event: (object/get @rt "trigger"), payload: { reason: "mailbox-full", to: { trait: @x.trait, orbital: (object/get @entity.orbitals @x.trait "") }, event: @x.event }, seen: { reason: "mailbox-full", to: { trait: @x.trait, orbital: (object/get @entity.orbitals @x.trait "") }, event: @x.event }, at: (object/get @rt "at"), seed: false, row: "", completion: false, src: @it.trait, session: @it.session, asker: @it.asker, viewer: @it.viewer, tier: @it.tier, now: @it.now, locale: (default @r.locale @it.locale), theme: (default @r.theme @it.theme) }))))))
-                              (postpone : boolean (and @r.delivered (not @r.fired) (not (default @r.keyRequired false)) (= (default @r.rejected "") "") (not @rowsHere) (>= @it.at 0) (not @it.completion) (!= @it.src "") (!= @it.src @it.trait) (not (array/includes ["INIT", "LOAD", "$MOUNT"] @it.event))))
+                              (postpone : boolean (and @r.delivered (not @r.fired) (not (array/includes @entity.host @it.trait)) (not (default @r.keyRequired false)) (= (default @r.rejected "") "") (not @rowsHere) (>= @it.at 0) (not @it.completion) (!= @it.src "") (!= @it.src @it.trait) (not (array/includes ["INIT", "LOAD", "$MOUNT"] @it.event))))
                               (held : [KItem] (object/get @entity.postponed @slot []))
                               (sentOn : boolean (and (not (default @r.keyRequired false)) (= (default @r.rejected "") ""))))
                         (let ((released : [KItem] (if (and @r.delivered @r.fired (!= @from @r.to) (not (default @r.keyRequired false))) @held [])))
@@ -850,8 +860,8 @@ orbital KernelDispatchOrbital {
         @description "Mount a page by its path, or boot for the boot pages; boot true mounts the boot pages in the same batch, as opening a program on a route does."
       KERNEL_DISPATCH -> input { trait : string!, event : string!, payload : SExpr?, session : string?, asker : string?, request : boolean?, route : string?, now : number?, locale : string?, theme : string? }
         @description "Dispatch one event to a trait. session and asker are the run's context, inherited by every delivery it queues, as are now (the dispatch's instant), locale and theme, each read once at the run's start: a session-class trait (owners fact) steps that session's own instance, its state and frame held under <session>::<slot> and its outcome's ownerId session:<id>; any other trait is the one instance whatever the session. request true makes it the client's request for session (EXEC-DIST-9): an INIT, LOAD or $MOUNT sets the session up or revives it, any other event to a session no request set up, or that ended or is ending, is refused SESSION_ENDED (KERNEL_DISPATCHED with that refusal, nothing run); a session-class lifecycle step of a request runs with the payload the host's request runs with, the params of route or, with none, of the page the session opened (EXEC-DIST-18, kernel/commit { request, route })."
-      KERNEL_ATTACH -> input { program : SExpr!, guest : string!, browser : [string]? }
-        @description "Adopt a hosted guest already opened with program/open { mount: false } for the .lolo kernel to run: read its program as KERNEL_LOAD does, without opening another; from then on every step commits (kernel/commit), so the guest keeps what the kernel runs. browser names the traits the guest's viewer runs (program/open's browserRuns): no listener delivery goes to them on this kernel, as a split guest's own kernel leaves them to the browser (EXEC-ENDPOINT-3a)."
+      KERNEL_ATTACH -> input { program : SExpr!, guest : string!, browser : [string]?, host : [string]? }
+        @description "Adopt a hosted guest already opened with program/open { mount: false } for the .lolo kernel to run: read its program as KERNEL_LOAD does, without opening another; from then on every step commits (kernel/commit), so the guest keeps what the kernel runs. browser names the traits the guest's viewer runs (program/open's browserRuns): no listener delivery goes to them on this kernel, as a split guest's own kernel leaves them to the browser (EXEC-ENDPOINT-3a). host names the traits a client run leaves to its host: with stepFacts a delivery or seed to one is not stepped, and its step fact says hostRun."
       KERNEL_MOUNT_SEEDS -> input { route : string, seeds : [KSeed]!, session : string?, asker : string?, payload : SExpr?, request : boolean?, now : number? }
         @description "Run a mount the guest's open named (program/open { mount: false } answers its seeds and route): the route's $MOUNT deliveries first, then each seed's lifecycle event in order, one at a time, with payload. request true makes it the client's mount request for session: it sets the session up or revives it (an empty one too), and its session-class seeds run with route's params (EXEC-DIST-18)."
       KERNEL_LEG -> input { guest : string!, leg : string!, run : KLegRun!, states : Map string string! }
@@ -1244,7 +1254,7 @@ orbital KernelDispatchOrbital {
     }
 
     emits {
-      KERNEL_ATTACH -> internal { program : KHeldProgram!, guest : string!, browser : [string]? }
+      KERNEL_ATTACH -> internal { program : KHeldProgram!, guest : string!, browser : [string]?, host : [string]? }
       KERNEL_MOUNT_SEEDS -> internal { route : string, seeds : [KSeed]!, session : string?, payload : SExpr?, request : boolean?, now : number? }
       KERNEL_DISPATCH -> internal { trait : string!, event : string!, payload : SExpr!, session : string?, request : boolean?, route : string?, now : number?, locale : string?, theme : string? }
       KERNEL_SESSION_END -> internal { session : string! }

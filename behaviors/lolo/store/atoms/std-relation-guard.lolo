@@ -60,7 +60,7 @@ orbital RelationGuardOrbital {
 
     state idle {
       INIT -> idle
-      GUARDED_WRITE -> checking when (= ?entity @config.writeEntity)
+      GUARDED_WRITE -> checking when (and @config.checkReferences (= ?entity @config.writeEntity))
         (set @entity.writing true)
         (set @entity.deleting false)
         (set @entity.held (default ?row {}))
@@ -75,7 +75,7 @@ orbital RelationGuardOrbital {
           filter: (= (object/get @entity @config.dependentKeyField) @entity.parentId)
           limit: 1
         })
-      CheckReference -> checking
+      CheckReference -> checking when @config.checkReferences
         (set @entity.writing false)
         (set @entity.deleting false)
         (set @entity.held (default ?row {}))
@@ -98,6 +98,7 @@ orbital RelationGuardOrbital {
         (fetch @config.relatedEntity {
           emit: { failure: GuardFailed, success: ReferenceLoaded }
           filter: (array/includes @entity.wanted (object/get @entity id))
+          limit: (array/len @entity.wanted)
         })
       WantedKnown -> idle when (and @entity.writing @config.required)
         (set @entity.writing false)
@@ -276,6 +277,10 @@ orbital RelationGuardOrbital {
       dependentKeyField : string = parentId
         @label "Dependent foreign-key field"
         @description "Field of the dependent rows that holds the parent id."
+        @tier "internal"
+      checkReferences : boolean = true
+        @label "Check references on write"
+        @description "Whether a GUARDED_WRITE checks that the row's foreign keys point at existing rows; false composes the guard for deletes only."
         @tier "internal"
     }
   }

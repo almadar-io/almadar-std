@@ -3,7 +3,7 @@ app std-orb-behaviors [
   inbound: ["cli-behaviors-catalog", "cli-behaviors-describe", "cli-behaviors-source", "cli-behaviors-which", "cli-behaviors-texts", "cli-behaviors-expects"],
   fs: { "/dev/fd/0": [read], cwd: "**": [read], "~/.almadar/vectors/**": [read, write, remove, create], "~/.almadar/sidecars/**": [read], "/**": [read], "~/.orb/node_modules/**": [read], env ALMADAR_VECTORS_DIR: "**": [read, write, remove, create] },
   env: ["PATH", "ALMADAR_VECTORS_DIR", "HOME", "EMBEDDING_PROVIDER", "EMBEDDING_API_KEY", "OPENAI_API_KEY", "OPEN_ROUTER_API_KEY", "EMBEDDING_MODEL", "LMSTUDIO_EMBEDDING_MODEL", "LMSTUDIO_HOST"],
-  exec: [exe, "kill", "orb"],
+  exec: [exe, "kill"],
   net: { "openrouter.ai:443": [tcp], "api.openai.com:443": [tcp], "127.0.0.1:1234": [tcp] },
   description: "std-orb-behaviors — the `orb behaviors catalog|describe|source|which|texts|expects` commands over the behavior reflection operators. `catalog <scope…> [--exposure <e>]… [--json] [--no-vectors] [--no-traits] [--topics]` (`--topics` lists each package and topic once with its count, counted here over the rows) lists the installed behaviors under the scopes (`behavior/catalog`, which lists no vectors; `--no-vectors` reads no vector store) as one table row each, or as JSON with --json; `describe <behavior>.traits.<Trait>|<behavior>|<behavior>.orbitals.<Orbital>|- [--json] [--knob-vectors]` prints the description as JSON (`behavior/describe`; `-` reads a trait or orbital value as JSON from stdin; `--knob-vectors` attaches each knob's embedding vector; a whole-behavior description carries each orbital's `forwards`, the unhandled controls its `emitsScope external` traits leave for the embedder, from the control-unhandled analysis over std-orb-fired-events); `source <behavior> [--json]` prints the behavior's program as JSON (`behavior/source`); `which <spec>` prints `<path> (<owner>)`, the file the specifier resolves to and the package that owns it (`behavior/resolve` with `path: true`); `texts <scope…> [--kind organism|capability|knob] [--json]` prints the embedding texts under the scopes as one compact JSON array of { key, text, hash } (built by std-behavior-texts; `--json` is accepted, the only format). `expects <file.orb|spec> [--json]` prints each orbital's derived expectations as one compact JSON line, `{ <orbital>: { expectations, diagnostics } }` (`behavior/resolve` with `expects: true`; a spec naming an existing file under the working directory is read as that file, an absolute path when relative to the hook's cwd, `--json` is accepted, the only format). Each answers status 200 (exit 0). With vectors, the catalog lists rows asked for with `texts: true`, builds the organism and capability texts (std-behavior-texts), reads the packages' snapshots and the environment (std-vector-sources) and resolves every text's vector (std-vector-resolve: snapshots, then the user store, then the configured provider); `describe --knob-vectors` does the same for the trait's knob texts, and `texts` builds every kind itself, package by package in first-mention order and path order. A missing operand answers the usage (status 400, exit 2); a failed reflection answers its error (status 500, exit 1)."
 ]
@@ -338,6 +338,7 @@ orbital OrbBehaviorsOrbital {
       OrbBehaviors.BV_RESOLVE -> RESOLVE
       CatalogVectors.CV_RESOLVE -> RESOLVE
       BvSources.USER_STORE_READ -> USER_STORE_READ
+      CvSources.USER_STORE_READ -> USER_STORE_READ
       BvStore.VECTOR_RESOLVED -> VECTOR_RESOLVED
       BvStore.VECTOR_REFUSED -> VECTOR_REFUSED
       ResolveLlmOrShared.LLM_EMBED_RESULT -> LLM_EMBED_RESULT
@@ -397,25 +398,35 @@ orbital OrbBehaviorsOrbital {
   trait BvTexts = Texts.traits.BehaviorTexts {
     listens {
       OrbBehaviors.BV_ENTRY_TEXTS -> BUILD_ENTRY_TEXTS
-      CatalogVectors.CV_ENTRY_TEXTS -> BUILD_ENTRY_TEXTS
       OrbBehaviors.BV_KNOB_TEXTS -> BUILD_KNOB_TEXTS
+    }
+  }
+
+  trait CvTexts = Texts.traits.BehaviorTexts {
+    listens {
+      CatalogVectors.CV_ENTRY_TEXTS -> BUILD_ENTRY_TEXTS
     }
   }
 
   trait BvSources = Sources.traits.VectorSources {
     listens {
       OrbBehaviors.BV_SOURCES -> SOURCES
-      CatalogVectors.CV_SOURCES -> SOURCES
       BvResolve.USER_STORE_NEEDED -> USER_STORE_NEEDED
+    }
+  }
+
+  trait CvSources = Sources.traits.VectorSources {
+    listens {
+      CatalogVectors.CV_SOURCES -> SOURCES
     }
   }
 
   trait CatalogVectors = Cv.traits.CatalogVectors {
     listens {
       OrbBehaviors.BV_CATALOG_VECTORS -> CATALOG_VECTORS_ASK
-      BvTexts.ENTRY_TEXTS_BUILT -> ENTRY_TEXTS_BUILT
-      BvSources.SOURCES_READY -> SOURCES_READY
-      BvSources.SOURCES_REFUSED -> SOURCES_REFUSED
+      CvTexts.ENTRY_TEXTS_BUILT -> ENTRY_TEXTS_BUILT
+      CvSources.SOURCES_READY -> SOURCES_READY
+      CvSources.SOURCES_REFUSED -> SOURCES_REFUSED
       BvResolve.VECTORS_ANSWERED -> VECTORS_ANSWERED
       BvResolve.VECTORS_REFUSED -> VECTORS_REFUSED
     }
@@ -1014,10 +1025,12 @@ orbital OrbBehaviorsOrbital {
         wanted : [WantedText]!
       }
       BvTexts.KNOB_TEXTS_BUILT -> KNOB_TEXTS_BUILT
+      CvTexts.KNOB_TEXTS_BUILT -> KNOB_TEXTS_BUILT
       KNOB_TEXTS_BUILT {
         texts : [TextRow]!
       }
       BvTexts.KNOB_TEXTS_REFUSED -> KNOB_TEXTS_REFUSED
+      CvTexts.KNOB_TEXTS_REFUSED -> KNOB_TEXTS_REFUSED
       KNOB_TEXTS_REFUSED {
         error : string!
       }
@@ -1111,5 +1124,5 @@ orbital OrbBehaviorsOrbital {
     }
   }
 
-  page boot as OrbBehaviorsOrbitalStart -> OrbBehaviors, OrbLintControlUnhandled, BehaviorBorrows, OrbLintOrbitalRefClosure, OrbLintInput, OrbFiredEvents, OrbEmbedChain, Packs, Versions, ArgsCli, CatalogVectors, BvTexts, BvSources, BvResolve, BvStore, BvStoreSig6, BvStoreF32, BvStoreBigCmp, BvWriteStore, BvWriteStoreSig6, BvWriteStoreF32, BvWriteStoreBigCmp, BvQuantize, BvQuantizeF32, BvQuantizeSig6, BvQuantizeSig6F32, BvQuantizeBigCmp, BvWrite, BvDelay, ResolveLlmOrShared, ResolveLlmOrOwn, ResolveLlmOaShared, ResolveLlmOaOwn, ResolveLlmLm, ResolveLlmLmAt, ResolveOrSharedWait, ResolveOrSharedRequest, ResolveOrSharedHttp, ResolveOrOwnWait, ResolveOrOwnRequest, ResolveOrOwnHttp, ResolveOaSharedWait, ResolveOaSharedRequest, ResolveOaSharedHttp, ResolveOaOwnWait, ResolveOaOwnRequest, ResolveOaOwnHttp, ResolveLmWait, ResolveLmAtWait, ResolveLmRequest, ResolveLmAtRequest, ResolveLmHttp, ResolveLmAtHttp
+  page boot as OrbBehaviorsOrbitalStart -> OrbBehaviors, OrbLintControlUnhandled, BehaviorBorrows, OrbLintOrbitalRefClosure, OrbLintInput, OrbFiredEvents, OrbEmbedChain, Packs, Versions, ArgsCli, CatalogVectors, BvTexts, CvTexts, BvSources, CvSources, BvResolve, BvStore, BvStoreSig6, BvStoreF32, BvStoreBigCmp, BvWriteStore, BvWriteStoreSig6, BvWriteStoreF32, BvWriteStoreBigCmp, BvQuantize, BvQuantizeF32, BvQuantizeSig6, BvQuantizeSig6F32, BvQuantizeBigCmp, BvWrite, BvDelay, ResolveLlmOrShared, ResolveLlmOrOwn, ResolveLlmOaShared, ResolveLlmOaOwn, ResolveLlmLm, ResolveLlmLmAt, ResolveOrSharedWait, ResolveOrSharedRequest, ResolveOrSharedHttp, ResolveOrOwnWait, ResolveOrOwnRequest, ResolveOrOwnHttp, ResolveOaSharedWait, ResolveOaSharedRequest, ResolveOaSharedHttp, ResolveOaOwnWait, ResolveOaOwnRequest, ResolveOaOwnHttp, ResolveLmWait, ResolveLmAtWait, ResolveLmRequest, ResolveLmAtRequest, ResolveLmHttp, ResolveLmAtHttp
 }
