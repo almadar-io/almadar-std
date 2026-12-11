@@ -1,0 +1,1645 @@
+{
+ "atom": "knowledge/atoms/std-assessment-snapshots.lolo",
+ "trait": "KnowledgeCache",
+ "cases": [
+  {
+   "id": "exact-cache-hit-preserves-intrinsic-assessment",
+   "entity": {
+    "id": "cache",
+    "requestId": "request-1"
+   },
+   "steps": [
+    {
+     "from": "reading",
+     "event": "CacheRead",
+     "payload": {
+      "data": [
+       {
+        "id": "assessment-v1",
+        "graphId": "g",
+        "claimId": "claim-a",
+        "scope": "adults",
+        "evidenceSnapshotHash": "snapshot-v1",
+        "assessorVersion": "rubric-v1",
+        "assessmentText": "Supported within the recorded population.",
+        "sourceVersions": [
+         {
+          "sourceId": "source-a",
+          "version": "v1"
+         }
+        ],
+        "dependencyClaimIds": [],
+        "expiresAt": "2030-01-01T00:00:00Z",
+        "assessedAt": "2026-11-01T00:00:00Z",
+        "stale": false,
+        "staleReason": ""
+       }
+      ],
+      "totalCount": 1
+     },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       {
+        "event": "CACHE_HIT",
+        "payload": {
+         "requestId": "request-1",
+         "assessmentId": "assessment-v1",
+         "assessmentText": "Supported within the recorded population."
+        }
+       }
+      ],
+      "neverEmits": [
+       "CACHE_MISS"
+      ]
+     }
+    }
+   ],
+   "now": 1793491200000
+  },
+  {
+   "id": "empty-cache-is-an-explicit-miss-not-a-truth-verdict",
+   "entity": {
+    "id": "cache",
+    "requestId": "request-1"
+   },
+   "steps": [
+    {
+     "from": "reading",
+     "event": "CacheRead",
+     "payload": {
+      "data": [],
+      "totalCount": 0
+     },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       {
+        "event": "CACHE_MISS",
+        "payload": {
+         "requestId": "request-1"
+        }
+       }
+      ],
+      "neverEmits": [
+       "CACHE_HIT"
+      ]
+     }
+    }
+   ],
+   "now": 1793491200000
+  },
+  {
+   "id": "partial-invalidation-read-refuses-to-claim-success",
+   "entity": {
+    "id": "cache",
+    "requestId": "request-1"
+   },
+   "steps": [
+    {
+     "from": "invalidating",
+     "event": "InvalidationRead",
+     "payload": {
+      "data": [
+       {
+        "id": "assessment-v1",
+        "graphId": "g",
+        "claimId": "claim-a",
+        "scope": "adults",
+        "evidenceSnapshotHash": "snapshot-v1",
+        "assessorVersion": "rubric-v1",
+        "assessmentText": "Supported within the recorded population.",
+        "sourceVersions": [
+         {
+          "sourceId": "source-a",
+          "version": "v1"
+         }
+        ],
+        "dependencyClaimIds": [],
+        "expiresAt": "2030-01-01T00:00:00Z",
+        "assessedAt": "2026-11-01T00:00:00Z",
+        "stale": false,
+        "staleReason": ""
+       }
+      ],
+      "totalCount": 2
+     },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       {
+        "event": "KNOWLEDGE_FAILED",
+        "payload": {
+         "requestId": "request-1"
+        }
+       }
+      ],
+      "neverEmits": [
+       "CACHE_INVALIDATED"
+      ]
+     }
+    }
+   ],
+   "now": 1793491200000
+  },
+  {
+   "id": "partial-stale-markers-do-not-claim-all-caches-invalidated",
+   "entity": {
+    "id": "cache",
+    "requestId": "request-1"
+   },
+   "steps": [
+    {
+     "from": "marking",
+     "event": "InvalidationWritten",
+     "payload": {
+      "completedCount": 1,
+      "totalCount": 2
+     },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       {
+        "event": "KNOWLEDGE_FAILED",
+        "payload": {
+         "requestId": "request-1"
+        }
+       }
+      ],
+      "neverEmits": [
+       "CACHE_INVALIDATED"
+      ]
+     }
+    }
+   ],
+   "now": 1793491200000
+  },
+  {
+   "id": "all-stale-markers-report-exact-affected-assessments",
+   "entity": {
+    "id": "cache",
+    "requestId": "request-1",
+    "sourceId": "source-a",
+    "affectedSnapshotIds": [
+     "a",
+     "b"
+    ]
+   },
+   "steps": [
+    {
+     "from": "marking",
+     "event": "InvalidationWritten",
+     "payload": {
+      "completedCount": 2,
+      "totalCount": 2
+     },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       {
+        "event": "CACHE_INVALIDATED",
+        "payload": {
+         "requestId": "request-1",
+         "sourceId": "source-a",
+         "assessmentIds": [
+          "a",
+          "b"
+         ]
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "now": 1793491200000
+  },
+  {
+   "id": "source-revision-invalidates-direct-and-transitive-dependents",
+   "entity": {
+    "id": "cache",
+    "requestId": "source-update",
+    "sourceId": "paper",
+    "sourceVersion": "v2",
+    "retracted": false
+   },
+   "steps": [
+    {
+     "event": "CACHE_STORE",
+     "payload": {
+      "graphId": "g",
+      "claimId": "a",
+      "scope": "adults",
+      "evidenceSnapshotHash": "s1",
+      "assessorVersion": "r1",
+      "assessmentText": "Original source support.",
+      "sourceVersions": [
+       {
+        "sourceId": "paper",
+        "version": "v1"
+       }
+      ],
+      "dependencyClaimIds": [],
+      "expiresAt": "2030-01-01T00:00:00Z",
+      "requestId": "seed-a-v1",
+      "assessmentId": "a-v1"
+     },
+     "expect": {
+      "state": "writing",
+      "emits": [
+       {
+        "event": "CACHE_STORED",
+        "payload": {
+         "assessmentId": "a-v1"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "CACHE_STORE",
+     "payload": {
+      "graphId": "g",
+      "claimId": "b",
+      "scope": "adults",
+      "evidenceSnapshotHash": "s1",
+      "assessorVersion": "r1",
+      "assessmentText": "Dependent conclusion.",
+      "sourceVersions": [
+       {
+        "sourceId": "other",
+        "version": "v1"
+       }
+      ],
+      "dependencyClaimIds": [
+       "a"
+      ],
+      "expiresAt": "2030-01-01T00:00:00Z",
+      "requestId": "seed-b-v1",
+      "assessmentId": "b-v1"
+     },
+     "expect": {
+      "state": "writing",
+      "emits": [
+       {
+        "event": "CACHE_STORED",
+        "payload": {
+         "assessmentId": "b-v1"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "CACHE_STORE",
+     "payload": {
+      "graphId": "g",
+      "claimId": "c",
+      "scope": "adults",
+      "evidenceSnapshotHash": "s1",
+      "assessorVersion": "r1",
+      "assessmentText": "Dependent conclusion.",
+      "sourceVersions": [
+       {
+        "sourceId": "other",
+        "version": "v1"
+       }
+      ],
+      "dependencyClaimIds": [
+       "b",
+       "a"
+      ],
+      "expiresAt": "2030-01-01T00:00:00Z",
+      "requestId": "seed-c-v1",
+      "assessmentId": "c-v1"
+     },
+     "expect": {
+      "state": "writing",
+      "emits": [
+       {
+        "event": "CACHE_STORED",
+        "payload": {
+         "assessmentId": "c-v1"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "CACHE_STORE",
+     "payload": {
+      "graphId": "g",
+      "claimId": "unrelated",
+      "scope": "adults",
+      "evidenceSnapshotHash": "s1",
+      "assessorVersion": "r1",
+      "assessmentText": "Original source support.",
+      "sourceVersions": [
+       {
+        "sourceId": "unrelated",
+        "version": "v1"
+       }
+      ],
+      "dependencyClaimIds": [],
+      "expiresAt": "2030-01-01T00:00:00Z",
+      "requestId": "seed-unrelated",
+      "assessmentId": "unrelated"
+     },
+     "expect": {
+      "state": "writing",
+      "emits": [
+       {
+        "event": "CACHE_STORED",
+        "payload": {
+         "assessmentId": "unrelated"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "SOURCE_CHANGED",
+     "payload": {
+      "requestId": "source-update",
+      "sourceId": "paper",
+      "version": "v2",
+      "retracted": false
+     },
+     "expect": {
+      "state": "invalidating",
+      "emits": [
+       {
+        "event": "CACHE_INVALIDATED",
+        "payload": {
+         "requestId": "source-update",
+         "sourceId": "paper",
+         "assessmentIds": [
+          "a-v1",
+          "b-v1",
+          "c-v1"
+         ]
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "CACHE_LOOKUP",
+     "payload": {
+      "graphId": "g",
+      "claimId": "a",
+      "scope": "adults",
+      "evidenceSnapshotHash": "s1",
+      "assessorVersion": "r1",
+      "requestId": "lookup-a"
+     },
+     "expect": {
+      "state": "reading",
+      "emits": [
+       {
+        "event": "CACHE_MISS",
+        "payload": {
+         "requestId": "lookup-a"
+        }
+       }
+      ],
+      "neverEmits": [
+       "CACHE_HIT"
+      ]
+     }
+    },
+    {
+     "event": "CACHE_LOOKUP",
+     "payload": {
+      "graphId": "g",
+      "claimId": "b",
+      "scope": "adults",
+      "evidenceSnapshotHash": "s1",
+      "assessorVersion": "r1",
+      "requestId": "lookup-b"
+     },
+     "expect": {
+      "state": "reading",
+      "emits": [
+       {
+        "event": "CACHE_MISS",
+        "payload": {
+         "requestId": "lookup-b"
+        }
+       }
+      ],
+      "neverEmits": [
+       "CACHE_HIT"
+      ]
+     }
+    },
+    {
+     "event": "CACHE_LOOKUP",
+     "payload": {
+      "graphId": "g",
+      "claimId": "c",
+      "scope": "adults",
+      "evidenceSnapshotHash": "s1",
+      "assessorVersion": "r1",
+      "requestId": "lookup-c"
+     },
+     "expect": {
+      "state": "reading",
+      "emits": [
+       {
+        "event": "CACHE_MISS",
+        "payload": {
+         "requestId": "lookup-c"
+        }
+       }
+      ],
+      "neverEmits": [
+       "CACHE_HIT"
+      ]
+     }
+    },
+    {
+     "event": "CACHE_LOOKUP",
+     "payload": {
+      "graphId": "g",
+      "claimId": "unrelated",
+      "scope": "adults",
+      "evidenceSnapshotHash": "s1",
+      "assessorVersion": "r1",
+      "requestId": "lookup-unrelated"
+     },
+     "expect": {
+      "state": "reading",
+      "emits": [
+       {
+        "event": "CACHE_HIT",
+        "payload": {
+         "requestId": "lookup-unrelated",
+         "assessmentId": "unrelated",
+         "assessmentText": "Original source support."
+        }
+       }
+      ],
+      "neverEmits": [
+       "CACHE_MISS"
+      ]
+     }
+    }
+   ],
+   "now": 1793491200000
+  },
+  {
+   "id": "source-retraction-invalidates-even-the-same-source-version",
+   "entity": {
+    "id": "cache",
+    "requestId": "source-update",
+    "sourceId": "paper",
+    "sourceVersion": "v1",
+    "retracted": true
+   },
+   "steps": [
+    {
+     "event": "CACHE_STORE",
+     "payload": {
+      "graphId": "g",
+      "claimId": "a",
+      "scope": "adults",
+      "evidenceSnapshotHash": "s1",
+      "assessorVersion": "r1",
+      "assessmentText": "Original source support.",
+      "sourceVersions": [
+       {
+        "sourceId": "paper",
+        "version": "v1"
+       }
+      ],
+      "dependencyClaimIds": [],
+      "expiresAt": "2030-01-01T00:00:00Z",
+      "requestId": "seed-a-v1",
+      "assessmentId": "a-v1"
+     },
+     "expect": {
+      "state": "writing",
+      "emits": [
+       {
+        "event": "CACHE_STORED",
+        "payload": {
+         "assessmentId": "a-v1"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "CACHE_STORE",
+     "payload": {
+      "graphId": "g",
+      "claimId": "b",
+      "scope": "adults",
+      "evidenceSnapshotHash": "s1",
+      "assessorVersion": "r1",
+      "assessmentText": "Dependent conclusion.",
+      "sourceVersions": [
+       {
+        "sourceId": "other",
+        "version": "v1"
+       }
+      ],
+      "dependencyClaimIds": [
+       "a"
+      ],
+      "expiresAt": "2030-01-01T00:00:00Z",
+      "requestId": "seed-b-v1",
+      "assessmentId": "b-v1"
+     },
+     "expect": {
+      "state": "writing",
+      "emits": [
+       {
+        "event": "CACHE_STORED",
+        "payload": {
+         "assessmentId": "b-v1"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "CACHE_STORE",
+     "payload": {
+      "graphId": "g",
+      "claimId": "c",
+      "scope": "adults",
+      "evidenceSnapshotHash": "s1",
+      "assessorVersion": "r1",
+      "assessmentText": "Dependent conclusion.",
+      "sourceVersions": [
+       {
+        "sourceId": "other",
+        "version": "v1"
+       }
+      ],
+      "dependencyClaimIds": [
+       "b",
+       "a"
+      ],
+      "expiresAt": "2030-01-01T00:00:00Z",
+      "requestId": "seed-c-v1",
+      "assessmentId": "c-v1"
+     },
+     "expect": {
+      "state": "writing",
+      "emits": [
+       {
+        "event": "CACHE_STORED",
+        "payload": {
+         "assessmentId": "c-v1"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "CACHE_STORE",
+     "payload": {
+      "graphId": "g",
+      "claimId": "unrelated",
+      "scope": "adults",
+      "evidenceSnapshotHash": "s1",
+      "assessorVersion": "r1",
+      "assessmentText": "Original source support.",
+      "sourceVersions": [
+       {
+        "sourceId": "unrelated",
+        "version": "v1"
+       }
+      ],
+      "dependencyClaimIds": [],
+      "expiresAt": "2030-01-01T00:00:00Z",
+      "requestId": "seed-unrelated",
+      "assessmentId": "unrelated"
+     },
+     "expect": {
+      "state": "writing",
+      "emits": [
+       {
+        "event": "CACHE_STORED",
+        "payload": {
+         "assessmentId": "unrelated"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "SOURCE_CHANGED",
+     "payload": {
+      "requestId": "source-update",
+      "sourceId": "paper",
+      "version": "v1",
+      "retracted": true
+     },
+     "expect": {
+      "state": "invalidating",
+      "emits": [
+       {
+        "event": "CACHE_INVALIDATED",
+        "payload": {
+         "requestId": "source-update",
+         "sourceId": "paper",
+         "assessmentIds": [
+          "a-v1",
+          "b-v1",
+          "c-v1"
+         ]
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "CACHE_LOOKUP",
+     "payload": {
+      "graphId": "g",
+      "claimId": "a",
+      "scope": "adults",
+      "evidenceSnapshotHash": "s1",
+      "assessorVersion": "r1",
+      "requestId": "lookup-a"
+     },
+     "expect": {
+      "state": "reading",
+      "emits": [
+       {
+        "event": "CACHE_MISS",
+        "payload": {
+         "requestId": "lookup-a"
+        }
+       }
+      ],
+      "neverEmits": [
+       "CACHE_HIT"
+      ]
+     }
+    },
+    {
+     "event": "CACHE_LOOKUP",
+     "payload": {
+      "graphId": "g",
+      "claimId": "b",
+      "scope": "adults",
+      "evidenceSnapshotHash": "s1",
+      "assessorVersion": "r1",
+      "requestId": "lookup-b"
+     },
+     "expect": {
+      "state": "reading",
+      "emits": [
+       {
+        "event": "CACHE_MISS",
+        "payload": {
+         "requestId": "lookup-b"
+        }
+       }
+      ],
+      "neverEmits": [
+       "CACHE_HIT"
+      ]
+     }
+    },
+    {
+     "event": "CACHE_LOOKUP",
+     "payload": {
+      "graphId": "g",
+      "claimId": "c",
+      "scope": "adults",
+      "evidenceSnapshotHash": "s1",
+      "assessorVersion": "r1",
+      "requestId": "lookup-c"
+     },
+     "expect": {
+      "state": "reading",
+      "emits": [
+       {
+        "event": "CACHE_MISS",
+        "payload": {
+         "requestId": "lookup-c"
+        }
+       }
+      ],
+      "neverEmits": [
+       "CACHE_HIT"
+      ]
+     }
+    },
+    {
+     "event": "CACHE_LOOKUP",
+     "payload": {
+      "graphId": "g",
+      "claimId": "unrelated",
+      "scope": "adults",
+      "evidenceSnapshotHash": "s1",
+      "assessorVersion": "r1",
+      "requestId": "lookup-unrelated"
+     },
+     "expect": {
+      "state": "reading",
+      "emits": [
+       {
+        "event": "CACHE_HIT",
+        "payload": {
+         "requestId": "lookup-unrelated",
+         "assessmentId": "unrelated",
+         "assessmentText": "Original source support."
+        }
+       }
+      ],
+      "neverEmits": [
+       "CACHE_MISS"
+      ]
+     }
+    }
+   ],
+   "now": 1793491200000
+  },
+  {
+   "id": "unchanged-source-version-preserves-current-assessments",
+   "entity": {
+    "id": "cache",
+    "requestId": "source-update",
+    "sourceId": "paper",
+    "sourceVersion": "v1",
+    "retracted": false
+   },
+   "steps": [
+    {
+     "event": "CACHE_STORE",
+     "payload": {
+      "graphId": "g",
+      "claimId": "a",
+      "scope": "adults",
+      "evidenceSnapshotHash": "s1",
+      "assessorVersion": "r1",
+      "assessmentText": "Original source support.",
+      "sourceVersions": [
+       {
+        "sourceId": "paper",
+        "version": "v1"
+       }
+      ],
+      "dependencyClaimIds": [],
+      "expiresAt": "2030-01-01T00:00:00Z",
+      "requestId": "seed-a-v1",
+      "assessmentId": "a-v1"
+     },
+     "expect": {
+      "state": "writing",
+      "emits": [
+       {
+        "event": "CACHE_STORED",
+        "payload": {
+         "assessmentId": "a-v1"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "CACHE_STORE",
+     "payload": {
+      "graphId": "g",
+      "claimId": "b",
+      "scope": "adults",
+      "evidenceSnapshotHash": "s1",
+      "assessorVersion": "r1",
+      "assessmentText": "Dependent conclusion.",
+      "sourceVersions": [
+       {
+        "sourceId": "other",
+        "version": "v1"
+       }
+      ],
+      "dependencyClaimIds": [
+       "a"
+      ],
+      "expiresAt": "2030-01-01T00:00:00Z",
+      "requestId": "seed-b-v1",
+      "assessmentId": "b-v1"
+     },
+     "expect": {
+      "state": "writing",
+      "emits": [
+       {
+        "event": "CACHE_STORED",
+        "payload": {
+         "assessmentId": "b-v1"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "CACHE_STORE",
+     "payload": {
+      "graphId": "g",
+      "claimId": "c",
+      "scope": "adults",
+      "evidenceSnapshotHash": "s1",
+      "assessorVersion": "r1",
+      "assessmentText": "Dependent conclusion.",
+      "sourceVersions": [
+       {
+        "sourceId": "other",
+        "version": "v1"
+       }
+      ],
+      "dependencyClaimIds": [
+       "b",
+       "a"
+      ],
+      "expiresAt": "2030-01-01T00:00:00Z",
+      "requestId": "seed-c-v1",
+      "assessmentId": "c-v1"
+     },
+     "expect": {
+      "state": "writing",
+      "emits": [
+       {
+        "event": "CACHE_STORED",
+        "payload": {
+         "assessmentId": "c-v1"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "CACHE_STORE",
+     "payload": {
+      "graphId": "g",
+      "claimId": "unrelated",
+      "scope": "adults",
+      "evidenceSnapshotHash": "s1",
+      "assessorVersion": "r1",
+      "assessmentText": "Original source support.",
+      "sourceVersions": [
+       {
+        "sourceId": "unrelated",
+        "version": "v1"
+       }
+      ],
+      "dependencyClaimIds": [],
+      "expiresAt": "2030-01-01T00:00:00Z",
+      "requestId": "seed-unrelated",
+      "assessmentId": "unrelated"
+     },
+     "expect": {
+      "state": "writing",
+      "emits": [
+       {
+        "event": "CACHE_STORED",
+        "payload": {
+         "assessmentId": "unrelated"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "SOURCE_CHANGED",
+     "payload": {
+      "requestId": "source-update",
+      "sourceId": "paper",
+      "version": "v1",
+      "retracted": false
+     },
+     "expect": {
+      "state": "invalidating",
+      "emits": [
+       {
+        "event": "CACHE_INVALIDATED",
+        "payload": {
+         "requestId": "source-update",
+         "sourceId": "paper",
+         "assessmentIds": []
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "CACHE_LOOKUP",
+     "payload": {
+      "graphId": "g",
+      "claimId": "a",
+      "scope": "adults",
+      "evidenceSnapshotHash": "s1",
+      "assessorVersion": "r1",
+      "requestId": "lookup-a"
+     },
+     "expect": {
+      "state": "reading",
+      "emits": [
+       {
+        "event": "CACHE_HIT",
+        "payload": {
+         "requestId": "lookup-a",
+         "assessmentId": "a-v1",
+         "assessmentText": "Original source support."
+        }
+       }
+      ],
+      "neverEmits": [
+       "CACHE_MISS"
+      ]
+     }
+    },
+    {
+     "event": "CACHE_LOOKUP",
+     "payload": {
+      "graphId": "g",
+      "claimId": "b",
+      "scope": "adults",
+      "evidenceSnapshotHash": "s1",
+      "assessorVersion": "r1",
+      "requestId": "lookup-b"
+     },
+     "expect": {
+      "state": "reading",
+      "emits": [
+       {
+        "event": "CACHE_HIT",
+        "payload": {
+         "requestId": "lookup-b",
+         "assessmentId": "b-v1",
+         "assessmentText": "Dependent conclusion."
+        }
+       }
+      ],
+      "neverEmits": [
+       "CACHE_MISS"
+      ]
+     }
+    },
+    {
+     "event": "CACHE_LOOKUP",
+     "payload": {
+      "graphId": "g",
+      "claimId": "c",
+      "scope": "adults",
+      "evidenceSnapshotHash": "s1",
+      "assessorVersion": "r1",
+      "requestId": "lookup-c"
+     },
+     "expect": {
+      "state": "reading",
+      "emits": [
+       {
+        "event": "CACHE_HIT",
+        "payload": {
+         "requestId": "lookup-c",
+         "assessmentId": "c-v1",
+         "assessmentText": "Dependent conclusion."
+        }
+       }
+      ],
+      "neverEmits": [
+       "CACHE_MISS"
+      ]
+     }
+    },
+    {
+     "event": "CACHE_LOOKUP",
+     "payload": {
+      "graphId": "g",
+      "claimId": "unrelated",
+      "scope": "adults",
+      "evidenceSnapshotHash": "s1",
+      "assessorVersion": "r1",
+      "requestId": "lookup-unrelated"
+     },
+     "expect": {
+      "state": "reading",
+      "emits": [
+       {
+        "event": "CACHE_HIT",
+        "payload": {
+         "requestId": "lookup-unrelated",
+         "assessmentId": "unrelated",
+         "assessmentText": "Original source support."
+        }
+       }
+      ],
+      "neverEmits": [
+       "CACHE_MISS"
+      ]
+     }
+    }
+   ],
+   "now": 1793491200000
+  },
+  {
+   "id": "scope-snapshot-assessor-claim-graph-and-expiry-all-participate-in-cache-validity",
+   "entity": {
+    "id": "cache"
+   },
+   "now": 1793491200000,
+   "steps": [
+    {
+     "event": "CACHE_STORE",
+     "payload": {
+      "graphId": "g",
+      "claimId": "a",
+      "scope": "adults",
+      "evidenceSnapshotHash": "s1",
+      "assessorVersion": "r1",
+      "assessmentText": "Original source support.",
+      "sourceVersions": [
+       {
+        "sourceId": "paper",
+        "version": "v1"
+       }
+      ],
+      "dependencyClaimIds": [],
+      "expiresAt": "2030-01-01T00:00:00Z",
+      "requestId": "seed-a-v1",
+      "assessmentId": "a-v1"
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "CACHE_STORED",
+        "payload": {
+         "assessmentId": "a-v1"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "CACHE_LOOKUP",
+     "payload": {
+      "graphId": "other",
+      "claimId": "a",
+      "scope": "adults",
+      "evidenceSnapshotHash": "s1",
+      "assessorVersion": "r1",
+      "requestId": "graphId"
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "CACHE_MISS",
+        "payload": {
+         "requestId": "graphId"
+        }
+       }
+      ],
+      "neverEmits": [
+       "CACHE_HIT"
+      ]
+     }
+    },
+    {
+     "event": "CACHE_LOOKUP",
+     "payload": {
+      "graphId": "g",
+      "claimId": "other",
+      "scope": "adults",
+      "evidenceSnapshotHash": "s1",
+      "assessorVersion": "r1",
+      "requestId": "claimId"
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "CACHE_MISS",
+        "payload": {
+         "requestId": "claimId"
+        }
+       }
+      ],
+      "neverEmits": [
+       "CACHE_HIT"
+      ]
+     }
+    },
+    {
+     "event": "CACHE_LOOKUP",
+     "payload": {
+      "graphId": "g",
+      "claimId": "a",
+      "scope": "children",
+      "evidenceSnapshotHash": "s1",
+      "assessorVersion": "r1",
+      "requestId": "scope"
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "CACHE_MISS",
+        "payload": {
+         "requestId": "scope"
+        }
+       }
+      ],
+      "neverEmits": [
+       "CACHE_HIT"
+      ]
+     }
+    },
+    {
+     "event": "CACHE_LOOKUP",
+     "payload": {
+      "graphId": "g",
+      "claimId": "a",
+      "scope": "adults",
+      "evidenceSnapshotHash": "new-snapshot",
+      "assessorVersion": "r1",
+      "requestId": "evidenceSnapshotHash"
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "CACHE_MISS",
+        "payload": {
+         "requestId": "evidenceSnapshotHash"
+        }
+       }
+      ],
+      "neverEmits": [
+       "CACHE_HIT"
+      ]
+     }
+    },
+    {
+     "event": "CACHE_LOOKUP",
+     "payload": {
+      "graphId": "g",
+      "claimId": "a",
+      "scope": "adults",
+      "evidenceSnapshotHash": "s1",
+      "assessorVersion": "rubric-v2",
+      "requestId": "assessorVersion"
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "CACHE_MISS",
+        "payload": {
+         "requestId": "assessorVersion"
+        }
+       }
+      ],
+      "neverEmits": [
+       "CACHE_HIT"
+      ]
+     }
+    },
+    {
+     "now": 1893456000000,
+     "event": "CACHE_LOOKUP",
+     "payload": {
+      "graphId": "g",
+      "claimId": "a",
+      "scope": "adults",
+      "evidenceSnapshotHash": "s1",
+      "assessorVersion": "r1",
+      "requestId": "expired"
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "CACHE_MISS",
+        "payload": {
+         "requestId": "expired"
+        }
+       }
+      ],
+      "neverEmits": [
+       "CACHE_HIT"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "assessment-versions-are-immutable-and-a-duplicate-id-does-not-rewrite-history",
+   "entity": {
+    "id": "cache"
+   },
+   "steps": [
+    {
+     "event": "CACHE_STORE",
+     "payload": {
+      "graphId": "g",
+      "claimId": "a",
+      "scope": "adults",
+      "evidenceSnapshotHash": "s1",
+      "assessorVersion": "r1",
+      "assessmentText": "Original source support.",
+      "sourceVersions": [
+       {
+        "sourceId": "paper",
+        "version": "v1"
+       }
+      ],
+      "dependencyClaimIds": [],
+      "expiresAt": "2030-01-01T00:00:00Z",
+      "requestId": "seed-a-v1",
+      "assessmentId": "a-v1"
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "CACHE_STORED"
+       }
+      ]
+     }
+    },
+    {
+     "event": "CACHE_STORE",
+     "payload": {
+      "graphId": "g",
+      "claimId": "a",
+      "scope": "adults",
+      "evidenceSnapshotHash": "s1",
+      "assessorVersion": "r1",
+      "assessmentText": "Attempted replacement.",
+      "sourceVersions": [
+       {
+        "sourceId": "paper",
+        "version": "v1"
+       }
+      ],
+      "dependencyClaimIds": [],
+      "expiresAt": "2030-01-01T00:00:00Z",
+      "requestId": "seed-a-v1",
+      "assessmentId": "a-v1"
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "KNOWLEDGE_FAILED"
+       }
+      ],
+      "neverEmits": [
+       "CACHE_STORED"
+      ]
+     }
+    },
+    {
+     "event": "CACHE_LOOKUP",
+     "payload": {
+      "graphId": "g",
+      "claimId": "a",
+      "scope": "adults",
+      "evidenceSnapshotHash": "s1",
+      "assessorVersion": "r1",
+      "requestId": "read-original"
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "CACHE_HIT",
+        "payload": {
+         "assessmentText": "Original source support."
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "now": 1793491200000
+  },
+  {
+   "id": "same-claim-id-in-an-unrelated-graph-is-not-a-dependent",
+   "entity": {
+    "id": "cache",
+    "requestId": "source-update",
+    "sourceId": "paper",
+    "sourceVersion": "v2",
+    "retracted": false
+   },
+   "steps": [
+    {
+     "event": "CACHE_STORE",
+     "payload": {
+      "graphId": "g",
+      "claimId": "a",
+      "scope": "adults",
+      "evidenceSnapshotHash": "s1",
+      "assessorVersion": "r1",
+      "assessmentText": "Original source support.",
+      "sourceVersions": [
+       {
+        "sourceId": "paper",
+        "version": "v1"
+       }
+      ],
+      "dependencyClaimIds": [],
+      "expiresAt": "2030-01-01T00:00:00Z",
+      "requestId": "seed-a-v1",
+      "assessmentId": "a-v1"
+     },
+     "expect": {
+      "state": "writing",
+      "emits": [
+       {
+        "event": "CACHE_STORED",
+        "payload": {
+         "assessmentId": "a-v1"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "CACHE_STORE",
+     "payload": {
+      "graphId": "g",
+      "claimId": "b",
+      "scope": "adults",
+      "evidenceSnapshotHash": "s1",
+      "assessorVersion": "r1",
+      "assessmentText": "Dependent conclusion.",
+      "sourceVersions": [
+       {
+        "sourceId": "other",
+        "version": "v1"
+       }
+      ],
+      "dependencyClaimIds": [
+       "a"
+      ],
+      "expiresAt": "2030-01-01T00:00:00Z",
+      "requestId": "seed-b-v1",
+      "assessmentId": "b-v1"
+     },
+     "expect": {
+      "state": "writing",
+      "emits": [
+       {
+        "event": "CACHE_STORED",
+        "payload": {
+         "assessmentId": "b-v1"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "CACHE_STORE",
+     "payload": {
+      "graphId": "g",
+      "claimId": "c",
+      "scope": "adults",
+      "evidenceSnapshotHash": "s1",
+      "assessorVersion": "r1",
+      "assessmentText": "Dependent conclusion.",
+      "sourceVersions": [
+       {
+        "sourceId": "other",
+        "version": "v1"
+       }
+      ],
+      "dependencyClaimIds": [
+       "b",
+       "a"
+      ],
+      "expiresAt": "2030-01-01T00:00:00Z",
+      "requestId": "seed-c-v1",
+      "assessmentId": "c-v1"
+     },
+     "expect": {
+      "state": "writing",
+      "emits": [
+       {
+        "event": "CACHE_STORED",
+        "payload": {
+         "assessmentId": "c-v1"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "CACHE_STORE",
+     "payload": {
+      "graphId": "g",
+      "claimId": "unrelated",
+      "scope": "adults",
+      "evidenceSnapshotHash": "s1",
+      "assessorVersion": "r1",
+      "assessmentText": "Original source support.",
+      "sourceVersions": [
+       {
+        "sourceId": "unrelated",
+        "version": "v1"
+       }
+      ],
+      "dependencyClaimIds": [],
+      "expiresAt": "2030-01-01T00:00:00Z",
+      "requestId": "seed-unrelated",
+      "assessmentId": "unrelated"
+     },
+     "expect": {
+      "state": "writing",
+      "emits": [
+       {
+        "event": "CACHE_STORED",
+        "payload": {
+         "assessmentId": "unrelated"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "CACHE_STORE",
+     "payload": {
+      "graphId": "other-graph",
+      "claimId": "a",
+      "scope": "adults",
+      "evidenceSnapshotHash": "s1",
+      "assessorVersion": "r1",
+      "assessmentText": "Original source support.",
+      "sourceVersions": [
+       {
+        "sourceId": "unrelated",
+        "version": "v1"
+       }
+      ],
+      "dependencyClaimIds": [],
+      "expiresAt": "2030-01-01T00:00:00Z",
+      "requestId": "seed-a-v1",
+      "assessmentId": "other-graph-a"
+     },
+     "expect": {
+      "state": "writing",
+      "emits": [
+       {
+        "event": "CACHE_STORED",
+        "payload": {
+         "assessmentId": "other-graph-a"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "SOURCE_CHANGED",
+     "payload": {
+      "requestId": "source-update",
+      "sourceId": "paper",
+      "version": "v2",
+      "retracted": false
+     },
+     "expect": {
+      "state": "invalidating",
+      "emits": [
+       {
+        "event": "CACHE_INVALIDATED",
+        "payload": {
+         "requestId": "source-update",
+         "sourceId": "paper",
+         "assessmentIds": [
+          "a-v1",
+          "b-v1",
+          "c-v1"
+         ]
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "CACHE_LOOKUP",
+     "payload": {
+      "graphId": "g",
+      "claimId": "a",
+      "scope": "adults",
+      "evidenceSnapshotHash": "s1",
+      "assessorVersion": "r1",
+      "requestId": "lookup-a"
+     },
+     "expect": {
+      "state": "reading",
+      "emits": [
+       {
+        "event": "CACHE_MISS",
+        "payload": {
+         "requestId": "lookup-a"
+        }
+       }
+      ],
+      "neverEmits": [
+       "CACHE_HIT"
+      ]
+     }
+    },
+    {
+     "event": "CACHE_LOOKUP",
+     "payload": {
+      "graphId": "g",
+      "claimId": "b",
+      "scope": "adults",
+      "evidenceSnapshotHash": "s1",
+      "assessorVersion": "r1",
+      "requestId": "lookup-b"
+     },
+     "expect": {
+      "state": "reading",
+      "emits": [
+       {
+        "event": "CACHE_MISS",
+        "payload": {
+         "requestId": "lookup-b"
+        }
+       }
+      ],
+      "neverEmits": [
+       "CACHE_HIT"
+      ]
+     }
+    },
+    {
+     "event": "CACHE_LOOKUP",
+     "payload": {
+      "graphId": "g",
+      "claimId": "c",
+      "scope": "adults",
+      "evidenceSnapshotHash": "s1",
+      "assessorVersion": "r1",
+      "requestId": "lookup-c"
+     },
+     "expect": {
+      "state": "reading",
+      "emits": [
+       {
+        "event": "CACHE_MISS",
+        "payload": {
+         "requestId": "lookup-c"
+        }
+       }
+      ],
+      "neverEmits": [
+       "CACHE_HIT"
+      ]
+     }
+    },
+    {
+     "event": "CACHE_LOOKUP",
+     "payload": {
+      "graphId": "g",
+      "claimId": "unrelated",
+      "scope": "adults",
+      "evidenceSnapshotHash": "s1",
+      "assessorVersion": "r1",
+      "requestId": "lookup-unrelated"
+     },
+     "expect": {
+      "state": "reading",
+      "emits": [
+       {
+        "event": "CACHE_HIT",
+        "payload": {
+         "requestId": "lookup-unrelated",
+         "assessmentId": "unrelated",
+         "assessmentText": "Original source support."
+        }
+       }
+      ],
+      "neverEmits": [
+       "CACHE_MISS"
+      ]
+     }
+    },
+    {
+     "event": "CACHE_LOOKUP",
+     "payload": {
+      "graphId": "other-graph",
+      "claimId": "a",
+      "scope": "adults",
+      "evidenceSnapshotHash": "s1",
+      "assessorVersion": "r1",
+      "requestId": "other-graph"
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "CACHE_HIT",
+        "payload": {
+         "assessmentId": "other-graph-a"
+        }
+       }
+      ],
+      "neverEmits": [
+       "CACHE_MISS"
+      ]
+     }
+    }
+   ],
+   "now": 1793491200000
+  }
+ ]
+}

@@ -1,0 +1,166 @@
+app std-research-sources [
+  version: "1.0.0",
+  description: "std-research-sources — consent-gated research source retrieval: Crossref DOI metadata and Europe PMC open-access full-text XML. One fetch costs one declared retrieval unit. Bodies and version fingerprints remain inspectable; retrieval never establishes a claim.",
+  egress: ["https://api.crossref.org", "https://www.ebi.ac.uk"]
+]
+
+uses Fetch from "std/behaviors/std-http-fetch"
+
+type ResearchSourceHeader = { name : string!, value : string! }
+type ResearchCrossrefUpdate = { DOI : string!, type : string!, source : string }
+type ResearchCrossrefMessage = { DOI : string!, "updated-by" : [ResearchCrossrefUpdate] }
+type ResearchCrossrefResponse = { status : string!, message : ResearchCrossrefMessage! }
+type ResearchPmcId = { "@pub-id-type" : string!, "#text" : string! }
+type ResearchPmcMeta = { "article-id" : [ResearchPmcId] }
+type ResearchPmcFront = { "article-meta" : ResearchPmcMeta }
+type ResearchPmcArticle = { front : ResearchPmcFront }
+type ResearchSourceUpdate = { doi : string!, type : string!, source : string! }
+
+orbital ResearchSources {
+  entity SourceRequest [runtime] {
+    id : string!
+    requestId : string = ""
+    claimId : string = ""
+    provider : "crossref_metadata" | "europepmc_fulltext" = crossref_metadata
+    identifier : string = ""
+    uri : string = ""
+    active : boolean = false
+    usedRequestIds : [string] = []
+    startedAt : instant!
+  }
+
+  trait CrossrefFetch = Fetch.traits.HttpFetch {
+    config { origin: "https://api.crossref.org", timeoutMs: 10000 }
+    listens { SourceLookup.CROSSREF_SEND -> HTTP_SEND }
+  }
+
+  trait EuropePmcFetch = Fetch.traits.HttpFetch {
+    config { origin: "https://www.ebi.ac.uk", timeoutMs: 10000 }
+    listens { SourceLookup.EUROPEPMC_SEND -> HTTP_SEND }
+  }
+
+  trait SourceLookup -> SourceRequest [client] {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      SOURCE_LOOKUP -> idle when (not ?consent)
+        (emit SOURCE_UNAVAILABLE { requestId: ?requestId, claimId: ?claimId, provider: ?provider, kind: consent_required, reason: "Remote source lookup requires explicit consent.", costUnits: 0, fetches: 0 })
+      SOURCE_LOOKUP -> idle when (and ?consent (or (< ?remainingFetches 1) (< ?remainingUnits 1)))
+        (emit SOURCE_UNAVAILABLE { requestId: ?requestId, claimId: ?claimId, provider: ?provider, kind: budget_exhausted, reason: "No retrieval was attempted: one fetch and one retrieval unit are required.", costUnits: 0, fetches: 0 })
+      SOURCE_LOOKUP -> idle when (and ?consent (>= ?remainingFetches 1) (>= ?remainingUnits 1) (or (= ?requestId "") (= ?claimId "") (array/includes @entity.usedRequestIds ?requestId) (and (= ?provider crossref_metadata) (not (validate/pattern ?identifier "^10\\.[0-9]{4,9}/[^\\s]+$"))) (and (= ?provider europepmc_fulltext) (not (validate/pattern ?identifier "^PMC[0-9]+$")))))
+        (emit SOURCE_UNAVAILABLE { requestId: ?requestId, claimId: ?claimId, provider: ?provider, kind: invalid, reason: "The request needs a fresh request id, a claim id and a DOI or PMCID in its declared syntax.", costUnits: 0, fetches: 0 })
+      SOURCE_LOOKUP -> awaiting when (and ?consent (>= ?remainingFetches 1) (>= ?remainingUnits 1) (!= ?requestId "") (!= ?claimId "") (not (array/includes @entity.usedRequestIds ?requestId)) (= ?provider crossref_metadata) (validate/pattern ?identifier "^10\\.[0-9]{4,9}/[^\\s]+$"))
+        (set @entity.usedRequestIds (array/append @entity.usedRequestIds ?requestId))
+        (set @entity.requestId ?requestId)
+        (set @entity.claimId ?claimId)
+        (set @entity.provider ?provider)
+        (set @entity.identifier ?identifier)
+        (set @entity.uri (str/concat "https://api.crossref.org/works/" (str/encode-uri-component ?identifier)))
+        (set @entity.startedAt @now)
+        (set @entity.active true)
+        (emit CROSSREF_SEND { key: ?requestId, method: GET, target: (str/concat "/works/" (str/encode-uri-component ?identifier)), headers: [{ name: Accept, value: "application/json" }], body: (bytes/from-string ""), stream: none })
+      SOURCE_LOOKUP -> awaiting when (and ?consent (>= ?remainingFetches 1) (>= ?remainingUnits 1) (!= ?requestId "") (!= ?claimId "") (not (array/includes @entity.usedRequestIds ?requestId)) (= ?provider europepmc_fulltext) (validate/pattern ?identifier "^PMC[0-9]+$"))
+        (set @entity.usedRequestIds (array/append @entity.usedRequestIds ?requestId))
+        (set @entity.requestId ?requestId)
+        (set @entity.claimId ?claimId)
+        (set @entity.provider ?provider)
+        (set @entity.identifier ?identifier)
+        (set @entity.uri (str/concat "https://www.ebi.ac.uk/europepmc/webservices/rest/" ?identifier "/fullTextXML"))
+        (set @entity.startedAt @now)
+        (set @entity.active true)
+        (emit EUROPEPMC_SEND { key: ?requestId, method: GET, target: (str/concat "/europepmc/webservices/rest/" ?identifier "/fullTextXML"), headers: [{ name: Accept, value: "application/xml" }], body: (bytes/from-string ""), stream: none })
+      SOURCE_REPLIED -> idle
+      SOURCE_FAILED -> idle
+      SOURCE_CANCEL -> idle
+    }
+
+    state awaiting {
+      INIT -> awaiting
+      SOURCE_LOOKUP -> awaiting
+        (emit SOURCE_UNAVAILABLE { requestId: ?requestId, claimId: ?claimId, provider: ?provider, kind: busy, reason: "This source lookup already has a request in flight.", costUnits: 0, fetches: 0 })
+      SOURCE_CANCEL -> idle when (= ?requestId @entity.requestId)
+        (set @entity.active false)
+        (emit SOURCE_CANCELLED { requestId: @entity.requestId, claimId: @entity.claimId, costUnits: 1, fetches: 1 })
+      SOURCE_CANCEL -> awaiting when (!= ?requestId @entity.requestId)
+      SOURCE_REPLIED -> awaiting when (!= ?key @entity.requestId)
+      SOURCE_FAILED -> awaiting when (!= ?key @entity.requestId)
+      SOURCE_FAILED -> idle when (= ?key @entity.requestId)
+        (set @entity.active false)
+        (emit SOURCE_UNAVAILABLE { requestId: @entity.requestId, claimId: @entity.claimId, provider: @entity.provider, kind: ?kind, reason: ?error, costUnits: 1, fetches: 1 })
+      SOURCE_REPLIED -> idle when (and (= ?key @entity.requestId) (or (< ?status 200) (>= ?status 300)))
+        (set @entity.active false)
+        (emit SOURCE_UNAVAILABLE { requestId: @entity.requestId, claimId: @entity.claimId, provider: @entity.provider, kind: inaccessible, uri: @entity.uri, rawBody: ?body, body: (default (bytes/to-string ?body) ""), versionId: (default (hash/sha 256 ?body hex bytes) ""), retrievedAt: @now, reason: (str/concat "The source endpoint returned HTTP " ?status "; no epistemic conclusion follows."), costUnits: 1, fetches: 1 })
+      SOURCE_REPLIED -> idle when (and (= ?key @entity.requestId) (>= ?status 200) (< ?status 300) (= @entity.provider europepmc_fulltext) (not (xml/valid (default (bytes/to-string ?body) ""))))
+        (set @entity.active false)
+        (emit SOURCE_UNAVAILABLE { requestId: @entity.requestId, claimId: @entity.claimId, provider: @entity.provider, kind: malformed, uri: @entity.uri, rawBody: ?body, body: (default (bytes/to-string ?body) ""), versionId: (default (hash/sha 256 ?body hex bytes) ""), retrievedAt: @now, reason: "Europe PMC returned malformed XML; no source was verified.", costUnits: 1, fetches: 1 })
+      SOURCE_REPLIED -> decoding when (and (= ?key @entity.requestId) (>= ?status 200) (< ?status 300) (= @entity.provider europepmc_fulltext) (xml/valid (default (bytes/to-string ?body) "")))
+        (let ((article (default (xml/parse (default (bytes/to-string ?body) "") ResearchPmcArticle) { front: { "article-meta": { "article-id": [] } } }))) (emit PMC_DECODED { rawBody: ?body, body: (default (bytes/to-string ?body) ""), identityValid: (array/some (object/get (object/get (default @article.front { "article-meta": { "article-id": [] } }) (quote "article-meta") { "article-id": [] }) (quote "article-id") []) (fn id (and (= (object/get @id (quote "@pub-id-type") "") pmcid) (= (object/get @id (quote "#text") "") @entity.identifier)))) }))
+      SOURCE_REPLIED -> decoding when (and (= ?key @entity.requestId) (>= ?status 200) (< ?status 300) (= @entity.provider crossref_metadata))
+        (let ((parsed (default (json/parse (default (bytes/to-string ?body) "") ResearchCrossrefResponse) { status: "", message: { DOI: "", "updated-by": [] } }))) (emit CROSSREF_DECODED { rawBody: ?body, body: (default (bytes/to-string ?body) ""), valid: (= @parsed.status ok), doi: @parsed.message.DOI, updates: (array/map (default (object/get @parsed.message (quote "updated-by") []) []) (fn u { doi: @u.DOI, type: @u.type, source: (default @u.source "") })) }))
+    }
+
+    state decoding {
+      INIT -> decoding
+      PMC_DECODED -> idle when (not ?identityValid)
+        (set @entity.active false)
+        (emit SOURCE_UNAVAILABLE { requestId: @entity.requestId, claimId: @entity.claimId, provider: @entity.provider, kind: identity_unverified, uri: @entity.uri, rawBody: ?rawBody, body: ?body, versionId: (default (hash/sha 256 ?rawBody hex bytes) ""), retrievedAt: @now, reason: "The XML does not identify the requested PMCID; no source result was accepted.", costUnits: 1, fetches: 1 })
+      PMC_DECODED -> idle when ?identityValid
+        (set @entity.active false)
+        (emit SOURCE_RESULT { requestId: @entity.requestId, claimId: @entity.claimId, provider: @entity.provider, identifier: @entity.identifier, uri: @entity.uri, body: ?body, rawBody: ?rawBody, versionId: (default (hash/sha 256 ?body hex) ""), retrievedAt: @now, metadataOnly: false, verifiedDirectly: false, sourceStatus: retrieved, retractionStatus: unknown, updates: [], costUnits: 1, fetches: 1, complete: true, reason: "The full XML identifies the requested PMCID. Its claims, scope, license and scientific conclusions still require checking." })
+      CROSSREF_DECODED -> idle when (or (not ?valid) (!= (str/lower ?doi) (str/lower @entity.identifier)))
+        (set @entity.active false)
+        (emit SOURCE_UNAVAILABLE { requestId: @entity.requestId, claimId: @entity.claimId, provider: @entity.provider, kind: malformed, uri: @entity.uri, rawBody: ?rawBody, body: ?body, versionId: (default (hash/sha 256 ?rawBody hex bytes) ""), retrievedAt: @now, reason: "Crossref returned malformed metadata or a DOI different from the requested source.", costUnits: 1, fetches: 1 })
+      CROSSREF_DECODED -> idle when (and ?valid (= (str/lower ?doi) (str/lower @entity.identifier)))
+        (set @entity.active false)
+        (emit SOURCE_RESULT { requestId: @entity.requestId, claimId: @entity.claimId, provider: @entity.provider, identifier: @entity.identifier, uri: @entity.uri, body: ?body, rawBody: ?rawBody, versionId: (default (hash/sha 256 ?body hex) ""), retrievedAt: @now, metadataOnly: true, verifiedDirectly: false, sourceStatus: retrieved, retractionStatus: (if (array/some ?updates (fn u (= @u.type retraction))) retracted (if (array/some ?updates (fn u (= @u.type correction))) corrected unknown)), updates: ?updates, costUnits: 1, fetches: 1, complete: false, reason: "Crossref provides deposited metadata and update notices. Missing notices do not clear a source, and metadata is not direct verification of a claim." })
+    }
+
+    emits {
+      CROSSREF_SEND { key : string!, method : string!, target : string!, headers : [ResearchSourceHeader]!, body : bytes!, stream : string! }
+      EUROPEPMC_SEND { key : string!, method : string!, target : string!, headers : [ResearchSourceHeader]!, body : bytes!, stream : string! }
+      CROSSREF_DECODED { rawBody : bytes!, body : string!, valid : boolean!, doi : string!, updates : [ResearchSourceUpdate]! }
+      PMC_DECODED { rawBody : bytes!, body : string!, identityValid : boolean! }
+      SOURCE_RESULT -> external {
+        requestId : string!
+        claimId : string!
+        provider : "crossref_metadata" | "europepmc_fulltext"!
+        identifier : string!
+        uri : string!
+        body : string!
+        rawBody : bytes!
+        versionId : string!
+        retrievedAt : instant!
+        metadataOnly : boolean!
+        verifiedDirectly : boolean!
+        sourceStatus : "retrieved" | "unknown"!
+        retractionStatus : "retracted" | "corrected" | "unknown"!
+        updates : [ResearchSourceUpdate]!
+        costUnits : number!
+        fetches : number!
+        complete : boolean!
+        reason : string!
+      }
+        @description "The complete retrieved body and its source-tagged provenance; verifiedDirectly remains false until a separate assessment checks a precise claim against it."
+      SOURCE_UNAVAILABLE -> external { requestId : string!, claimId : string!, provider : "crossref_metadata" | "europepmc_fulltext"!, kind : string!, reason : string!, costUnits : number!, fetches : number!, uri : string?, body : string?, rawBody : bytes?, versionId : string?, retrievedAt : instant? }
+        @description "No usable source result; the original claim remains unknown. Costs count attempts, including failed attempts."
+      SOURCE_CANCELLED -> external { requestId : string!, claimId : string!, costUnits : number!, fetches : number! }
+        @description "Results were revoked; the already issued bounded fetch may still finish, and its late result is ignored."
+    }
+
+    listens {
+      CrossrefFetch.HTTP_REPLIED -> SOURCE_REPLIED
+      EuropePmcFetch.HTTP_REPLIED -> SOURCE_REPLIED
+      CrossrefFetch.HTTP_FAILED -> SOURCE_FAILED
+      EuropePmcFetch.HTTP_FAILED -> SOURCE_FAILED
+      SOURCE_LOOKUP -> input { requestId : string!, claimId : string!, provider : "crossref_metadata" | "europepmc_fulltext"!, identifier : string!, consent : boolean!, remainingFetches : number!, remainingUnits : number! }
+        @description "Fetch a DOI metadata record or an explicit PMCID full-text article only after remote consent and a one-fetch, one-unit budget reservation. Request ids must be unique for the session."
+      SOURCE_CANCEL -> input { requestId : string! }
+        @description "Revoke the matching pending lookup; no late reply becomes an assessment."
+      SOURCE_REPLIED { key : string!, status : number!, headers : Map string string, body : bytes! }
+      SOURCE_FAILED { key : string!, error : string!, kind : string! }
+    }
+  }
+
+  page boot as SourcesBoot -> SourceLookup, CrossrefFetch, EuropePmcFetch
+}

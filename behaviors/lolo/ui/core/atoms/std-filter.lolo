@@ -25,6 +25,9 @@ orbital FilterTargetOrbital {
     state idle {
       INIT -> idle
         (fetch FilterTarget { limit: @config.maxRows, emit: { failure: FilterTargetLoadFailed } })
+        (set @entity.selections @config.initialSelections)
+        (when (> (array/len @config.initialSelections) 0) (emit FILTERS_APPLIED { entity: @config.filteredEntity, selections: @entity.selections }))
+        (when (> (array/len @config.initialSelections) 0) (emit FILTER { entity: @config.filteredEntity, field: (object/get (array/first @config.initialSelections) field), value: (object/get (array/first @config.initialSelections) value) }))
         (when (> (array/len @config.optionSources) 0) (fetch @config.optionsEntity { limit: @config.maxRows, emit: { failure: FilterTargetLoadFailed, success: FilterOptionsLoaded1 } }))
         (when (> (array/len @config.optionSources) 1) (fetch @config.optionsEntity2 { limit: @config.maxRows, emit: { failure: FilterTargetLoadFailed, success: FilterOptionsLoaded2 } }))
         (when (> (array/len @config.optionSources) 2) (fetch @config.optionsEntity3 { limit: @config.maxRows, emit: { failure: FilterTargetLoadFailed, success: FilterOptionsLoaded3 } }))
@@ -37,6 +40,7 @@ orbital FilterTargetOrbital {
             filters: (array/map (array/map @config.filters (fn c (let ((r (array/find @entity.resolvedFilters (fn x (= (object/get @x field) (object/get @c field)))))) (if (= @r null) @c (object/set (object/set @c options (object/get @r options)) optionLabels (object/get @r optionLabels)))))) (fn d (if (and @entity.countsLoaded (array/includes @config.countFields (object/get @d field))) (object/set @d optionLabels (array/reduce (default (object/get @d options) []) {} (fn (acc o) (object/set @acc @o (str/concat (default (object/get (default (object/get @d optionLabels) {}) @o) @o) @config.countSeparator (array/len (array/filter @entity.countRows (fn r (= (object/get @r (object/get @d field)) @o))))))))) @d)))
             allLabel: (if (and @entity.countsLoaded (> (array/len @config.countFields) 0)) (str/concat (i18n/t "all") @config.countSeparator (array/len @entity.countRows)) "")
             look: @config.filterBarLook
+            selections: @entity.selections
             variant: @config.filterBarVariant
             type: filter-group
           }] [])
@@ -55,6 +59,7 @@ orbital FilterTargetOrbital {
             filters: (array/map (array/map @config.filters (fn c (let ((r (array/find @entity.resolvedFilters (fn x (= (object/get @x field) (object/get @c field)))))) (if (= @r null) @c (object/set (object/set @c options (object/get @r options)) optionLabels (object/get @r optionLabels)))))) (fn d (if (and @entity.countsLoaded (array/includes @config.countFields (object/get @d field))) (object/set @d optionLabels (array/reduce (default (object/get @d options) []) {} (fn (acc o) (object/set @acc @o (str/concat (default (object/get (default (object/get @d optionLabels) {}) @o) @o) @config.countSeparator (array/len (array/filter @entity.countRows (fn r (= (object/get @r (object/get @d field)) @o))))))))) @d)))
             allLabel: (if (and @entity.countsLoaded (> (array/len @config.countFields) 0)) (str/concat (i18n/t "all") @config.countSeparator (array/len @entity.countRows)) "")
             look: @config.filterBarLook
+            selections: @entity.selections
             variant: @config.filterBarVariant
             type: filter-group
           }] [])
@@ -73,6 +78,7 @@ orbital FilterTargetOrbital {
             filters: (array/map (array/map @config.filters (fn c (let ((r (array/find @entity.resolvedFilters (fn x (= (object/get @x field) (object/get @c field)))))) (if (= @r null) @c (object/set (object/set @c options (object/get @r options)) optionLabels (object/get @r optionLabels)))))) (fn d (if (and @entity.countsLoaded (array/includes @config.countFields (object/get @d field))) (object/set @d optionLabels (array/reduce (default (object/get @d options) []) {} (fn (acc o) (object/set @acc @o (str/concat (default (object/get (default (object/get @d optionLabels) {}) @o) @o) @config.countSeparator (array/len (array/filter @entity.countRows (fn r (= (object/get @r (object/get @d field)) @o))))))))) @d)))
             allLabel: (if (and @entity.countsLoaded (> (array/len @config.countFields) 0)) (str/concat (i18n/t "all") @config.countSeparator (array/len @entity.countRows)) "")
             look: @config.filterBarLook
+            selections: @entity.selections
             variant: @config.filterBarVariant
             type: filter-group
           }] [])
@@ -91,6 +97,7 @@ orbital FilterTargetOrbital {
             filters: (array/map (array/map @config.filters (fn c (let ((r (array/find @entity.resolvedFilters (fn x (= (object/get @x field) (object/get @c field)))))) (if (= @r null) @c (object/set (object/set @c options (object/get @r options)) optionLabels (object/get @r optionLabels)))))) (fn d (if (and @entity.countsLoaded (array/includes @config.countFields (object/get @d field))) (object/set @d optionLabels (array/reduce (default (object/get @d options) []) {} (fn (acc o) (object/set @acc @o (str/concat (default (object/get (default (object/get @d optionLabels) {}) @o) @o) @config.countSeparator (array/len (array/filter @entity.countRows (fn r (= (object/get @r (object/get @d field)) @o))))))))) @d)))
             allLabel: (if (and @entity.countsLoaded (> (array/len @config.countFields) 0)) (str/concat (i18n/t "all") @config.countSeparator (array/len @entity.countRows)) "")
             look: @config.filterBarLook
+            selections: @entity.selections
             variant: @config.filterBarVariant
             type: filter-group
           }] [])
@@ -110,6 +117,7 @@ orbital FilterTargetOrbital {
             filters: (array/map (array/map @config.filters (fn c (let ((r (array/find @entity.resolvedFilters (fn x (= (object/get @x field) (object/get @c field)))))) (if (= @r null) @c (object/set (object/set @c options (object/get @r options)) optionLabels (object/get @r optionLabels)))))) (fn d (if (and @entity.countsLoaded (array/includes @config.countFields (object/get @d field))) (object/set @d optionLabels (array/reduce (default (object/get @d options) []) {} (fn (acc o) (object/set @acc @o (str/concat (default (object/get (default (object/get @d optionLabels) {}) @o) @o) @config.countSeparator (array/len (array/filter @entity.countRows (fn r (= (object/get @r (object/get @d field)) @o))))))))) @d)))
             allLabel: (if (and @entity.countsLoaded (> (array/len @config.countFields) 0)) (str/concat (i18n/t "all") @config.countSeparator (array/len @entity.countRows)) "")
             look: @config.filterBarLook
+            selections: @entity.selections
             variant: @config.filterBarVariant
             type: filter-group
           }] [])
@@ -131,6 +139,7 @@ orbital FilterTargetOrbital {
             filters: (array/map (array/map @config.filters (fn c (let ((r (array/find @entity.resolvedFilters (fn x (= (object/get @x field) (object/get @c field)))))) (if (= @r null) @c (object/set (object/set @c options (object/get @r options)) optionLabels (object/get @r optionLabels)))))) (fn d (if (and @entity.countsLoaded (array/includes @config.countFields (object/get @d field))) (object/set @d optionLabels (array/reduce (default (object/get @d options) []) {} (fn (acc o) (object/set @acc @o (str/concat (default (object/get (default (object/get @d optionLabels) {}) @o) @o) @config.countSeparator (array/len (array/filter @entity.countRows (fn r (= (object/get @r (object/get @d field)) @o))))))))) @d)))
             allLabel: (if (and @entity.countsLoaded (> (array/len @config.countFields) 0)) (str/concat (i18n/t "all") @config.countSeparator (array/len @entity.countRows)) "")
             look: @config.filterBarLook
+            selections: @entity.selections
             variant: @config.filterBarVariant
             type: filter-group
           }] [])
@@ -154,6 +163,7 @@ orbital FilterTargetOrbital {
             filters: (array/map (array/map @config.filters (fn c (let ((r (array/find @entity.resolvedFilters (fn x (= (object/get @x field) (object/get @c field)))))) (if (= @r null) @c (object/set (object/set @c options (object/get @r options)) optionLabels (object/get @r optionLabels)))))) (fn d (if (and @entity.countsLoaded (array/includes @config.countFields (object/get @d field))) (object/set @d optionLabels (array/reduce (default (object/get @d options) []) {} (fn (acc o) (object/set @acc @o (str/concat (default (object/get (default (object/get @d optionLabels) {}) @o) @o) @config.countSeparator (array/len (array/filter @entity.countRows (fn r (= (object/get @r (object/get @d field)) @o))))))))) @d)))
             allLabel: (if (and @entity.countsLoaded (> (array/len @config.countFields) 0)) (str/concat (i18n/t "all") @config.countSeparator (array/len @entity.countRows)) "")
             look: @config.filterBarLook
+            selections: @entity.selections
             variant: @config.filterBarVariant
             type: filter-group
           }] [])
@@ -258,6 +268,11 @@ orbital FilterTargetOrbital {
         @label "Filter controls"
         @description "Field, label, control type, and options for each filter input. numberrange renders a min/max slider pair (bounded by min/max/step) and emits one FILTER per side as `<field>_min` / `<field>_max`, mirroring daterange's `<field>_from` / `<field>_to` convention."
         @synonyms "numeric range, price range, min max, slider filter, range filter, threshold filter"
+        @tier "presentation"
+      initialSelections : [FilterSelection] = []
+        @label "Facets selected when the bar first draws"
+        @description "One entry per facet that starts selected, as { field, value }. The bar opens with those chips chosen, FILTERS_APPLIED carries them, and the first one is emitted on the filter event so a listening list starts narrowed; the list's own first load must apply the same value. Clear still empties the set."
+        @synonyms "default filter, preselected filter, starting filter, default selection"
         @tier "presentation"
       filteredEntity : entity = FilterTarget
         @label "Filtered entity"

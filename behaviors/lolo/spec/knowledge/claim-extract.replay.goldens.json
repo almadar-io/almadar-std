@@ -1,0 +1,511 @@
+{
+ "atom": "knowledge/atoms/std-claim-extract.lolo",
+ "trait": "ClaimExtraction",
+ "cases": [
+  {
+   "id": "anchored-qualifier-preserved-and-review-required",
+   "steps": [
+    {
+     "from": "extracting",
+     "entity": {
+      "id": "run",
+      "requestId": "r1",
+      "tab": 7,
+      "url": "https://example.com/article",
+      "elements": [
+       {
+        "elementId": "e1",
+        "fields": {
+         "text": "A may help. It does not prove causation."
+        }
+       }
+      ]
+     },
+     "event": "MODEL_REPLIED",
+     "payload": {
+      "key": "r1",
+      "reply": "{\"claims\": [{\"elementId\": \"e1\", \"canonicalText\": \"A may help.\", \"verbatimQuote\": \"A may help.\", \"claimKind\": \"empirical\", \"domainIds\": [\"medicine\"], \"quantifiedScope\": \"In the observed group\", \"premises\": [\"observational association\"], \"statedCertainty\": \"may\"}]}"
+     },
+     "expect": {
+      "fired": true,
+      "state": "checking",
+      "emits": [
+       {
+        "event": "CHECK_PROPOSED"
+       },
+       {
+        "event": "EXTRACTED",
+        "payload": {
+         "requestId": "r1",
+         "tab": 7,
+         "url": "https://example.com/article",
+         "claims": [
+          {
+           "elementId": "e1",
+           "canonicalText": "A may help.",
+           "verbatimQuote": "A may help.",
+           "claimKind": "empirical",
+           "domainIds": [
+            "medicine"
+           ],
+           "quantifiedScope": "In the observed group",
+           "premises": [
+            "observational association"
+           ],
+           "statedCertainty": "may",
+           "id": "r1:0",
+           "reviewNeeded": true
+          }
+         ]
+        }
+       }
+      ],
+      "neverEmits": [
+       "EXTRACTION_FAILED"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "fabricated-quote-rejected",
+   "steps": [
+    {
+     "from": "extracting",
+     "entity": {
+      "id": "run",
+      "requestId": "r1",
+      "tab": 7,
+      "url": "https://example.com/article",
+      "elements": [
+       {
+        "elementId": "e1",
+        "fields": {
+         "text": "A may help. It does not prove causation."
+        }
+       }
+      ]
+     },
+     "event": "MODEL_REPLIED",
+     "payload": {
+      "key": "r1",
+      "reply": "{\"claims\": [{\"elementId\": \"e1\", \"canonicalText\": \"A may help.\", \"verbatimQuote\": \"A proves causation.\", \"claimKind\": \"empirical\", \"domainIds\": [\"medicine\"], \"quantifiedScope\": \"In the observed group\", \"premises\": [\"observational association\"], \"statedCertainty\": \"may\"}]}"
+     },
+     "expect": {
+      "fired": true,
+      "state": "checking",
+      "emits": [
+       {
+        "event": "CHECK_PROPOSED"
+       },
+       {
+        "event": "EXTRACTION_FAILED"
+       }
+      ],
+      "neverEmits": [
+       "EXTRACTED"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "wrong-element-rejected",
+   "steps": [
+    {
+     "from": "extracting",
+     "entity": {
+      "id": "run",
+      "requestId": "r1",
+      "tab": 7,
+      "url": "https://example.com/article",
+      "elements": [
+       {
+        "elementId": "e1",
+        "fields": {
+         "text": "A may help. It does not prove causation."
+        }
+       }
+      ]
+     },
+     "event": "MODEL_REPLIED",
+     "payload": {
+      "key": "r1",
+      "reply": "{\"claims\": [{\"elementId\": \"other\", \"canonicalText\": \"A may help.\", \"verbatimQuote\": \"A may help.\", \"claimKind\": \"empirical\", \"domainIds\": [\"medicine\"], \"quantifiedScope\": \"In the observed group\", \"premises\": [\"observational association\"], \"statedCertainty\": \"may\"}]}"
+     },
+     "expect": {
+      "fired": true,
+      "state": "checking",
+      "emits": [
+       {
+        "event": "CHECK_PROPOSED"
+       },
+       {
+        "event": "EXTRACTION_FAILED"
+       }
+      ],
+      "neverEmits": [
+       "EXTRACTED"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "empty-quote-rejected",
+   "steps": [
+    {
+     "from": "extracting",
+     "entity": {
+      "id": "run",
+      "requestId": "r1",
+      "tab": 7,
+      "url": "https://example.com/article",
+      "elements": [
+       {
+        "elementId": "e1",
+        "fields": {
+         "text": "A may help. It does not prove causation."
+        }
+       }
+      ]
+     },
+     "event": "MODEL_REPLIED",
+     "payload": {
+      "key": "r1",
+      "reply": "{\"claims\": [{\"elementId\": \"e1\", \"canonicalText\": \"A may help.\", \"verbatimQuote\": \"\", \"claimKind\": \"empirical\", \"domainIds\": [\"medicine\"], \"quantifiedScope\": \"In the observed group\", \"premises\": [\"observational association\"], \"statedCertainty\": \"may\"}]}"
+     },
+     "expect": {
+      "fired": true,
+      "state": "checking",
+      "emits": [
+       {
+        "event": "CHECK_PROPOSED"
+       },
+       {
+        "event": "EXTRACTION_FAILED"
+       }
+      ],
+      "neverEmits": [
+       "EXTRACTED"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "empty-proposition-rejected",
+   "steps": [
+    {
+     "from": "extracting",
+     "entity": {
+      "id": "run",
+      "requestId": "r1",
+      "tab": 7,
+      "url": "https://example.com/article",
+      "elements": [
+       {
+        "elementId": "e1",
+        "fields": {
+         "text": "A may help. It does not prove causation."
+        }
+       }
+      ]
+     },
+     "event": "MODEL_REPLIED",
+     "payload": {
+      "key": "r1",
+      "reply": "{\"claims\": [{\"elementId\": \"e1\", \"canonicalText\": \"\", \"verbatimQuote\": \"A may help.\", \"claimKind\": \"empirical\", \"domainIds\": [\"medicine\"], \"quantifiedScope\": \"In the observed group\", \"premises\": [\"observational association\"], \"statedCertainty\": \"may\"}]}"
+     },
+     "expect": {
+      "fired": true,
+      "state": "checking",
+      "emits": [
+       {
+        "event": "CHECK_PROPOSED"
+       },
+       {
+        "event": "EXTRACTION_FAILED"
+       }
+      ],
+      "neverEmits": [
+       "EXTRACTED"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "unknown-method-rejected",
+   "steps": [
+    {
+     "from": "extracting",
+     "entity": {
+      "id": "run",
+      "requestId": "r1",
+      "tab": 7,
+      "url": "https://example.com/article",
+      "elements": [
+       {
+        "elementId": "e1",
+        "fields": {
+         "text": "A may help. It does not prove causation."
+        }
+       }
+      ]
+     },
+     "event": "MODEL_REPLIED",
+     "payload": {
+      "key": "r1",
+      "reply": "{\"claims\": [{\"elementId\": \"e1\", \"canonicalText\": \"A may help.\", \"verbatimQuote\": \"A may help.\", \"claimKind\": \"prestigious\", \"domainIds\": [\"medicine\"], \"quantifiedScope\": \"In the observed group\", \"premises\": [\"observational association\"], \"statedCertainty\": \"may\"}]}"
+     },
+     "expect": {
+      "fired": true,
+      "state": "checking",
+      "emits": [
+       {
+        "event": "CHECK_PROPOSED"
+       },
+       {
+        "event": "EXTRACTION_FAILED"
+       }
+      ],
+      "neverEmits": [
+       "EXTRACTED"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "malformed-json-is-failure-not-empty-success",
+   "steps": [
+    {
+     "from": "extracting",
+     "entity": {
+      "id": "run",
+      "requestId": "r1",
+      "tab": 7,
+      "url": "https://example.com/article",
+      "elements": [
+       {
+        "elementId": "e1",
+        "fields": {
+         "text": "A may help. It does not prove causation."
+        }
+       }
+      ]
+     },
+     "event": "MODEL_REPLIED",
+     "payload": {
+      "key": "r1",
+      "reply": "broken json"
+     },
+     "expect": {
+      "fired": true,
+      "state": "checking",
+      "emits": [
+       {
+        "event": "CHECK_PROPOSED"
+       },
+       {
+        "event": "EXTRACTION_FAILED"
+       }
+      ],
+      "neverEmits": [
+       "EXTRACTED"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "missing-required-field-is-failure",
+   "steps": [
+    {
+     "from": "extracting",
+     "entity": {
+      "id": "run",
+      "requestId": "r1",
+      "tab": 7,
+      "url": "https://example.com/article",
+      "elements": [
+       {
+        "elementId": "e1",
+        "fields": {
+         "text": "A may help. It does not prove causation."
+        }
+       }
+      ]
+     },
+     "event": "MODEL_REPLIED",
+     "payload": {
+      "key": "r1",
+      "reply": "{\"claims\": [{\"elementId\": \"e1\", \"verbatimQuote\": \"A may help.\", \"claimKind\": \"empirical\", \"domainIds\": [\"medicine\"], \"quantifiedScope\": \"In the observed group\", \"premises\": [\"observational association\"], \"statedCertainty\": \"may\"}]}"
+     },
+     "expect": {
+      "fired": true,
+      "state": "checking",
+      "emits": [
+       {
+        "event": "CHECK_PROPOSED"
+       },
+       {
+        "event": "EXTRACTION_FAILED"
+       }
+      ],
+      "neverEmits": [
+       "EXTRACTED"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "late-reply-cannot-complete-another-request",
+   "steps": [
+    {
+     "from": "extracting",
+     "entity": {
+      "id": "run",
+      "requestId": "r1",
+      "tab": 7,
+      "url": "https://example.com/article",
+      "elements": [
+       {
+        "elementId": "e1",
+        "fields": {
+         "text": "A may help. It does not prove causation."
+        }
+       }
+      ]
+     },
+     "event": "MODEL_REPLIED",
+     "payload": {
+      "key": "old",
+      "reply": "{\"claims\": [{\"elementId\": \"e1\", \"canonicalText\": \"A may help.\", \"verbatimQuote\": \"A may help.\", \"claimKind\": \"empirical\", \"domainIds\": [\"medicine\"], \"quantifiedScope\": \"In the observed group\", \"premises\": [\"observational association\"], \"statedCertainty\": \"may\"}]}"
+     },
+     "expect": {
+      "fired": false,
+      "state": "extracting",
+      "neverEmits": [
+       "EXTRACTED",
+       "EXTRACTION_FAILED"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "empty-page-is-empty-extraction-not-a-verdict",
+   "steps": [
+    {
+     "event": "EXTRACT",
+     "payload": {
+      "requestId": "r2",
+      "tab": 7,
+      "url": "https://example.com/article",
+      "elements": []
+     },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "emits": [
+       {
+        "event": "EXTRACTED",
+        "payload": {
+         "requestId": "r2",
+         "claims": []
+        }
+       }
+      ],
+      "neverEmits": [
+       "ASK_MODEL"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "cancel-only-matching-request",
+   "steps": [
+    {
+     "from": "extracting",
+     "entity": {
+      "id": "run",
+      "requestId": "r1",
+      "tab": 7,
+      "url": "https://example.com/article",
+      "elements": [
+       {
+        "elementId": "e1",
+        "fields": {
+         "text": "A may help. It does not prove causation."
+        }
+       }
+      ]
+     },
+     "event": "EXTRACT_CANCEL",
+     "payload": {
+      "requestId": "r1"
+     },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "emits": [
+       {
+        "event": "CANCEL_MODEL",
+        "payload": {
+         "key": "r1"
+        }
+       },
+       {
+        "event": "EXTRACTION_CANCELLED",
+        "payload": {
+         "requestId": "r1"
+        }
+       }
+      ],
+      "neverEmits": [
+       "EXTRACTED"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "cancel-other-request-is-no-op",
+   "steps": [
+    {
+     "from": "extracting",
+     "entity": {
+      "id": "run",
+      "requestId": "r1",
+      "tab": 7,
+      "url": "https://example.com/article",
+      "elements": [
+       {
+        "elementId": "e1",
+        "fields": {
+         "text": "A may help. It does not prove causation."
+        }
+       }
+      ]
+     },
+     "event": "EXTRACT_CANCEL",
+     "payload": {
+      "requestId": "old"
+     },
+     "expect": {
+      "fired": false,
+      "state": "extracting",
+      "neverEmits": [
+       "CANCEL_MODEL",
+       "EXTRACTION_CANCELLED"
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}

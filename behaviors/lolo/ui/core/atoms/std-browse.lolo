@@ -5,9 +5,10 @@ app std-browse [
   kv: { answers: [read, write] }
 ]
 type BadgeColor = "default" | "primary" | "secondary" | "success" | "warning" | "danger" | "error" | "info" | "neutral" | "destructive"
-type BrowseFieldSpec = { name : field @entity!, label : string, variant : h3 | h4 | overline | avatar | body | caption | badge | small | progress, icon : string, format : date | time | datetime | currency | number | boolean | percent, key : string, header : string, colorMap : Map string BadgeColor, labels : Map string string }
+type BrowseFieldSpec = { name : field @entity!, label : string, variant : h3 | h4 | overline | avatar | body | caption | badge | small | progress, icon : string, format : date | time | datetime | currency | number | boolean | percent, key : string, header : string, colorMap : Map string BadgeColor, labels : Map string string, emptyValue : string, emptyOnZero : boolean, tone : "negative" }
 type ItemAction = { label : string!, event : event, navigatesTo : string | SExpr, variant : primary | secondary | ghost | danger, icon : string, roles : [string], when : SExpr }
-type ColumnSpec = { key : string!, field : field @entity, header : string, label : string, width : string, align : left | center | right, className : string, weight : normal | medium | semibold, format : badge | date | datetime | currency | number | percent | boolean, icon : icon, sortable : boolean, colorMap : Map string BadgeColor, labels : Map string string, variant : h3 | h4, keys : [string], separator : string }
+type ColumnSpec = { key : string!, field : field @entity, header : string, label : string, width : string, align : left | center | right, className : string, weight : normal | medium | semibold, format : badge | date | datetime | currency | number | percent | boolean | bar, icon : icon, sortable : boolean, colorMap : Map string BadgeColor, labels : Map string string, iconMap : Map string string, variant : h3 | h4, keys : [string], separator : string, emptyValue : string, emptyOnZero : boolean, tone : "negative" }
+type MobileCardSpec = { primary : string!, secondary : string, meta : [string] }
 type FilterSpec = { field : string!, label : string, options : [string], optionLabels : Map string string, primary : boolean }
 type BrowseItemRelatedRow = { id : string! }
 orbital BrowseItemOrbital {
@@ -91,7 +92,7 @@ orbital BrowseItemOrbital {
         })
         (when @config.keptCopy (emit BROWSE_ASK { key: (str/concat @config.keptKey ":" (default ?id @entity.browseParentId)) }))
         (if @config.keptCopy
-          (render-ui main <Kept.traits.BrowseKeptView linkedEntity={BrowseItem} keptKey={(str/concat @config.keptKey ":" (default ?id @entity.browseParentId))} browseLook={@config.browseLook} columns={@config.columns} fields={@config.fields} cols={@config.cols} gap={@config.gap} imageField={@config.imageField} imageLook={@config.imageLook} surface={@config.surface} displayPageSize={@config.displayPageSize} itemActions={@config.itemActions} itemClickEvent={@config.itemClickEvent} maxInlineActions={@config.maxInlineActions} viewerRole={@config.viewerRole} emptyTitle={@config.emptyTitle} emptyDescription={@config.emptyDescription} emptyIcon={@config.emptyIcon} />)
+          (render-ui main <Kept.traits.BrowseKeptView linkedEntity={BrowseItem} keptKey={(str/concat @config.keptKey ":" (default ?id @entity.browseParentId))} browseLook={@config.browseLook} columns={@config.columns} fields={@config.fields} cols={@config.cols} gap={@config.gap} imageField={@config.imageField} imageLook={@config.imageLook} surface={@config.surface} displayPageSize={@config.displayPageSize} itemActions={@config.itemActions} itemClickEvent={@config.itemClickEvent} maxInlineActions={@config.maxInlineActions} viewerRole={@config.viewerRole} emptyTitle={@config.emptyTitle} emptyDescription={@config.emptyDescription} emptyIcon={@config.emptyIcon} mobileCard={@config.mobileCard} />)
           (if (= @config.browseLook gallery)
             (render-ui main { type: skeleton, variant: grid, rows: 6 })
             (if (or (= @config.browseLook feed) (= @config.browseLook master-detail) (= @config.browseLook triage) (= @config.browseLook list))
@@ -155,7 +156,7 @@ orbital BrowseItemOrbital {
           offset: 0
         })
         (when @config.keptCopy (emit BROWSE_ASK { key: (str/concat @config.keptKey ":" (default ?id @entity.browseParentId)) }))
-        (when @config.keptCopy (render-ui main <Kept.traits.BrowseKeptView linkedEntity={BrowseItem} keptKey={(str/concat @config.keptKey ":" (default ?id @entity.browseParentId))} browseLook={@config.browseLook} columns={@config.columns} fields={@config.fields} cols={@config.cols} gap={@config.gap} imageField={@config.imageField} imageLook={@config.imageLook} surface={@config.surface} displayPageSize={@config.displayPageSize} itemActions={@config.itemActions} itemClickEvent={@config.itemClickEvent} maxInlineActions={@config.maxInlineActions} viewerRole={@config.viewerRole} emptyTitle={@config.emptyTitle} emptyDescription={@config.emptyDescription} emptyIcon={@config.emptyIcon} />))
+        (when @config.keptCopy (render-ui main <Kept.traits.BrowseKeptView linkedEntity={BrowseItem} keptKey={(str/concat @config.keptKey ":" (default ?id @entity.browseParentId))} browseLook={@config.browseLook} columns={@config.columns} fields={@config.fields} cols={@config.cols} gap={@config.gap} imageField={@config.imageField} imageLook={@config.imageLook} surface={@config.surface} displayPageSize={@config.displayPageSize} itemActions={@config.itemActions} itemClickEvent={@config.itemClickEvent} maxInlineActions={@config.maxInlineActions} viewerRole={@config.viewerRole} emptyTitle={@config.emptyTitle} emptyDescription={@config.emptyDescription} emptyIcon={@config.emptyIcon} mobileCard={@config.mobileCard} />))
       ;; REFETCH_* stays in `browsing` and DOES NOT replace the data-grid
       ;; with a spinner. Replacing during search-as-you-type unmounts the
       ;; grid every keystroke and causes a visible flicker. The fetch fires
@@ -297,7 +298,7 @@ orbital BrowseItemOrbital {
         })
         (when @config.keptCopy (emit BROWSE_ASK { key: (str/concat @config.keptKey ":" (default ?id @entity.browseParentId)) }))
         (if @config.keptCopy
-          (render-ui main <Kept.traits.BrowseKeptView linkedEntity={BrowseItem} keptKey={(str/concat @config.keptKey ":" (default ?id @entity.browseParentId))} browseLook={@config.browseLook} columns={@config.columns} fields={@config.fields} cols={@config.cols} gap={@config.gap} imageField={@config.imageField} imageLook={@config.imageLook} surface={@config.surface} displayPageSize={@config.displayPageSize} itemActions={@config.itemActions} itemClickEvent={@config.itemClickEvent} maxInlineActions={@config.maxInlineActions} viewerRole={@config.viewerRole} emptyTitle={@config.emptyTitle} emptyDescription={@config.emptyDescription} emptyIcon={@config.emptyIcon} />)
+          (render-ui main <Kept.traits.BrowseKeptView linkedEntity={BrowseItem} keptKey={(str/concat @config.keptKey ":" (default ?id @entity.browseParentId))} browseLook={@config.browseLook} columns={@config.columns} fields={@config.fields} cols={@config.cols} gap={@config.gap} imageField={@config.imageField} imageLook={@config.imageLook} surface={@config.surface} displayPageSize={@config.displayPageSize} itemActions={@config.itemActions} itemClickEvent={@config.itemClickEvent} maxInlineActions={@config.maxInlineActions} viewerRole={@config.viewerRole} emptyTitle={@config.emptyTitle} emptyDescription={@config.emptyDescription} emptyIcon={@config.emptyIcon} mobileCard={@config.mobileCard} />)
           (if (= @config.browseLook gallery)
             (render-ui main { type: skeleton, variant: grid, rows: 6 })
             (if (or (= @config.browseLook feed) (= @config.browseLook master-detail) (= @config.browseLook triage) (= @config.browseLook list))
@@ -638,6 +639,15 @@ orbital BrowseItemOrbital {
         @description "The dense/feed/gallery looks embed their own search box above the rows. Set false when the page already provides a search affordance (a toolbar Search molecule), so the surface shows one search box instead of two."
         @synonyms "inline search, list search, built-in search, show search, duplicate search"
         @tier "presentation"
+      mobileCard : MobileCardSpec?
+        @label "Phone card layout"
+        @description "Dense look only: under phone width each row draws as a card, the primary column as its title, the secondary column under it and the meta columns on one quiet line. Unset keeps the table at every width."
+        @tier "presentation"
+      searchInFilterBar : boolean = false
+        @label "Put the search box in the filter bar?"
+        @description "The table and dense looks draw the search box on the same row as the filter bar when filters is non-empty, instead of a row of its own above it. Off (the default) keeps the search box on its own row. Ignored while bodySearch is false or filters is empty."
+        @synonyms "search in filter bar, one toolbar row, search beside filters"
+        @tier "presentation"
       searchPlaceholder : string = (i18n/t "search")
         @label "Search box placeholder text"
         @description "Hint text inside the list search box (e.g. 'Search orders…')."
@@ -688,7 +698,7 @@ orbital BrowseItemOrbital {
         @synonyms "record actions, detail actions, pane actions"
         @tier "presentation"
       bodyContent : render-ui = {
-        children: [(if @config.bodySearch {
+        children: [(if (and @config.bodySearch (not (and @config.searchInFilterBar (> (array/len @config.filters) 0)))) {
           children: [{
             className: "w-full max-w-md"
             clearable: true
@@ -705,13 +715,20 @@ orbital BrowseItemOrbital {
           gap: none
           type: stack
         }), (if (> (array/len @config.filters) 0) {
-          children: [{
+          children: (array/concat (if (and @config.bodySearch @config.searchInFilterBar) [{
+            className: "w-full max-w-md"
+            clearable: true
+            event: REFETCH_QUERY
+            placeholder: @config.searchPlaceholder
+            aria-label: @config.searchPlaceholder
+            type: search-input
+          }] []) [{
             entity: BrowseItem
             event: REFETCH_FILTER
             filters: @config.filters
             look: @config.filterBarLook
             type: filter-group
-          }]
+          }])
           direction: horizontal
           gap: sm
           type: stack
@@ -746,7 +763,7 @@ orbital BrowseItemOrbital {
         @label "Body content tree"
         @description "Render-ui SExpr rendered after rows load when browseLook = table (the default). Toolbar (search when bodySearch, filter bar when filters is non-empty) above the canonical data-grid call. Until 2026-08-27 this was the only one of the six looks with no search affordance at all. See denseBodyContent/feedBodyContent/galleryBodyContent for the other browseLook bodies; any may be overridden directly while inheriting the same trait, state machine, emits, and listens. Inlined directly (not via a composed sibling trait) 2026-09-08 — a separately-listening DataGrid1 sibling fired unconditionally on every BrowseItemLoaded regardless of browseLook, racing the correct body for slot main (a listens guard can't gate this: both the Rust interpreter and the TS codegen path restrict a listens guard's context to @payload only, so a browseLook config check there always evaluates undefined)."
       denseBodyContent : render-ui = {
-        children: [(if @config.bodySearch {
+        children: [(if (and @config.bodySearch (not (and @config.searchInFilterBar (> (array/len @config.filters) 0)))) {
           children: [{
             className: "w-full max-w-md"
             clearable: true
@@ -764,13 +781,20 @@ orbital BrowseItemOrbital {
           gap: none
           type: stack
         }), (if (> (array/len @config.filters) 0) {
-          children: [{
+          children: (array/concat (if (and @config.bodySearch @config.searchInFilterBar) [{
+            className: "w-full max-w-md"
+            clearable: true
+            event: REFETCH_QUERY
+            placeholder: @config.searchPlaceholder
+            aria-label: @config.searchPlaceholder
+            type: search-input
+          }] []) [{
             entity: BrowseItem
             event: REFETCH_FILTER
             filters: @config.filters
             look: @config.filterBarLook
             type: filter-group
-          }]
+          }])
           className: "px-card-md py-card-sm border-b border-[var(--color-border)]"
           direction: horizontal
           gap: sm
@@ -782,6 +806,7 @@ orbital BrowseItemOrbital {
         }), {
           children: [{
             columns: @config.columns
+            mobileCard: (as @config.mobileCard MobileCardSpec)
             entity: (array/map ?data (fn row (array/reduce @config.columns @row (fn (acc col) (if (= (array/len (object/get @col keys [])) 0) @acc (object/set @acc (object/get @col key) (str/join (array/filter (array/map (object/get @col keys []) (fn k (default (as (object/get @row @k "") string) ""))) (fn v (!= @v ""))) (default (object/get @col separator) " › "))))))))
             itemActions: (array/filter @config.itemActions (fn item (or (= (array/len (object/get @item roles [])) 0) (array/includes (object/get @item roles []) @config.viewerRole))))
             itemClickEvent: @config.itemClickEvent

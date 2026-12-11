@@ -1,0 +1,151 @@
+app std-assessment-snapshots [
+  version: "1.0.0",
+  description: "std-assessment-snapshots — immutable browser assessment snapshots. A source revision marks affected assessments stale without changing their intrinsic verdict."
+]
+
+type AssessmentSourceVersion = { sourceId : string!, version : string! }
+type AssessmentSnapshotRow = {
+  id : string!, graphId : string!, claimId : string!, scope : string!, evidenceSnapshotHash : string!, assessorVersion : string!, assessmentText : string!, sourceVersions : [AssessmentSourceVersion]!, dependencyClaimIds : [string]!, expiresAt : instant!, assessedAt : instant!, stale : boolean!, staleReason : string!
+}
+type AssessmentSnapshotRows = [AssessmentSnapshotRow]
+
+orbital AssessmentSnapshotsOrbital {
+  entity AssessmentSnapshot [persistent: assessment_snapshots, browser] {
+    @create none "A program that holds these rows signs no one in, so any visitor may create them."
+    @read none "This program declares no identity entity, so it has no signed-in viewer to scope reads to: every visitor may read these rows."
+    id : string!
+    graphId : string!
+    claimId : string!
+    scope : string!
+    evidenceSnapshotHash : string!
+    assessorVersion : string!
+    assessmentText : string!
+    sourceVersions : [AssessmentSourceVersion] = []
+    dependencyClaimIds : [string] = []
+    expiresAt : instant!
+    assessedAt : instant!
+    stale : boolean = false
+    staleReason : string = ""
+  }
+
+  entity AssessmentSnapshotRequest [runtime] {
+    id : string!
+    requestId : string = ""
+    graphId : string = ""
+    claimId : string = ""
+    scope : string = ""
+    evidenceSnapshotHash : string = ""
+    assessorVersion : string = ""
+    assessmentId : string = ""
+    assessmentText : string = ""
+    sourceVersions : [AssessmentSourceVersion] = []
+    expiresAt : instant = "1970-01-01T00:00:00Z"
+    sourceId : string = ""
+    sourceVersion : string = ""
+    retracted : boolean = false
+    affectedClaimIds : [string] = []
+    affectedSnapshotIds : [string] = []
+  }
+
+  trait KnowledgeCache -> AssessmentSnapshotRequest [client] {
+    initial: idle
+    state idle {
+      CACHE_LOOKUP -> reading
+        (set @entity.requestId ?requestId)
+        (fetch AssessmentSnapshot {
+          filter: (and (= (object/get @entity graphId) ?graphId) (= (object/get @entity claimId) ?claimId) (= (object/get @entity scope) ?scope) (= (object/get @entity evidenceSnapshotHash) ?evidenceSnapshotHash) (= (object/get @entity assessorVersion) ?assessorVersion) (= (object/get @entity stale) false))
+          orderBy: { field: assessedAt, direction: desc }
+          limit: 1
+          emit: { success: CacheRead, failure: KnowledgeFailed }
+        })
+      CACHE_STORE -> writing
+        (set @entity.requestId ?requestId)
+        (set @entity.graphId ?graphId)
+        (set @entity.claimId ?claimId)
+        (set @entity.scope ?scope)
+        (set @entity.evidenceSnapshotHash ?evidenceSnapshotHash)
+        (set @entity.assessorVersion ?assessorVersion)
+        (set @entity.assessmentId ?assessmentId)
+        (set @entity.assessmentText ?assessmentText)
+        (set @entity.sourceVersions ?sourceVersions)
+        (set @entity.expiresAt ?expiresAt)
+        (persist create AssessmentSnapshot {
+          id: ?assessmentId, graphId: ?graphId, claimId: ?claimId, scope: ?scope,
+          evidenceSnapshotHash: ?evidenceSnapshotHash, assessorVersion: ?assessorVersion,
+          assessmentText: ?assessmentText, sourceVersions: ?sourceVersions,
+          dependencyClaimIds: ?dependencyClaimIds, expiresAt: ?expiresAt, assessedAt: @now,
+          stale: false, staleReason: ""
+        } { emit: { success: CacheWritten, failure: KnowledgeFailed } })
+      SOURCE_CHANGED -> invalidating
+        (set @entity.requestId ?requestId)
+        (set @entity.sourceId ?sourceId)
+        (set @entity.sourceVersion ?version)
+        (set @entity.retracted ?retracted)
+        (fetch AssessmentSnapshot { limit: @config.maxSnapshots, emit: { success: InvalidationRead, failure: KnowledgeFailed } })
+    }
+    state reading {
+      CacheRead -> idle when (or (= (array/len ?data) 0) (array/every ?data (fn row (<= (time/diff @row.expiresAt @now "ms") 0))))
+        (emit CACHE_MISS { requestId: @entity.requestId, reason: "No current assessment matches this claim, scope, evidence snapshot and assessor version." })
+      CacheRead -> idle when (and (> (array/len ?data) 0) (array/every ?data (fn row (> (time/diff @row.expiresAt @now "ms") 0))))
+        (let ((row (array/first ?data)))
+          (emit CACHE_HIT { requestId: @entity.requestId, assessmentId: @row.id, assessmentText: @row.assessmentText, assessedAt: @row.assessedAt, expiresAt: @row.expiresAt }))
+      KnowledgeFailed -> idle
+        (emit KNOWLEDGE_FAILED { requestId: @entity.requestId, error: ?error })
+    }
+    state writing {
+      CacheWritten -> idle
+        (emit CACHE_STORED { requestId: @entity.requestId, assessmentId: @entity.assessmentId })
+      KnowledgeFailed -> idle
+        (emit KNOWLEDGE_FAILED { requestId: @entity.requestId, error: ?error })
+    }
+    state invalidating {
+      InvalidationRead -> idle when (> ?totalCount (array/len ?data))
+        (emit KNOWLEDGE_FAILED { requestId: @entity.requestId, error: "Snapshot invalidation refused a partial read; raise maxSnapshots before retrying." })
+      InvalidationRead -> prepared when (<= ?totalCount (array/len ?data))
+        (set @entity.affectedClaimIds (array/unique (array/map (array/filter ?data (fn row (array/some @row.sourceVersions (fn source (and (= @source.sourceId @entity.sourceId) (or @entity.retracted (!= @source.version @entity.sourceVersion))))))) (fn row (json/stringify [@row.graphId @row.claimId])))))
+        (set @entity.affectedSnapshotIds (array/map (array/filter ?data (fn row (or (array/includes @entity.affectedClaimIds (json/stringify [@row.graphId @row.claimId])) (array/some @row.dependencyClaimIds (fn claimId (array/includes @entity.affectedClaimIds (json/stringify [@row.graphId @claimId]))))))) (fn row @row.id)))
+        (emit InvalidationPrepared)
+      KnowledgeFailed -> idle
+        (emit KNOWLEDGE_FAILED { requestId: @entity.requestId, error: ?error })
+    }
+    state prepared {
+      InvalidationPrepared -> idle when (= (array/len @entity.affectedSnapshotIds) 0)
+        (emit CACHE_INVALIDATED { requestId: @entity.requestId, sourceId: @entity.sourceId, assessmentIds: [] })
+      InvalidationPrepared -> marking when (> (array/len @entity.affectedSnapshotIds) 0)
+        (persist batch (array/map @entity.affectedSnapshotIds (fn snapshotId ["update" "AssessmentSnapshot" @snapshotId { stale: true, staleReason: (if @entity.retracted "Source retracted; dependency assessments require re-evaluation." "Source version changed; dependency assessments require re-evaluation.") }])) { emit: { success: InvalidationWritten, failure: KnowledgeFailed } })
+    }
+    state marking {
+      InvalidationWritten -> idle when (= ?completedCount ?totalCount)
+        (emit CACHE_INVALIDATED { requestId: @entity.requestId, sourceId: @entity.sourceId, assessmentIds: @entity.affectedSnapshotIds })
+      InvalidationWritten -> idle when (!= ?completedCount ?totalCount)
+        (emit KNOWLEDGE_FAILED { requestId: @entity.requestId, error: "Not every stale marker was stored; source invalidation must be retried." })
+      KnowledgeFailed -> idle
+        (emit KNOWLEDGE_FAILED { requestId: @entity.requestId, error: ?error })
+    }
+    emits {
+      InvalidationPrepared
+      CACHE_HIT -> external { requestId : string!, assessmentId : string!, assessmentText : string!, assessedAt : instant!, expiresAt : instant! }
+      CACHE_MISS -> external { requestId : string!, reason : string! }
+      CACHE_STORED -> external { requestId : string!, assessmentId : string! }
+      CACHE_INVALIDATED -> external { requestId : string!, sourceId : string!, assessmentIds : [string]! }
+      KNOWLEDGE_FAILED -> external { requestId : string!, error : string! }
+    }
+    listens {
+      CACHE_LOOKUP -> input { requestId : string!, graphId : string!, claimId : string!, scope : string!, evidenceSnapshotHash : string!, assessorVersion : string! }
+      CACHE_STORE -> input { requestId : string!, graphId : string!, claimId : string!, scope : string!, evidenceSnapshotHash : string!, assessorVersion : string!, assessmentId : string!, assessmentText : string!, sourceVersions : [AssessmentSourceVersion]!, dependencyClaimIds : [string]!, expiresAt : instant! }
+      SOURCE_CHANGED -> input { requestId : string!, sourceId : string!, version : string!, retracted : boolean! }
+      CacheRead { data : [AssessmentSnapshotRow]!, totalCount : number! }
+      CacheWritten { id : string! }
+      InvalidationRead { data : [AssessmentSnapshotRow]!, totalCount : number! }
+      InvalidationWritten { completedCount : number!, totalCount : number! }
+      KnowledgeFailed { error : string! }
+    }
+    config {
+      maxSnapshots : number = 10000
+        @label "Snapshots read per invalidation"
+        @description "A larger history refuses invalidation until this declared read budget is raised, rather than updating only part of the history."
+        @tier "policy"
+    }
+  }
+  page boot as KnowledgeStart -> KnowledgeCache
+}
