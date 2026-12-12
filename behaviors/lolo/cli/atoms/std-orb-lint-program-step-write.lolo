@@ -129,7 +129,7 @@ orbital OrbLintProgramStepWriteOrbital {
                        (let ((w : PwWalk { node: "", keys: @ak, open: true, done: true })) @w)))))))))
             (let ((ks : [string] (array/filter (array/unique (object/get @walk "keys")) (fn k (!= @k "id")))))
              (let ((plain : [string] (array/filter @ks (fn k (= (object/get (object/get (default (array/first (array/filter (object/get @ent "fields" []) (fn f (= (object/get @f "name" "") @k)))) { name: "" }) "update" {}) "server" null) null))))
-                   (arms (let ((r (tree/fold @pol (fn (n k) (if (and (validate/array @n) (> (array/len @n) 0) (= (default (as (array/nth @n 0) PwStr) "") "or")) (array/flatten (array/slice @k 1)) [@n])) PwVal))) (if (validate/array @r) @r []))))
+                   (arms (let ((r (tree/fold @pol (fn (n k) (if (and (validate/array @n) (> (array/len @n) 0) (= (default (as (array/nth @n 0) PwStr) "") "or")) (array/flatten (array/filter (array/slice @k 1) (fn kr (validate/array @kr)))) [@n])) PwVal))) (if (validate/array @r) @r []))))
               (if (or (object/get @walk "open") (array/some @ks (fn k (str/startsWith @k (quote "@")))) (= (array/len @plain) 0) (and (not @isNone) (= (array/len @arms) 0))) @nf
                (if (and (not @isNone) (array/some @arms (fn arm (not (or (= @arm false) (array/some (if (or (validate/array @arm) (validate/string @arm)) (default (as (json/nodes @arm) PwList) []) []) (fn nd2 (and (validate/string @nd2) (!= @nd2 (quote "@user.program")) (or (= @nd2 (quote "@user")) (str/startsWith @nd2 (quote "@user.")) (str/startsWith @nd2 (quote "@user[")) (str/startsWith @nd2 (quote "@held.")))))))))))
                 @nf

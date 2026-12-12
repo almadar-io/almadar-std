@@ -8,7 +8,9 @@ app std-review-pins [
 
 type ReviewPinRow = { id : string!, subject : string!, route : string!, x : number!, y : number!, kind : "feedback" | "question"!, body : string!, authorId : string!, authorName : string!, status : "open" | "resolved"!, parentId : string!, createdAt : string!, targetTrait : string, targetPattern : string, targetText : string, targetOrbital : string, targetState : string, targetEvent : string, targetSlot : string, targetPath : string, actionStatus : string, actionLabel : string, actionDetail : string, actionOffers : [string] }
 type ReviewLink = { name : string!, version : string!, behavior : behavior!, label : string!, route : string!, path : string? }
-type ReviewProgram = { name : string, orbitals : [orbital] }
+type ReviewGrants = { env : [string]? }
+type ReviewGrantedOrbital = { osGrants : ReviewGrants? }
+type ReviewProgram = { name : string, orbitals : [orbital], osGrants : ReviewGrants? }
 type ReviewProgramRead = { program : ReviewProgram! }
 type ReviewTraitName = { name : string }
 type ReviewOrbitalTraits = { traits : [ReviewTraitName] }
@@ -952,7 +954,8 @@ orbital ReviewPinsOrbital {
       PROGRAM_ENV_UNREAD -> idle when (!= (default ?kind "") "not-found")
         (emit REVIEW_REFUSED { title: "This review could not be opened", message: (str/concat "app.env could not be read: " (default ?error "")) })
       PROGRAM_FILE_READ -> idle
-        (emit REVIEW_PROGRAM { program: ?value.program, integrations: @config.integrations, env: @entity.programEnv })
+        (let ((declared (array/concat (default ?value.program.osGrants.env []) (array/flatten (array/map (default ?value.program.orbitals []) (fn o (let ((g : ReviewGrantedOrbital (default (as @o ReviewGrantedOrbital) {}))) (default @g.osGrants.env []))))))))
+          (emit REVIEW_PROGRAM { program: ?value.program, integrations: @config.integrations, env: (object/fromEntries (array/filter (object/entries @entity.programEnv) (fn e (array/includes @declared (array/nth @e 0))))) }))
       PROGRAM_FILE_FAILED -> idle
         (emit REVIEW_REFUSED { title: "This review could not be opened", message: (default ?error "") })
     }
@@ -963,7 +966,7 @@ orbital ReviewPinsOrbital {
         integrations : "mock" | "live"!
         env : Map string string!
       }
-        @description "The review link's prebuilt program, read and ready to open on the stage, with the env its app.env beside it declares (empty when it has none)."
+        @description "The review link's prebuilt program, read and ready to open on the stage, with the env of the app.env beside it, only the names the program itself grants (G-CROSS-709): a name no header declares is one the program cannot read, and passing it would only make the opener refuse the open."
       REVIEW_REFUSED -> external {
         title : string!
         message : string!

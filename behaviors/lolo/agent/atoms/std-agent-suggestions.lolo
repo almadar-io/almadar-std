@@ -70,6 +70,20 @@ type SuggestionRow = {
   createdAt : instant
   resolvedAt : instant
 }
+type SuggestionStored = {
+  id : string!
+  ownerId : string!
+  kind : string
+  title : string
+  body : string
+  action : string
+  href : string
+  payload : Map string string
+  subject : string
+  signature : string
+  createdAt : instant
+  resolvedAt : instant
+}
 type SuggestionCrumb = { label : string!, href : string }
 type RunRow = {
   id : string!
@@ -142,8 +156,8 @@ orbital AgentSuggestionsOrbital {
   type SuggestionSaveFailed = Event { error : string, code : string } "Fired when a proposed suggestion cannot be stored"
   type SuggestionForAccept = Event { data : [SuggestionRow]!, totalCount : number! } "Fired when the suggestion being accepted is loaded"
   type SuggestionForDismiss = Event { data : [SuggestionRow]!, totalCount : number! } "Fired when the suggestion being dismissed is loaded"
-  type SuggestionAccepted = Event SuggestionRow "Fired after a suggestion is stored as accepted"
-  type SuggestionDismissed = Event SuggestionRow "Fired after a suggestion is stored as dismissed"
+  type SuggestionAccepted = Event SuggestionStored "Fired after a suggestion is stored as accepted"
+  type SuggestionDismissed = Event SuggestionStored "Fired after a suggestion is stored as dismissed"
   type RunsForTrigger = Event { data : [RunRow]! } "Fired when the person's earlier runs are loaded for the cooldown check"
   type RunsLoadFailed = Event { error : string, code : string } "Fired when the earlier runs cannot be loaded"
   type RunRecorded = Event RunRow "Fired after a run is recorded"
@@ -338,7 +352,6 @@ orbital AgentSuggestionsOrbital {
         payload : Map string string
         subject : string
         signature : string
-        status : "pending" | "accepted" | "dismissed"
         createdAt : instant
         resolvedAt : instant
       }
@@ -933,7 +946,7 @@ orbital AgentSuggestionsOrbital {
     }
   }
 
-  trait AgentSuggestionRunner -> @rebindable AgentSuggestionRun {
+  trait AgentSuggestionRunner -> AgentSuggestionsHost {
     config {
       request : string = @config.prompt
         @label "What does the agent look into?"

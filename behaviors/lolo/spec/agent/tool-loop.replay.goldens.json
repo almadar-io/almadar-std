@@ -1779,18 +1779,11 @@
           },
           "expect": {
             "fired": true,
-            "emits": [
-              {
-                "event": "TOOL_PENDING",
-                "payload": {
-                  "callId": "c1",
-                  "tool": "Board.CLOSE"
-                }
-              }
-            ],
+            "emits": [],
             "neverEmits": [
               "AGENT_ACT",
-              "AGENT_LOOK"
+              "AGENT_LOOK",
+              "TOOL_PENDING"
             ]
           }
         }
@@ -2289,7 +2282,8 @@
                     ]
                   }
                 }
-              ]
+              ],
+              "entities": []
             }
           },
           "expect": {
@@ -2331,6 +2325,273 @@
           "identity": {
             "id": "u1",
             "role": "staff"
+          }
+        }
+      ],
+      "config": {
+        "tools": [
+          {
+            "read": "Note",
+            "roles": [
+              "staff"
+            ]
+          }
+        ]
+      },
+      "defaults": [
+        "LoopLlm",
+        "LoopChatRequest",
+        "LoopChatHttp",
+        "LoopChatRequestDeadline",
+        "LoopChatRequestDelay"
+      ]
+    },
+    {
+      "id": "guest-a-turn-offers-a-read-of-each-entity-the-guest-reflects",
+      "note": "G-STD-451: the guest's reflected entities are offered as guest_read__<Entity> tools, read through the guest's own @read.",
+      "steps": [
+        {
+          "event": "GuestAttached",
+          "from": "idle",
+          "payload": {
+            "guest": "guest-3"
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "entity": {
+              "guest": "guest-3"
+            }
+          },
+          "identity": {
+            "id": "u1",
+            "role": "staff"
+          }
+        },
+        {
+          "event": "CONVERSE",
+          "from": "idle",
+          "payload": {
+            "messages": [
+              {
+                "role": "user",
+                "content": "add a claim for Novak"
+              }
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "state": "preparing"
+          },
+          "identity": {
+            "id": "u1",
+            "role": "staff"
+          }
+        },
+        {
+          "event": "INPUTS_KNOWN",
+          "from": "preparing",
+          "payload": {
+            "value": {
+              "inputs": [],
+              "entities": [],
+              "selected": []
+            }
+          },
+          "expect": {
+            "fired": true,
+            "state": "thinking",
+            "effects": [
+              {
+                "type": "let"
+              }
+            ],
+            "neverEmits": [
+              "LLM_CALL_TOOLS"
+            ]
+          },
+          "identity": {
+            "id": "u1",
+            "role": "staff"
+          }
+        },
+        {
+          "event": "GUEST_INPUTS_KNOWN",
+          "from": "thinking",
+          "payload": {
+            "value": {
+              "inputs": [
+                {
+                  "orbital": "Claims",
+                  "trait": "ClaimBoard",
+                  "event": "DO_CREATE",
+                  "address": "Claims.ClaimBoard.DO_CREATE",
+                  "description": "Add a claim",
+                  "parameters": {
+                    "type": "object",
+                    "properties": {
+                      "holder": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "holder"
+                    ]
+                  }
+                }
+              ],
+              "entities": [
+                "Claim"
+              ]
+            }
+          },
+          "expect": {
+            "fired": true,
+            "state": "thinking",
+            "emits": [
+              {
+                "event": "LLM_CALL_TOOLS",
+                "payload": {
+                  "tools": [
+                    {
+                      "name": "read__Note",
+                      "description": "Read the Note rows you may see",
+                      "parameters": {
+                        "type": "object",
+                        "properties": {}
+                      }
+                    },
+                    {
+                      "name": "guest__DO_CREATE_1",
+                      "description": "Add a claim (in the open program: Claims → ClaimBoard)",
+                      "parameters": {
+                        "type": "object",
+                        "properties": {
+                          "holder": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "holder"
+                        ]
+                      }
+                    },
+                    {
+                      "name": "guest_read__Claim",
+                      "description": "Read the Claim rows you may see in the open program",
+                      "parameters": {
+                        "type": "object",
+                        "properties": {}
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          "identity": {
+            "id": "u1",
+            "role": "staff"
+          }
+        }
+      ],
+      "config": {
+        "tools": [
+          {
+            "read": "Note",
+            "roles": [
+              "staff"
+            ]
+          }
+        ]
+      },
+      "defaults": [
+        "LoopLlm",
+        "LoopChatRequest",
+        "LoopChatHttp",
+        "LoopChatRequestDeadline",
+        "LoopChatRequestDelay"
+      ]
+    },
+    {
+      "id": "guest-a-guest-read-call-reads-the-guests-rows-as-that-guest",
+      "note": "G-STD-451: calling guest_read__Claim reads Claim through persist/read-named naming the attached guest; with guest-3 not open the kernel refuses it as a guest read (so it never fell back to the asking program own store), and the call fails.",
+      "steps": [
+        {
+          "event": "CALL_BEGIN",
+          "from": "running",
+          "payload": {},
+          "entity": {
+            "turnGuest": "guest-3",
+            "table": [
+              {
+                "name": "guest_read__Claim",
+                "description": "Read the Claim rows you may see in the open program",
+                "parameters": {
+                  "type": "object",
+                  "properties": {}
+                },
+                "label": "Claim",
+                "kind": "guestRead",
+                "entity": "Claim",
+                "readAny": false,
+                "contracted": false,
+                "fireAndForget": false
+              }
+            ],
+            "calls": [
+              {
+                "id": "c1",
+                "name": "guest_read__Claim",
+                "arguments": {}
+              }
+            ],
+            "current": {
+              "id": "c1",
+              "name": "guest_read__Claim",
+              "arguments": {}
+            },
+            "cursor": 0,
+            "results": [],
+            "session": "s1",
+            "callStartedAt": "2023-11-14T22:13:20Z"
+          },
+          "identity": {
+            "id": "u1",
+            "role": "staff"
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "entity": {
+              "binding": {
+                "name": "guest_read__Claim",
+                "description": "Read the Claim rows you may see in the open program",
+                "parameters": {
+                  "type": "object",
+                  "properties": {}
+                },
+                "label": "Claim",
+                "kind": "guestRead",
+                "entity": "Claim",
+                "readAny": false,
+                "contracted": false,
+                "fireAndForget": false
+              }
+            },
+            "effects": [
+              {
+                "type": "let"
+              }
+            ],
+            "emits": [
+              {
+                "event": "READ_FAILED"
+              }
+            ],
+            "neverEmits": [
+              "READ_DONE"
+            ]
           }
         }
       ],
@@ -3274,6 +3535,7 @@
                   "reports": [],
                   "reporting": false,
                   "due": false,
+                  "receivesDue": false,
                   "keyFields": []
                 }
               ]
@@ -3380,18 +3642,11 @@
           },
           "expect": {
             "fired": true,
-            "emits": [
-              {
-                "event": "TOOL_PENDING",
-                "payload": {
-                  "callId": "c1",
-                  "tool": "ClaimsIntakeAndAdjudication.ClaimAdjudicationWorkflowBoard.DO_REQUEST_SUPERVISOR_REVIEW"
-                }
-              }
-            ],
+            "emits": [],
             "neverEmits": [
               "AGENT_ACT",
-              "AGENT_LOOK"
+              "AGENT_LOOK",
+              "TOOL_PENDING"
             ]
           }
         }
@@ -3496,6 +3751,7 @@
                   "reports": [],
                   "reporting": false,
                   "due": false,
+                  "receivesDue": false,
                   "keyFields": []
                 }
               ]
@@ -4371,6 +4627,7 @@
                   "reports": [],
                   "reporting": false,
                   "due": false,
+                  "receivesDue": false,
                   "keyFields": []
                 }
               ]
@@ -4924,6 +5181,7 @@
                   "reports": [],
                   "reporting": false,
                   "due": true,
+                  "receivesDue": false,
                   "keyFields": []
                 }
               ]
@@ -5113,6 +5371,7 @@
                   "fireAndForget": false,
                   "confirm": false,
                   "due": false,
+                  "receivesDue": false,
                   "reports": [],
                   "reporting": false
                 }
@@ -5308,6 +5567,7 @@
                   "fireAndForget": false,
                   "confirm": false,
                   "due": false,
+                  "receivesDue": false,
                   "reports": [],
                   "reporting": false
                 }
