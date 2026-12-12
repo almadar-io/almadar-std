@@ -105,7 +105,7 @@ orbital RasmDiagramOrbital {
         (set @entity.looks ?looks)
         (set @entity.paints (+ @entity.paints 1))
         (emit DIAGRAM_PAINT { n: @entity.paints })
-      RASM_PLACE -> measuring
+      RASM_PLACE -> measuring when (array/some ?placed (fn p (= @p.id @config.id)))
         (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) null @mine.rect)))
         (set @entity.paints (+ @entity.paints 1))
         (emit DIAGRAM_PAINT { n: @entity.paints })
@@ -156,7 +156,7 @@ orbital RasmDiagramOrbital {
         (set @entity.mark (str/concat "-t" (+ @entity.paints 1)))
         (set @entity.paints (+ @entity.paints 1))
         (emit DIAGRAM_PAINT { n: @entity.paints })
-      RASM_PLACE -> laying
+      RASM_PLACE -> laying when (array/some ?placed (fn p (= @p.id @config.id)))
         (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) null @mine.rect)))
       RASM_DIRECTION -> laying
         (set @entity.direction ?direction)
@@ -218,11 +218,11 @@ orbital RasmDiagramOrbital {
         (set @entity.mark (str/concat "-t" (+ @entity.paints 1)))
         (set @entity.paints (+ @entity.paints 1))
         (emit DIAGRAM_PAINT { n: @entity.paints })
-      RASM_PLACE -> showing when (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (or (= @entity.rect null) (!= @mine.rect.x @entity.rect.x) (!= @mine.rect.y @entity.rect.y) (!= @mine.rect.w @entity.rect.w) (!= @mine.rect.h @entity.rect.h)))
+      RASM_PLACE -> showing when (and (array/some ?placed (fn p (= @p.id @config.id))) (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (or (= @entity.rect null) (!= @mine.rect.x @entity.rect.x) (!= @mine.rect.y @entity.rect.y) (!= @mine.rect.w @entity.rect.w) (!= @mine.rect.h @entity.rect.h))))
         (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) null @mine.rect)))
         (set @entity.paints (+ @entity.paints 1))
         (emit DIAGRAM_PAINT { n: @entity.paints })
-      RASM_PLACE -> showing when (not (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (or (= @entity.rect null) (!= @mine.rect.x @entity.rect.x) (!= @mine.rect.y @entity.rect.y) (!= @mine.rect.w @entity.rect.w) (!= @mine.rect.h @entity.rect.h))))
+      RASM_PLACE -> showing when (and (array/some ?placed (fn p (= @p.id @config.id))) (not (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (or (= @entity.rect null) (!= @mine.rect.x @entity.rect.x) (!= @mine.rect.y @entity.rect.y) (!= @mine.rect.w @entity.rect.w) (!= @mine.rect.h @entity.rect.h)))))
       RASM_DIRECTION -> showing
         (set @entity.direction ?direction)
         (set @entity.paints (+ @entity.paints 1))
@@ -737,7 +737,6 @@ orbital RasmDiagramOrbital {
         @description "Keep the looks; fonts may have changed, so labels are measured and laid out again."
       RASM_PLACE { placed : [RasmPlaced]!  n : number }
         @description "Take the rect of this diagram's id; an unchanged rect or another id is ignored."
-      when (array/some ?placed (fn p (= @p.id @config.id)))
       RASM_DIRECTION { direction : "ltr" | "rtl"! }
         @description "The reading direction; rtl mirrors the layout."
       RASM_POINTER { kind : "down" | "up" | "enter" | "leave" | "move"!  id : string!  x : number!  y : number! }

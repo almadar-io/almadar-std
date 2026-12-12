@@ -102,7 +102,7 @@ orbital RasmSourceOrbital {
         (emit SOURCE_PAINT { n: @entity.paints })
       RASM_MOTION -> ready
         (set @entity.reduced ?reduced)
-      RASM_PLACE -> ready
+      RASM_PLACE -> ready when (array/some ?placed (fn p (= @p.id @config.id)))
         (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) null @mine.rect)))
         (set @entity.paints (+ @entity.paints 1))
         (emit SOURCE_PAINT { n: @entity.paints })
@@ -250,7 +250,6 @@ orbital RasmSourceOrbital {
         @description "Whether the viewer asked for reduced motion: the card then fades instead of turning."
       RASM_PLACE { placed : [RasmPlaced]!  n : number }
         @description "Take this card's rect when it is placed and repaint."
-      when (array/some ?placed (fn p (= @p.id @config.id)))
       SOURCE_AT { state : string!  from : string!  event : string! }
         @description "Where the machine rests and the move that brought it there (empty from and event before any move). With window on in the whole scope, the lines of that move are also asked to be scrolled into view (SOURCE_SEEK)."
         @synonyms "follow machine"

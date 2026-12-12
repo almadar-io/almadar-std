@@ -38,7 +38,7 @@ orbital RasmPulseOrbital {
         (set @entity.looks ?looks)
         (set @entity.paints (+ @entity.paints 1))
         (emit PULSE_PAINT { n: @entity.paints })
-      RASM_PLACE -> ready
+      RASM_PLACE -> ready when (array/some ?placed (fn p (= @p.id @config.id)))
         (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) @entity.rect @mine.rect)))
         (set @entity.paints (+ @entity.paints 1))
         (emit PULSE_PAINT { n: @entity.paints })
@@ -82,7 +82,6 @@ orbital RasmPulseOrbital {
         @description "Store the looks and repaint."
       RASM_PLACE { placed : [RasmPlaced]!  n : number }
         @description "Take the rect the marks are laid out in."
-      when (array/some ?placed (fn p (= @p.id @config.id)))
       RASM_DIRECTION { direction : "ltr" | "rtl"! }
         @description "Take the reading direction; rtl mirrors the marks across the rect."
       RASM_PULSES { id : string!  marks : [RasmPulseMark]!  links : [RasmPulseLink]! }

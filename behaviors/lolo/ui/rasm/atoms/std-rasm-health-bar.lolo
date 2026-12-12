@@ -40,7 +40,7 @@ orbital RasmHealthBarOrbital {
         (set @entity.dir ?direction)
         (set @entity.paints (+ @entity.paints 1))
         (emit HEALTH_BAR_PAINT { n: @entity.paints })
-      RASM_PLACE -> ready
+      RASM_PLACE -> ready when (array/some ?placed (fn p (= @p.id @config.id)))
         (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) { x: 0, y: 0, w: 0, h: 0 } @mine.rect)))
         (set @entity.hasRect true)
         (set @entity.paints (+ @entity.paints 1))
@@ -83,7 +83,6 @@ orbital RasmHealthBarOrbital {
         @description "The reading direction: start and end follow it."
       RASM_PLACE { placed : [RasmPlaced]!  n : number }
         @description "Take this atom's rect when it is placed."
-      when (array/some ?placed (fn p (= @p.id @config.id)))
       RASM_METER_SET { id : string!  value : number! }
         @description "Take a new value when `id` is this atom's id and repaint."
     }

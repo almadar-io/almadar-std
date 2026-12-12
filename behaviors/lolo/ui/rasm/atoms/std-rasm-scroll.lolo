@@ -56,7 +56,7 @@ orbital RasmScrollOrbital {
         (set @entity.hasLooks true)
         (set @entity.paints (+ @entity.paints 1))
         (emit SCROLL_PAINT { n: @entity.paints })
-      RASM_PLACE -> ready
+      RASM_PLACE -> ready when (array/some ?placed (fn p (= @p.id (if (= @config.rectOf "") @config.id @config.rectOf))))
         (set @entity.rect (let ((mine (default (array/find ?placed (fn p (= @p.id (if (= @config.rectOf "") @config.id @config.rectOf)))) { id: "", rect: { x: 0, y: 0, w: 0, h: 0 } }))) @mine.rect))
         (set @entity.origin (let ((mine (array/find ?placed (fn p (= @p.id (if (= @config.rectOf "") @config.id @config.rectOf)))))) (if (= @mine null) "" (default @mine.origin ""))))
         (set @entity.hasRect true)
@@ -201,7 +201,6 @@ orbital RasmScrollOrbital {
         @description "Store the looks and repaint."
       RASM_PLACE { placed : [RasmPlaced]!  n : number }
         @description "Take this region's viewport rect when it is placed, then place the visible items."
-      when (array/some ?placed (fn p (= @p.id (if (= @config.rectOf "") @config.id @config.rectOf))))
       RASM_POINTER { kind : "down" | "up" | "enter" | "leave" | "move"!  id : string!  x : number!  y : number! }
         @description "A press on the region or the thumb starts a drag; moves under capture scroll; the release ends it."
       RASM_KEYPRESS { target : string!  key : string!  shift : boolean!  alt : boolean!  ctrl : boolean!  meta : boolean! }

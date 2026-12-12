@@ -31,7 +31,7 @@ orbital RasmCompareOrbital {
         (set @entity.dir ?direction)
         (set @entity.paints (+ @entity.paints 1))
         (emit COMPARE_PAINT { n: @entity.paints })
-      RASM_PLACE -> ready
+      RASM_PLACE -> ready when (array/some ?placed (fn p (= @p.id @config.id)))
         (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) null @mine.rect)))
         (set @entity.paints (+ @entity.paints 1))
         (emit COMPARE_PAINT { n: @entity.paints })
@@ -107,7 +107,6 @@ orbital RasmCompareOrbital {
         @description "The reading direction: rtl puts the before side, its tag and the drag origin on the right."
       RASM_PLACE { placed : [RasmPlaced]!  n : number }
         @description "Take this comparison's rect when its id is placed."
-      when (array/some ?placed (fn p (= @p.id @config.id)))
       RASM_POINTER { kind : "down" | "up" | "enter" | "leave" | "move"!  id : string!  x : number!  y : number! }
         @description "A press puts the divider under the pointer and starts the drag; moves carry it while the press holds; the release ends it."
       RASM_STEP { id : string!  delta : number! }

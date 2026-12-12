@@ -26,7 +26,7 @@ orbital RasmDepthOrbital {
 
     state ready {
       INIT -> ready
-      RASM_PLACE -> ready
+      RASM_PLACE -> ready when (array/some ?placed (fn p (= @p.id @config.id)))
         (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) null @mine.rect)))
         (set @entity.paints (+ @entity.paints 1))
         (emit DEPTH_PAINT { n: @entity.paints })
@@ -71,7 +71,6 @@ orbital RasmDepthOrbital {
     listens {
       RASM_PLACE { placed : [RasmPlaced]!  n : number }
         @description "Take the stage rect when it is placed and repaint."
-      when (array/some ?placed (fn p (= @p.id @config.id)))
       RASM_RESIZE { width : number!  height : number! }
         @description "Take the canvas height, the view the scroll range is measured in, and repaint."
       RASM_MOTION { reduced : boolean! }

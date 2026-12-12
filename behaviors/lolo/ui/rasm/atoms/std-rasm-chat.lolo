@@ -55,7 +55,7 @@ orbital RasmChatOrbital {
         (set @entity.dir ?direction)
         (set @entity.paints (+ @entity.paints 1))
         (emit CHAT_PAINT { n: @entity.paints })
-      RASM_PLACE -> ready
+      RASM_PLACE -> ready when (array/some ?placed (fn p (= @p.id @config.id)))
         (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) null @mine.rect)))
         (set @entity.paints (+ @entity.paints 1))
         (emit CHAT_PAINT { n: @entity.paints })
@@ -290,7 +290,6 @@ orbital RasmChatOrbital {
         @description "The reading direction: the person's bubbles sit at its end."
       RASM_PLACE { placed : [RasmPlaced]!  n : number }
         @description "Take the panel's rect when it is placed."
-      when (array/some ?placed (fn p (= @p.id @config.id)))
       RASM_ENTER { order : [string]!  staggerMs : number }
         @description "An entry naming a message's `on` id makes that message appear, newest faded in."
       RASM_MEASURED { items : [RasmMeasureItem]! }

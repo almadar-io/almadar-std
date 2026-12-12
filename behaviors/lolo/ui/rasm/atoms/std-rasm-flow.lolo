@@ -112,12 +112,12 @@ orbital RasmFlowOrbital {
         (set @entity.reduced ?reduced)
         (set @entity.paints (+ @entity.paints 1))
         (emit FLOW_PAINT { n: @entity.paints })
-      RASM_PLACE -> ready when (not @entity.touched)
+      RASM_PLACE -> ready when (and (array/some ?placed (fn p (= @p.id @config.id))) (not @entity.touched))
         (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) null @mine.rect)))
         (set @entity.origin (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) "" (default @mine.origin ""))))
         (set @entity.paints (+ @entity.paints 1))
         (emit FLOW_FIT { n: @entity.paints })
-      RASM_PLACE -> ready when @entity.touched
+      RASM_PLACE -> ready when (and (array/some ?placed (fn p (= @p.id @config.id))) @entity.touched)
         (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) null @mine.rect)))
         (set @entity.origin (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) "" (default @mine.origin ""))))
         (set @entity.paints (+ @entity.paints 1))
@@ -406,7 +406,6 @@ orbital RasmFlowOrbital {
         @description "Under reduced motion the wires' dashes stand still."
       RASM_PLACE { placed : [RasmPlaced]!  n : number }
         @description "Take the canvas rect; the first placement fits the flow."
-      when (array/some ?placed (fn p (= @p.id @config.id)))
       RASM_POINTER { kind : "down" | "up" | "enter" | "leave" | "move"!  id : string!  x : number!  y : number! }
         @description "A drag on the ground pans; a release on a node selects it; a release on a control zooms or fits."
       RASM_WHEEL { target : string!  x : number!  y : number!  dx : number!  dy : number!  zoom : boolean? }

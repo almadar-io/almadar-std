@@ -41,7 +41,7 @@ orbital RasmRibbonOrbital {
         (set @entity.looks ?looks)
         (set @entity.paints (+ @entity.paints 1))
         (emit RIBBON_PAINT { n: @entity.paints })
-      RASM_PLACE -> ready
+      RASM_PLACE -> ready when (array/some ?placed (fn p (= @p.id @config.id)))
         (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) @entity.rect @mine.rect)))
         (set @entity.paints (+ @entity.paints 1))
         (emit RIBBON_PAINT { n: @entity.paints })
@@ -88,7 +88,6 @@ orbital RasmRibbonOrbital {
         @description "Store the looks and repaint."
       RASM_PLACE { placed : [RasmPlaced]!  n : number }
         @description "Take the rect the row shows in."
-      when (array/some ?placed (fn p (= @p.id @config.id)))
       RASM_RESIZE { width : number!  height : number! }
         @description "Take the canvas height, the view the travel is measured in."
       RASM_DIRECTION { direction : "ltr" | "rtl"! }

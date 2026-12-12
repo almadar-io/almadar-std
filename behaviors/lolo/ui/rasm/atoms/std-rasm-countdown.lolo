@@ -33,7 +33,7 @@ orbital RasmCountdownOrbital {
       INIT -> idle
       RASM_THEME -> idle
         (set @entity.looks ?looks)
-      RASM_PLACE -> idle
+      RASM_PLACE -> idle when (array/some ?placed (fn p (= @p.id @config.id)))
         (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) @entity.rect @mine.rect)))
       RASM_DIRECTION -> idle
         (set @entity.dir ?direction)
@@ -52,7 +52,7 @@ orbital RasmCountdownOrbital {
         (set @entity.shown [])
         (set @entity.paints (+ @entity.paints 1))
         (emit COUNTDOWN_TICK { n: @entity.paints })
-      RASM_PLACE -> counting
+      RASM_PLACE -> counting when (array/some ?placed (fn p (= @p.id @config.id)))
         (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) @entity.rect @mine.rect)))
         (set @entity.shown [])
         (set @entity.paints (+ @entity.paints 1))
@@ -121,7 +121,6 @@ orbital RasmCountdownOrbital {
         @description "Store the looks and repaint."
       RASM_PLACE { placed : [RasmPlaced]!  n : number }
         @description "Take the rect the cells are laid out in."
-      when (array/some ?placed (fn p (= @p.id @config.id)))
       RASM_DIRECTION { direction : "ltr" | "rtl"! }
         @description "Take the reading direction; rtl runs the cells from the right."
       RASM_COUNTDOWN { id : string!  at : number! }
