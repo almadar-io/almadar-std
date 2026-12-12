@@ -1,0 +1,130 @@
+app std-behavior-cache [
+  version: "1.0.0",
+  description: "std-behavior-cache — the ready-made behaviors an agent may reuse instead of writing a program from scratch, declared by the composer and never by the agent. The cache is the `scope` registry folders (`<prefix>/<topic>[/<tier>]` of any installed package: std, a company's own behaviors, a third party's, or the app's own folder; a loose folder that no package declares with an `orb` field is not addressable), narrowed by `include` (when non-empty, only these behavior names) and `exclude`. CACHE_LIST { key } lists the cache with behavior/catalog and answers CACHE_LISTED { key, rows } (behavior, level as the catalog gives it — atom, molecule, organism —, description, capabilities), or CACHE_LIST_FAILED { key, error } when the folders cannot be listed or an `include` name is not in them. CACHE_DESCRIBE { key, behavior } reads one cached behavior's knobs with behavior/describe and answers CACHE_DESCRIBED { key, behavior, knobs }; a behavior outside the cache is refused (CACHE_DESCRIBE_FAILED). One ask runs at a time; one asked while another runs is refused under its own key.",
+]
+;; @capabilities "cache of reusable behaviors, ready-made organisms for an agent, declared reuse scope, list cached behaviors, describe a cached behavior's knobs"
+
+type BehaviorCacheRow = { behavior : string!, level : string!, description : string, capabilities : [string] }
+type BehaviorCacheListed = { behavior : string!, level : string!, description : string, capabilities : [string] }
+type BehaviorCacheKnob = { name : string!, type : string!, label : string, description : string }
+type BehaviorCacheDescription = { behavior : string!, knobs : [BehaviorCacheKnob]! }
+
+orbital BehaviorCacheOrbital {
+  entity BehaviorCacheAsk [runtime] {
+    id : string!
+    key : string @description "The key of the ask in flight; its answer carries it." = ""
+    behavior : string @description "The behavior a describe in flight reads." = ""
+    rows : [BehaviorCacheRow] @description "The cache as it was last listed." = []
+  }
+
+  trait BehaviorCache -> BehaviorCacheAsk {
+    config {
+      scope : [string] = []
+        @label "Where the cache looks"
+        @description "Registry folders (`<prefix>/<topic>[/<tier>]`) of any installed package whose behaviors may be reused."
+        @tier "domain"
+      include : [string] = []
+        @label "Only these"
+        @description "Behavior names the cache holds; empty holds every behavior in the folders. A name not in the folders fails the listing."
+        @tier "domain"
+      exclude : [string] = []
+        @label "Never these"
+        @description "Behavior names left out of the cache."
+        @tier "domain"
+    }
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      CACHE_LIST -> listing
+        (set @entity.key ?key)
+        (behavior/catalog { paths: @config.scope, exposure: [] } { traits: false, emit: { success: CACHE_CATALOGED, failure: CACHE_UNCATALOGED } })
+      CACHE_DESCRIBE -> describing when (array/includes (array/map @entity.rows (fn r @r.behavior)) ?behavior)
+        (set @entity.key ?key)
+        (set @entity.behavior ?behavior)
+        (behavior/describe { behavior: ?behavior } { emit: { success: CACHE_READ, failure: CACHE_UNREAD } })
+      CACHE_DESCRIBE -> ready when (not (array/includes (array/map @entity.rows (fn r @r.behavior)) ?behavior))
+        (emit CACHE_DESCRIBE_FAILED { key: ?key, behavior: ?behavior, error: (str/concat ?behavior " is not in the cache") })
+    }
+
+    state listing {
+      INIT -> listing
+      CACHE_LIST -> listing
+        (emit CACHE_LIST_FAILED { key: ?key, error: "another cache ask is running" })
+      CACHE_DESCRIBE -> listing
+        (emit CACHE_DESCRIBE_FAILED { key: ?key, behavior: ?behavior, error: "another cache ask is running" })
+      CACHE_UNCATALOGED -> ready
+        (emit CACHE_LIST_FAILED { key: @entity.key, error: (str/concat "the cache folders could not be listed: " ?error) })
+      CACHE_CATALOGED -> ready when (> (array/len (array/filter @config.include (fn n (not (array/includes (array/map ?result (fn r @r.behavior)) @n))))) 0)
+        (emit CACHE_LIST_FAILED { key: @entity.key, error: (str/concat "these cached behaviors are not in " (str/join @config.scope ", ") ": " (str/join (array/filter @config.include (fn n (not (array/includes (array/map ?result (fn r @r.behavior)) @n)))) ", ")) })
+      CACHE_CATALOGED -> ready when (= (array/len (array/filter @config.include (fn n (not (array/includes (array/map ?result (fn r @r.behavior)) @n))))) 0)
+        (set @entity.rows (array/map (array/filter ?result (fn r (and (or (= (array/len @config.include) 0) (array/includes @config.include @r.behavior)) (not (array/includes @config.exclude @r.behavior))))) (fn r { behavior: @r.behavior, level: @r.level, description: (default @r.description ""), capabilities: (default @r.capabilities []) })))
+        (emit CACHE_LISTED { key: @entity.key, rows: @entity.rows })
+    }
+
+    state describing {
+      INIT -> describing
+      CACHE_LIST -> describing
+        (emit CACHE_LIST_FAILED { key: ?key, error: "another cache ask is running" })
+      CACHE_DESCRIBE -> describing
+        (emit CACHE_DESCRIBE_FAILED { key: ?key, behavior: ?behavior, error: "another cache ask is running" })
+      CACHE_UNREAD -> ready
+        (emit CACHE_DESCRIBE_FAILED { key: @entity.key, behavior: @entity.behavior, error: ?error })
+      CACHE_READ -> ready
+        (emit CACHE_DESCRIBED { key: @entity.key, behavior: @entity.behavior, knobs: ?result.knobs })
+    }
+
+    emits {
+      CACHE_LISTED -> external {
+        key : string!
+        rows : [BehaviorCacheRow]!
+      }
+        @description "The cached behaviors, each with its level, description and capabilities, under the ask's key."
+        @tier "domain"
+      CACHE_LIST_FAILED -> external {
+        key : string!
+        error : string!
+      }
+        @description "The cache could not be listed, under the ask's key."
+        @tier "domain"
+      CACHE_DESCRIBED -> external {
+        key : string!
+        behavior : string!
+        knobs : [BehaviorCacheKnob]!
+      }
+        @description "One cached behavior's knobs (name, type, label, description), under the ask's key."
+        @tier "domain"
+      CACHE_DESCRIBE_FAILED -> external {
+        key : string!
+        behavior : string!
+        error : string!
+      }
+        @description "A describe refused (not cached, or another ask running) or failed, under the ask's key."
+        @tier "domain"
+    }
+
+    listens {
+      CACHE_LIST -> input {
+        key : string! @description "The asker's key; the answer carries it."
+      }
+        @description "List the cached behaviors."
+        @synonyms "list cached behaviors, what can be reused, ready-made organisms"
+      CACHE_DESCRIBE -> input {
+        key : string! @description "The asker's key; the answer carries it."
+        behavior : string! @description "A cached behavior's name, as CACHE_LISTED gave it."
+      }
+        @description "Read one cached behavior's knobs."
+        @synonyms "describe a cached behavior, cached behavior knobs"
+      CACHE_CATALOGED { result : [BehaviorCacheListed]! }
+        @tier "internal"
+      CACHE_UNCATALOGED { error : string! }
+        @tier "internal"
+      CACHE_READ { result : BehaviorCacheDescription! }
+        @tier "internal"
+      CACHE_UNREAD { error : string! }
+        @tier "internal"
+    }
+  }
+
+  page boot as BehaviorCachePage -> BehaviorCache
+}

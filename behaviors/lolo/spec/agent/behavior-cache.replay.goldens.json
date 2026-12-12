@@ -1,0 +1,596 @@
+{
+  "atom": "agent/atoms/std-behavior-cache.lolo",
+  "trait": "BehaviorCache",
+  "spec": null,
+  "note": "The cache is what the composer declares: scope folders, narrowed by include and exclude; only a cached behavior is described; one ask at a time.",
+  "cases": [
+    {
+      "id": "a-list-catalogs-the-scope-folders",
+      "config": {
+        "scope": [
+          "p/solutions"
+        ]
+      },
+      "steps": [
+        {
+          "trait": "BehaviorCache",
+          "from": "ready",
+          "event": "CACHE_LIST",
+          "payload": {
+            "key": "k"
+          },
+          "entity": {
+            "id": "c"
+          },
+          "expect": {
+            "fired": true,
+            "state": "listing",
+            "entity": {
+              "key": "k"
+            },
+            "effects": [
+              {
+                "type": "behavior/catalog"
+              }
+            ],
+            "neverEmits": [
+              "CACHE_LISTED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "with-no-include-every-listed-behavior-is-cached",
+      "steps": [
+        {
+          "trait": "BehaviorCache",
+          "from": "listing",
+          "event": "CACHE_CATALOGED",
+          "payload": {
+            "result": [
+              {
+                "behavior": "p/a-solution",
+                "level": "organism",
+                "description": "a",
+                "capabilities": [
+                  "x"
+                ]
+              },
+              {
+                "behavior": "p/b-solution",
+                "level": "organism",
+                "description": "b"
+              },
+              {
+                "behavior": "p/c-example",
+                "level": "atom",
+                "description": "c"
+              }
+            ]
+          },
+          "entity": {
+            "id": "c",
+            "key": "k"
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "CACHE_LISTED",
+                "payload": {
+                  "key": "k",
+                  "rows": [
+                    {
+                      "behavior": "p/a-solution",
+                      "level": "organism",
+                      "description": "a",
+                      "capabilities": [
+                        "x"
+                      ]
+                    },
+                    {
+                      "behavior": "p/b-solution",
+                      "level": "organism",
+                      "description": "b",
+                      "capabilities": []
+                    },
+                    {
+                      "behavior": "p/c-example",
+                      "level": "atom",
+                      "description": "c",
+                      "capabilities": []
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "include-keeps-only-the-named-behaviors",
+      "config": {
+        "include": [
+          "p/a-solution",
+          "p/c-example"
+        ]
+      },
+      "steps": [
+        {
+          "trait": "BehaviorCache",
+          "from": "listing",
+          "event": "CACHE_CATALOGED",
+          "payload": {
+            "result": [
+              {
+                "behavior": "p/a-solution",
+                "level": "organism",
+                "description": "a",
+                "capabilities": [
+                  "x"
+                ]
+              },
+              {
+                "behavior": "p/b-solution",
+                "level": "organism",
+                "description": "b"
+              },
+              {
+                "behavior": "p/c-example",
+                "level": "atom",
+                "description": "c"
+              }
+            ]
+          },
+          "entity": {
+            "id": "c",
+            "key": "k"
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "CACHE_LISTED",
+                "payload": {
+                  "key": "k",
+                  "rows": [
+                    {
+                      "behavior": "p/a-solution",
+                      "level": "organism",
+                      "description": "a",
+                      "capabilities": [
+                        "x"
+                      ]
+                    },
+                    {
+                      "behavior": "p/c-example",
+                      "level": "atom",
+                      "description": "c",
+                      "capabilities": []
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "exclude-leaves-the-named-behaviors-out",
+      "config": {
+        "exclude": [
+          "p/b-solution"
+        ]
+      },
+      "steps": [
+        {
+          "trait": "BehaviorCache",
+          "from": "listing",
+          "event": "CACHE_CATALOGED",
+          "payload": {
+            "result": [
+              {
+                "behavior": "p/a-solution",
+                "level": "organism",
+                "description": "a",
+                "capabilities": [
+                  "x"
+                ]
+              },
+              {
+                "behavior": "p/b-solution",
+                "level": "organism",
+                "description": "b"
+              },
+              {
+                "behavior": "p/c-example",
+                "level": "atom",
+                "description": "c"
+              }
+            ]
+          },
+          "entity": {
+            "id": "c",
+            "key": "k"
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "CACHE_LISTED",
+                "payload": {
+                  "key": "k",
+                  "rows": [
+                    {
+                      "behavior": "p/a-solution",
+                      "level": "organism",
+                      "description": "a",
+                      "capabilities": [
+                        "x"
+                      ]
+                    },
+                    {
+                      "behavior": "p/c-example",
+                      "level": "atom",
+                      "description": "c",
+                      "capabilities": []
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-an-included-name-not-in-the-folders-fails-the-listing",
+      "config": {
+        "scope": [
+          "p/solutions"
+        ],
+        "include": [
+          "p/a-solution",
+          "p/missing"
+        ]
+      },
+      "steps": [
+        {
+          "trait": "BehaviorCache",
+          "from": "listing",
+          "event": "CACHE_CATALOGED",
+          "payload": {
+            "result": [
+              {
+                "behavior": "p/a-solution",
+                "level": "organism",
+                "description": "a",
+                "capabilities": [
+                  "x"
+                ]
+              },
+              {
+                "behavior": "p/b-solution",
+                "level": "organism",
+                "description": "b"
+              },
+              {
+                "behavior": "p/c-example",
+                "level": "atom",
+                "description": "c"
+              }
+            ]
+          },
+          "entity": {
+            "id": "c",
+            "key": "k"
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "CACHE_LIST_FAILED",
+                "payload": {
+                  "key": "k",
+                  "error": "these cached behaviors are not in p/solutions: p/missing"
+                }
+              }
+            ],
+            "neverEmits": [
+              "CACHE_LISTED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-folders-that-cannot-be-listed-fail-the-listing",
+      "steps": [
+        {
+          "trait": "BehaviorCache",
+          "from": "listing",
+          "event": "CACHE_UNCATALOGED",
+          "payload": {
+            "error": "no package"
+          },
+          "entity": {
+            "id": "c",
+            "key": "k"
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "CACHE_LIST_FAILED",
+                "payload": {
+                  "key": "k",
+                  "error": "the cache folders could not be listed: no package"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-describe-of-a-cached-behavior-reads-its-knobs",
+      "steps": [
+        {
+          "trait": "BehaviorCache",
+          "from": "ready",
+          "event": "CACHE_DESCRIBE",
+          "payload": {
+            "key": "k",
+            "behavior": "p/a-solution"
+          },
+          "entity": {
+            "id": "c",
+            "rows": [
+              {
+                "behavior": "p/a-solution",
+                "level": "organism",
+                "description": "a",
+                "capabilities": [
+                  "x"
+                ]
+              },
+              {
+                "behavior": "p/b-solution",
+                "level": "organism",
+                "description": "b",
+                "capabilities": []
+              },
+              {
+                "behavior": "p/c-example",
+                "level": "atom",
+                "description": "c",
+                "capabilities": []
+              }
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "state": "describing",
+            "entity": {
+              "behavior": "p/a-solution"
+            },
+            "effects": [
+              {
+                "type": "behavior/describe"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-describe-outside-the-cache-is-refused",
+      "steps": [
+        {
+          "trait": "BehaviorCache",
+          "from": "ready",
+          "event": "CACHE_DESCRIBE",
+          "payload": {
+            "key": "k",
+            "behavior": "p/other"
+          },
+          "entity": {
+            "id": "c",
+            "rows": [
+              {
+                "behavior": "p/a-solution",
+                "level": "organism",
+                "description": "a",
+                "capabilities": [
+                  "x"
+                ]
+              },
+              {
+                "behavior": "p/b-solution",
+                "level": "organism",
+                "description": "b",
+                "capabilities": []
+              },
+              {
+                "behavior": "p/c-example",
+                "level": "atom",
+                "description": "c",
+                "capabilities": []
+              }
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "CACHE_DESCRIBE_FAILED",
+                "payload": {
+                  "key": "k",
+                  "behavior": "p/other",
+                  "error": "p/other is not in the cache"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "the-described-knobs-answer-under-the-key",
+      "steps": [
+        {
+          "trait": "BehaviorCache",
+          "from": "describing",
+          "event": "CACHE_READ",
+          "payload": {
+            "result": {
+              "behavior": "p/a-solution",
+              "knobs": [
+                {
+                  "name": "appName",
+                  "type": "string",
+                  "label": "Name"
+                }
+              ]
+            }
+          },
+          "entity": {
+            "id": "c",
+            "key": "k",
+            "behavior": "p/a-solution"
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "CACHE_DESCRIBED",
+                "payload": {
+                  "key": "k",
+                  "behavior": "p/a-solution",
+                  "knobs": [
+                    {
+                      "name": "appName",
+                      "type": "string",
+                      "label": "Name"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-describe-that-fails-answers-under-the-key",
+      "steps": [
+        {
+          "trait": "BehaviorCache",
+          "from": "describing",
+          "event": "CACHE_UNREAD",
+          "payload": {
+            "error": "does not lower"
+          },
+          "entity": {
+            "id": "c",
+            "key": "k",
+            "behavior": "p/a-solution"
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "CACHE_DESCRIBE_FAILED",
+                "payload": {
+                  "key": "k",
+                  "behavior": "p/a-solution",
+                  "error": "does not lower"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-an-ask-while-listing-is-refused-under-its-own-key",
+      "steps": [
+        {
+          "trait": "BehaviorCache",
+          "from": "listing",
+          "event": "CACHE_LIST",
+          "payload": {
+            "key": "k2"
+          },
+          "entity": {
+            "id": "c",
+            "key": "k"
+          },
+          "expect": {
+            "fired": true,
+            "state": "listing",
+            "entity": {
+              "key": "k"
+            },
+            "emits": [
+              {
+                "event": "CACHE_LIST_FAILED",
+                "payload": {
+                  "key": "k2",
+                  "error": "another cache ask is running"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-describe-while-describing-is-refused-under-its-own-key",
+      "steps": [
+        {
+          "trait": "BehaviorCache",
+          "from": "describing",
+          "event": "CACHE_DESCRIBE",
+          "payload": {
+            "key": "k2",
+            "behavior": "p/a-solution"
+          },
+          "entity": {
+            "id": "c",
+            "key": "k",
+            "behavior": "p/a-solution"
+          },
+          "expect": {
+            "fired": true,
+            "state": "describing",
+            "entity": {
+              "key": "k"
+            },
+            "emits": [
+              {
+                "event": "CACHE_DESCRIBE_FAILED",
+                "payload": {
+                  "key": "k2",
+                  "behavior": "p/a-solution",
+                  "error": "another cache ask is running"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

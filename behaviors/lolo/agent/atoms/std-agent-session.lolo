@@ -34,6 +34,8 @@ type AgentChatRow = {
   title : string
   lastActiveAt : instant
 }
+type AgentPeopleMessage = { mine : boolean!, author : string!, content : string!, sentAt : instant! }
+type AgentContextItem = { kind : string!, id : string!, label : string!, ref : string }
 type AgentMemoryRow = {
   id : string!
   content : string!
@@ -52,6 +54,8 @@ type AgentToolScope = {
   traits : [string]
   events : [string]
   entities : [string]
+  confirmEvents : [string]
+  tiers : [string]
 }
 type AgentToolField = {
   name : string!
@@ -157,6 +161,7 @@ orbital AgentConversationOrbital {
     draftNo : number @description "Counts the drafts put in the chat bar, so each new one fills it again." = 0
     focus : AgentFocus? @description "What the next question is about, as the app gave it (ASSISTANT_FOCUS): shown in the chat bar with its ✕, cleared when sent or dismissed." = null
     confirmAsk : AgentConfirmAsk? @description "A tool call the assistant waits on the person to confirm (ASSISTANT_CONFIRM_REQUESTED): shown above the chat bar with Confirm and Cancel." = null
+    peopleConnection : string @description "The connection id of the people conversation shown now (CHAT_HEADER); empty for the assistant or a persona." = ""
     focusText : string @description "The focus's full text, sent with the next question as context." = ""
   }
 
@@ -239,6 +244,11 @@ orbital AgentConversationOrbital {
         @description "A CSS height (for example calc(100dvh - 9rem)) that makes the conversation fill a page so the message input docks at the bottom even when the conversation is empty. Empty leaves the height to the container."
         @synonyms "full page height, dock input, composer at bottom, viewport height"
         @tier "presentation"
+      assistantMention : string = "companion"
+        @label "Assistant mention in a people conversation"
+        @description "In a conversation with a person, a message that starts with @ and this word is asked of the assistant (it answers about the conversation) instead of being sent to the person."
+        @synonyms "mention, call the assistant, at-mention"
+        @tier "domain"
       ephemeral : boolean = false
         @label "Ephemeral conversation?"
         @description "A self-contained conversation: it runs under the instructions, tools, greeting and header the app starts it with (ASSISTANT_CHAT_START), is never stored among the person's conversations or remembered, shows no conversation, past-chat or memory buttons, and ignores the assistant's own replies."
@@ -251,7 +261,7 @@ orbital AgentConversationOrbital {
       INIT -> idle when (not @config.ephemeral)
         (emit ASSISTANT_HISTORY_REQUESTED {})
         (render-ui main {
-          children: (array/concat (array/concat [(if @config.ephemeral { type: stack, direction: horizontal, align: center, gap: sm, className: shrink-0, children: [{ type: avatar, src: (object/get @entity chatAvatar ""), name: @entity.chatTitle, size: md, className: (if (= @entity.chatAvatar "") hidden "") }, { type: stack, direction: vertical, gap: none, children: [{ type: typography, variant: h4, content: @entity.chatTitle }, { type: typography, variant: caption, content: @entity.chatSubtitle }] }] } {
+          children: (array/concat (array/concat [(if (or @config.ephemeral (!= @entity.chatTitle "")) { type: stack, direction: horizontal, align: center, gap: sm, className: shrink-0, children: [{ type: avatar, src: (object/get @entity chatAvatar ""), name: @entity.chatTitle, size: md, className: (if (= @entity.chatAvatar "") hidden "") }, { type: stack, direction: vertical, gap: none, children: [{ type: typography, variant: h4, content: @entity.chatTitle }, { type: typography, variant: caption, content: @entity.chatSubtitle }] }] } {
             children: (array/concat [{
               action: NEW_CHAT_CLICKED
               aria-label: @config.newChatLabel
@@ -296,7 +306,7 @@ orbital AgentConversationOrbital {
         })
       INIT -> idle when @config.ephemeral
         (render-ui main {
-          children: (array/concat (array/concat [(if @config.ephemeral { type: stack, direction: horizontal, align: center, gap: sm, className: shrink-0, children: [{ type: avatar, src: (object/get @entity chatAvatar ""), name: @entity.chatTitle, size: md, className: (if (= @entity.chatAvatar "") hidden "") }, { type: stack, direction: vertical, gap: none, children: [{ type: typography, variant: h4, content: @entity.chatTitle }, { type: typography, variant: caption, content: @entity.chatSubtitle }] }] } {
+          children: (array/concat (array/concat [(if (or @config.ephemeral (!= @entity.chatTitle "")) { type: stack, direction: horizontal, align: center, gap: sm, className: shrink-0, children: [{ type: avatar, src: (object/get @entity chatAvatar ""), name: @entity.chatTitle, size: md, className: (if (= @entity.chatAvatar "") hidden "") }, { type: stack, direction: vertical, gap: none, children: [{ type: typography, variant: h4, content: @entity.chatTitle }, { type: typography, variant: caption, content: @entity.chatSubtitle }] }] } {
             children: (array/concat [{
               action: NEW_CHAT_CLICKED
               aria-label: @config.newChatLabel
@@ -342,7 +352,7 @@ orbital AgentConversationOrbital {
       THREAD_LOADED -> idle when (not @config.ephemeral)
         (set @entity.entries (array/map (array/sort ?data createdAt asc) (fn item { type: message, role: @item.role, content: @item.content, timestamp: @item.createdAt })))
         (render-ui main {
-          children: (array/concat (array/concat [(if @config.ephemeral { type: stack, direction: horizontal, align: center, gap: sm, className: shrink-0, children: [{ type: avatar, src: (object/get @entity chatAvatar ""), name: @entity.chatTitle, size: md, className: (if (= @entity.chatAvatar "") hidden "") }, { type: stack, direction: vertical, gap: none, children: [{ type: typography, variant: h4, content: @entity.chatTitle }, { type: typography, variant: caption, content: @entity.chatSubtitle }] }] } {
+          children: (array/concat (array/concat [(if (or @config.ephemeral (!= @entity.chatTitle "")) { type: stack, direction: horizontal, align: center, gap: sm, className: shrink-0, children: [{ type: avatar, src: (object/get @entity chatAvatar ""), name: @entity.chatTitle, size: md, className: (if (= @entity.chatAvatar "") hidden "") }, { type: stack, direction: vertical, gap: none, children: [{ type: typography, variant: h4, content: @entity.chatTitle }, { type: typography, variant: caption, content: @entity.chatSubtitle }] }] } {
             children: (array/concat [{
               action: NEW_CHAT_CLICKED
               aria-label: @config.newChatLabel
@@ -395,20 +405,26 @@ orbital AgentConversationOrbital {
       FOCUS -> idle
         (set @entity.focus ?focus)
         (set @entity.focusText ?text)
-      ELEMENT_SELECTED -> idle when (== ?focus null)
-        (set @entity.focus null)
-        (set @entity.focusText "")
-      ACTION_PICKED -> idle
-        (emit ASSISTANT_ACTION { id: ?id })
-      ASK -> idle when (and (not @config.ephemeral) (not @entity.working) (not (= (default ?message "") "")))
-        (set @entity.draft "")
-        (set @entity.entries (array/append @entity.entries { type: message, role: user, content: ?message, timestamp: @now }))
-        (set @entity.working true)
-        (emit ASSISTANT_SEND { message: ?message, page: (if (= @entity.focusText "") @entity.pageContext (str/concat @entity.pageContext (if (= @entity.pageContext "") "" "\n\n") @entity.focusText)) })
-        (set @entity.focus (if (= @entity.pageLabel "") null { level: "page", orbital: "", label: (default (array/first (array/map (array/filter @config.pageNames (fn n (= @n.path @entity.pageLabel))) (fn n @n.label))) @entity.pageLabel) }))
-        (set @entity.focusText (if (= @entity.pageLabel "") "" (str/concat "The question is about what is on this page (" @entity.pageLabel "): read \"this\" and \"here\" as it.")))
+      CONTEXT_ITEMS -> idle when (> (array/len ?items) 0)
+        (set @entity.focus { level: "page", orbital: "", label: (str/join (array/map ?items (fn i @i.label)) ", ") })
+        (set @entity.focusText (str/concat "The question is about these selected items (kind, id, name):\n" (str/join (array/map ?items (fn i (str/concat "- " @i.kind " " @i.id ": " @i.label))) "\n")))
+        (set @entity.draft (if (= (default ?prompt "") "") @entity.draft ?prompt))
+        (set @entity.draftNo (if (= (default ?prompt "") "") @entity.draftNo (+ @entity.draftNo 1)))
+      CHAT_HEADER -> idle when (and (not @config.ephemeral) (!= (default ?kind "assistant") "people"))
+        (set @entity.chatTitle (if (= (default ?kind "assistant") "persona") (default ?title "") ""))
+        (set @entity.chatSubtitle (if (= (default ?kind "assistant") "persona") (default ?subtitle "") ""))
+        (set @entity.chatAvatar (if (= (default ?kind "assistant") "persona") (default ?avatar "") ""))
+        (set @entity.peopleConnection "")
+      CHAT_HEADER -> idle when (and (not @config.ephemeral) (= (default ?kind "assistant") "people"))
+        (set @entity.chatTitle (default ?title ""))
+        (set @entity.chatSubtitle (default ?subtitle ""))
+        (set @entity.chatAvatar (default ?avatar ""))
+        (set @entity.peopleConnection (default ?connectionId ""))
+        (emit ASSISTANT_PEOPLE_OPENED { connectionId: (default ?connectionId "") })
+      PEOPLE_MESSAGES -> idle when (and (not @config.ephemeral) (= ?connectionId @entity.peopleConnection) (!= @entity.peopleConnection ""))
+        (set @entity.entries (array/map (array/sort ?messages sentAt asc) (fn m { type: message, role: (if @m.mine user assistant), content: (if @m.mine @m.content (str/concat @m.author ": " @m.content)), timestamp: @m.sentAt })))
         (render-ui main {
-          children: (array/concat (array/concat [(if @config.ephemeral { type: stack, direction: horizontal, align: center, gap: sm, className: shrink-0, children: [{ type: avatar, src: (object/get @entity chatAvatar ""), name: @entity.chatTitle, size: md, className: (if (= @entity.chatAvatar "") hidden "") }, { type: stack, direction: vertical, gap: none, children: [{ type: typography, variant: h4, content: @entity.chatTitle }, { type: typography, variant: caption, content: @entity.chatSubtitle }] }] } {
+          children: (array/concat (array/concat [(if (or @config.ephemeral (!= @entity.chatTitle "")) { type: stack, direction: horizontal, align: center, gap: sm, className: shrink-0, children: [{ type: avatar, src: (object/get @entity chatAvatar ""), name: @entity.chatTitle, size: md, className: (if (= @entity.chatAvatar "") hidden "") }, { type: stack, direction: vertical, gap: none, children: [{ type: typography, variant: h4, content: @entity.chatTitle }, { type: typography, variant: caption, content: @entity.chatSubtitle }] }] } {
             children: (array/concat [{
               action: NEW_CHAT_CLICKED
               aria-label: @config.newChatLabel
@@ -451,7 +467,111 @@ orbital AgentConversationOrbital {
           gap: sm
           type: stack
         })
-      ASK -> idle when (and @config.ephemeral (not @entity.working) (not (= (default ?message "") "")) (not @entity.chatHasLive))
+      ELEMENT_SELECTED -> idle when (== ?focus null)
+        (set @entity.focus null)
+        (set @entity.focusText "")
+      ACTION_PICKED -> idle
+        (emit ASSISTANT_ACTION { id: ?id })
+      ASK -> idle when (and (not @config.ephemeral) (not @entity.working) (not (= (default ?message "") "")) (or (= @entity.peopleConnection "") (str/startsWith ?message (str/concat (quote "@") @config.assistantMention))))
+        (set @entity.draft "")
+        (set @entity.entries (array/append @entity.entries { type: message, role: user, content: ?message, timestamp: @now }))
+        (set @entity.working true)
+        (emit ASSISTANT_SEND { message: ?message, page: (if (!= @entity.peopleConnection "") (str/join (array/map (array/filter @entity.entries (fn item (= @item.type "message"))) (fn item (str/concat (object/get @item role "user") ": " (object/get @item content "")))) "\n") (if (= @entity.focusText "") @entity.pageContext (str/concat @entity.pageContext (if (= @entity.pageContext "") "" "\n\n") @entity.focusText))) })
+        (set @entity.focus (if (= @entity.pageLabel "") null { level: "page", orbital: "", label: (default (array/first (array/map (array/filter @config.pageNames (fn n (= @n.path @entity.pageLabel))) (fn n @n.label))) @entity.pageLabel) }))
+        (set @entity.focusText (if (= @entity.pageLabel "") "" (str/concat "The question is about what is on this page (" @entity.pageLabel "): read \"this\" and \"here\" as it.")))
+        (render-ui main {
+          children: (array/concat (array/concat [(if (or @config.ephemeral (!= @entity.chatTitle "")) { type: stack, direction: horizontal, align: center, gap: sm, className: shrink-0, children: [{ type: avatar, src: (object/get @entity chatAvatar ""), name: @entity.chatTitle, size: md, className: (if (= @entity.chatAvatar "") hidden "") }, { type: stack, direction: vertical, gap: none, children: [{ type: typography, variant: h4, content: @entity.chatTitle }, { type: typography, variant: caption, content: @entity.chatSubtitle }] }] } {
+            children: (array/concat [{
+              action: NEW_CHAT_CLICKED
+              aria-label: @config.newChatLabel
+              icon: message-square-plus
+              label: @config.newChatLabel
+              size: sm
+              type: button
+              variant: secondary
+            }] [] (array/map @config.actions (fn a { type: button, variant: ghost, size: sm, icon: @a.icon, aria-label: @a.label, action: ACTION_PICKED, actionPayload: { id: @a.id } })) (if (= @config.entryPoints none) [] [{
+              type: menu
+              position: bottom-end
+              trigger: { type: button, variant: ghost, size: sm, icon: ellipsis, aria-label: @config.moreLabel }
+              items: (array/concat [{ id: "chats", label: @config.chatsLabel, icon: history, event: OPEN_CHATS_CLICKED }, { id: "memory", label: @config.memoryLabel, icon: brain, event: OPEN_MEMORY_CLICKED }] (array/map @config.links (fn item { id: @item.href, label: @item.label, href: @item.href })))
+            }]))
+            align: center
+            className: shrink-0
+            direction: horizontal
+            gap: sm
+            justify: between
+            type: stack
+          }), {
+            activities: @entity.entries
+            toolLabels: @config.toolLabels
+            className: flex-1
+            emptyTitle: @config.emptyTitle
+            idPrefix: agent-conversation
+            rawLlmPreferenceKey: agent-conversation-raw-llm
+            type: agent-chat-feed
+            working: @entity.working
+          }] (array/concat (if (= @entity.confirmAsk null) [] [{ type: stack, direction: vertical, gap: sm, className: "shrink-0 rounded-lg border border-primary bg-surface p-3", role: "alertdialog", aria-label: @config.confirmTitle, children: [{ type: typography, variant: caption, content: @config.confirmTitle }, { type: typography, variant: body, content: (default (object/get @entity.confirmAsk says) "") }, { type: typography, variant: small, className: "font-mono break-all text-muted-foreground", content: (default (object/get @entity.confirmAsk arguments) "") }, { type: stack, direction: horizontal, gap: sm, children: [{ type: button, variant: primary, size: sm, label: @config.confirmYesLabel, action: CONFIRM_YES }, { type: button, variant: ghost, size: sm, label: @config.confirmNoLabel, action: CONFIRM_NO }] }] }]) @config.aboveInput)) [{
+            focusRequest: (if (= @entity.draft "") null { id: @entity.draftNo, text: @entity.draft })
+            placeholder: @config.placeholder
+            sendEvent: ASK
+            editFocus: @entity.focus
+            type: chat-bar
+          }])
+          className: "h-full min-h-0 flex-1"
+          style: (if (= @config.pageHeight "") {} { height: @config.pageHeight })
+          direction: vertical
+          gap: sm
+          type: stack
+        })
+      ASK -> idle when (and (not @config.ephemeral) (not @entity.working) (not (= (default ?message "") "")) (!= @entity.peopleConnection "") (not (str/startsWith ?message (str/concat (quote "@") @config.assistantMention))))
+        (set @entity.draft "")
+        (set @entity.entries (array/append @entity.entries { type: message, role: user, content: ?message, timestamp: @now }))
+        (emit ASSISTANT_PEOPLE_SEND { connectionId: @entity.peopleConnection, message: ?message })
+        (render-ui main {
+          children: (array/concat (array/concat [(if (or @config.ephemeral (!= @entity.chatTitle "")) { type: stack, direction: horizontal, align: center, gap: sm, className: shrink-0, children: [{ type: avatar, src: (object/get @entity chatAvatar ""), name: @entity.chatTitle, size: md, className: (if (= @entity.chatAvatar "") hidden "") }, { type: stack, direction: vertical, gap: none, children: [{ type: typography, variant: h4, content: @entity.chatTitle }, { type: typography, variant: caption, content: @entity.chatSubtitle }] }] } {
+            children: (array/concat [{
+              action: NEW_CHAT_CLICKED
+              aria-label: @config.newChatLabel
+              icon: message-square-plus
+              label: @config.newChatLabel
+              size: sm
+              type: button
+              variant: secondary
+            }] [] (array/map @config.actions (fn a { type: button, variant: ghost, size: sm, icon: @a.icon, aria-label: @a.label, action: ACTION_PICKED, actionPayload: { id: @a.id } })) (if (= @config.entryPoints none) [] [{
+              type: menu
+              position: bottom-end
+              trigger: { type: button, variant: ghost, size: sm, icon: ellipsis, aria-label: @config.moreLabel }
+              items: (array/concat [{ id: "chats", label: @config.chatsLabel, icon: history, event: OPEN_CHATS_CLICKED }, { id: "memory", label: @config.memoryLabel, icon: brain, event: OPEN_MEMORY_CLICKED }] (array/map @config.links (fn item { id: @item.href, label: @item.label, href: @item.href })))
+            }]))
+            align: center
+            className: shrink-0
+            direction: horizontal
+            gap: sm
+            justify: between
+            type: stack
+          }), {
+            activities: @entity.entries
+            toolLabels: @config.toolLabels
+            className: flex-1
+            emptyTitle: @config.emptyTitle
+            idPrefix: agent-conversation
+            rawLlmPreferenceKey: agent-conversation-raw-llm
+            type: agent-chat-feed
+            working: @entity.working
+          }] (array/concat (if (= @entity.confirmAsk null) [] [{ type: stack, direction: vertical, gap: sm, className: "shrink-0 rounded-lg border border-primary bg-surface p-3", role: "alertdialog", aria-label: @config.confirmTitle, children: [{ type: typography, variant: caption, content: @config.confirmTitle }, { type: typography, variant: body, content: (default (object/get @entity.confirmAsk says) "") }, { type: typography, variant: small, className: "font-mono break-all text-muted-foreground", content: (default (object/get @entity.confirmAsk arguments) "") }, { type: stack, direction: horizontal, gap: sm, children: [{ type: button, variant: primary, size: sm, label: @config.confirmYesLabel, action: CONFIRM_YES }, { type: button, variant: ghost, size: sm, label: @config.confirmNoLabel, action: CONFIRM_NO }] }] }]) @config.aboveInput)) [{
+            focusRequest: (if (= @entity.draft "") null { id: @entity.draftNo, text: @entity.draft })
+            placeholder: @config.placeholder
+            sendEvent: ASK
+            editFocus: @entity.focus
+            type: chat-bar
+          }])
+          className: "h-full min-h-0 flex-1"
+          style: (if (= @config.pageHeight "") {} { height: @config.pageHeight })
+          direction: vertical
+          gap: sm
+          type: stack
+        })
+      ASK -> idle when (and @config.ephemeral (= @entity.peopleConnection "") (not @entity.working) (not (= (default ?message "") "")) (not @entity.chatHasLive))
         (set @entity.draft "")
         (set @entity.entries (array/append @entity.entries { type: message, role: user, content: ?message, timestamp: @now }))
         (set @entity.working true)
@@ -463,7 +583,7 @@ orbital AgentConversationOrbital {
           ephemeral: true
         })
         (render-ui main {
-          children: (array/concat (array/concat [(if @config.ephemeral { type: stack, direction: horizontal, align: center, gap: sm, className: shrink-0, children: [{ type: avatar, src: (object/get @entity chatAvatar ""), name: @entity.chatTitle, size: md, className: (if (= @entity.chatAvatar "") hidden "") }, { type: stack, direction: vertical, gap: none, children: [{ type: typography, variant: h4, content: @entity.chatTitle }, { type: typography, variant: caption, content: @entity.chatSubtitle }] }] } {
+          children: (array/concat (array/concat [(if (or @config.ephemeral (!= @entity.chatTitle "")) { type: stack, direction: horizontal, align: center, gap: sm, className: shrink-0, children: [{ type: avatar, src: (object/get @entity chatAvatar ""), name: @entity.chatTitle, size: md, className: (if (= @entity.chatAvatar "") hidden "") }, { type: stack, direction: vertical, gap: none, children: [{ type: typography, variant: h4, content: @entity.chatTitle }, { type: typography, variant: caption, content: @entity.chatSubtitle }] }] } {
             children: (array/concat [{
               action: NEW_CHAT_CLICKED
               aria-label: @config.newChatLabel
@@ -506,7 +626,7 @@ orbital AgentConversationOrbital {
           gap: sm
           type: stack
         })
-      ASK -> idle when (and @config.ephemeral (not @entity.working) (not (= (default ?message "") "")) @entity.chatHasLive)
+      ASK -> idle when (and @config.ephemeral (= @entity.peopleConnection "") (not @entity.working) (not (= (default ?message "") "")) @entity.chatHasLive)
         (set @entity.draft "")
         (set @entity.entries (array/append @entity.entries { type: message, role: user, content: ?message, timestamp: @now }))
         (set @entity.working true)
@@ -519,7 +639,7 @@ orbital AgentConversationOrbital {
           live: @entity.chatLive
         })
         (render-ui main {
-          children: (array/concat (array/concat [(if @config.ephemeral { type: stack, direction: horizontal, align: center, gap: sm, className: shrink-0, children: [{ type: avatar, src: (object/get @entity chatAvatar ""), name: @entity.chatTitle, size: md, className: (if (= @entity.chatAvatar "") hidden "") }, { type: stack, direction: vertical, gap: none, children: [{ type: typography, variant: h4, content: @entity.chatTitle }, { type: typography, variant: caption, content: @entity.chatSubtitle }] }] } {
+          children: (array/concat (array/concat [(if (or @config.ephemeral (!= @entity.chatTitle "")) { type: stack, direction: horizontal, align: center, gap: sm, className: shrink-0, children: [{ type: avatar, src: (object/get @entity chatAvatar ""), name: @entity.chatTitle, size: md, className: (if (= @entity.chatAvatar "") hidden "") }, { type: stack, direction: vertical, gap: none, children: [{ type: typography, variant: h4, content: @entity.chatTitle }, { type: typography, variant: caption, content: @entity.chatSubtitle }] }] } {
             children: (array/concat [{
               action: NEW_CHAT_CLICKED
               aria-label: @config.newChatLabel
@@ -574,7 +694,7 @@ orbital AgentConversationOrbital {
         (set @entity.chatSubtitle (default ?subtitle ""))
         (set @entity.chatAvatar (default ?avatar ""))
         (render-ui main {
-          children: (array/concat (array/concat [(if @config.ephemeral { type: stack, direction: horizontal, align: center, gap: sm, className: shrink-0, children: [{ type: avatar, src: (object/get @entity chatAvatar ""), name: @entity.chatTitle, size: md, className: (if (= @entity.chatAvatar "") hidden "") }, { type: stack, direction: vertical, gap: none, children: [{ type: typography, variant: h4, content: @entity.chatTitle }, { type: typography, variant: caption, content: @entity.chatSubtitle }] }] } {
+          children: (array/concat (array/concat [(if (or @config.ephemeral (!= @entity.chatTitle "")) { type: stack, direction: horizontal, align: center, gap: sm, className: shrink-0, children: [{ type: avatar, src: (object/get @entity chatAvatar ""), name: @entity.chatTitle, size: md, className: (if (= @entity.chatAvatar "") hidden "") }, { type: stack, direction: vertical, gap: none, children: [{ type: typography, variant: h4, content: @entity.chatTitle }, { type: typography, variant: caption, content: @entity.chatSubtitle }] }] } {
             children: (array/concat [{
               action: NEW_CHAT_CLICKED
               aria-label: @config.newChatLabel
@@ -620,7 +740,7 @@ orbital AgentConversationOrbital {
       STEP -> idle when (or (not @config.ephemeral) @entity.chatLive)
         (set @entity.entries (array/append @entity.entries ?activity))
         (render-ui main {
-          children: (array/concat (array/concat [(if @config.ephemeral { type: stack, direction: horizontal, align: center, gap: sm, className: shrink-0, children: [{ type: avatar, src: (object/get @entity chatAvatar ""), name: @entity.chatTitle, size: md, className: (if (= @entity.chatAvatar "") hidden "") }, { type: stack, direction: vertical, gap: none, children: [{ type: typography, variant: h4, content: @entity.chatTitle }, { type: typography, variant: caption, content: @entity.chatSubtitle }] }] } {
+          children: (array/concat (array/concat [(if (or @config.ephemeral (!= @entity.chatTitle "")) { type: stack, direction: horizontal, align: center, gap: sm, className: shrink-0, children: [{ type: avatar, src: (object/get @entity chatAvatar ""), name: @entity.chatTitle, size: md, className: (if (= @entity.chatAvatar "") hidden "") }, { type: stack, direction: vertical, gap: none, children: [{ type: typography, variant: h4, content: @entity.chatTitle }, { type: typography, variant: caption, content: @entity.chatSubtitle }] }] } {
             children: (array/concat [{
               action: NEW_CHAT_CLICKED
               aria-label: @config.newChatLabel
@@ -666,7 +786,7 @@ orbital AgentConversationOrbital {
       FILE -> idle when (or (not @config.ephemeral) @entity.chatLive)
         (set @entity.entries (array/append @entity.entries { type: "message", role: "assistant", content: (str/concat "**" ?path "**\n\n```" (default ?language "") "\n" ?content "\n```"), timestamp: @now }))
         (render-ui main {
-          children: (array/concat (array/concat [(if @config.ephemeral { type: stack, direction: horizontal, align: center, gap: sm, className: shrink-0, children: [{ type: avatar, src: (object/get @entity chatAvatar ""), name: @entity.chatTitle, size: md, className: (if (= @entity.chatAvatar "") hidden "") }, { type: stack, direction: vertical, gap: none, children: [{ type: typography, variant: h4, content: @entity.chatTitle }, { type: typography, variant: caption, content: @entity.chatSubtitle }] }] } {
+          children: (array/concat (array/concat [(if (or @config.ephemeral (!= @entity.chatTitle "")) { type: stack, direction: horizontal, align: center, gap: sm, className: shrink-0, children: [{ type: avatar, src: (object/get @entity chatAvatar ""), name: @entity.chatTitle, size: md, className: (if (= @entity.chatAvatar "") hidden "") }, { type: stack, direction: vertical, gap: none, children: [{ type: typography, variant: h4, content: @entity.chatTitle }, { type: typography, variant: caption, content: @entity.chatSubtitle }] }] } {
             children: (array/concat [{
               action: NEW_CHAT_CLICKED
               aria-label: @config.newChatLabel
@@ -712,7 +832,7 @@ orbital AgentConversationOrbital {
       CONFIRM_ASKED -> idle
         (set @entity.confirmAsk { callId: ?callId, tool: ?tool, says: ?says, arguments: ?arguments })
         (render-ui main {
-          children: (array/concat (array/concat [(if @config.ephemeral { type: stack, direction: horizontal, align: center, gap: sm, className: shrink-0, children: [{ type: avatar, src: (object/get @entity chatAvatar ""), name: @entity.chatTitle, size: md, className: (if (= @entity.chatAvatar "") hidden "") }, { type: stack, direction: vertical, gap: none, children: [{ type: typography, variant: h4, content: @entity.chatTitle }, { type: typography, variant: caption, content: @entity.chatSubtitle }] }] } {
+          children: (array/concat (array/concat [(if (or @config.ephemeral (!= @entity.chatTitle "")) { type: stack, direction: horizontal, align: center, gap: sm, className: shrink-0, children: [{ type: avatar, src: (object/get @entity chatAvatar ""), name: @entity.chatTitle, size: md, className: (if (= @entity.chatAvatar "") hidden "") }, { type: stack, direction: vertical, gap: none, children: [{ type: typography, variant: h4, content: @entity.chatTitle }, { type: typography, variant: caption, content: @entity.chatSubtitle }] }] } {
             children: (array/concat [{
               action: NEW_CHAT_CLICKED
               aria-label: @config.newChatLabel
@@ -759,7 +879,7 @@ orbital AgentConversationOrbital {
         (emit ASSISTANT_CONFIRMED { callId: (default (object/get @entity.confirmAsk callId) "") })
         (set @entity.confirmAsk null)
         (render-ui main {
-          children: (array/concat (array/concat [(if @config.ephemeral { type: stack, direction: horizontal, align: center, gap: sm, className: shrink-0, children: [{ type: avatar, src: (object/get @entity chatAvatar ""), name: @entity.chatTitle, size: md, className: (if (= @entity.chatAvatar "") hidden "") }, { type: stack, direction: vertical, gap: none, children: [{ type: typography, variant: h4, content: @entity.chatTitle }, { type: typography, variant: caption, content: @entity.chatSubtitle }] }] } {
+          children: (array/concat (array/concat [(if (or @config.ephemeral (!= @entity.chatTitle "")) { type: stack, direction: horizontal, align: center, gap: sm, className: shrink-0, children: [{ type: avatar, src: (object/get @entity chatAvatar ""), name: @entity.chatTitle, size: md, className: (if (= @entity.chatAvatar "") hidden "") }, { type: stack, direction: vertical, gap: none, children: [{ type: typography, variant: h4, content: @entity.chatTitle }, { type: typography, variant: caption, content: @entity.chatSubtitle }] }] } {
             children: (array/concat [{
               action: NEW_CHAT_CLICKED
               aria-label: @config.newChatLabel
@@ -806,7 +926,7 @@ orbital AgentConversationOrbital {
         (emit ASSISTANT_DECLINED { callId: (default (object/get @entity.confirmAsk callId) "") })
         (set @entity.confirmAsk null)
         (render-ui main {
-          children: (array/concat (array/concat [(if @config.ephemeral { type: stack, direction: horizontal, align: center, gap: sm, className: shrink-0, children: [{ type: avatar, src: (object/get @entity chatAvatar ""), name: @entity.chatTitle, size: md, className: (if (= @entity.chatAvatar "") hidden "") }, { type: stack, direction: vertical, gap: none, children: [{ type: typography, variant: h4, content: @entity.chatTitle }, { type: typography, variant: caption, content: @entity.chatSubtitle }] }] } {
+          children: (array/concat (array/concat [(if (or @config.ephemeral (!= @entity.chatTitle "")) { type: stack, direction: horizontal, align: center, gap: sm, className: shrink-0, children: [{ type: avatar, src: (object/get @entity chatAvatar ""), name: @entity.chatTitle, size: md, className: (if (= @entity.chatAvatar "") hidden "") }, { type: stack, direction: vertical, gap: none, children: [{ type: typography, variant: h4, content: @entity.chatTitle }, { type: typography, variant: caption, content: @entity.chatSubtitle }] }] } {
             children: (array/concat [{
               action: NEW_CHAT_CLICKED
               aria-label: @config.newChatLabel
@@ -853,7 +973,7 @@ orbital AgentConversationOrbital {
         (set @entity.draft ?message)
         (set @entity.draftNo (+ @entity.draftNo 1))
         (render-ui main {
-          children: (array/concat (array/concat [(if @config.ephemeral { type: stack, direction: horizontal, align: center, gap: sm, className: shrink-0, children: [{ type: avatar, src: (object/get @entity chatAvatar ""), name: @entity.chatTitle, size: md, className: (if (= @entity.chatAvatar "") hidden "") }, { type: stack, direction: vertical, gap: none, children: [{ type: typography, variant: h4, content: @entity.chatTitle }, { type: typography, variant: caption, content: @entity.chatSubtitle }] }] } {
+          children: (array/concat (array/concat [(if (or @config.ephemeral (!= @entity.chatTitle "")) { type: stack, direction: horizontal, align: center, gap: sm, className: shrink-0, children: [{ type: avatar, src: (object/get @entity chatAvatar ""), name: @entity.chatTitle, size: md, className: (if (= @entity.chatAvatar "") hidden "") }, { type: stack, direction: vertical, gap: none, children: [{ type: typography, variant: h4, content: @entity.chatTitle }, { type: typography, variant: caption, content: @entity.chatSubtitle }] }] } {
             children: (array/concat [{
               action: NEW_CHAT_CLICKED
               aria-label: @config.newChatLabel
@@ -900,7 +1020,7 @@ orbital AgentConversationOrbital {
         (set @entity.entries (array/append @entity.entries { type: message, role: assistant, content: ?reply, timestamp: @now }))
         (set @entity.working false)
         (render-ui main {
-          children: (array/concat (array/concat [(if @config.ephemeral { type: stack, direction: horizontal, align: center, gap: sm, className: shrink-0, children: [{ type: avatar, src: (object/get @entity chatAvatar ""), name: @entity.chatTitle, size: md, className: (if (= @entity.chatAvatar "") hidden "") }, { type: stack, direction: vertical, gap: none, children: [{ type: typography, variant: h4, content: @entity.chatTitle }, { type: typography, variant: caption, content: @entity.chatSubtitle }] }] } {
+          children: (array/concat (array/concat [(if (or @config.ephemeral (!= @entity.chatTitle "")) { type: stack, direction: horizontal, align: center, gap: sm, className: shrink-0, children: [{ type: avatar, src: (object/get @entity chatAvatar ""), name: @entity.chatTitle, size: md, className: (if (= @entity.chatAvatar "") hidden "") }, { type: stack, direction: vertical, gap: none, children: [{ type: typography, variant: h4, content: @entity.chatTitle }, { type: typography, variant: caption, content: @entity.chatSubtitle }] }] } {
             children: (array/concat [{
               action: NEW_CHAT_CLICKED
               aria-label: @config.newChatLabel
@@ -947,7 +1067,7 @@ orbital AgentConversationOrbital {
         (set @entity.entries [])
         (emit ASSISTANT_NEW_CHAT {})
         (render-ui main {
-          children: (array/concat (array/concat [(if @config.ephemeral { type: stack, direction: horizontal, align: center, gap: sm, className: shrink-0, children: [{ type: avatar, src: (object/get @entity chatAvatar ""), name: @entity.chatTitle, size: md, className: (if (= @entity.chatAvatar "") hidden "") }, { type: stack, direction: vertical, gap: none, children: [{ type: typography, variant: h4, content: @entity.chatTitle }, { type: typography, variant: caption, content: @entity.chatSubtitle }] }] } {
+          children: (array/concat (array/concat [(if (or @config.ephemeral (!= @entity.chatTitle "")) { type: stack, direction: horizontal, align: center, gap: sm, className: shrink-0, children: [{ type: avatar, src: (object/get @entity chatAvatar ""), name: @entity.chatTitle, size: md, className: (if (= @entity.chatAvatar "") hidden "") }, { type: stack, direction: vertical, gap: none, children: [{ type: typography, variant: h4, content: @entity.chatTitle }, { type: typography, variant: caption, content: @entity.chatSubtitle }] }] } {
             children: (array/concat [{
               action: NEW_CHAT_CLICKED
               aria-label: @config.newChatLabel
@@ -1049,7 +1169,7 @@ orbital AgentConversationOrbital {
       CHAT_PICKED -> idle when (not @entity.working)
         (emit ASSISTANT_CHAT_SELECTED { chatId: ?id })
         (render-ui main {
-          children: (array/concat (array/concat [(if @config.ephemeral { type: stack, direction: horizontal, align: center, gap: sm, className: shrink-0, children: [{ type: avatar, src: (object/get @entity chatAvatar ""), name: @entity.chatTitle, size: md, className: (if (= @entity.chatAvatar "") hidden "") }, { type: stack, direction: vertical, gap: none, children: [{ type: typography, variant: h4, content: @entity.chatTitle }, { type: typography, variant: caption, content: @entity.chatSubtitle }] }] } {
+          children: (array/concat (array/concat [(if (or @config.ephemeral (!= @entity.chatTitle "")) { type: stack, direction: horizontal, align: center, gap: sm, className: shrink-0, children: [{ type: avatar, src: (object/get @entity chatAvatar ""), name: @entity.chatTitle, size: md, className: (if (= @entity.chatAvatar "") hidden "") }, { type: stack, direction: vertical, gap: none, children: [{ type: typography, variant: h4, content: @entity.chatTitle }, { type: typography, variant: caption, content: @entity.chatSubtitle }] }] } {
             children: (array/concat [{
               action: NEW_CHAT_CLICKED
               aria-label: @config.newChatLabel
@@ -1150,7 +1270,7 @@ orbital AgentConversationOrbital {
         })
       BACK_TO_CHAT -> idle
         (render-ui main {
-          children: (array/concat (array/concat [(if @config.ephemeral { type: stack, direction: horizontal, align: center, gap: sm, className: shrink-0, children: [{ type: avatar, src: (object/get @entity chatAvatar ""), name: @entity.chatTitle, size: md, className: (if (= @entity.chatAvatar "") hidden "") }, { type: stack, direction: vertical, gap: none, children: [{ type: typography, variant: h4, content: @entity.chatTitle }, { type: typography, variant: caption, content: @entity.chatSubtitle }] }] } {
+          children: (array/concat (array/concat [(if (or @config.ephemeral (!= @entity.chatTitle "")) { type: stack, direction: horizontal, align: center, gap: sm, className: shrink-0, children: [{ type: avatar, src: (object/get @entity chatAvatar ""), name: @entity.chatTitle, size: md, className: (if (= @entity.chatAvatar "") hidden "") }, { type: stack, direction: vertical, gap: none, children: [{ type: typography, variant: h4, content: @entity.chatTitle }, { type: typography, variant: caption, content: @entity.chatSubtitle }] }] } {
             children: (array/concat [{
               action: NEW_CHAT_CLICKED
               aria-label: @config.newChatLabel
@@ -1197,7 +1317,7 @@ orbital AgentConversationOrbital {
         (set @entity.entries (array/append @entity.entries { type: error, message: ?error, timestamp: @now }))
         (set @entity.working false)
         (render-ui main {
-          children: (array/concat (array/concat [(if @config.ephemeral { type: stack, direction: horizontal, align: center, gap: sm, className: shrink-0, children: [{ type: avatar, src: (object/get @entity chatAvatar ""), name: @entity.chatTitle, size: md, className: (if (= @entity.chatAvatar "") hidden "") }, { type: stack, direction: vertical, gap: none, children: [{ type: typography, variant: h4, content: @entity.chatTitle }, { type: typography, variant: caption, content: @entity.chatSubtitle }] }] } {
+          children: (array/concat (array/concat [(if (or @config.ephemeral (!= @entity.chatTitle "")) { type: stack, direction: horizontal, align: center, gap: sm, className: shrink-0, children: [{ type: avatar, src: (object/get @entity chatAvatar ""), name: @entity.chatTitle, size: md, className: (if (= @entity.chatAvatar "") hidden "") }, { type: stack, direction: vertical, gap: none, children: [{ type: typography, variant: h4, content: @entity.chatTitle }, { type: typography, variant: caption, content: @entity.chatSubtitle }] }] } {
             children: (array/concat [{
               action: NEW_CHAT_CLICKED
               aria-label: @config.newChatLabel
@@ -1287,6 +1407,19 @@ orbital AgentConversationOrbital {
         callId : string!
       }
         @description "The person declined the tool call the assistant asked about."
+      ASSISTANT_PEOPLE_OPENED -> external {
+        connectionId : string!
+      }
+        @description "A conversation with a person is now open; the app loads and refreshes that thread and answers with ASSISTANT_PEOPLE_MESSAGES."
+        @synonyms "open direct message, people thread opened"
+        @tier "domain"
+      ASSISTANT_PEOPLE_SEND -> external {
+        connectionId : string!
+        message : string!
+      }
+        @description "The person wrote a message in a conversation with a person; the app stores and delivers it."
+        @synonyms "send direct message, message a person"
+        @tier "domain"
       ASSISTANT_SEND -> external {
         message : string!
         page : string
@@ -1333,7 +1466,7 @@ orbital AgentConversationOrbital {
       ASK {
         message : string!
       }
-        @description "Send the typed message."
+        @description "Send the typed message. Any orbital asks on the person's behalf with ASSISTANT_ASK (after ASSISTANT_CONTEXT to act on a selection at once); it shows in the conversation as if typed."
         @synonyms "send, ask, submit"
         @tier "presentation"
     }
@@ -1349,6 +1482,25 @@ orbital AgentConversationOrbital {
       }
         @description "What the next question is about: the chat bar shows `focus` (its label, with a ✕) and the question is sent with `text` as context. Any orbital sends it as ASSISTANT_FOCUS (a review comment, a picked element)."
       *.ASSISTANT_FOCUS -> FOCUS
+      CONTEXT_ITEMS -> input { items : [AgentContextItem]!, prompt : string? }
+        @description "Hand the assistant what the person selected (paths, concepts, people…): the chat bar shows their names as the next question's focus and the question is sent with each item's kind, id and name, so the assistant can act on exactly those; `prompt` prefills the chat bar. Any orbital sends it as ASSISTANT_CONTEXT; to ask at once, follow it with ASSISTANT_ASK."
+        @synonyms "ask about selection, selected items, attach to chat, context items"
+      *.ASSISTANT_CONTEXT -> CONTEXT_ITEMS
+      *.ASSISTANT_ASK -> ASK
+      CHAT_HEADER {
+        chatId : string
+        kind : string
+        title : string
+        subtitle : string
+        avatar : string
+        connectionId : string
+      }
+        @description "The conversation now current: a persona or people conversation shows its header (name, line, portrait); an ordinary one shows none."
+      *.ASSISTANT_CHAT_OPENED -> CHAT_HEADER
+      PEOPLE_MESSAGES -> input { connectionId : string!, messages : [AgentPeopleMessage]! }
+        @description "The messages of a conversation with a person, as the app holds them: shown oldest first in the conversation when it is the one open, ignored otherwise. Any orbital sends it as ASSISTANT_PEOPLE_MESSAGES."
+        @synonyms "people messages, direct messages loaded, thread messages"
+      *.ASSISTANT_PEOPLE_MESSAGES -> PEOPLE_MESSAGES
       ELEMENT_SELECTED {
         focus : AgentFocus?
       }
@@ -1474,6 +1626,7 @@ orbital AgentSessionOrbital {
     pageContext : string @description "Where the person was in the app when they asked, as the page stated it; the assistant reads it with the question." @synonyms "page context, where I was" = ""
     createdAt : instant! @description "When it was said." @synonyms "time, timestamp"
     chatId : AgentChat? @description "The conversation this message belongs to (an AgentChat id)." @synonyms "conversation, thread, session" = null
+    pendingInstructions : string @intrinsic @description "The current conversation's own instructions (a persona's), carried to the request; empty: the assistant's configured ones." = ""
   }
   entity AgentMessageRetentionLog [runtime] {
     id : string!
@@ -1503,6 +1656,7 @@ orbital AgentSessionOrbital {
       SEND_IN_CHAT -> ready when (and (not (= (default ?message "") "")) (= @user.role "anonymous"))
         (emit AgentMessageSaveFailed { error: "Sign in to keep a conversation.", code: "AUTH_ERROR" })
       SEND_IN_CHAT -> ready when (and (not (= (default ?message "") "")) (!= @user.role "anonymous"))
+        (set @entity.pendingInstructions (default ?instructions ""))
         (persist create AgentMessage {
           ownerId: @user.id
           chatId: ?chatId
@@ -1525,6 +1679,7 @@ orbital AgentSessionOrbital {
         (emit CONVERSE {
           messages: (array/map (array/sort ?data createdAt asc) (fn item { role: @item.role, content: @item.content }))
           page: (object/get (default (array/last (array/filter (array/sort ?data createdAt asc) (fn item (= @item.role "user")))) {}) pageContext "")
+          instructions: @entity.pendingInstructions
         })
       REPLY_IN_CHAT -> ready when (!= @user.role "anonymous")
         (persist create AgentMessage {
@@ -1552,6 +1707,7 @@ orbital AgentSessionOrbital {
       CONVERSE -> external {
         messages : [AgentChatMessage]!
         page : string
+        instructions : string
       }
         @description "The current conversation to answer, oldest first; the last turn is the request."
         @synonyms "ask, converse, request"
@@ -1609,6 +1765,7 @@ orbital AgentSessionOrbital {
         chatId : string!
         message : string!
         page : string
+        instructions : string
       }
         @description "Store the user's message in this conversation and ask the assistant."
         @synonyms "ask, message, chat"
@@ -1685,11 +1842,26 @@ orbital AgentChatsOrbital {
     @create none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no creator of its own."
     @read (or (= @user.roster false) (!= @user.role "anonymous"))
     @index { fields: ["ownerId"], orderBy: "lastActiveAt:desc" }
+    @index { fields: ["ownerId", "subjectRef", "kind"] }
+    @index { fields: ["ownerId", "connectionId", "kind"] }
     id : string!
     ownerId : string! @description "Whose conversation this is (the real @user). The binding organism scopes @read to it." @synonyms "user, owner, account"
     title : string @description "The conversation's first request, shown in the conversation list; empty until the first message." @synonyms "name, subject, topic" = ""
     startedAt : instant @description "When the conversation started." @synonyms "created, opened"
     lastActiveAt : instant! @description "When the conversation was last used. The most recent one is the current conversation." @synonyms "last used, updated, recent"
+    kind : "assistant" | "persona" | "people" @description "assistant: the app's assistant under its own instructions; persona: the same assistant speaking as someone (a concept's originator) under this conversation's instructions; people: a conversation with a person, whose messages the app owns." @synonyms "conversation type, persona chat" = assistant
+    subjectRef : string @description "What a persona conversation is about (for example concept:<key>); one persona conversation per subject." @synonyms "subject, about" = ""
+    instructions : string @description "A persona conversation's own instructions; empty for the assistant's." @synonyms "persona prompt, system prompt" = ""
+    personaSubtitle : string @description "The persona's one line under its name." = ""
+    personaAvatar : string @description "The persona's portrait image." = ""
+    connectionId : string @description "A people conversation's connection id in the app's own messaging." = ""
+    pendingInstructions : string @intrinsic = ""
+    pendingSubject : string @intrinsic = ""
+    pendingTitle : string @intrinsic = ""
+    pendingSubtitle : string @intrinsic = ""
+    pendingAvatar : string @intrinsic = ""
+    pendingConnection : string @intrinsic = ""
+    pendingGreeting : string @intrinsic = ""
     pendingMessage : string @intrinsic = ""
     pendingPage : string @intrinsic = ""
     pendingReply : string @intrinsic = ""
@@ -1747,7 +1919,7 @@ orbital AgentChatsOrbital {
           orderBy: "lastActiveAt:desc"
         })
       ChatsForHistory -> ready
-        (emit ASSISTANT_CHAT_OPENED { chatId: (if (> (array/len (default ?data [])) 0) (object/get (default (array/first (array/sort (default ?data []) lastActiveAt desc)) {}) id) "") })
+        (emit ASSISTANT_CHAT_OPENED { chatId: (if (> (array/len (default ?data [])) 0) (object/get (default (array/first (array/sort (default ?data []) lastActiveAt desc)) {}) id) ""), kind: (object/get (default (array/first (array/sort (default ?data []) lastActiveAt desc)) {}) kind "assistant"), title: (object/get (default (array/first (array/sort (default ?data []) lastActiveAt desc)) {}) title ""), subtitle: (object/get (default (array/first (array/sort (default ?data []) lastActiveAt desc)) {}) personaSubtitle ""), avatar: (object/get (default (array/first (array/sort (default ?data []) lastActiveAt desc)) {}) personaAvatar ""), connectionId: (object/get (default (array/first (array/sort (default ?data []) lastActiveAt desc)) {}) connectionId "") })
       SEND -> ready when (and (not (= (default ?message "") "")) (= @user.role "anonymous"))
         (emit AgentChatsLoadFailed { error: "Sign in to keep a conversation.", code: "AUTH_ERROR" })
       SEND -> ready when (and (not (= (default ?message "") "")) (!= @user.role "anonymous"))
@@ -1760,6 +1932,7 @@ orbital AgentChatsOrbital {
           orderBy: "lastActiveAt:desc"
         })
       ChatsForSend -> ready when (= (array/len (default ?data [])) 0)
+        (set @entity.pendingInstructions "")
         (persist create AgentChat {
           ownerId: @user.id
           title: @entity.pendingMessage
@@ -1769,17 +1942,24 @@ orbital AgentChatsOrbital {
           emit: { failure: AgentChatsLoadFailed, success: ChatReadyForSend }
         })
       ChatsForSend -> ready when (> (array/len (default ?data [])) 0)
+        (set @entity.pendingInstructions (object/get (default (array/first (array/sort (default ?data []) lastActiveAt desc)) {}) instructions ""))
         (persist update AgentChat {
           id: (object/get (default (array/first (array/sort (default ?data []) lastActiveAt desc)) {}) id)
           ownerId: (object/get (default (array/first (array/sort (default ?data []) lastActiveAt desc)) {}) ownerId)
           title: (if (= (default (object/get (default (array/first (array/sort (default ?data []) lastActiveAt desc)) {}) title) "") "") @entity.pendingMessage (object/get (default (array/first (array/sort (default ?data []) lastActiveAt desc)) {}) title))
           startedAt: (default (object/get (default (array/first (array/sort (default ?data []) lastActiveAt desc)) {}) startedAt) @now)
           lastActiveAt: @now
+          kind: (object/get (default (array/first (array/sort (default ?data []) lastActiveAt desc)) {}) kind "assistant")
+          subjectRef: (object/get (default (array/first (array/sort (default ?data []) lastActiveAt desc)) {}) subjectRef "")
+          instructions: (object/get (default (array/first (array/sort (default ?data []) lastActiveAt desc)) {}) instructions "")
+          personaSubtitle: (object/get (default (array/first (array/sort (default ?data []) lastActiveAt desc)) {}) personaSubtitle "")
+          personaAvatar: (object/get (default (array/first (array/sort (default ?data []) lastActiveAt desc)) {}) personaAvatar "")
+          connectionId: (object/get (default (array/first (array/sort (default ?data []) lastActiveAt desc)) {}) connectionId "")
         } {
           emit: { failure: AgentChatsLoadFailed, success: ChatReadyForSend }
         })
       ChatReadyForSend -> ready
-        (emit ASSISTANT_SEND_IN_CHAT { chatId: ?id, message: @entity.pendingMessage, page: @entity.pendingPage })
+        (emit ASSISTANT_SEND_IN_CHAT { chatId: ?id, message: @entity.pendingMessage, page: @entity.pendingPage, instructions: @entity.pendingInstructions })
         (emit ASSISTANT_CHATS_CHANGED {})
       REPLIED -> ready when (and (not (default ?ephemeral false)) (!= @user.role "anonymous"))
         (set @entity.pendingReply ?reply)
@@ -1803,7 +1983,7 @@ orbital AgentChatsOrbital {
           emit: { failure: AgentChatsLoadFailed, success: NewChatStarted }
         })
       NewChatStarted -> ready
-        (emit ASSISTANT_CHAT_OPENED { chatId: ?id })
+        (emit ASSISTANT_CHAT_OPENED { chatId: ?id, kind: "assistant", title: "", subtitle: "", avatar: "", connectionId: "" })
         (emit ASSISTANT_CHATS_CHANGED {})
       SELECT_CHAT -> ready
         (fetch AgentChat {
@@ -1820,11 +2000,114 @@ orbital AgentChatsOrbital {
           title: (object/get (default (array/first (default ?data [])) {}) title)
           startedAt: (default (object/get (default (array/first (default ?data [])) {}) startedAt) @now)
           lastActiveAt: @now
+          kind: (object/get (default (array/first (default ?data [])) {}) kind "assistant")
+          subjectRef: (object/get (default (array/first (default ?data [])) {}) subjectRef "")
+          instructions: (object/get (default (array/first (default ?data [])) {}) instructions "")
+          personaSubtitle: (object/get (default (array/first (default ?data [])) {}) personaSubtitle "")
+          personaAvatar: (object/get (default (array/first (default ?data [])) {}) personaAvatar "")
+          connectionId: (object/get (default (array/first (default ?data [])) {}) connectionId "")
         } {
           emit: { failure: AgentChatsLoadFailed, success: ChatSelected }
         })
       ChatSelected -> ready
-        (emit ASSISTANT_CHAT_OPENED { chatId: ?id })
+        (emit ASSISTANT_CHAT_OPENED { chatId: ?id, kind: (default ?kind "assistant"), title: (if (!= (default ?kind "assistant") "assistant") (default ?title "") ""), subtitle: (default ?personaSubtitle ""), avatar: (default ?personaAvatar ""), connectionId: (default ?connectionId "") })
+        (emit ASSISTANT_CHATS_CHANGED {})
+      PERSONA_CHAT -> ready when (= @user.role "anonymous")
+        (emit AgentChatsLoadFailed { error: "Sign in to talk with them.", code: "AUTH_ERROR" })
+      PERSONA_CHAT -> ready when (!= @user.role "anonymous")
+        (set @entity.pendingSubject ?subjectRef)
+        (set @entity.pendingTitle ?title)
+        (set @entity.pendingSubtitle (default ?subtitle ""))
+        (set @entity.pendingAvatar (default ?avatar ""))
+        (set @entity.pendingGreeting (default ?greeting ""))
+        (set @entity.pendingInstructions ?instructions)
+        (fetch AgentChat {
+          filter: (and (= (object/get @entity ownerId) @user.id) (= (object/get @entity subjectRef) ?subjectRef) (= (object/get @entity kind) "persona"))
+          emit: { failure: AgentChatsLoadFailed, success: ChatsForPersona }
+          limit: @config.maxRows
+        })
+      ChatsForPersona -> ready when (> (array/len (default ?data [])) 0)
+        (persist update AgentChat {
+          id: (object/get (default (array/first (default ?data [])) {}) id)
+          ownerId: @user.id
+          title: @entity.pendingTitle
+          startedAt: (default (object/get (default (array/first (default ?data [])) {}) startedAt) @now)
+          lastActiveAt: @now
+          kind: "persona"
+          subjectRef: @entity.pendingSubject
+          instructions: @entity.pendingInstructions
+          personaSubtitle: @entity.pendingSubtitle
+          personaAvatar: @entity.pendingAvatar
+          connectionId: ""
+        } {
+          emit: { failure: AgentChatsLoadFailed, success: ChatSelected }
+        })
+      ChatsForPersona -> ready when (= (array/len (default ?data [])) 0)
+        (persist create AgentChat {
+          ownerId: @user.id
+          title: @entity.pendingTitle
+          startedAt: @now
+          lastActiveAt: @now
+          kind: "persona"
+          subjectRef: @entity.pendingSubject
+          instructions: @entity.pendingInstructions
+          personaSubtitle: @entity.pendingSubtitle
+          personaAvatar: @entity.pendingAvatar
+        } {
+          emit: { failure: AgentChatsLoadFailed, success: PersonaChatStarted }
+        })
+      PersonaChatStarted -> ready when (= @entity.pendingGreeting "")
+        (emit ASSISTANT_CHAT_OPENED { chatId: ?id, kind: "persona", title: @entity.pendingTitle, subtitle: @entity.pendingSubtitle, avatar: @entity.pendingAvatar, connectionId: "" })
+        (emit ASSISTANT_CHATS_CHANGED {})
+      PersonaChatStarted -> ready when (!= @entity.pendingGreeting "")
+        (emit ASSISTANT_REPLY_IN_CHAT { chatId: ?id, reply: @entity.pendingGreeting })
+        (emit ASSISTANT_CHAT_OPENED { chatId: ?id, kind: "persona", title: @entity.pendingTitle, subtitle: @entity.pendingSubtitle, avatar: @entity.pendingAvatar, connectionId: "" })
+        (emit ASSISTANT_CHATS_CHANGED {})
+      PEOPLE_CHAT -> ready when (= @user.role "anonymous")
+        (emit AgentChatsLoadFailed { error: "Sign in to talk with them.", code: "AUTH_ERROR" })
+      PEOPLE_CHAT -> ready when (!= @user.role "anonymous")
+        (set @entity.pendingConnection ?connectionId)
+        (set @entity.pendingTitle ?title)
+        (set @entity.pendingSubtitle (default ?subtitle ""))
+        (set @entity.pendingAvatar (default ?avatar ""))
+        (fetch AgentChat {
+          filter: (and (= (object/get @entity ownerId) @user.id) (= (object/get @entity connectionId) ?connectionId) (= (object/get @entity kind) "people"))
+          emit: { failure: AgentChatsLoadFailed, success: ChatsForPeople }
+          limit: @config.maxRows
+        })
+      ChatsForPeople -> ready when (> (array/len (default ?data [])) 0)
+        (persist update AgentChat {
+          id: (object/get (default (array/first (default ?data [])) {}) id)
+          ownerId: @user.id
+          title: @entity.pendingTitle
+          startedAt: (default (object/get (default (array/first (default ?data [])) {}) startedAt) @now)
+          lastActiveAt: @now
+          kind: "people"
+          subjectRef: ""
+          instructions: ""
+          personaSubtitle: @entity.pendingSubtitle
+          personaAvatar: @entity.pendingAvatar
+          connectionId: @entity.pendingConnection
+        } {
+          emit: { failure: AgentChatsLoadFailed, success: ChatSelected }
+        })
+      ChatsForPeople -> ready when (= (array/len (default ?data [])) 0)
+        (persist create AgentChat {
+          ownerId: @user.id
+          title: @entity.pendingTitle
+          startedAt: @now
+          lastActiveAt: @now
+          kind: "people"
+          subjectRef: ""
+          instructions: ""
+          personaSubtitle: @entity.pendingSubtitle
+          personaAvatar: @entity.pendingAvatar
+          connectionId: @entity.pendingConnection
+        } {
+          emit: { failure: AgentChatsLoadFailed, success: PeopleChatStarted }
+        })
+      PeopleChatStarted -> ready
+        (emit ASSISTANT_CHAT_OPENED { chatId: ?id, kind: "people", title: @entity.pendingTitle, subtitle: @entity.pendingSubtitle, avatar: @entity.pendingAvatar, connectionId: @entity.pendingConnection })
         (emit ASSISTANT_CHATS_CHANGED {})
       LIST_CHATS -> ready
         (set @entity.page 1)
@@ -1861,6 +2144,11 @@ orbital AgentChatsOrbital {
         @description "The person declined a tool call; for the tool loop's TOOL_DECLINED."
       ASSISTANT_CHAT_OPENED -> external {
         chatId : string
+        kind : string
+        title : string
+        subtitle : string
+        avatar : string
+        connectionId : string
       }
         @description "This conversation is now the current one (empty for none yet); AgentThread loads its messages."
         @tier "internal"
@@ -1868,6 +2156,7 @@ orbital AgentChatsOrbital {
         chatId : string!
         message : string!
         page : string
+        instructions : string
       }
         @description "The user's message, placed in the current conversation."
         @tier "internal"
@@ -1924,6 +2213,24 @@ orbital AgentChatsOrbital {
       ChatSelected
         @description "A past conversation was reopened — payload is the AgentChat row."
         @tier "internal"
+      PersonaChatStarted -> internal {
+        id : string!
+      }
+        @description "A persona conversation was created — payload is the AgentChat row."
+        @tier "internal"
+      PeopleChatStarted -> internal {
+        id : string!
+      }
+        @description "A people conversation was created — payload is the AgentChat row."
+        @tier "internal"
+      ChatsForPeople -> internal {
+        data : [AgentChat]
+      }
+        @tier "internal"
+      ChatsForPersona -> internal {
+        data : [AgentChat]
+      }
+        @tier "internal"
       AgentChatsLoadFailed -> external {
         error : string
         code : string
@@ -1952,6 +2259,14 @@ orbital AgentChatsOrbital {
       *.ASSISTANT_REPLIED -> REPLIED
       *.ASSISTANT_ANSWERED -> REPLIED
       *.ASSISTANT_CHATS_REQUESTED -> LIST_CHATS
+      PERSONA_CHAT -> input { subjectRef : string!, title : string!, subtitle : string?, avatar : string?, greeting : string?, instructions : string! }
+        @description "Talk with a persona (for example a concept's originator) in the person's one conversation list: opens the persona's conversation about `subjectRef` (started with `greeting` the first time, reopened after), where every request runs under `instructions`. Any orbital sends it as ASSISTANT_PERSONA_CHAT."
+        @synonyms "talk to originator, persona chat, chat as someone"
+      *.ASSISTANT_PERSONA_CHAT -> PERSONA_CHAT
+      PEOPLE_CHAT -> input { connectionId : string!, title : string!, subtitle : string?, avatar : string? }
+        @description "Open the conversation with a person in the one conversation list, next to the assistant and personas: found by `connectionId` (the connection in the app's own messaging) or created. The app owns the messages; this list only shows and sends them. Any orbital sends it as ASSISTANT_PEOPLE_CHAT."
+        @synonyms "message a person, chat with person, open direct message, people chat"
+      *.ASSISTANT_PEOPLE_CHAT -> PEOPLE_CHAT
       LIST_CHATS {
       }
         @description "Send the person's conversations to the conversation list."

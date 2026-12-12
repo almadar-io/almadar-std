@@ -12,6 +12,10 @@ type SocialPeers = [SocialPeer]
 type SocialViewBadge = { id : string!, label : string!, kind : string, active : boolean }
 type SocialViewMessage = { id : string!, fromViewer : boolean, content : string, createdAt : instant, flagged : boolean, moderationReason : string }
 type SocialConnectionRow = { id : string!, callerId : string, peerId : string, participants : [string], originKind : string, originId : string, badges : [SocialBadge], activeBadgeId : string, status : "active" | "archived", lastActivityAt : instant, archivedAt : instant, callerName : string, peerName : string }
+type SocialContactRow = { id : string!, ownerId : string, contactId : string, name : string, email : string, status : "invited" | "active" | "removed", createdAt : instant, acceptedAt : instant }
+type SocialContactRows = [SocialContactRow]
+type SocialProfileRow = { memberId : string!, displayName : string, bio : string, updatedAt : instant }
+type SocialProfileRows = [SocialProfileRow]
 orbital SocialGraphOrbital {
   entity NodePresence [persistent: node_presence] {
     @create none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no creator of its own."
@@ -103,6 +107,53 @@ orbital SocialGraphOrbital {
     flagged : boolean @description "True when moderation scored it as off topic." @synonyms "off topic, moderated" = false
     moderationScore : number @description "Relevance from 0 to 1; 1 until scored." @synonyms "relevance" = 1
     moderationReason : string @description "Why moderation flagged it." @synonyms "reason" = ""
+  }
+
+  entity Contact [persistent: social_contacts] {
+    @create none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no creator of its own."
+    @read none "This program declares no identity entity, so it has no signed-in viewer to scope reads to: every visitor may read these rows."
+    id : string!
+    ownerId : string @description "The member whose contact this is." @synonyms "owner, address book owner" = ""
+    contactId : string @description "The other member's id; empty until an invite is accepted." @synonyms "contact member, friend id" = ""
+    name : string @description "The name the owner gave the contact." @synonyms "contact name" = ""
+    email : string @description "Where the invite was sent." @synonyms "contact email" = ""
+    inviteToken : string @description "The one-use token that accepts the invite." @synonyms "invite code" = ""
+    status : "invited" | "active" | "removed" = invited
+    createdAt : instant @description "When the contact was added." @synonyms "added time"
+    acceptedAt : instant @description "When the invite was accepted; absent until then." @synonyms "accepted time"
+    reqOwner : string @intrinsic = ""
+    reqName : string @intrinsic = ""
+    reqEmail : string @intrinsic = ""
+    reqKey : string @intrinsic = ""
+    reqToken : string @intrinsic = ""
+    reqRow : string @intrinsic = ""
+    reqMember : string @intrinsic = ""
+    reqTarget : string @intrinsic = ""
+    reqSearch : string @intrinsic = ""
+    reqLimit : number @intrinsic = 0
+    reqDisplay : string @intrinsic = ""
+    reqBio : string @intrinsic = ""
+    reqPublished : boolean @intrinsic = false
+  }
+
+  entity Follow [persistent: social_follows] {
+    @create none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no creator of its own."
+    @read none "This program declares no identity entity, so it has no signed-in viewer to scope reads to: every visitor may read these rows."
+    id : string!
+    followerId : string @description "The member who follows." @synonyms "follower" = ""
+    followedId : string @description "The member being followed." @synonyms "followed, followee" = ""
+    createdAt : instant @description "When the follow started." @synonyms "followed since"
+  }
+
+  entity PublicProfile [persistent: social_public_profiles] {
+    @create none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no creator of its own."
+    @read none "This program declares no identity entity, so it has no signed-in viewer to scope reads to: every visitor may read these rows."
+    id : string!
+    memberId : string @description "The member the profile belongs to." @synonyms "owner, member" = ""
+    displayName : string @description "The name shown on the profile." @synonyms "shown name" = ""
+    bio : string @description "A short text about the member." @synonyms "about" = ""
+    published : boolean @description "True when the member chose to be listed; off until they do." @synonyms "public, listed, visible" = false
+    updatedAt : instant @description "When the profile last changed." @synonyms "last edit"
   }
 
   trait SocialPresence -> NodePresence {
@@ -875,5 +926,412 @@ orbital SocialGraphOrbital {
     }
   }
 
-  page boot as SocialGraphStart -> SocialPresence, SocialConnections
+  trait SocialPeople -> Contact {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+
+      SOCIAL_INVITE -> drawing
+        (set @entity.reqKey ?key)
+        (set @entity.reqOwner ?ownerId)
+        (set @entity.reqName ?name)
+        (set @entity.reqEmail (if (= ?email null) "" ?email))
+        (random-bytes @config.tokenBytes { key: "social-invite-token", emit: { success: InviteTokenDrawn, failure: PeopleFailed } })
+
+      SOCIAL_ACCEPT_INVITE -> acceptLoading
+        (set @entity.reqKey ?key)
+        (set @entity.reqMember ?memberId)
+        (set @entity.reqToken ?inviteToken)
+        (fetch Contact { filter: (and (= (object/get @entity inviteToken) ?inviteToken) (= (object/get @entity status) "invited")), limit: 1, emit: { success: InviteLoaded, failure: PeopleFailed } })
+
+      SOCIAL_CONTACTS -> contactsLoading
+        (set @entity.reqKey ?key)
+        (fetch Contact { filter: (and (= (object/get @entity ownerId) ?ownerId) (!= (object/get @entity status) "removed")), limit: @config.maxRows, emit: { success: ContactsLoaded, failure: PeopleFailed } })
+
+      SOCIAL_REMOVE_CONTACT -> removeLoading
+        (set @entity.reqKey ?key)
+        (set @entity.reqOwner ?ownerId)
+        (set @entity.reqRow ?contactRowId)
+        (fetch Contact { filter: (= (object/get @entity id) ?contactRowId), limit: 1, emit: { success: RemoveLoaded, failure: PeopleFailed } })
+
+      SOCIAL_FOLLOW -> idle when (= ?followerId ?followedId)
+        (emit SOCIAL_PEOPLE_FAILED { key: ?key, error: "cannot follow yourself" })
+      SOCIAL_FOLLOW -> writing when (!= ?followerId ?followedId)
+        (set @entity.reqKey ?key)
+        (persist upsert Follow { id: (str/concat ?followerId "|" ?followedId), followerId: ?followerId, followedId: ?followedId, createdAt: @now } { emit: { success: FollowStored, failure: PeopleFailed } })
+
+      SOCIAL_UNFOLLOW -> writing
+        (set @entity.reqKey ?key)
+        (persist batch [["delete" "Follow" (str/concat ?followerId "|" ?followedId)]] { emit: { success: UnfollowStored, failure: PeopleFailed } })
+
+      SOCIAL_FOLLOWING -> followingLoading
+        (set @entity.reqKey ?key)
+        (fetch Follow { filter: (= (object/get @entity followerId) ?followerId), limit: @config.maxRows, emit: { success: FollowingLoaded, failure: PeopleFailed } })
+
+      SOCIAL_FOLLOWERS -> followersLoading
+        (set @entity.reqKey ?key)
+        (fetch Follow { filter: (= (object/get @entity followedId) ?followedId), limit: @config.maxRows, emit: { success: FollowersLoaded, failure: PeopleFailed } })
+
+      SOCIAL_SET_PROFILE -> writing
+        (set @entity.reqKey ?key)
+        (persist upsert PublicProfile { id: ?memberId, memberId: ?memberId, displayName: ?displayName, bio: (if (= ?bio null) "" ?bio), published: ?published, updatedAt: @now } { emit: { success: ProfileStored, failure: PeopleFailed } })
+
+      SOCIAL_PROFILES -> profilesLoading
+        (set @entity.reqKey ?key)
+        (set @entity.reqSearch (if (= ?search null) "" (str/lower (str/trim ?search))))
+        (set @entity.reqLimit (if (= ?limit null) @config.maxRows (math/max 0 (math/min ?limit @config.maxRows))))
+        (fetch PublicProfile { filter: (= (object/get @entity published) true), limit: @config.maxRows, emit: { success: ProfilesLoaded, failure: PeopleFailed } })
+    }
+
+    state drawing {
+      INIT -> idle
+      InviteTokenDrawn -> inviting
+        (set @entity.reqToken ?value)
+        (persist create Contact { ownerId: @entity.reqOwner, contactId: "", name: @entity.reqName, email: @entity.reqEmail, inviteToken: ?value, status: "invited", createdAt: @now } { emit: { success: ContactCreated, failure: PeopleFailed } })
+      PeopleFailed -> idle
+        (emit SOCIAL_PEOPLE_FAILED { key: @entity.reqKey, error: ?error })
+    }
+
+    state inviting {
+      INIT -> idle
+      ContactCreated -> idle
+        (emit SOCIAL_INVITE_RESULT { key: @entity.reqKey, contactId: ?id, inviteToken: @entity.reqToken })
+      PeopleFailed -> idle
+        (emit SOCIAL_PEOPLE_FAILED { key: @entity.reqKey, error: ?error })
+    }
+
+    state acceptLoading {
+      INIT -> idle
+      InviteLoaded -> idle when (= (array/len ?data) 0)
+        (emit SOCIAL_PEOPLE_FAILED { key: @entity.reqKey, error: "unknown-or-used-invite-token" })
+      InviteLoaded -> idle when (and (> (array/len ?data) 0) (= (object/get (array/first ?data) ownerId "") @entity.reqMember))
+        (emit SOCIAL_PEOPLE_FAILED { key: @entity.reqKey, error: "cannot-accept-own-invite" })
+      InviteLoaded -> accepting when (and (> (array/len ?data) 0) (!= (object/get (array/first ?data) ownerId "") @entity.reqMember))
+        (set @entity.reqRow (str/concat "mirror:" (object/get (array/first ?data) id "")))
+        (persist batch [["update" "Contact" (object/get (array/first ?data) id "") { contactId: @entity.reqMember, status: "active", acceptedAt: @now }] ["create" "Contact" { id: (str/concat "mirror:" (object/get (array/first ?data) id "")), ownerId: @entity.reqMember, contactId: (object/get (array/first ?data) ownerId ""), name: "", email: "", inviteToken: "", status: "active", createdAt: @now, acceptedAt: @now }]] { emit: { success: InviteAccepted, failure: PeopleFailed } })
+      PeopleFailed -> idle
+        (emit SOCIAL_PEOPLE_FAILED { key: @entity.reqKey, error: ?error })
+    }
+
+    state accepting {
+      INIT -> idle
+      InviteAccepted -> idle
+        (emit SOCIAL_ACCEPT_INVITE_RESULT { key: @entity.reqKey, contactRowId: @entity.reqRow })
+      PeopleFailed -> idle
+        (emit SOCIAL_PEOPLE_FAILED { key: @entity.reqKey, error: ?error })
+    }
+
+    state contactsLoading {
+      INIT -> idle
+      ContactsLoaded -> idle
+        (emit SOCIAL_CONTACTS_RESULT { key: @entity.reqKey, contacts: (array/map ?data (fn c { id: (object/get @c id ""), ownerId: (object/get @c ownerId ""), contactId: (object/get @c contactId ""), name: (object/get @c name ""), email: (object/get @c email ""), status: (object/get @c status "invited"), createdAt: (object/get @c createdAt @config.epoch), acceptedAt: (object/get @c acceptedAt @config.epoch) })) })
+      PeopleFailed -> idle
+        (emit SOCIAL_PEOPLE_FAILED { key: @entity.reqKey, error: ?error })
+    }
+
+    state removeLoading {
+      INIT -> idle
+      RemoveLoaded -> idle when (or (= (array/len ?data) 0) (!= (object/get (default (array/first ?data) {}) ownerId "") @entity.reqOwner))
+        (emit SOCIAL_PEOPLE_FAILED { key: @entity.reqKey, error: "contact-not-found" })
+      RemoveLoaded -> writing when (and (> (array/len ?data) 0) (= (object/get (array/first ?data) ownerId "") @entity.reqOwner))
+        (persist update Contact { id: @entity.reqRow, status: "removed" } { emit: { success: ContactRemoved, failure: PeopleFailed } })
+      PeopleFailed -> idle
+        (emit SOCIAL_PEOPLE_FAILED { key: @entity.reqKey, error: ?error })
+    }
+
+    state followingLoading {
+      INIT -> idle
+      FollowingLoaded -> idle
+        (emit SOCIAL_FOLLOWING_RESULT { key: @entity.reqKey, followedIds: (array/map ?data (fn f (object/get @f followedId ""))) })
+      PeopleFailed -> idle
+        (emit SOCIAL_PEOPLE_FAILED { key: @entity.reqKey, error: ?error })
+    }
+
+    state followersLoading {
+      INIT -> idle
+      FollowersLoaded -> idle
+        (emit SOCIAL_FOLLOWERS_RESULT { key: @entity.reqKey, followerIds: (array/map ?data (fn f (object/get @f followerId ""))) })
+      PeopleFailed -> idle
+        (emit SOCIAL_PEOPLE_FAILED { key: @entity.reqKey, error: ?error })
+    }
+
+    state profilesLoading {
+      INIT -> idle
+      ProfilesLoaded -> idle
+        (emit SOCIAL_PROFILES_RESULT { key: @entity.reqKey, profiles: (array/take (array/map (array/filter ?data (fn p (or (= @entity.reqSearch "") (str/includes (str/lower (object/get @p displayName "")) @entity.reqSearch) (str/includes (str/lower (object/get @p bio "")) @entity.reqSearch)))) (fn p { memberId: (object/get @p memberId ""), displayName: (object/get @p displayName ""), bio: (object/get @p bio ""), updatedAt: (object/get @p updatedAt @config.epoch) })) @entity.reqLimit) })
+      PeopleFailed -> idle
+        (emit SOCIAL_PEOPLE_FAILED { key: @entity.reqKey, error: ?error })
+    }
+
+    state writing {
+      INIT -> idle
+      FollowStored -> idle
+        (emit SOCIAL_FOLLOW_RESULT { key: @entity.reqKey })
+      UnfollowStored -> idle
+        (emit SOCIAL_UNFOLLOW_RESULT { key: @entity.reqKey })
+      ProfileStored -> idle
+        (emit SOCIAL_SET_PROFILE_RESULT { key: @entity.reqKey })
+      ContactRemoved -> idle
+        (emit SOCIAL_REMOVE_CONTACT_RESULT { key: @entity.reqKey })
+      PeopleFailed -> idle
+        (emit SOCIAL_PEOPLE_FAILED { key: @entity.reqKey, error: ?error })
+    }
+
+    emits {
+      SOCIAL_INVITE_RESULT -> external {
+        key : string!
+        contactId : string!
+        inviteToken : string!
+      }
+        @description "An invited contact was stored: its row id and the one-use token that accepts the invite."
+        @synonyms "invite created, contact invited"
+        @tier "primary"
+      SOCIAL_ACCEPT_INVITE_RESULT -> external {
+        key : string!
+        contactRowId : string!
+      }
+        @description "The invite was accepted: the accepting member's own contact row, which mirrors the inviter."
+        @synonyms "invite accepted, contacts linked"
+        @tier "primary"
+      SOCIAL_CONTACTS_RESULT -> external {
+        key : string!
+        contacts : [SocialContactRow]!
+      }
+        @description "The owner's contacts that are not removed, invited and active."
+        @synonyms "contact list, address book"
+        @tier "primary"
+      SOCIAL_REMOVE_CONTACT_RESULT -> external {
+        key : string!
+      }
+        @description "The contact was marked removed."
+        @synonyms "contact removed"
+        @tier "primary"
+      SOCIAL_FOLLOW_RESULT -> external {
+        key : string!
+      }
+        @description "The follow is in place; following twice leaves one row."
+        @synonyms "followed"
+        @tier "primary"
+      SOCIAL_UNFOLLOW_RESULT -> external {
+        key : string!
+      }
+        @description "The follow is gone; unfollowing a member not followed is not an error."
+        @synonyms "unfollowed"
+        @tier "primary"
+      SOCIAL_FOLLOWING_RESULT -> external {
+        key : string!
+        followedIds : [string]!
+      }
+        @description "The ids of the members the follower follows."
+        @synonyms "following list"
+        @tier "primary"
+      SOCIAL_FOLLOWERS_RESULT -> external {
+        key : string!
+        followerIds : [string]!
+      }
+        @description "The ids of the members who follow the member."
+        @synonyms "followers list"
+        @tier "primary"
+      SOCIAL_SET_PROFILE_RESULT -> external {
+        key : string!
+      }
+        @description "The member's public profile was saved."
+        @synonyms "profile saved"
+        @tier "primary"
+      SOCIAL_PROFILES_RESULT -> external {
+        key : string!
+        profiles : [SocialProfileRow]!
+      }
+        @description "The published profiles matching the search, never an unpublished one."
+        @synonyms "directory, public profiles"
+        @tier "primary"
+      SOCIAL_PEOPLE_FAILED -> external {
+        key : string!
+        error : string
+      }
+        @description "A contact, follow or profile request failed: the store failed, or the reason is unknown-or-used-invite-token, cannot-accept-own-invite, contact-not-found or cannot follow yourself."
+        @synonyms "people failure, invite refused"
+        @tier "primary"
+      InviteTokenDrawn {
+        value : string!
+      }
+        @tier "internal"
+      ContactCreated {
+        id : string!
+      }
+        @tier "internal"
+      InviteLoaded {
+        data : [Contact]!
+      }
+        @tier "internal"
+      InviteAccepted
+        @tier "internal"
+      ContactsLoaded {
+        data : [Contact]!
+      }
+        @tier "internal"
+      RemoveLoaded {
+        data : [Contact]!
+      }
+        @tier "internal"
+      ContactRemoved
+        @tier "internal"
+      FollowStored
+        @tier "internal"
+      UnfollowStored
+        @tier "internal"
+      FollowingLoaded {
+        data : [Follow]!
+      }
+        @tier "internal"
+      FollowersLoaded {
+        data : [Follow]!
+      }
+        @tier "internal"
+      ProfileStored
+        @tier "internal"
+      ProfilesLoaded {
+        data : [PublicProfile]!
+      }
+        @tier "internal"
+      PeopleFailed {
+        error : string
+      }
+        @tier "internal"
+    }
+
+    listens {
+      SOCIAL_INVITE -> input {
+        ownerId : string!
+        name : string!
+        email : string?
+        key : string!
+      }
+        @description "Add an invited contact for the owner and answer SOCIAL_INVITE_RESULT with a fresh invite token."
+        @synonyms "invite contact, add contact"
+        @tier "domain"
+      SOCIAL_ACCEPT_INVITE -> input {
+        memberId : string!
+        inviteToken : string!
+        key : string!
+      }
+        @description "Accept an invite as a member: both sides become active contacts. An unknown or used token answers SOCIAL_PEOPLE_FAILED."
+        @synonyms "accept invite, join contact"
+        @tier "domain"
+      SOCIAL_CONTACTS -> input {
+        ownerId : string!
+        key : string!
+      }
+        @description "List the owner's contacts that are not removed."
+        @synonyms "list contacts, address book"
+        @tier "domain"
+      SOCIAL_REMOVE_CONTACT -> input {
+        ownerId : string!
+        contactRowId : string!
+        key : string!
+      }
+        @description "Mark one of the owner's own contacts removed."
+        @synonyms "remove contact, delete contact"
+        @tier "domain"
+      SOCIAL_FOLLOW -> input {
+        followerId : string!
+        followedId : string!
+        key : string!
+      }
+        @description "Follow a member; following again leaves one row, and following yourself fails."
+        @synonyms "follow member"
+        @tier "domain"
+      SOCIAL_UNFOLLOW -> input {
+        followerId : string!
+        followedId : string!
+        key : string!
+      }
+        @description "Stop following a member."
+        @synonyms "unfollow member"
+        @tier "domain"
+      SOCIAL_FOLLOWING -> input {
+        followerId : string!
+        key : string!
+      }
+        @description "List the ids of the members a member follows."
+        @synonyms "who do I follow"
+        @tier "domain"
+      SOCIAL_FOLLOWERS -> input {
+        followedId : string!
+        key : string!
+      }
+        @description "List the ids of the members who follow a member."
+        @synonyms "who follows me"
+        @tier "domain"
+      SOCIAL_SET_PROFILE -> input {
+        memberId : string!
+        displayName : string!
+        bio : string?
+        published : boolean!
+        key : string!
+      }
+        @description "Create or replace a member's public profile; it is listed only while published is true."
+        @synonyms "save profile, publish profile"
+        @tier "domain"
+      SOCIAL_PROFILES -> input {
+        search : string?
+        limit : number?
+        key : string!
+      }
+        @description "List published profiles whose name or bio contains the search text, up to the limit."
+        @synonyms "profile directory, find members"
+        @tier "domain"
+      InviteTokenDrawn {
+        value : string!
+      }
+      ContactCreated {
+        id : string!
+      }
+      InviteLoaded {
+        data : [Contact]!
+      }
+      InviteAccepted
+      ContactsLoaded {
+        data : [Contact]!
+      }
+      RemoveLoaded {
+        data : [Contact]!
+      }
+      ContactRemoved
+      FollowStored
+      UnfollowStored
+      FollowingLoaded {
+        data : [Follow]!
+      }
+      FollowersLoaded {
+        data : [Follow]!
+      }
+      ProfileStored
+      ProfilesLoaded {
+        data : [PublicProfile]!
+      }
+      PeopleFailed {
+        error : string
+      }
+    }
+
+    config {
+      epoch : instant = "1970-01-01T00:00:00.000Z"
+        @description "Stands in for a stored time that is absent, so it reads as long ago."
+        @tier "infra"
+      tokenBytes : number = 18
+        @label "Invite token size in bytes"
+        @description "Random bytes per invite token; a multiple of 3 so the token is 4/3 of that many characters with no padding."
+        @synonyms "invite token length"
+        @tier "infra"
+      maxRows : number = 500
+        @label "Rows read per request"
+        @description "Most contact, follow or profile rows one request reads."
+        @synonyms "list cap, read limit"
+        @tier "infra"
+    }
+  }
+
+  page boot as SocialGraphStart -> SocialPresence, SocialConnections, SocialPeople
 }

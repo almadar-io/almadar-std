@@ -1,0 +1,502 @@
+{
+ "atom": "agent/atoms/std-agent-session.lolo",
+ "trait": "AgentConversation",
+ "description": "Conversations with people live in the one list: the keeper finds or creates them, the conversation sends their messages to the app, and @companion asks the assistant about the thread.",
+ "cases": [
+  {
+   "id": "a people chat is created, then opened with its connection",
+   "now": 1700000000000,
+   "defaults": [
+    "AgentThread",
+    "AgentConversation"
+   ],
+   "steps": [
+    {
+     "trait": "AgentChatKeeper",
+     "event": "PEOPLE_CHAT",
+     "from": "ready",
+     "payload": {
+      "connectionId": "conn1",
+      "title": "Sam",
+      "subtitle": "Friend",
+      "avatar": "https://x/s.png"
+     },
+     "entity": {
+      "id": "k",
+      "ownerId": "u1"
+     },
+     "identity": {
+      "id": "u1",
+      "role": "learner"
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "effects": [
+       {
+        "type": "fetch"
+       }
+      ]
+     }
+    },
+    {
+     "trait": "AgentChatKeeper",
+     "event": "ChatsForPeople",
+     "payload": {
+      "data": []
+     },
+     "identity": {
+      "id": "u1",
+      "role": "learner"
+     },
+     "expect": {
+      "fired": true,
+      "effects": [
+       {
+        "type": "persist"
+       }
+      ]
+     }
+    },
+    {
+     "trait": "AgentChatKeeper",
+     "event": "PeopleChatStarted",
+     "payload": {
+      "id": "c1",
+      "ownerId": "u1",
+      "title": "Sam",
+      "kind": "people",
+      "connectionId": "conn1",
+      "personaSubtitle": "Friend",
+      "personaAvatar": "https://x/s.png",
+      "startedAt": "2023-11-14T22:00:00Z",
+      "lastActiveAt": "2023-11-14T22:00:00Z"
+     },
+     "identity": {
+      "id": "u1",
+      "role": "learner"
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "ASSISTANT_CHAT_OPENED",
+        "payload": {
+         "chatId": "c1",
+         "kind": "people",
+         "title": "Sam",
+         "subtitle": "Friend",
+         "avatar": "https://x/s.png",
+         "connectionId": "conn1"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "an existing people chat is reopened, not duplicated",
+   "now": 1700000000000,
+   "defaults": [
+    "AgentThread",
+    "AgentConversation"
+   ],
+   "steps": [
+    {
+     "trait": "AgentChatKeeper",
+     "event": "PEOPLE_CHAT",
+     "from": "ready",
+     "payload": {
+      "connectionId": "conn1",
+      "title": "Sam"
+     },
+     "entity": {
+      "id": "k",
+      "ownerId": "u1"
+     },
+     "identity": {
+      "id": "u1",
+      "role": "learner"
+     },
+     "expect": {
+      "fired": true
+     }
+    },
+    {
+     "trait": "AgentChatKeeper",
+     "event": "ChatsForPeople",
+     "payload": {
+      "data": [
+       {
+        "id": "c1",
+        "ownerId": "u1",
+        "title": "Sam",
+        "kind": "people",
+        "connectionId": "conn1",
+        "startedAt": "2023-11-14T22:00:00Z",
+        "lastActiveAt": "2023-11-14T22:00:00Z"
+       }
+      ]
+     },
+     "identity": {
+      "id": "u1",
+      "role": "learner"
+     },
+     "expect": {
+      "fired": true,
+      "effects": [
+       {
+        "type": "persist"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-anonymous-gets-no-people-chat",
+   "steps": [
+    {
+     "trait": "AgentChatKeeper",
+     "event": "PEOPLE_CHAT",
+     "from": "ready",
+     "payload": {
+      "connectionId": "conn1",
+      "title": "Sam"
+     },
+     "entity": {
+      "id": "k",
+      "ownerId": ""
+     },
+     "identity": {
+      "id": "anon",
+      "role": "anonymous"
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "AgentChatsLoadFailed",
+        "payload": {
+         "code": "AUTH_ERROR"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "the header of a people chat sets the connection and opens the thread",
+   "defaults": [],
+   "steps": [
+    {
+     "trait": "AgentConversation",
+     "event": "CHAT_HEADER",
+     "payload": {
+      "chatId": "c1",
+      "kind": "people",
+      "title": "Sam",
+      "subtitle": "Friend",
+      "avatar": "https://x/s.png",
+      "connectionId": "conn1"
+     },
+     "from": "idle",
+     "expect": {
+      "fired": true,
+      "entity": {
+       "peopleConnection": "conn1",
+       "chatTitle": "Sam",
+       "chatSubtitle": "Friend"
+      },
+      "emits": [
+       {
+        "event": "ASSISTANT_PEOPLE_OPENED",
+        "payload": {
+         "connectionId": "conn1"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-the-header of an assistant chat has no connection and opens no thread",
+   "defaults": [],
+   "steps": [
+    {
+     "trait": "AgentConversation",
+     "event": "CHAT_HEADER",
+     "payload": {
+      "chatId": "c2",
+      "kind": "assistant",
+      "title": "",
+      "subtitle": "",
+      "avatar": "",
+      "connectionId": ""
+     },
+     "from": "idle",
+     "expect": {
+      "fired": true,
+      "entity": {
+       "peopleConnection": "",
+       "chatTitle": ""
+      },
+      "neverEmits": [
+       "ASSISTANT_PEOPLE_OPENED"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a message in a people chat goes to the person, not the assistant",
+   "defaults": [],
+   "steps": [
+    {
+     "trait": "AgentConversation",
+     "event": "CHAT_HEADER",
+     "payload": {
+      "chatId": "c1",
+      "kind": "people",
+      "title": "Sam",
+      "subtitle": "Friend",
+      "avatar": "https://x/s.png",
+      "connectionId": "conn1"
+     },
+     "from": "idle",
+     "expect": {
+      "fired": true
+     }
+    },
+    {
+     "trait": "AgentConversation",
+     "event": "ASK",
+     "payload": {
+      "message": "hi Sam"
+     },
+     "from": "idle",
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "ASSISTANT_PEOPLE_SEND",
+        "payload": {
+         "connectionId": "conn1",
+         "message": "hi Sam"
+        }
+       }
+      ],
+      "neverEmits": [
+       "ASSISTANT_SEND"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a message in an assistant chat still goes to the assistant",
+   "defaults": [],
+   "steps": [
+    {
+     "trait": "AgentConversation",
+     "event": "ASK",
+     "payload": {
+      "message": "hello"
+     },
+     "from": "idle",
+     "expect": {
+      "fired": true,
+      "entity": {
+       "working": true
+      },
+      "emits": [
+       {
+        "event": "ASSISTANT_SEND",
+        "payload": {
+         "message": "hello"
+        }
+       }
+      ],
+      "neverEmits": [
+       "ASSISTANT_PEOPLE_SEND"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "an at-companion message in a people chat asks the assistant about the thread",
+   "defaults": [],
+   "steps": [
+    {
+     "trait": "AgentConversation",
+     "event": "CHAT_HEADER",
+     "payload": {
+      "chatId": "c1",
+      "kind": "people",
+      "title": "Sam",
+      "subtitle": "Friend",
+      "avatar": "https://x/s.png",
+      "connectionId": "conn1"
+     },
+     "from": "idle",
+     "expect": {
+      "fired": true
+     }
+    },
+    {
+     "trait": "AgentConversation",
+     "event": "PEOPLE_MESSAGES",
+     "payload": {
+      "connectionId": "conn1",
+      "messages": [
+       {
+        "mine": false,
+        "author": "Sam",
+        "content": "lunch?",
+        "sentAt": "2023-11-14T22:00:00Z"
+       }
+      ]
+     },
+     "from": "idle",
+     "expect": {
+      "fired": true
+     }
+    },
+    {
+     "trait": "AgentConversation",
+     "event": "ASK",
+     "payload": {
+      "message": "@companion what did Sam ask?"
+     },
+     "from": "idle",
+     "expect": {
+      "fired": true,
+      "entity": {
+       "working": true
+      },
+      "emits": [
+       {
+        "event": "ASSISTANT_SEND",
+        "payload": {
+         "message": "@companion what did Sam ask?",
+         "page": "assistant: Sam: lunch?\nuser: @companion what did Sam ask?"
+        }
+       }
+      ],
+      "neverEmits": [
+       "ASSISTANT_PEOPLE_SEND"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "people messages for the open connection are shown oldest first",
+   "defaults": [],
+   "steps": [
+    {
+     "trait": "AgentConversation",
+     "event": "CHAT_HEADER",
+     "payload": {
+      "chatId": "c1",
+      "kind": "people",
+      "title": "Sam",
+      "subtitle": "Friend",
+      "avatar": "https://x/s.png",
+      "connectionId": "conn1"
+     },
+     "from": "idle",
+     "expect": {
+      "fired": true
+     }
+    },
+    {
+     "trait": "AgentConversation",
+     "event": "PEOPLE_MESSAGES",
+     "payload": {
+      "connectionId": "conn1",
+      "messages": [
+       {
+        "mine": true,
+        "author": "Me",
+        "content": "second",
+        "sentAt": "2023-11-14T22:05:00Z"
+       },
+       {
+        "mine": false,
+        "author": "Sam",
+        "content": "first",
+        "sentAt": "2023-11-14T22:00:00Z"
+       }
+      ]
+     },
+     "from": "idle",
+     "expect": {
+      "fired": true,
+      "entity": {
+       "entries": [
+        {
+         "type": "message",
+         "role": "assistant",
+         "content": "Sam: first",
+         "timestamp": "2023-11-14T22:00:00Z"
+        },
+        {
+         "type": "message",
+         "role": "user",
+         "content": "second",
+         "timestamp": "2023-11-14T22:05:00Z"
+        }
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-people messages for another connection are ignored",
+   "defaults": [],
+   "steps": [
+    {
+     "trait": "AgentConversation",
+     "event": "CHAT_HEADER",
+     "payload": {
+      "chatId": "c1",
+      "kind": "people",
+      "title": "Sam",
+      "subtitle": "Friend",
+      "avatar": "https://x/s.png",
+      "connectionId": "conn1"
+     },
+     "from": "idle",
+     "expect": {
+      "fired": true
+     }
+    },
+    {
+     "trait": "AgentConversation",
+     "event": "PEOPLE_MESSAGES",
+     "payload": {
+      "connectionId": "other",
+      "messages": [
+       {
+        "mine": false,
+        "author": "Al",
+        "content": "x",
+        "sentAt": "2023-11-14T22:00:00Z"
+       }
+      ]
+     },
+     "from": "idle",
+     "expect": {
+      "fired": false
+     }
+    }
+   ]
+  }
+ ]
+}
