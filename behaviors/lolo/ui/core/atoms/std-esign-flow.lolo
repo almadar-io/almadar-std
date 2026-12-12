@@ -349,20 +349,16 @@ orbital SignatureSessionOrbital {
     }
   }
 
-  trait SignatureSessionDelete = Confirmation.traits.ConfirmActionConfirmation -> SignatureSession {
+  trait SignatureSessionDeleteModel = Confirmation.traits.ConfirmActionModel -> SignatureSession {
     events {
       REQUEST: DELETE
       CONFIRM: CONFIRM_DELETE
     }
 
-    config {
-      icon: alert-triangle
-      title: (i18n/t "cancelSignatureRequest")
-      alertMessage: (i18n/t "confirmCancel")
-      confirmLabel: (i18n/t "cancelRequest")
-    }
-
     listens {
+      SignatureSessionDelete.CONFIRM_PRESSED -> CONFIRM_DELETE
+      SignatureSessionDelete.CANCEL_PRESSED -> CANCEL
+      SignatureSessionDelete.CLOSE_PRESSED -> CLOSE
       SignatureSessionBrowse.REQUEST_DELETE -> DELETE
       DELETE {
         id : string
@@ -378,6 +374,19 @@ orbital SignatureSessionOrbital {
         @description "Indicates a failure to load data needed for an action."
         @synonyms "error, failure, problem, unsuccessful"
         @tier "internal"
+    }
+  }
+
+  trait SignatureSessionDelete = Confirmation.traits.ConfirmActionConfirmation {
+    config {
+      icon: alert-triangle
+      title: (i18n/t "cancelSignatureRequest")
+      alertMessage: (i18n/t "confirmCancel")
+      confirmLabel: (i18n/t "cancelRequest")
+    }
+
+    listens {
+      SignatureSessionDeleteModel.CONFIRM_SCENE -> CONFIRM_SCENE
     }
   }
 
@@ -451,7 +460,7 @@ orbital SignatureSessionOrbital {
         @tier "presentation"
       SignatureSessionCreate.SAVE -> DO_CREATE
       SignatureSessionBrowse.RESEND_REQUEST -> DO_RESEND
-      SignatureSessionDelete.CONFIRM_DELETE -> DO_DELETE
+      SignatureSessionDeleteModel.CONFIRM_DELETE -> DO_DELETE
     }
   }
 
@@ -748,5 +757,5 @@ orbital SignatureSessionOrbital {
     }
   }
 
-  page "/esign-flow" as SignatureSessionPage -> SignatureSessionBrowse, SignatureSessionCreate, SignatureSessionDelete, SignatureSessionPersistor, EnvelopeSendDialog, EnvelopeDispatcher, EsignGatewayHttp, EsignGatewayTimeout, EsignGateway
+  page "/esign-flow" as SignatureSessionPage -> SignatureSessionBrowse, SignatureSessionCreate, SignatureSessionDeleteModel, SignatureSessionDelete, SignatureSessionPersistor, EnvelopeSendDialog, EnvelopeDispatcher, EsignGatewayHttp, EsignGatewayTimeout, EsignGateway
 }

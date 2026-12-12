@@ -1,0 +1,87 @@
+{
+ "atom": "../ui/core/atoms/std-confirmation.lolo",
+ "trait": "ConfirmActionModel",
+ "cases": [
+  {
+   "id": "a request opens the scene with the row's name and the pending id",
+   "config": { "title": "Delete?", "alertMessage": "This cannot be undone." },
+   "entity": { "id": "c" },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "REQUEST",
+     "payload": { "id": "c-1", "row": { "id": "c-1", "name": "Zeleni Vrt" } },
+     "expect": {
+      "fired": true,
+      "state": "confirming",
+      "emits": [
+       { "event": "CONFIRM_SCENE", "payload": { "scene": { "open": true, "title": "Delete?", "message": "This cannot be undone.", "name": "Zeleni Vrt", "pendingId": "c-1" } } }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: a request with no row announces no scene",
+   "entity": { "id": "c" },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "REQUEST",
+     "payload": { "id": "c-1" },
+     "expect": { "state": "idle", "neverEmits": ["CONFIRM_SCENE"] }
+    }
+   ]
+  },
+  {
+   "id": "confirm closes the scene",
+   "entity": { "id": "c", "pendingId": "c-1", "name": "Zeleni Vrt", "open": true },
+   "steps": [
+    {
+     "from": "confirming",
+     "event": "CONFIRM",
+     "payload": { "id": "c-1" },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "emits": [
+       { "event": "CONFIRM", "payload": { "id": "c-1" } },
+       { "event": "CONFIRM_SCENE", "payload": { "scene": { "open": false, "title": "", "message": "", "name": "", "pendingId": "" } } }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: cancel closes the scene and is not a confirm",
+   "entity": { "id": "c", "pendingId": "c-1", "name": "Zeleni Vrt", "open": true },
+   "steps": [
+    {
+     "from": "confirming",
+     "event": "CANCEL",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "neverEmits": ["CONFIRM"],
+      "emits": [
+       { "event": "CONFIRM_SCENE", "payload": { "scene": { "open": false, "title": "", "message": "", "name": "", "pendingId": "" } } }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: confirm while idle does nothing",
+   "entity": { "id": "c" },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "CONFIRM",
+     "payload": { "id": "c-1" },
+     "expect": { "state": "idle", "neverEmits": ["CONFIRM_SCENE"] }
+    }
+   ]
+  }
+ ]
+}

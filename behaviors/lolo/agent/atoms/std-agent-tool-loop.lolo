@@ -309,6 +309,10 @@ orbital AgentToolLoopOrbital {
         @description "Standing instructions sent with every conversation."
         @synonyms "system prompt, persona, guidance"
         @tier "domain"
+      replyWithinMs : number = 120000
+        @label "How long to wait for a module's later answer"
+        @description "A tool whose input carries a call key answers when the module emits its result with that key (EXEC-AGENT-1 `reply`); this is how long the call waits, in milliseconds."
+        @tier "domain"
       maxSteps : number = 8
         @label "Model round-trips per request"
         @description "How many model calls one request may take before it fails."
@@ -649,7 +653,7 @@ orbital AgentToolLoopOrbital {
           (do
             (set @entity.binding @b)
             (set @entity.current { id: (default @entity.current.id ""), name: (default @entity.current.name ""), arguments: (as (object/merge (default @entity.current.arguments {}) (object/fromEntries (array/map (default @b.keyFields []) (fn k [@k (str/concat "tool-call:" (default @entity.current.id ""))])))) ToolArguments) })
-            (program/dispatch @b.address @entity.current.arguments { key: (str/concat "tool-call:" @entity.current.id), emit: { success: DISPATCHED, failure: DISPATCH_FAILED } })))
+            (program/dispatch @b.address @entity.current.arguments (if (= (default (array/first (default @b.keyFields [])) "") "") {} { reply: { match: (default (array/first (default @b.keyFields [])) ""), timeoutMs: @config.replyWithinMs } }) { key: (str/concat "tool-call:" @entity.current.id), emit: { success: DISPATCHED, failure: DISPATCH_FAILED } })))
       CALL_BEGIN -> awaitingResult when (let ((b (array/find @entity.table (fn x (= @x.name @entity.current.name))))) (and (!= @config.caller "identity") (!= @b null) (= @b.kind "input") (not @b.contracted) (not @b.fireAndForget)))
         (let ((b (array/find @entity.table (fn x (= @x.name @entity.current.name)))))
           (do
@@ -662,7 +666,7 @@ orbital AgentToolLoopOrbital {
           (do
             (set @entity.binding @b)
             (set @entity.current { id: (default @entity.current.id ""), name: (default @entity.current.name ""), arguments: (as (object/merge (default @entity.current.arguments {}) (object/fromEntries (array/map (default @b.keyFields []) (fn k [@k (str/concat "tool-call:" (default @entity.current.id ""))])))) ToolArguments) })
-            (program/dispatch @b.address @entity.current.arguments { schema: @b.contract } { key: (str/concat "tool-call:" @entity.current.id), emit: { success: DISPATCHED, failure: DISPATCH_FAILED } })))
+            (program/dispatch @b.address @entity.current.arguments (object/merge { schema: @b.contract } (if (= (default (array/first (default @b.keyFields [])) "") "") {} { reply: { match: (default (array/first (default @b.keyFields [])) ""), timeoutMs: @config.replyWithinMs } })) { key: (str/concat "tool-call:" @entity.current.id), emit: { success: DISPATCHED, failure: DISPATCH_FAILED } })))
       CALL_BEGIN -> awaitingResult when (let ((b (array/find @entity.table (fn x (= @x.name @entity.current.name))))) (and (!= @config.caller "identity") (!= @b null) (= @b.kind "input") @b.contracted (not @b.fireAndForget)))
         (let ((b (array/find @entity.table (fn x (= @x.name @entity.current.name)))))
           (do
@@ -685,7 +689,7 @@ orbital AgentToolLoopOrbital {
           (do
             (set @entity.binding @b)
             (set @entity.current { id: (default @entity.current.id ""), name: (default @entity.current.name ""), arguments: (as (object/merge (default @entity.current.arguments {}) (object/fromEntries (array/map (default @b.keyFields []) (fn k [@k (str/concat "tool-call:" (default @entity.current.id ""))])))) ToolArguments) })
-            (emit AGENT_ACT { callId: @entity.current.id, address: (default @b.address ""), arguments: (default @entity.current.arguments {}), contract: (object/get @b contract []), contracted: @b.contracted })))
+            (emit AGENT_ACT { callId: @entity.current.id, address: (default @b.address ""), arguments: (default @entity.current.arguments {}), contract: (object/get @b contract []), contracted: @b.contracted, replyMatch: (default (array/first (default @b.keyFields [])) ""), replyWithinMs: @config.replyWithinMs })))
       CALL_BEGIN -> running when (let ((b (array/find @entity.table (fn x (= @x.name @entity.current.name))))) (and (= @config.caller "identity") (!= @b null) (= @b.kind "read") (or (not @b.readAny) (!= @entity.current.arguments null))))
         (let ((b (array/find @entity.table (fn x (= @x.name @entity.current.name)))))
           (do
@@ -903,8 +907,10 @@ orbital AgentToolLoopOrbital {
         arguments : Map string JsonValue
         contract : [AgentToolField]
         contracted : boolean!
+        replyMatch : string
+        replyWithinMs : number
       }
-        @description "Ask std-agent-identity to fire a declared input as the assistant's own identity."
+        @description "Ask std-agent-identity to fire a declared input as the assistant's own identity; `replyMatch` names the input's call-key field when it answers later."
         @tier "internal"
       AGENT_LOOK -> external {
         callId : string!

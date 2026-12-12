@@ -88,14 +88,14 @@ orbital AgentIdentityOrbital {
               (parts (str/split @payload.address ".")))
           (if (= @room null)
             (emit AGENT_ACT_FAILED { callId: @payload.callId, error: "The assistant's signing key is not held." })
-            (program/dispatch @payload.address @payload.arguments { schema: (default @payload.contract []), orbital: (default (array/nth @parts 0) ""), targetTrait: (default (array/nth @parts 1) ""), event: (default (array/nth @parts 2) ""), clientId: (str/concat "agent-" (str/replaceAll (str/replaceAll (str/replaceAll (bytes/to-base64 (default @room (bytes/from-string ""))) "+" "-") "/" "_") "=" "")), input: true } { key: (str/concat "agent-act:" @payload.callId), emit: { success: AGENT_ACT_ANSWERED, failure: AGENT_ACT_REFUSED } })))
+            (program/dispatch @payload.address @payload.arguments (object/merge { schema: (default @payload.contract []), orbital: (default (array/nth @parts 0) ""), targetTrait: (default (array/nth @parts 1) ""), event: (default (array/nth @parts 2) ""), clientId: (str/concat "agent-" (str/replaceAll (str/replaceAll (str/replaceAll (bytes/to-base64 (default @room (bytes/from-string ""))) "+" "-") "/" "_") "=" "")), input: true } (if (= (default @payload.replyMatch "") "") {} { reply: { match: @payload.replyMatch, timeoutMs: @payload.replyWithinMs } })) { key: (str/concat "agent-act:" @payload.callId), emit: { success: AGENT_ACT_ANSWERED, failure: AGENT_ACT_REFUSED } })))
       AGENT_ACT -> idle when (and (!= @config.subject "") (not @payload.contracted))
         (set @entity.asking true)
         (let ((room (ecdsa/p256-sign @config.signingKey (str/concat "std-agent-identity session " @config.subject)))
               (parts (str/split @payload.address ".")))
           (if (= @room null)
             (emit AGENT_ACT_FAILED { callId: @payload.callId, error: "The assistant's signing key is not held." })
-            (program/dispatch @payload.address @payload.arguments { orbital: (default (array/nth @parts 0) ""), targetTrait: (default (array/nth @parts 1) ""), event: (default (array/nth @parts 2) ""), clientId: (str/concat "agent-" (str/replaceAll (str/replaceAll (str/replaceAll (bytes/to-base64 (default @room (bytes/from-string ""))) "+" "-") "/" "_") "=" "")), input: true } { key: (str/concat "agent-act:" @payload.callId), emit: { success: AGENT_ACT_ANSWERED, failure: AGENT_ACT_REFUSED } })))
+            (program/dispatch @payload.address @payload.arguments (object/merge { orbital: (default (array/nth @parts 0) ""), targetTrait: (default (array/nth @parts 1) ""), event: (default (array/nth @parts 2) ""), clientId: (str/concat "agent-" (str/replaceAll (str/replaceAll (str/replaceAll (bytes/to-base64 (default @room (bytes/from-string ""))) "+" "-") "/" "_") "=" "")), input: true } (if (= (default @payload.replyMatch "") "") {} { reply: { match: @payload.replyMatch, timeoutMs: @payload.replyWithinMs } })) { key: (str/concat "agent-act:" @payload.callId), emit: { success: AGENT_ACT_ANSWERED, failure: AGENT_ACT_REFUSED } })))
       AGENT_ACT_ANSWERED -> idle
         (emit AGENT_ACTED { callId: (str/slice (default @payload.key "") 10 (str/len (default @payload.key ""))), ok: @payload.result.ok, error: (default @payload.result.error ""), content: (json/stringify @payload.result) })
       AGENT_ACT_REFUSED -> idle
@@ -268,8 +268,10 @@ orbital AgentIdentityOrbital {
         arguments : AgentIdentityArguments
         contract : [AgentIdentityField]
         contracted : boolean!
+        replyMatch : string
+        replyWithinMs : number
       }
-        @description "Dispatch the declared external input `address` (Orbital.Trait.EVENT) in the agent's session; `contract`, when `contracted`, is the payload the arguments are held to."
+        @description "Dispatch the declared external input `address` (Orbital.Trait.EVENT) in the agent's session; `contract`, when `contracted`, is the payload the arguments are held to. With `replyMatch` (the input's call-key field) the dispatch waits up to `replyWithinMs` for the module's later answer carrying that key."
       AGENT_LOOK {
         callId : string!
         entity : string!
