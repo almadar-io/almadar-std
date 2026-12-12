@@ -30,21 +30,9 @@ orbital UndoToastOrbital {
         @label "Seconds to undo"
         @description "How long the offer stays before it expires."
         @tier "policy"
-      slot : slot = toast
+      slot : slot = floating
         @label "Where the toast shows"
         @tier "presentation"
-      toastView : render-ui = {
-        type: notification
-        variant: info
-        message: @entity.message
-        actionLabel: @config.undoLabel
-        actionEvent: UNDO_PRESSED
-        dismissEvent: UNDO_DISMISSED
-        dismissible: true
-        duration: 0
-      }
-        @label "Toast view"
-        @tier "internal"
     }
     initial: closed
 
@@ -55,7 +43,7 @@ orbital UndoToastOrbital {
         (set @entity.token ?token)
         (set @entity.message ?message)
         (set @entity.open true)
-        (render-ui @config.slot @config.toastView)
+        (render-ui @config.slot { type: stack, direction: horizontal, justify: center, className: "fixed bottom-6 inset-x-0 z-50 px-4 pointer-events-none", children: [{ type: notification, variant: info, message: @entity.message, actionLabel: @config.undoLabel, actionEvent: UNDO_PRESSED, dismissEvent: UNDO_DISMISSED, dismissible: true, duration: 0, className: "pointer-events-auto" }] })
         (emit UNDO_TIMER_START { key: ?token, delayMs: (* @config.seconds 1000) })
       UNDO_TIMER_ELAPSED -> closed
     }
@@ -68,7 +56,7 @@ orbital UndoToastOrbital {
         (emit UNDO_TIMER_CANCEL { key: @entity.token })
         (set @entity.token ?token)
         (set @entity.message ?message)
-        (render-ui @config.slot @config.toastView)
+        (render-ui @config.slot { type: stack, direction: horizontal, justify: center, className: "fixed bottom-6 inset-x-0 z-50 px-4 pointer-events-none", children: [{ type: notification, variant: info, message: @entity.message, actionLabel: @config.undoLabel, actionEvent: UNDO_PRESSED, dismissEvent: UNDO_DISMISSED, dismissible: true, duration: 0, className: "pointer-events-auto" }] })
         (emit UNDO_TIMER_START { key: ?token, delayMs: (* @config.seconds 1000) })
       UNDO_PRESSED -> closed
         (emit UNDO_TIMER_CANCEL { key: @entity.token })

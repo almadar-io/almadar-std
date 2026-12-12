@@ -3,42 +3,6 @@ app std-learn-classify [
   description: "Generic classify-with-feedback instrument — items are presented one at a time on a current-item card (with an optional config-declared hint), the learner picks a category from an ordered stacked-backdrop ladder (the picked rung rings, the correct rung glows green, a wrong pick glows red), an explicit verdict beat shows a correct/incorrect badge plus a config-declared explanation, a progress readout tracks item k of n and a running score, and after the last item the learner reaches an end-of-round summary with a per-category breakdown and a Retry affordance. Category and item vocabulary is entirely config-declared, so the same mechanism serves any classification domain (needs hierarchies, checks-and-balances, sociological imagination, and beyond) on a biology-canvas. Standalone by default; behind a lab router set matchMode and it renders only when MODE_SELECTED matches."
 ]
 orbital LearnClassifyOrbital {
-  type LearnClassifyShapePoint = {
-    x : number!
-    y : number!
-  }
-  type LearnClassifyShape = {
-    type : "line" | "arrow" | "circle" | "rect" | "polygon" | "path" | "text" | "axis" | "grid"!
-    id : string
-    x : number
-    y : number
-    x1 : number
-    y1 : number
-    x2 : number
-    y2 : number
-    radius : number
-    width : number
-    height : number
-    points : [LearnClassifyShapePoint]
-    path : string
-    text : string
-    label : string
-    fontSize : number
-    align : "left" | "center" | "right"
-    axis : "x" | "y"
-    min : number
-    max : number
-    step : number
-    color : string
-    fill : string
-    lineWidth : number
-    opacity : number
-    tone : string
-    fillTone : string
-    stroke : string
-    textSize : string
-    fillStyle : string
-  }
   type LearnClassifyItemOption = {
     category : string!
     label : string!
@@ -60,6 +24,26 @@ orbital LearnClassifyOrbital {
     label : string!
     attempted : number!
     correct : number!
+  }
+  type LearnClassifySceneView = {
+    active : boolean!
+    title : string
+    items : [LearnClassifyItem]!
+    categories : [LearnClassifyOption]!
+    itemIndex : number!
+    itemText : string
+    itemHint : string
+    correctCategory : string
+    selectedCategory : string!
+    feedback : string
+    verdict : string!
+    correctCount : number!
+    attemptedCount : number!
+    totalItems : number!
+    roundComplete : boolean!
+    running : boolean!
+    score : number!
+    categoryStats : [LearnClassifyCategoryStat]!
   }
 
   entity LearnClassifyScene [runtime] {
@@ -84,11 +68,15 @@ orbital LearnClassifyOrbital {
     elapsedMs : number = 0
     score : number = 0
     categoryStats : [LearnClassifyCategoryStat] = []
-    backdropShapes : [LearnClassifyShape]
-    roundView : [node]
   }
 
-  trait LearnClassifySim -> @rebindable LearnClassifyScene [client] {
+  entity LearnClassifyView [runtime] {
+    id : string!
+    scene : LearnClassifySceneView = { active: false, title: "", items: [], categories: [], itemIndex: 0, itemText: "", itemHint: "", correctCategory: "", selectedCategory: "", feedback: "", verdict: "", correctCount: 0, attemptedCount: 0, totalItems: 0, roundComplete: false, running: false, score: 0, categoryStats: [] }
+  }
+
+  trait LearnClassifyModel -> @rebindable LearnClassifyScene [client] {
+    @description "The classify-with-feedback mechanism with no drawing: it holds the roster, the pick verdicts, the score and the auto-advance clock, and announces every change as CLASSIFY_SCENE, which any view (web, Rasm) draws."
     initial: idle
 
     state idle {
@@ -119,101 +107,12 @@ orbital LearnClassifyOrbital {
             (set @entity.correctCategory (if (== @item null) "" (object/get @item category)))
           )
         )
-        (let (
-            (categoryCount (array/len @entity.categories))
-            (marginX 30)
-            (marginY 20)
-            (plotWidth (- @config.width (* @marginX 2)))
-            (plotHeight (- @config.height (* @marginY 2)))
-            (plotBottom (- @config.height @marginY))
-            (tierHeight (default (/ @plotHeight @categoryCount) 0))
-            (maxWidth (* @plotWidth 0.95))
-            (minWidth (- @maxWidth (* @config.taper (- @maxWidth (* @plotWidth 0.3)))))
-            (widthStep (default (/ (- @maxWidth @minWidth) (math/max 1 (- @categoryCount 1))) 0))
-            (centerX (/ @config.width 2))
-            (revealed (!= @entity.selectedCategory ""))
-            (rects (array/flatten (array/map (array/range @categoryCount) (fn i (let (
-                  (category (if (>= @i 0) (array/nth @entity.categories @i) null))
-                  (categoryValue (if (== @category null) "" (object/get @category value)))
-                  (w (- @maxWidth (* @i @widthStep)))
-                  (yTop (- @plotBottom (* (+ @i 1) @tierHeight)))
-                  (x (- @centerX (/ @w 2)))
-                  (isCorrectCategory (== @categoryValue @entity.correctCategory))
-                  (isSelectedCategory (== @categoryValue @entity.selectedCategory))
-                  (fillColor (if (and @revealed @isCorrectCategory) @config.correctColor (if (and @revealed @isSelectedCategory) @config.incorrectColor (if (== @category null) "" (object/get @category color)))))
-                  (baseRect { type: rect, id: (str/concat "category-" @i), x: @x, y: @yTop, width: @w, height: @tierHeight, tone: @fillColor, fillTone: @fillColor, fillStyle: "tint" })
-                )
-                (if (and @revealed @isSelectedCategory)
-                  [ @baseRect, { type: rect, id: (str/concat "category-pick-ring-" @i), x: @x, y: @yTop, width: @w, height: @tierHeight, tone: "ink", fillStyle: "outline", stroke: "bold", opacity: 1 } ]
-                  [ @baseRect ]
-                )
-              )))))
-            (labels (array/map (array/range @categoryCount) (fn i (let (
-                  (category (if (>= @i 0) (array/nth @entity.categories @i) null))
-                  (yTop (- @plotBottom (* (+ @i 1) @tierHeight)))
-                )
-                { type: text, id: (str/concat "category-label-" @i), x: @centerX, y: (+ @yTop (/ @tierHeight 2) 5), text: (if (== @category null) "" (object/get @category label)), textSize: "sm", align: "center", tone: "label" }))))
-            (backdropShapes (array/concat @rects @labels))
-            (summaryView [
-              { type: typography, variant: h4, content: "Round Complete" },
-              { type: stat-display, label: "Final Score", value: @entity.correctCount, max: @entity.attemptedCount },
-              { type: stack, direction: vertical, gap: xs, children: (array/map @entity.categoryStats (fn s { type: typography, variant: body, content: (str/concat (object/get @s label) ": " (str/concat "" (object/get @s correct)) "/" (str/concat "" (object/get @s attempted))) })) },
-              { type: button, action: RETRY, label: @config.retryLabel, icon: "rotate-ccw", variant: primary }
-            ])
-            (itemHead : [node] [
-              { type: card, variant: bordered, padding: md, children: (array/concat [
-                  { type: typography, variant: body, content: @entity.itemText }
-                ] (if (and @config.showHint (!= @entity.itemHint "")) [ { type: typography, variant: caption, color: muted, content: @entity.itemHint } ] [])) },
-              { type: biology-canvas, width: @config.width, height: @config.height, backgroundColor: @config.backgroundColor, nodes: [], edges: [], shapes: @backdropShapes, interactive: @config.interactive, animate: @config.animate, keyMap: { Space: TOGGLE_RUN, ArrowRight: ADVANCE, KeyR: RETRY } },
-              { type: stack, direction: vertical, gap: sm, children: (let (
-                    (curItem (if (>= @entity.itemIndex 0) (array/nth @entity.items @entity.itemIndex) null))
-                    (itemOptions (if (== @curItem null) [] (object/get @curItem options [])))
-                    (locked (!= @entity.selectedCategory ""))
-                  ) (if (> (array/len @itemOptions) 0)
-                    (array/map @itemOptions (fn o { type: button, action: PICK, actionPayload: { category: (object/get @o category) }, label: (object/get @o label), size: lg, disabled: @locked, variant: (if (not @locked) "secondary" (if (== (object/get @o category) @entity.correctCategory) "success" (if (== (object/get @o category) @entity.selectedCategory) "danger" "ghost"))) }))
-                    (array/map (array/reverse @entity.categories) (fn c { type: button, action: PICK, actionPayload: { category: (object/get @c value) }, label: (object/get @c label), size: lg, disabled: @locked, variant: (if (not @locked) "secondary" (if (== (object/get @c value) @entity.correctCategory) "success" (if (== (object/get @c value) @entity.selectedCategory) "danger" "ghost"))) })))) },
-            ])
-            (itemVerdict : [node] (if (== @entity.verdict "") [] [
-              { type: stack, direction: vertical, gap: xs, children: [
-                  { type: badge, variant: (if (== @entity.verdict "correct") "success" "error"), label: (if (== @entity.verdict "correct") "Correct" "Incorrect") },
-                  { type: typography, variant: body, content: @entity.feedback }
-                ] } ]))
-            (itemFoot : [node] [
-              { type: stack, direction: horizontal, align: center, gap: sm, wrap: true, children: [
-                  { type: button, action: ADVANCE, label: @config.advanceLabel, icon: "chevron-right", variant: primary, disabled: (== @entity.selectedCategory "") },
-                  (if @entity.running { type: button, action: TOGGLE_RUN, label: "Pause", icon: "pause", variant: ghost, aria-pressed: "true" } { type: button, action: TOGGLE_RUN, label: "Auto", icon: "play", variant: ghost, aria-pressed: "false" }),
-                  (if (> @config.passScore 0) { type: typography, variant: caption, color: muted, content: (str/concat "Pass at " @config.passScore) } null)
-                ] }
-            ])
-            (itemView (array/concat @itemHead @itemVerdict @itemFoot))
-          )
-          (do
-            (set @entity.backdropShapes @backdropShapes)
-            (set @entity.roundView (if @entity.roundComplete @summaryView @itemView))
-          )
-        )
-        (render-ui main {
-          type: box
-          padding: md
-          children: [
-            { type: stack, direction: vertical, gap: md, children: [
-                { type: stack, direction: horizontal, justify: between, align: start, gap: md, children: [
-                    { type: stack, direction: vertical, gap: xs, children: [
-                        { type: typography, variant: h4, content: @entity.title },
-                        (if (== @config.summary "") null { type: typography, variant: body2, color: muted, content: @config.summary })
-                      ] },
-                    { type: badge, label: (if @entity.roundComplete "Round complete" (if (or (!= @config.pointsPerCorrect 1) (> @config.penaltyPerMiss 0)) (str/concat "Score " @entity.score) (str/concat @entity.correctCount " / " @entity.attemptedCount " correct"))), variant: (if @entity.roundComplete "primary" (if (== @entity.verdict "correct") "success" (if (== @entity.verdict "incorrect") "error" "neutral"))) }
-                  ] },
-                { type: progress-bar, value: (+ @entity.itemIndex 1), max: @entity.totalItems, showPercentage: false, label: (str/concat "Item " (str/concat "" (+ @entity.itemIndex 1)) " of " (str/concat "" @entity.totalItems)) },
-                { type: stack, direction: vertical, gap: md, children: @entity.roundView }
-              ] }
-          ]
-        })
+        (emit CLASSIFY_SCENE { scene: @entity })
 
       MODE_SELECTED -> idle when (and (not (== @config.matchMode "")) (not (== ?mode @config.matchMode)))
         (set @entity.active false)
         (set @entity.running false)
-        (render-ui main null)
+        (emit CLASSIFY_SCENE { scene: @entity })
 
       MODE_SELECTED -> idle when (and (== ?mode @config.matchMode) (== @config.rosterSource "config"))
         (set @entity.items @config.items)
@@ -242,88 +141,7 @@ orbital LearnClassifyOrbital {
             (set @entity.correctCategory (if (== @item null) "" (object/get @item category)))
           )
         )
-        (let (
-            (categoryCount (array/len @entity.categories))
-            (marginX 30)
-            (marginY 20)
-            (plotWidth (- @config.width (* @marginX 2)))
-            (plotHeight (- @config.height (* @marginY 2)))
-            (plotBottom (- @config.height @marginY))
-            (tierHeight (default (/ @plotHeight @categoryCount) 0))
-            (maxWidth (* @plotWidth 0.95))
-            (minWidth (- @maxWidth (* @config.taper (- @maxWidth (* @plotWidth 0.3)))))
-            (widthStep (default (/ (- @maxWidth @minWidth) (math/max 1 (- @categoryCount 1))) 0))
-            (centerX (/ @config.width 2))
-            (revealed (!= @entity.selectedCategory ""))
-            (rects (array/flatten (array/map (array/range @categoryCount) (fn i (let (
-                  (category (if (>= @i 0) (array/nth @entity.categories @i) null))
-                  (categoryValue (if (== @category null) "" (object/get @category value)))
-                  (w (- @maxWidth (* @i @widthStep)))
-                  (yTop (- @plotBottom (* (+ @i 1) @tierHeight)))
-                  (x (- @centerX (/ @w 2)))
-                  (isCorrectCategory (== @categoryValue @entity.correctCategory))
-                  (isSelectedCategory (== @categoryValue @entity.selectedCategory))
-                  (fillColor (if (and @revealed @isCorrectCategory) @config.correctColor (if (and @revealed @isSelectedCategory) @config.incorrectColor (if (== @category null) "" (object/get @category color)))))
-                  (baseRect { type: rect, id: (str/concat "category-" @i), x: @x, y: @yTop, width: @w, height: @tierHeight, tone: @fillColor, fillTone: @fillColor, fillStyle: "tint" })
-                )
-                (if (and @revealed @isSelectedCategory)
-                  [ @baseRect, { type: rect, id: (str/concat "category-pick-ring-" @i), x: @x, y: @yTop, width: @w, height: @tierHeight, tone: "ink", fillStyle: "outline", stroke: "bold", opacity: 1 } ]
-                  [ @baseRect ]
-                )
-              )))))
-            (labels (array/map (array/range @categoryCount) (fn i (let (
-                  (category (if (>= @i 0) (array/nth @entity.categories @i) null))
-                  (yTop (- @plotBottom (* (+ @i 1) @tierHeight)))
-                )
-                { type: text, id: (str/concat "category-label-" @i), x: @centerX, y: (+ @yTop (/ @tierHeight 2) 5), text: (if (== @category null) "" (object/get @category label)), textSize: "sm", align: "center", tone: "label" }))))
-            (backdropShapes (array/concat @rects @labels))
-            (summaryView [
-              { type: typography, variant: h4, content: "Round Complete" },
-              { type: stat-display, label: "Final Score", value: @entity.correctCount, max: @entity.attemptedCount },
-              { type: stack, direction: vertical, gap: xs, children: (array/map @entity.categoryStats (fn s { type: typography, variant: body, content: (str/concat (object/get @s label) ": " (str/concat "" (object/get @s correct)) "/" (str/concat "" (object/get @s attempted))) })) },
-              { type: button, action: RETRY, label: @config.retryLabel, icon: "rotate-ccw", variant: primary }
-            ])
-            (itemView [
-              { type: card, variant: bordered, padding: md, children: (array/concat [
-                  { type: typography, variant: body, content: @entity.itemText }
-                ] (if (and @config.showHint (!= @entity.itemHint "")) [ { type: typography, variant: caption, color: muted, content: @entity.itemHint } ] [])) },
-              { type: biology-canvas, width: @config.width, height: @config.height, backgroundColor: @config.backgroundColor, nodes: [], edges: [], shapes: @backdropShapes, interactive: @config.interactive, animate: @config.animate, keyMap: { Space: TOGGLE_RUN, ArrowRight: ADVANCE, KeyR: RETRY } },
-              { type: stack, direction: horizontal, gap: xs, children: (let (
-                    (curItem (if (>= @entity.itemIndex 0) (array/nth @entity.items @entity.itemIndex) null))
-                    (itemOptions (if (== @curItem null) [] (object/get @curItem options [])))
-                  ) (if (> (array/len @itemOptions) 0)
-                    (array/map @itemOptions (fn o { type: button, action: PICK, actionPayload: { category: (object/get @o category) }, label: (object/get @o label), variant: (if (== @entity.selectedCategory (object/get @o category)) "primary" "secondary"), size: sm }))
-                    (array/map (array/reverse @entity.categories) (fn c { type: button, action: PICK, actionPayload: { category: (object/get @c value) }, label: (object/get @c label), variant: (if (== @entity.selectedCategory (object/get @c value)) "primary" "secondary"), size: sm })))) },
-              { type: stack, direction: horizontal, gap: xs, children: (array/concat (if (!= @entity.verdict "") [ { type: badge, variant: (if (== @entity.verdict "correct") "success" "danger"), label: (if (== @entity.verdict "correct") "Correct" "Incorrect") } ] []) [ { type: typography, variant: caption, content: @entity.feedback } ]) },
-              { type: stack, direction: horizontal, gap: sm, children: [
-                  { type: button, action: ADVANCE, label: @config.advanceLabel, variant: primary, disabled: (if (== @entity.selectedCategory "") true false) },
-                  { type: button, action: TOGGLE_RUN, label: (if @entity.running "Pause" "Auto"), variant: ghost }
-                ] },
-              { type: stat-display, label: (if (> @config.passScore 0) (str/concat "Score — pass at " @config.passScore) "Score"), value: (if (or (!= @config.pointsPerCorrect 1) (> @config.penaltyPerMiss 0)) @entity.score @entity.correctCount), max: (if (or (!= @config.pointsPerCorrect 1) (> @config.penaltyPerMiss 0)) (if (> @config.scoreCap 0) @config.scoreCap (* @entity.totalItems @config.pointsPerCorrect)) @entity.attemptedCount) }
-            ])
-          )
-          (do
-            (set @entity.backdropShapes @backdropShapes)
-            (set @entity.roundView (if @entity.roundComplete @summaryView @itemView))
-          )
-        )
-        (render-ui main {
-          type: box
-          padding: md
-          children: [
-            { type: stack, direction: vertical, gap: md, children: [
-                { type: stack, direction: horizontal, justify: between, align: start, gap: md, children: [
-                    { type: stack, direction: vertical, gap: xs, children: [
-                        { type: typography, variant: h4, content: @entity.title },
-                        (if (== @config.summary "") null { type: typography, variant: body2, color: muted, content: @config.summary })
-                      ] },
-                    { type: badge, label: (if @entity.roundComplete "Round complete" (if (or (!= @config.pointsPerCorrect 1) (> @config.penaltyPerMiss 0)) (str/concat "Score " @entity.score) (str/concat @entity.correctCount " / " @entity.attemptedCount " correct"))), variant: (if @entity.roundComplete "primary" (if (== @entity.verdict "correct") "success" (if (== @entity.verdict "incorrect") "error" "neutral"))) }
-                  ] },
-                { type: progress-bar, value: (+ @entity.itemIndex 1), max: @entity.totalItems, showPercentage: false, label: (str/concat "Item " (str/concat "" (+ @entity.itemIndex 1)) " of " (str/concat "" @entity.totalItems)) },
-                { type: stack, direction: vertical, gap: md, children: @entity.roundView }
-              ] }
-          ]
-        })
+        (emit CLASSIFY_SCENE { scene: @entity })
 
       ROSTER_LOADED -> idle when (and (== @config.rosterSource "event") (and (== ?mode @config.matchMode) (and (> (array/len ?items) 0) (> (array/len ?categories) 0))))
         (set @entity.items ?items)
@@ -352,101 +170,12 @@ orbital LearnClassifyOrbital {
             (set @entity.correctCategory (if (== @item null) "" (object/get @item category)))
           )
         )
-        (let (
-            (categoryCount (array/len @entity.categories))
-            (marginX 30)
-            (marginY 20)
-            (plotWidth (- @config.width (* @marginX 2)))
-            (plotHeight (- @config.height (* @marginY 2)))
-            (plotBottom (- @config.height @marginY))
-            (tierHeight (default (/ @plotHeight @categoryCount) 0))
-            (maxWidth (* @plotWidth 0.95))
-            (minWidth (- @maxWidth (* @config.taper (- @maxWidth (* @plotWidth 0.3)))))
-            (widthStep (default (/ (- @maxWidth @minWidth) (math/max 1 (- @categoryCount 1))) 0))
-            (centerX (/ @config.width 2))
-            (revealed (!= @entity.selectedCategory ""))
-            (rects (array/flatten (array/map (array/range @categoryCount) (fn i (let (
-                  (category (if (>= @i 0) (array/nth @entity.categories @i) null))
-                  (categoryValue (if (== @category null) "" (object/get @category value)))
-                  (w (- @maxWidth (* @i @widthStep)))
-                  (yTop (- @plotBottom (* (+ @i 1) @tierHeight)))
-                  (x (- @centerX (/ @w 2)))
-                  (isCorrectCategory (== @categoryValue @entity.correctCategory))
-                  (isSelectedCategory (== @categoryValue @entity.selectedCategory))
-                  (fillColor (if (and @revealed @isCorrectCategory) @config.correctColor (if (and @revealed @isSelectedCategory) @config.incorrectColor (if (== @category null) "" (object/get @category color)))))
-                  (baseRect { type: rect, id: (str/concat "category-" @i), x: @x, y: @yTop, width: @w, height: @tierHeight, tone: @fillColor, fillTone: @fillColor, fillStyle: "tint" })
-                )
-                (if (and @revealed @isSelectedCategory)
-                  [ @baseRect, { type: rect, id: (str/concat "category-pick-ring-" @i), x: @x, y: @yTop, width: @w, height: @tierHeight, tone: "ink", fillStyle: "outline", stroke: "bold", opacity: 1 } ]
-                  [ @baseRect ]
-                )
-              )))))
-            (labels (array/map (array/range @categoryCount) (fn i (let (
-                  (category (if (>= @i 0) (array/nth @entity.categories @i) null))
-                  (yTop (- @plotBottom (* (+ @i 1) @tierHeight)))
-                )
-                { type: text, id: (str/concat "category-label-" @i), x: @centerX, y: (+ @yTop (/ @tierHeight 2) 5), text: (if (== @category null) "" (object/get @category label)), textSize: "sm", align: "center", tone: "label" }))))
-            (backdropShapes (array/concat @rects @labels))
-            (summaryView [
-              { type: typography, variant: h4, content: "Round Complete" },
-              { type: stat-display, label: "Final Score", value: @entity.correctCount, max: @entity.attemptedCount },
-              { type: stack, direction: vertical, gap: xs, children: (array/map @entity.categoryStats (fn s { type: typography, variant: body, content: (str/concat (object/get @s label) ": " (str/concat "" (object/get @s correct)) "/" (str/concat "" (object/get @s attempted))) })) },
-              { type: button, action: RETRY, label: @config.retryLabel, icon: "rotate-ccw", variant: primary }
-            ])
-            (itemHead : [node] [
-              { type: card, variant: bordered, padding: md, children: (array/concat [
-                  { type: typography, variant: body, content: @entity.itemText }
-                ] (if (and @config.showHint (!= @entity.itemHint "")) [ { type: typography, variant: caption, color: muted, content: @entity.itemHint } ] [])) },
-              { type: biology-canvas, width: @config.width, height: @config.height, backgroundColor: @config.backgroundColor, nodes: [], edges: [], shapes: @backdropShapes, interactive: @config.interactive, animate: @config.animate, keyMap: { Space: TOGGLE_RUN, ArrowRight: ADVANCE, KeyR: RETRY } },
-              { type: stack, direction: vertical, gap: sm, children: (let (
-                    (curItem (if (>= @entity.itemIndex 0) (array/nth @entity.items @entity.itemIndex) null))
-                    (itemOptions (if (== @curItem null) [] (object/get @curItem options [])))
-                    (locked (!= @entity.selectedCategory ""))
-                  ) (if (> (array/len @itemOptions) 0)
-                    (array/map @itemOptions (fn o { type: button, action: PICK, actionPayload: { category: (object/get @o category) }, label: (object/get @o label), size: lg, disabled: @locked, variant: (if (not @locked) "secondary" (if (== (object/get @o category) @entity.correctCategory) "success" (if (== (object/get @o category) @entity.selectedCategory) "danger" "ghost"))) }))
-                    (array/map (array/reverse @entity.categories) (fn c { type: button, action: PICK, actionPayload: { category: (object/get @c value) }, label: (object/get @c label), size: lg, disabled: @locked, variant: (if (not @locked) "secondary" (if (== (object/get @c value) @entity.correctCategory) "success" (if (== (object/get @c value) @entity.selectedCategory) "danger" "ghost"))) })))) },
-            ])
-            (itemVerdict : [node] (if (== @entity.verdict "") [] [
-              { type: stack, direction: vertical, gap: xs, children: [
-                  { type: badge, variant: (if (== @entity.verdict "correct") "success" "error"), label: (if (== @entity.verdict "correct") "Correct" "Incorrect") },
-                  { type: typography, variant: body, content: @entity.feedback }
-                ] } ]))
-            (itemFoot : [node] [
-              { type: stack, direction: horizontal, align: center, gap: sm, wrap: true, children: [
-                  { type: button, action: ADVANCE, label: @config.advanceLabel, icon: "chevron-right", variant: primary, disabled: (== @entity.selectedCategory "") },
-                  (if @entity.running { type: button, action: TOGGLE_RUN, label: "Pause", icon: "pause", variant: ghost, aria-pressed: "true" } { type: button, action: TOGGLE_RUN, label: "Auto", icon: "play", variant: ghost, aria-pressed: "false" }),
-                  (if (> @config.passScore 0) { type: typography, variant: caption, color: muted, content: (str/concat "Pass at " @config.passScore) } null)
-                ] }
-            ])
-            (itemView (array/concat @itemHead @itemVerdict @itemFoot))
-          )
-          (do
-            (set @entity.backdropShapes @backdropShapes)
-            (set @entity.roundView (if @entity.roundComplete @summaryView @itemView))
-          )
-        )
-        (render-ui main {
-          type: box
-          padding: md
-          children: [
-            { type: stack, direction: vertical, gap: md, children: [
-                { type: stack, direction: horizontal, justify: between, align: start, gap: md, children: [
-                    { type: stack, direction: vertical, gap: xs, children: [
-                        { type: typography, variant: h4, content: @entity.title },
-                        (if (== @config.summary "") null { type: typography, variant: body2, color: muted, content: @config.summary })
-                      ] },
-                    { type: badge, label: (if @entity.roundComplete "Round complete" (if (or (!= @config.pointsPerCorrect 1) (> @config.penaltyPerMiss 0)) (str/concat "Score " @entity.score) (str/concat @entity.correctCount " / " @entity.attemptedCount " correct"))), variant: (if @entity.roundComplete "primary" (if (== @entity.verdict "correct") "success" (if (== @entity.verdict "incorrect") "error" "neutral"))) }
-                  ] },
-                { type: progress-bar, value: (+ @entity.itemIndex 1), max: @entity.totalItems, showPercentage: false, label: (str/concat "Item " (str/concat "" (+ @entity.itemIndex 1)) " of " (str/concat "" @entity.totalItems)) },
-                { type: stack, direction: vertical, gap: md, children: @entity.roundView }
-              ] }
-          ]
-        })
+        (emit CLASSIFY_SCENE { scene: @entity })
 
       ROSTER_LOADED -> idle when (and (== @config.rosterSource "event") (not (== ?mode @config.matchMode)))
         (set @entity.active false)
         (set @entity.running false)
-        (render-ui main null)
+        (emit CLASSIFY_SCENE { scene: @entity })
 
       PICK -> idle when (and (== @entity.active true) (== @entity.roundComplete false))
         (set @entity.selectedCategory ?category)
@@ -467,88 +196,7 @@ orbital LearnClassifyOrbital {
           )
         )
         (set @entity.categoryStats (array/map @entity.categoryStats (fn s (if (== (object/get @s category) @entity.correctCategory) (object/merge @s { attempted: (+ (object/get @s attempted) 1), correct: (if (== @entity.selectedCategory @entity.correctCategory) (+ (object/get @s correct) 1) (object/get @s correct)) }) @s))))
-        (let (
-            (categoryCount (array/len @entity.categories))
-            (marginX 30)
-            (marginY 20)
-            (plotWidth (- @config.width (* @marginX 2)))
-            (plotHeight (- @config.height (* @marginY 2)))
-            (plotBottom (- @config.height @marginY))
-            (tierHeight (default (/ @plotHeight @categoryCount) 0))
-            (maxWidth (* @plotWidth 0.95))
-            (minWidth (- @maxWidth (* @config.taper (- @maxWidth (* @plotWidth 0.3)))))
-            (widthStep (default (/ (- @maxWidth @minWidth) (math/max 1 (- @categoryCount 1))) 0))
-            (centerX (/ @config.width 2))
-            (revealed (!= @entity.selectedCategory ""))
-            (rects (array/flatten (array/map (array/range @categoryCount) (fn i (let (
-                  (category (if (>= @i 0) (array/nth @entity.categories @i) null))
-                  (categoryValue (if (== @category null) "" (object/get @category value)))
-                  (w (- @maxWidth (* @i @widthStep)))
-                  (yTop (- @plotBottom (* (+ @i 1) @tierHeight)))
-                  (x (- @centerX (/ @w 2)))
-                  (isCorrectCategory (== @categoryValue @entity.correctCategory))
-                  (isSelectedCategory (== @categoryValue @entity.selectedCategory))
-                  (fillColor (if (and @revealed @isCorrectCategory) @config.correctColor (if (and @revealed @isSelectedCategory) @config.incorrectColor (if (== @category null) "" (object/get @category color)))))
-                  (baseRect { type: rect, id: (str/concat "category-" @i), x: @x, y: @yTop, width: @w, height: @tierHeight, tone: @fillColor, fillTone: @fillColor, fillStyle: "tint" })
-                )
-                (if (and @revealed @isSelectedCategory)
-                  [ @baseRect, { type: rect, id: (str/concat "category-pick-ring-" @i), x: @x, y: @yTop, width: @w, height: @tierHeight, tone: "ink", fillStyle: "outline", stroke: "bold", opacity: 1 } ]
-                  [ @baseRect ]
-                )
-              )))))
-            (labels (array/map (array/range @categoryCount) (fn i (let (
-                  (category (if (>= @i 0) (array/nth @entity.categories @i) null))
-                  (yTop (- @plotBottom (* (+ @i 1) @tierHeight)))
-                )
-                { type: text, id: (str/concat "category-label-" @i), x: @centerX, y: (+ @yTop (/ @tierHeight 2) 5), text: (if (== @category null) "" (object/get @category label)), textSize: "sm", align: "center", tone: "label" }))))
-            (backdropShapes (array/concat @rects @labels))
-            (summaryView [
-              { type: typography, variant: h4, content: "Round Complete" },
-              { type: stat-display, label: "Final Score", value: @entity.correctCount, max: @entity.attemptedCount },
-              { type: stack, direction: vertical, gap: xs, children: (array/map @entity.categoryStats (fn s { type: typography, variant: body, content: (str/concat (object/get @s label) ": " (str/concat "" (object/get @s correct)) "/" (str/concat "" (object/get @s attempted))) })) },
-              { type: button, action: RETRY, label: @config.retryLabel, icon: "rotate-ccw", variant: primary }
-            ])
-            (itemView [
-              { type: card, variant: bordered, padding: md, children: (array/concat [
-                  { type: typography, variant: body, content: @entity.itemText }
-                ] (if (and @config.showHint (!= @entity.itemHint "")) [ { type: typography, variant: caption, color: muted, content: @entity.itemHint } ] [])) },
-              { type: biology-canvas, width: @config.width, height: @config.height, backgroundColor: @config.backgroundColor, nodes: [], edges: [], shapes: @backdropShapes, interactive: @config.interactive, animate: @config.animate, keyMap: { Space: TOGGLE_RUN, ArrowRight: ADVANCE, KeyR: RETRY } },
-              { type: stack, direction: horizontal, gap: xs, children: (let (
-                    (curItem (if (>= @entity.itemIndex 0) (array/nth @entity.items @entity.itemIndex) null))
-                    (itemOptions (if (== @curItem null) [] (object/get @curItem options [])))
-                  ) (if (> (array/len @itemOptions) 0)
-                    (array/map @itemOptions (fn o { type: button, action: PICK, actionPayload: { category: (object/get @o category) }, label: (object/get @o label), variant: (if (== @entity.selectedCategory (object/get @o category)) "primary" "secondary"), size: sm }))
-                    (array/map (array/reverse @entity.categories) (fn c { type: button, action: PICK, actionPayload: { category: (object/get @c value) }, label: (object/get @c label), variant: (if (== @entity.selectedCategory (object/get @c value)) "primary" "secondary"), size: sm })))) },
-              { type: stack, direction: horizontal, gap: xs, children: (array/concat (if (!= @entity.verdict "") [ { type: badge, variant: (if (== @entity.verdict "correct") "success" "danger"), label: (if (== @entity.verdict "correct") "Correct" "Incorrect") } ] []) [ { type: typography, variant: caption, content: @entity.feedback } ]) },
-              { type: stack, direction: horizontal, gap: sm, children: [
-                  { type: button, action: ADVANCE, label: @config.advanceLabel, variant: primary, disabled: (if (== @entity.selectedCategory "") true false) },
-                  { type: button, action: TOGGLE_RUN, label: (if @entity.running "Pause" "Auto"), variant: ghost }
-                ] },
-              { type: stat-display, label: (if (> @config.passScore 0) (str/concat "Score — pass at " @config.passScore) "Score"), value: (if (or (!= @config.pointsPerCorrect 1) (> @config.penaltyPerMiss 0)) @entity.score @entity.correctCount), max: (if (or (!= @config.pointsPerCorrect 1) (> @config.penaltyPerMiss 0)) (if (> @config.scoreCap 0) @config.scoreCap (* @entity.totalItems @config.pointsPerCorrect)) @entity.attemptedCount) }
-            ])
-          )
-          (do
-            (set @entity.backdropShapes @backdropShapes)
-            (set @entity.roundView (if @entity.roundComplete @summaryView @itemView))
-          )
-        )
-        (render-ui main {
-          type: box
-          padding: md
-          children: [
-            { type: stack, direction: vertical, gap: md, children: [
-                { type: stack, direction: horizontal, justify: between, align: start, gap: md, children: [
-                    { type: stack, direction: vertical, gap: xs, children: [
-                        { type: typography, variant: h4, content: @entity.title },
-                        (if (== @config.summary "") null { type: typography, variant: body2, color: muted, content: @config.summary })
-                      ] },
-                    { type: badge, label: (if @entity.roundComplete "Round complete" (if (or (!= @config.pointsPerCorrect 1) (> @config.penaltyPerMiss 0)) (str/concat "Score " @entity.score) (str/concat @entity.correctCount " / " @entity.attemptedCount " correct"))), variant: (if @entity.roundComplete "primary" (if (== @entity.verdict "correct") "success" (if (== @entity.verdict "incorrect") "error" "neutral"))) }
-                  ] },
-                { type: progress-bar, value: (+ @entity.itemIndex 1), max: @entity.totalItems, showPercentage: false, label: (str/concat "Item " (str/concat "" (+ @entity.itemIndex 1)) " of " (str/concat "" @entity.totalItems)) },
-                { type: stack, direction: vertical, gap: md, children: @entity.roundView }
-              ] }
-          ]
-        })
+        (emit CLASSIFY_SCENE { scene: @entity })
         (emit CLASSIFY_UPDATED { itemIndex: @entity.itemIndex, correctCount: @entity.correctCount, attemptedCount: @entity.attemptedCount, selectedCategory: @entity.selectedCategory, verdict: @entity.verdict, roundComplete: @entity.roundComplete })
 
       ADVANCE -> idle when (and (== @entity.active true) (== @entity.roundComplete false))
@@ -581,88 +229,7 @@ orbital LearnClassifyOrbital {
             )
           )
         )
-        (let (
-            (categoryCount (array/len @entity.categories))
-            (marginX 30)
-            (marginY 20)
-            (plotWidth (- @config.width (* @marginX 2)))
-            (plotHeight (- @config.height (* @marginY 2)))
-            (plotBottom (- @config.height @marginY))
-            (tierHeight (default (/ @plotHeight @categoryCount) 0))
-            (maxWidth (* @plotWidth 0.95))
-            (minWidth (- @maxWidth (* @config.taper (- @maxWidth (* @plotWidth 0.3)))))
-            (widthStep (default (/ (- @maxWidth @minWidth) (math/max 1 (- @categoryCount 1))) 0))
-            (centerX (/ @config.width 2))
-            (revealed (!= @entity.selectedCategory ""))
-            (rects (array/flatten (array/map (array/range @categoryCount) (fn i (let (
-                  (category (if (>= @i 0) (array/nth @entity.categories @i) null))
-                  (categoryValue (if (== @category null) "" (object/get @category value)))
-                  (w (- @maxWidth (* @i @widthStep)))
-                  (yTop (- @plotBottom (* (+ @i 1) @tierHeight)))
-                  (x (- @centerX (/ @w 2)))
-                  (isCorrectCategory (== @categoryValue @entity.correctCategory))
-                  (isSelectedCategory (== @categoryValue @entity.selectedCategory))
-                  (fillColor (if (and @revealed @isCorrectCategory) @config.correctColor (if (and @revealed @isSelectedCategory) @config.incorrectColor (if (== @category null) "" (object/get @category color)))))
-                  (baseRect { type: rect, id: (str/concat "category-" @i), x: @x, y: @yTop, width: @w, height: @tierHeight, tone: @fillColor, fillTone: @fillColor, fillStyle: "tint" })
-                )
-                (if (and @revealed @isSelectedCategory)
-                  [ @baseRect, { type: rect, id: (str/concat "category-pick-ring-" @i), x: @x, y: @yTop, width: @w, height: @tierHeight, tone: "ink", fillStyle: "outline", stroke: "bold", opacity: 1 } ]
-                  [ @baseRect ]
-                )
-              )))))
-            (labels (array/map (array/range @categoryCount) (fn i (let (
-                  (category (if (>= @i 0) (array/nth @entity.categories @i) null))
-                  (yTop (- @plotBottom (* (+ @i 1) @tierHeight)))
-                )
-                { type: text, id: (str/concat "category-label-" @i), x: @centerX, y: (+ @yTop (/ @tierHeight 2) 5), text: (if (== @category null) "" (object/get @category label)), textSize: "sm", align: "center", tone: "label" }))))
-            (backdropShapes (array/concat @rects @labels))
-            (summaryView [
-              { type: typography, variant: h4, content: "Round Complete" },
-              { type: stat-display, label: "Final Score", value: @entity.correctCount, max: @entity.attemptedCount },
-              { type: stack, direction: vertical, gap: xs, children: (array/map @entity.categoryStats (fn s { type: typography, variant: body, content: (str/concat (object/get @s label) ": " (str/concat "" (object/get @s correct)) "/" (str/concat "" (object/get @s attempted))) })) },
-              { type: button, action: RETRY, label: @config.retryLabel, icon: "rotate-ccw", variant: primary }
-            ])
-            (itemView [
-              { type: card, variant: bordered, padding: md, children: (array/concat [
-                  { type: typography, variant: body, content: @entity.itemText }
-                ] (if (and @config.showHint (!= @entity.itemHint "")) [ { type: typography, variant: caption, color: muted, content: @entity.itemHint } ] [])) },
-              { type: biology-canvas, width: @config.width, height: @config.height, backgroundColor: @config.backgroundColor, nodes: [], edges: [], shapes: @backdropShapes, interactive: @config.interactive, animate: @config.animate, keyMap: { Space: TOGGLE_RUN, ArrowRight: ADVANCE, KeyR: RETRY } },
-              { type: stack, direction: horizontal, gap: xs, children: (let (
-                    (curItem (if (>= @entity.itemIndex 0) (array/nth @entity.items @entity.itemIndex) null))
-                    (itemOptions (if (== @curItem null) [] (object/get @curItem options [])))
-                  ) (if (> (array/len @itemOptions) 0)
-                    (array/map @itemOptions (fn o { type: button, action: PICK, actionPayload: { category: (object/get @o category) }, label: (object/get @o label), variant: (if (== @entity.selectedCategory (object/get @o category)) "primary" "secondary"), size: sm }))
-                    (array/map (array/reverse @entity.categories) (fn c { type: button, action: PICK, actionPayload: { category: (object/get @c value) }, label: (object/get @c label), variant: (if (== @entity.selectedCategory (object/get @c value)) "primary" "secondary"), size: sm })))) },
-              { type: stack, direction: horizontal, gap: xs, children: (array/concat (if (!= @entity.verdict "") [ { type: badge, variant: (if (== @entity.verdict "correct") "success" "danger"), label: (if (== @entity.verdict "correct") "Correct" "Incorrect") } ] []) [ { type: typography, variant: caption, content: @entity.feedback } ]) },
-              { type: stack, direction: horizontal, gap: sm, children: [
-                  { type: button, action: ADVANCE, label: @config.advanceLabel, variant: primary, disabled: (if (== @entity.selectedCategory "") true false) },
-                  { type: button, action: TOGGLE_RUN, label: (if @entity.running "Pause" "Auto"), variant: ghost }
-                ] },
-              { type: stat-display, label: (if (> @config.passScore 0) (str/concat "Score — pass at " @config.passScore) "Score"), value: (if (or (!= @config.pointsPerCorrect 1) (> @config.penaltyPerMiss 0)) @entity.score @entity.correctCount), max: (if (or (!= @config.pointsPerCorrect 1) (> @config.penaltyPerMiss 0)) (if (> @config.scoreCap 0) @config.scoreCap (* @entity.totalItems @config.pointsPerCorrect)) @entity.attemptedCount) }
-            ])
-          )
-          (do
-            (set @entity.backdropShapes @backdropShapes)
-            (set @entity.roundView (if @entity.roundComplete @summaryView @itemView))
-          )
-        )
-        (render-ui main {
-          type: box
-          padding: md
-          children: [
-            { type: stack, direction: vertical, gap: md, children: [
-                { type: stack, direction: horizontal, justify: between, align: start, gap: md, children: [
-                    { type: stack, direction: vertical, gap: xs, children: [
-                        { type: typography, variant: h4, content: @entity.title },
-                        (if (== @config.summary "") null { type: typography, variant: body2, color: muted, content: @config.summary })
-                      ] },
-                    { type: badge, label: (if @entity.roundComplete "Round complete" (if (or (!= @config.pointsPerCorrect 1) (> @config.penaltyPerMiss 0)) (str/concat "Score " @entity.score) (str/concat @entity.correctCount " / " @entity.attemptedCount " correct"))), variant: (if @entity.roundComplete "primary" (if (== @entity.verdict "correct") "success" (if (== @entity.verdict "incorrect") "error" "neutral"))) }
-                  ] },
-                { type: progress-bar, value: (+ @entity.itemIndex 1), max: @entity.totalItems, showPercentage: false, label: (str/concat "Item " (str/concat "" (+ @entity.itemIndex 1)) " of " (str/concat "" @entity.totalItems)) },
-                { type: stack, direction: vertical, gap: md, children: @entity.roundView }
-              ] }
-          ]
-        })
+        (emit CLASSIFY_SCENE { scene: @entity })
         (emit CLASSIFY_UPDATED { itemIndex: @entity.itemIndex, correctCount: @entity.correctCount, attemptedCount: @entity.attemptedCount, selectedCategory: @entity.selectedCategory, verdict: @entity.verdict, roundComplete: @entity.roundComplete })
 
       RETRY -> idle when (== @entity.roundComplete true)
@@ -688,110 +255,13 @@ orbital LearnClassifyOrbital {
             (set @entity.correctCategory (if (== @item null) "" (object/get @item category)))
           )
         )
-        (let (
-            (categoryCount (array/len @entity.categories))
-            (marginX 30)
-            (marginY 20)
-            (plotWidth (- @config.width (* @marginX 2)))
-            (plotHeight (- @config.height (* @marginY 2)))
-            (plotBottom (- @config.height @marginY))
-            (tierHeight (default (/ @plotHeight @categoryCount) 0))
-            (maxWidth (* @plotWidth 0.95))
-            (minWidth (- @maxWidth (* @config.taper (- @maxWidth (* @plotWidth 0.3)))))
-            (widthStep (default (/ (- @maxWidth @minWidth) (math/max 1 (- @categoryCount 1))) 0))
-            (centerX (/ @config.width 2))
-            (revealed (!= @entity.selectedCategory ""))
-            (rects (array/flatten (array/map (array/range @categoryCount) (fn i (let (
-                  (category (if (>= @i 0) (array/nth @entity.categories @i) null))
-                  (categoryValue (if (== @category null) "" (object/get @category value)))
-                  (w (- @maxWidth (* @i @widthStep)))
-                  (yTop (- @plotBottom (* (+ @i 1) @tierHeight)))
-                  (x (- @centerX (/ @w 2)))
-                  (isCorrectCategory (== @categoryValue @entity.correctCategory))
-                  (isSelectedCategory (== @categoryValue @entity.selectedCategory))
-                  (fillColor (if (and @revealed @isCorrectCategory) @config.correctColor (if (and @revealed @isSelectedCategory) @config.incorrectColor (if (== @category null) "" (object/get @category color)))))
-                  (baseRect { type: rect, id: (str/concat "category-" @i), x: @x, y: @yTop, width: @w, height: @tierHeight, tone: @fillColor, fillTone: @fillColor, fillStyle: "tint" })
-                )
-                (if (and @revealed @isSelectedCategory)
-                  [ @baseRect, { type: rect, id: (str/concat "category-pick-ring-" @i), x: @x, y: @yTop, width: @w, height: @tierHeight, tone: "ink", fillStyle: "outline", stroke: "bold", opacity: 1 } ]
-                  [ @baseRect ]
-                )
-              )))))
-            (labels (array/map (array/range @categoryCount) (fn i (let (
-                  (category (if (>= @i 0) (array/nth @entity.categories @i) null))
-                  (yTop (- @plotBottom (* (+ @i 1) @tierHeight)))
-                )
-                { type: text, id: (str/concat "category-label-" @i), x: @centerX, y: (+ @yTop (/ @tierHeight 2) 5), text: (if (== @category null) "" (object/get @category label)), textSize: "sm", align: "center", tone: "label" }))))
-            (backdropShapes (array/concat @rects @labels))
-            (summaryView [
-              { type: typography, variant: h4, content: "Round Complete" },
-              { type: stat-display, label: "Final Score", value: @entity.correctCount, max: @entity.attemptedCount },
-              { type: stack, direction: vertical, gap: xs, children: (array/map @entity.categoryStats (fn s { type: typography, variant: body, content: (str/concat (object/get @s label) ": " (str/concat "" (object/get @s correct)) "/" (str/concat "" (object/get @s attempted))) })) },
-              { type: button, action: RETRY, label: @config.retryLabel, icon: "rotate-ccw", variant: primary }
-            ])
-            (itemView [
-              { type: card, variant: bordered, padding: md, children: (array/concat [
-                  { type: typography, variant: body, content: @entity.itemText }
-                ] (if (and @config.showHint (!= @entity.itemHint "")) [ { type: typography, variant: caption, color: muted, content: @entity.itemHint } ] [])) },
-              { type: biology-canvas, width: @config.width, height: @config.height, backgroundColor: @config.backgroundColor, nodes: [], edges: [], shapes: @backdropShapes, interactive: @config.interactive, animate: @config.animate, keyMap: { Space: TOGGLE_RUN, ArrowRight: ADVANCE, KeyR: RETRY } },
-              { type: stack, direction: horizontal, gap: xs, children: (let (
-                    (curItem (if (>= @entity.itemIndex 0) (array/nth @entity.items @entity.itemIndex) null))
-                    (itemOptions (if (== @curItem null) [] (object/get @curItem options [])))
-                  ) (if (> (array/len @itemOptions) 0)
-                    (array/map @itemOptions (fn o { type: button, action: PICK, actionPayload: { category: (object/get @o category) }, label: (object/get @o label), variant: (if (== @entity.selectedCategory (object/get @o category)) "primary" "secondary"), size: sm }))
-                    (array/map (array/reverse @entity.categories) (fn c { type: button, action: PICK, actionPayload: { category: (object/get @c value) }, label: (object/get @c label), variant: (if (== @entity.selectedCategory (object/get @c value)) "primary" "secondary"), size: sm })))) },
-              { type: stack, direction: horizontal, gap: xs, children: (array/concat (if (!= @entity.verdict "") [ { type: badge, variant: (if (== @entity.verdict "correct") "success" "danger"), label: (if (== @entity.verdict "correct") "Correct" "Incorrect") } ] []) [ { type: typography, variant: caption, content: @entity.feedback } ]) },
-              { type: stack, direction: horizontal, gap: sm, children: [
-                  { type: button, action: ADVANCE, label: @config.advanceLabel, variant: primary, disabled: (if (== @entity.selectedCategory "") true false) },
-                  { type: button, action: TOGGLE_RUN, label: (if @entity.running "Pause" "Auto"), variant: ghost }
-                ] },
-              { type: stat-display, label: (if (> @config.passScore 0) (str/concat "Score — pass at " @config.passScore) "Score"), value: (if (or (!= @config.pointsPerCorrect 1) (> @config.penaltyPerMiss 0)) @entity.score @entity.correctCount), max: (if (or (!= @config.pointsPerCorrect 1) (> @config.penaltyPerMiss 0)) (if (> @config.scoreCap 0) @config.scoreCap (* @entity.totalItems @config.pointsPerCorrect)) @entity.attemptedCount) }
-            ])
-          )
-          (do
-            (set @entity.backdropShapes @backdropShapes)
-            (set @entity.roundView (if @entity.roundComplete @summaryView @itemView))
-          )
-        )
-        (render-ui main {
-          type: box
-          padding: md
-          children: [
-            { type: stack, direction: vertical, gap: md, children: [
-                { type: stack, direction: horizontal, justify: between, align: start, gap: md, children: [
-                    { type: stack, direction: vertical, gap: xs, children: [
-                        { type: typography, variant: h4, content: @entity.title },
-                        (if (== @config.summary "") null { type: typography, variant: body2, color: muted, content: @config.summary })
-                      ] },
-                    { type: badge, label: (if @entity.roundComplete "Round complete" (if (or (!= @config.pointsPerCorrect 1) (> @config.penaltyPerMiss 0)) (str/concat "Score " @entity.score) (str/concat @entity.correctCount " / " @entity.attemptedCount " correct"))), variant: (if @entity.roundComplete "primary" (if (== @entity.verdict "correct") "success" (if (== @entity.verdict "incorrect") "error" "neutral"))) }
-                  ] },
-                { type: progress-bar, value: (+ @entity.itemIndex 1), max: @entity.totalItems, showPercentage: false, label: (str/concat "Item " (str/concat "" (+ @entity.itemIndex 1)) " of " (str/concat "" @entity.totalItems)) },
-                { type: stack, direction: vertical, gap: md, children: @entity.roundView }
-              ] }
-          ]
-        })
+        (emit CLASSIFY_SCENE { scene: @entity })
         (emit CLASSIFY_UPDATED { itemIndex: @entity.itemIndex, correctCount: @entity.correctCount, attemptedCount: @entity.attemptedCount, selectedCategory: @entity.selectedCategory, verdict: @entity.verdict, roundComplete: @entity.roundComplete })
 
       TOGGLE_RUN -> idle when (and (== @entity.active true) (== @entity.roundComplete false))
         (set @entity.running (not @entity.running))
         (set @entity.elapsedMs 0)
-        (render-ui main {
-          type: box
-          padding: md
-          children: [
-            { type: stack, direction: vertical, gap: md, children: [
-                { type: stack, direction: horizontal, justify: between, align: start, gap: md, children: [
-                    { type: stack, direction: vertical, gap: xs, children: [
-                        { type: typography, variant: h4, content: @entity.title },
-                        (if (== @config.summary "") null { type: typography, variant: body2, color: muted, content: @config.summary })
-                      ] },
-                    { type: badge, label: (if @entity.roundComplete "Round complete" (if (or (!= @config.pointsPerCorrect 1) (> @config.penaltyPerMiss 0)) (str/concat "Score " @entity.score) (str/concat @entity.correctCount " / " @entity.attemptedCount " correct"))), variant: (if @entity.roundComplete "primary" (if (== @entity.verdict "correct") "success" (if (== @entity.verdict "incorrect") "error" "neutral"))) }
-                  ] },
-                { type: progress-bar, value: (+ @entity.itemIndex 1), max: @entity.totalItems, showPercentage: false, label: (str/concat "Item " (str/concat "" (+ @entity.itemIndex 1)) " of " (str/concat "" @entity.totalItems)) },
-                { type: stack, direction: vertical, gap: md, children: @entity.roundView }
-              ] }
-          ]
-        })
+        (emit CLASSIFY_SCENE { scene: @entity })
     }
 
     ticks {
@@ -806,6 +276,10 @@ orbital LearnClassifyOrbital {
     }
 
     listens {
+      LearnClassifySim.CATEGORY_PICKED -> PICK
+      LearnClassifySim.ADVANCE_PRESSED -> ADVANCE
+      LearnClassifySim.RETRY_PRESSED -> RETRY
+      LearnClassifySim.TOGGLE_RUN_PRESSED -> TOGGLE_RUN
       MODE_SELECTED {
         mode : string
       }
@@ -837,7 +311,13 @@ orbital LearnClassifyOrbital {
         @tier "domain"
     }
 
+
     emits {
+      CLASSIFY_SCENE -> external {
+        scene : LearnClassifySceneView!
+      }
+        @description "The round changed: the whole scene (roster, current item, pick verdict, score, per-category breakdown, running clock) for a view to draw; inactive scenes are drawn as nothing."
+        @tier "presentation"
       ADVANCE -> internal
         @tier "internal"
       CLASSIFY_UPDATED -> external {
@@ -860,6 +340,7 @@ orbital LearnClassifyOrbital {
         @tier "domain"
     }
 
+
     config {
       matchMode : string = ""
         @label "Match Mode"
@@ -868,34 +349,6 @@ orbital LearnClassifyOrbital {
       title : string = "Classify"
         @label "Title"
         @description "Title shown above the instrument."
-        @tier "presentation"
-      summary : string = ""
-        @label "Concept"
-        @description "One line under the title saying what is being classified (keep it under ~65 characters). Empty shows no line."
-        @tier "presentation"
-      width : number = 640
-        @label "Width"
-        @description "Canvas width in pixels."
-        @tier "presentation"
-      height : number = 420
-        @label "Height"
-        @description "Canvas height in pixels."
-        @tier "presentation"
-      taper : number = 0
-        @label "Taper"
-        @description "How far the category rungs narrow toward the top: 0 = equal-width rungs (no implied order), 1 = a full pyramid for hierarchies (needs, levels). Long category names need 0."
-        @tier "presentation"
-      backgroundColor : string = ""
-        @label "Background Color"
-        @description "Canvas ground (tone name, token or colour); empty uses the theme's drawing ground."
-        @tier "presentation"
-      interactive : boolean = false
-        @label "Interactive"
-        @description "Enable pointer interaction on the canvas."
-        @tier "presentation"
-      animate : boolean = false
-        @label "Animate"
-        @description "Enable continuous redraw loop."
         @tier "presentation"
       rosterSource : "config" | "event" = "config"
         @label "Roster Source"
@@ -916,26 +369,6 @@ orbital LearnClassifyOrbital {
         @label "Categories"
         @description "Ordered bottom-to-top roster of category buckets (value/label/color) used to render the stacked backdrop and the pick buttons; order determines the backdrop's stacking, widest at the bottom to narrowest at the top."
         @synonyms "category, bucket, class, tier, level, classification, roster"
-        @tier "domain"
-      correctColor : string = "success"
-        @label "Correct Highlight Color"
-        @description "Fill color for the correct category once the learner has picked."
-        @tier "presentation"
-      incorrectColor : string = "error"
-        @label "Incorrect Highlight Color"
-        @description "Fill color for the learner's picked category when it does not match the correct category."
-        @tier "presentation"
-      advanceLabel : string = "Next"
-        @label "Advance Button Label"
-        @description "Label text for the button that advances to the next item."
-        @tier "presentation"
-      showHint : boolean = true
-        @label "Show Hint"
-        @description "Show each item's hint line beneath the prompt before the learner picks; hide for a harder drill."
-        @tier "domain"
-      passScore : number = 0
-        @label "Pass Score"
-        @description "Target score shown next to the running score as \"pass at N\"; 0 hides the target."
         @tier "domain"
       autoRun : boolean = false
         @label "Auto Run"
@@ -965,6 +398,221 @@ orbital LearnClassifyOrbital {
         @label "Score Cap"
         @description "Upper bound on the rubric score; 0 means uncapped."
         @tier "domain"
+    }
+  }
+
+  trait LearnClassifySim -> LearnClassifyView [client] {
+    @description "The web view of std-learn-classify: draws the scene LearnClassifyModel announces with the web patterns and hands the learner's picks and presses back to it."
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      CLASSIFY_SCENE -> idle when ?scene.active
+        (set @entity.scene ?scene)
+        (render-ui main {
+          type: box
+          padding: md
+          children: (let (
+            (categoryCount (array/len @entity.scene.categories))
+            (marginX 30)
+            (marginY 20)
+            (plotWidth (- @config.width (* @marginX 2)))
+            (plotHeight (- @config.height (* @marginY 2)))
+            (plotBottom (- @config.height @marginY))
+            (tierHeight (default (/ @plotHeight @categoryCount) 0))
+            (maxWidth (* @plotWidth 0.95))
+            (minWidth (- @maxWidth (* @config.taper (- @maxWidth (* @plotWidth 0.3)))))
+            (widthStep (default (/ (- @maxWidth @minWidth) (math/max 1 (- @categoryCount 1))) 0))
+            (centerX (/ @config.width 2))
+            (revealed (!= @entity.scene.selectedCategory ""))
+            (rects (array/flatten (array/map (array/range @categoryCount) (fn i (let (
+                  (category (if (>= @i 0) (array/nth @entity.scene.categories @i) null))
+                  (categoryValue (if (== @category null) "" (object/get @category value)))
+                  (w (- @maxWidth (* @i @widthStep)))
+                  (yTop (- @plotBottom (* (+ @i 1) @tierHeight)))
+                  (x (- @centerX (/ @w 2)))
+                  (isCorrectCategory (== @categoryValue @entity.scene.correctCategory))
+                  (isSelectedCategory (== @categoryValue @entity.scene.selectedCategory))
+                  (fillColor (if (and @revealed @isCorrectCategory) @config.correctColor (if (and @revealed @isSelectedCategory) @config.incorrectColor (if (== @category null) "" (object/get @category color)))))
+                  (baseRect { type: rect, id: (str/concat "category-" @i), x: @x, y: @yTop, width: @w, height: @tierHeight, tone: @fillColor, fillTone: @fillColor, fillStyle: "tint" })
+                )
+                (if (and @revealed @isSelectedCategory)
+                  [ @baseRect, { type: rect, id: (str/concat "category-pick-ring-" @i), x: @x, y: @yTop, width: @w, height: @tierHeight, tone: "ink", fillStyle: "outline", stroke: "bold", opacity: 1 } ]
+                  [ @baseRect ]
+                )
+              )))))
+            (labels (array/map (array/range @categoryCount) (fn i (let (
+                  (category (if (>= @i 0) (array/nth @entity.scene.categories @i) null))
+                  (yTop (- @plotBottom (* (+ @i 1) @tierHeight)))
+                )
+                { type: text, id: (str/concat "category-label-" @i), x: @centerX, y: (+ @yTop (/ @tierHeight 2) 5), text: (if (== @category null) "" (object/get @category label)), textSize: "sm", align: "center", tone: "label" }))))
+            (backdropShapes (array/concat @rects @labels))
+            (summaryView [
+              { type: typography, variant: h4, content: "Round Complete" },
+              { type: stat-display, label: "Final Score", value: @entity.scene.correctCount, max: @entity.scene.attemptedCount },
+              { type: stack, direction: vertical, gap: xs, children: (array/map @entity.scene.categoryStats (fn s { type: typography, variant: body, content: (str/concat (object/get @s label) ": " (str/concat "" (object/get @s correct)) "/" (str/concat "" (object/get @s attempted))) })) },
+              { type: button, action: RETRY, label: @config.retryLabel, icon: "rotate-ccw", variant: primary }
+            ])
+            (itemHead : [node] [
+              { type: card, variant: bordered, padding: md, children: (array/concat [
+                  { type: typography, variant: body, content: @entity.scene.itemText }
+                ] (if (and @config.showHint (!= @entity.scene.itemHint "")) [ { type: typography, variant: caption, color: muted, content: @entity.scene.itemHint } ] [])) },
+              { type: biology-canvas, width: @config.width, height: @config.height, backgroundColor: @config.backgroundColor, nodes: [], edges: [], shapes: @backdropShapes, interactive: @config.interactive, animate: @config.animate, keyMap: { Space: TOGGLE_RUN, ArrowRight: NEXT_ITEM, KeyR: RETRY } },
+              { type: stack, direction: vertical, gap: sm, children: (let (
+                    (curItem (if (>= @entity.scene.itemIndex 0) (array/nth @entity.scene.items @entity.scene.itemIndex) null))
+                    (itemOptions (if (== @curItem null) [] (object/get @curItem options [])))
+                    (locked (!= @entity.scene.selectedCategory ""))
+                  ) (if (> (array/len @itemOptions) 0)
+                    (array/map @itemOptions (fn o { type: button, action: PICK, actionPayload: { category: (object/get @o category) }, label: (object/get @o label), size: lg, disabled: @locked, variant: (if (not @locked) "secondary" (if (== (object/get @o category) @entity.scene.correctCategory) "success" (if (== (object/get @o category) @entity.scene.selectedCategory) "danger" "ghost"))) }))
+                    (array/map (array/reverse @entity.scene.categories) (fn c { type: button, action: PICK, actionPayload: { category: (object/get @c value) }, label: (object/get @c label), size: lg, disabled: @locked, variant: (if (not @locked) "secondary" (if (== (object/get @c value) @entity.scene.correctCategory) "success" (if (== (object/get @c value) @entity.scene.selectedCategory) "danger" "ghost"))) })))) },
+            ])
+            (itemVerdict : [node] (if (== @entity.scene.verdict "") [] [
+              { type: stack, direction: vertical, gap: xs, children: [
+                  { type: badge, variant: (if (== @entity.scene.verdict "correct") "success" "error"), label: (if (== @entity.scene.verdict "correct") "Correct" "Incorrect") },
+                  { type: typography, variant: body, content: @entity.scene.feedback }
+                ] } ]))
+            (itemFoot : [node] [
+              { type: stack, direction: horizontal, align: center, gap: sm, wrap: true, children: [
+                  { type: button, action: NEXT_ITEM, label: @config.advanceLabel, icon: "chevron-right", variant: primary, disabled: (== @entity.scene.selectedCategory "") },
+                  (if @entity.scene.running { type: button, action: TOGGLE_RUN, label: "Pause", icon: "pause", variant: ghost, aria-pressed: "true" } { type: button, action: TOGGLE_RUN, label: "Auto", icon: "play", variant: ghost, aria-pressed: "false" }),
+                  (if (> @config.passScore 0) { type: typography, variant: caption, color: muted, content: (str/concat "Pass at " @config.passScore) } null)
+                ] }
+            ])
+            (itemView (array/concat @itemHead @itemVerdict @itemFoot))
+          )
+          [
+            { type: stack, direction: vertical, gap: md, children: [
+                { type: stack, direction: horizontal, justify: between, align: start, gap: md, children: [
+                    { type: stack, direction: vertical, gap: xs, children: [
+                        { type: typography, variant: h4, content: @entity.scene.title },
+                        (if (== @config.summary "") null { type: typography, variant: body2, color: muted, content: @config.summary })
+                      ] },
+                    { type: badge, label: (if @entity.scene.roundComplete "Round complete" (if (or (!= @config.pointsPerCorrect 1) (> @config.penaltyPerMiss 0)) (str/concat "Score " @entity.scene.score) (str/concat @entity.scene.correctCount " / " @entity.scene.attemptedCount " correct"))), variant: (if @entity.scene.roundComplete "primary" (if (== @entity.scene.verdict "correct") "success" (if (== @entity.scene.verdict "incorrect") "error" "neutral"))) }
+                  ] },
+                { type: progress-bar, value: (+ @entity.scene.itemIndex 1), max: @entity.scene.totalItems, showPercentage: false, label: (str/concat "Item " (str/concat "" (+ @entity.scene.itemIndex 1)) " of " (str/concat "" @entity.scene.totalItems)) },
+                { type: stack, direction: vertical, gap: md, children: (if @entity.scene.roundComplete @summaryView @itemView) }
+              ] }
+          ])
+        })
+      CLASSIFY_SCENE -> idle when (not ?scene.active)
+        (render-ui main null)
+      PICK -> idle
+        (emit CATEGORY_PICKED { category: ?category })
+      NEXT_ITEM -> idle
+        (emit ADVANCE_PRESSED {})
+      RETRY -> idle
+        (emit RETRY_PRESSED {})
+      TOGGLE_RUN -> idle
+        (emit TOGGLE_RUN_PRESSED {})
+    }
+
+    listens {
+      LearnClassifyModel.CLASSIFY_SCENE -> CLASSIFY_SCENE
+      CLASSIFY_SCENE {
+        scene : LearnClassifySceneView!
+      }
+        @description "The scene to draw."
+        @tier "presentation"
+      PICK {
+        category : string
+      }
+        @description "A category button was pressed."
+        @tier "presentation"
+      NEXT_ITEM {
+      }
+        @description "Next was pressed (or the right arrow key)."
+        @tier "presentation"
+      RETRY {
+      }
+        @description "Retry was pressed (or the R key)."
+        @tier "presentation"
+      TOGGLE_RUN {
+      }
+        @description "Auto or Pause was pressed (or the space bar)."
+        @tier "presentation"
+    }
+
+    emits {
+      CATEGORY_PICKED -> external {
+        category : string
+      }
+        @description "The learner picked a category; LearnClassifyModel verdicts it."
+        @tier "presentation"
+      ADVANCE_PRESSED -> external {
+      }
+        @description "The learner asked for the next item."
+        @tier "presentation"
+      RETRY_PRESSED -> external {
+      }
+        @description "The learner asked to restart the round."
+        @tier "presentation"
+      TOGGLE_RUN_PRESSED -> external {
+      }
+        @description "The learner toggled auto-advance."
+        @tier "presentation"
+    }
+
+    config {
+      summary : string = ""
+        @label "Concept"
+        @description "One line under the title saying what is being classified (keep it under ~65 characters). Empty shows no line."
+        @tier "presentation"
+      width : number = 640
+        @label "Width"
+        @description "Canvas width in pixels."
+        @tier "presentation"
+      height : number = 420
+        @label "Height"
+        @description "Canvas height in pixels."
+        @tier "presentation"
+      taper : number = 0
+        @label "Taper"
+        @description "How far the category rungs narrow toward the top: 0 = equal-width rungs (no implied order), 1 = a full pyramid for hierarchies (needs, levels). Long category names need 0."
+        @tier "presentation"
+      backgroundColor : string = ""
+        @label "Background Color"
+        @description "Canvas ground (tone name, token or colour); empty uses the theme's drawing ground."
+        @tier "presentation"
+      interactive : boolean = false
+        @label "Interactive"
+        @description "Enable pointer interaction on the canvas."
+        @tier "presentation"
+      animate : boolean = false
+        @label "Animate"
+        @description "Enable continuous redraw loop."
+        @tier "presentation"
+      correctColor : string = "success"
+        @label "Correct Highlight Color"
+        @description "Fill color for the correct category once the learner has picked."
+        @tier "presentation"
+      incorrectColor : string = "error"
+        @label "Incorrect Highlight Color"
+        @description "Fill color for the learner's picked category when it does not match the correct category."
+        @tier "presentation"
+      advanceLabel : string = "Next"
+        @label "Advance Button Label"
+        @description "Label text for the button that advances to the next item."
+        @tier "presentation"
+      showHint : boolean = true
+        @label "Show Hint"
+        @description "Show each item's hint line beneath the prompt before the learner picks; hide for a harder drill."
+        @tier "domain"
+      passScore : number = 0
+        @label "Pass Score"
+        @description "Target score shown next to the running score as \"pass at N\"; 0 hides the target."
+        @tier "domain"
+      pointsPerCorrect : number = 1
+        @label "Points Per Correct"
+        @description "Rubric points added to the score for each correct pick; at the default 1 with no penalty, the plain correct/attempted counts render instead of the rubric score."
+        @tier "domain"
+      penaltyPerMiss : number = 0
+        @label "Penalty Per Miss"
+        @description "Rubric points subtracted for each incorrect pick (score never drops below 0)."
+        @tier "domain"
+      scoreCap : number = 0
+        @label "Score Cap"
+        @description "Upper bound on the rubric score; 0 means uncapped."
+        @tier "domain"
       retryLabel : string = "Retry Round"
         @label "Retry Button Label"
         @description "Label text for the button that restarts the round from the end-of-round summary."
@@ -972,5 +620,5 @@ orbital LearnClassifyOrbital {
     }
   }
 
-  page "/learn-classify" as LearnClassifyPage -> LearnClassifySim
+  page "/learn-classify" as LearnClassifyPage -> LearnClassifyModel, LearnClassifySim
 }

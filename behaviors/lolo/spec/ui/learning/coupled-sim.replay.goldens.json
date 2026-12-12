@@ -1,0 +1,895 @@
+{
+ "atom": "../ui/learning/atoms/std-learn-coupled-sim.lolo",
+ "trait": "CoupledSimSim",
+ "cases": [
+  {
+   "id": "threshold family starts from the configured crowd share and a shock adds instigators to it",
+   "config": {
+    "kind": "threshold",
+    "pStart": 5,
+    "qStart": 1,
+    "coefADefault": 30,
+    "coefBDefault": 10
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "INIT",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "entity": {
+       "kind": "threshold",
+       "p": 5,
+       "q": 1,
+       "coefA": 30,
+       "coefB": 10
+      }
+     }
+    },
+    {
+     "from": "idle",
+     "event": "SHOCK",
+     "payload": {
+      "delta": 25
+     },
+     "expect": {
+      "fired": true,
+      "entity": {
+       "p": 30
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "exchange family starts from the configured reservoir amounts and a shock adds to the first reservoir",
+   "config": {
+    "kind": "exchange",
+    "pLabel": "Atmosphere",
+    "qLabel": "Ocean",
+    "pStart": 800,
+    "qStart": 38000,
+    "coefADefault": 0.2,
+    "coefBDefault": 0.1,
+    "exchangeInput": 5
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "INIT",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "entity": {
+       "kind": "exchange",
+       "p": 800,
+       "q": 38000,
+       "coefA": 0.2,
+       "coefB": 0.1
+      }
+     }
+    },
+    {
+     "from": "idle",
+     "event": "SHOCK",
+     "payload": {
+      "delta": 100
+     },
+     "expect": {
+      "fired": true,
+      "entity": {
+       "p": 900,
+       "q": 38000
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: epidemic family initialises unchanged",
+   "config": {
+    "kind": "epidemic",
+    "pStart": 99,
+    "qStart": 1,
+    "coefADefault": 0.4,
+    "coefBDefault": 0.1
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "INIT",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "entity": {
+       "kind": "epidemic",
+       "p": 99,
+       "q": 1
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "ADVANCE predator-prey: dP = aP - bPQ/100 = 51, dQ = cbPQ/100 - dQ = 0.5, dt 0.1",
+   "config": {
+    "kind": "predator-prey",
+    "pStart": 100,
+    "qStart": 10,
+    "coefADefault": 0.6,
+    "coefBDefault": 0.9,
+    "coefC": 0.5,
+    "coefD": 0.4
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "INIT",
+     "payload": {},
+     "expect": {
+      "fired": true
+     }
+    },
+    {
+     "from": "idle",
+     "event": "ADVANCE",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "entity": {
+       "p": 105.1,
+       "q": 10.05,
+       "t": 0.1,
+       "running": true
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "ADVANCE epidemic: dS = -aSI/100 = -0.396, dI = aSI/100 - bI = 0.296",
+   "config": {
+    "kind": "epidemic",
+    "pStart": 99,
+    "qStart": 1,
+    "coefADefault": 0.4,
+    "coefBDefault": 0.1
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "INIT",
+     "payload": {},
+     "expect": {
+      "fired": true
+     }
+    },
+    {
+     "from": "idle",
+     "event": "ADVANCE",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "entity": {
+       "p": 98.9604,
+       "q": 1.0296,
+       "t": 0.1
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "ADVANCE kinetics: dP = -aP = -50, dQ = aP - bQ = 50",
+   "config": {
+    "kind": "kinetics",
+    "pStart": 100,
+    "qStart": 0,
+    "coefADefault": 0.5,
+    "coefBDefault": 0.2
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "INIT",
+     "payload": {},
+     "expect": {
+      "fired": true
+     }
+    },
+    {
+     "from": "idle",
+     "event": "ADVANCE",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "entity": {
+       "p": 95,
+       "q": 5,
+       "t": 0.1
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "ADVANCE exchange: dP = -aP + bQ + input = 3645, dQ = aP - bQ = -3640",
+   "config": {
+    "kind": "exchange",
+    "pStart": 800,
+    "qStart": 38000,
+    "coefADefault": 0.2,
+    "coefBDefault": 0.1,
+    "exchangeInput": 5
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "INIT",
+     "payload": {},
+     "expect": {
+      "fired": true
+     }
+    },
+    {
+     "from": "idle",
+     "event": "ADVANCE",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "entity": {
+       "p": 1164.5,
+       "q": 37636,
+       "t": 0.1
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "ADVANCE threshold: logistic share F(P) = 100/(1+e^((a-P)/(0.5513 b))) = 1.0615833551511447, dP = F-P, dQ = F-Q",
+   "config": {
+    "kind": "threshold",
+    "pStart": 5,
+    "qStart": 1,
+    "coefADefault": 30,
+    "coefBDefault": 10
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "INIT",
+     "payload": {},
+     "expect": {
+      "fired": true
+     }
+    },
+    {
+     "from": "idle",
+     "event": "ADVANCE",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "entity": {
+       "p": 4.606158335515114,
+       "q": 1.0061583355151145,
+       "t": 0.1
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: ADVANCE while paused changes nothing",
+   "config": {
+    "kind": "kinetics",
+    "pStart": 100,
+    "qStart": 0,
+    "coefADefault": 0.5,
+    "coefBDefault": 0.2,
+    "autoRun": false
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "INIT",
+     "payload": {},
+     "expect": {
+      "fired": true
+     }
+    },
+    {
+     "from": "idle",
+     "event": "ADVANCE",
+     "payload": {},
+     "expect": {
+      "fired": false
+     }
+    }
+   ]
+  },
+  {
+   "id": "ADVANCE twice integrates twice (kinetics)",
+   "config": {
+    "kind": "kinetics",
+    "pStart": 100,
+    "qStart": 0,
+    "coefADefault": 0.5,
+    "coefBDefault": 0.2
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "INIT",
+     "payload": {},
+     "expect": {
+      "fired": true
+     }
+    },
+    {
+     "from": "idle",
+     "event": "ADVANCE",
+     "payload": {},
+     "expect": {
+      "fired": true
+     }
+    },
+    {
+     "from": "idle",
+     "event": "ADVANCE",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "entity": {
+       "p": 90.25,
+       "q": 9.65,
+       "t": 0.2
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "ADVANCE logistic-map map: a=2 fixed point P=0.5 stays 0.5, t advances by 1",
+   "config": {
+    "kind": "logistic-map",
+    "stepMode": "map",
+    "pStart": 0.5,
+    "qStart": 0,
+    "coefADefault": 2,
+    "coefBDefault": 0
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "INIT",
+     "payload": {},
+     "expect": {
+      "fired": true
+     }
+    },
+    {
+     "from": "idle",
+     "event": "ADVANCE",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "entity": {
+       "p": 0.5,
+       "t": 1
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "ADVANCE logistic-map map: a=3.2 P=0.5 -> 0.8 -> 0.512",
+   "config": {
+    "kind": "logistic-map",
+    "stepMode": "map",
+    "pStart": 0.5,
+    "qStart": 0,
+    "coefADefault": 3.2,
+    "coefBDefault": 0
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "INIT",
+     "payload": {},
+     "expect": {
+      "fired": true
+     }
+    },
+    {
+     "from": "idle",
+     "event": "ADVANCE",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "entity": {
+       "p": 0.8,
+       "t": 1
+      }
+     }
+    },
+    {
+     "from": "idle",
+     "event": "ADVANCE",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "entity": {
+       "p": 0.512,
+       "t": 2
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "ADVANCE newton-sqrt map: b=2 P=1 -> 1.5 -> 1.41666..., Q = |P^2 - b|",
+   "config": {
+    "kind": "newton-sqrt",
+    "stepMode": "map",
+    "pStart": 1,
+    "qStart": 0,
+    "coefADefault": 0,
+    "coefBDefault": 2
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "INIT",
+     "payload": {},
+     "expect": {
+      "fired": true
+     }
+    },
+    {
+     "from": "idle",
+     "event": "ADVANCE",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "entity": {
+       "p": 1.5,
+       "q": 0.25,
+       "t": 1
+      }
+     }
+    },
+    {
+     "from": "idle",
+     "event": "ADVANCE",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "entity": {
+       "p": 1.4166666666666665,
+       "q": 0.006944444444444198,
+       "t": 2
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "ADVANCE logistic-growth flow: dP = aP(1-P/K) = 4.5, Q = room left",
+   "config": {
+    "kind": "logistic-growth",
+    "pStart": 10,
+    "qStart": 90,
+    "coefADefault": 0.5,
+    "coefBDefault": 0,
+    "capacity": 100
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "INIT",
+     "payload": {},
+     "expect": {
+      "fired": true
+     }
+    },
+    {
+     "from": "idle",
+     "event": "ADVANCE",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "entity": {
+       "p": 10.45,
+       "q": 89.55,
+       "t": 0.1
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "ADVANCE logistic-growth map: one step of dt 1 gives P = 14.5, Q = 85.5",
+   "config": {
+    "kind": "logistic-growth",
+    "stepMode": "map",
+    "pStart": 10,
+    "qStart": 90,
+    "coefADefault": 0.5,
+    "coefBDefault": 0,
+    "capacity": 100
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "INIT",
+     "payload": {},
+     "expect": {
+      "fired": true
+     }
+    },
+    {
+     "from": "idle",
+     "event": "ADVANCE",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "entity": {
+       "p": 14.5,
+       "q": 85.5,
+       "t": 1
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "ADVANCE michaelis-menten flow: v = Vmax P/(Km+P) = 7.5, P loses 0.75 and Q gains 0.75",
+   "config": {
+    "kind": "michaelis-menten",
+    "pStart": 15,
+    "qStart": 0,
+    "coefADefault": 10,
+    "coefBDefault": 5
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "INIT",
+     "payload": {},
+     "expect": {
+      "fired": true
+     }
+    },
+    {
+     "from": "idle",
+     "event": "ADVANCE",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "entity": {
+       "p": 14.25,
+       "q": 0.75,
+       "t": 0.1
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "ADVANCE selection flow: dp = a p (1-p) = 0.25, q = 1 - p",
+   "config": {
+    "kind": "selection",
+    "pStart": 0.5,
+    "qStart": 0.5,
+    "coefADefault": 1,
+    "coefBDefault": 0
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "INIT",
+     "payload": {},
+     "expect": {
+      "fired": true
+     }
+    },
+    {
+     "from": "idle",
+     "event": "ADVANCE",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "entity": {
+       "p": 0.525,
+       "q": 0.475,
+       "t": 0.1
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "ADVANCE selection map: p -> 0.75, q -> 0.25",
+   "config": {
+    "kind": "selection",
+    "stepMode": "map",
+    "pStart": 0.5,
+    "qStart": 0.5,
+    "coefADefault": 1,
+    "coefBDefault": 0
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "INIT",
+     "payload": {},
+     "expect": {
+      "fired": true
+     }
+    },
+    {
+     "from": "idle",
+     "event": "ADVANCE",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "entity": {
+       "p": 0.75,
+       "q": 0.25,
+       "t": 1
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "flow vs map: logistic-map P=0.25 a=2 in flow relaxes by dt 0.1 to 0.2625",
+   "config": {
+    "kind": "logistic-map",
+    "stepMode": "flow",
+    "pStart": 0.25,
+    "qStart": 0,
+    "coefADefault": 2,
+    "coefBDefault": 0
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "INIT",
+     "payload": {},
+     "expect": {
+      "fired": true
+     }
+    },
+    {
+     "from": "idle",
+     "event": "ADVANCE",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "entity": {
+       "p": 0.2625,
+       "t": 0.1
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "flow vs map: the same logistic-map in map mode jumps to 0.375",
+   "config": {
+    "kind": "logistic-map",
+    "stepMode": "map",
+    "pStart": 0.25,
+    "qStart": 0,
+    "coefADefault": 2,
+    "coefBDefault": 0
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "INIT",
+     "payload": {},
+     "expect": {
+      "fired": true
+     }
+    },
+    {
+     "from": "idle",
+     "event": "ADVANCE",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "entity": {
+       "p": 0.375,
+       "t": 1
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: explicit stepMode flow leaves kinetics unchanged (p 95, q 5, t 0.1)",
+   "config": {
+    "kind": "kinetics",
+    "stepMode": "flow",
+    "pStart": 100,
+    "qStart": 0,
+    "coefADefault": 0.5,
+    "coefBDefault": 0.2
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "INIT",
+     "payload": {},
+     "expect": {
+      "fired": true
+     }
+    },
+    {
+     "from": "idle",
+     "event": "ADVANCE",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "entity": {
+       "p": 95,
+       "q": 5,
+       "t": 0.1
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: defaults draw both sliders and both curves",
+   "config": {
+    "kind": "logistic-map",
+    "pStart": 0.3,
+    "qStart": 0,
+    "coefADefault": 2.5,
+    "coefBDefault": 1
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "INIT",
+     "payload": {},
+     "options": {
+      "render": true,
+      "renderProps": true
+     },
+     "expect": {
+      "fired": true,
+      "entity": {
+       "coefB": 1
+      },
+      "rendered": [
+       {
+        "slot": "main",
+        "props": {
+         "children.0.children.2.curves.1.label": "Predators",
+         "children.0.children.3.children.1.children.1.action": "SET_B",
+         "children.0.children.4.children.1.content": "Prey = 0.3 \u00b7 Predators = 0"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "showCoefB false hides the second slider and keeps its default",
+   "config": {
+    "kind": "logistic-map",
+    "pStart": 0.3,
+    "qStart": 0,
+    "coefADefault": 2.5,
+    "coefBDefault": 1,
+    "showCoefB": false
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "INIT",
+     "payload": {},
+     "options": {
+      "render": true,
+      "renderProps": true
+     },
+     "expect": {
+      "fired": true,
+      "entity": {
+       "coefB": 1
+      },
+      "rendered": [
+       {
+        "slot": "main",
+        "props": {
+         "children.0.children.3.children.0.children.1.action": "SET_A",
+         "children.0.children.3.children.1": null
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "showQ false drops the Q curve and its readout",
+   "config": {
+    "kind": "logistic-map",
+    "pStart": 0.3,
+    "qStart": 0,
+    "coefADefault": 2.5,
+    "coefBDefault": 1,
+    "showQ": false
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "INIT",
+     "payload": {},
+     "options": {
+      "render": true,
+      "renderProps": true
+     },
+     "expect": {
+      "fired": true,
+      "entity": {},
+      "rendered": [
+       {
+        "slot": "main",
+        "props": {
+         "children.0.children.2.curves.0.label": "Prey",
+         "children.0.children.2.curves.1": null,
+         "children.0.children.4.children.1.content": "Prey = 0.3"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "showCoefA false hides the first slider and keeps its default",
+   "config": {
+    "kind": "logistic-map",
+    "pStart": 0.3,
+    "qStart": 0,
+    "coefADefault": 2.5,
+    "coefBDefault": 1,
+    "showCoefA": false
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "INIT",
+     "payload": {},
+     "options": {
+      "render": true,
+      "renderProps": true
+     },
+     "expect": {
+      "fired": true,
+      "entity": {
+       "coefA": 2.5
+      },
+      "rendered": [
+       {
+        "slot": "main",
+        "props": {
+         "children.0.children.3.children.0": null,
+         "children.0.children.3.children.1.children.1.action": "SET_B"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}

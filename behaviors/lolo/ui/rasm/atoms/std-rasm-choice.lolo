@@ -1,6 +1,6 @@
 app std-rasm-choice [
   version: "1.0.0",
-  description: "std-rasm-choice — a Rasm single-choice list painted on the orbital canvas: a combobox that is closed (idle, hovered, focused) or open. A press, RASM_ACTIVATE for its id or Enter opens a popup of the configured options, placed below the control through std-rasm-anchor (RASM_ANCHOR in, RASM_PLACE back) and painted above the other controls; arrows, Home and End move the active option, a printable key jumps to the next option starting with that letter, Enter, Space or a press on an option selects it and closes, Escape or a press elsewhere closes. A closed focused control steps its selection with RASM_STEP. Selecting a different option emits the configured changed event with { value }. Nodes carry combobox and option semantics. Looks are keyed choice/default/<idle|hovered|focused|open|label>, choice/popup/idle and choice/option/<idle|active>."
+  description: "std-rasm-choice — a Rasm single-choice list painted on the orbital canvas: a combobox that is closed (idle, hovered, focused) or open. A press, RASM_ACTIVATE for its id or Enter opens a popup of the configured options, placed below the control through std-rasm-anchor (RASM_ANCHOR in, RASM_PLACE back) and painted above the other controls; arrows, Home and End move the active option, a printable key jumps to the next option starting with that letter, Enter, Space or a press on an option selects it and closes, Escape or a press elsewhere closes. A closed focused control steps its selection with RASM_STEP. Selecting a different option emits the configured changed event with { value }; RASM_CHOICE_SET for its id selects the option with that value from the program's data without emitting. Nodes carry combobox and option semantics. Looks are keyed choice/default/<idle|hovered|focused|open|label>, choice/popup/idle and choice/option/<idle|active>."
 ]
 
 type RasmRect = { x : number!, y : number!, w : number!, h : number! }
@@ -45,6 +45,11 @@ orbital RasmChoiceOrbital {
     initial: idle
 
     state idle {
+      RASM_CHOICE_SET -> idle when (= ?id @config.id)
+        (set @entity.selected (array/indexOf (array/map @config.options (fn o @o.value)) ?value))
+        (set @entity.active (math/max 0 (array/indexOf (array/map @config.options (fn o @o.value)) ?value)))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit REPAINT { n: @entity.paints })
       RASM_DIRECTION -> idle
         (set @entity.dir ?direction)
         (set @entity.paints (+ @entity.paints 1))
@@ -125,6 +130,11 @@ orbital RasmChoiceOrbital {
     }
 
     state hovered {
+      RASM_CHOICE_SET -> hovered when (= ?id @config.id)
+        (set @entity.selected (array/indexOf (array/map @config.options (fn o @o.value)) ?value))
+        (set @entity.active (math/max 0 (array/indexOf (array/map @config.options (fn o @o.value)) ?value)))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit REPAINT { n: @entity.paints })
       RASM_DIRECTION -> hovered
         (set @entity.dir ?direction)
         (set @entity.paints (+ @entity.paints 1))
@@ -205,6 +215,11 @@ orbital RasmChoiceOrbital {
     }
 
     state focused {
+      RASM_CHOICE_SET -> focused when (= ?id @config.id)
+        (set @entity.selected (array/indexOf (array/map @config.options (fn o @o.value)) ?value))
+        (set @entity.active (math/max 0 (array/indexOf (array/map @config.options (fn o @o.value)) ?value)))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit REPAINT { n: @entity.paints })
       RASM_DIRECTION -> focused
         (set @entity.dir ?direction)
         (set @entity.paints (+ @entity.paints 1))
@@ -288,6 +303,11 @@ orbital RasmChoiceOrbital {
     }
 
     state open {
+      RASM_CHOICE_SET -> open when (= ?id @config.id)
+        (set @entity.selected (array/indexOf (array/map @config.options (fn o @o.value)) ?value))
+        (set @entity.active (math/max 0 (array/indexOf (array/map @config.options (fn o @o.value)) ?value)))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit REPAINT { n: @entity.paints })
       RASM_DIRECTION -> open
         (set @entity.dir ?direction)
         (set @entity.paints (+ @entity.paints 1))
@@ -424,6 +444,8 @@ orbital RasmChoiceOrbital {
     listens {
       RASM_DIRECTION { direction : "ltr" | "rtl"! }
         @description "The surface's reading direction: rtl mirrors the combobox and its options."
+      RASM_CHOICE_SET { id : string!  value : string! }
+        @description "Select the option whose value equals value, from the program's data; none (-1) when no option matches. Repaints and never emits the changed event."
       RASM_BOOT { }
         @description "The surface mounted: take the configured value."
       RASM_THEME { name : string!  looks : Map string RasmLook! }

@@ -77,11 +77,36 @@ orbital LearnStepperOrbital {
     ;; no step shown yet: nothing to tally
     tallyItems : [LearnStepperTallyItem] = []
     visibleThreadNote : string
-    shapes : [LearnStepperShape] = []
-    filterButtons : [node]
+    currentPosition : number = 0
+    minPosition : number = 0
+    maxPosition : number = 0
   }
 
-  trait LearnStepperSim -> @rebindable LearnStepperScene [client] {
+
+  type LearnStepperSceneView = {
+    active : boolean!
+    title : string
+    stages : [LearnStepperStage]!
+    categories : [LearnStepperCategory]!
+    cursorIndex : number!
+    activeFilter : string!
+    currentStageLabel : string
+    currentStageDescription : string
+    tallyItems : [LearnStepperTallyItem]!
+    visibleThreadNote : string
+    currentPosition : number!
+    minPosition : number!
+    maxPosition : number!
+  }
+
+  entity LearnStepperView [runtime] {
+    id : string!
+    shapes : [LearnStepperShape] = []
+    scene : LearnStepperSceneView = { active: false, title: "", stages: [], categories: [], cursorIndex: -1, activeFilter: "all", currentStageLabel: "", currentStageDescription: "", tallyItems: [], visibleThreadNote: "", currentPosition: 0, minPosition: 0, maxPosition: 0 }
+  }
+
+  trait LearnStepperModel -> @rebindable LearnStepperScene [client] {
+    @description "The staged-sequence mechanism with no drawing: it holds the cursor, the category lens, and the tally and announces every change as LEARN_STEPPER_SCENE, which any view draws."
     initial: idle
 
     state idle {
@@ -106,10 +131,6 @@ orbital LearnStepperOrbital {
             (categoryTally (str/join @tallyParts " · "))
             (tallyItems (array/map @entity.categories (fn cc { label: (object/get @cc label ""), count: (array/len (array/filter @entity.stages (fn s (and (<= @s.position @currentPosition) (== @s.category (object/get @cc category)))))) })))
             (visibleThreadNote (if (== @entity.activeFilter "all") @config.allSummary (default (array/first (array/map (array/filter @entity.categorySummaries (fn cs (== @cs.category @entity.activeFilter))) (fn cs @cs.summary))) "")))
-            (axisWidth (- @config.width (+ @config.axisMarginLeft @config.axisMarginRight)))
-            (filterButtons (array/concat [
-                { type: button, action: FILTER_CATEGORY, actionPayload: { category: "all" }, label: @config.allLabel, variant: (if (== @entity.activeFilter "all") "secondary" "ghost"), size: sm, aria-pressed: (if (== @entity.activeFilter "all") "true" "false") }
-              ] (array/map @entity.categories (fn cc { type: button, action: FILTER_CATEGORY, actionPayload: { category: (object/get @cc category) }, label: (object/get @cc label), variant: (if (== @entity.activeFilter (object/get @cc category)) "secondary" "ghost"), size: sm, aria-pressed: (if (== @entity.activeFilter (object/get @cc category)) "true" "false") }))))
           )
           (do
             (set @entity.narration @narration)
@@ -118,70 +139,16 @@ orbital LearnStepperOrbital {
             (set @entity.categoryTally @categoryTally)
             (set @entity.tallyItems @tallyItems)
             (set @entity.visibleThreadNote @visibleThreadNote)
-            (set @entity.shapes [
-              { type: line, id: "axis", x1: @config.axisMarginLeft, y1: @config.axisY, x2: (- @config.width @config.axisMarginRight), y2: @config.axisY, tone: "axis", stroke: "normal", opacity: 1 },
-              { type: text, id: "minPositionLabel", x: @config.axisMarginLeft, y: (+ @config.axisY 26), text: (str/concat "" @config.minPosition), textSize: "xs", align: "left", tone: "label" },
-              { type: text, id: "maxPositionLabel", x: (- @config.width @config.axisMarginRight), y: (+ @config.axisY 26), text: (str/concat "" @config.maxPosition), textSize: "xs", align: "right", tone: "label" }
-            ])
-            (set @entity.shapes (array/reduce @entity.stages @entity.shapes (fn acc s (let (
-                (isRevealed (<= @s.position @currentPosition))
-                (isCurrent (== @s.position @currentPosition))
-                (matchesFilter (or (== @entity.activeFilter "all") (== @s.category @entity.activeFilter)))
-                (catColorObj (array/first (array/filter @entity.categories (fn cc (== @cc.category @s.category)))))
-                (catColor (if (!= @catColorObj null) (object/get @catColorObj color) @config.unreachedColor))
-                (col (if @isRevealed @catColor @config.unreachedColor))
-                (baseOpacity (if @isRevealed 0.9 0.35))
-                (finalOpacity (if @matchesFilter @baseOpacity (* @baseOpacity 0.25)))
-                (xPos (+ @config.axisMarginLeft (* (default (/ (- @s.position @config.minPosition) (- @config.maxPosition @config.minPosition)) 0) @axisWidth)))
-                (rad (if @isCurrent @config.markerHighlightRadius @config.markerRadius))
-              )
-              (if @isCurrent
-                (array/append (array/append @acc { type: circle, id: (str/concat "ring-" @s.position), x: @xPos, y: @config.axisY, radius: (+ @rad 5), tone: @catColor, fillStyle: "outline", stroke: "bold", opacity: 1 }) { type: circle, id: (str/concat "marker-" @s.position), x: @xPos, y: @config.axisY, radius: @rad, tone: @col, fillTone: @col, fillStyle: "solid", opacity: @finalOpacity })
-                (array/append @acc { type: circle, id: (str/concat "marker-" @s.position), x: @xPos, y: @config.axisY, radius: @rad, tone: @col, fillTone: @col, fillStyle: "solid", opacity: @finalOpacity })
-              )
-            ))))
-            (set @entity.shapes (array/reduce (array/range (array/len @entity.categories)) @entity.shapes (fn acc i (let (
-                (item (array/nth @entity.categories @i))
-                (legendX (+ @config.axisMarginLeft (* @i (default (/ @axisWidth (array/len @entity.categories)) 0))))
-              )
-              (array/append (array/append @acc { type: circle, id: (str/concat "legend-dot-" @i), x: @legendX, y: 22, radius: 5, tone: (if (== @item null) "" (object/get @item color)), fillTone: (if (== @item null) "" (object/get @item color)), fillStyle: "solid", opacity: 1 }) { type: text, id: (str/concat "legend-label-" @i), x: (+ @legendX 12), y: 26, text: (if (== @item null) "" (object/get @item label "")), textSize: "xs", align: "left", tone: "label" })
-            ))))
-            (set @entity.filterButtons @filterButtons)
+            (set @entity.currentPosition @currentPosition)
+            (set @entity.minPosition @config.minPosition)
+            (set @entity.maxPosition @config.maxPosition)
           )
         )
-        (render-ui main {
-          type: box
-          padding: md
-          children: [
-            { type: stack, direction: vertical, gap: md, children: [
-                { type: stack, direction: horizontal, justify: between, align: start, gap: md, children: [
-                    { type: stack, direction: vertical, gap: xs, children: [
-                        { type: typography, variant: h4, content: @entity.title },
-                        (if (== @config.summary "") null { type: typography, variant: body2, color: muted, content: @config.summary })
-                      ] },
-                    { type: badge, label: (if (<= @entity.cursorIndex -1) "Not started" (if (>= @entity.cursorIndex (- (array/len @entity.stages) 1)) "Complete" (str/concat "Stage " (+ @entity.cursorIndex 1) " of " (array/len @entity.stages)))), variant: (if (<= @entity.cursorIndex -1) "neutral" (if (>= @entity.cursorIndex (- (array/len @entity.stages) 1)) "success" "primary")) }
-                  ] },
-                { type: stack, direction: horizontal, align: center, gap: sm, wrap: true, children: [
-                    { type: button, action: NEXT, label: (i18n/t "next"), icon: "chevron-right", variant: primary, disabled: (>= @entity.cursorIndex (- (array/len @entity.stages) 1)) },
-                    { type: button, action: PREV, label: (i18n/t "prev"), icon: "chevron-left", variant: secondary, disabled: (<= @entity.cursorIndex -1) },
-                    { type: button, action: RESET_STEPPER, label: (i18n/t "reset"), icon: "rotate-ccw", variant: ghost },
-                    { type: typography, variant: caption, color: muted, content: (str/concat "Stage " (+ @entity.cursorIndex 1) " of " (array/len @entity.stages)) }
-                  ] },
-                { type: progress-bar, value: (+ @entity.cursorIndex 1), max: (array/len @entity.stages), showPercentage: false },
-                { type: stack, direction: horizontal, align: center, gap: xs, wrap: true, role: "group", aria-label: "Category lens", children: @entity.filterButtons },
-                { type: math-canvas, width: @config.width, height: @config.height, backgroundColor: @config.backgroundColor, xMin: 0, xMax: @config.width, yMin: 0, yMax: @config.height, showAxes: false, showGrid: false, gridStep: 1, curves: [], points: [], vectors: [], shapes: @entity.shapes, interactive: @config.interactive, animate: @config.animate, keyMap: { ArrowRight: NEXT, ArrowLeft: PREV, KeyR: RESET_STEPPER } },
-                { type: card, variant: bordered, padding: md, title: (if (!= @entity.currentStageLabel "") @entity.currentStageLabel "Not Started"), children: [
-                    { type: typography, variant: body, content: @entity.currentStageDescription }
-                  ] },
-                { type: stack, direction: horizontal, gap: xs, wrap: true, children: (array/map @entity.tallyItems (fn t { type: badge, variant: neutral, label: (str/concat (object/get @t label) ": " (str/concat "" (object/get @t count))) })) },
-                { type: typography, variant: caption, color: muted, content: @entity.visibleThreadNote }
-              ] }
-          ]
-        })
+        (emit LEARN_STEPPER_SCENE { scene: @entity })
 
       MODE_SELECTED -> idle when (and (not (== @config.matchMode "")) (not (== ?mode @config.matchMode)))
         (set @entity.active false)
-        (render-ui main null)
+        (emit LEARN_STEPPER_SCENE { scene: @entity })
 
       MODE_SELECTED -> idle when (and (== ?mode @config.matchMode) (== @config.rosterSource "config"))
         (set @entity.active true)
@@ -204,10 +171,6 @@ orbital LearnStepperOrbital {
             (categoryTally (str/join @tallyParts " · "))
             (tallyItems (array/map @entity.categories (fn cc { label: (object/get @cc label ""), count: (array/len (array/filter @entity.stages (fn s (and (<= @s.position @currentPosition) (== @s.category (object/get @cc category)))))) })))
             (visibleThreadNote (if (== @entity.activeFilter "all") @config.allSummary (default (array/first (array/map (array/filter @entity.categorySummaries (fn cs (== @cs.category @entity.activeFilter))) (fn cs @cs.summary))) "")))
-            (axisWidth (- @config.width (+ @config.axisMarginLeft @config.axisMarginRight)))
-            (filterButtons (array/concat [
-                { type: button, action: FILTER_CATEGORY, actionPayload: { category: "all" }, label: @config.allLabel, variant: (if (== @entity.activeFilter "all") "secondary" "ghost"), size: sm, aria-pressed: (if (== @entity.activeFilter "all") "true" "false") }
-              ] (array/map @entity.categories (fn cc { type: button, action: FILTER_CATEGORY, actionPayload: { category: (object/get @cc category) }, label: (object/get @cc label), variant: (if (== @entity.activeFilter (object/get @cc category)) "secondary" "ghost"), size: sm, aria-pressed: (if (== @entity.activeFilter (object/get @cc category)) "true" "false") }))))
           )
           (do
             (set @entity.narration @narration)
@@ -216,66 +179,12 @@ orbital LearnStepperOrbital {
             (set @entity.categoryTally @categoryTally)
             (set @entity.tallyItems @tallyItems)
             (set @entity.visibleThreadNote @visibleThreadNote)
-            (set @entity.shapes [
-              { type: line, id: "axis", x1: @config.axisMarginLeft, y1: @config.axisY, x2: (- @config.width @config.axisMarginRight), y2: @config.axisY, tone: "axis", stroke: "normal", opacity: 1 },
-              { type: text, id: "minPositionLabel", x: @config.axisMarginLeft, y: (+ @config.axisY 26), text: (str/concat "" @config.minPosition), textSize: "xs", align: "left", tone: "label" },
-              { type: text, id: "maxPositionLabel", x: (- @config.width @config.axisMarginRight), y: (+ @config.axisY 26), text: (str/concat "" @config.maxPosition), textSize: "xs", align: "right", tone: "label" }
-            ])
-            (set @entity.shapes (array/reduce @entity.stages @entity.shapes (fn acc s (let (
-                (isRevealed (<= @s.position @currentPosition))
-                (isCurrent (== @s.position @currentPosition))
-                (matchesFilter (or (== @entity.activeFilter "all") (== @s.category @entity.activeFilter)))
-                (catColorObj (array/first (array/filter @entity.categories (fn cc (== @cc.category @s.category)))))
-                (catColor (if (!= @catColorObj null) (object/get @catColorObj color) @config.unreachedColor))
-                (col (if @isRevealed @catColor @config.unreachedColor))
-                (baseOpacity (if @isRevealed 0.9 0.35))
-                (finalOpacity (if @matchesFilter @baseOpacity (* @baseOpacity 0.25)))
-                (xPos (+ @config.axisMarginLeft (* (default (/ (- @s.position @config.minPosition) (- @config.maxPosition @config.minPosition)) 0) @axisWidth)))
-                (rad (if @isCurrent @config.markerHighlightRadius @config.markerRadius))
-              )
-              (if @isCurrent
-                (array/append (array/append @acc { type: circle, id: (str/concat "ring-" @s.position), x: @xPos, y: @config.axisY, radius: (+ @rad 5), tone: @catColor, fillStyle: "outline", stroke: "bold", opacity: 1 }) { type: circle, id: (str/concat "marker-" @s.position), x: @xPos, y: @config.axisY, radius: @rad, tone: @col, fillTone: @col, fillStyle: "solid", opacity: @finalOpacity })
-                (array/append @acc { type: circle, id: (str/concat "marker-" @s.position), x: @xPos, y: @config.axisY, radius: @rad, tone: @col, fillTone: @col, fillStyle: "solid", opacity: @finalOpacity })
-              )
-            ))))
-            (set @entity.shapes (array/reduce (array/range (array/len @entity.categories)) @entity.shapes (fn acc i (let (
-                (item (array/nth @entity.categories @i))
-                (legendX (+ @config.axisMarginLeft (* @i (default (/ @axisWidth (array/len @entity.categories)) 0))))
-              )
-              (array/append (array/append @acc { type: circle, id: (str/concat "legend-dot-" @i), x: @legendX, y: 22, radius: 5, tone: (if (== @item null) "" (object/get @item color)), fillTone: (if (== @item null) "" (object/get @item color)), fillStyle: "solid", opacity: 1 }) { type: text, id: (str/concat "legend-label-" @i), x: (+ @legendX 12), y: 26, text: (if (== @item null) "" (object/get @item label "")), textSize: "xs", align: "left", tone: "label" })
-            ))))
-            (set @entity.filterButtons @filterButtons)
+            (set @entity.currentPosition @currentPosition)
+            (set @entity.minPosition @config.minPosition)
+            (set @entity.maxPosition @config.maxPosition)
           )
         )
-        (render-ui main {
-          type: box
-          padding: md
-          children: [
-            { type: stack, direction: vertical, gap: md, children: [
-                { type: stack, direction: horizontal, justify: between, align: start, gap: md, children: [
-                    { type: stack, direction: vertical, gap: xs, children: [
-                        { type: typography, variant: h4, content: @entity.title },
-                        (if (== @config.summary "") null { type: typography, variant: body2, color: muted, content: @config.summary })
-                      ] },
-                    { type: badge, label: (if (<= @entity.cursorIndex -1) "Not started" (if (>= @entity.cursorIndex (- (array/len @entity.stages) 1)) "Complete" (str/concat "Stage " (+ @entity.cursorIndex 1) " of " (array/len @entity.stages)))), variant: (if (<= @entity.cursorIndex -1) "neutral" (if (>= @entity.cursorIndex (- (array/len @entity.stages) 1)) "success" "primary")) }
-                  ] },
-                { type: stack, direction: horizontal, align: center, gap: sm, wrap: true, children: [
-                    { type: button, action: NEXT, label: (i18n/t "next"), icon: "chevron-right", variant: primary, disabled: (>= @entity.cursorIndex (- (array/len @entity.stages) 1)) },
-                    { type: button, action: PREV, label: (i18n/t "prev"), icon: "chevron-left", variant: secondary, disabled: (<= @entity.cursorIndex -1) },
-                    { type: button, action: RESET_STEPPER, label: (i18n/t "reset"), icon: "rotate-ccw", variant: ghost },
-                    { type: typography, variant: caption, color: muted, content: (str/concat "Stage " (+ @entity.cursorIndex 1) " of " (array/len @entity.stages)) }
-                  ] },
-                { type: progress-bar, value: (+ @entity.cursorIndex 1), max: (array/len @entity.stages), showPercentage: false },
-                { type: stack, direction: horizontal, align: center, gap: xs, wrap: true, role: "group", aria-label: "Category lens", children: @entity.filterButtons },
-                { type: math-canvas, width: @config.width, height: @config.height, backgroundColor: @config.backgroundColor, xMin: 0, xMax: @config.width, yMin: 0, yMax: @config.height, showAxes: false, showGrid: false, gridStep: 1, curves: [], points: [], vectors: [], shapes: @entity.shapes, interactive: @config.interactive, animate: @config.animate, keyMap: { ArrowRight: NEXT, ArrowLeft: PREV, KeyR: RESET_STEPPER } },
-                { type: card, variant: bordered, padding: md, title: (if (!= @entity.currentStageLabel "") @entity.currentStageLabel "Not Started"), children: [
-                    { type: typography, variant: body, content: @entity.currentStageDescription }
-                  ] },
-                { type: stack, direction: horizontal, gap: xs, wrap: true, children: (array/map @entity.tallyItems (fn t { type: badge, variant: neutral, label: (str/concat (object/get @t label) ": " (str/concat "" (object/get @t count))) })) },
-                { type: typography, variant: caption, color: muted, content: @entity.visibleThreadNote }
-              ] }
-          ]
-        })
+        (emit LEARN_STEPPER_SCENE { scene: @entity })
 
       ROSTER_LOADED -> idle when (and (== @config.rosterSource "event") (and (== ?mode @config.matchMode) (and (> (array/len ?stages) 0) (> (array/len ?categories) 0))))
         (set @entity.active true)
@@ -298,10 +207,6 @@ orbital LearnStepperOrbital {
             (categoryTally (str/join @tallyParts " · "))
             (tallyItems (array/map @entity.categories (fn cc { label: (object/get @cc label ""), count: (array/len (array/filter @entity.stages (fn s (and (<= @s.position @currentPosition) (== @s.category (object/get @cc category)))))) })))
             (visibleThreadNote (if (== @entity.activeFilter "all") @config.allSummary (default (array/first (array/map (array/filter @entity.categorySummaries (fn cs (== @cs.category @entity.activeFilter))) (fn cs @cs.summary))) "")))
-            (axisWidth (- @config.width (+ @config.axisMarginLeft @config.axisMarginRight)))
-            (filterButtons (array/concat [
-                { type: button, action: FILTER_CATEGORY, actionPayload: { category: "all" }, label: @config.allLabel, variant: (if (== @entity.activeFilter "all") "secondary" "ghost"), size: sm, aria-pressed: (if (== @entity.activeFilter "all") "true" "false") }
-              ] (array/map @entity.categories (fn cc { type: button, action: FILTER_CATEGORY, actionPayload: { category: (object/get @cc category) }, label: (object/get @cc label), variant: (if (== @entity.activeFilter (object/get @cc category)) "secondary" "ghost"), size: sm, aria-pressed: (if (== @entity.activeFilter (object/get @cc category)) "true" "false") }))))
           )
           (do
             (set @entity.narration @narration)
@@ -310,70 +215,16 @@ orbital LearnStepperOrbital {
             (set @entity.categoryTally @categoryTally)
             (set @entity.tallyItems @tallyItems)
             (set @entity.visibleThreadNote @visibleThreadNote)
-            (set @entity.shapes [
-              { type: line, id: "axis", x1: @config.axisMarginLeft, y1: @config.axisY, x2: (- @config.width @config.axisMarginRight), y2: @config.axisY, tone: "axis", stroke: "normal", opacity: 1 },
-              { type: text, id: "minPositionLabel", x: @config.axisMarginLeft, y: (+ @config.axisY 26), text: (str/concat "" @config.minPosition), textSize: "xs", align: "left", tone: "label" },
-              { type: text, id: "maxPositionLabel", x: (- @config.width @config.axisMarginRight), y: (+ @config.axisY 26), text: (str/concat "" @config.maxPosition), textSize: "xs", align: "right", tone: "label" }
-            ])
-            (set @entity.shapes (array/reduce @entity.stages @entity.shapes (fn acc s (let (
-                (isRevealed (<= @s.position @currentPosition))
-                (isCurrent (== @s.position @currentPosition))
-                (matchesFilter (or (== @entity.activeFilter "all") (== @s.category @entity.activeFilter)))
-                (catColorObj (array/first (array/filter @entity.categories (fn cc (== @cc.category @s.category)))))
-                (catColor (if (!= @catColorObj null) (object/get @catColorObj color) @config.unreachedColor))
-                (col (if @isRevealed @catColor @config.unreachedColor))
-                (baseOpacity (if @isRevealed 0.9 0.35))
-                (finalOpacity (if @matchesFilter @baseOpacity (* @baseOpacity 0.25)))
-                (xPos (+ @config.axisMarginLeft (* (default (/ (- @s.position @config.minPosition) (- @config.maxPosition @config.minPosition)) 0) @axisWidth)))
-                (rad (if @isCurrent @config.markerHighlightRadius @config.markerRadius))
-              )
-              (if @isCurrent
-                (array/append (array/append @acc { type: circle, id: (str/concat "ring-" @s.position), x: @xPos, y: @config.axisY, radius: (+ @rad 5), tone: @catColor, fillStyle: "outline", stroke: "bold", opacity: 1 }) { type: circle, id: (str/concat "marker-" @s.position), x: @xPos, y: @config.axisY, radius: @rad, tone: @col, fillTone: @col, fillStyle: "solid", opacity: @finalOpacity })
-                (array/append @acc { type: circle, id: (str/concat "marker-" @s.position), x: @xPos, y: @config.axisY, radius: @rad, tone: @col, fillTone: @col, fillStyle: "solid", opacity: @finalOpacity })
-              )
-            ))))
-            (set @entity.shapes (array/reduce (array/range (array/len @entity.categories)) @entity.shapes (fn acc i (let (
-                (item (array/nth @entity.categories @i))
-                (legendX (+ @config.axisMarginLeft (* @i (default (/ @axisWidth (array/len @entity.categories)) 0))))
-              )
-              (array/append (array/append @acc { type: circle, id: (str/concat "legend-dot-" @i), x: @legendX, y: 22, radius: 5, tone: (if (== @item null) "" (object/get @item color)), fillTone: (if (== @item null) "" (object/get @item color)), fillStyle: "solid", opacity: 1 }) { type: text, id: (str/concat "legend-label-" @i), x: (+ @legendX 12), y: 26, text: (if (== @item null) "" (object/get @item label "")), textSize: "xs", align: "left", tone: "label" })
-            ))))
-            (set @entity.filterButtons @filterButtons)
+            (set @entity.currentPosition @currentPosition)
+            (set @entity.minPosition @config.minPosition)
+            (set @entity.maxPosition @config.maxPosition)
           )
         )
-        (render-ui main {
-          type: box
-          padding: md
-          children: [
-            { type: stack, direction: vertical, gap: md, children: [
-                { type: stack, direction: horizontal, justify: between, align: start, gap: md, children: [
-                    { type: stack, direction: vertical, gap: xs, children: [
-                        { type: typography, variant: h4, content: @entity.title },
-                        (if (== @config.summary "") null { type: typography, variant: body2, color: muted, content: @config.summary })
-                      ] },
-                    { type: badge, label: (if (<= @entity.cursorIndex -1) "Not started" (if (>= @entity.cursorIndex (- (array/len @entity.stages) 1)) "Complete" (str/concat "Stage " (+ @entity.cursorIndex 1) " of " (array/len @entity.stages)))), variant: (if (<= @entity.cursorIndex -1) "neutral" (if (>= @entity.cursorIndex (- (array/len @entity.stages) 1)) "success" "primary")) }
-                  ] },
-                { type: stack, direction: horizontal, align: center, gap: sm, wrap: true, children: [
-                    { type: button, action: NEXT, label: (i18n/t "next"), icon: "chevron-right", variant: primary, disabled: (>= @entity.cursorIndex (- (array/len @entity.stages) 1)) },
-                    { type: button, action: PREV, label: (i18n/t "prev"), icon: "chevron-left", variant: secondary, disabled: (<= @entity.cursorIndex -1) },
-                    { type: button, action: RESET_STEPPER, label: (i18n/t "reset"), icon: "rotate-ccw", variant: ghost },
-                    { type: typography, variant: caption, color: muted, content: (str/concat "Stage " (+ @entity.cursorIndex 1) " of " (array/len @entity.stages)) }
-                  ] },
-                { type: progress-bar, value: (+ @entity.cursorIndex 1), max: (array/len @entity.stages), showPercentage: false },
-                { type: stack, direction: horizontal, align: center, gap: xs, wrap: true, role: "group", aria-label: "Category lens", children: @entity.filterButtons },
-                { type: math-canvas, width: @config.width, height: @config.height, backgroundColor: @config.backgroundColor, xMin: 0, xMax: @config.width, yMin: 0, yMax: @config.height, showAxes: false, showGrid: false, gridStep: 1, curves: [], points: [], vectors: [], shapes: @entity.shapes, interactive: @config.interactive, animate: @config.animate, keyMap: { ArrowRight: NEXT, ArrowLeft: PREV, KeyR: RESET_STEPPER } },
-                { type: card, variant: bordered, padding: md, title: (if (!= @entity.currentStageLabel "") @entity.currentStageLabel "Not Started"), children: [
-                    { type: typography, variant: body, content: @entity.currentStageDescription }
-                  ] },
-                { type: stack, direction: horizontal, gap: xs, wrap: true, children: (array/map @entity.tallyItems (fn t { type: badge, variant: neutral, label: (str/concat (object/get @t label) ": " (str/concat "" (object/get @t count))) })) },
-                { type: typography, variant: caption, color: muted, content: @entity.visibleThreadNote }
-              ] }
-          ]
-        })
+        (emit LEARN_STEPPER_SCENE { scene: @entity })
 
       ROSTER_LOADED -> idle when (and (== @config.rosterSource "event") (not (== ?mode @config.matchMode)))
         (set @entity.active false)
-        (render-ui main null)
+        (emit LEARN_STEPPER_SCENE { scene: @entity })
 
 
       NEXT -> idle when (== @entity.active true)
@@ -391,10 +242,6 @@ orbital LearnStepperOrbital {
             (categoryTally (str/join @tallyParts " · "))
             (tallyItems (array/map @entity.categories (fn cc { label: (object/get @cc label ""), count: (array/len (array/filter @entity.stages (fn s (and (<= @s.position @currentPosition) (== @s.category (object/get @cc category)))))) })))
             (visibleThreadNote (if (== @entity.activeFilter "all") @config.allSummary (default (array/first (array/map (array/filter @entity.categorySummaries (fn cs (== @cs.category @entity.activeFilter))) (fn cs @cs.summary))) "")))
-            (axisWidth (- @config.width (+ @config.axisMarginLeft @config.axisMarginRight)))
-            (filterButtons (array/concat [
-                { type: button, action: FILTER_CATEGORY, actionPayload: { category: "all" }, label: @config.allLabel, variant: (if (== @entity.activeFilter "all") "secondary" "ghost"), size: sm, aria-pressed: (if (== @entity.activeFilter "all") "true" "false") }
-              ] (array/map @entity.categories (fn cc { type: button, action: FILTER_CATEGORY, actionPayload: { category: (object/get @cc category) }, label: (object/get @cc label), variant: (if (== @entity.activeFilter (object/get @cc category)) "secondary" "ghost"), size: sm, aria-pressed: (if (== @entity.activeFilter (object/get @cc category)) "true" "false") }))))
           )
           (do
             (set @entity.narration @narration)
@@ -403,66 +250,12 @@ orbital LearnStepperOrbital {
             (set @entity.categoryTally @categoryTally)
             (set @entity.tallyItems @tallyItems)
             (set @entity.visibleThreadNote @visibleThreadNote)
-            (set @entity.shapes [
-              { type: line, id: "axis", x1: @config.axisMarginLeft, y1: @config.axisY, x2: (- @config.width @config.axisMarginRight), y2: @config.axisY, tone: "axis", stroke: "normal", opacity: 1 },
-              { type: text, id: "minPositionLabel", x: @config.axisMarginLeft, y: (+ @config.axisY 26), text: (str/concat "" @config.minPosition), textSize: "xs", align: "left", tone: "label" },
-              { type: text, id: "maxPositionLabel", x: (- @config.width @config.axisMarginRight), y: (+ @config.axisY 26), text: (str/concat "" @config.maxPosition), textSize: "xs", align: "right", tone: "label" }
-            ])
-            (set @entity.shapes (array/reduce @entity.stages @entity.shapes (fn acc s (let (
-                (isRevealed (<= @s.position @currentPosition))
-                (isCurrent (== @s.position @currentPosition))
-                (matchesFilter (or (== @entity.activeFilter "all") (== @s.category @entity.activeFilter)))
-                (catColorObj (array/first (array/filter @entity.categories (fn cc (== @cc.category @s.category)))))
-                (catColor (if (!= @catColorObj null) (object/get @catColorObj color) @config.unreachedColor))
-                (col (if @isRevealed @catColor @config.unreachedColor))
-                (baseOpacity (if @isRevealed 0.9 0.35))
-                (finalOpacity (if @matchesFilter @baseOpacity (* @baseOpacity 0.25)))
-                (xPos (+ @config.axisMarginLeft (* (default (/ (- @s.position @config.minPosition) (- @config.maxPosition @config.minPosition)) 0) @axisWidth)))
-                (rad (if @isCurrent @config.markerHighlightRadius @config.markerRadius))
-              )
-              (if @isCurrent
-                (array/append (array/append @acc { type: circle, id: (str/concat "ring-" @s.position), x: @xPos, y: @config.axisY, radius: (+ @rad 5), tone: @catColor, fillStyle: "outline", stroke: "bold", opacity: 1 }) { type: circle, id: (str/concat "marker-" @s.position), x: @xPos, y: @config.axisY, radius: @rad, tone: @col, fillTone: @col, fillStyle: "solid", opacity: @finalOpacity })
-                (array/append @acc { type: circle, id: (str/concat "marker-" @s.position), x: @xPos, y: @config.axisY, radius: @rad, tone: @col, fillTone: @col, fillStyle: "solid", opacity: @finalOpacity })
-              )
-            ))))
-            (set @entity.shapes (array/reduce (array/range (array/len @entity.categories)) @entity.shapes (fn acc i (let (
-                (item (array/nth @entity.categories @i))
-                (legendX (+ @config.axisMarginLeft (* @i (default (/ @axisWidth (array/len @entity.categories)) 0))))
-              )
-              (array/append (array/append @acc { type: circle, id: (str/concat "legend-dot-" @i), x: @legendX, y: 22, radius: 5, tone: (if (== @item null) "" (object/get @item color)), fillTone: (if (== @item null) "" (object/get @item color)), fillStyle: "solid", opacity: 1 }) { type: text, id: (str/concat "legend-label-" @i), x: (+ @legendX 12), y: 26, text: (if (== @item null) "" (object/get @item label "")), textSize: "xs", align: "left", tone: "label" })
-            ))))
-            (set @entity.filterButtons @filterButtons)
+            (set @entity.currentPosition @currentPosition)
+            (set @entity.minPosition @config.minPosition)
+            (set @entity.maxPosition @config.maxPosition)
           )
         )
-        (render-ui main {
-          type: box
-          padding: md
-          children: [
-            { type: stack, direction: vertical, gap: md, children: [
-                { type: stack, direction: horizontal, justify: between, align: start, gap: md, children: [
-                    { type: stack, direction: vertical, gap: xs, children: [
-                        { type: typography, variant: h4, content: @entity.title },
-                        (if (== @config.summary "") null { type: typography, variant: body2, color: muted, content: @config.summary })
-                      ] },
-                    { type: badge, label: (if (<= @entity.cursorIndex -1) "Not started" (if (>= @entity.cursorIndex (- (array/len @entity.stages) 1)) "Complete" (str/concat "Stage " (+ @entity.cursorIndex 1) " of " (array/len @entity.stages)))), variant: (if (<= @entity.cursorIndex -1) "neutral" (if (>= @entity.cursorIndex (- (array/len @entity.stages) 1)) "success" "primary")) }
-                  ] },
-                { type: stack, direction: horizontal, align: center, gap: sm, wrap: true, children: [
-                    { type: button, action: NEXT, label: (i18n/t "next"), icon: "chevron-right", variant: primary, disabled: (>= @entity.cursorIndex (- (array/len @entity.stages) 1)) },
-                    { type: button, action: PREV, label: (i18n/t "prev"), icon: "chevron-left", variant: secondary, disabled: (<= @entity.cursorIndex -1) },
-                    { type: button, action: RESET_STEPPER, label: (i18n/t "reset"), icon: "rotate-ccw", variant: ghost },
-                    { type: typography, variant: caption, color: muted, content: (str/concat "Stage " (+ @entity.cursorIndex 1) " of " (array/len @entity.stages)) }
-                  ] },
-                { type: progress-bar, value: (+ @entity.cursorIndex 1), max: (array/len @entity.stages), showPercentage: false },
-                { type: stack, direction: horizontal, align: center, gap: xs, wrap: true, role: "group", aria-label: "Category lens", children: @entity.filterButtons },
-                { type: math-canvas, width: @config.width, height: @config.height, backgroundColor: @config.backgroundColor, xMin: 0, xMax: @config.width, yMin: 0, yMax: @config.height, showAxes: false, showGrid: false, gridStep: 1, curves: [], points: [], vectors: [], shapes: @entity.shapes, interactive: @config.interactive, animate: @config.animate, keyMap: { ArrowRight: NEXT, ArrowLeft: PREV, KeyR: RESET_STEPPER } },
-                { type: card, variant: bordered, padding: md, title: (if (!= @entity.currentStageLabel "") @entity.currentStageLabel "Not Started"), children: [
-                    { type: typography, variant: body, content: @entity.currentStageDescription }
-                  ] },
-                { type: stack, direction: horizontal, gap: xs, wrap: true, children: (array/map @entity.tallyItems (fn t { type: badge, variant: neutral, label: (str/concat (object/get @t label) ": " (str/concat "" (object/get @t count))) })) },
-                { type: typography, variant: caption, color: muted, content: @entity.visibleThreadNote }
-              ] }
-          ]
-        })
+        (emit LEARN_STEPPER_SCENE { scene: @entity })
         (emit STEPPER_ADVANCED { cursorIndex: @entity.cursorIndex, activeFilter: @entity.activeFilter, currentLabel: @entity.narration })
 
       PREV -> idle when (== @entity.active true)
@@ -480,10 +273,6 @@ orbital LearnStepperOrbital {
             (categoryTally (str/join @tallyParts " · "))
             (tallyItems (array/map @entity.categories (fn cc { label: (object/get @cc label ""), count: (array/len (array/filter @entity.stages (fn s (and (<= @s.position @currentPosition) (== @s.category (object/get @cc category)))))) })))
             (visibleThreadNote (if (== @entity.activeFilter "all") @config.allSummary (default (array/first (array/map (array/filter @entity.categorySummaries (fn cs (== @cs.category @entity.activeFilter))) (fn cs @cs.summary))) "")))
-            (axisWidth (- @config.width (+ @config.axisMarginLeft @config.axisMarginRight)))
-            (filterButtons (array/concat [
-                { type: button, action: FILTER_CATEGORY, actionPayload: { category: "all" }, label: @config.allLabel, variant: (if (== @entity.activeFilter "all") "secondary" "ghost"), size: sm, aria-pressed: (if (== @entity.activeFilter "all") "true" "false") }
-              ] (array/map @entity.categories (fn cc { type: button, action: FILTER_CATEGORY, actionPayload: { category: (object/get @cc category) }, label: (object/get @cc label), variant: (if (== @entity.activeFilter (object/get @cc category)) "secondary" "ghost"), size: sm, aria-pressed: (if (== @entity.activeFilter (object/get @cc category)) "true" "false") }))))
           )
           (do
             (set @entity.narration @narration)
@@ -492,66 +281,12 @@ orbital LearnStepperOrbital {
             (set @entity.categoryTally @categoryTally)
             (set @entity.tallyItems @tallyItems)
             (set @entity.visibleThreadNote @visibleThreadNote)
-            (set @entity.shapes [
-              { type: line, id: "axis", x1: @config.axisMarginLeft, y1: @config.axisY, x2: (- @config.width @config.axisMarginRight), y2: @config.axisY, tone: "axis", stroke: "normal", opacity: 1 },
-              { type: text, id: "minPositionLabel", x: @config.axisMarginLeft, y: (+ @config.axisY 26), text: (str/concat "" @config.minPosition), textSize: "xs", align: "left", tone: "label" },
-              { type: text, id: "maxPositionLabel", x: (- @config.width @config.axisMarginRight), y: (+ @config.axisY 26), text: (str/concat "" @config.maxPosition), textSize: "xs", align: "right", tone: "label" }
-            ])
-            (set @entity.shapes (array/reduce @entity.stages @entity.shapes (fn acc s (let (
-                (isRevealed (<= @s.position @currentPosition))
-                (isCurrent (== @s.position @currentPosition))
-                (matchesFilter (or (== @entity.activeFilter "all") (== @s.category @entity.activeFilter)))
-                (catColorObj (array/first (array/filter @entity.categories (fn cc (== @cc.category @s.category)))))
-                (catColor (if (!= @catColorObj null) (object/get @catColorObj color) @config.unreachedColor))
-                (col (if @isRevealed @catColor @config.unreachedColor))
-                (baseOpacity (if @isRevealed 0.9 0.35))
-                (finalOpacity (if @matchesFilter @baseOpacity (* @baseOpacity 0.25)))
-                (xPos (+ @config.axisMarginLeft (* (default (/ (- @s.position @config.minPosition) (- @config.maxPosition @config.minPosition)) 0) @axisWidth)))
-                (rad (if @isCurrent @config.markerHighlightRadius @config.markerRadius))
-              )
-              (if @isCurrent
-                (array/append (array/append @acc { type: circle, id: (str/concat "ring-" @s.position), x: @xPos, y: @config.axisY, radius: (+ @rad 5), tone: @catColor, fillStyle: "outline", stroke: "bold", opacity: 1 }) { type: circle, id: (str/concat "marker-" @s.position), x: @xPos, y: @config.axisY, radius: @rad, tone: @col, fillTone: @col, fillStyle: "solid", opacity: @finalOpacity })
-                (array/append @acc { type: circle, id: (str/concat "marker-" @s.position), x: @xPos, y: @config.axisY, radius: @rad, tone: @col, fillTone: @col, fillStyle: "solid", opacity: @finalOpacity })
-              )
-            ))))
-            (set @entity.shapes (array/reduce (array/range (array/len @entity.categories)) @entity.shapes (fn acc i (let (
-                (item (array/nth @entity.categories @i))
-                (legendX (+ @config.axisMarginLeft (* @i (default (/ @axisWidth (array/len @entity.categories)) 0))))
-              )
-              (array/append (array/append @acc { type: circle, id: (str/concat "legend-dot-" @i), x: @legendX, y: 22, radius: 5, tone: (if (== @item null) "" (object/get @item color)), fillTone: (if (== @item null) "" (object/get @item color)), fillStyle: "solid", opacity: 1 }) { type: text, id: (str/concat "legend-label-" @i), x: (+ @legendX 12), y: 26, text: (if (== @item null) "" (object/get @item label "")), textSize: "xs", align: "left", tone: "label" })
-            ))))
-            (set @entity.filterButtons @filterButtons)
+            (set @entity.currentPosition @currentPosition)
+            (set @entity.minPosition @config.minPosition)
+            (set @entity.maxPosition @config.maxPosition)
           )
         )
-        (render-ui main {
-          type: box
-          padding: md
-          children: [
-            { type: stack, direction: vertical, gap: md, children: [
-                { type: stack, direction: horizontal, justify: between, align: start, gap: md, children: [
-                    { type: stack, direction: vertical, gap: xs, children: [
-                        { type: typography, variant: h4, content: @entity.title },
-                        (if (== @config.summary "") null { type: typography, variant: body2, color: muted, content: @config.summary })
-                      ] },
-                    { type: badge, label: (if (<= @entity.cursorIndex -1) "Not started" (if (>= @entity.cursorIndex (- (array/len @entity.stages) 1)) "Complete" (str/concat "Stage " (+ @entity.cursorIndex 1) " of " (array/len @entity.stages)))), variant: (if (<= @entity.cursorIndex -1) "neutral" (if (>= @entity.cursorIndex (- (array/len @entity.stages) 1)) "success" "primary")) }
-                  ] },
-                { type: stack, direction: horizontal, align: center, gap: sm, wrap: true, children: [
-                    { type: button, action: NEXT, label: (i18n/t "next"), icon: "chevron-right", variant: primary, disabled: (>= @entity.cursorIndex (- (array/len @entity.stages) 1)) },
-                    { type: button, action: PREV, label: (i18n/t "prev"), icon: "chevron-left", variant: secondary, disabled: (<= @entity.cursorIndex -1) },
-                    { type: button, action: RESET_STEPPER, label: (i18n/t "reset"), icon: "rotate-ccw", variant: ghost },
-                    { type: typography, variant: caption, color: muted, content: (str/concat "Stage " (+ @entity.cursorIndex 1) " of " (array/len @entity.stages)) }
-                  ] },
-                { type: progress-bar, value: (+ @entity.cursorIndex 1), max: (array/len @entity.stages), showPercentage: false },
-                { type: stack, direction: horizontal, align: center, gap: xs, wrap: true, role: "group", aria-label: "Category lens", children: @entity.filterButtons },
-                { type: math-canvas, width: @config.width, height: @config.height, backgroundColor: @config.backgroundColor, xMin: 0, xMax: @config.width, yMin: 0, yMax: @config.height, showAxes: false, showGrid: false, gridStep: 1, curves: [], points: [], vectors: [], shapes: @entity.shapes, interactive: @config.interactive, animate: @config.animate, keyMap: { ArrowRight: NEXT, ArrowLeft: PREV, KeyR: RESET_STEPPER } },
-                { type: card, variant: bordered, padding: md, title: (if (!= @entity.currentStageLabel "") @entity.currentStageLabel "Not Started"), children: [
-                    { type: typography, variant: body, content: @entity.currentStageDescription }
-                  ] },
-                { type: stack, direction: horizontal, gap: xs, wrap: true, children: (array/map @entity.tallyItems (fn t { type: badge, variant: neutral, label: (str/concat (object/get @t label) ": " (str/concat "" (object/get @t count))) })) },
-                { type: typography, variant: caption, color: muted, content: @entity.visibleThreadNote }
-              ] }
-          ]
-        })
+        (emit LEARN_STEPPER_SCENE { scene: @entity })
         (emit STEPPER_ADVANCED { cursorIndex: @entity.cursorIndex, activeFilter: @entity.activeFilter, currentLabel: @entity.narration })
 
       FILTER_CATEGORY -> idle when (== @entity.active true)
@@ -569,10 +304,6 @@ orbital LearnStepperOrbital {
             (categoryTally (str/join @tallyParts " · "))
             (tallyItems (array/map @entity.categories (fn cc { label: (object/get @cc label ""), count: (array/len (array/filter @entity.stages (fn s (and (<= @s.position @currentPosition) (== @s.category (object/get @cc category)))))) })))
             (visibleThreadNote (if (== @entity.activeFilter "all") @config.allSummary (default (array/first (array/map (array/filter @entity.categorySummaries (fn cs (== @cs.category @entity.activeFilter))) (fn cs @cs.summary))) "")))
-            (axisWidth (- @config.width (+ @config.axisMarginLeft @config.axisMarginRight)))
-            (filterButtons (array/concat [
-                { type: button, action: FILTER_CATEGORY, actionPayload: { category: "all" }, label: @config.allLabel, variant: (if (== @entity.activeFilter "all") "secondary" "ghost"), size: sm, aria-pressed: (if (== @entity.activeFilter "all") "true" "false") }
-              ] (array/map @entity.categories (fn cc { type: button, action: FILTER_CATEGORY, actionPayload: { category: (object/get @cc category) }, label: (object/get @cc label), variant: (if (== @entity.activeFilter (object/get @cc category)) "secondary" "ghost"), size: sm, aria-pressed: (if (== @entity.activeFilter (object/get @cc category)) "true" "false") }))))
           )
           (do
             (set @entity.narration @narration)
@@ -581,66 +312,12 @@ orbital LearnStepperOrbital {
             (set @entity.categoryTally @categoryTally)
             (set @entity.tallyItems @tallyItems)
             (set @entity.visibleThreadNote @visibleThreadNote)
-            (set @entity.shapes [
-              { type: line, id: "axis", x1: @config.axisMarginLeft, y1: @config.axisY, x2: (- @config.width @config.axisMarginRight), y2: @config.axisY, tone: "axis", stroke: "normal", opacity: 1 },
-              { type: text, id: "minPositionLabel", x: @config.axisMarginLeft, y: (+ @config.axisY 26), text: (str/concat "" @config.minPosition), textSize: "xs", align: "left", tone: "label" },
-              { type: text, id: "maxPositionLabel", x: (- @config.width @config.axisMarginRight), y: (+ @config.axisY 26), text: (str/concat "" @config.maxPosition), textSize: "xs", align: "right", tone: "label" }
-            ])
-            (set @entity.shapes (array/reduce @entity.stages @entity.shapes (fn acc s (let (
-                (isRevealed (<= @s.position @currentPosition))
-                (isCurrent (== @s.position @currentPosition))
-                (matchesFilter (or (== @entity.activeFilter "all") (== @s.category @entity.activeFilter)))
-                (catColorObj (array/first (array/filter @entity.categories (fn cc (== @cc.category @s.category)))))
-                (catColor (if (!= @catColorObj null) (object/get @catColorObj color) @config.unreachedColor))
-                (col (if @isRevealed @catColor @config.unreachedColor))
-                (baseOpacity (if @isRevealed 0.9 0.35))
-                (finalOpacity (if @matchesFilter @baseOpacity (* @baseOpacity 0.25)))
-                (xPos (+ @config.axisMarginLeft (* (default (/ (- @s.position @config.minPosition) (- @config.maxPosition @config.minPosition)) 0) @axisWidth)))
-                (rad (if @isCurrent @config.markerHighlightRadius @config.markerRadius))
-              )
-              (if @isCurrent
-                (array/append (array/append @acc { type: circle, id: (str/concat "ring-" @s.position), x: @xPos, y: @config.axisY, radius: (+ @rad 5), tone: @catColor, fillStyle: "outline", stroke: "bold", opacity: 1 }) { type: circle, id: (str/concat "marker-" @s.position), x: @xPos, y: @config.axisY, radius: @rad, tone: @col, fillTone: @col, fillStyle: "solid", opacity: @finalOpacity })
-                (array/append @acc { type: circle, id: (str/concat "marker-" @s.position), x: @xPos, y: @config.axisY, radius: @rad, tone: @col, fillTone: @col, fillStyle: "solid", opacity: @finalOpacity })
-              )
-            ))))
-            (set @entity.shapes (array/reduce (array/range (array/len @entity.categories)) @entity.shapes (fn acc i (let (
-                (item (array/nth @entity.categories @i))
-                (legendX (+ @config.axisMarginLeft (* @i (default (/ @axisWidth (array/len @entity.categories)) 0))))
-              )
-              (array/append (array/append @acc { type: circle, id: (str/concat "legend-dot-" @i), x: @legendX, y: 22, radius: 5, tone: (if (== @item null) "" (object/get @item color)), fillTone: (if (== @item null) "" (object/get @item color)), fillStyle: "solid", opacity: 1 }) { type: text, id: (str/concat "legend-label-" @i), x: (+ @legendX 12), y: 26, text: (if (== @item null) "" (object/get @item label "")), textSize: "xs", align: "left", tone: "label" })
-            ))))
-            (set @entity.filterButtons @filterButtons)
+            (set @entity.currentPosition @currentPosition)
+            (set @entity.minPosition @config.minPosition)
+            (set @entity.maxPosition @config.maxPosition)
           )
         )
-        (render-ui main {
-          type: box
-          padding: md
-          children: [
-            { type: stack, direction: vertical, gap: md, children: [
-                { type: stack, direction: horizontal, justify: between, align: start, gap: md, children: [
-                    { type: stack, direction: vertical, gap: xs, children: [
-                        { type: typography, variant: h4, content: @entity.title },
-                        (if (== @config.summary "") null { type: typography, variant: body2, color: muted, content: @config.summary })
-                      ] },
-                    { type: badge, label: (if (<= @entity.cursorIndex -1) "Not started" (if (>= @entity.cursorIndex (- (array/len @entity.stages) 1)) "Complete" (str/concat "Stage " (+ @entity.cursorIndex 1) " of " (array/len @entity.stages)))), variant: (if (<= @entity.cursorIndex -1) "neutral" (if (>= @entity.cursorIndex (- (array/len @entity.stages) 1)) "success" "primary")) }
-                  ] },
-                { type: stack, direction: horizontal, align: center, gap: sm, wrap: true, children: [
-                    { type: button, action: NEXT, label: (i18n/t "next"), icon: "chevron-right", variant: primary, disabled: (>= @entity.cursorIndex (- (array/len @entity.stages) 1)) },
-                    { type: button, action: PREV, label: (i18n/t "prev"), icon: "chevron-left", variant: secondary, disabled: (<= @entity.cursorIndex -1) },
-                    { type: button, action: RESET_STEPPER, label: (i18n/t "reset"), icon: "rotate-ccw", variant: ghost },
-                    { type: typography, variant: caption, color: muted, content: (str/concat "Stage " (+ @entity.cursorIndex 1) " of " (array/len @entity.stages)) }
-                  ] },
-                { type: progress-bar, value: (+ @entity.cursorIndex 1), max: (array/len @entity.stages), showPercentage: false },
-                { type: stack, direction: horizontal, align: center, gap: xs, wrap: true, role: "group", aria-label: "Category lens", children: @entity.filterButtons },
-                { type: math-canvas, width: @config.width, height: @config.height, backgroundColor: @config.backgroundColor, xMin: 0, xMax: @config.width, yMin: 0, yMax: @config.height, showAxes: false, showGrid: false, gridStep: 1, curves: [], points: [], vectors: [], shapes: @entity.shapes, interactive: @config.interactive, animate: @config.animate, keyMap: { ArrowRight: NEXT, ArrowLeft: PREV, KeyR: RESET_STEPPER } },
-                { type: card, variant: bordered, padding: md, title: (if (!= @entity.currentStageLabel "") @entity.currentStageLabel "Not Started"), children: [
-                    { type: typography, variant: body, content: @entity.currentStageDescription }
-                  ] },
-                { type: stack, direction: horizontal, gap: xs, wrap: true, children: (array/map @entity.tallyItems (fn t { type: badge, variant: neutral, label: (str/concat (object/get @t label) ": " (str/concat "" (object/get @t count))) })) },
-                { type: typography, variant: caption, color: muted, content: @entity.visibleThreadNote }
-              ] }
-          ]
-        })
+        (emit LEARN_STEPPER_SCENE { scene: @entity })
         (emit STEPPER_ADVANCED { cursorIndex: @entity.cursorIndex, activeFilter: @entity.activeFilter, currentLabel: @entity.narration })
 
       RESET_STEPPER -> idle when (== @entity.active true)
@@ -659,10 +336,6 @@ orbital LearnStepperOrbital {
             (categoryTally (str/join @tallyParts " · "))
             (tallyItems (array/map @entity.categories (fn cc { label: (object/get @cc label ""), count: (array/len (array/filter @entity.stages (fn s (and (<= @s.position @currentPosition) (== @s.category (object/get @cc category)))))) })))
             (visibleThreadNote (if (== @entity.activeFilter "all") @config.allSummary (default (array/first (array/map (array/filter @entity.categorySummaries (fn cs (== @cs.category @entity.activeFilter))) (fn cs @cs.summary))) "")))
-            (axisWidth (- @config.width (+ @config.axisMarginLeft @config.axisMarginRight)))
-            (filterButtons (array/concat [
-                { type: button, action: FILTER_CATEGORY, actionPayload: { category: "all" }, label: @config.allLabel, variant: (if (== @entity.activeFilter "all") "secondary" "ghost"), size: sm, aria-pressed: (if (== @entity.activeFilter "all") "true" "false") }
-              ] (array/map @entity.categories (fn cc { type: button, action: FILTER_CATEGORY, actionPayload: { category: (object/get @cc category) }, label: (object/get @cc label), variant: (if (== @entity.activeFilter (object/get @cc category)) "secondary" "ghost"), size: sm, aria-pressed: (if (== @entity.activeFilter (object/get @cc category)) "true" "false") }))))
           )
           (do
             (set @entity.narration @narration)
@@ -671,71 +344,21 @@ orbital LearnStepperOrbital {
             (set @entity.categoryTally @categoryTally)
             (set @entity.tallyItems @tallyItems)
             (set @entity.visibleThreadNote @visibleThreadNote)
-            (set @entity.shapes [
-              { type: line, id: "axis", x1: @config.axisMarginLeft, y1: @config.axisY, x2: (- @config.width @config.axisMarginRight), y2: @config.axisY, tone: "axis", stroke: "normal", opacity: 1 },
-              { type: text, id: "minPositionLabel", x: @config.axisMarginLeft, y: (+ @config.axisY 26), text: (str/concat "" @config.minPosition), textSize: "xs", align: "left", tone: "label" },
-              { type: text, id: "maxPositionLabel", x: (- @config.width @config.axisMarginRight), y: (+ @config.axisY 26), text: (str/concat "" @config.maxPosition), textSize: "xs", align: "right", tone: "label" }
-            ])
-            (set @entity.shapes (array/reduce @entity.stages @entity.shapes (fn acc s (let (
-                (isRevealed (<= @s.position @currentPosition))
-                (isCurrent (== @s.position @currentPosition))
-                (matchesFilter (or (== @entity.activeFilter "all") (== @s.category @entity.activeFilter)))
-                (catColorObj (array/first (array/filter @entity.categories (fn cc (== @cc.category @s.category)))))
-                (catColor (if (!= @catColorObj null) (object/get @catColorObj color) @config.unreachedColor))
-                (col (if @isRevealed @catColor @config.unreachedColor))
-                (baseOpacity (if @isRevealed 0.9 0.35))
-                (finalOpacity (if @matchesFilter @baseOpacity (* @baseOpacity 0.25)))
-                (xPos (+ @config.axisMarginLeft (* (default (/ (- @s.position @config.minPosition) (- @config.maxPosition @config.minPosition)) 0) @axisWidth)))
-                (rad (if @isCurrent @config.markerHighlightRadius @config.markerRadius))
-              )
-              (if @isCurrent
-                (array/append (array/append @acc { type: circle, id: (str/concat "ring-" @s.position), x: @xPos, y: @config.axisY, radius: (+ @rad 5), tone: @catColor, fillStyle: "outline", stroke: "bold", opacity: 1 }) { type: circle, id: (str/concat "marker-" @s.position), x: @xPos, y: @config.axisY, radius: @rad, tone: @col, fillTone: @col, fillStyle: "solid", opacity: @finalOpacity })
-                (array/append @acc { type: circle, id: (str/concat "marker-" @s.position), x: @xPos, y: @config.axisY, radius: @rad, tone: @col, fillTone: @col, fillStyle: "solid", opacity: @finalOpacity })
-              )
-            ))))
-            (set @entity.shapes (array/reduce (array/range (array/len @entity.categories)) @entity.shapes (fn acc i (let (
-                (item (array/nth @entity.categories @i))
-                (legendX (+ @config.axisMarginLeft (* @i (default (/ @axisWidth (array/len @entity.categories)) 0))))
-              )
-              (array/append (array/append @acc { type: circle, id: (str/concat "legend-dot-" @i), x: @legendX, y: 22, radius: 5, tone: (if (== @item null) "" (object/get @item color)), fillTone: (if (== @item null) "" (object/get @item color)), fillStyle: "solid", opacity: 1 }) { type: text, id: (str/concat "legend-label-" @i), x: (+ @legendX 12), y: 26, text: (if (== @item null) "" (object/get @item label "")), textSize: "xs", align: "left", tone: "label" })
-            ))))
-            (set @entity.filterButtons @filterButtons)
+            (set @entity.currentPosition @currentPosition)
+            (set @entity.minPosition @config.minPosition)
+            (set @entity.maxPosition @config.maxPosition)
           )
         )
-        (render-ui main {
-          type: box
-          padding: md
-          children: [
-            { type: stack, direction: vertical, gap: md, children: [
-                { type: stack, direction: horizontal, justify: between, align: start, gap: md, children: [
-                    { type: stack, direction: vertical, gap: xs, children: [
-                        { type: typography, variant: h4, content: @entity.title },
-                        (if (== @config.summary "") null { type: typography, variant: body2, color: muted, content: @config.summary })
-                      ] },
-                    { type: badge, label: (if (<= @entity.cursorIndex -1) "Not started" (if (>= @entity.cursorIndex (- (array/len @entity.stages) 1)) "Complete" (str/concat "Stage " (+ @entity.cursorIndex 1) " of " (array/len @entity.stages)))), variant: (if (<= @entity.cursorIndex -1) "neutral" (if (>= @entity.cursorIndex (- (array/len @entity.stages) 1)) "success" "primary")) }
-                  ] },
-                { type: stack, direction: horizontal, align: center, gap: sm, wrap: true, children: [
-                    { type: button, action: NEXT, label: (i18n/t "next"), icon: "chevron-right", variant: primary, disabled: (>= @entity.cursorIndex (- (array/len @entity.stages) 1)) },
-                    { type: button, action: PREV, label: (i18n/t "prev"), icon: "chevron-left", variant: secondary, disabled: (<= @entity.cursorIndex -1) },
-                    { type: button, action: RESET_STEPPER, label: (i18n/t "reset"), icon: "rotate-ccw", variant: ghost },
-                    { type: typography, variant: caption, color: muted, content: (str/concat "Stage " (+ @entity.cursorIndex 1) " of " (array/len @entity.stages)) }
-                  ] },
-                { type: progress-bar, value: (+ @entity.cursorIndex 1), max: (array/len @entity.stages), showPercentage: false },
-                { type: stack, direction: horizontal, align: center, gap: xs, wrap: true, role: "group", aria-label: "Category lens", children: @entity.filterButtons },
-                { type: math-canvas, width: @config.width, height: @config.height, backgroundColor: @config.backgroundColor, xMin: 0, xMax: @config.width, yMin: 0, yMax: @config.height, showAxes: false, showGrid: false, gridStep: 1, curves: [], points: [], vectors: [], shapes: @entity.shapes, interactive: @config.interactive, animate: @config.animate, keyMap: { ArrowRight: NEXT, ArrowLeft: PREV, KeyR: RESET_STEPPER } },
-                { type: card, variant: bordered, padding: md, title: (if (!= @entity.currentStageLabel "") @entity.currentStageLabel "Not Started"), children: [
-                    { type: typography, variant: body, content: @entity.currentStageDescription }
-                  ] },
-                { type: stack, direction: horizontal, gap: xs, wrap: true, children: (array/map @entity.tallyItems (fn t { type: badge, variant: neutral, label: (str/concat (object/get @t label) ": " (str/concat "" (object/get @t count))) })) },
-                { type: typography, variant: caption, color: muted, content: @entity.visibleThreadNote }
-              ] }
-          ]
-        })
+        (emit LEARN_STEPPER_SCENE { scene: @entity })
         (emit STEPPER_ADVANCED { cursorIndex: @entity.cursorIndex, activeFilter: @entity.activeFilter, currentLabel: @entity.narration })
 
     }
 
     listens {
+      LearnStepperSim.NEXT_PRESSED -> NEXT
+      LearnStepperSim.PREV_PRESSED -> PREV
+      LearnStepperSim.FILTER_PICKED -> FILTER_CATEGORY
+      LearnStepperSim.RESET_PRESSED -> RESET_STEPPER
       MODE_SELECTED {
         mode : string
       }
@@ -769,6 +392,11 @@ orbital LearnStepperOrbital {
     }
 
     emits {
+      LEARN_STEPPER_SCENE -> external {
+        scene : LearnStepperSceneView!
+      }
+        @description "The stepper changed: the whole scene (stages, cursor position, lens, tally, summaries) for a view to draw; an inactive scene is drawn as nothing."
+        @tier "presentation"
       STEPPER_ADVANCED -> external {
         cursorIndex : number
         activeFilter : string
@@ -791,30 +419,6 @@ orbital LearnStepperOrbital {
       title : string = "Stepper"
         @label "Title"
         @description "The instrument's name, the header's one hero."
-        @tier "presentation"
-      summary : string = ""
-        @label "Concept"
-        @description "One line under the title saying what the learner is looking at (keep it under ~65 characters). Empty shows no line."
-        @tier "presentation"
-      width : number = 640
-        @label "Width"
-        @description "Canvas width in pixels."
-        @tier "presentation"
-      height : number = 420
-        @label "Height"
-        @description "Canvas height in pixels."
-        @tier "presentation"
-      backgroundColor : string = ""
-        @label "Background Color"
-        @description "Canvas ground override; empty uses the theme's drawing ground."
-        @tier "presentation"
-      interactive : boolean = false
-        @label "Interactive"
-        @description "Enable pointer interaction on the canvas."
-        @tier "presentation"
-      animate : boolean = false
-        @label "Animate"
-        @description "Enable continuous redraw loop."
         @tier "presentation"
       stages : [LearnStepperStage] = [
         { id: "stage-1", position: 1, label: "Stage One", category: "a", description: "First stage in the sequence." },
@@ -846,9 +450,6 @@ orbital LearnStepperOrbital {
         @description "Narrative summary shown when no category filter is applied — the full, multi-category picture."
         @synonyms "multi-causal, full picture, no single lens"
         @tier "domain"
-      allLabel : string = "All"
-        @label "All Filter Label"
-        @tier "presentation"
       startPrompt : string = "Press Next to begin."
         @label "Start Prompt"
         @description "Narration shown before the learner has advanced past the first stage."
@@ -865,6 +466,143 @@ orbital LearnStepperOrbital {
         @label "Max Position"
         @description "Latest position on the axis (after the last stage)."
         @tier "domain"
+    }
+  }
+
+  trait LearnStepperSim -> LearnStepperView [client] {
+    @description "The web view of std-learn-stepper: draws the scene LearnStepperModel announces with the web patterns and hands the learner's presses back to it."
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      LEARN_STEPPER_SCENE -> idle when ?scene.active
+        (set @entity.scene ?scene)
+        (let (
+            (currentPosition @entity.scene.currentPosition)
+            (axisWidth (- @config.width (+ @config.axisMarginLeft @config.axisMarginRight)))
+          )
+          (do
+            (set @entity.shapes [
+              { type: line, id: "axis", x1: @config.axisMarginLeft, y1: @config.axisY, x2: (- @config.width @config.axisMarginRight), y2: @config.axisY, tone: "axis", stroke: "normal", opacity: 1 },
+              { type: text, id: "minPositionLabel", x: @config.axisMarginLeft, y: (+ @config.axisY 26), text: (str/concat "" @entity.scene.minPosition), textSize: "xs", align: "left", tone: "label" },
+              { type: text, id: "maxPositionLabel", x: (- @config.width @config.axisMarginRight), y: (+ @config.axisY 26), text: (str/concat "" @entity.scene.maxPosition), textSize: "xs", align: "right", tone: "label" }
+            ])
+            (set @entity.shapes (array/reduce @entity.scene.stages @entity.shapes (fn acc s (let (
+                (isRevealed (<= @s.position @currentPosition))
+                (isCurrent (== @s.position @currentPosition))
+                (matchesFilter (or (== @entity.scene.activeFilter "all") (== @s.category @entity.scene.activeFilter)))
+                (catColorObj (array/first (array/filter @entity.scene.categories (fn cc (== @cc.category @s.category)))))
+                (catColor (if (!= @catColorObj null) (object/get @catColorObj color) @config.unreachedColor))
+                (col (if @isRevealed @catColor @config.unreachedColor))
+                (baseOpacity (if @isRevealed 0.9 0.35))
+                (finalOpacity (if @matchesFilter @baseOpacity (* @baseOpacity 0.25)))
+                (xPos (+ @config.axisMarginLeft (* (default (/ (- @s.position @entity.scene.minPosition) (- @entity.scene.maxPosition @entity.scene.minPosition)) 0) @axisWidth)))
+                (rad (if @isCurrent @config.markerHighlightRadius @config.markerRadius))
+              )
+              (if @isCurrent
+                (array/append (array/append @acc { type: circle, id: (str/concat "ring-" @s.position), x: @xPos, y: @config.axisY, radius: (+ @rad 5), tone: @catColor, fillStyle: "outline", stroke: "bold", opacity: 1 }) { type: circle, id: (str/concat "marker-" @s.position), x: @xPos, y: @config.axisY, radius: @rad, tone: @col, fillTone: @col, fillStyle: "solid", opacity: @finalOpacity })
+                (array/append @acc { type: circle, id: (str/concat "marker-" @s.position), x: @xPos, y: @config.axisY, radius: @rad, tone: @col, fillTone: @col, fillStyle: "solid", opacity: @finalOpacity })
+              )
+            ))))
+            (set @entity.shapes (array/reduce (array/range (array/len @entity.scene.categories)) @entity.shapes (fn acc i (let (
+                (item (array/nth @entity.scene.categories @i))
+                (legendX (+ @config.axisMarginLeft (* @i (default (/ @axisWidth (array/len @entity.scene.categories)) 0))))
+              )
+              (array/append (array/append @acc { type: circle, id: (str/concat "legend-dot-" @i), x: @legendX, y: 22, radius: 5, tone: (if (== @item null) "" (object/get @item color)), fillTone: (if (== @item null) "" (object/get @item color)), fillStyle: "solid", opacity: 1 }) { type: text, id: (str/concat "legend-label-" @i), x: (+ @legendX 12), y: 26, text: (if (== @item null) "" (object/get @item label "")), textSize: "xs", align: "left", tone: "label" })
+            ))))
+          )
+        )
+        (render-ui main {
+          type: box
+          padding: md
+          children: [
+            { type: stack, direction: vertical, gap: md, children: [
+                { type: stack, direction: horizontal, justify: between, align: start, gap: md, children: [
+                    { type: stack, direction: vertical, gap: xs, children: [
+                        { type: typography, variant: h4, content: @entity.scene.title },
+                        (if (== @config.summary "") null { type: typography, variant: body2, color: muted, content: @config.summary })
+                      ] },
+                    { type: badge, label: (if (<= @entity.scene.cursorIndex -1) "Not started" (if (>= @entity.scene.cursorIndex (- (array/len @entity.scene.stages) 1)) "Complete" (str/concat "Stage " (+ @entity.scene.cursorIndex 1) " of " (array/len @entity.scene.stages)))), variant: (if (<= @entity.scene.cursorIndex -1) "neutral" (if (>= @entity.scene.cursorIndex (- (array/len @entity.scene.stages) 1)) "success" "primary")) }
+                  ] },
+                { type: stack, direction: horizontal, align: center, gap: sm, wrap: true, children: [
+                    { type: button, action: NEXT, label: (i18n/t "next"), icon: "chevron-right", variant: primary, disabled: (>= @entity.scene.cursorIndex (- (array/len @entity.scene.stages) 1)) },
+                    { type: button, action: PREV, label: (i18n/t "prev"), icon: "chevron-left", variant: secondary, disabled: (<= @entity.scene.cursorIndex -1) },
+                    { type: button, action: RESET_STEPPER, label: (i18n/t "reset"), icon: "rotate-ccw", variant: ghost },
+                    { type: typography, variant: caption, color: muted, content: (str/concat "Stage " (+ @entity.scene.cursorIndex 1) " of " (array/len @entity.scene.stages)) }
+                  ] },
+                { type: progress-bar, value: (+ @entity.scene.cursorIndex 1), max: (array/len @entity.scene.stages), showPercentage: false },
+                { type: stack, direction: horizontal, align: center, gap: xs, wrap: true, role: "group", aria-label: "Category lens", children: (array/concat [
+                  { type: button, action: FILTER_CATEGORY, actionPayload: { category: "all" }, label: @config.allLabel, variant: (if (== @entity.scene.activeFilter "all") "secondary" "ghost"), size: sm, aria-pressed: (if (== @entity.scene.activeFilter "all") "true" "false") }
+                ] (array/map @entity.scene.categories (fn cc { type: button, action: FILTER_CATEGORY, actionPayload: { category: (object/get @cc category) }, label: (object/get @cc label), variant: (if (== @entity.scene.activeFilter (object/get @cc category)) "secondary" "ghost"), size: sm, aria-pressed: (if (== @entity.scene.activeFilter (object/get @cc category)) "true" "false") }))) },
+                { type: math-canvas, width: @config.width, height: @config.height, backgroundColor: @config.backgroundColor, xMin: 0, xMax: @config.width, yMin: 0, yMax: @config.height, showAxes: false, showGrid: false, gridStep: 1, curves: [], points: [], vectors: [], shapes: @entity.shapes, interactive: @config.interactive, animate: @config.animate, keyMap: { ArrowRight: NEXT, ArrowLeft: PREV, KeyR: RESET_STEPPER } },
+                { type: card, variant: bordered, padding: md, title: (if (!= @entity.scene.currentStageLabel "") @entity.scene.currentStageLabel "Not Started"), children: [
+                    { type: typography, variant: body, content: @entity.scene.currentStageDescription }
+                  ] },
+                { type: stack, direction: horizontal, gap: xs, wrap: true, children: (array/map @entity.scene.tallyItems (fn t { type: badge, variant: neutral, label: (str/concat (object/get @t label) ": " (str/concat "" (object/get @t count))) })) },
+                { type: typography, variant: caption, color: muted, content: @entity.scene.visibleThreadNote }
+              ] }
+          ]
+        })
+      LEARN_STEPPER_SCENE -> idle when (not ?scene.active)
+        (set @entity.scene ?scene)
+        (render-ui main null)
+      NEXT -> idle
+        (emit NEXT_PRESSED {})
+      PREV -> idle
+        (emit PREV_PRESSED {})
+      FILTER_CATEGORY -> idle
+        (emit FILTER_PICKED { category: ?category })
+      RESET_STEPPER -> idle
+        (emit RESET_PRESSED {})
+    }
+
+    listens {
+      LearnStepperModel.LEARN_STEPPER_SCENE -> LEARN_STEPPER_SCENE
+      LEARN_STEPPER_SCENE {
+        scene : LearnStepperSceneView!
+      }
+        @description "The scene to draw."
+        @tier "presentation"
+      NEXT {
+      }
+        @description "Next was pressed (or the right arrow key)."
+        @tier "presentation"
+      PREV {
+      }
+        @description "Previous was pressed (or the left arrow key)."
+        @tier "presentation"
+      FILTER_CATEGORY {
+        category : string
+      }
+        @description "A category lens button was pressed."
+        @tier "presentation"
+      RESET_STEPPER {
+      }
+        @description "Reset was pressed (or the R key)."
+        @tier "presentation"
+    }
+
+    emits {
+      NEXT_PRESSED -> external {
+      }
+        @description "Next was pressed; the model advances the cursor."
+        @tier "presentation"
+      PREV_PRESSED -> external {
+      }
+        @description "Previous was pressed; the model steps the cursor back."
+        @tier "presentation"
+      FILTER_PICKED -> external {
+        category : string
+      }
+        @description "A category lens was picked; the model applies it."
+        @tier "presentation"
+      RESET_PRESSED -> external {
+      }
+        @description "Reset was pressed; the model clears the cursor and lens."
+        @tier "presentation"
+    }
+
+    config {
       axisY : number = 220
         @label "Axis Y"
         @description "Canvas y-position of the horizontal axis."
@@ -886,8 +624,35 @@ orbital LearnStepperOrbital {
         @label "Unreached Marker Color"
         @description "Color of stage markers the learner has not yet stepped to."
         @tier "presentation"
+      summary : string = ""
+        @label "Concept"
+        @description "One line under the title saying what the learner is looking at (keep it under ~65 characters). Empty shows no line."
+        @tier "presentation"
+      width : number = 640
+        @label "Width"
+        @description "Canvas width in pixels."
+        @tier "presentation"
+      height : number = 420
+        @label "Height"
+        @description "Canvas height in pixels."
+        @tier "presentation"
+      backgroundColor : string = ""
+        @label "Background Color"
+        @description "Canvas ground override; empty uses the theme's drawing ground."
+        @tier "presentation"
+      interactive : boolean = false
+        @label "Interactive"
+        @description "Enable pointer interaction on the canvas."
+        @tier "presentation"
+      animate : boolean = false
+        @label "Animate"
+        @description "Enable continuous redraw loop."
+        @tier "presentation"
+      allLabel : string = "All"
+        @label "All Filter Label"
+        @tier "presentation"
     }
   }
 
-  page "/learn-stepper" as LearnStepperPage -> LearnStepperSim
+  page "/learn-stepper" as LearnStepperPage -> LearnStepperModel, LearnStepperSim
 }

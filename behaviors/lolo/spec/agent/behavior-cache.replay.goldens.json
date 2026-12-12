@@ -445,7 +445,7 @@
       ]
     },
     {
-      "id": "the-described-knobs-answer-under-the-key",
+      "id": "the-described-knobs-and-trait-knobs-answer-under-the-key",
       "steps": [
         {
           "trait": "BehaviorCache",
@@ -459,6 +459,26 @@
                   "name": "appName",
                   "type": "string",
                   "label": "Name"
+                }
+              ],
+              "orbitals": [
+                {
+                  "traits": [
+                    {
+                      "trait": "PendulumSim",
+                      "knobs": [
+                        {
+                          "name": "gravity",
+                          "type": "number",
+                          "label": "Gravity"
+                        }
+                      ]
+                    },
+                    {
+                      "trait": "PendulumTransport",
+                      "knobs": []
+                    }
+                  ]
                 }
               ]
             }
@@ -482,6 +502,18 @@
                       "name": "appName",
                       "type": "string",
                       "label": "Name"
+                    }
+                  ],
+                  "traits": [
+                    {
+                      "trait": "PendulumSim",
+                      "knobs": [
+                        {
+                          "name": "gravity",
+                          "type": "number",
+                          "label": "Gravity"
+                        }
+                      ]
                     }
                   ]
                 }
@@ -584,6 +616,205 @@
                 "payload": {
                   "key": "k2",
                   "behavior": "p/a-solution",
+                  "error": "another cache ask is running"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-record-appends-to-the-outcome-log",
+      "config": {
+        "statsFile": "stats.jsonl"
+      },
+      "steps": [
+        {
+          "trait": "BehaviorCache",
+          "from": "ready",
+          "event": "CACHE_RECORD",
+          "payload": {
+            "key": "k",
+            "rows": [
+              {
+                "at": "2026-12-12T10:00:00Z",
+                "behavior": "p/a-solution",
+                "role": "organism",
+                "request": "r",
+                "file": "f.lolo",
+                "code": "valid",
+                "status": 200,
+                "modelCalls": 3,
+                "toolCalls": 2,
+                "promptTokens": 10,
+                "completionTokens": 5
+              }
+            ]
+          },
+          "entity": {
+            "id": "c"
+          },
+          "expect": {
+            "fired": true,
+            "state": "recording",
+            "entity": {
+              "key": "k",
+              "recorded": 1
+            },
+            "effects": [
+              {
+                "type": "os/append-file"
+              }
+            ],
+            "neverEmits": [
+              "CACHE_RECORDED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-with-no-outcome-log-a-record-writes-nothing",
+      "steps": [
+        {
+          "trait": "BehaviorCache",
+          "from": "ready",
+          "event": "CACHE_RECORD",
+          "payload": {
+            "key": "k",
+            "rows": [
+              {
+                "at": "2026-12-12T10:00:00Z",
+                "behavior": "p/a-solution",
+                "role": "organism",
+                "request": "r",
+                "file": "f.lolo",
+                "code": "valid",
+                "status": 200,
+                "modelCalls": 3,
+                "toolCalls": 2,
+                "promptTokens": 10,
+                "completionTokens": 5
+              }
+            ]
+          },
+          "entity": {
+            "id": "c"
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "CACHE_RECORDED",
+                "payload": {
+                  "key": "k",
+                  "rows": 0
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "an-appended-record-answers-its-row-count",
+      "steps": [
+        {
+          "trait": "BehaviorCache",
+          "from": "recording",
+          "event": "CACHE_APPENDED",
+          "payload": {},
+          "entity": {
+            "id": "c",
+            "key": "k",
+            "recorded": 2
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "CACHE_RECORDED",
+                "payload": {
+                  "key": "k",
+                  "rows": 2
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-failed-write-answers-the-error",
+      "steps": [
+        {
+          "trait": "BehaviorCache",
+          "from": "recording",
+          "event": "CACHE_UNAPPENDED",
+          "payload": {
+            "error": "denied"
+          },
+          "entity": {
+            "id": "c",
+            "key": "k",
+            "recorded": 2
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "CACHE_RECORD_FAILED",
+                "payload": {
+                  "key": "k",
+                  "error": "the outcome log could not be written: denied"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-record-while-describing-is-refused",
+      "steps": [
+        {
+          "trait": "BehaviorCache",
+          "from": "describing",
+          "event": "CACHE_RECORD",
+          "payload": {
+            "key": "k2",
+            "rows": [
+              {
+                "at": "2026-12-12T10:00:00Z",
+                "behavior": "p/a-solution",
+                "role": "organism",
+                "request": "r",
+                "file": "f.lolo",
+                "code": "valid",
+                "status": 200,
+                "modelCalls": 3,
+                "toolCalls": 2,
+                "promptTokens": 10,
+                "completionTokens": 5
+              }
+            ]
+          },
+          "entity": {
+            "id": "c",
+            "key": "k"
+          },
+          "expect": {
+            "fired": true,
+            "state": "describing",
+            "emits": [
+              {
+                "event": "CACHE_RECORD_FAILED",
+                "payload": {
+                  "key": "k2",
                   "error": "another cache ask is running"
                 }
               }

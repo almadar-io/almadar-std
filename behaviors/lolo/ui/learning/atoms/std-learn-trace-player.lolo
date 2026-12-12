@@ -31,7 +31,26 @@ orbital LearnTracePlayerOrbital {
     statusNote : string
   }
 
-  trait TracePlayerSim -> @rebindable TracePlayerScene [client] {
+  type TraceSceneView = {
+    active : boolean!
+    title : string
+    frames : [TraceFrame]!
+    frameIndex : number!
+    running : boolean!
+    speed : number!
+    bars : [TraceBar]
+    frameLabel : string!
+    frameCaption : string
+    statusNote : string
+  }
+
+  entity TraceView [runtime] {
+    id : string!
+    scene : TraceSceneView = { active: false, title: "", frames: [], frameIndex: 0, running: false, speed: 1, bars: [], frameLabel: "", frameCaption: "", statusNote: "Paused" }
+  }
+
+  trait TracePlayerModel -> @rebindable TracePlayerScene [client] {
+    @description "The auto-playing frame trace with no drawing: it holds the cursor, speed and tick, and announces every change as TRACE_SCENE, which any view (web, Rasm) draws."
     initial: idle
 
     state idle {
@@ -48,42 +67,12 @@ orbital LearnTracePlayerOrbital {
             (set @entity.frameCaption (object/get @fr caption))
             (set @entity.bars (array/map (object/get @fr values)
               { value: @item, color: (if (array/includes (object/get @fr highlights) @index) @config.highlightColor @config.baseColor), label: (str/concat "" @item) }))))
-        (render-ui main {
-          type: box
-          padding: md
-          children: [
-            { type: stack, direction: vertical, gap: md, children: [
-                { type: stack, direction: horizontal, justify: between, align: start, gap: md, children: [
-                    { type: stack, direction: vertical, gap: xs, children: [
-                        { type: typography, variant: h4, content: @entity.title },
-                        (if (== @config.summary "") null { type: typography, variant: body2, color: muted, content: @config.summary })
-                      ] },
-                    { type: badge, label: @entity.statusNote, variant: (if (== @entity.statusNote "Finished") "success" (if @entity.running "primary" "neutral")) }
-                  ] },
-                { type: stack, direction: horizontal, align: center, gap: sm, wrap: true, children: [
-                    (if @entity.running { type: button, action: TOGGLE_RUN, label: (i18n/t "pause"), icon: "pause", variant: primary, aria-pressed: "true" } { type: button, action: TOGGLE_RUN, label: (i18n/t "play"), icon: "play", variant: primary, aria-pressed: "false", disabled: (== @entity.statusNote "Finished") }),
-                    { type: button, action: RESTART, label: (i18n/t "restart"), icon: "rotate-ccw", variant: ghost },
-                    { type: stack, direction: horizontal, align: center, gap: xs, role: "group", aria-label: "Speed", children: [
-                        { type: button, action: SPEED_SET, actionPayload: { speed: 0.5 }, label: (i18n/t "speed05"), size: sm, variant: (if (== @entity.speed 0.5) "secondary" "ghost"), aria-pressed: (if (== @entity.speed 0.5) "true" "false") },
-                        { type: button, action: SPEED_SET, actionPayload: { speed: 1 }, label: (i18n/t "speed1"), size: sm, variant: (if (== @entity.speed 1) "secondary" "ghost"), aria-pressed: (if (== @entity.speed 1) "true" "false") },
-                        { type: button, action: SPEED_SET, actionPayload: { speed: 2 }, label: (i18n/t "speed2"), size: sm, variant: (if (== @entity.speed 2) "secondary" "ghost"), aria-pressed: (if (== @entity.speed 2) "true" "false") },
-                        { type: button, action: SPEED_SET, actionPayload: { speed: 4 }, label: (i18n/t "speed4"), size: sm, variant: (if (== @entity.speed 4) "secondary" "ghost"), aria-pressed: (if (== @entity.speed 4) "true" "false") }
-                      ] },
-                    { type: typography, variant: caption, color: muted, content: (str/concat "Frame " (+ @entity.frameIndex 1) " of " (array/len @entity.frames)) }
-                  ] },
-                { type: progress-bar, value: (+ @entity.frameIndex 1), max: (array/len @entity.frames), showPercentage: false },
-                { type: algorithm-canvas, keyMap: { Space: TOGGLE_RUN, KeyR: RESTART }, width: @config.width, height: @config.height, backgroundColor: @config.backgroundColor, bars: @entity.bars },
-                { type: card, variant: bordered, padding: md, title: @entity.frameLabel, children: [
-                    { type: typography, variant: body, content: @entity.frameCaption }
-                  ] }
-              ] }
-          ]
-        })
+        (emit TRACE_SCENE { scene: @entity })
 
       MODE_SELECTED -> idle when (and (not (== @config.matchMode "")) (not (== ?mode @config.matchMode)))
         (set @entity.active false)
         (set @entity.running false)
-        (render-ui main null)
+        (emit TRACE_SCENE { scene: @entity })
 
       MODE_SELECTED -> idle when (and (== ?mode @config.matchMode) (== @config.rosterSource "config"))
         (set @entity.active true)
@@ -98,37 +87,7 @@ orbital LearnTracePlayerOrbital {
             (set @entity.frameCaption (object/get @fr caption))
             (set @entity.bars (array/map (object/get @fr values)
               { value: @item, color: (if (array/includes (object/get @fr highlights) @index) @config.highlightColor @config.baseColor), label: (str/concat "" @item) }))))
-        (render-ui main {
-          type: box
-          padding: md
-          children: [
-            { type: stack, direction: vertical, gap: md, children: [
-                { type: stack, direction: horizontal, justify: between, align: start, gap: md, children: [
-                    { type: stack, direction: vertical, gap: xs, children: [
-                        { type: typography, variant: h4, content: @entity.title },
-                        (if (== @config.summary "") null { type: typography, variant: body2, color: muted, content: @config.summary })
-                      ] },
-                    { type: badge, label: @entity.statusNote, variant: (if (== @entity.statusNote "Finished") "success" (if @entity.running "primary" "neutral")) }
-                  ] },
-                { type: stack, direction: horizontal, align: center, gap: sm, wrap: true, children: [
-                    (if @entity.running { type: button, action: TOGGLE_RUN, label: (i18n/t "pause"), icon: "pause", variant: primary, aria-pressed: "true" } { type: button, action: TOGGLE_RUN, label: (i18n/t "play"), icon: "play", variant: primary, aria-pressed: "false", disabled: (== @entity.statusNote "Finished") }),
-                    { type: button, action: RESTART, label: (i18n/t "restart"), icon: "rotate-ccw", variant: ghost },
-                    { type: stack, direction: horizontal, align: center, gap: xs, role: "group", aria-label: "Speed", children: [
-                        { type: button, action: SPEED_SET, actionPayload: { speed: 0.5 }, label: (i18n/t "speed05"), size: sm, variant: (if (== @entity.speed 0.5) "secondary" "ghost"), aria-pressed: (if (== @entity.speed 0.5) "true" "false") },
-                        { type: button, action: SPEED_SET, actionPayload: { speed: 1 }, label: (i18n/t "speed1"), size: sm, variant: (if (== @entity.speed 1) "secondary" "ghost"), aria-pressed: (if (== @entity.speed 1) "true" "false") },
-                        { type: button, action: SPEED_SET, actionPayload: { speed: 2 }, label: (i18n/t "speed2"), size: sm, variant: (if (== @entity.speed 2) "secondary" "ghost"), aria-pressed: (if (== @entity.speed 2) "true" "false") },
-                        { type: button, action: SPEED_SET, actionPayload: { speed: 4 }, label: (i18n/t "speed4"), size: sm, variant: (if (== @entity.speed 4) "secondary" "ghost"), aria-pressed: (if (== @entity.speed 4) "true" "false") }
-                      ] },
-                    { type: typography, variant: caption, color: muted, content: (str/concat "Frame " (+ @entity.frameIndex 1) " of " (array/len @entity.frames)) }
-                  ] },
-                { type: progress-bar, value: (+ @entity.frameIndex 1), max: (array/len @entity.frames), showPercentage: false },
-                { type: algorithm-canvas, keyMap: { Space: TOGGLE_RUN, KeyR: RESTART }, width: @config.width, height: @config.height, backgroundColor: @config.backgroundColor, bars: @entity.bars },
-                { type: card, variant: bordered, padding: md, title: @entity.frameLabel, children: [
-                    { type: typography, variant: body, content: @entity.frameCaption }
-                  ] }
-              ] }
-          ]
-        })
+        (emit TRACE_SCENE { scene: @entity })
 
       ROSTER_LOADED -> idle when (and (== @config.rosterSource "event") (and (== ?mode @config.matchMode) (> (array/len ?frames) 0)))
         (set @entity.frames ?frames)
@@ -143,182 +102,32 @@ orbital LearnTracePlayerOrbital {
             (set @entity.frameCaption (object/get @fr caption))
             (set @entity.bars (array/map (object/get @fr values)
               { value: @item, color: (if (array/includes (object/get @fr highlights) @index) @config.highlightColor @config.baseColor), label: (str/concat "" @item) }))))
-        (render-ui main {
-          type: box
-          padding: md
-          children: [
-            { type: stack, direction: vertical, gap: md, children: [
-                { type: stack, direction: horizontal, justify: between, align: start, gap: md, children: [
-                    { type: stack, direction: vertical, gap: xs, children: [
-                        { type: typography, variant: h4, content: @entity.title },
-                        (if (== @config.summary "") null { type: typography, variant: body2, color: muted, content: @config.summary })
-                      ] },
-                    { type: badge, label: @entity.statusNote, variant: (if (== @entity.statusNote "Finished") "success" (if @entity.running "primary" "neutral")) }
-                  ] },
-                { type: stack, direction: horizontal, align: center, gap: sm, wrap: true, children: [
-                    (if @entity.running { type: button, action: TOGGLE_RUN, label: (i18n/t "pause"), icon: "pause", variant: primary, aria-pressed: "true" } { type: button, action: TOGGLE_RUN, label: (i18n/t "play"), icon: "play", variant: primary, aria-pressed: "false", disabled: (== @entity.statusNote "Finished") }),
-                    { type: button, action: RESTART, label: (i18n/t "restart"), icon: "rotate-ccw", variant: ghost },
-                    { type: stack, direction: horizontal, align: center, gap: xs, role: "group", aria-label: "Speed", children: [
-                        { type: button, action: SPEED_SET, actionPayload: { speed: 0.5 }, label: (i18n/t "speed05"), size: sm, variant: (if (== @entity.speed 0.5) "secondary" "ghost"), aria-pressed: (if (== @entity.speed 0.5) "true" "false") },
-                        { type: button, action: SPEED_SET, actionPayload: { speed: 1 }, label: (i18n/t "speed1"), size: sm, variant: (if (== @entity.speed 1) "secondary" "ghost"), aria-pressed: (if (== @entity.speed 1) "true" "false") },
-                        { type: button, action: SPEED_SET, actionPayload: { speed: 2 }, label: (i18n/t "speed2"), size: sm, variant: (if (== @entity.speed 2) "secondary" "ghost"), aria-pressed: (if (== @entity.speed 2) "true" "false") },
-                        { type: button, action: SPEED_SET, actionPayload: { speed: 4 }, label: (i18n/t "speed4"), size: sm, variant: (if (== @entity.speed 4) "secondary" "ghost"), aria-pressed: (if (== @entity.speed 4) "true" "false") }
-                      ] },
-                    { type: typography, variant: caption, color: muted, content: (str/concat "Frame " (+ @entity.frameIndex 1) " of " (array/len ?frames)) }
-                  ] },
-                { type: progress-bar, value: (+ @entity.frameIndex 1), max: (array/len ?frames), showPercentage: false },
-                { type: algorithm-canvas, keyMap: { Space: TOGGLE_RUN, KeyR: RESTART }, width: @config.width, height: @config.height, backgroundColor: @config.backgroundColor, bars: @entity.bars },
-                { type: card, variant: bordered, padding: md, title: @entity.frameLabel, children: [
-                    { type: typography, variant: body, content: @entity.frameCaption }
-                  ] }
-              ] }
-          ]
-        })
+        (emit TRACE_SCENE { scene: @entity })
 
       ROSTER_LOADED -> idle when (and (== @config.rosterSource "event") (not (== ?mode @config.matchMode)))
         (set @entity.active false)
         (set @entity.running false)
-        (render-ui main null)
+        (emit TRACE_SCENE { scene: @entity })
 
       TOGGLE_RUN -> idle when (== @entity.active true)
         (set @entity.running (not @entity.running))
         (set @entity.statusNote (if @entity.running "Playing" "Paused"))
-        (render-ui main {
-          type: box
-          padding: md
-          children: [
-            { type: stack, direction: vertical, gap: md, children: [
-                { type: stack, direction: horizontal, justify: between, align: start, gap: md, children: [
-                    { type: stack, direction: vertical, gap: xs, children: [
-                        { type: typography, variant: h4, content: @entity.title },
-                        (if (== @config.summary "") null { type: typography, variant: body2, color: muted, content: @config.summary })
-                      ] },
-                    { type: badge, label: @entity.statusNote, variant: (if (== @entity.statusNote "Finished") "success" (if @entity.running "primary" "neutral")) }
-                  ] },
-                { type: stack, direction: horizontal, align: center, gap: sm, wrap: true, children: [
-                    (if @entity.running { type: button, action: TOGGLE_RUN, label: (i18n/t "pause"), icon: "pause", variant: primary, aria-pressed: "true" } { type: button, action: TOGGLE_RUN, label: (i18n/t "play"), icon: "play", variant: primary, aria-pressed: "false", disabled: (== @entity.statusNote "Finished") }),
-                    { type: button, action: RESTART, label: (i18n/t "restart"), icon: "rotate-ccw", variant: ghost },
-                    { type: stack, direction: horizontal, align: center, gap: xs, role: "group", aria-label: "Speed", children: [
-                        { type: button, action: SPEED_SET, actionPayload: { speed: 0.5 }, label: (i18n/t "speed05"), size: sm, variant: (if (== @entity.speed 0.5) "secondary" "ghost"), aria-pressed: (if (== @entity.speed 0.5) "true" "false") },
-                        { type: button, action: SPEED_SET, actionPayload: { speed: 1 }, label: (i18n/t "speed1"), size: sm, variant: (if (== @entity.speed 1) "secondary" "ghost"), aria-pressed: (if (== @entity.speed 1) "true" "false") },
-                        { type: button, action: SPEED_SET, actionPayload: { speed: 2 }, label: (i18n/t "speed2"), size: sm, variant: (if (== @entity.speed 2) "secondary" "ghost"), aria-pressed: (if (== @entity.speed 2) "true" "false") },
-                        { type: button, action: SPEED_SET, actionPayload: { speed: 4 }, label: (i18n/t "speed4"), size: sm, variant: (if (== @entity.speed 4) "secondary" "ghost"), aria-pressed: (if (== @entity.speed 4) "true" "false") }
-                      ] },
-                    { type: typography, variant: caption, color: muted, content: (str/concat "Frame " (+ @entity.frameIndex 1) " of " (array/len @entity.frames)) }
-                  ] },
-                { type: progress-bar, value: (+ @entity.frameIndex 1), max: (array/len @entity.frames), showPercentage: false },
-                { type: algorithm-canvas, keyMap: { Space: TOGGLE_RUN, KeyR: RESTART }, width: @config.width, height: @config.height, backgroundColor: @config.backgroundColor, bars: @entity.bars },
-                { type: card, variant: bordered, padding: md, title: @entity.frameLabel, children: [
-                    { type: typography, variant: body, content: @entity.frameCaption }
-                  ] }
-              ] }
-          ]
-        })
+        (emit TRACE_SCENE { scene: @entity })
 
       SPEED_SET -> idle when (== @entity.active true)
         (set @entity.speed ?speed)
-        (render-ui main {
-          type: box
-          padding: md
-          children: [
-            { type: stack, direction: vertical, gap: md, children: [
-                { type: stack, direction: horizontal, justify: between, align: start, gap: md, children: [
-                    { type: stack, direction: vertical, gap: xs, children: [
-                        { type: typography, variant: h4, content: @entity.title },
-                        (if (== @config.summary "") null { type: typography, variant: body2, color: muted, content: @config.summary })
-                      ] },
-                    { type: badge, label: @entity.statusNote, variant: (if (== @entity.statusNote "Finished") "success" (if @entity.running "primary" "neutral")) }
-                  ] },
-                { type: stack, direction: horizontal, align: center, gap: sm, wrap: true, children: [
-                    (if @entity.running { type: button, action: TOGGLE_RUN, label: (i18n/t "pause"), icon: "pause", variant: primary, aria-pressed: "true" } { type: button, action: TOGGLE_RUN, label: (i18n/t "play"), icon: "play", variant: primary, aria-pressed: "false", disabled: (== @entity.statusNote "Finished") }),
-                    { type: button, action: RESTART, label: (i18n/t "restart"), icon: "rotate-ccw", variant: ghost },
-                    { type: stack, direction: horizontal, align: center, gap: xs, role: "group", aria-label: "Speed", children: [
-                        { type: button, action: SPEED_SET, actionPayload: { speed: 0.5 }, label: (i18n/t "speed05"), size: sm, variant: (if (== @entity.speed 0.5) "secondary" "ghost"), aria-pressed: (if (== @entity.speed 0.5) "true" "false") },
-                        { type: button, action: SPEED_SET, actionPayload: { speed: 1 }, label: (i18n/t "speed1"), size: sm, variant: (if (== @entity.speed 1) "secondary" "ghost"), aria-pressed: (if (== @entity.speed 1) "true" "false") },
-                        { type: button, action: SPEED_SET, actionPayload: { speed: 2 }, label: (i18n/t "speed2"), size: sm, variant: (if (== @entity.speed 2) "secondary" "ghost"), aria-pressed: (if (== @entity.speed 2) "true" "false") },
-                        { type: button, action: SPEED_SET, actionPayload: { speed: 4 }, label: (i18n/t "speed4"), size: sm, variant: (if (== @entity.speed 4) "secondary" "ghost"), aria-pressed: (if (== @entity.speed 4) "true" "false") }
-                      ] },
-                    { type: typography, variant: caption, color: muted, content: (str/concat "Frame " (+ @entity.frameIndex 1) " of " (array/len @entity.frames)) }
-                  ] },
-                { type: progress-bar, value: (+ @entity.frameIndex 1), max: (array/len @entity.frames), showPercentage: false },
-                { type: algorithm-canvas, keyMap: { Space: TOGGLE_RUN, KeyR: RESTART }, width: @config.width, height: @config.height, backgroundColor: @config.backgroundColor, bars: @entity.bars },
-                { type: card, variant: bordered, padding: md, title: @entity.frameLabel, children: [
-                    { type: typography, variant: body, content: @entity.frameCaption }
-                  ] }
-              ] }
-          ]
-        })
+        (emit TRACE_SCENE { scene: @entity })
 
       PLAY -> idle when (== @entity.active true)
         (set @entity.running true)
         (set @entity.statusNote "Playing")
-        (render-ui main {
-          type: box
-          padding: md
-          children: [
-            { type: stack, direction: vertical, gap: md, children: [
-                { type: stack, direction: horizontal, justify: between, align: start, gap: md, children: [
-                    { type: stack, direction: vertical, gap: xs, children: [
-                        { type: typography, variant: h4, content: @entity.title },
-                        (if (== @config.summary "") null { type: typography, variant: body2, color: muted, content: @config.summary })
-                      ] },
-                    { type: badge, label: @entity.statusNote, variant: (if (== @entity.statusNote "Finished") "success" (if @entity.running "primary" "neutral")) }
-                  ] },
-                { type: stack, direction: horizontal, align: center, gap: sm, wrap: true, children: [
-                    (if @entity.running { type: button, action: TOGGLE_RUN, label: (i18n/t "pause"), icon: "pause", variant: primary, aria-pressed: "true" } { type: button, action: TOGGLE_RUN, label: (i18n/t "play"), icon: "play", variant: primary, aria-pressed: "false", disabled: (== @entity.statusNote "Finished") }),
-                    { type: button, action: RESTART, label: (i18n/t "restart"), icon: "rotate-ccw", variant: ghost },
-                    { type: stack, direction: horizontal, align: center, gap: xs, role: "group", aria-label: "Speed", children: [
-                        { type: button, action: SPEED_SET, actionPayload: { speed: 0.5 }, label: (i18n/t "speed05"), size: sm, variant: (if (== @entity.speed 0.5) "secondary" "ghost"), aria-pressed: (if (== @entity.speed 0.5) "true" "false") },
-                        { type: button, action: SPEED_SET, actionPayload: { speed: 1 }, label: (i18n/t "speed1"), size: sm, variant: (if (== @entity.speed 1) "secondary" "ghost"), aria-pressed: (if (== @entity.speed 1) "true" "false") },
-                        { type: button, action: SPEED_SET, actionPayload: { speed: 2 }, label: (i18n/t "speed2"), size: sm, variant: (if (== @entity.speed 2) "secondary" "ghost"), aria-pressed: (if (== @entity.speed 2) "true" "false") },
-                        { type: button, action: SPEED_SET, actionPayload: { speed: 4 }, label: (i18n/t "speed4"), size: sm, variant: (if (== @entity.speed 4) "secondary" "ghost"), aria-pressed: (if (== @entity.speed 4) "true" "false") }
-                      ] },
-                    { type: typography, variant: caption, color: muted, content: (str/concat "Frame " (+ @entity.frameIndex 1) " of " (array/len @entity.frames)) }
-                  ] },
-                { type: progress-bar, value: (+ @entity.frameIndex 1), max: (array/len @entity.frames), showPercentage: false },
-                { type: algorithm-canvas, keyMap: { Space: TOGGLE_RUN, KeyR: RESTART }, width: @config.width, height: @config.height, backgroundColor: @config.backgroundColor, bars: @entity.bars },
-                { type: card, variant: bordered, padding: md, title: @entity.frameLabel, children: [
-                    { type: typography, variant: body, content: @entity.frameCaption }
-                  ] }
-              ] }
-          ]
-        })
+        (emit TRACE_SCENE { scene: @entity })
         (emit FRAME_ADVANCED { frameIndex: @entity.frameIndex, frameLabel: @entity.frameLabel })
 
       PAUSE -> idle when (== @entity.active true)
         (set @entity.running false)
         (set @entity.statusNote "Paused")
-        (render-ui main {
-          type: box
-          padding: md
-          children: [
-            { type: stack, direction: vertical, gap: md, children: [
-                { type: stack, direction: horizontal, justify: between, align: start, gap: md, children: [
-                    { type: stack, direction: vertical, gap: xs, children: [
-                        { type: typography, variant: h4, content: @entity.title },
-                        (if (== @config.summary "") null { type: typography, variant: body2, color: muted, content: @config.summary })
-                      ] },
-                    { type: badge, label: @entity.statusNote, variant: (if (== @entity.statusNote "Finished") "success" (if @entity.running "primary" "neutral")) }
-                  ] },
-                { type: stack, direction: horizontal, align: center, gap: sm, wrap: true, children: [
-                    (if @entity.running { type: button, action: TOGGLE_RUN, label: (i18n/t "pause"), icon: "pause", variant: primary, aria-pressed: "true" } { type: button, action: TOGGLE_RUN, label: (i18n/t "play"), icon: "play", variant: primary, aria-pressed: "false", disabled: (== @entity.statusNote "Finished") }),
-                    { type: button, action: RESTART, label: (i18n/t "restart"), icon: "rotate-ccw", variant: ghost },
-                    { type: stack, direction: horizontal, align: center, gap: xs, role: "group", aria-label: "Speed", children: [
-                        { type: button, action: SPEED_SET, actionPayload: { speed: 0.5 }, label: (i18n/t "speed05"), size: sm, variant: (if (== @entity.speed 0.5) "secondary" "ghost"), aria-pressed: (if (== @entity.speed 0.5) "true" "false") },
-                        { type: button, action: SPEED_SET, actionPayload: { speed: 1 }, label: (i18n/t "speed1"), size: sm, variant: (if (== @entity.speed 1) "secondary" "ghost"), aria-pressed: (if (== @entity.speed 1) "true" "false") },
-                        { type: button, action: SPEED_SET, actionPayload: { speed: 2 }, label: (i18n/t "speed2"), size: sm, variant: (if (== @entity.speed 2) "secondary" "ghost"), aria-pressed: (if (== @entity.speed 2) "true" "false") },
-                        { type: button, action: SPEED_SET, actionPayload: { speed: 4 }, label: (i18n/t "speed4"), size: sm, variant: (if (== @entity.speed 4) "secondary" "ghost"), aria-pressed: (if (== @entity.speed 4) "true" "false") }
-                      ] },
-                    { type: typography, variant: caption, color: muted, content: (str/concat "Frame " (+ @entity.frameIndex 1) " of " (array/len @entity.frames)) }
-                  ] },
-                { type: progress-bar, value: (+ @entity.frameIndex 1), max: (array/len @entity.frames), showPercentage: false },
-                { type: algorithm-canvas, keyMap: { Space: TOGGLE_RUN, KeyR: RESTART }, width: @config.width, height: @config.height, backgroundColor: @config.backgroundColor, bars: @entity.bars },
-                { type: card, variant: bordered, padding: md, title: @entity.frameLabel, children: [
-                    { type: typography, variant: body, content: @entity.frameCaption }
-                  ] }
-              ] }
-          ]
-        })
+        (emit TRACE_SCENE { scene: @entity })
         (emit FRAME_ADVANCED { frameIndex: @entity.frameIndex, frameLabel: @entity.frameLabel })
 
       RESTART -> idle when (== @entity.active true)
@@ -331,37 +140,7 @@ orbital LearnTracePlayerOrbital {
             (set @entity.frameCaption (object/get @fr caption))
             (set @entity.bars (array/map (object/get @fr values)
               { value: @item, color: (if (array/includes (object/get @fr highlights) @index) @config.highlightColor @config.baseColor), label: (str/concat "" @item) }))))
-        (render-ui main {
-          type: box
-          padding: md
-          children: [
-            { type: stack, direction: vertical, gap: md, children: [
-                { type: stack, direction: horizontal, justify: between, align: start, gap: md, children: [
-                    { type: stack, direction: vertical, gap: xs, children: [
-                        { type: typography, variant: h4, content: @entity.title },
-                        (if (== @config.summary "") null { type: typography, variant: body2, color: muted, content: @config.summary })
-                      ] },
-                    { type: badge, label: @entity.statusNote, variant: (if (== @entity.statusNote "Finished") "success" (if @entity.running "primary" "neutral")) }
-                  ] },
-                { type: stack, direction: horizontal, align: center, gap: sm, wrap: true, children: [
-                    (if @entity.running { type: button, action: TOGGLE_RUN, label: (i18n/t "pause"), icon: "pause", variant: primary, aria-pressed: "true" } { type: button, action: TOGGLE_RUN, label: (i18n/t "play"), icon: "play", variant: primary, aria-pressed: "false", disabled: (== @entity.statusNote "Finished") }),
-                    { type: button, action: RESTART, label: (i18n/t "restart"), icon: "rotate-ccw", variant: ghost },
-                    { type: stack, direction: horizontal, align: center, gap: xs, role: "group", aria-label: "Speed", children: [
-                        { type: button, action: SPEED_SET, actionPayload: { speed: 0.5 }, label: (i18n/t "speed05"), size: sm, variant: (if (== @entity.speed 0.5) "secondary" "ghost"), aria-pressed: (if (== @entity.speed 0.5) "true" "false") },
-                        { type: button, action: SPEED_SET, actionPayload: { speed: 1 }, label: (i18n/t "speed1"), size: sm, variant: (if (== @entity.speed 1) "secondary" "ghost"), aria-pressed: (if (== @entity.speed 1) "true" "false") },
-                        { type: button, action: SPEED_SET, actionPayload: { speed: 2 }, label: (i18n/t "speed2"), size: sm, variant: (if (== @entity.speed 2) "secondary" "ghost"), aria-pressed: (if (== @entity.speed 2) "true" "false") },
-                        { type: button, action: SPEED_SET, actionPayload: { speed: 4 }, label: (i18n/t "speed4"), size: sm, variant: (if (== @entity.speed 4) "secondary" "ghost"), aria-pressed: (if (== @entity.speed 4) "true" "false") }
-                      ] },
-                    { type: typography, variant: caption, color: muted, content: (str/concat "Frame " (+ @entity.frameIndex 1) " of " (array/len @entity.frames)) }
-                  ] },
-                { type: progress-bar, value: (+ @entity.frameIndex 1), max: (array/len @entity.frames), showPercentage: false },
-                { type: algorithm-canvas, keyMap: { Space: TOGGLE_RUN, KeyR: RESTART }, width: @config.width, height: @config.height, backgroundColor: @config.backgroundColor, bars: @entity.bars },
-                { type: card, variant: bordered, padding: md, title: @entity.frameLabel, children: [
-                    { type: typography, variant: body, content: @entity.frameCaption }
-                  ] }
-              ] }
-          ]
-        })
+        (emit TRACE_SCENE { scene: @entity })
         (emit FRAME_ADVANCED { frameIndex: @entity.frameIndex, frameLabel: @entity.frameLabel })
     }
 
@@ -381,43 +160,16 @@ orbital LearnTracePlayerOrbital {
                 (set @entity.bars (array/map (object/get @fr values)
                   { value: @item, color: (if (array/includes (object/get @fr highlights) @index) @config.highlightColor @config.baseColor), label: (str/concat "" @item) }))))
             (set @entity.statusNote (if @entity.running "Playing" (if (>= (+ @entity.frameIndex 1) (array/len @entity.frames)) "Finished" "Paused")))
-            (render-ui main {
-              type: box
-              padding: md
-              children: [
-                { type: stack, direction: vertical, gap: md, children: [
-                    { type: stack, direction: horizontal, justify: between, align: start, gap: md, children: [
-                        { type: stack, direction: vertical, gap: xs, children: [
-                            { type: typography, variant: h4, content: @entity.title },
-                            (if (== @config.summary "") null { type: typography, variant: body2, color: muted, content: @config.summary })
-                          ] },
-                        { type: badge, label: @entity.statusNote, variant: (if (== @entity.statusNote "Finished") "success" (if @entity.running "primary" "neutral")) }
-                      ] },
-                    { type: stack, direction: horizontal, align: center, gap: sm, wrap: true, children: [
-                        (if @entity.running { type: button, action: TOGGLE_RUN, label: (i18n/t "pause"), icon: "pause", variant: primary, aria-pressed: "true" } { type: button, action: TOGGLE_RUN, label: (i18n/t "play"), icon: "play", variant: primary, aria-pressed: "false", disabled: (== @entity.statusNote "Finished") }),
-                        { type: button, action: RESTART, label: (i18n/t "restart"), icon: "rotate-ccw", variant: ghost },
-                        { type: stack, direction: horizontal, align: center, gap: xs, role: "group", aria-label: "Speed", children: [
-                            { type: button, action: SPEED_SET, actionPayload: { speed: 0.5 }, label: (i18n/t "speed05"), size: sm, variant: (if (== @entity.speed 0.5) "secondary" "ghost"), aria-pressed: (if (== @entity.speed 0.5) "true" "false") },
-                            { type: button, action: SPEED_SET, actionPayload: { speed: 1 }, label: (i18n/t "speed1"), size: sm, variant: (if (== @entity.speed 1) "secondary" "ghost"), aria-pressed: (if (== @entity.speed 1) "true" "false") },
-                            { type: button, action: SPEED_SET, actionPayload: { speed: 2 }, label: (i18n/t "speed2"), size: sm, variant: (if (== @entity.speed 2) "secondary" "ghost"), aria-pressed: (if (== @entity.speed 2) "true" "false") },
-                            { type: button, action: SPEED_SET, actionPayload: { speed: 4 }, label: (i18n/t "speed4"), size: sm, variant: (if (== @entity.speed 4) "secondary" "ghost"), aria-pressed: (if (== @entity.speed 4) "true" "false") }
-                          ] },
-                        { type: typography, variant: caption, color: muted, content: (str/concat "Frame " (+ @entity.frameIndex 1) " of " (array/len @entity.frames)) }
-                      ] },
-                    { type: progress-bar, value: (+ @entity.frameIndex 1), max: (array/len @entity.frames), showPercentage: false },
-                    { type: algorithm-canvas, keyMap: { Space: TOGGLE_RUN, KeyR: RESTART }, width: @config.width, height: @config.height, backgroundColor: @config.backgroundColor, bars: @entity.bars },
-                    { type: card, variant: bordered, padding: md, title: @entity.frameLabel, children: [
-                        { type: typography, variant: body, content: @entity.frameCaption }
-                      ] }
-                  ] }
-              ]
-            })
+            (emit TRACE_SCENE { scene: @entity })
             (emit FRAME_ADVANCED { frameIndex: @entity.frameIndex, frameLabel: @entity.frameLabel })
             (if (and (not @config.loop) (not @entity.running) (>= (+ @entity.frameIndex 1) (array/len @entity.frames))) (emit TRACE_DONE { totalFrames: (array/len @entity.frames) }) null)
           ))
     }
 
     listens {
+      TracePlayerSim.TOGGLE_RUN_PRESSED -> TOGGLE_RUN
+      TracePlayerSim.SPEED_PICKED -> SPEED_SET
+      TracePlayerSim.RESTART_PRESSED -> RESTART
       MODE_SELECTED {
         mode : string
       }
@@ -437,7 +189,7 @@ orbital LearnTracePlayerOrbital {
         speed : number
       }
         @description "The learner picked a playback speed; frames advance that many times faster."
-        @tier "presentation"
+        @tier "domain"
       PLAY {
       }
         @description "Learner pressed Play — the frame cursor begins advancing on the tick until the last frame is reached or Pause is pressed."
@@ -453,6 +205,11 @@ orbital LearnTracePlayerOrbital {
     }
 
     emits {
+      TRACE_SCENE -> external {
+        scene : TraceSceneView!
+      }
+        @description "The trace changed: the whole scene (cursor, bars, caption, status) for a view to draw; inactive scenes are drawn as nothing."
+        @tier "presentation"
       FRAME_ADVANCED -> external {
         frameIndex : number
         frameLabel : string
@@ -480,22 +237,6 @@ orbital LearnTracePlayerOrbital {
       title : string = "Trace Player"
         @label "Title"
         @description "The instrument's name, the header's one hero."
-        @tier "presentation"
-      summary : string = ""
-        @label "Concept"
-        @description "One line under the title saying what the learner is looking at (keep it under ~65 characters). Empty shows no line."
-        @tier "presentation"
-      width : number = 600
-        @label "Width"
-        @description "Canvas width in pixels."
-        @tier "presentation"
-      height : number = 400
-        @label "Height"
-        @description "Canvas height in pixels."
-        @tier "presentation"
-      backgroundColor : string = ""
-        @label "Background Color"
-        @description "Canvas ground override; empty uses the theme's drawing ground."
         @tier "presentation"
       baseColor : string = "series-1"
         @label "Base Bar Color"
@@ -528,5 +269,112 @@ orbital LearnTracePlayerOrbital {
     }
   }
 
-  page "/learn-trace-player" as LearnTracePlayerPage -> TracePlayerSim
+  trait TracePlayerSim -> TraceView [client] {
+    @description "The web view of std-learn-trace-player: draws the scene TracePlayerModel announces with the web patterns and hands the learner's presses back to it."
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      TRACE_SCENE -> idle when ?scene.active
+        (set @entity.scene ?scene)
+        (render-ui main {
+          type: box
+          padding: md
+          children: [
+            { type: stack, direction: vertical, gap: md, children: [
+                { type: stack, direction: horizontal, justify: between, align: start, gap: md, children: [
+                    { type: stack, direction: vertical, gap: xs, children: [
+                        { type: typography, variant: h4, content: @entity.scene.title },
+                        (if (== @config.summary "") null { type: typography, variant: body2, color: muted, content: @config.summary })
+                      ] },
+                    { type: badge, label: @entity.scene.statusNote, variant: (if (== @entity.scene.statusNote "Finished") "success" (if @entity.scene.running "primary" "neutral")) }
+                  ] },
+                { type: stack, direction: horizontal, align: center, gap: sm, wrap: true, children: [
+                    (if @entity.scene.running { type: button, action: TOGGLE_RUN, label: (i18n/t "pause"), icon: "pause", variant: primary, aria-pressed: "true" } { type: button, action: TOGGLE_RUN, label: (i18n/t "play"), icon: "play", variant: primary, aria-pressed: "false", disabled: (== @entity.scene.statusNote "Finished") }),
+                    { type: button, action: RESTART, label: (i18n/t "restart"), icon: "rotate-ccw", variant: ghost },
+                    { type: stack, direction: horizontal, align: center, gap: xs, role: "group", aria-label: "Speed", children: [
+                        { type: button, action: SPEED_SET, actionPayload: { speed: 0.5 }, label: (i18n/t "speed05"), size: sm, variant: (if (== @entity.scene.speed 0.5) "secondary" "ghost"), aria-pressed: (if (== @entity.scene.speed 0.5) "true" "false") },
+                        { type: button, action: SPEED_SET, actionPayload: { speed: 1 }, label: (i18n/t "speed1"), size: sm, variant: (if (== @entity.scene.speed 1) "secondary" "ghost"), aria-pressed: (if (== @entity.scene.speed 1) "true" "false") },
+                        { type: button, action: SPEED_SET, actionPayload: { speed: 2 }, label: (i18n/t "speed2"), size: sm, variant: (if (== @entity.scene.speed 2) "secondary" "ghost"), aria-pressed: (if (== @entity.scene.speed 2) "true" "false") },
+                        { type: button, action: SPEED_SET, actionPayload: { speed: 4 }, label: (i18n/t "speed4"), size: sm, variant: (if (== @entity.scene.speed 4) "secondary" "ghost"), aria-pressed: (if (== @entity.scene.speed 4) "true" "false") }
+                      ] },
+                    { type: typography, variant: caption, color: muted, content: (str/concat "Frame " (+ @entity.scene.frameIndex 1) " of " (array/len @entity.scene.frames)) }
+                  ] },
+                { type: progress-bar, value: (+ @entity.scene.frameIndex 1), max: (array/len @entity.scene.frames), showPercentage: false },
+                { type: algorithm-canvas, keyMap: { Space: TOGGLE_RUN, KeyR: RESTART }, width: @config.width, height: @config.height, backgroundColor: @config.backgroundColor, bars: @entity.scene.bars },
+                { type: card, variant: bordered, padding: md, title: @entity.scene.frameLabel, children: [
+                    { type: typography, variant: body, content: @entity.scene.frameCaption }
+                  ] }
+              ] }
+          ]
+        })
+      TRACE_SCENE -> idle when (not ?scene.active)
+        (render-ui main null)
+      TOGGLE_RUN -> idle
+        (emit TOGGLE_RUN_PRESSED {})
+      SPEED_SET -> idle
+        (emit SPEED_PICKED { speed: ?speed })
+      RESTART -> idle
+        (emit RESTART_PRESSED {})
+    }
+
+    listens {
+      TracePlayerModel.TRACE_SCENE -> TRACE_SCENE
+      TRACE_SCENE {
+        scene : TraceSceneView!
+      }
+        @description "The scene to draw."
+        @tier "presentation"
+      TOGGLE_RUN {
+      }
+        @description "The Play/Pause button was pressed (or the space key)."
+        @tier "presentation"
+      SPEED_SET {
+        speed : number
+      }
+        @description "A speed button was pressed."
+        @tier "presentation"
+      RESTART {
+      }
+        @description "Restart was pressed (or the R key)."
+        @tier "presentation"
+    }
+
+    emits {
+      TOGGLE_RUN_PRESSED -> external {
+      }
+        @description "The learner asked to play or pause; TracePlayerModel toggles."
+        @tier "presentation"
+      SPEED_PICKED -> external {
+        speed : number
+      }
+        @description "The learner picked a playback speed; TracePlayerModel applies it."
+        @tier "presentation"
+      RESTART_PRESSED -> external {
+      }
+        @description "The learner asked to rewind; TracePlayerModel restarts."
+        @tier "presentation"
+    }
+
+    config {
+      summary : string = ""
+        @label "Concept"
+        @description "One line under the title saying what the learner is looking at (keep it under ~65 characters). Empty shows no line."
+        @tier "presentation"
+      width : number = 600
+        @label "Width"
+        @description "Canvas width in pixels."
+        @tier "presentation"
+      height : number = 400
+        @label "Height"
+        @description "Canvas height in pixels."
+        @tier "presentation"
+      backgroundColor : string = ""
+        @label "Background Color"
+        @description "Canvas ground override; empty uses the theme's drawing ground."
+        @tier "presentation"
+    }
+  }
+
+  page "/learn-trace-player" as LearnTracePlayerPage -> TracePlayerModel, TracePlayerSim
 }

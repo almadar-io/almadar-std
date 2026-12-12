@@ -1,13 +1,17 @@
 app std-behavior-cache [
   version: "1.0.0",
-  description: "std-behavior-cache — the ready-made behaviors an agent may reuse instead of writing a program from scratch, declared by the composer and never by the agent. The cache is the `scope` registry folders (`<prefix>/<topic>[/<tier>]` of any installed package: std, a company's own behaviors, a third party's, or the app's own folder; a loose folder that no package declares with an `orb` field is not addressable), narrowed by `include` (when non-empty, only these behavior names) and `exclude`. CACHE_LIST { key } lists the cache with behavior/catalog and answers CACHE_LISTED { key, rows } (behavior, level as the catalog gives it — atom, molecule, organism —, description, capabilities), or CACHE_LIST_FAILED { key, error } when the folders cannot be listed or an `include` name is not in them. CACHE_DESCRIBE { key, behavior } reads one cached behavior's knobs with behavior/describe and answers CACHE_DESCRIBED { key, behavior, knobs }; a behavior outside the cache is refused (CACHE_DESCRIBE_FAILED). One ask runs at a time; one asked while another runs is refused under its own key.",
+  fs: { cwd: "**": [create, write] },
+  description: "std-behavior-cache — the ready-made behaviors an agent may reuse instead of writing a program from scratch, declared by the composer and never by the agent. The cache is the `scope` registry folders (`<prefix>/<topic>[/<tier>]` of any installed package: std, a company's own behaviors, a third party's, or the app's own folder; a loose folder that no package declares with an `orb` field is not addressable), narrowed by `include` (when non-empty, only these behavior names) and `exclude`. CACHE_LIST { key } lists the cache with behavior/catalog and answers CACHE_LISTED { key, rows } (behavior, level as the catalog gives it — atom, molecule, organism —, description, capabilities), or CACHE_LIST_FAILED { key, error } when the folders cannot be listed or an `include` name is not in them. CACHE_DESCRIBE { key, behavior } reads one cached behavior's knobs with behavior/describe and answers CACHE_DESCRIBED { key, behavior, knobs, traits } (its app-level knobs and each trait's knobs); a behavior outside the cache is refused (CACHE_DESCRIBE_FAILED). CACHE_RECORD { key, rows } appends one JSON line per reuse outcome (behavior, role, request, file, outcome code and status, model and tool calls, tokens, time) to the `statsFile` log under the working directory and answers CACHE_RECORDED { key, rows } (0 rows when the log is off), or CACHE_RECORD_FAILED { key, error }. One ask runs at a time; one asked while another runs is refused under its own key.",
 ]
 ;; @capabilities "cache of reusable behaviors, ready-made organisms for an agent, declared reuse scope, list cached behaviors, describe a cached behavior's knobs"
 
 type BehaviorCacheRow = { behavior : string!, level : string!, description : string, capabilities : [string] }
 type BehaviorCacheListed = { behavior : string!, level : string!, description : string, capabilities : [string] }
 type BehaviorCacheKnob = { name : string!, type : string!, label : string, description : string }
-type BehaviorCacheDescription = { behavior : string!, knobs : [BehaviorCacheKnob]! }
+type BehaviorCacheDescribedTrait = { trait : string!, knobs : [BehaviorCacheKnob]! }
+type BehaviorCacheDescribedOrbital = { traits : [BehaviorCacheDescribedTrait]! }
+type BehaviorCacheDescription = { behavior : string!, knobs : [BehaviorCacheKnob]!, orbitals : [BehaviorCacheDescribedOrbital] }
+type BehaviorCacheOutcome = { at : string!, behavior : string!, role : "organism" | "extra"!, request : string!, file : string!, code : string!, status : number!, modelCalls : number!, toolCalls : number!, promptTokens : number!, completionTokens : number! }
 
 orbital BehaviorCacheOrbital {
   entity BehaviorCacheAsk [runtime] {
@@ -15,6 +19,7 @@ orbital BehaviorCacheOrbital {
     key : string @description "The key of the ask in flight; its answer carries it." = ""
     behavior : string @description "The behavior a describe in flight reads." = ""
     rows : [BehaviorCacheRow] @description "The cache as it was last listed." = []
+    recorded : number @description "The outcome rows of the record in flight." = 0
   }
 
   trait BehaviorCache -> BehaviorCacheAsk {
@@ -31,6 +36,10 @@ orbital BehaviorCacheOrbital {
         @label "Never these"
         @description "Behavior names left out of the cache."
         @tier "domain"
+      statsFile : string = ""
+        @label "Outcome log"
+        @description "A file under the working directory where CACHE_RECORD appends one JSON line per reuse outcome; empty records nothing."
+        @tier "infra"
     }
     initial: ready
 
@@ -43,6 +52,12 @@ orbital BehaviorCacheOrbital {
         (set @entity.key ?key)
         (set @entity.behavior ?behavior)
         (behavior/describe { behavior: ?behavior } { emit: { success: CACHE_READ, failure: CACHE_UNREAD } })
+      CACHE_RECORD -> recording when (and (!= @config.statsFile "") (> (array/len ?rows) 0))
+        (set @entity.key ?key)
+        (set @entity.recorded (array/len ?rows))
+        (os/append-file { anchor: "cwd" path: @config.statsFile } (bytes/from-string (str/concat (str/join (array/map ?rows (fn r (json/stringify @r))) "\n") "\n")) { emit: { success: CACHE_APPENDED, failure: CACHE_UNAPPENDED } })
+      CACHE_RECORD -> ready when (or (= @config.statsFile "") (= (array/len ?rows) 0))
+        (emit CACHE_RECORDED { key: ?key, rows: 0 })
       CACHE_DESCRIBE -> ready when (not (array/includes (array/map @entity.rows (fn r @r.behavior)) ?behavior))
         (emit CACHE_DESCRIBE_FAILED { key: ?key, behavior: ?behavior, error: (str/concat ?behavior " is not in the cache") })
     }
@@ -53,6 +68,8 @@ orbital BehaviorCacheOrbital {
         (emit CACHE_LIST_FAILED { key: ?key, error: "another cache ask is running" })
       CACHE_DESCRIBE -> listing
         (emit CACHE_DESCRIBE_FAILED { key: ?key, behavior: ?behavior, error: "another cache ask is running" })
+      CACHE_RECORD -> listing
+        (emit CACHE_RECORD_FAILED { key: ?key, error: "another cache ask is running" })
       CACHE_UNCATALOGED -> ready
         (emit CACHE_LIST_FAILED { key: @entity.key, error: (str/concat "the cache folders could not be listed: " ?error) })
       CACHE_CATALOGED -> ready when (> (array/len (array/filter @config.include (fn n (not (array/includes (array/map ?result (fn r @r.behavior)) @n))))) 0)
@@ -62,16 +79,32 @@ orbital BehaviorCacheOrbital {
         (emit CACHE_LISTED { key: @entity.key, rows: @entity.rows })
     }
 
+    state recording {
+      INIT -> recording
+      CACHE_LIST -> recording
+        (emit CACHE_LIST_FAILED { key: ?key, error: "another cache ask is running" })
+      CACHE_DESCRIBE -> recording
+        (emit CACHE_DESCRIBE_FAILED { key: ?key, behavior: ?behavior, error: "another cache ask is running" })
+      CACHE_RECORD -> recording
+        (emit CACHE_RECORD_FAILED { key: ?key, error: "another cache ask is running" })
+      CACHE_APPENDED -> ready
+        (emit CACHE_RECORDED { key: @entity.key, rows: @entity.recorded })
+      CACHE_UNAPPENDED -> ready
+        (emit CACHE_RECORD_FAILED { key: @entity.key, error: (str/concat "the outcome log could not be written: " ?error) })
+    }
+
     state describing {
       INIT -> describing
       CACHE_LIST -> describing
         (emit CACHE_LIST_FAILED { key: ?key, error: "another cache ask is running" })
       CACHE_DESCRIBE -> describing
         (emit CACHE_DESCRIBE_FAILED { key: ?key, behavior: ?behavior, error: "another cache ask is running" })
+      CACHE_RECORD -> describing
+        (emit CACHE_RECORD_FAILED { key: ?key, error: "another cache ask is running" })
       CACHE_UNREAD -> ready
         (emit CACHE_DESCRIBE_FAILED { key: @entity.key, behavior: @entity.behavior, error: ?error })
       CACHE_READ -> ready
-        (emit CACHE_DESCRIBED { key: @entity.key, behavior: @entity.behavior, knobs: ?result.knobs })
+        (emit CACHE_DESCRIBED { key: @entity.key, behavior: @entity.behavior, knobs: ?result.knobs, traits: (array/filter (array/flatten (array/map (default ?result.orbitals []) (fn o @o.traits))) (fn t (> (array/len @t.knobs) 0))) })
     }
 
     emits {
@@ -91,8 +124,21 @@ orbital BehaviorCacheOrbital {
         key : string!
         behavior : string!
         knobs : [BehaviorCacheKnob]!
+        traits : [BehaviorCacheDescribedTrait]!
       }
-        @description "One cached behavior's knobs (name, type, label, description), under the ask's key."
+        @description "One cached behavior's app-level knobs and each of its traits' knobs (name, type, label, description), under the ask's key."
+        @tier "domain"
+      CACHE_RECORDED -> external {
+        key : string!
+        rows : number!
+      }
+        @description "The outcome rows written to the log (0 when the log is off), under the ask's key."
+        @tier "domain"
+      CACHE_RECORD_FAILED -> external {
+        key : string!
+        error : string!
+      }
+        @description "The outcome rows could not be written, or another ask was running, under the ask's key."
         @tier "domain"
       CACHE_DESCRIBE_FAILED -> external {
         key : string!
@@ -115,6 +161,16 @@ orbital BehaviorCacheOrbital {
       }
         @description "Read one cached behavior's knobs."
         @synonyms "describe a cached behavior, cached behavior knobs"
+      CACHE_RECORD -> input {
+        key : string! @description "The asker's key; the answer carries it."
+        rows : [BehaviorCacheOutcome]! @description "One outcome per reused behavior."
+      }
+        @description "Append reuse outcomes to the outcome log."
+        @synonyms "record a reuse outcome, cache stats, log which behavior worked"
+      CACHE_APPENDED { }
+        @tier "internal"
+      CACHE_UNAPPENDED { error : string! }
+        @tier "internal"
       CACHE_CATALOGED { result : [BehaviorCacheListed]! }
         @tier "internal"
       CACHE_UNCATALOGED { error : string! }

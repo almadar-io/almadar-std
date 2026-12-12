@@ -12,6 +12,7 @@ orbital LearnLiveSimOrbital {
     color : string
     vx : number!
     vy : number!
+    mass : number
   }
 
   entity LiveSimScene [runtime] {
@@ -23,6 +24,7 @@ orbital LearnLiveSimOrbital {
     running : boolean = false
     gravity : number = 0
     damping : number = 1
+    gravitationalConstant : number = 1
     tickCount : number = 0
     sampleSpeed : number = 0
   }
@@ -39,6 +41,7 @@ orbital LearnLiveSimOrbital {
         (set @entity.running @config.running)
         (set @entity.gravity @config.gravity)
         (set @entity.damping @config.damping)
+        (set @entity.gravitationalConstant @config.gravitationalConstant)
         (set @entity.tickCount 0)
         (set @entity.sampleSpeed 0)
         (render-ui main {
@@ -61,13 +64,17 @@ orbital LearnLiveSimOrbital {
                 { type: physics-canvas, keyMap: { Space: TOGGLE_RUN, KeyR: RESET }, width: @config.width, height: @config.height, backgroundColor: @config.backgroundColor, bodies: @entity.bodies, showVelocity: @config.showVelocity, showForces: false, velocityScale: @config.velocityScale },
                 { type: stack, direction: vertical, gap: sm, children: [
                     { type: stack, direction: vertical, gap: xs, children: [
-                        { type: typography, variant: caption, color: muted, content: (str/concat "Gravity: " (math/round @entity.gravity 2)) },
+                        { type: typography, variant: caption, color: muted, content: (str/concat @config.gravityLabel ": " (math/round @entity.gravity 2)) },
                         { type: range-slider, min: -1, max: 1.5, step: 0.05, value: @entity.gravity, showTooltip: true, action: "SET_GRAVITY" }
                       ] },
                     { type: stack, direction: vertical, gap: xs, children: [
-                        { type: typography, variant: caption, color: muted, content: (str/concat "Damping: " (math/round @entity.damping 3)) },
+                        { type: typography, variant: caption, color: muted, content: (str/concat @config.dampingLabel ": " (math/round @entity.damping 3)) },
                         { type: range-slider, min: 0.9, max: 1, step: 0.005, value: @entity.damping, showTooltip: true, action: "SET_DAMPING" }
-                      ] }
+                      ] },
+                    (if (and (== @config.forceLaw "mutual-gravity") @config.showGravitationalConstantSlider) { type: stack, direction: vertical, gap: xs, children: [
+                        { type: typography, variant: caption, color: muted, content: (str/concat @config.gravitationalConstantLabel ": " (math/round @entity.gravitationalConstant 3)) },
+                        { type: range-slider, min: @config.gravitationalConstantMin, max: @config.gravitationalConstantMax, step: @config.gravitationalConstantStep, value: @entity.gravitationalConstant, showTooltip: true, action: "SET_GRAVITATIONAL_CONSTANT" }
+                      ] } null)
                   ] },
                 { type: typography, variant: body, content: (str/concat "Sample body speed " (math/round @entity.sampleSpeed 2)) }
               ] }
@@ -87,6 +94,7 @@ orbital LearnLiveSimOrbital {
         (set @entity.running @config.running)
         (set @entity.gravity @config.gravity)
         (set @entity.damping @config.damping)
+        (set @entity.gravitationalConstant @config.gravitationalConstant)
         (set @entity.tickCount 0)
         (set @entity.sampleSpeed 0)
         (render-ui main {
@@ -109,13 +117,17 @@ orbital LearnLiveSimOrbital {
                 { type: physics-canvas, keyMap: { Space: TOGGLE_RUN, KeyR: RESET }, width: @config.width, height: @config.height, backgroundColor: @config.backgroundColor, bodies: @entity.bodies, showVelocity: @config.showVelocity, showForces: false, velocityScale: @config.velocityScale },
                 { type: stack, direction: vertical, gap: sm, children: [
                     { type: stack, direction: vertical, gap: xs, children: [
-                        { type: typography, variant: caption, color: muted, content: (str/concat "Gravity: " (math/round @entity.gravity 2)) },
+                        { type: typography, variant: caption, color: muted, content: (str/concat @config.gravityLabel ": " (math/round @entity.gravity 2)) },
                         { type: range-slider, min: -1, max: 1.5, step: 0.05, value: @entity.gravity, showTooltip: true, action: "SET_GRAVITY" }
                       ] },
                     { type: stack, direction: vertical, gap: xs, children: [
-                        { type: typography, variant: caption, color: muted, content: (str/concat "Damping: " (math/round @entity.damping 3)) },
+                        { type: typography, variant: caption, color: muted, content: (str/concat @config.dampingLabel ": " (math/round @entity.damping 3)) },
                         { type: range-slider, min: 0.9, max: 1, step: 0.005, value: @entity.damping, showTooltip: true, action: "SET_DAMPING" }
-                      ] }
+                      ] },
+                    (if (and (== @config.forceLaw "mutual-gravity") @config.showGravitationalConstantSlider) { type: stack, direction: vertical, gap: xs, children: [
+                        { type: typography, variant: caption, color: muted, content: (str/concat @config.gravitationalConstantLabel ": " (math/round @entity.gravitationalConstant 3)) },
+                        { type: range-slider, min: @config.gravitationalConstantMin, max: @config.gravitationalConstantMax, step: @config.gravitationalConstantStep, value: @entity.gravitationalConstant, showTooltip: true, action: "SET_GRAVITATIONAL_CONSTANT" }
+                      ] } null)
                   ] },
                 { type: typography, variant: body, content: (str/concat "Sample body speed " (math/round @entity.sampleSpeed 2)) }
               ] }
@@ -130,6 +142,7 @@ orbital LearnLiveSimOrbital {
         (set @entity.running @config.running)
         (set @entity.gravity @config.gravity)
         (set @entity.damping @config.damping)
+        (set @entity.gravitationalConstant @config.gravitationalConstant)
         (set @entity.tickCount 0)
         (set @entity.sampleSpeed 0)
         (render-ui main {
@@ -152,13 +165,17 @@ orbital LearnLiveSimOrbital {
                 { type: physics-canvas, keyMap: { Space: TOGGLE_RUN, KeyR: RESET }, width: @config.width, height: @config.height, backgroundColor: @config.backgroundColor, bodies: @entity.bodies, showVelocity: @config.showVelocity, showForces: false, velocityScale: @config.velocityScale },
                 { type: stack, direction: vertical, gap: sm, children: [
                     { type: stack, direction: vertical, gap: xs, children: [
-                        { type: typography, variant: caption, color: muted, content: (str/concat "Gravity: " (math/round @entity.gravity 2)) },
+                        { type: typography, variant: caption, color: muted, content: (str/concat @config.gravityLabel ": " (math/round @entity.gravity 2)) },
                         { type: range-slider, min: -1, max: 1.5, step: 0.05, value: @entity.gravity, showTooltip: true, action: "SET_GRAVITY" }
                       ] },
                     { type: stack, direction: vertical, gap: xs, children: [
-                        { type: typography, variant: caption, color: muted, content: (str/concat "Damping: " (math/round @entity.damping 3)) },
+                        { type: typography, variant: caption, color: muted, content: (str/concat @config.dampingLabel ": " (math/round @entity.damping 3)) },
                         { type: range-slider, min: 0.9, max: 1, step: 0.005, value: @entity.damping, showTooltip: true, action: "SET_DAMPING" }
-                      ] }
+                      ] },
+                    (if (and (== @config.forceLaw "mutual-gravity") @config.showGravitationalConstantSlider) { type: stack, direction: vertical, gap: xs, children: [
+                        { type: typography, variant: caption, color: muted, content: (str/concat @config.gravitationalConstantLabel ": " (math/round @entity.gravitationalConstant 3)) },
+                        { type: range-slider, min: @config.gravitationalConstantMin, max: @config.gravitationalConstantMax, step: @config.gravitationalConstantStep, value: @entity.gravitationalConstant, showTooltip: true, action: "SET_GRAVITATIONAL_CONSTANT" }
+                      ] } null)
                   ] },
                 { type: typography, variant: body, content: (str/concat "Sample body speed " (math/round @entity.sampleSpeed 2)) }
               ] }
@@ -192,13 +209,17 @@ orbital LearnLiveSimOrbital {
                 { type: physics-canvas, keyMap: { Space: TOGGLE_RUN, KeyR: RESET }, width: @config.width, height: @config.height, backgroundColor: @config.backgroundColor, bodies: @entity.bodies, showVelocity: @config.showVelocity, showForces: false, velocityScale: @config.velocityScale },
                 { type: stack, direction: vertical, gap: sm, children: [
                     { type: stack, direction: vertical, gap: xs, children: [
-                        { type: typography, variant: caption, color: muted, content: (str/concat "Gravity: " (math/round @entity.gravity 2)) },
+                        { type: typography, variant: caption, color: muted, content: (str/concat @config.gravityLabel ": " (math/round @entity.gravity 2)) },
                         { type: range-slider, min: -1, max: 1.5, step: 0.05, value: @entity.gravity, showTooltip: true, action: "SET_GRAVITY" }
                       ] },
                     { type: stack, direction: vertical, gap: xs, children: [
-                        { type: typography, variant: caption, color: muted, content: (str/concat "Damping: " (math/round @entity.damping 3)) },
+                        { type: typography, variant: caption, color: muted, content: (str/concat @config.dampingLabel ": " (math/round @entity.damping 3)) },
                         { type: range-slider, min: 0.9, max: 1, step: 0.005, value: @entity.damping, showTooltip: true, action: "SET_DAMPING" }
-                      ] }
+                      ] },
+                    (if (and (== @config.forceLaw "mutual-gravity") @config.showGravitationalConstantSlider) { type: stack, direction: vertical, gap: xs, children: [
+                        { type: typography, variant: caption, color: muted, content: (str/concat @config.gravitationalConstantLabel ": " (math/round @entity.gravitationalConstant 3)) },
+                        { type: range-slider, min: @config.gravitationalConstantMin, max: @config.gravitationalConstantMax, step: @config.gravitationalConstantStep, value: @entity.gravitationalConstant, showTooltip: true, action: "SET_GRAVITATIONAL_CONSTANT" }
+                      ] } null)
                   ] },
                 { type: typography, variant: body, content: (str/concat "Sample body speed " (math/round @entity.sampleSpeed 2)) }
               ] }
@@ -228,13 +249,17 @@ orbital LearnLiveSimOrbital {
                 { type: physics-canvas, keyMap: { Space: TOGGLE_RUN, KeyR: RESET }, width: @config.width, height: @config.height, backgroundColor: @config.backgroundColor, bodies: @entity.bodies, showVelocity: @config.showVelocity, showForces: false, velocityScale: @config.velocityScale },
                 { type: stack, direction: vertical, gap: sm, children: [
                     { type: stack, direction: vertical, gap: xs, children: [
-                        { type: typography, variant: caption, color: muted, content: (str/concat "Gravity: " (math/round @entity.gravity 2)) },
+                        { type: typography, variant: caption, color: muted, content: (str/concat @config.gravityLabel ": " (math/round @entity.gravity 2)) },
                         { type: range-slider, min: -1, max: 1.5, step: 0.05, value: @entity.gravity, showTooltip: true, action: "SET_GRAVITY" }
                       ] },
                     { type: stack, direction: vertical, gap: xs, children: [
-                        { type: typography, variant: caption, color: muted, content: (str/concat "Damping: " (math/round @entity.damping 3)) },
+                        { type: typography, variant: caption, color: muted, content: (str/concat @config.dampingLabel ": " (math/round @entity.damping 3)) },
                         { type: range-slider, min: 0.9, max: 1, step: 0.005, value: @entity.damping, showTooltip: true, action: "SET_DAMPING" }
-                      ] }
+                      ] },
+                    (if (and (== @config.forceLaw "mutual-gravity") @config.showGravitationalConstantSlider) { type: stack, direction: vertical, gap: xs, children: [
+                        { type: typography, variant: caption, color: muted, content: (str/concat @config.gravitationalConstantLabel ": " (math/round @entity.gravitationalConstant 3)) },
+                        { type: range-slider, min: @config.gravitationalConstantMin, max: @config.gravitationalConstantMax, step: @config.gravitationalConstantStep, value: @entity.gravitationalConstant, showTooltip: true, action: "SET_GRAVITATIONAL_CONSTANT" }
+                      ] } null)
                   ] },
                 { type: typography, variant: body, content: (str/concat "Sample body speed " (math/round @entity.sampleSpeed 2)) }
               ] }
@@ -264,13 +289,17 @@ orbital LearnLiveSimOrbital {
                 { type: physics-canvas, keyMap: { Space: TOGGLE_RUN, KeyR: RESET }, width: @config.width, height: @config.height, backgroundColor: @config.backgroundColor, bodies: @entity.bodies, showVelocity: @config.showVelocity, showForces: false, velocityScale: @config.velocityScale },
                 { type: stack, direction: vertical, gap: sm, children: [
                     { type: stack, direction: vertical, gap: xs, children: [
-                        { type: typography, variant: caption, color: muted, content: (str/concat "Gravity: " (math/round @entity.gravity 2)) },
+                        { type: typography, variant: caption, color: muted, content: (str/concat @config.gravityLabel ": " (math/round @entity.gravity 2)) },
                         { type: range-slider, min: -1, max: 1.5, step: 0.05, value: @entity.gravity, showTooltip: true, action: "SET_GRAVITY" }
                       ] },
                     { type: stack, direction: vertical, gap: xs, children: [
-                        { type: typography, variant: caption, color: muted, content: (str/concat "Damping: " (math/round @entity.damping 3)) },
+                        { type: typography, variant: caption, color: muted, content: (str/concat @config.dampingLabel ": " (math/round @entity.damping 3)) },
                         { type: range-slider, min: 0.9, max: 1, step: 0.005, value: @entity.damping, showTooltip: true, action: "SET_DAMPING" }
-                      ] }
+                      ] },
+                    (if (and (== @config.forceLaw "mutual-gravity") @config.showGravitationalConstantSlider) { type: stack, direction: vertical, gap: xs, children: [
+                        { type: typography, variant: caption, color: muted, content: (str/concat @config.gravitationalConstantLabel ": " (math/round @entity.gravitationalConstant 3)) },
+                        { type: range-slider, min: @config.gravitationalConstantMin, max: @config.gravitationalConstantMax, step: @config.gravitationalConstantStep, value: @entity.gravitationalConstant, showTooltip: true, action: "SET_GRAVITATIONAL_CONSTANT" }
+                      ] } null)
                   ] },
                 { type: typography, variant: body, content: (str/concat "Sample body speed " (math/round @entity.sampleSpeed 2)) }
               ] }
@@ -283,6 +312,7 @@ orbital LearnLiveSimOrbital {
         (set @entity.running false)
         (set @entity.gravity @config.gravity)
         (set @entity.damping @config.damping)
+        (set @entity.gravitationalConstant @config.gravitationalConstant)
         (set @entity.tickCount 0)
         (set @entity.sampleSpeed 0)
         (render-ui main {
@@ -305,13 +335,17 @@ orbital LearnLiveSimOrbital {
                 { type: physics-canvas, keyMap: { Space: TOGGLE_RUN, KeyR: RESET }, width: @config.width, height: @config.height, backgroundColor: @config.backgroundColor, bodies: @entity.bodies, showVelocity: @config.showVelocity, showForces: false, velocityScale: @config.velocityScale },
                 { type: stack, direction: vertical, gap: sm, children: [
                     { type: stack, direction: vertical, gap: xs, children: [
-                        { type: typography, variant: caption, color: muted, content: (str/concat "Gravity: " (math/round @entity.gravity 2)) },
+                        { type: typography, variant: caption, color: muted, content: (str/concat @config.gravityLabel ": " (math/round @entity.gravity 2)) },
                         { type: range-slider, min: -1, max: 1.5, step: 0.05, value: @entity.gravity, showTooltip: true, action: "SET_GRAVITY" }
                       ] },
                     { type: stack, direction: vertical, gap: xs, children: [
-                        { type: typography, variant: caption, color: muted, content: (str/concat "Damping: " (math/round @entity.damping 3)) },
+                        { type: typography, variant: caption, color: muted, content: (str/concat @config.dampingLabel ": " (math/round @entity.damping 3)) },
                         { type: range-slider, min: 0.9, max: 1, step: 0.005, value: @entity.damping, showTooltip: true, action: "SET_DAMPING" }
-                      ] }
+                      ] },
+                    (if (and (== @config.forceLaw "mutual-gravity") @config.showGravitationalConstantSlider) { type: stack, direction: vertical, gap: xs, children: [
+                        { type: typography, variant: caption, color: muted, content: (str/concat @config.gravitationalConstantLabel ": " (math/round @entity.gravitationalConstant 3)) },
+                        { type: range-slider, min: @config.gravitationalConstantMin, max: @config.gravitationalConstantMax, step: @config.gravitationalConstantStep, value: @entity.gravitationalConstant, showTooltip: true, action: "SET_GRAVITATIONAL_CONSTANT" }
+                      ] } null)
                   ] },
                 { type: typography, variant: body, content: (str/concat "Sample body speed " (math/round @entity.sampleSpeed 2)) }
               ] }
@@ -341,13 +375,17 @@ orbital LearnLiveSimOrbital {
                 { type: physics-canvas, keyMap: { Space: TOGGLE_RUN, KeyR: RESET }, width: @config.width, height: @config.height, backgroundColor: @config.backgroundColor, bodies: @entity.bodies, showVelocity: @config.showVelocity, showForces: false, velocityScale: @config.velocityScale },
                 { type: stack, direction: vertical, gap: sm, children: [
                     { type: stack, direction: vertical, gap: xs, children: [
-                        { type: typography, variant: caption, color: muted, content: (str/concat "Gravity: " (math/round @entity.gravity 2)) },
+                        { type: typography, variant: caption, color: muted, content: (str/concat @config.gravityLabel ": " (math/round @entity.gravity 2)) },
                         { type: range-slider, min: -1, max: 1.5, step: 0.05, value: @entity.gravity, showTooltip: true, action: "SET_GRAVITY" }
                       ] },
                     { type: stack, direction: vertical, gap: xs, children: [
-                        { type: typography, variant: caption, color: muted, content: (str/concat "Damping: " (math/round @entity.damping 3)) },
+                        { type: typography, variant: caption, color: muted, content: (str/concat @config.dampingLabel ": " (math/round @entity.damping 3)) },
                         { type: range-slider, min: 0.9, max: 1, step: 0.005, value: @entity.damping, showTooltip: true, action: "SET_DAMPING" }
-                      ] }
+                      ] },
+                    (if (and (== @config.forceLaw "mutual-gravity") @config.showGravitationalConstantSlider) { type: stack, direction: vertical, gap: xs, children: [
+                        { type: typography, variant: caption, color: muted, content: (str/concat @config.gravitationalConstantLabel ": " (math/round @entity.gravitationalConstant 3)) },
+                        { type: range-slider, min: @config.gravitationalConstantMin, max: @config.gravitationalConstantMax, step: @config.gravitationalConstantStep, value: @entity.gravitationalConstant, showTooltip: true, action: "SET_GRAVITATIONAL_CONSTANT" }
+                      ] } null)
                   ] },
                 { type: typography, variant: body, content: (str/concat "Sample body speed " (math/round @entity.sampleSpeed 2)) }
               ] }
@@ -376,28 +414,72 @@ orbital LearnLiveSimOrbital {
                 { type: physics-canvas, keyMap: { Space: TOGGLE_RUN, KeyR: RESET }, width: @config.width, height: @config.height, backgroundColor: @config.backgroundColor, bodies: @entity.bodies, showVelocity: @config.showVelocity, showForces: false, velocityScale: @config.velocityScale },
                 { type: stack, direction: vertical, gap: sm, children: [
                     { type: stack, direction: vertical, gap: xs, children: [
-                        { type: typography, variant: caption, color: muted, content: (str/concat "Gravity: " (math/round @entity.gravity 2)) },
+                        { type: typography, variant: caption, color: muted, content: (str/concat @config.gravityLabel ": " (math/round @entity.gravity 2)) },
                         { type: range-slider, min: -1, max: 1.5, step: 0.05, value: @entity.gravity, showTooltip: true, action: "SET_GRAVITY" }
                       ] },
                     { type: stack, direction: vertical, gap: xs, children: [
-                        { type: typography, variant: caption, color: muted, content: (str/concat "Damping: " (math/round @entity.damping 3)) },
+                        { type: typography, variant: caption, color: muted, content: (str/concat @config.dampingLabel ": " (math/round @entity.damping 3)) },
                         { type: range-slider, min: 0.9, max: 1, step: 0.005, value: @entity.damping, showTooltip: true, action: "SET_DAMPING" }
-                      ] }
+                      ] },
+                    (if (and (== @config.forceLaw "mutual-gravity") @config.showGravitationalConstantSlider) { type: stack, direction: vertical, gap: xs, children: [
+                        { type: typography, variant: caption, color: muted, content: (str/concat @config.gravitationalConstantLabel ": " (math/round @entity.gravitationalConstant 3)) },
+                        { type: range-slider, min: @config.gravitationalConstantMin, max: @config.gravitationalConstantMax, step: @config.gravitationalConstantStep, value: @entity.gravitationalConstant, showTooltip: true, action: "SET_GRAVITATIONAL_CONSTANT" }
+                      ] } null)
                   ] },
                 { type: typography, variant: body, content: (str/concat "Sample body speed " (math/round @entity.sampleSpeed 2)) }
               ] }
           ]
         })
-    }
 
-    ticks {
-      liveSimTick every 32ms
-        when @entity.running
+      SET_GRAVITATIONAL_CONSTANT -> idle when (== @entity.active true)
+        (set @entity.gravitationalConstant (math/clamp ?value @config.gravitationalConstantMin @config.gravitationalConstantMax))
+        (render-ui main {
+          type: box
+          padding: md
+          children: [
+            { type: stack, direction: vertical, gap: md, children: [
+                { type: stack, direction: horizontal, justify: between, align: start, gap: md, children: [
+                    { type: stack, direction: vertical, gap: xs, children: [
+                        { type: typography, variant: h4, content: @entity.title },
+                        (if (== @config.summary "") null { type: typography, variant: body2, color: muted, content: @config.summary })
+                      ] },
+                    { type: badge, label: (if @entity.running "Running" "Paused"), variant: (if @entity.running "primary" "neutral") }
+                  ] },
+                { type: stack, direction: horizontal, align: center, gap: sm, wrap: true, children: [
+                    (if @entity.running { type: button, action: TOGGLE_RUN, label: (i18n/t "pause"), icon: "pause", variant: primary, aria-pressed: "true" } { type: button, action: TOGGLE_RUN, label: (i18n/t "play"), icon: "play", variant: primary, aria-pressed: "false" }),
+                    { type: button, action: RESET, label: (i18n/t "reset"), icon: "rotate-ccw", variant: ghost },
+                    { type: typography, variant: caption, color: muted, content: (str/concat "Tick " @entity.tickCount) }
+                  ] },
+                { type: physics-canvas, keyMap: { Space: TOGGLE_RUN, KeyR: RESET }, width: @config.width, height: @config.height, backgroundColor: @config.backgroundColor, bodies: @entity.bodies, showVelocity: @config.showVelocity, showForces: false, velocityScale: @config.velocityScale },
+                { type: stack, direction: vertical, gap: sm, children: [
+                    { type: stack, direction: vertical, gap: xs, children: [
+                        { type: typography, variant: caption, color: muted, content: (str/concat @config.gravityLabel ": " (math/round @entity.gravity 2)) },
+                        { type: range-slider, min: -1, max: 1.5, step: 0.05, value: @entity.gravity, showTooltip: true, action: "SET_GRAVITY" }
+                      ] },
+                    { type: stack, direction: vertical, gap: xs, children: [
+                        { type: typography, variant: caption, color: muted, content: (str/concat @config.dampingLabel ": " (math/round @entity.damping 3)) },
+                        { type: range-slider, min: 0.9, max: 1, step: 0.005, value: @entity.damping, showTooltip: true, action: "SET_GRAVITATIONAL_CONSTANT" }
+                      ] },
+                    (if (and (== @config.forceLaw "mutual-gravity") @config.showGravitationalConstantSlider) { type: stack, direction: vertical, gap: xs, children: [
+                        { type: typography, variant: caption, color: muted, content: (str/concat @config.gravitationalConstantLabel ": " (math/round @entity.gravitationalConstant 3)) },
+                        { type: range-slider, min: @config.gravitationalConstantMin, max: @config.gravitationalConstantMax, step: @config.gravitationalConstantStep, value: @entity.gravitationalConstant, showTooltip: true, action: "SET_GRAVITATIONAL_CONSTANT" }
+                      ] } null)
+                  ] },
+                { type: typography, variant: body, content: (str/concat "Sample body speed " (math/round @entity.sampleSpeed 2)) }
+              ] }
+          ]
+        })
+
+      ADVANCE -> idle when (== @entity.running true)
         (set @entity.bodies (array/map @entity.bodies (fn b
           (let (
             (r (object/get @b radius))
-            (nvx (* (object/get @b vx) @entity.damping))
-            (nvy (* (+ (object/get @b vy) @entity.gravity) @entity.damping))
+            (ax (if (== @config.forceLaw "mutual-gravity") (array/reduce @entity.bodies 0 (fn acc o (let ((dx (- (object/get @o x) (object/get @b x))) (dy (- (object/get @o y) (object/get @b y)))) (let ((d2 (+ (+ (* @dx @dx) (* @dy @dy)) (* @config.softening @config.softening)))) (if (<= @d2 0) @acc (+ @acc (* (* @entity.gravitationalConstant (default (object/get @o mass) 1)) (* @dx (default (math/pow @d2 -1.5) 0))))))))) 0))
+            (ay (if (== @config.forceLaw "mutual-gravity") (array/reduce @entity.bodies 0 (fn acc o (let ((dx (- (object/get @o x) (object/get @b x))) (dy (- (object/get @o y) (object/get @b y)))) (let ((d2 (+ (+ (* @dx @dx) (* @dy @dy)) (* @config.softening @config.softening)))) (if (<= @d2 0) @acc (+ @acc (* (* @entity.gravitationalConstant (default (object/get @o mass) 1)) (* @dy (default (math/pow @d2 -1.5) 0))))))))) 0))
+          )
+          (let (
+            (nvx (* (+ (object/get @b vx) @ax) @entity.damping))
+            (nvy (* (+ (+ (object/get @b vy) @entity.gravity) @ay) @entity.damping))
           )
           (let (
             (nx (+ (object/get @b x) @nvx))
@@ -412,7 +494,7 @@ orbital LearnLiveSimOrbital {
             y: (math/clamp @ny @r (- @config.height @r)),
             vx: (if @hitx (* @nvx (* -1 @config.restitution)) @nvx),
             vy: (if @hity (* @nvy (* -1 @config.restitution)) @nvy)
-          })))))))
+          }))))))))
         (set @entity.tickCount (+ @entity.tickCount 1))
         (set @entity.sampleSpeed (let (
             (s (array/first @entity.bodies))
@@ -438,13 +520,17 @@ orbital LearnLiveSimOrbital {
                 { type: physics-canvas, keyMap: { Space: TOGGLE_RUN, KeyR: RESET }, width: @config.width, height: @config.height, backgroundColor: @config.backgroundColor, bodies: @entity.bodies, showVelocity: @config.showVelocity, showForces: false, velocityScale: @config.velocityScale },
                 { type: stack, direction: vertical, gap: sm, children: [
                     { type: stack, direction: vertical, gap: xs, children: [
-                        { type: typography, variant: caption, color: muted, content: (str/concat "Gravity: " (math/round @entity.gravity 2)) },
+                        { type: typography, variant: caption, color: muted, content: (str/concat @config.gravityLabel ": " (math/round @entity.gravity 2)) },
                         { type: range-slider, min: -1, max: 1.5, step: 0.05, value: @entity.gravity, showTooltip: true, action: "SET_GRAVITY" }
                       ] },
                     { type: stack, direction: vertical, gap: xs, children: [
-                        { type: typography, variant: caption, color: muted, content: (str/concat "Damping: " (math/round @entity.damping 3)) },
+                        { type: typography, variant: caption, color: muted, content: (str/concat @config.dampingLabel ": " (math/round @entity.damping 3)) },
                         { type: range-slider, min: 0.9, max: 1, step: 0.005, value: @entity.damping, showTooltip: true, action: "SET_DAMPING" }
-                      ] }
+                      ] },
+                    (if (and (== @config.forceLaw "mutual-gravity") @config.showGravitationalConstantSlider) { type: stack, direction: vertical, gap: xs, children: [
+                        { type: typography, variant: caption, color: muted, content: (str/concat @config.gravitationalConstantLabel ": " (math/round @entity.gravitationalConstant 3)) },
+                        { type: range-slider, min: @config.gravitationalConstantMin, max: @config.gravitationalConstantMax, step: @config.gravitationalConstantStep, value: @entity.gravitationalConstant, showTooltip: true, action: "SET_GRAVITATIONAL_CONSTANT" }
+                      ] } null)
                   ] },
                 { type: typography, variant: body, content: (str/concat "Sample body speed " (math/round @entity.sampleSpeed 2)) }
               ] }
@@ -452,7 +538,17 @@ orbital LearnLiveSimOrbital {
         })
     }
 
+    ticks {
+      liveSimTick every 32ms
+        when @entity.running
+        (emit ADVANCE {})
+    }
+
     listens {
+      ADVANCE {
+      }
+        @description "Internal one-step integration of the particle system; the tick emits it and tests drive it directly. Not a learner control."
+        @tier "presentation"
       MODE_SELECTED {
         mode : string
       }
@@ -483,16 +579,25 @@ orbital LearnLiveSimOrbital {
       SET_GRAVITY {
         value : number!
       }
-        @description "Learner dragged the gravity slider — value is the new downward acceleration applied to every body each tick."
+        @description "Learner dragged the gravity slider — value is the new downward acceleration (position units per tick squared) applied to every body each tick."
+        @tier "domain"
+      SET_GRAVITATIONAL_CONSTANT {
+        value : number!
+      }
+        @description "Learner dragged the gravitational-constant slider (shown only when forceLaw is mutual-gravity and showGravitationalConstantSlider is on) — value is the new G, clamped to the slider range and used by every following integration step."
         @tier "domain"
       SET_DAMPING {
         value : number!
       }
-        @description "Learner dragged the damping slider — value is the new fraction of velocity retained each tick (air resistance)."
+        @description "Learner dragged the damping slider — value is the new dimensionless fraction of velocity retained each tick (air resistance)."
         @tier "domain"
     }
 
     emits {
+      ADVANCE -> internal {
+      }
+        @description "Internal: one integration step, emitted by the tick."
+        @tier "presentation"
       RUN_TOGGLED -> external {
         running : boolean
       }
@@ -530,23 +635,63 @@ orbital LearnLiveSimOrbital {
         @tier "domain"
       gravity : number = 0.4
         @label "Gravity"
-        @description "Initial downward acceleration added to each body's vy every tick; adjustable live via the Gravity slider."
+        @description "Initial uniform downward acceleration in position units per tick squared, added to each body's vy every tick (the unit text comes from the config labels); adjustable live via the Gravity slider."
         @tier "domain"
       damping : number = 0.995
         @label "Damping"
-        @description "Initial fraction of velocity retained each tick (air resistance); adjustable live via the Damping slider."
+        @description "Initial dimensionless fraction (0.9 to 1) of velocity retained each tick (air resistance); adjustable live via the Damping slider."
+        @tier "domain"
+      forceLaw : "none" | "mutual-gravity" = "none"
+        @label "Force Law"
+        @description "Pairwise force between bodies: none keeps bodies independent (uniform gravity only); mutual-gravity makes every body attract every other with acceleration G times the other body's mass times the separation vector over (distance squared plus softening squared) to the 3/2, added to uniform gravity. Units are those of the config labels."
+        @tier "domain"
+      gravitationalConstant : number = 1
+        @label "Gravitational Constant"
+        @description "G in the mutual-gravity law, in the config's own position, velocity and mass units per tick (acceleration = G x mass / length squared); ignored unless forceLaw is mutual-gravity."
+        @tier "domain"
+      gravityLabel : string = "Gravity"
+        @label "Gravity Label"
+        @description "Caption text of the gravity slider, shown before the current value; put the unit and scale here, for example Gravity (px per tick squared)."
+        @tier "presentation"
+      dampingLabel : string = "Damping"
+        @label "Damping Label"
+        @description "Caption text of the damping slider, shown before the current value; put the unit and scale here."
+        @tier "presentation"
+      showGravitationalConstantSlider : boolean = false
+        @label "Show G Slider"
+        @description "Show a slider for the gravitational constant G under the damping slider; used only when forceLaw is mutual-gravity."
+        @tier "presentation"
+      gravitationalConstantLabel : string = "Gravitational constant"
+        @label "G Label"
+        @description "Caption text of the G slider, shown before the current value; put the unit and scale here."
+        @tier "presentation"
+      gravitationalConstantMin : number = 0
+        @label "G Slider Min"
+        @description "Lowest G the slider offers, in the same units as gravitationalConstant; SET_GRAVITATIONAL_CONSTANT clamps to it."
+        @tier "presentation"
+      gravitationalConstantMax : number = 1000
+        @label "G Slider Max"
+        @description "Highest G the slider offers, in the same units as gravitationalConstant; SET_GRAVITATIONAL_CONSTANT clamps to it."
+        @tier "presentation"
+      gravitationalConstantStep : number = 1
+        @label "G Slider Step"
+        @description "Increment of the G slider, in the same units as gravitationalConstant."
+        @tier "presentation"
+      softening : number = 0
+        @label "Softening Length"
+        @description "Length, in the same position units as the bodies' x and y, added in quadrature to every separation so close encounters stay finite; 0 gives the pure inverse-square law. Ignored unless forceLaw is mutual-gravity."
         @tier "domain"
       restitution : number = 0.78
         @label "Restitution"
-        @description "Fraction of speed kept when a body bounces off a wall."
+        @description "Dimensionless fraction (0 to 1) of speed kept when a body bounces off a wall."
         @tier "domain"
       width : number = 600
         @label "Width"
-        @description "Simulation width in pixels; bounds the bounce."
+        @description "Simulation width in canvas pixels, which are also the position units of the bodies; bounds the bounce."
         @tier "presentation"
       height : number = 400
         @label "Height"
-        @description "Simulation height in pixels; bounds the bounce."
+        @description "Simulation height in canvas pixels, which are also the position units of the bodies; bounds the bounce."
         @tier "presentation"
       backgroundColor : string = ""
         @label "Background Color"
@@ -558,7 +703,7 @@ orbital LearnLiveSimOrbital {
         @tier "presentation"
       velocityScale : number = 8
         @label "Velocity Scale"
-        @description "Length multiplier for the velocity arrows."
+        @description "Dimensionless multiplier turning a velocity (position units per tick) into arrow length in pixels."
         @tier "presentation"
       bodies : [LiveSimBody] = [
         { id: "ball-a", x: 100, y: 60, radius: 14, color: "series-1", vx: 4, vy: 0 },
@@ -566,7 +711,7 @@ orbital LearnLiveSimOrbital {
         { id: "ball-c", x: 420, y: 40, radius: 11, color: "series-3", vx: 2, vy: -1 }
       ]
         @label "Bodies"
-        @description "Initial bodies; each carries position (x,y), radius, color, and velocity (vx,vy). Restored on Reset. Used when rosterSource is config."
+        @description "Initial bodies; each carries position (x,y) and radius in canvas pixels, color, velocity (vx,vy) in pixels per tick, and an optional mass in the config's own mass unit (default 1, used only by mutual-gravity). Restored on Reset. Used when rosterSource is config."
         @tier "presentation"
     }
   }

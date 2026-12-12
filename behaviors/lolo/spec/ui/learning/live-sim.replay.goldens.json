@@ -1,0 +1,690 @@
+{
+ "atom": "../ui/learning/atoms/std-learn-live-sim.lolo",
+ "trait": "LiveSimSim",
+ "cases": [
+  {
+   "id": "mutual gravity config: init loads two equal-mass bodies at rest (tick not fireable by the runner)",
+   "config": {
+    "forceLaw": "mutual-gravity",
+    "gravitationalConstant": 100,
+    "softening": 0,
+    "gravity": 0,
+    "damping": 1,
+    "running": true,
+    "bodies": [
+     {
+      "id": "a",
+      "x": 100,
+      "y": 200,
+      "radius": 5,
+      "color": "series-1",
+      "vx": 0,
+      "vy": 0,
+      "mass": 1
+     },
+     {
+      "id": "b",
+      "x": 200,
+      "y": 200,
+      "radius": 5,
+      "color": "series-2",
+      "vx": 0,
+      "vy": 0,
+      "mass": 1
+     }
+    ]
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "INIT",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "entity": {
+       "tickCount": 0,
+       "running": true,
+       "sampleSpeed": 0,
+       "bodies": [
+        {
+         "id": "a",
+         "x": 100,
+         "y": 200,
+         "radius": 5,
+         "color": "series-1",
+         "vx": 0,
+         "vy": 0,
+         "mass": 1
+        },
+        {
+         "id": "b",
+         "x": 200,
+         "y": 200,
+         "radius": 5,
+         "color": "series-2",
+         "vx": 0,
+         "vy": 0,
+         "mass": 1
+        }
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: default force law init loads the same bodies unchanged",
+   "config": {
+    "gravity": 0,
+    "damping": 1,
+    "running": true,
+    "bodies": [
+     {
+      "id": "a",
+      "x": 100,
+      "y": 200,
+      "radius": 5,
+      "color": "series-1",
+      "vx": 0,
+      "vy": 0
+     },
+     {
+      "id": "b",
+      "x": 200,
+      "y": 200,
+      "radius": 5,
+      "color": "series-2",
+      "vx": 0,
+      "vy": 0
+     }
+    ]
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "INIT",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "entity": {
+       "tickCount": 0,
+       "running": true,
+       "sampleSpeed": 0,
+       "bodies": [
+        {
+         "id": "a",
+         "x": 100,
+         "y": 200,
+         "radius": 5,
+         "color": "series-1",
+         "vx": 0,
+         "vy": 0
+        },
+        {
+         "id": "b",
+         "x": 200,
+         "y": 200,
+         "radius": 5,
+         "color": "series-2",
+         "vx": 0,
+         "vy": 0
+        }
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "ADVANCE: uniform gravity 0.5 adds 0.5 to vy and moves y by the new vy",
+   "config": {
+    "gravity": 0.5,
+    "damping": 1,
+    "running": true,
+    "bodies": [
+     {
+      "id": "a",
+      "x": 100,
+      "y": 200,
+      "radius": 5,
+      "color": "series-1",
+      "vx": 0,
+      "vy": 0
+     }
+    ]
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "INIT",
+     "payload": {},
+     "expect": {
+      "fired": true
+     }
+    },
+    {
+     "from": "idle",
+     "event": "ADVANCE",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "entity": {
+       "tickCount": 1,
+       "bodies": [
+        {
+         "id": "a",
+         "x": 100,
+         "y": 200.5,
+         "radius": 5,
+         "color": "series-1",
+         "vx": 0,
+         "vy": 0.5
+        }
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "ADVANCE: mutual gravity pulls equal masses together with equal and opposite G*m*d/(d^2)^1.5 = 0.01",
+   "config": {
+    "forceLaw": "mutual-gravity",
+    "gravitationalConstant": 100,
+    "softening": 0,
+    "gravity": 0,
+    "damping": 1,
+    "running": true,
+    "bodies": [
+     {
+      "id": "a",
+      "x": 100,
+      "y": 200,
+      "radius": 5,
+      "color": "series-1",
+      "vx": 0,
+      "vy": 0,
+      "mass": 1
+     },
+     {
+      "id": "b",
+      "x": 200,
+      "y": 200,
+      "radius": 5,
+      "color": "series-1",
+      "vx": 0,
+      "vy": 0,
+      "mass": 1
+     }
+    ]
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "INIT",
+     "payload": {},
+     "expect": {
+      "fired": true
+     }
+    },
+    {
+     "from": "idle",
+     "event": "ADVANCE",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "entity": {
+       "tickCount": 1,
+       "bodies": [
+        {
+         "id": "a",
+         "x": 100.01,
+         "y": 200,
+         "radius": 5,
+         "color": "series-1",
+         "vx": 0.009999999999999998,
+         "vy": 0,
+         "mass": 1
+        },
+        {
+         "id": "b",
+         "x": 199.99,
+         "y": 200,
+         "radius": 5,
+         "color": "series-1",
+         "vx": -0.009999999999999998,
+         "vy": 0,
+         "mass": 1
+        }
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "ADVANCE: wall bounce clamps to the wall and reverses vx scaled by restitution",
+   "config": {
+    "gravity": 0,
+    "damping": 1,
+    "restitution": 0.5,
+    "width": 600,
+    "height": 400,
+    "running": true,
+    "bodies": [
+     {
+      "id": "a",
+      "x": 597,
+      "y": 200,
+      "radius": 5,
+      "color": "series-1",
+      "vx": 10,
+      "vy": 0
+     }
+    ]
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "INIT",
+     "payload": {},
+     "expect": {
+      "fired": true
+     }
+    },
+    {
+     "from": "idle",
+     "event": "ADVANCE",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "entity": {
+       "tickCount": 1,
+       "bodies": [
+        {
+         "id": "a",
+         "x": 595,
+         "y": 200,
+         "radius": 5,
+         "color": "series-1",
+         "vx": -5,
+         "vy": 0
+        }
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: ADVANCE while paused changes nothing",
+   "config": {
+    "gravity": 0.5,
+    "damping": 1,
+    "running": false,
+    "bodies": [
+     {
+      "id": "a",
+      "x": 100,
+      "y": 200,
+      "radius": 5,
+      "color": "series-1",
+      "vx": 0,
+      "vy": 0
+     }
+    ]
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "INIT",
+     "payload": {},
+     "expect": {
+      "fired": true
+     }
+    },
+    {
+     "from": "idle",
+     "event": "ADVANCE",
+     "payload": {},
+     "expect": {
+      "fired": false,
+      "entity": {
+       "tickCount": 0,
+       "bodies": [
+        {
+         "id": "a",
+         "x": 100,
+         "y": 200,
+         "radius": 5,
+         "color": "series-1",
+         "vx": 0,
+         "vy": 0
+        }
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "config": {
+    "forceLaw": "mutual-gravity",
+    "gravitationalConstant": 100,
+    "softening": 0,
+    "gravity": 0.5,
+    "damping": 1,
+    "running": true,
+    "bodies": [
+     {
+      "id": "a",
+      "x": 100,
+      "y": 200,
+      "radius": 5,
+      "color": "series-1",
+      "vx": 0,
+      "vy": 0,
+      "mass": 1
+     },
+     {
+      "id": "b",
+      "x": 200,
+      "y": 200,
+      "radius": 5,
+      "color": "series-1",
+      "vx": 0,
+      "vy": 0,
+      "mass": 1
+     }
+    ],
+    "gravityLabel": "Gravity (px per tick squared)",
+    "dampingLabel": "Retention per tick"
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "INIT",
+     "payload": {},
+     "options": {
+      "render": true,
+      "renderProps": true
+     },
+     "expect": {
+      "fired": true,
+      "rendered": [
+       {
+        "slot": "main",
+        "props": {
+         "children.0.children.3.children.0.children.0.content": "Gravity (px per tick squared): 0.5",
+         "children.0.children.3.children.1.children.0.content": "Retention per tick: 1"
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "id": "custom gravityLabel and dampingLabel reach the rendered slider captions"
+  },
+  {
+   "config": {
+    "forceLaw": "mutual-gravity",
+    "gravitationalConstant": 100,
+    "softening": 0,
+    "gravity": 0.4,
+    "damping": 0.995,
+    "running": true,
+    "bodies": [
+     {
+      "id": "a",
+      "x": 100,
+      "y": 200,
+      "radius": 5,
+      "color": "series-1",
+      "vx": 0,
+      "vy": 0,
+      "mass": 1
+     },
+     {
+      "id": "b",
+      "x": 200,
+      "y": 200,
+      "radius": 5,
+      "color": "series-1",
+      "vx": 0,
+      "vy": 0,
+      "mass": 1
+     }
+    ]
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "INIT",
+     "payload": {},
+     "options": {
+      "render": true,
+      "renderProps": true
+     },
+     "expect": {
+      "fired": true,
+      "rendered": [
+       {
+        "slot": "main",
+        "props": {
+         "children.0.children.3.children.0.children.0.content": "Gravity: 0.4",
+         "children.0.children.3.children.1.children.0.content": "Damping: 0.995"
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "id": "control: default labels reproduce the Gravity and Damping captions"
+  },
+  {
+   "config": {
+    "forceLaw": "mutual-gravity",
+    "gravitationalConstant": 100,
+    "softening": 0,
+    "gravity": 0,
+    "damping": 1,
+    "running": true,
+    "bodies": [
+     {
+      "id": "a",
+      "x": 100,
+      "y": 200,
+      "radius": 5,
+      "color": "series-1",
+      "vx": 0,
+      "vy": 0,
+      "mass": 1
+     },
+     {
+      "id": "b",
+      "x": 200,
+      "y": 200,
+      "radius": 5,
+      "color": "series-1",
+      "vx": 0,
+      "vy": 0,
+      "mass": 1
+     }
+    ],
+    "showGravitationalConstantSlider": true,
+    "gravitationalConstantLabel": "G (px cubed per mass per tick squared)",
+    "gravitationalConstantMax": 500
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "INIT",
+     "payload": {},
+     "options": {
+      "render": true,
+      "renderProps": true
+     },
+     "expect": {
+      "fired": true,
+      "rendered": [
+       {
+        "slot": "main",
+        "props": {
+         "children.0.children.3.children.2.children.0.content": "G (px cubed per mass per tick squared): 100",
+         "children.0.children.3.children.2.children.1.type": "range-slider",
+         "children.0.children.3.children.2.children.1.max": 500
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "id": "mutual gravity with showGravitationalConstantSlider renders the G slider with its label and value"
+  },
+  {
+   "config": {
+    "forceLaw": "mutual-gravity",
+    "gravitationalConstant": 100,
+    "softening": 0,
+    "gravity": 0,
+    "damping": 1,
+    "running": true,
+    "bodies": [
+     {
+      "id": "a",
+      "x": 100,
+      "y": 200,
+      "radius": 5,
+      "color": "series-1",
+      "vx": 0,
+      "vy": 0,
+      "mass": 1
+     },
+     {
+      "id": "b",
+      "x": 200,
+      "y": 200,
+      "radius": 5,
+      "color": "series-1",
+      "vx": 0,
+      "vy": 0,
+      "mass": 1
+     }
+    ]
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "INIT",
+     "payload": {},
+     "options": {
+      "render": true,
+      "renderProps": true
+     },
+     "expect": {
+      "fired": true,
+      "rendered": [
+       {
+        "slot": "main",
+        "props": {
+         "children.0.children.3.children.1.children.0.content": "Damping: 1"
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "id": "control: G slider is hidden by default so the Damping caption is the last slider"
+  },
+  {
+   "id": "SET_GRAVITATIONAL_CONSTANT changes G and the next ADVANCE uses it (G=200 gives 0.02)",
+   "config": {
+    "forceLaw": "mutual-gravity",
+    "gravitationalConstant": 100,
+    "softening": 0,
+    "gravity": 0,
+    "damping": 1,
+    "running": true,
+    "bodies": [
+     {
+      "id": "a",
+      "x": 100,
+      "y": 200,
+      "radius": 5,
+      "color": "series-1",
+      "vx": 0,
+      "vy": 0,
+      "mass": 1
+     },
+     {
+      "id": "b",
+      "x": 200,
+      "y": 200,
+      "radius": 5,
+      "color": "series-1",
+      "vx": 0,
+      "vy": 0,
+      "mass": 1
+     }
+    ],
+    "showGravitationalConstantSlider": true
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "INIT",
+     "payload": {},
+     "expect": {
+      "fired": true
+     }
+    },
+    {
+     "from": "idle",
+     "event": "SET_GRAVITATIONAL_CONSTANT",
+     "payload": {
+      "value": 200
+     },
+     "expect": {
+      "fired": true,
+      "entity": {
+       "gravitationalConstant": 200
+      }
+     }
+    },
+    {
+     "from": "idle",
+     "event": "ADVANCE",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "entity": {
+       "tickCount": 1,
+       "bodies": [
+        {
+         "id": "a",
+         "x": 100.02,
+         "y": 200,
+         "radius": 5,
+         "color": "series-1",
+         "vx": 0.019999999999999997,
+         "vy": 0,
+         "mass": 1
+        },
+        {
+         "id": "b",
+         "x": 199.98,
+         "y": 200,
+         "radius": 5,
+         "color": "series-1",
+         "vx": -0.019999999999999997,
+         "vy": 0,
+         "mass": 1
+        }
+       ]
+      }
+     }
+    }
+   ]
+  }
+ ]
+}

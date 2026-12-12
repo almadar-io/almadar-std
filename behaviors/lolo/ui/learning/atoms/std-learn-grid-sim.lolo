@@ -27,6 +27,7 @@ orbital GridSimOrbital {
     cells : [number] = []
     generation : number = 0
     aliveCount : number = 0
+    metric : number = 0
     running : boolean = false
     speed : number = 1
     elapsedMs : number = 0
@@ -47,8 +48,19 @@ orbital GridSimOrbital {
         (set @entity.taskText @config.taskText)
         (set @entity.generation 0)
         (set @entity.running @config.autoRun)
-        (set @entity.cells (array/map (array/range 0 (* @entity.rows @entity.cols)) (fn (i) (if (array/includes @entity.seeds @i) 1 0))))
+        (set @entity.cells (array/map (array/range 0 (* @entity.rows @entity.cols)) (fn (i) (if (array/includes @entity.seeds @i) 1 (if (array/includes @config.groupBSeeds @i) 0.5 0)))))
         (set @entity.aliveCount (array/len (array/filter @entity.cells (fn v (> @v 0.05)))))
+        (set @entity.metric (if (== @entity.rule "schelling") (let ((agents (array/count @entity.cells (fn v (> @v 0.05)))) (unhappy (array/count (array/range 0 (* @entity.rows @entity.cols)) (fn (i) (let (
+                (r (default (math/floor (default (/ @i @entity.cols) 0)) 0))
+                (c (default (math/mod @i @entity.cols) 0))
+                (v (default (array/nth @entity.cells @i) 0))
+                (nb (array/map (array/range 0 9) (fn (k)
+                  (let ((nr (+ @r (- (default (math/floor (default (/ @k 3) 0)) 0) 1))) (nc (+ @c (- (default (math/mod @k 3) 0) 1))))
+                    (default (if (and (!= @k 4) (and (>= @nr 0) (and (< @nr @entity.rows) (and (>= @nc 0) (< @nc @entity.cols))))) (array/nth @entity.cells (+ (* @nr @entity.cols) @nc)) 0) 0)))))
+                (occ (array/count @nb (fn x (> (default @x 0) 0.05))))
+                (same (array/count @nb (fn x (< (math/abs (- (default @x 0) @v)) 0.1))))
+              )
+              (and (> @v 0.05) (and (> @occ 0) (< (* 100 @same) (* @config.tolerance @occ))))))))) (if (> @agents 0) (math/round (/ (* 100 @unhappy) @agents) 0) 0)) 0))
         (set @entity.cellShapes (array/map (array/range 0 (* @entity.rows @entity.cols)) (fn (i)
           (let (
               (r (math/floor (default (/ @i @entity.cols) 0)))
@@ -79,7 +91,7 @@ orbital GridSimOrbital {
                         { type: button, action: SPEED_SET, actionPayload: { speed: 2 }, label: (i18n/t "speed2"), size: sm, variant: (if (== @entity.speed 2) "secondary" "ghost"), aria-pressed: (if (== @entity.speed 2) "true" "false") },
                         { type: button, action: SPEED_SET, actionPayload: { speed: 4 }, label: (i18n/t "speed4"), size: sm, variant: (if (== @entity.speed 4) "secondary" "ghost"), aria-pressed: (if (== @entity.speed 4) "true" "false") }
                       ] },
-                    { type: typography, variant: caption, color: muted, content: (str/concat "Generation " @entity.generation " · " @entity.aliveCount " active") }
+                    { type: typography, variant: caption, color: muted, content: (str/concat "Generation " @entity.generation " · " @entity.aliveCount " " @config.censusLabel (if (== @config.metricLabel "") "" (str/concat " · " @config.metricLabel " " @entity.metric))) }
                   ] },
                 { type: learning-canvas, keyMap: { Space: TOGGLE_RUN, ArrowRight: STEP, KeyR: RESET }, width: @config.width, height: @config.height, backgroundColor: @config.backgroundColor, shapes: @entity.cellShapes, interactive: true, animate: false, onShapeClick: "TAP_CELL" },
                 { type: typography, variant: body, content: @entity.taskText }
@@ -102,8 +114,19 @@ orbital GridSimOrbital {
         (set @entity.taskText @config.taskText)
         (set @entity.generation 0)
         (set @entity.running @config.autoRun)
-        (set @entity.cells (array/map (array/range 0 (* @entity.rows @entity.cols)) (fn (i) (if (array/includes @entity.seeds @i) 1 0))))
+        (set @entity.cells (array/map (array/range 0 (* @entity.rows @entity.cols)) (fn (i) (if (array/includes @entity.seeds @i) 1 (if (array/includes @config.groupBSeeds @i) 0.5 0)))))
         (set @entity.aliveCount (array/len (array/filter @entity.cells (fn v (> @v 0.05)))))
+        (set @entity.metric (if (== @entity.rule "schelling") (let ((agents (array/count @entity.cells (fn v (> @v 0.05)))) (unhappy (array/count (array/range 0 (* @entity.rows @entity.cols)) (fn (i) (let (
+                (r (default (math/floor (default (/ @i @entity.cols) 0)) 0))
+                (c (default (math/mod @i @entity.cols) 0))
+                (v (default (array/nth @entity.cells @i) 0))
+                (nb (array/map (array/range 0 9) (fn (k)
+                  (let ((nr (+ @r (- (default (math/floor (default (/ @k 3) 0)) 0) 1))) (nc (+ @c (- (default (math/mod @k 3) 0) 1))))
+                    (default (if (and (!= @k 4) (and (>= @nr 0) (and (< @nr @entity.rows) (and (>= @nc 0) (< @nc @entity.cols))))) (array/nth @entity.cells (+ (* @nr @entity.cols) @nc)) 0) 0)))))
+                (occ (array/count @nb (fn x (> (default @x 0) 0.05))))
+                (same (array/count @nb (fn x (< (math/abs (- (default @x 0) @v)) 0.1))))
+              )
+              (and (> @v 0.05) (and (> @occ 0) (< (* 100 @same) (* @config.tolerance @occ))))))))) (if (> @agents 0) (math/round (/ (* 100 @unhappy) @agents) 0) 0)) 0))
         (set @entity.cellShapes (array/map (array/range 0 (* @entity.rows @entity.cols)) (fn (i)
           (let (
               (r (math/floor (default (/ @i @entity.cols) 0)))
@@ -134,7 +157,7 @@ orbital GridSimOrbital {
                         { type: button, action: SPEED_SET, actionPayload: { speed: 2 }, label: (i18n/t "speed2"), size: sm, variant: (if (== @entity.speed 2) "secondary" "ghost"), aria-pressed: (if (== @entity.speed 2) "true" "false") },
                         { type: button, action: SPEED_SET, actionPayload: { speed: 4 }, label: (i18n/t "speed4"), size: sm, variant: (if (== @entity.speed 4) "secondary" "ghost"), aria-pressed: (if (== @entity.speed 4) "true" "false") }
                       ] },
-                    { type: typography, variant: caption, color: muted, content: (str/concat "Generation " @entity.generation " · " @entity.aliveCount " active") }
+                    { type: typography, variant: caption, color: muted, content: (str/concat "Generation " @entity.generation " · " @entity.aliveCount " " @config.censusLabel (if (== @config.metricLabel "") "" (str/concat " · " @config.metricLabel " " @entity.metric))) }
                   ] },
                 { type: learning-canvas, keyMap: { Space: TOGGLE_RUN, ArrowRight: STEP, KeyR: RESET }, width: @config.width, height: @config.height, backgroundColor: @config.backgroundColor, shapes: @entity.cellShapes, interactive: true, animate: false, onShapeClick: "TAP_CELL" },
                 { type: typography, variant: body, content: @entity.taskText }
@@ -152,8 +175,19 @@ orbital GridSimOrbital {
         (set @entity.taskText ?taskText)
         (set @entity.generation 0)
         (set @entity.running @config.autoRun)
-        (set @entity.cells (array/map (array/range 0 (* @entity.rows @entity.cols)) (fn (i) (if (array/includes @entity.seeds @i) 1 0))))
+        (set @entity.cells (array/map (array/range 0 (* @entity.rows @entity.cols)) (fn (i) (if (array/includes @entity.seeds @i) 1 (if (array/includes @config.groupBSeeds @i) 0.5 0)))))
         (set @entity.aliveCount (array/len (array/filter @entity.cells (fn v (> @v 0.05)))))
+        (set @entity.metric (if (== @entity.rule "schelling") (let ((agents (array/count @entity.cells (fn v (> @v 0.05)))) (unhappy (array/count (array/range 0 (* @entity.rows @entity.cols)) (fn (i) (let (
+                (r (default (math/floor (default (/ @i @entity.cols) 0)) 0))
+                (c (default (math/mod @i @entity.cols) 0))
+                (v (default (array/nth @entity.cells @i) 0))
+                (nb (array/map (array/range 0 9) (fn (k)
+                  (let ((nr (+ @r (- (default (math/floor (default (/ @k 3) 0)) 0) 1))) (nc (+ @c (- (default (math/mod @k 3) 0) 1))))
+                    (default (if (and (!= @k 4) (and (>= @nr 0) (and (< @nr @entity.rows) (and (>= @nc 0) (< @nc @entity.cols))))) (array/nth @entity.cells (+ (* @nr @entity.cols) @nc)) 0) 0)))))
+                (occ (array/count @nb (fn x (> (default @x 0) 0.05))))
+                (same (array/count @nb (fn x (< (math/abs (- (default @x 0) @v)) 0.1))))
+              )
+              (and (> @v 0.05) (and (> @occ 0) (< (* 100 @same) (* @config.tolerance @occ))))))))) (if (> @agents 0) (math/round (/ (* 100 @unhappy) @agents) 0) 0)) 0))
         (set @entity.cellShapes (array/map (array/range 0 (* @entity.rows @entity.cols)) (fn (i)
           (let (
               (r (math/floor (default (/ @i @entity.cols) 0)))
@@ -184,7 +218,7 @@ orbital GridSimOrbital {
                         { type: button, action: SPEED_SET, actionPayload: { speed: 2 }, label: (i18n/t "speed2"), size: sm, variant: (if (== @entity.speed 2) "secondary" "ghost"), aria-pressed: (if (== @entity.speed 2) "true" "false") },
                         { type: button, action: SPEED_SET, actionPayload: { speed: 4 }, label: (i18n/t "speed4"), size: sm, variant: (if (== @entity.speed 4) "secondary" "ghost"), aria-pressed: (if (== @entity.speed 4) "true" "false") }
                       ] },
-                    { type: typography, variant: caption, color: muted, content: (str/concat "Generation " @entity.generation " · " @entity.aliveCount " active") }
+                    { type: typography, variant: caption, color: muted, content: (str/concat "Generation " @entity.generation " · " @entity.aliveCount " " @config.censusLabel (if (== @config.metricLabel "") "" (str/concat " · " @config.metricLabel " " @entity.metric))) }
                   ] },
                 { type: learning-canvas, keyMap: { Space: TOGGLE_RUN, ArrowRight: STEP, KeyR: RESET }, width: @config.width, height: @config.height, backgroundColor: @config.backgroundColor, shapes: @entity.cellShapes, interactive: true, animate: false, onShapeClick: "TAP_CELL" },
                 { type: typography, variant: body, content: @entity.taskText }
@@ -221,7 +255,7 @@ orbital GridSimOrbital {
                         { type: button, action: SPEED_SET, actionPayload: { speed: 2 }, label: (i18n/t "speed2"), size: sm, variant: (if (== @entity.speed 2) "secondary" "ghost"), aria-pressed: (if (== @entity.speed 2) "true" "false") },
                         { type: button, action: SPEED_SET, actionPayload: { speed: 4 }, label: (i18n/t "speed4"), size: sm, variant: (if (== @entity.speed 4) "secondary" "ghost"), aria-pressed: (if (== @entity.speed 4) "true" "false") }
                       ] },
-                    { type: typography, variant: caption, color: muted, content: (str/concat "Generation " @entity.generation " · " @entity.aliveCount " active") }
+                    { type: typography, variant: caption, color: muted, content: (str/concat "Generation " @entity.generation " · " @entity.aliveCount " " @config.censusLabel (if (== @config.metricLabel "") "" (str/concat " · " @config.metricLabel " " @entity.metric))) }
                   ] },
                 { type: learning-canvas, keyMap: { Space: TOGGLE_RUN, ArrowRight: STEP, KeyR: RESET }, width: @config.width, height: @config.height, backgroundColor: @config.backgroundColor, shapes: @entity.cellShapes, interactive: true, animate: false, onShapeClick: "TAP_CELL" },
                 { type: typography, variant: body, content: @entity.taskText }
@@ -254,7 +288,7 @@ orbital GridSimOrbital {
                         { type: button, action: SPEED_SET, actionPayload: { speed: 2 }, label: (i18n/t "speed2"), size: sm, variant: (if (== @entity.speed 2) "secondary" "ghost"), aria-pressed: (if (== @entity.speed 2) "true" "false") },
                         { type: button, action: SPEED_SET, actionPayload: { speed: 4 }, label: (i18n/t "speed4"), size: sm, variant: (if (== @entity.speed 4) "secondary" "ghost"), aria-pressed: (if (== @entity.speed 4) "true" "false") }
                       ] },
-                    { type: typography, variant: caption, color: muted, content: (str/concat "Generation " @entity.generation " · " @entity.aliveCount " active") }
+                    { type: typography, variant: caption, color: muted, content: (str/concat "Generation " @entity.generation " · " @entity.aliveCount " " @config.censusLabel (if (== @config.metricLabel "") "" (str/concat " · " @config.metricLabel " " @entity.metric))) }
                   ] },
                 { type: learning-canvas, keyMap: { Space: TOGGLE_RUN, ArrowRight: STEP, KeyR: RESET }, width: @config.width, height: @config.height, backgroundColor: @config.backgroundColor, shapes: @entity.cellShapes, interactive: true, animate: false, onShapeClick: "TAP_CELL" },
                 { type: typography, variant: body, content: @entity.taskText }
@@ -286,7 +320,7 @@ orbital GridSimOrbital {
                         { type: button, action: SPEED_SET, actionPayload: { speed: 2 }, label: (i18n/t "speed2"), size: sm, variant: (if (== @entity.speed 2) "secondary" "ghost"), aria-pressed: (if (== @entity.speed 2) "true" "false") },
                         { type: button, action: SPEED_SET, actionPayload: { speed: 4 }, label: (i18n/t "speed4"), size: sm, variant: (if (== @entity.speed 4) "secondary" "ghost"), aria-pressed: (if (== @entity.speed 4) "true" "false") }
                       ] },
-                    { type: typography, variant: caption, color: muted, content: (str/concat "Generation " @entity.generation " · " @entity.aliveCount " active") }
+                    { type: typography, variant: caption, color: muted, content: (str/concat "Generation " @entity.generation " · " @entity.aliveCount " " @config.censusLabel (if (== @config.metricLabel "") "" (str/concat " · " @config.metricLabel " " @entity.metric))) }
                   ] },
                 { type: learning-canvas, keyMap: { Space: TOGGLE_RUN, ArrowRight: STEP, KeyR: RESET }, width: @config.width, height: @config.height, backgroundColor: @config.backgroundColor, shapes: @entity.cellShapes, interactive: true, animate: false, onShapeClick: "TAP_CELL" },
                 { type: typography, variant: body, content: @entity.taskText }
@@ -319,7 +353,7 @@ orbital GridSimOrbital {
                         { type: button, action: SPEED_SET, actionPayload: { speed: 2 }, label: (i18n/t "speed2"), size: sm, variant: (if (== @entity.speed 2) "secondary" "ghost"), aria-pressed: (if (== @entity.speed 2) "true" "false") },
                         { type: button, action: SPEED_SET, actionPayload: { speed: 4 }, label: (i18n/t "speed4"), size: sm, variant: (if (== @entity.speed 4) "secondary" "ghost"), aria-pressed: (if (== @entity.speed 4) "true" "false") }
                       ] },
-                    { type: typography, variant: caption, color: muted, content: (str/concat "Generation " @entity.generation " · " @entity.aliveCount " active") }
+                    { type: typography, variant: caption, color: muted, content: (str/concat "Generation " @entity.generation " · " @entity.aliveCount " " @config.censusLabel (if (== @config.metricLabel "") "" (str/concat " · " @config.metricLabel " " @entity.metric))) }
                   ] },
                 { type: learning-canvas, keyMap: { Space: TOGGLE_RUN, ArrowRight: STEP, KeyR: RESET }, width: @config.width, height: @config.height, backgroundColor: @config.backgroundColor, shapes: @entity.cellShapes, interactive: true, animate: false, onShapeClick: "TAP_CELL" },
                 { type: typography, variant: body, content: @entity.taskText }
@@ -329,6 +363,9 @@ orbital GridSimOrbital {
         (emit RUN_TOGGLED { running: @entity.running })
 
       STEP -> idle when (and (== @entity.active true) (== @entity.running false))
+        (emit ADVANCE { stepped: true })
+
+      ADVANCE -> idle when (== @entity.active true)
         (set @entity.cells (array/map (array/range 0 (* @entity.rows @entity.cols)) (fn (i)
               (let (
                   (r (math/floor (default (/ @i @entity.cols) 0)))
@@ -345,15 +382,55 @@ orbital GridSimOrbital {
                   (n4 (+ @up @down @left @right))
                   (n8 (+ @n4 @ul @ur @dl @dr))
                 )
-                (if (== @entity.rule "life")
+                (if (== @entity.rule "wolfram")
+                  (if (== @r (+ @entity.generation 1))
+                    (default (math/mod (math/floor (default (/ @config.wolframRule (default (math/pow 2 (+ (* 4 (if (> @ul 0.5) 1 0)) (* 2 (if (> @up 0.5) 1 0)) (if (> @ur 0.5) 1 0))) 1)) 0)) 2) 0)
+                    @v)
+                  (if (== @entity.rule "life")
                   (if (if (> @v 0.5)
                         (if (== (math/round @n8 0) 2) true (== (math/round @n8 0) 3))
                         (== (math/round @n8 0) 3)) 1 0)
                   (if (== @entity.rule "spread")
                     (if (if (> @v 0.5) true (> @n4 0.5)) 1 0)
-                    (math/max 0 (* @config.decay (+ @v (* @config.diffuseRate (- (/ @n4 4) @v)))))))))))
+                    (if (== @entity.rule "schelling") @v (math/max 0 (* @config.decay (+ @v (* @config.diffuseRate (- (/ @n4 4) @v)))))))))))))
+        (when (== @entity.rule "schelling") (set @entity.cells (let (
+                (idx (array/range 0 (* @entity.rows @entity.cols)))
+                (unh (array/filter @idx (fn (i) (let (
+                (r (default (math/floor (default (/ @i @entity.cols) 0)) 0))
+                (c (default (math/mod @i @entity.cols) 0))
+                (v (default (array/nth @entity.cells @i) 0))
+                (nb (array/map (array/range 0 9) (fn (k)
+                  (let ((nr (+ @r (- (default (math/floor (default (/ @k 3) 0)) 0) 1))) (nc (+ @c (- (default (math/mod @k 3) 0) 1))))
+                    (default (if (and (!= @k 4) (and (>= @nr 0) (and (< @nr @entity.rows) (and (>= @nc 0) (< @nc @entity.cols))))) (array/nth @entity.cells (+ (* @nr @entity.cols) @nc)) 0) 0)))))
+                (occ (array/count @nb (fn x (> (default @x 0) 0.05))))
+                (same (array/count @nb (fn x (< (math/abs (- (default @x 0) @v)) 0.1))))
+              )
+              (and (> @v 0.05) (and (> @occ 0) (< (* 100 @same) (* @config.tolerance @occ))))))))
+                (emp (array/filter @idx (fn (i) (< (default (array/nth @entity.cells @i) 0) 0.05))))
+                (E (array/len @emp))
+                (U (array/len @unh))
+                (off (if (> @E 0) (default (math/mod (* @entity.generation 7) @E) 0) 0))
+              )
+              (array/map @idx (fn (i)
+                (let ((k (array/indexOf @unh @i)) (j (array/indexOf @emp @i)))
+                  (if (and (>= @k 0) (< @k @E)) 0
+                    (if (>= @j 0)
+                      (let ((kk (default (math/mod (+ (- @j @off) @E) @E) 0)))
+                        (if (< @kk @U) (default (array/nth @entity.cells (default (array/nth @unh @kk) 0)) 0) (default (array/nth @entity.cells @i) 0)))
+                      (default (array/nth @entity.cells @i) 0)))))))))
         (set @entity.generation (+ @entity.generation 1))
         (set @entity.aliveCount (array/len (array/filter @entity.cells (fn v (> @v 0.05)))))
+        (set @entity.metric (if (== @entity.rule "schelling") (let ((agents (array/count @entity.cells (fn v (> @v 0.05)))) (unhappy (array/count (array/range 0 (* @entity.rows @entity.cols)) (fn (i) (let (
+                (r (default (math/floor (default (/ @i @entity.cols) 0)) 0))
+                (c (default (math/mod @i @entity.cols) 0))
+                (v (default (array/nth @entity.cells @i) 0))
+                (nb (array/map (array/range 0 9) (fn (k)
+                  (let ((nr (+ @r (- (default (math/floor (default (/ @k 3) 0)) 0) 1))) (nc (+ @c (- (default (math/mod @k 3) 0) 1))))
+                    (default (if (and (!= @k 4) (and (>= @nr 0) (and (< @nr @entity.rows) (and (>= @nc 0) (< @nc @entity.cols))))) (array/nth @entity.cells (+ (* @nr @entity.cols) @nc)) 0) 0)))))
+                (occ (array/count @nb (fn x (> (default @x 0) 0.05))))
+                (same (array/count @nb (fn x (< (math/abs (- (default @x 0) @v)) 0.1))))
+              )
+              (and (> @v 0.05) (and (> @occ 0) (< (* 100 @same) (* @config.tolerance @occ))))))))) (if (> @agents 0) (math/round (/ (* 100 @unhappy) @agents) 0) 0)) 0))
         (set @entity.cellShapes (array/map (array/range 0 (* @entity.rows @entity.cols)) (fn (i)
           (let (
               (r (math/floor (default (/ @i @entity.cols) 0)))
@@ -362,6 +439,7 @@ orbital GridSimOrbital {
               (cellColor (if (> @v 0.66) @config.onColor (if (> @v 0.33) @config.midColor (if (> @v 0.05) @config.lowColor @config.offColor))))
             )
             { type: rect, id: (str/concat "cell-" @i), x: (+ 10 (* @c @config.cellSize)), y: (+ 10 (* @r @config.cellSize)), width: (- @config.cellSize 2), height: (- @config.cellSize 2), color: @cellColor, fill: @cellColor }))))
+        (when (== ?stepped true) (do
         (render-ui main {
           type: box
           padding: md
@@ -384,7 +462,7 @@ orbital GridSimOrbital {
                         { type: button, action: SPEED_SET, actionPayload: { speed: 2 }, label: (i18n/t "speed2"), size: sm, variant: (if (== @entity.speed 2) "secondary" "ghost"), aria-pressed: (if (== @entity.speed 2) "true" "false") },
                         { type: button, action: SPEED_SET, actionPayload: { speed: 4 }, label: (i18n/t "speed4"), size: sm, variant: (if (== @entity.speed 4) "secondary" "ghost"), aria-pressed: (if (== @entity.speed 4) "true" "false") }
                       ] },
-                    { type: typography, variant: caption, color: muted, content: (str/concat "Generation " @entity.generation " · " @entity.aliveCount " active") }
+                    { type: typography, variant: caption, color: muted, content: (str/concat "Generation " @entity.generation " · " @entity.aliveCount " " @config.censusLabel (if (== @config.metricLabel "") "" (str/concat " · " @config.metricLabel " " @entity.metric))) }
                   ] },
                 { type: learning-canvas, keyMap: { Space: TOGGLE_RUN, ArrowRight: STEP, KeyR: RESET }, width: @config.width, height: @config.height, backgroundColor: @config.backgroundColor, shapes: @entity.cellShapes, interactive: true, animate: false, onShapeClick: "TAP_CELL" },
                 { type: typography, variant: body, content: @entity.taskText }
@@ -392,10 +470,23 @@ orbital GridSimOrbital {
           ]
         })
         (emit GRID_STEPPED { generation: @entity.generation, aliveCount: @entity.aliveCount })
+        ))
+
 
       TAP_CELL -> idle when (== @entity.active true)
         (set @entity.cells (array/map (array/range 0 (* @entity.rows @entity.cols)) (fn (j) (if (== @j (object/get ?payload index)) (if (> (default (if (>= @j 0) (array/nth @entity.cells @j) null) 0) 0.5) 0 1) (default (if (>= @j 0) (array/nth @entity.cells @j) null) 0)))))
         (set @entity.aliveCount (array/len (array/filter @entity.cells (fn v (> @v 0.05)))))
+        (set @entity.metric (if (== @entity.rule "schelling") (let ((agents (array/count @entity.cells (fn v (> @v 0.05)))) (unhappy (array/count (array/range 0 (* @entity.rows @entity.cols)) (fn (i) (let (
+                (r (default (math/floor (default (/ @i @entity.cols) 0)) 0))
+                (c (default (math/mod @i @entity.cols) 0))
+                (v (default (array/nth @entity.cells @i) 0))
+                (nb (array/map (array/range 0 9) (fn (k)
+                  (let ((nr (+ @r (- (default (math/floor (default (/ @k 3) 0)) 0) 1))) (nc (+ @c (- (default (math/mod @k 3) 0) 1))))
+                    (default (if (and (!= @k 4) (and (>= @nr 0) (and (< @nr @entity.rows) (and (>= @nc 0) (< @nc @entity.cols))))) (array/nth @entity.cells (+ (* @nr @entity.cols) @nc)) 0) 0)))))
+                (occ (array/count @nb (fn x (> (default @x 0) 0.05))))
+                (same (array/count @nb (fn x (< (math/abs (- (default @x 0) @v)) 0.1))))
+              )
+              (and (> @v 0.05) (and (> @occ 0) (< (* 100 @same) (* @config.tolerance @occ))))))))) (if (> @agents 0) (math/round (/ (* 100 @unhappy) @agents) 0) 0)) 0))
         (set @entity.cellShapes (array/map (array/range 0 (* @entity.rows @entity.cols)) (fn (i)
           (let (
               (r (math/floor (default (/ @i @entity.cols) 0)))
@@ -426,7 +517,7 @@ orbital GridSimOrbital {
                         { type: button, action: SPEED_SET, actionPayload: { speed: 2 }, label: (i18n/t "speed2"), size: sm, variant: (if (== @entity.speed 2) "secondary" "ghost"), aria-pressed: (if (== @entity.speed 2) "true" "false") },
                         { type: button, action: SPEED_SET, actionPayload: { speed: 4 }, label: (i18n/t "speed4"), size: sm, variant: (if (== @entity.speed 4) "secondary" "ghost"), aria-pressed: (if (== @entity.speed 4) "true" "false") }
                       ] },
-                    { type: typography, variant: caption, color: muted, content: (str/concat "Generation " @entity.generation " · " @entity.aliveCount " active") }
+                    { type: typography, variant: caption, color: muted, content: (str/concat "Generation " @entity.generation " · " @entity.aliveCount " " @config.censusLabel (if (== @config.metricLabel "") "" (str/concat " · " @config.metricLabel " " @entity.metric))) }
                   ] },
                 { type: learning-canvas, keyMap: { Space: TOGGLE_RUN, ArrowRight: STEP, KeyR: RESET }, width: @config.width, height: @config.height, backgroundColor: @config.backgroundColor, shapes: @entity.cellShapes, interactive: true, animate: false, onShapeClick: "TAP_CELL" },
                 { type: typography, variant: body, content: @entity.taskText }
@@ -438,8 +529,19 @@ orbital GridSimOrbital {
       RESET -> idle when (== @entity.active true)
         (set @entity.generation 0)
         (set @entity.running false)
-        (set @entity.cells (array/map (array/range 0 (* @entity.rows @entity.cols)) (fn (i) (if (array/includes @entity.seeds @i) 1 0))))
+        (set @entity.cells (array/map (array/range 0 (* @entity.rows @entity.cols)) (fn (i) (if (array/includes @entity.seeds @i) 1 (if (array/includes @config.groupBSeeds @i) 0.5 0)))))
         (set @entity.aliveCount (array/len (array/filter @entity.cells (fn v (> @v 0.05)))))
+        (set @entity.metric (if (== @entity.rule "schelling") (let ((agents (array/count @entity.cells (fn v (> @v 0.05)))) (unhappy (array/count (array/range 0 (* @entity.rows @entity.cols)) (fn (i) (let (
+                (r (default (math/floor (default (/ @i @entity.cols) 0)) 0))
+                (c (default (math/mod @i @entity.cols) 0))
+                (v (default (array/nth @entity.cells @i) 0))
+                (nb (array/map (array/range 0 9) (fn (k)
+                  (let ((nr (+ @r (- (default (math/floor (default (/ @k 3) 0)) 0) 1))) (nc (+ @c (- (default (math/mod @k 3) 0) 1))))
+                    (default (if (and (!= @k 4) (and (>= @nr 0) (and (< @nr @entity.rows) (and (>= @nc 0) (< @nc @entity.cols))))) (array/nth @entity.cells (+ (* @nr @entity.cols) @nc)) 0) 0)))))
+                (occ (array/count @nb (fn x (> (default @x 0) 0.05))))
+                (same (array/count @nb (fn x (< (math/abs (- (default @x 0) @v)) 0.1))))
+              )
+              (and (> @v 0.05) (and (> @occ 0) (< (* 100 @same) (* @config.tolerance @occ))))))))) (if (> @agents 0) (math/round (/ (* 100 @unhappy) @agents) 0) 0)) 0))
         (set @entity.cellShapes (array/map (array/range 0 (* @entity.rows @entity.cols)) (fn (i)
           (let (
               (r (math/floor (default (/ @i @entity.cols) 0)))
@@ -470,7 +572,7 @@ orbital GridSimOrbital {
                         { type: button, action: SPEED_SET, actionPayload: { speed: 2 }, label: (i18n/t "speed2"), size: sm, variant: (if (== @entity.speed 2) "secondary" "ghost"), aria-pressed: (if (== @entity.speed 2) "true" "false") },
                         { type: button, action: SPEED_SET, actionPayload: { speed: 4 }, label: (i18n/t "speed4"), size: sm, variant: (if (== @entity.speed 4) "secondary" "ghost"), aria-pressed: (if (== @entity.speed 4) "true" "false") }
                       ] },
-                    { type: typography, variant: caption, color: muted, content: (str/concat "Generation " @entity.generation " · " @entity.aliveCount " active") }
+                    { type: typography, variant: caption, color: muted, content: (str/concat "Generation " @entity.generation " · " @entity.aliveCount " " @config.censusLabel (if (== @config.metricLabel "") "" (str/concat " · " @config.metricLabel " " @entity.metric))) }
                   ] },
                 { type: learning-canvas, keyMap: { Space: TOGGLE_RUN, ArrowRight: STEP, KeyR: RESET }, width: @config.width, height: @config.height, backgroundColor: @config.backgroundColor, shapes: @entity.cellShapes, interactive: true, animate: false, onShapeClick: "TAP_CELL" },
                 { type: typography, variant: body, content: @entity.taskText }
@@ -487,40 +589,7 @@ orbital GridSimOrbital {
         (when (>= (* @entity.elapsedMs @entity.speed) 300)
           (do
             (set @entity.elapsedMs 0)
-            (set @entity.cells (array/map (array/range 0 (* @entity.rows @entity.cols)) (fn (i)
-                  (let (
-                      (r (math/floor (default (/ @i @entity.cols) 0)))
-                      (c (default (math/mod @i @entity.cols) 0))
-                      (v (default (if (>= @i 0) (array/nth @entity.cells @i) null) 0))
-                      (up (if (> @r 0) (default (let ((nxi (- @i @entity.cols))) (if (>= @nxi 0) (array/nth @entity.cells @nxi) null)) 0) 0))
-                      (down (if (< @r (- @entity.rows 1)) (default (let ((nxi (+ @i @entity.cols))) (if (>= @nxi 0) (array/nth @entity.cells @nxi) null)) 0) 0))
-                      (left (if (> @c 0) (default (let ((nxi (- @i 1))) (if (>= @nxi 0) (array/nth @entity.cells @nxi) null)) 0) 0))
-                      (right (if (< @c (- @entity.cols 1)) (default (let ((nxi (+ @i 1))) (if (>= @nxi 0) (array/nth @entity.cells @nxi) null)) 0) 0))
-                      (ul (if (and (> @r 0) (> @c 0)) (default (let ((nxi (- (- @i @entity.cols) 1))) (if (>= @nxi 0) (array/nth @entity.cells @nxi) null)) 0) 0))
-                      (ur (if (and (> @r 0) (< @c (- @entity.cols 1))) (default (let ((nxi (+ (- @i @entity.cols) 1))) (if (>= @nxi 0) (array/nth @entity.cells @nxi) null)) 0) 0))
-                      (dl (if (and (< @r (- @entity.rows 1)) (> @c 0)) (default (let ((nxi (- (+ @i @entity.cols) 1))) (if (>= @nxi 0) (array/nth @entity.cells @nxi) null)) 0) 0))
-                      (dr (if (and (< @r (- @entity.rows 1)) (< @c (- @entity.cols 1))) (default (let ((nxi (+ @i @entity.cols 1))) (if (>= @nxi 0) (array/nth @entity.cells @nxi) null)) 0) 0))
-                      (n4 (+ @up @down @left @right))
-                      (n8 (+ @n4 @ul @ur @dl @dr))
-                    )
-                    (if (== @entity.rule "life")
-                      (if (if (> @v 0.5)
-                            (if (== (math/round @n8 0) 2) true (== (math/round @n8 0) 3))
-                            (== (math/round @n8 0) 3)) 1 0)
-                      (if (== @entity.rule "spread")
-                        (if (if (> @v 0.5) true (> @n4 0.5)) 1 0)
-                        (math/max 0 (* @config.decay (+ @v (* @config.diffuseRate (- (/ @n4 4) @v)))))))))))
-            (set @entity.generation (+ @entity.generation 1))
-            (set @entity.aliveCount (array/len (array/filter @entity.cells (fn v (> @v 0.05)))))
-            (set @entity.cellShapes (array/map (array/range 0 (* @entity.rows @entity.cols)) (fn (i)
-              (let (
-                  (r (math/floor (default (/ @i @entity.cols) 0)))
-                  (c (default (math/mod @i @entity.cols) 0))
-                  (v (default (if (>= @i 0) (array/nth @entity.cells @i) null) 0))
-                  (cellColor (if (> @v 0.66) @config.onColor (if (> @v 0.33) @config.midColor (if (> @v 0.05) @config.lowColor @config.offColor))))
-                )
-                { type: rect, id: (str/concat "cell-" @i), x: (+ 10 (* @c @config.cellSize)), y: (+ 10 (* @r @config.cellSize)), width: (- @config.cellSize 2), height: (- @config.cellSize 2), color: @cellColor, fill: @cellColor }))))
-          ))
+            (emit ADVANCE { stepped: false })))
     }
 
     listens {
@@ -572,6 +641,11 @@ orbital GridSimOrbital {
     }
 
     emits {
+      ADVANCE -> internal {
+        stepped : boolean!
+      }
+        @description "Compute the next generation under the configured rule; the tick and the single-step both emit it, so the update exists once."
+        @tier "internal"
       RUN_TOGGLED -> external {
         running : boolean
       }
@@ -620,7 +694,7 @@ orbital GridSimOrbital {
         @tier "domain"
       rule : string = "life"
         @label "Rule"
-        @description "The local update rule: life (Conway birth-3 survive-2-3), spread (an active 4-neighbour activates a cell), or diffusion (cells relax toward the neighbourhood average with decay)."
+        @description "The local update rule: life (Conway birth-3 survive-2-3), spread (an active 4-neighbour activates a cell), diffusion (cells relax toward the neighbourhood average with decay), wolfram (an elementary 1-D cellular automaton rule number, one new row per generation), or schelling (two groups and empty cells; agents whose own-group neighbour share is below the tolerance move to empty cells)."
         @synonyms "game of life, contagion, wavefront, heat diffusion, cellular automaton rule"
         @tier "domain"
       rows : number = 12
@@ -641,6 +715,26 @@ orbital GridSimOrbital {
         @label "Decay"
         @description "Diffusion rule only: fraction of a cell's value retained each generation."
         @tier "domain"
+      groupBSeeds : [number] = []
+        @label "Second Group Seeds"
+        @description "Flat cell indexes (row·cols + col) holding a second population group (drawn in the mid colour) at the start; used by the schelling rule, empty for the other rules."
+        @tier "domain"
+      tolerance : number = 40
+        @label "Tolerance"
+        @description "Schelling rule only: the minimum percent of an agent's occupied neighbours (8-neighbourhood) that must belong to its own group for it to stay; below this it moves to an empty cell. Range 0-100 percent."
+        @tier "domain"
+      wolframRule : number = 30
+        @label "Wolfram Rule"
+        @description "Wolfram rule only: the elementary one-dimensional automaton rule number, 0-255 (bit k of the number is the next state for the neighbourhood whose left, centre and right cells read k in binary). Each generation writes one new row from the row above, so the grid is a space-time diagram; seed the top row."
+        @tier "domain"
+      censusLabel : string = "active"
+        @label "Census Label"
+        @description "Noun shown after the live count of occupied cells in the header caption, for example agents."
+        @tier "presentation"
+      metricLabel : string = ""
+        @label "Metric Label"
+        @description "Schelling rule only: when set, the caption also shows the percent of agents that are unhappy under this label (0 percent means the neighbourhood is stable). Empty hides it."
+        @tier "presentation"
       cellSize : number = 26
         @label "Cell Size"
         @tier "presentation"

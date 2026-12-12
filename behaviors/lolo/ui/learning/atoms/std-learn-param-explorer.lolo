@@ -1,6 +1,6 @@
 app std-learn-param-explorer [
   version: "1.0.0",
-  description: "Generic parameter-explorer engine — two sliders drive a config-selected curve family (power y = A·xᴮ, linear y = A + B·x, or sine y = A·sin(B·x)) sampled onto a math-canvas, with a live readout of both parameters and the curve's value at the midpoint x. Subject atoms narrow the curve family and parameter labels through config; this atom owns only the sample-and-recompute mechanics. Standalone by default; behind a lab router set matchMode and it renders only when MODE_SELECTED matches."
+  description: "Generic parameter-explorer engine — two sliders drive a config-selected curve family (power y = A·xᴮ, linear y = A + B·x, sine y = A·sin(B·x), compound growth, or a dip window) sampled onto a math-canvas, with a live readout of both parameters and the curve's value at the midpoint x. Subject atoms narrow the curve family and parameter labels through config; this atom owns only the sample-and-recompute mechanics. Standalone by default; behind a lab router set matchMode and it renders only when MODE_SELECTED matches."
 ]
 orbital ParamExplorerOrbital {
   type ParamExplorerCurve = {
@@ -42,22 +42,14 @@ orbital ParamExplorerOrbital {
             (samples (array/flatten (array/map (array/range 0 81) (fn (i)
               (let (
                   (x (+ @config.xMin (* @i (/ @span 80))))
-                  (yVal (if (== @kind "power")
-                          (let ((pw (math/pow @x @B))) (if (== @pw null) null (* @A @pw)))
-                          (if (== @kind "linear")
-                            (+ @A (* @B @x))
-                            (* @A (math/sin (* @B @x))))))
+                  (yVal (let ((u (- @x @config.xShift))) (let ((v (if (== @kind "exponential") (* @A (math/pow 2.718281828459045 (* @B @u))) (if (== @kind "arrhenius") (if (<= @u 0) null (let ((q (/ @B @u))) (if (== @q null) null (* @A (math/pow 2.718281828459045 (* -1 @q)))))) (if (== @kind "power") (let ((pw (math/pow @u @B))) (if (== @pw null) null (* @A @pw))) (if (== @kind "linear") (+ @A (* @B @u)) (if (== @kind "compound") (let ((cp (math/pow (+ 1 (/ @B 100)) @u))) (if (== @cp null) null (* @A @cp))) (if (== @kind "dip") (- 1 (* @A (math/clamp (/ (- (/ @B 2) (math/abs @u)) (math/max 0.001 (* 0.1 @B))) 0 1))) (* @A (math/sin (* @B @u)))))))))))  (if (== @v null) null (+ @config.baseline @v)))))
                 )
                 (if (== @yVal null) [] [{ x: @x, y: @yVal }]))))))
             (yMinRaw (let ((firstS (array/nth @samples 0))) (if (== @firstS null) 0 (array/reduce @samples (object/get @firstS y) (fn (acc s) (math/min @acc (object/get @s y)))))))
             (yMaxRaw (let ((firstS (array/nth @samples 0))) (if (== @firstS null) 0 (array/reduce @samples (object/get @firstS y) (fn (acc s) (math/max @acc (object/get @s y)))))))
             (yPad (* 0.1 (math/max 0.001 (- @yMaxRaw @yMinRaw))))
             (xMidV (/ (+ @config.xMin @config.xMax) 2))
-            (yMidV (if (== @kind "power")
-                     (let ((pw (math/pow @xMidV @B))) (if (== @pw null) null (* @A @pw)))
-                     (if (== @kind "linear")
-                       (+ @A (* @B @xMidV))
-                       (* @A (math/sin (* @B @xMidV))))))
+            (yMidV (let ((u (- @xMidV @config.xShift))) (let ((v (if (== @kind "exponential") (* @A (math/pow 2.718281828459045 (* @B @u))) (if (== @kind "arrhenius") (if (<= @u 0) null (let ((q (/ @B @u))) (if (== @q null) null (* @A (math/pow 2.718281828459045 (* -1 @q)))))) (if (== @kind "power") (let ((pw (math/pow @u @B))) (if (== @pw null) null (* @A @pw))) (if (== @kind "linear") (+ @A (* @B @u)) (if (== @kind "compound") (let ((cp (math/pow (+ 1 (/ @B 100)) @u))) (if (== @cp null) null (* @A @cp))) (if (== @kind "dip") (- 1 (* @A (math/clamp (/ (- (/ @B 2) (math/abs @u)) (math/max 0.001 (* 0.1 @B))) 0 1))) (* @A (math/sin (* @B @u)))))))))))  (if (== @v null) null (+ @config.baseline @v)))))
           )
           (do
             (set @entity.active true)
@@ -82,7 +74,7 @@ orbital ParamExplorerOrbital {
                         { type: typography, variant: h4, content: @entity.title },
                         (if (== @config.summary "") null { type: typography, variant: body2, color: muted, content: @config.summary })
                       ] },
-                    { type: badge, label: (str/concat "y = " (if (== @entity.curveKind "power") "A·xᴮ" (if (== @entity.curveKind "linear") "A + B·x" "A·sin(B·x)"))), variant: neutral }
+                    { type: badge, label: (str/concat "y = " (if (== @entity.curveKind "exponential") "A·e^(B·x)" (if (== @entity.curveKind "arrhenius") "A·e^(−B/x)" (if (== @entity.curveKind "power") "A·xᴮ" (if (== @entity.curveKind "linear") "A + B·x" (if (== @entity.curveKind "dip") "1 − A·bump(B)" "A·sin(B·x)")))))), variant: neutral }
                   ] },
                 { type: math-canvas, width: @config.width, height: @config.height, title: "", xMin: @config.xMin, xMax: @config.xMax, yMin: @entity.yMin, yMax: @entity.yMax, showAxes: @config.showAxes, showGrid: @config.showGrid, gridStep: @config.gridStep, curves: @entity.curves, points: [], vectors: [], shapes: [], interactive: @config.interactive, animate: @config.animate },
                 { type: stack, direction: vertical, gap: sm, children: [
@@ -113,22 +105,14 @@ orbital ParamExplorerOrbital {
             (samples (array/flatten (array/map (array/range 0 81) (fn (i)
               (let (
                   (x (+ @config.xMin (* @i (/ @span 80))))
-                  (yVal (if (== @kind "power")
-                          (let ((pw (math/pow @x @B))) (if (== @pw null) null (* @A @pw)))
-                          (if (== @kind "linear")
-                            (+ @A (* @B @x))
-                            (* @A (math/sin (* @B @x))))))
+                  (yVal (let ((u (- @x @config.xShift))) (let ((v (if (== @kind "exponential") (* @A (math/pow 2.718281828459045 (* @B @u))) (if (== @kind "arrhenius") (if (<= @u 0) null (let ((q (/ @B @u))) (if (== @q null) null (* @A (math/pow 2.718281828459045 (* -1 @q)))))) (if (== @kind "power") (let ((pw (math/pow @u @B))) (if (== @pw null) null (* @A @pw))) (if (== @kind "linear") (+ @A (* @B @u)) (if (== @kind "compound") (let ((cp (math/pow (+ 1 (/ @B 100)) @u))) (if (== @cp null) null (* @A @cp))) (if (== @kind "dip") (- 1 (* @A (math/clamp (/ (- (/ @B 2) (math/abs @u)) (math/max 0.001 (* 0.1 @B))) 0 1))) (* @A (math/sin (* @B @u)))))))))))  (if (== @v null) null (+ @config.baseline @v)))))
                 )
                 (if (== @yVal null) [] [{ x: @x, y: @yVal }]))))))
             (yMinRaw (let ((firstS (array/nth @samples 0))) (if (== @firstS null) 0 (array/reduce @samples (object/get @firstS y) (fn (acc s) (math/min @acc (object/get @s y)))))))
             (yMaxRaw (let ((firstS (array/nth @samples 0))) (if (== @firstS null) 0 (array/reduce @samples (object/get @firstS y) (fn (acc s) (math/max @acc (object/get @s y)))))))
             (yPad (* 0.1 (math/max 0.001 (- @yMaxRaw @yMinRaw))))
             (xMidV (/ (+ @config.xMin @config.xMax) 2))
-            (yMidV (if (== @kind "power")
-                     (let ((pw (math/pow @xMidV @B))) (if (== @pw null) null (* @A @pw)))
-                     (if (== @kind "linear")
-                       (+ @A (* @B @xMidV))
-                       (* @A (math/sin (* @B @xMidV))))))
+            (yMidV (let ((u (- @xMidV @config.xShift))) (let ((v (if (== @kind "exponential") (* @A (math/pow 2.718281828459045 (* @B @u))) (if (== @kind "arrhenius") (if (<= @u 0) null (let ((q (/ @B @u))) (if (== @q null) null (* @A (math/pow 2.718281828459045 (* -1 @q)))))) (if (== @kind "power") (let ((pw (math/pow @u @B))) (if (== @pw null) null (* @A @pw))) (if (== @kind "linear") (+ @A (* @B @u)) (if (== @kind "compound") (let ((cp (math/pow (+ 1 (/ @B 100)) @u))) (if (== @cp null) null (* @A @cp))) (if (== @kind "dip") (- 1 (* @A (math/clamp (/ (- (/ @B 2) (math/abs @u)) (math/max 0.001 (* 0.1 @B))) 0 1))) (* @A (math/sin (* @B @u)))))))))))  (if (== @v null) null (+ @config.baseline @v)))))
           )
           (do
             (set @entity.active true)
@@ -153,7 +137,7 @@ orbital ParamExplorerOrbital {
                         { type: typography, variant: h4, content: @entity.title },
                         (if (== @config.summary "") null { type: typography, variant: body2, color: muted, content: @config.summary })
                       ] },
-                    { type: badge, label: (str/concat "y = " (if (== @entity.curveKind "power") "A·xᴮ" (if (== @entity.curveKind "linear") "A + B·x" "A·sin(B·x)"))), variant: neutral }
+                    { type: badge, label: (str/concat "y = " (if (== @entity.curveKind "exponential") "A·e^(B·x)" (if (== @entity.curveKind "arrhenius") "A·e^(−B/x)" (if (== @entity.curveKind "power") "A·xᴮ" (if (== @entity.curveKind "linear") "A + B·x" (if (== @entity.curveKind "dip") "1 − A·bump(B)" "A·sin(B·x)")))))), variant: neutral }
                   ] },
                 { type: math-canvas, width: @config.width, height: @config.height, title: "", xMin: @config.xMin, xMax: @config.xMax, yMin: @entity.yMin, yMax: @entity.yMax, showAxes: @config.showAxes, showGrid: @config.showGrid, gridStep: @config.gridStep, curves: @entity.curves, points: [], vectors: [], shapes: [], interactive: @config.interactive, animate: @config.animate },
                 { type: stack, direction: vertical, gap: sm, children: [
@@ -180,21 +164,13 @@ orbital ParamExplorerOrbital {
             (samples (array/flatten (array/map (array/range 0 81) (fn (i)
               (let (
                   (x (+ @config.xMin (* @i (/ @span 80))))
-                  (yVal (if (== @kind "power")
-                          (let ((pw (math/pow @x @B))) (if (== @pw null) null (* @A @pw)))
-                          (if (== @kind "linear")
-                            (+ @A (* @B @x))
-                            (* @A (math/sin (* @B @x))))))
+                  (yVal (let ((u (- @x @config.xShift))) (let ((v (if (== @kind "exponential") (* @A (math/pow 2.718281828459045 (* @B @u))) (if (== @kind "arrhenius") (if (<= @u 0) null (let ((q (/ @B @u))) (if (== @q null) null (* @A (math/pow 2.718281828459045 (* -1 @q)))))) (if (== @kind "power") (let ((pw (math/pow @u @B))) (if (== @pw null) null (* @A @pw))) (if (== @kind "linear") (+ @A (* @B @u)) (if (== @kind "compound") (let ((cp (math/pow (+ 1 (/ @B 100)) @u))) (if (== @cp null) null (* @A @cp))) (if (== @kind "dip") (- 1 (* @A (math/clamp (/ (- (/ @B 2) (math/abs @u)) (math/max 0.001 (* 0.1 @B))) 0 1))) (* @A (math/sin (* @B @u)))))))))))  (if (== @v null) null (+ @config.baseline @v)))))
                 )
                 (if (== @yVal null) [] [{ x: @x, y: @yVal }]))))))
             (yMinRaw (let ((firstS (array/nth @samples 0))) (if (== @firstS null) 0 (array/reduce @samples (object/get @firstS y) (fn (acc s) (math/min @acc (object/get @s y)))))))
             (yMaxRaw (let ((firstS (array/nth @samples 0))) (if (== @firstS null) 0 (array/reduce @samples (object/get @firstS y) (fn (acc s) (math/max @acc (object/get @s y)))))))
             (yPad (* 0.1 (math/max 0.001 (- @yMaxRaw @yMinRaw))))
-            (yMidV (if (== @kind "power")
-                     (let ((pw (math/pow @entity.xMid @B))) (if (== @pw null) null (* @A @pw)))
-                     (if (== @kind "linear")
-                       (+ @A (* @B @entity.xMid))
-                       (* @A (math/sin (* @B @entity.xMid))))))
+            (yMidV (let ((u (- @entity.xMid @config.xShift))) (let ((v (if (== @kind "exponential") (* @A (math/pow 2.718281828459045 (* @B @u))) (if (== @kind "arrhenius") (if (<= @u 0) null (let ((q (/ @B @u))) (if (== @q null) null (* @A (math/pow 2.718281828459045 (* -1 @q)))))) (if (== @kind "power") (let ((pw (math/pow @u @B))) (if (== @pw null) null (* @A @pw))) (if (== @kind "linear") (+ @A (* @B @u)) (if (== @kind "compound") (let ((cp (math/pow (+ 1 (/ @B 100)) @u))) (if (== @cp null) null (* @A @cp))) (if (== @kind "dip") (- 1 (* @A (math/clamp (/ (- (/ @B 2) (math/abs @u)) (math/max 0.001 (* 0.1 @B))) 0 1))) (* @A (math/sin (* @B @u)))))))))))  (if (== @v null) null (+ @config.baseline @v)))))
           )
           (do
             (set @entity.paramA @A)
@@ -212,7 +188,7 @@ orbital ParamExplorerOrbital {
                         { type: typography, variant: h4, content: @entity.title },
                         (if (== @config.summary "") null { type: typography, variant: body2, color: muted, content: @config.summary })
                       ] },
-                    { type: badge, label: (str/concat "y = " (if (== @entity.curveKind "power") "A·xᴮ" (if (== @entity.curveKind "linear") "A + B·x" "A·sin(B·x)"))), variant: neutral }
+                    { type: badge, label: (str/concat "y = " (if (== @entity.curveKind "exponential") "A·e^(B·x)" (if (== @entity.curveKind "arrhenius") "A·e^(−B/x)" (if (== @entity.curveKind "power") "A·xᴮ" (if (== @entity.curveKind "linear") "A + B·x" (if (== @entity.curveKind "dip") "1 − A·bump(B)" "A·sin(B·x)")))))), variant: neutral }
                   ] },
                 { type: math-canvas, width: @config.width, height: @config.height, title: "", xMin: @config.xMin, xMax: @config.xMax, yMin: @entity.yMin, yMax: @entity.yMax, showAxes: @config.showAxes, showGrid: @config.showGrid, gridStep: @config.gridStep, curves: @entity.curves, points: [], vectors: [], shapes: [], interactive: @config.interactive, animate: @config.animate },
                 { type: stack, direction: vertical, gap: sm, children: [
@@ -240,21 +216,13 @@ orbital ParamExplorerOrbital {
             (samples (array/flatten (array/map (array/range 0 81) (fn (i)
               (let (
                   (x (+ @config.xMin (* @i (/ @span 80))))
-                  (yVal (if (== @kind "power")
-                          (let ((pw (math/pow @x @B))) (if (== @pw null) null (* @A @pw)))
-                          (if (== @kind "linear")
-                            (+ @A (* @B @x))
-                            (* @A (math/sin (* @B @x))))))
+                  (yVal (let ((u (- @x @config.xShift))) (let ((v (if (== @kind "exponential") (* @A (math/pow 2.718281828459045 (* @B @u))) (if (== @kind "arrhenius") (if (<= @u 0) null (let ((q (/ @B @u))) (if (== @q null) null (* @A (math/pow 2.718281828459045 (* -1 @q)))))) (if (== @kind "power") (let ((pw (math/pow @u @B))) (if (== @pw null) null (* @A @pw))) (if (== @kind "linear") (+ @A (* @B @u)) (if (== @kind "compound") (let ((cp (math/pow (+ 1 (/ @B 100)) @u))) (if (== @cp null) null (* @A @cp))) (if (== @kind "dip") (- 1 (* @A (math/clamp (/ (- (/ @B 2) (math/abs @u)) (math/max 0.001 (* 0.1 @B))) 0 1))) (* @A (math/sin (* @B @u)))))))))))  (if (== @v null) null (+ @config.baseline @v)))))
                 )
                 (if (== @yVal null) [] [{ x: @x, y: @yVal }]))))))
             (yMinRaw (let ((firstS (array/nth @samples 0))) (if (== @firstS null) 0 (array/reduce @samples (object/get @firstS y) (fn (acc s) (math/min @acc (object/get @s y)))))))
             (yMaxRaw (let ((firstS (array/nth @samples 0))) (if (== @firstS null) 0 (array/reduce @samples (object/get @firstS y) (fn (acc s) (math/max @acc (object/get @s y)))))))
             (yPad (* 0.1 (math/max 0.001 (- @yMaxRaw @yMinRaw))))
-            (yMidV (if (== @kind "power")
-                     (let ((pw (math/pow @entity.xMid @B))) (if (== @pw null) null (* @A @pw)))
-                     (if (== @kind "linear")
-                       (+ @A (* @B @entity.xMid))
-                       (* @A (math/sin (* @B @entity.xMid))))))
+            (yMidV (let ((u (- @entity.xMid @config.xShift))) (let ((v (if (== @kind "exponential") (* @A (math/pow 2.718281828459045 (* @B @u))) (if (== @kind "arrhenius") (if (<= @u 0) null (let ((q (/ @B @u))) (if (== @q null) null (* @A (math/pow 2.718281828459045 (* -1 @q)))))) (if (== @kind "power") (let ((pw (math/pow @u @B))) (if (== @pw null) null (* @A @pw))) (if (== @kind "linear") (+ @A (* @B @u)) (if (== @kind "compound") (let ((cp (math/pow (+ 1 (/ @B 100)) @u))) (if (== @cp null) null (* @A @cp))) (if (== @kind "dip") (- 1 (* @A (math/clamp (/ (- (/ @B 2) (math/abs @u)) (math/max 0.001 (* 0.1 @B))) 0 1))) (* @A (math/sin (* @B @u)))))))))))  (if (== @v null) null (+ @config.baseline @v)))))
           )
           (do
             (set @entity.paramB @B)
@@ -272,7 +240,7 @@ orbital ParamExplorerOrbital {
                         { type: typography, variant: h4, content: @entity.title },
                         (if (== @config.summary "") null { type: typography, variant: body2, color: muted, content: @config.summary })
                       ] },
-                    { type: badge, label: (str/concat "y = " (if (== @entity.curveKind "power") "A·xᴮ" (if (== @entity.curveKind "linear") "A + B·x" "A·sin(B·x)"))), variant: neutral }
+                    { type: badge, label: (str/concat "y = " (if (== @entity.curveKind "exponential") "A·e^(B·x)" (if (== @entity.curveKind "arrhenius") "A·e^(−B/x)" (if (== @entity.curveKind "power") "A·xᴮ" (if (== @entity.curveKind "linear") "A + B·x" (if (== @entity.curveKind "dip") "1 − A·bump(B)" "A·sin(B·x)")))))), variant: neutral }
                   ] },
                 { type: math-canvas, width: @config.width, height: @config.height, title: "", xMin: @config.xMin, xMax: @config.xMax, yMin: @entity.yMin, yMax: @entity.yMax, showAxes: @config.showAxes, showGrid: @config.showGrid, gridStep: @config.gridStep, curves: @entity.curves, points: [], vectors: [], shapes: [], interactive: @config.interactive, animate: @config.animate },
                 { type: stack, direction: vertical, gap: sm, children: [
@@ -335,57 +303,65 @@ orbital ParamExplorerOrbital {
         @tier "presentation"
       curveKind : string = "power"
         @label "Curve Kind"
-        @description "Curve family the two parameters drive: power (y = A·xᴮ), linear (y = A + B·x), or sine (y = A·sin(B·x))."
+        @description "Curve family the two parameters drive: power (y = A·xᴮ), exponential (y = A·e^(B·x), growth for B > 0, decay for B < 0), arrhenius (y = A·e^(−B/x) for x > 0, null otherwise; x an absolute temperature, B = Ea/R), linear (y = A + B·x), sine (y = A·sin(B·x)), compound (y = A·(1 + B/100)ˣ, B a percent rate per period), or dip (y = 1 − A·bump(x), a smooth window of width B centred at xShift, A the depth). Every family is evaluated at x − xShift and then offset by baseline. Units and scale of x, y, A and B come from the config labels."
         @synonyms "curve family, power law, linear function, sine wave, function type"
         @tier "domain"
       paramALabel : string = "A"
         @label "Parameter A Label"
-        @description "Display label for the first parameter, shown in the caption and readout."
+        @description "Display label for the first parameter, shown in the caption and readout; carries its units. Units and scale come from the config labels."
         @tier "presentation"
       paramAMin : number = -5
         @label "Parameter A Min"
-        @description "Lower bound of the first parameter's slider."
+        @description "Lower bound of the first parameter's slider. Units and scale come from the config labels."
         @tier "domain"
       paramAMax : number = 5
         @label "Parameter A Max"
-        @description "Upper bound of the first parameter's slider."
+        @description "Upper bound of the first parameter's slider. Units and scale come from the config labels."
         @tier "domain"
       paramAStep : number = 0.1
         @label "Parameter A Step"
-        @description "Slider increment for the first parameter."
+        @description "Slider increment for the first parameter. Units and scale come from the config labels."
         @tier "presentation"
       paramADefault : number = 1
         @label "Parameter A Default"
-        @description "Starting value of the first parameter."
+        @description "Starting value of the first parameter. Units and scale come from the config labels."
         @tier "domain"
       paramBLabel : string = "B"
         @label "Parameter B Label"
-        @description "Display label for the second parameter, shown in the caption and readout."
+        @description "Display label for the second parameter, shown in the caption and readout; carries its units. Units and scale come from the config labels."
         @tier "presentation"
       paramBMin : number = -5
         @label "Parameter B Min"
-        @description "Lower bound of the second parameter's slider."
+        @description "Lower bound of the second parameter's slider. Units and scale come from the config labels."
         @tier "domain"
       paramBMax : number = 5
         @label "Parameter B Max"
-        @description "Upper bound of the second parameter's slider."
+        @description "Upper bound of the second parameter's slider. Units and scale come from the config labels."
         @tier "domain"
       paramBStep : number = 0.1
         @label "Parameter B Step"
-        @description "Slider increment for the second parameter."
+        @description "Slider increment for the second parameter. Units and scale come from the config labels."
         @tier "presentation"
       paramBDefault : number = 2
         @label "Parameter B Default"
-        @description "Starting value of the second parameter."
+        @description "Starting value of the second parameter. Units and scale come from the config labels."
         @tier "domain"
       xMin : number = 0
         @label "X Min"
-        @description "Left edge of the sampled x range."
+        @description "Left edge of the sampled x range. Units and scale come from the config labels."
         @tier "presentation"
       xMax : number = 10
         @label "X Max"
-        @description "Right edge of the sampled x range."
+        @description "Right edge of the sampled x range. Units and scale come from the config labels."
         @tier "presentation"
+      baseline : number = 0
+        @label "Baseline"
+        @description "Constant added to y for every family (for example 0.5 for an illumination curve 0.5 + 0.5·sin). Default 0 leaves y unchanged. Units and scale come from the config labels."
+        @tier "domain"
+      xShift : number = 0
+        @label "X Shift"
+        @description "Every family is evaluated at x − xShift, so the curve slides right by this amount; for dip it is the window centre. Default 0 leaves x unchanged. Units and scale come from the config labels."
+        @tier "domain"
       color : string = "series-2"
         @label "Curve Color"
         @tier "presentation"

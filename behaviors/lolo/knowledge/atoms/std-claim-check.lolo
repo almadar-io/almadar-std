@@ -1,7 +1,7 @@
 app std-claim-check [
   version: "1.0.0",
   description: "std-claim-check — tests a claim against research instead of confirming it, with no view of its own. CLAIM_CHECK { key, statement, topic? } asks the model for a paper search query, the strongest counterarguments, what evidence would change one's mind and the biases that could shape the claim; searches arXiv for paperLimit papers; asks the model whether each paper supports, contradicts or does not address the claim; keeps a stance only when the model's confidence reaches minConfidence; and folds the supporting and contradicting papers into a Beta posterior (std-ml-posterior). It answers CLAIM_CHECKED { key, statement, query, counterpoints, wouldChangeMind, biases, evidence, supports, contradicts, unrelated, verdict, mean, hasInterval, intervalLow, intervalHigh }: verdict is supported or contradicted when the credible interval is narrow enough, uncertain otherwise, and no papers found is an uncertain verdict with zero counts. A model reply out of shape, a failed model call or a failed search answers CLAIM_CHECK_FAILED { key, stage, error } with stage critique, search or stance; a check asked while another runs answers stage busy. It never stores anything: the caller keeps the result.",
-  egress: ["https://export.arxiv.org"]
+  net: { "export.arxiv.org:443": [tcp] }
 ]
 uses Llm from "std/behaviors/std-llm"
 uses Delay from "std/behaviors/std-delay"
@@ -282,23 +282,40 @@ orbital ClaimCheckOrbital {
     }
   }
 
-  trait ClaimCheckArxivFetch = Arxiv.traits.ArxivFetch {
+  trait ClaimCheckArxivHttpFrame = Frame.traits.HttpFrame {
+    listens {
+      ClaimCheckArxivHttp.HC_FRAME -> FRAME_RUN
+    }
+  }
+
+  trait ClaimCheckArxivHttp = Http.traits.HttpClient {
+    config {
+      host: "export.arxiv.org"
+      port: 443
+      tls: true
+      serverName: "export.arxiv.org"
+      credential: ""
+      credentialOptional: true
+    }
     events {
       HTTP_REPLIED: CLAIM_ARXIV_FETCH_REPLIED
       HTTP_FAILED: CLAIM_ARXIV_FETCH_FAILED
     }
     listens {
       ClaimCheckArxiv.ARXIV_HTTP_SEND -> HTTP_SEND
+      ClaimCheckArxivHttpFrame.FRAME_EVENT -> HC_FRAME_EVENT
+      ClaimCheckArxivHttpFrame.FRAME_DRAINED -> HC_DRAINED
+      ClaimCheckArxivHttpFrame.FRAME_FAILED -> HC_FRAME_FAILED
     }
   }
 
-  trait ClaimCheckArxiv = Arxiv.traits.ArxivClient {
+  trait ClaimCheckArxiv = Arxiv.traits.ArxivClient [server] {
     listens {
       ClaimCheck.CLAIM_ARXIV_SEARCH -> ARXIV_SEARCH
       ARXIV_SEARCH_REPLIED { key : string!, status : number!, headers : Map string string, body : bytes! }
       ARXIV_SEARCH_FAILED { key : string, error : string!, kind : string! }
-      ClaimCheckArxivFetch.CLAIM_ARXIV_FETCH_REPLIED -> ARXIV_SEARCH_REPLIED
-      ClaimCheckArxivFetch.CLAIM_ARXIV_FETCH_FAILED -> ARXIV_SEARCH_FAILED
+      ClaimCheckArxivHttp.CLAIM_ARXIV_FETCH_REPLIED -> ARXIV_SEARCH_REPLIED
+      ClaimCheckArxivHttp.CLAIM_ARXIV_FETCH_FAILED -> ARXIV_SEARCH_FAILED
     }
   }
 
@@ -313,5 +330,5 @@ orbital ClaimCheckOrbital {
     }
   }
 
-  page boot as ClaimCheckStart -> ClaimCheck, ClaimCheckLlm, ClaimCheckChatRequest, ClaimCheckChatRequestDelay, ClaimCheckChatRequestDeadline, ClaimCheckChatHttp, ClaimCheckChatHttpFrame, ClaimCheckArxiv, ClaimCheckArxivFetch, ClaimCheckBelief
+  page boot as ClaimCheckStart -> ClaimCheck, ClaimCheckLlm, ClaimCheckChatRequest, ClaimCheckChatRequestDelay, ClaimCheckChatRequestDeadline, ClaimCheckChatHttp, ClaimCheckChatHttpFrame, ClaimCheckArxiv, ClaimCheckArxivHttp, ClaimCheckArxivHttpFrame, ClaimCheckBelief
 }

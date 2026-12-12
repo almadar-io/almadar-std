@@ -3630,6 +3630,134 @@
           "now": 1700000000000
         }
       ]
+    },
+    {
+      "id": "a-request-with-a-null-model-fails-under-its-own-key-naming-the-field",
+      "defaults": [
+        "KnobDriver",
+        "KnobDelay"
+      ],
+      "steps": [
+        {
+          "trait": "KnobLlm",
+          "event": "LLM_GENERATE",
+          "payload": {
+            "systemPrompt": "sys",
+            "userPrompt": "x",
+            "model": null,
+            "temperature": 0,
+            "maxTokens": 0,
+            "stream": false,
+            "key": "u|k"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "LLM_CHAT_SEND"
+              },
+              {
+                "event": "LLM_FAILED",
+                "payload": {
+                  "code": "INVALID_JOB",
+                  "message": "The chat job is not a valid LlmJob; missing: model",
+                  "key": "u|k"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-request-with-a-null-system-fails-under-its-own-key-naming-the-field",
+      "defaults": [
+        "KnobDriver",
+        "KnobDelay"
+      ],
+      "steps": [
+        {
+          "trait": "KnobLlm",
+          "event": "LLM_GENERATE",
+          "payload": {
+            "systemPrompt": null,
+            "userPrompt": "x",
+            "model": "m",
+            "temperature": 0,
+            "maxTokens": 0,
+            "stream": false,
+            "key": "u|k"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "LLM_CHAT_SEND"
+              },
+              {
+                "event": "LLM_FAILED",
+                "payload": {
+                  "code": "INVALID_JOB",
+                  "message": "The chat job is not a valid LlmJob; missing: system",
+                  "key": "u|k"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-classify-many-reply-numbering-its-items-is-read",
+      "defaults": [
+        "KnobDriver",
+        "KnobDelay"
+      ],
+      "steps": [
+        {
+          "trait": "PlainLlm",
+          "event": "LLM_CHAT_JSON",
+          "payload": {
+            "job": "{\"action\":\"classifyMany\",\"attempt\":0,\"system\":\"s\",\"user\":\"[1] x\",\"base\":\"[1] x\",\"model\":\"vendor/model\",\"temperature\":0.1,\"maxTokens\":0,\"categories\":[\"a\",\"b\"],\"itemIds\":[\"x\"],\"callKey\":\"\"}",
+            "json": "{\"verdicts\":[{\"id\":1,\"category\":\"a\",\"confidence\":0.8,\"reasoning\":\"r\"}]}"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "LLM_CHAT_CHECKED",
+                "payload": {
+                  "issues": ""
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-classify-many-reply-labelling-its-items-as-text-is-read",
+      "defaults": [
+        "KnobDriver",
+        "KnobDelay"
+      ],
+      "steps": [
+        {
+          "trait": "PlainLlm",
+          "event": "LLM_CHAT_JSON",
+          "payload": {
+            "job": "{\"action\":\"classifyMany\",\"attempt\":0,\"system\":\"s\",\"user\":\"[1] x\",\"base\":\"[1] x\",\"model\":\"vendor/model\",\"temperature\":0.1,\"maxTokens\":0,\"categories\":[\"a\",\"b\"],\"itemIds\":[\"x\"],\"callKey\":\"\"}",
+            "json": "{\"verdicts\":[{\"id\":\"1\",\"category\":\"a\",\"confidence\":0.8,\"reasoning\":\"r\"}]}"
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "LLM_CHAT_CHECKED",
+                "payload": {
+                  "issues": ""
+                }
+              }
+            ]
+          }
+        }
+      ]
     }
   ]
 }

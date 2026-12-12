@@ -30,11 +30,26 @@ orbital LearnDiagramOrbital {
     selectedIndex : number = -1
     captionText : string
     readoutText : string
-    captionChildren : [node]
-    partButtons : [node]
   }
 
-  trait LearnDiagramSim -> @rebindable LearnDiagramScene [client] {
+  type LearnDiagramSceneView = {
+    active : boolean!
+    title : string
+    parts : [LearnDiagramPart]!
+    links : [LearnDiagramLink]
+    selectedId : string!
+    selectedIndex : number!
+    captionText : string
+    readoutText : string
+  }
+
+  entity LearnDiagramView [runtime] {
+    id : string!
+    scene : LearnDiagramSceneView = { active: false, title: "", parts: [], links: [], selectedId: "", selectedIndex: -1, captionText: "", readoutText: "" }
+  }
+
+  trait LearnDiagramModel -> @rebindable LearnDiagramScene [client] {
+    @description "The annotated-diagram mechanism with no drawing: it holds the parts roster and the selection and announces every change as LEARN_DIAGRAM_SCENE, which any view (web, Rasm) draws."
     initial: idle
 
     state idle {
@@ -47,41 +62,11 @@ orbital LearnDiagramOrbital {
         (set @entity.selectedIndex -1)
         (set @entity.captionText @config.overviewText)
         (set @entity.readoutText "")
-        (let (
-            (buttons (array/map @entity.parts (fn p { type: button, action: SELECT_PART, actionPayload: { partId: (object/get @p id) }, label: (object/get @p label), variant: (if (== @entity.selectedId (object/get @p id)) "primary" "secondary"), size: sm })))
-            (clearButton { type: button, action: CLEAR_PART, label: @config.clearLabel, variant: ghost, size: sm })
-          )
-          (do
-            (set @entity.partButtons (array/append @buttons @clearButton))
-            (set @entity.captionChildren (if (!= @entity.readoutText "") [ { type: typography, variant: caption, color: muted, content: @entity.readoutText }, { type: typography, variant: body, content: @entity.captionText } ] [ { type: typography, variant: body, content: @entity.captionText } ]))
-          )
-        )
-        (render-ui main {
-          type: box
-          padding: md
-          children: [
-            { type: stack, direction: vertical, gap: md, children: [
-                { type: stack, direction: horizontal, justify: between, align: start, gap: md, children: [
-                    { type: stack, direction: vertical, gap: xs, children: [
-                        { type: typography, variant: h4, content: @entity.title },
-                        (if (== @config.summary "") null { type: typography, variant: body2, color: muted, content: @config.summary })
-                      ] },
-                    { type: badge, label: (if (== @entity.selectedId "") "Overview" (str/concat "Part " (str/concat "" (+ @entity.selectedIndex 1)) " of " (str/concat "" (array/len @entity.parts)))), variant: (if (== @entity.selectedId "") "neutral" "primary") }
-                  ] },
-                { type: stack, direction: horizontal, align: center, gap: xs, wrap: true, children: @entity.partButtons },
-                { type: biology-canvas, width: @config.width, height: @config.height, backgroundColor: @config.backgroundColor,
-                  nodes: (array/map @entity.parts (fn p { id: (object/get @p id), x: (object/get @p x), y: (object/get @p y), radius: (if (== (object/get @p id) @entity.selectedId) (* (object/get @p radius) 1.4) (object/get @p radius)), color: (object/get @p color), label: (object/get @p label) })),
-                  edges: @entity.links,
-                  shapes: (if (== @entity.selectedId "") [] (let ((sel (if (>= @entity.selectedIndex 0) (array/nth @entity.parts @entity.selectedIndex) null))) (if (= @sel null) [] [ { type: circle, x: (object/get @sel x), y: (object/get @sel y), radius: (+ (object/get @sel radius) 10), color: @config.highlightColor, stroke: bold } ])))
-                },
-                { type: card, variant: bordered, padding: md, children: @entity.captionChildren }
-              ] }
-          ]
-        })
+        (emit LEARN_DIAGRAM_SCENE { scene: @entity })
 
       MODE_SELECTED -> idle when (and (not (== @config.matchMode "")) (not (== ?mode @config.matchMode)))
         (set @entity.active false)
-        (render-ui main null)
+        (emit LEARN_DIAGRAM_SCENE { scene: @entity })
 
       MODE_SELECTED -> idle when (and (== ?mode @config.matchMode) (== @config.rosterSource "config"))
         (set @entity.active true)
@@ -92,37 +77,7 @@ orbital LearnDiagramOrbital {
         (set @entity.selectedIndex -1)
         (set @entity.captionText @config.overviewText)
         (set @entity.readoutText "")
-        (let (
-            (buttons (array/map @entity.parts (fn p { type: button, action: SELECT_PART, actionPayload: { partId: (object/get @p id) }, label: (object/get @p label), variant: (if (== @entity.selectedId (object/get @p id)) "primary" "secondary"), size: sm })))
-            (clearButton { type: button, action: CLEAR_PART, label: @config.clearLabel, variant: ghost, size: sm })
-          )
-          (do
-            (set @entity.partButtons (array/append @buttons @clearButton))
-            (set @entity.captionChildren (if (!= @entity.readoutText "") [ { type: typography, variant: caption, color: muted, content: @entity.readoutText }, { type: typography, variant: body, content: @entity.captionText } ] [ { type: typography, variant: body, content: @entity.captionText } ]))
-          )
-        )
-        (render-ui main {
-          type: box
-          padding: md
-          children: [
-            { type: stack, direction: vertical, gap: md, children: [
-                { type: stack, direction: horizontal, justify: between, align: start, gap: md, children: [
-                    { type: stack, direction: vertical, gap: xs, children: [
-                        { type: typography, variant: h4, content: @entity.title },
-                        (if (== @config.summary "") null { type: typography, variant: body2, color: muted, content: @config.summary })
-                      ] },
-                    { type: badge, label: (if (== @entity.selectedId "") "Overview" (str/concat "Part " (str/concat "" (+ @entity.selectedIndex 1)) " of " (str/concat "" (array/len @entity.parts)))), variant: (if (== @entity.selectedId "") "neutral" "primary") }
-                  ] },
-                { type: stack, direction: horizontal, align: center, gap: xs, wrap: true, children: @entity.partButtons },
-                { type: biology-canvas, width: @config.width, height: @config.height, backgroundColor: @config.backgroundColor,
-                  nodes: (array/map @entity.parts (fn p { id: (object/get @p id), x: (object/get @p x), y: (object/get @p y), radius: (if (== (object/get @p id) @entity.selectedId) (* (object/get @p radius) 1.4) (object/get @p radius)), color: (object/get @p color), label: (object/get @p label) })),
-                  edges: @entity.links,
-                  shapes: (if (== @entity.selectedId "") [] (let ((sel (if (>= @entity.selectedIndex 0) (array/nth @entity.parts @entity.selectedIndex) null))) (if (= @sel null) [] [ { type: circle, x: (object/get @sel x), y: (object/get @sel y), radius: (+ (object/get @sel radius) 10), color: @config.highlightColor, stroke: bold } ])))
-                },
-                { type: card, variant: bordered, padding: md, children: @entity.captionChildren }
-              ] }
-          ]
-        })
+        (emit LEARN_DIAGRAM_SCENE { scene: @entity })
 
       ROSTER_LOADED -> idle when (and (== @config.rosterSource "event") (and (== ?mode @config.matchMode) (> (array/len ?parts) 0)))
         (set @entity.active true)
@@ -133,41 +88,11 @@ orbital LearnDiagramOrbital {
         (set @entity.selectedIndex -1)
         (set @entity.captionText @config.overviewText)
         (set @entity.readoutText "")
-        (let (
-            (buttons (array/map @entity.parts (fn p { type: button, action: SELECT_PART, actionPayload: { partId: (object/get @p id) }, label: (object/get @p label), variant: (if (== @entity.selectedId (object/get @p id)) "primary" "secondary"), size: sm })))
-            (clearButton { type: button, action: CLEAR_PART, label: @config.clearLabel, variant: ghost, size: sm })
-          )
-          (do
-            (set @entity.partButtons (array/append @buttons @clearButton))
-            (set @entity.captionChildren (if (!= @entity.readoutText "") [ { type: typography, variant: caption, color: muted, content: @entity.readoutText }, { type: typography, variant: body, content: @entity.captionText } ] [ { type: typography, variant: body, content: @entity.captionText } ]))
-          )
-        )
-        (render-ui main {
-          type: box
-          padding: md
-          children: [
-            { type: stack, direction: vertical, gap: md, children: [
-                { type: stack, direction: horizontal, justify: between, align: start, gap: md, children: [
-                    { type: stack, direction: vertical, gap: xs, children: [
-                        { type: typography, variant: h4, content: @entity.title },
-                        (if (== @config.summary "") null { type: typography, variant: body2, color: muted, content: @config.summary })
-                      ] },
-                    { type: badge, label: (if (== @entity.selectedId "") "Overview" (str/concat "Part " (str/concat "" (+ @entity.selectedIndex 1)) " of " (str/concat "" (array/len @entity.parts)))), variant: (if (== @entity.selectedId "") "neutral" "primary") }
-                  ] },
-                { type: stack, direction: horizontal, align: center, gap: xs, wrap: true, children: @entity.partButtons },
-                { type: biology-canvas, width: @config.width, height: @config.height, backgroundColor: @config.backgroundColor,
-                  nodes: (array/map @entity.parts (fn p { id: (object/get @p id), x: (object/get @p x), y: (object/get @p y), radius: (if (== (object/get @p id) @entity.selectedId) (* (object/get @p radius) 1.4) (object/get @p radius)), color: (object/get @p color), label: (object/get @p label) })),
-                  edges: @entity.links,
-                  shapes: (if (== @entity.selectedId "") [] (let ((sel (if (>= @entity.selectedIndex 0) (array/nth @entity.parts @entity.selectedIndex) null))) (if (= @sel null) [] [ { type: circle, x: (object/get @sel x), y: (object/get @sel y), radius: (+ (object/get @sel radius) 10), color: @config.highlightColor, stroke: bold } ])))
-                },
-                { type: card, variant: bordered, padding: md, children: @entity.captionChildren }
-              ] }
-          ]
-        })
+        (emit LEARN_DIAGRAM_SCENE { scene: @entity })
 
       ROSTER_LOADED -> idle when (and (== @config.rosterSource "event") (not (== ?mode @config.matchMode)))
         (set @entity.active false)
-        (render-ui main null)
+        (emit LEARN_DIAGRAM_SCENE { scene: @entity })
 
       SELECT_PART -> idle when (== @entity.active true)
         (let (
@@ -184,37 +109,7 @@ orbital LearnDiagramOrbital {
             null
           )
         )
-        (let (
-            (buttons (array/map @entity.parts (fn p { type: button, action: SELECT_PART, actionPayload: { partId: (object/get @p id) }, label: (object/get @p label), variant: (if (== @entity.selectedId (object/get @p id)) "primary" "secondary"), size: sm })))
-            (clearButton { type: button, action: CLEAR_PART, label: @config.clearLabel, variant: ghost, size: sm })
-          )
-          (do
-            (set @entity.partButtons (array/append @buttons @clearButton))
-            (set @entity.captionChildren (if (!= @entity.readoutText "") [ { type: typography, variant: caption, color: muted, content: @entity.readoutText }, { type: typography, variant: body, content: @entity.captionText } ] [ { type: typography, variant: body, content: @entity.captionText } ]))
-          )
-        )
-        (render-ui main {
-          type: box
-          padding: md
-          children: [
-            { type: stack, direction: vertical, gap: md, children: [
-                { type: stack, direction: horizontal, justify: between, align: start, gap: md, children: [
-                    { type: stack, direction: vertical, gap: xs, children: [
-                        { type: typography, variant: h4, content: @entity.title },
-                        (if (== @config.summary "") null { type: typography, variant: body2, color: muted, content: @config.summary })
-                      ] },
-                    { type: badge, label: (if (== @entity.selectedId "") "Overview" (str/concat "Part " (str/concat "" (+ @entity.selectedIndex 1)) " of " (str/concat "" (array/len @entity.parts)))), variant: (if (== @entity.selectedId "") "neutral" "primary") }
-                  ] },
-                { type: stack, direction: horizontal, align: center, gap: xs, wrap: true, children: @entity.partButtons },
-                { type: biology-canvas, width: @config.width, height: @config.height, backgroundColor: @config.backgroundColor,
-                  nodes: (array/map @entity.parts (fn p { id: (object/get @p id), x: (object/get @p x), y: (object/get @p y), radius: (if (== (object/get @p id) @entity.selectedId) (* (object/get @p radius) 1.4) (object/get @p radius)), color: (object/get @p color), label: (object/get @p label) })),
-                  edges: @entity.links,
-                  shapes: (if (== @entity.selectedId "") [] (let ((sel (if (>= @entity.selectedIndex 0) (array/nth @entity.parts @entity.selectedIndex) null))) (if (= @sel null) [] [ { type: circle, x: (object/get @sel x), y: (object/get @sel y), radius: (+ (object/get @sel radius) 10), color: @config.highlightColor, stroke: bold } ])))
-                },
-                { type: card, variant: bordered, padding: md, children: @entity.captionChildren }
-              ] }
-          ]
-        })
+        (emit LEARN_DIAGRAM_SCENE { scene: @entity })
         (emit PART_SELECTED { partId: @entity.selectedId })
 
       CLEAR_PART -> idle when (== @entity.active true)
@@ -222,41 +117,13 @@ orbital LearnDiagramOrbital {
         (set @entity.selectedIndex -1)
         (set @entity.captionText @config.overviewText)
         (set @entity.readoutText "")
-        (let (
-            (buttons (array/map @entity.parts (fn p { type: button, action: SELECT_PART, actionPayload: { partId: (object/get @p id) }, label: (object/get @p label), variant: (if (== @entity.selectedId (object/get @p id)) "primary" "secondary"), size: sm })))
-            (clearButton { type: button, action: CLEAR_PART, label: @config.clearLabel, variant: ghost, size: sm })
-          )
-          (do
-            (set @entity.partButtons (array/append @buttons @clearButton))
-            (set @entity.captionChildren (if (!= @entity.readoutText "") [ { type: typography, variant: caption, color: muted, content: @entity.readoutText }, { type: typography, variant: body, content: @entity.captionText } ] [ { type: typography, variant: body, content: @entity.captionText } ]))
-          )
-        )
-        (render-ui main {
-          type: box
-          padding: md
-          children: [
-            { type: stack, direction: vertical, gap: md, children: [
-                { type: stack, direction: horizontal, justify: between, align: start, gap: md, children: [
-                    { type: stack, direction: vertical, gap: xs, children: [
-                        { type: typography, variant: h4, content: @entity.title },
-                        (if (== @config.summary "") null { type: typography, variant: body2, color: muted, content: @config.summary })
-                      ] },
-                    { type: badge, label: (if (== @entity.selectedId "") "Overview" (str/concat "Part " (str/concat "" (+ @entity.selectedIndex 1)) " of " (str/concat "" (array/len @entity.parts)))), variant: (if (== @entity.selectedId "") "neutral" "primary") }
-                  ] },
-                { type: stack, direction: horizontal, align: center, gap: xs, wrap: true, children: @entity.partButtons },
-                { type: biology-canvas, width: @config.width, height: @config.height, backgroundColor: @config.backgroundColor,
-                  nodes: (array/map @entity.parts (fn p { id: (object/get @p id), x: (object/get @p x), y: (object/get @p y), radius: (if (== (object/get @p id) @entity.selectedId) (* (object/get @p radius) 1.4) (object/get @p radius)), color: (object/get @p color), label: (object/get @p label) })),
-                  edges: @entity.links,
-                  shapes: (if (== @entity.selectedId "") [] (let ((sel (if (>= @entity.selectedIndex 0) (array/nth @entity.parts @entity.selectedIndex) null))) (if (= @sel null) [] [ { type: circle, x: (object/get @sel x), y: (object/get @sel y), radius: (+ (object/get @sel radius) 10), color: @config.highlightColor, stroke: bold } ])))
-                },
-                { type: card, variant: bordered, padding: md, children: @entity.captionChildren }
-              ] }
-          ]
-        })
+        (emit LEARN_DIAGRAM_SCENE { scene: @entity })
         (emit SELECTION_CLEARED {})
     }
 
     listens {
+      LearnDiagramSim.PART_PICKED -> SELECT_PART
+      LearnDiagramSim.CLEAR_PRESSED -> CLEAR_PART
       MODE_SELECTED {
         mode : string
       }
@@ -281,6 +148,11 @@ orbital LearnDiagramOrbital {
     }
 
     emits {
+      LEARN_DIAGRAM_SCENE -> external {
+        scene : LearnDiagramSceneView!
+      }
+        @description "The diagram changed: the whole scene (parts, links, selection, caption) for a view to draw; inactive scenes are drawn as nothing."
+        @tier "presentation"
       PART_SELECTED -> external {
         partId : string
       }
@@ -307,10 +179,6 @@ orbital LearnDiagramOrbital {
         @label "Title"
         @description "Title shown above the diagram."
         @tier "presentation"
-      summary : string = ""
-        @label "Concept"
-        @description "One line under the title saying what the learner is looking at (keep it under ~65 characters). Empty shows no line."
-        @tier "presentation"
       parts : [LearnDiagramPart] = [
         { id: "input", label: "Input", description: "Receives raw data or requests from the outside world and hands them to the processor.", x: 120, y: 200, radius: 34, color: "series-1" },
         { id: "processor", label: "Processor", description: "The central component that transforms incoming data according to the system's rules.", x: 300, y: 200, radius: 46, color: "series-2" },
@@ -336,6 +204,87 @@ orbital LearnDiagramOrbital {
         @label "Overview Text"
         @description "Caption card text shown when no part is selected."
         @tier "presentation"
+    }
+  }
+
+  trait LearnDiagramSim -> LearnDiagramView [client] {
+    @description "The web view of std-learn-diagram: draws the scene LearnDiagramModel announces as labeled circles with part buttons and a caption card, and hands the learner's picks back to it."
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      LEARN_DIAGRAM_SCENE -> idle when ?scene.active
+        (set @entity.scene ?scene)
+        (let (
+            (buttons (array/map @entity.scene.parts (fn p { type: button, action: SELECT_PART, actionPayload: { partId: (object/get @p id) }, label: (object/get @p label), variant: (if (== @entity.scene.selectedId (object/get @p id)) "primary" "secondary"), size: sm })))
+            (clearButton { type: button, action: CLEAR_PART, label: @config.clearLabel, variant: ghost, size: sm })
+          )
+          (render-ui main {
+            type: box
+            padding: md
+            children: [
+              { type: stack, direction: vertical, gap: md, children: [
+                  { type: stack, direction: horizontal, justify: between, align: start, gap: md, children: [
+                      { type: stack, direction: vertical, gap: xs, children: [
+                          { type: typography, variant: h4, content: @entity.scene.title },
+                          (if (== @config.summary "") null { type: typography, variant: body2, color: muted, content: @config.summary })
+                        ] },
+                      { type: badge, label: (if (== @entity.scene.selectedId "") "Overview" (str/concat "Part " (str/concat "" (+ @entity.scene.selectedIndex 1)) " of " (str/concat "" (array/len @entity.scene.parts)))), variant: (if (== @entity.scene.selectedId "") "neutral" "primary") }
+                    ] },
+                  { type: stack, direction: horizontal, align: center, gap: xs, wrap: true, children: (array/append @buttons @clearButton) },
+                  { type: biology-canvas, width: @config.width, height: @config.height, backgroundColor: @config.backgroundColor,
+                    nodes: (array/map @entity.scene.parts (fn p { id: (object/get @p id), x: (object/get @p x), y: (object/get @p y), radius: (if (== (object/get @p id) @entity.scene.selectedId) (* (object/get @p radius) 1.4) (object/get @p radius)), color: (object/get @p color), label: (object/get @p label) })),
+                    edges: @entity.scene.links,
+                    shapes: (if (== @entity.scene.selectedId "") [] (let ((sel (if (>= @entity.scene.selectedIndex 0) (array/nth @entity.scene.parts @entity.scene.selectedIndex) null))) (if (= @sel null) [] [ { type: circle, x: (object/get @sel x), y: (object/get @sel y), radius: (+ (object/get @sel radius) 10), color: @config.highlightColor, stroke: bold } ])))
+                  },
+                  { type: card, variant: bordered, padding: md, children: (if (!= @entity.scene.readoutText "") [ { type: typography, variant: caption, color: muted, content: @entity.scene.readoutText }, { type: typography, variant: body, content: @entity.scene.captionText } ] [ { type: typography, variant: body, content: @entity.scene.captionText } ]) }
+                ] }
+            ]
+          })
+        )
+      LEARN_DIAGRAM_SCENE -> idle when (not ?scene.active)
+        (render-ui main null)
+      SELECT_PART -> idle
+        (emit PART_PICKED { partId: ?partId })
+      CLEAR_PART -> idle
+        (emit CLEAR_PRESSED {})
+    }
+
+    listens {
+      LearnDiagramModel.LEARN_DIAGRAM_SCENE -> LEARN_DIAGRAM_SCENE
+      LEARN_DIAGRAM_SCENE {
+        scene : LearnDiagramSceneView!
+      }
+        @description "The scene to draw."
+        @tier "presentation"
+      SELECT_PART {
+        partId : string
+      }
+        @description "A part's choice-button was pressed."
+        @tier "presentation"
+      CLEAR_PART {
+      }
+        @description "The Clear button was pressed."
+        @tier "presentation"
+    }
+
+    emits {
+      PART_PICKED -> external {
+        partId : string
+      }
+        @description "The learner picked a part; LearnDiagramModel selects it."
+        @tier "presentation"
+      CLEAR_PRESSED -> external {
+      }
+        @description "The learner asked to clear the selection."
+        @tier "presentation"
+    }
+
+    config {
+      summary : string = ""
+        @label "Concept"
+        @description "One line under the title saying what the learner is looking at (keep it under ~65 characters). Empty shows no line."
+        @tier "presentation"
       width : number = 600
         @label "Width"
         @description "Canvas width in pixels."
@@ -359,5 +308,5 @@ orbital LearnDiagramOrbital {
     }
   }
 
-  page "/learn-diagram" as LearnDiagramPage -> LearnDiagramSim
+  page "/learn-diagram" as LearnDiagramPage -> LearnDiagramModel, LearnDiagramSim
 }
