@@ -1,6 +1,6 @@
 app std-guest-session [
   version: "1.0.0",
-  description: "std-guest-session — runs a program picked at run time as a guest session on the kernel, and paints it. GuestSession (server) resolves std-mock-page-seed as it mounts, and takes GUEST_OPEN { program, route? } (a resolved program value, closing any guest already open; a non-empty route is opened in the guest with program/navigate as soon as it is open), resolves std-mock-page-seed once, composes it with the program (program/compose, unless the program already declares the mock_seed_marks store) and opens the composed program with program/open, so the guest seeds each routed page's entities on its first visit inside its own kernel (EXEC-SEED-7), keeps the latest paint of every trait per slot (embedded children included) and emits GUEST_PAINTS { guest, paints } and GUEST_MOVED { guest, moves } (the transitions its traits took); a failed open is GUEST_ERROR { message }, a failed step is GUEST_NOTICE { message }, and GUEST_FAIL { message } lets the host that could not obtain a program say so the same way. GUEST_NAVIGATE { guest, route } opens that route in the guest with program/navigate. GUEST_SEND { guest, address, event, payload } (from the stage, or from a composer through GuestOpener STAGE_SEND) steps the guest with program/dispatch when guest is the open one and is ignored for any other; GUEST_RESET closes it. GUEST_CLEARED tells the painter the guest is gone. GuestStage (client) keeps the paint, shows one guest-view for the configured slot holding the paint of every page-root trait in paint order (never an embedded child's; its source is the first root), and hands it every paint of the guest so an embedded @trait.X resolves to the guest's trait (a skeleton until the guest has painted, an alert when it failed) and turns a control of the guest it shows into GUEST_SEND. The host composes the traits under these names, supplies the program value, and embeds GuestStage inside its own chrome with @trait.GuestStage. Knob runs (server by default, on GuestSession and GuestLocal, keep them equal): with runs client, meant only for mock integrations, GuestSession ignores GUEST_OPEN and GuestLocal (client) opens the guest inside the viewer's browser kernel with program/open local, steps it with program/dispatch, navigates it with program/navigate and closes it with program/close, each carrying local, and emits the same GUEST_PAINTS, GUEST_MOVED, GUEST_ERROR, GUEST_NOTICE and GUEST_CLEARED GuestStage paints. program/compose runs only on the server, so under runs client the caller must pass an already composed program (std-mock-page-seed composed in) with GUEST_OPEN, and its seed trait is GuestLocal seedTrait. A local guest keeps its rows in its own in-memory store; persisting them to IndexedDB across reloads is not built. A split guest's host-run dispatches and pushed emits for its viewer (the dispatches of a GUEST_TICKED: a dispatch for this viewer, a push to this viewer as origin, or a push to the peers of another viewer) reach the stage as GUEST_DISPATCHED, and the view folds them into the viewer's kernel as host-run dispatches and pushes.",
+  description: "std-guest-session — runs a program picked at run time as a guest session on the kernel, and paints it. GuestSession (server) resolves std-mock-page-seed as it mounts, and takes GUEST_OPEN { program, route? } (a resolved program value, closing any guest already open; a non-empty route is opened in the guest with program/navigate as soon as it is open), resolves std-mock-page-seed once, composes it with the program (program/compose, unless the program already declares the mock_seed_marks store) and opens the composed program with program/open, so the guest seeds each routed page's entities on its first visit inside its own kernel (EXEC-SEED-7), keeps the latest paint of every trait per slot (embedded children included) and emits GUEST_PAINTS { guest, paints } and GUEST_MOVED { guest, moves } (the transitions its traits took); a failed open is GUEST_ERROR { message }, a failed step is GUEST_NOTICE { message }, and GUEST_FAIL { message } lets the host that could not obtain a program say so the same way. GUEST_NAVIGATE { guest, route } opens that route in the guest with program/navigate. GUEST_SEND { guest, address, event, payload } (from the stage, or from a composer through GuestOpener STAGE_SEND) steps the guest with program/dispatch when guest is the open one and is ignored for any other; GUEST_RESET closes it. GUEST_CLEARED { guest } tells the painter that guest is gone, and the painter clears only the guest it shows, so a late clear of an earlier guest never wipes the next. GuestStage (client) keeps the paint, shows one guest-view for the configured slot holding the paint of every page-root trait in paint order (never an embedded child's; its source is the first root), and hands it every paint of the guest so an embedded @trait.X resolves to the guest's trait (a skeleton until the guest has painted, an alert when it failed) and turns a control of the guest it shows into GUEST_SEND. The host composes the traits under these names, supplies the program value, and embeds GuestStage inside its own chrome with @trait.GuestStage. Knob runs (server by default, on GuestSession and GuestLocal, keep them equal): with runs client, meant only for mock integrations, GuestSession ignores GUEST_OPEN and GuestLocal (client) opens the guest inside the viewer's browser kernel with program/open local, steps it with program/dispatch, navigates it with program/navigate and closes it with program/close, each carrying local, and emits the same GUEST_PAINTS, GUEST_MOVED, GUEST_ERROR, GUEST_NOTICE and GUEST_CLEARED GuestStage paints. program/compose runs only on the server, so under runs client the caller must pass an already composed program (std-mock-page-seed composed in) with GUEST_OPEN, and its seed trait is GuestLocal seedTrait. A local guest keeps its rows in its own in-memory store; persisting them to IndexedDB across reloads is not built. A split guest's host-run dispatches and pushed emits for its viewer (the dispatches of a GUEST_TICKED: a dispatch for this viewer, a push to this viewer as origin, or a push to the peers of another viewer) reach the stage as GUEST_DISPATCHED, and the view folds them into the viewer's kernel as host-run dispatches and pushes.",
   egress: [],
   kernel: { "guest": [spawn, declared, program, step] },
   env: ["ALMADAR_DEV_ISSUER", "AUTH_PROVIDER", "ALMADAR_PERSONA_OWNS", "ORB_LAUNCHPAD_HOST"],
@@ -328,7 +328,7 @@ orbital GuestSessionOrbital {
           (if (= @config.runs "client") "The .lolo kernel does not run a guest inside the viewer's browser yet: open this program on native." ""))))
         (set @entity.guestLocal false)
         (set @entity.guestPaints [])
-        (emit GUEST_CLEARED {})
+        (emit GUEST_CLEARED { guest: @entity.guestHandle })
         (set @entity.guestStartRoute (default ?route ""))
         (set @entity.guestAppEnv (default ?env {}))
         (set @entity.guestProgram ?program)
@@ -344,7 +344,7 @@ orbital GuestSessionOrbital {
       GUEST_FAIL -> idle
         (emit GUEST_ERROR { message: ?message })
       GUEST_RESET -> idle
-        (emit GUEST_CLEARED {})
+        (emit GUEST_CLEARED { guest: @entity.guestHandle })
       GUEST_REACH -> idle
         (set @entity.guestIntegrations ?integrations)
       GUEST_OPENED -> idle
@@ -426,7 +426,7 @@ orbital GuestSessionOrbital {
         (set @entity.guestKernelRefusal (if (= (default ?kernel @entity.guestKernel) "native") ""
           (if (not @config.split) "The .lolo kernel runs split guests only: open this program on native."
           (if (= @config.runs "client") "The .lolo kernel does not run a guest inside the viewer's browser yet: open this program on native." ""))))
-        (emit GUEST_CLEARED {})
+        (emit GUEST_CLEARED { guest: @entity.guestHandle })
         (set @entity.guestStartRoute (default ?route ""))
         (set @entity.guestAppEnv (default ?env {}))
         (set @entity.guestProgram ?program)
@@ -569,7 +569,7 @@ orbital GuestSessionOrbital {
       GUEST_FAIL -> idle
         (emit GUEST_ERROR { message: ?message })
       GUEST_RESET -> idle
-        (emit GUEST_CLEARED {})
+        (emit GUEST_CLEARED { guest: @entity.guestHandle })
       GUEST_REACH -> opening
         (set @entity.guestIntegrations ?integrations)
       GUEST_TICKED -> opening
@@ -639,9 +639,9 @@ orbital GuestSessionOrbital {
         (set @entity.guestAppEnv (default ?env {}))
         (if @entity.guestLocal (emit GUEST_LOCAL_OP { kind: "close", guest: @entity.guestHandle }) (program/close @entity.guestHandle { emit: { success: GUEST_CLOSED, failure: GUEST_CLOSE_FAILED } }))
         (set @entity.guestLocal false)
+        (emit GUEST_CLEARED { guest: @entity.guestHandle })
         (set @entity.guestHandle "")
         (set @entity.guestPaints [])
-        (emit GUEST_CLEARED {})
         (set @entity.guestProgram ?program)
         (set @entity.guestOpenKey (default (hash/sha 256 (json/stringify ?program) "hex") ""))
         (set @entity.guestHeader (as (object/omit ?program ["orbitals"]) GuestHeader))
@@ -1116,15 +1116,15 @@ orbital GuestSessionOrbital {
         (emit GUEST_NOTICE { message: ?error })
       GUEST_FAIL -> idle
         (if @entity.guestLocal (emit GUEST_LOCAL_OP { kind: "close", guest: @entity.guestHandle }) (program/close @entity.guestHandle { emit: { success: GUEST_CLOSED, failure: GUEST_CLOSE_FAILED } }))
+        (emit GUEST_CLEARED { guest: @entity.guestHandle })
         (set @entity.guestHandle "")
         (set @entity.guestPaints [])
-        (emit GUEST_CLEARED {})
         (emit GUEST_ERROR { message: ?message })
       GUEST_RESET -> idle
         (if @entity.guestLocal (emit GUEST_LOCAL_OP { kind: "close", guest: @entity.guestHandle }) (program/close @entity.guestHandle { emit: { success: GUEST_CLOSED, failure: GUEST_CLOSE_FAILED } }))
+        (emit GUEST_CLEARED { guest: @entity.guestHandle })
         (set @entity.guestHandle "")
         (set @entity.guestPaints [])
-        (emit GUEST_CLEARED {})
       GUEST_REACH -> live
         (set @entity.guestIntegrations ?integrations)
       GUEST_CLOSED -> live
@@ -1255,7 +1255,10 @@ orbital GuestSessionOrbital {
         message : string!
       }
         @description "A step of the guest failed, or a second guest could not replace the open one."
-      GUEST_CLEARED -> external { }
+      GUEST_CLEARED -> external {
+        guest : string!
+      }
+        @description "The guest named is closed (empty when none was open): the painter clears it if it is the one it shows."
       GUEST_THEME -> external {
         theme : GuestTheme!
       }
@@ -1881,7 +1884,8 @@ orbital GuestSessionOrbital {
       GUEST_THEME_OVERRIDE -> idle
         (set @entity.guestThemeOverride ?theme)
         (emit GUEST_SHOWN {})
-      GUEST_CLEARED -> idle
+      GUEST_CLEARED -> idle when (and (!= ?guest @entity.guestHandle) (!= @entity.guestHandle ""))
+      GUEST_CLEARED -> idle when (or (= ?guest @entity.guestHandle) (= @entity.guestHandle ""))
         (set @entity.guestAsks [])
         (set @entity.guestClient null)
         (set @entity.guestLegs [])
@@ -2293,7 +2297,7 @@ orbital GuestSessionOrbital {
       GUEST_NOTICE {
         message : string!
       }
-      GUEST_CLEARED { }
+      GUEST_CLEARED { guest : string! }
       GUEST_THEME { theme : GuestTheme! }
         @description "The theme the program being opened declares; sent only when it declares one, after GUEST_CLEARED."
         @tier "internal"
