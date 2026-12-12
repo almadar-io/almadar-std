@@ -17,6 +17,8 @@ type SocialContactRows = [SocialContactRow]
 type SocialProfileRow = { memberId : string!, displayName : string, bio : string, updatedAt : instant }
 type SocialProfileRows = [SocialProfileRow]
 orbital SocialGraphOrbital {
+  expects entity Learner [identity]
+
   entity NodePresence [persistent: node_presence] {
     @create none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no creator of its own."
     @update none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no updater of its own."
@@ -116,17 +118,17 @@ orbital SocialGraphOrbital {
 
   entity Contact [persistent: social_contacts] {
     @create none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no creator of its own."
-    @read (or (= @user.roster false) (!= @user.role "anonymous"))
+    @read (or (= @user.roster false) (= @user.program true) (= @entity.ownerId @user.id) (and (!= @entity.contactId "") (= @entity.contactId @user.id)))
     @update none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no updater of its own."
     id : string!
-    ownerId : string @description "The member whose contact this is." @synonyms "owner, address book owner" = ""
-    contactId : string @description "The other member's id; empty until an invite is accepted." @synonyms "contact member, friend id" = ""
+    ownerId : Learner @description "The member whose contact this is." @synonyms "owner, address book owner" = ""
+    contactId : Learner @update server "written by the invite accept step, which runs as the program session" @description "The other member's id; empty until an invite is accepted." @synonyms "contact member, friend id" = ""
     name : string @description "The name the owner gave the contact." @synonyms "contact name" = ""
     email : string @description "Where the invite was sent." @synonyms "contact email" = ""
     inviteToken : string @description "The one-use token that accepts the invite." @synonyms "invite code" = ""
-    status : "invited" | "active" | "removed" = invited
+    status : "invited" | "active" | "removed" @update server "written by the invite accept step, which runs as the program session" = invited
     createdAt : instant @description "When the contact was added." @synonyms "added time"
-    acceptedAt : instant @description "When the invite was accepted; absent until then." @synonyms "accepted time"
+    acceptedAt : instant @update server "written by the invite accept step, which runs as the program session" @description "When the invite was accepted; absent until then." @synonyms "accepted time"
     reqOwner : string @intrinsic = ""
     reqName : string @intrinsic = ""
     reqEmail : string @intrinsic = ""
@@ -934,6 +936,90 @@ orbital SocialGraphOrbital {
     }
   }
 
+  trait SocialInviteAccept -> Contact {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+
+      SOCIAL_ACCEPT_INVITE -> acceptLoading
+        (set @entity.reqKey ?key)
+        (set @entity.reqMember ?memberId)
+        (set @entity.reqToken ?inviteToken)
+        (fetch Contact { filter: (and (= (object/get @entity inviteToken) ?inviteToken) (= (object/get @entity status) "invited")), limit: 1, emit: { success: InviteLoaded, failure: PeopleFailed } })
+    }
+
+    state acceptLoading {
+      INIT -> idle
+      InviteLoaded -> idle when (= (array/len ?data) 0)
+        (emit SOCIAL_PEOPLE_FAILED { key: @entity.reqKey, error: "unknown-or-used-invite-token" })
+      InviteLoaded -> idle when (and (> (array/len ?data) 0) (= (object/get (array/first ?data) ownerId "") @entity.reqMember))
+        (emit SOCIAL_PEOPLE_FAILED { key: @entity.reqKey, error: "cannot-accept-own-invite" })
+      InviteLoaded -> accepting when (and (> (array/len ?data) 0) (!= (object/get (array/first ?data) ownerId "") @entity.reqMember))
+        (set @entity.reqRow (str/concat "mirror:" (object/get (array/first ?data) id "")))
+        (persist batch [["update" "Contact" (object/get (array/first ?data) id "") { contactId: @entity.reqMember, status: "active", acceptedAt: @now }] ["create" "Contact" { id: (str/concat "mirror:" (object/get (array/first ?data) id "")), ownerId: @entity.reqMember, contactId: (object/get (array/first ?data) ownerId ""), name: "", email: "", inviteToken: "", status: "active", createdAt: @now, acceptedAt: @now }]] { emit: { success: InviteAccepted, failure: PeopleFailed } })
+      PeopleFailed -> idle
+        (emit SOCIAL_PEOPLE_FAILED { key: @entity.reqKey, error: (default ?error "") })
+    }
+
+    state accepting {
+      INIT -> idle
+      InviteAccepted -> idle
+        (emit SOCIAL_ACCEPT_INVITE_RESULT { key: @entity.reqKey, contactRowId: @entity.reqRow })
+      PeopleFailed -> idle
+        (emit SOCIAL_PEOPLE_FAILED { key: @entity.reqKey, error: (default ?error "") })
+    }
+
+    emits {
+      SOCIAL_ACCEPT_INVITE_RESULT -> external {
+        key : string!
+        contactRowId : string!
+      }
+        @description "The invite was accepted: the accepting member's own contact row, which mirrors the inviter."
+        @synonyms "invite accepted, contacts linked"
+        @tier "primary"
+      SOCIAL_PEOPLE_FAILED -> external {
+        key : string!
+        error : string
+      }
+        @description "A contact, follow or profile request failed: the store failed, or the reason is unknown-or-used-invite-token, cannot-accept-own-invite, contact-not-found or cannot follow yourself."
+        @synonyms "people failure, invite refused"
+        @tier "primary"
+      InviteLoaded {
+        data : [Contact]!
+      }
+        @tier "internal"
+      InviteAccepted
+        @tier "internal"
+      PeopleFailed {
+        error : string
+      }
+        @tier "internal"
+    }
+
+    listens {
+      SOCIAL_ACCEPT_INVITE -> input {
+        memberId : string!
+        inviteToken : string!
+        key : string!
+      }
+        @description "Accept an invite as a member: both sides become active contacts. An unknown or used token answers SOCIAL_PEOPLE_FAILED."
+        @synonyms "accept invite, join contact"
+        @tier "domain"
+      InviteLoaded {
+        data : [Contact]!
+      }
+      InviteAccepted
+      PeopleFailed {
+        error : string
+      }
+    }
+
+    config {
+      stepOwner : "viewer" | "program" | "row" = program
+    }
+  }
+
   trait SocialPeople -> Contact {
     initial: idle
 
@@ -946,12 +1032,6 @@ orbital SocialGraphOrbital {
         (set @entity.reqName ?name)
         (set @entity.reqEmail (if (= ?email null) "" ?email))
         (random-bytes @config.tokenBytes { key: "social-invite-token", emit: { success: InviteTokenDrawn, failure: PeopleFailed } })
-
-      SOCIAL_ACCEPT_INVITE -> acceptLoading
-        (set @entity.reqKey ?key)
-        (set @entity.reqMember ?memberId)
-        (set @entity.reqToken ?inviteToken)
-        (fetch Contact { filter: (and (= (object/get @entity inviteToken) ?inviteToken) (= (object/get @entity status) "invited")), limit: 1, emit: { success: InviteLoaded, failure: PeopleFailed } })
 
       SOCIAL_CONTACTS -> contactsLoading
         (set @entity.reqKey ?key)
@@ -1005,27 +1085,6 @@ orbital SocialGraphOrbital {
       INIT -> idle
       ContactCreated -> idle
         (emit SOCIAL_INVITE_RESULT { key: @entity.reqKey, contactId: ?id, inviteToken: @entity.reqToken })
-      PeopleFailed -> idle
-        (emit SOCIAL_PEOPLE_FAILED { key: @entity.reqKey, error: (default ?error "") })
-    }
-
-    state acceptLoading {
-      INIT -> idle
-      InviteLoaded -> idle when (= (array/len ?data) 0)
-        (emit SOCIAL_PEOPLE_FAILED { key: @entity.reqKey, error: "unknown-or-used-invite-token" })
-      InviteLoaded -> idle when (and (> (array/len ?data) 0) (= (object/get (array/first ?data) ownerId "") @entity.reqMember))
-        (emit SOCIAL_PEOPLE_FAILED { key: @entity.reqKey, error: "cannot-accept-own-invite" })
-      InviteLoaded -> accepting when (and (> (array/len ?data) 0) (!= (object/get (array/first ?data) ownerId "") @entity.reqMember))
-        (set @entity.reqRow (str/concat "mirror:" (object/get (array/first ?data) id "")))
-        (persist batch [["update" "Contact" (object/get (array/first ?data) id "") { contactId: @entity.reqMember, status: "active", acceptedAt: @now }] ["create" "Contact" { id: (str/concat "mirror:" (object/get (array/first ?data) id "")), ownerId: @entity.reqMember, contactId: (object/get (array/first ?data) ownerId ""), name: "", email: "", inviteToken: "", status: "active", createdAt: @now, acceptedAt: @now }]] { emit: { success: InviteAccepted, failure: PeopleFailed } })
-      PeopleFailed -> idle
-        (emit SOCIAL_PEOPLE_FAILED { key: @entity.reqKey, error: (default ?error "") })
-    }
-
-    state accepting {
-      INIT -> idle
-      InviteAccepted -> idle
-        (emit SOCIAL_ACCEPT_INVITE_RESULT { key: @entity.reqKey, contactRowId: @entity.reqRow })
       PeopleFailed -> idle
         (emit SOCIAL_PEOPLE_FAILED { key: @entity.reqKey, error: (default ?error "") })
     }
@@ -1095,13 +1154,6 @@ orbital SocialGraphOrbital {
         @description "An invited contact was stored: its row id and the one-use token that accepts the invite."
         @synonyms "invite created, contact invited"
         @tier "primary"
-      SOCIAL_ACCEPT_INVITE_RESULT -> external {
-        key : string!
-        contactRowId : string!
-      }
-        @description "The invite was accepted: the accepting member's own contact row, which mirrors the inviter."
-        @synonyms "invite accepted, contacts linked"
-        @tier "primary"
       SOCIAL_CONTACTS_RESULT -> external {
         key : string!
         contacts : [SocialContactRow]!
@@ -1169,12 +1221,6 @@ orbital SocialGraphOrbital {
         id : string!
       }
         @tier "internal"
-      InviteLoaded {
-        data : [Contact]!
-      }
-        @tier "internal"
-      InviteAccepted
-        @tier "internal"
       ContactsLoaded {
         data : [Contact]!
       }
@@ -1218,14 +1264,6 @@ orbital SocialGraphOrbital {
       }
         @description "Add an invited contact for the owner and answer SOCIAL_INVITE_RESULT with a fresh invite token."
         @synonyms "invite contact, add contact"
-        @tier "domain"
-      SOCIAL_ACCEPT_INVITE -> input {
-        memberId : string!
-        inviteToken : string!
-        key : string!
-      }
-        @description "Accept an invite as a member: both sides become active contacts. An unknown or used token answers SOCIAL_PEOPLE_FAILED."
-        @synonyms "accept invite, join contact"
         @tier "domain"
       SOCIAL_CONTACTS -> input {
         ownerId : string!
@@ -1296,10 +1334,6 @@ orbital SocialGraphOrbital {
       ContactCreated {
         id : string!
       }
-      InviteLoaded {
-        data : [Contact]!
-      }
-      InviteAccepted
       ContactsLoaded {
         data : [Contact]!
       }
@@ -1341,5 +1375,5 @@ orbital SocialGraphOrbital {
     }
   }
 
-  page boot as SocialGraphStart -> SocialPresence, SocialConnections, SocialPeople
+  page boot as SocialGraphStart -> SocialPresence, SocialConnections, SocialPeople, SocialInviteAccept
 }
