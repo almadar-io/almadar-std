@@ -780,10 +780,16 @@ orbital AgentToolLoopOrbital {
           (do
             (set @entity.guestAsks @asks)
             (program/dispatch { ask: (default (object/get (array/first @asks) "ask") ""), refuse: "No viewer is attached to answer this client host ask." } {} { guest: @entity.turnGuest, emit: { success: GUEST_ASK_REFUSED, failure: GUEST_ASK_REFUSE_FAILED } })))
-      GUEST_ANSWERED -> running when (or (not @payload.value.ok) (= (object/get ?value reply null) null))
+      GUEST_ANSWERED -> running when (and (or (not @payload.value.ok) (= (object/get ?value reply null) null)) (= (array/len (default @payload.value.hostAsks [])) 0))
         (set @entity.results (array/append @entity.results { id: @entity.current.id, tool: @entity.binding.label, kind: input, success: false, detail: (default @payload.value.error "the guest did not answer"), content: (json/stringify { ok: false, error: (default @payload.value.error "the guest did not answer") }), startedAt: @entity.callStartedAt, endedAt: (time/now) }))
         (set @entity.cursor (+ @entity.cursor 1))
         (emit RUN_NEXT {})
+      GUEST_ANSWERED -> running when (and (or (not @payload.value.ok) (= (object/get ?value reply null) null)) (> (array/len (default @payload.value.hostAsks [])) 0))
+        (set @entity.results (array/append @entity.results { id: @entity.current.id, tool: @entity.binding.label, kind: input, success: false, detail: (default @payload.value.error "the guest did not answer"), content: (json/stringify { ok: false, error: (default @payload.value.error "the guest did not answer") }), startedAt: @entity.callStartedAt, endedAt: (time/now) }))
+        (let ((asks (default @payload.value.hostAsks [])))
+          (do
+            (set @entity.guestAsks @asks)
+            (program/dispatch { ask: (default (object/get (array/first @asks) "ask") ""), refuse: "No viewer is attached to answer this client host ask." } {} { guest: @entity.turnGuest, emit: { success: GUEST_ASK_REFUSED, failure: GUEST_ASK_REFUSE_FAILED } })))
       DISPATCHED -> running when (not @payload.value.ok)
         (set @entity.results (array/append @entity.results { id: @entity.current.id, tool: @entity.binding.label, kind: input, success: false, detail: (default @payload.value.error "dispatch failed"), content: (json/stringify { ok: false, error: (default @payload.value.error "dispatch failed") }), startedAt: @entity.callStartedAt, endedAt: (time/now) }))
         (set @entity.cursor (+ @entity.cursor 1))

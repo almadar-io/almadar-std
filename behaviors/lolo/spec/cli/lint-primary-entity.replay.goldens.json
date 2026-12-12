@@ -105,6 +105,9 @@
                         "behavior": "std/behaviors/std-run",
                         "alias": "R",
                         "originalName": "Runner"
+                      },
+                      "sourceEntityDefinition": {
+                        "name": "Run"
                       }
                     }
                   ]
@@ -134,6 +137,87 @@
                 "payload": {
                   "rule": "primary-entity",
                   "findings": [],
+                  "scope": ""
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "an-authored-rebind-of-a-composed-trait-onto-a-later-entity-counts",
+      "steps": [
+        {
+          "event": "LINT_INPUT",
+          "from": "ready",
+          "payload": {
+            "file": "a.lolo",
+            "raw": "",
+            "latin": true,
+            "program": {
+              "name": "app",
+              "orbitals": [
+                {
+                  "name": "Scheduler",
+                  "entity": {
+                    "name": "Job"
+                  },
+                  "auxiliaryEntities": [
+                    {
+                      "name": "Run"
+                    }
+                  ],
+                  "traits": [
+                    {
+                      "linkedEntity": "Run",
+                      "sourceBehavior": {
+                        "behavior": "std/behaviors/std-run",
+                        "alias": "R",
+                        "originalName": "Runner"
+                      },
+                      "sourceEntityDefinition": {
+                        "name": "Item"
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            "scope": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "LINT_FINISH",
+                "payload": {}
+              }
+            ]
+          }
+        },
+        {
+          "event": "LINT_FINISH",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FOUND",
+                "payload": {
+                  "rule": "primary-entity",
+                  "findings": [
+                    {
+                      "code": "ORB_T_PRIMARY_ENTITY_NOT_BOUND",
+                      "path": "orbitals[0].entity",
+                      "message": "Orbital 'Scheduler': its primary entity 'Job' is bound by no trait, while a trait binds 'Run'",
+                      "suggestion": "declare 'Run' before 'Job', or bind a trait to 'Job'",
+                      "severity": "error",
+                      "validValues": [],
+                      "entity": "",
+                      "field": ""
+                    }
+                  ],
                   "scope": ""
                 }
               }
