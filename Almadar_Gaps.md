@@ -72,8 +72,6 @@ Every open gap this repo owns lives here. This file is the source of truth; the 
 
 Next code: `G-STD-633`
 
-- **G-STD-632** [mechanical] — The CRM Contacts list is empty on first open: std-browse's master-detail sibling list (`MasterListView`) mounts on the same event that carries the first data, and misses it, so the page paints the split view while the rows are still loading and never receives them. Friday's and healthcare's master-detail lists are affected too. Owning package: almadar-std (`std-browse`). Reproduce: open /contacts in the CRM app signed in with seeded rows. Prevention rung: (3) the verifiers (a render probe of a master-detail page after its first fetch). Severity: high. Root cause: one-off. Evidence: observed. Validate-preventable: no.
-  2026-12-11 (erlang, kernel freeze run): fix written, not yet compiled or verified — std-browse's master-detail paints its loading state until the first data lands and the sibling list reads the data it missed (browse goldens 44/44); live check on :4795 pending.
 
 - **G-STD-595** [mechanical] — An event a trait emits `-> external` that nothing in the program hears validates clean, and a closed program (no inbound or outbound declared for it) then does nothing at run time: `orb run` exits 0 with no output. Seen 2026-12-10 on the first run of the coding-agent evals (almadar-behaviors `studio/evals/eval-fixer.lolo`): the eval driver's FIX_REQUESTED reached no one because the coding agent's listen had no `Run.AgentEvalDriver.FIX_REQUESTED` source, and the run ended silently after preparing the first case. Owner: the std lint atoms (std-orb-lint-*), the rule that owns cross-orbital emit/listen wiring. Prevention: rung (2), a line in the A3 validate rule queue.
   Severity: medium.
