@@ -1,7 +1,7 @@
 app std-learn-coupled-sim [
   version: "1.0.0",
   locales: [en, ar, sl],
-  description: "Generic coupled-dynamics simulation — two named quantities evolve each tick under a config-selected interaction family (predator-prey: dP = aP − bPQ, dQ = cbPQ − dQ; epidemic: dS = −aSI, dI = aSI − bI; kinetics: dP = −aP, dQ = aP − bQ), drawn live as two time-series curves while Run is engaged. The two governing rates are exposed as sliders the learner can retune mid-run, and shock buttons inject or remove a burst of the first quantity so the learner feels how the coupled system absorbs disturbance. All names, coefficients, and scales are config-declared, so one mechanism serves rabbits and foxes, infection and recovery, reactant and product, adopters and churn. Standalone by default; behind a lab router set matchMode and it renders only when MODE_SELECTED matches."
+  description: "Generic coupled-dynamics simulation — two named quantities evolve each tick under a config-selected interaction family (predator-prey: dP = aP − bPQ, dQ = cbPQ − dQ; epidemic: dS = −aSI, dI = aSI − bI; kinetics: dP = −aP, dQ = aP − bQ; exchange: two-way transfer between two reservoirs, dP = −aP + bQ + input and dQ = aP − bQ; threshold: Granovetter collective behaviour, dP = F(P) − P and dQ = F(P) − Q with F a logistic share of people whose join-threshold is at most P, a the mean threshold and b its spread in percent), drawn live as two time-series curves while Run is engaged. The two governing rates are exposed as sliders the learner can retune mid-run, and shock buttons inject or remove a burst of the first quantity so the learner feels how the coupled system absorbs disturbance. All names, coefficients, and scales are config-declared, so one mechanism serves rabbits and foxes, infection and recovery, reactant and product, adopters and churn. Standalone by default; behind a lab router set matchMode and it renders only when MODE_SELECTED matches."
 ]
 orbital CoupledSimOrbital {
   type CoupledSample = {
@@ -61,10 +61,12 @@ orbital CoupledSimOrbital {
         (set @entity.running @config.autoRun)
         (set @entity.pSamples [ { x: 0, y: @entity.pStart } ])
         (set @entity.qSamples [ { x: 0, y: @entity.qStart } ])
-        (set @entity.curves [
+        (set @entity.curves (if @config.showQ [
           { label: @entity.pLabel, color: @config.pColor, samples: @entity.pSamples },
           { label: @entity.qLabel, color: @config.qColor, samples: @entity.qSamples }
-        ])
+        ] [
+          { label: @entity.pLabel, color: @config.pColor, samples: @entity.pSamples }
+        ]))
         (render-ui main {
           type: box
           padding: md
@@ -92,18 +94,18 @@ orbital CoupledSimOrbital {
                   ] },
                 { type: math-canvas, width: @config.width, height: @config.height, title: "", xMin: 0, xMax: @config.duration, yMin: 0, yMax: @config.valueMax, showAxes: true, showGrid: true, gridStep: @config.gridStep, curves: @entity.curves, points: [], vectors: [], shapes: [], interactive: false, animate: false, keyMap: { Space: TOGGLE_RUN, KeyR: RESET } },
                 { type: stack, direction: vertical, gap: sm, children: [
-                    { type: stack, direction: vertical, gap: xs, children: [
+                    (if @config.showCoefA { type: stack, direction: vertical, gap: xs, children: [
                         { type: typography, variant: caption, color: muted, content: (str/concat @entity.coefALabel ": " (math/round @entity.coefA 3)) },
                         { type: range-slider, min: @config.coefAMin, max: @config.coefAMax, step: @config.coefAStep, value: @entity.coefA, showTooltip: true, action: "SET_A" }
-                      ] },
-                    { type: stack, direction: vertical, gap: xs, children: [
+                      ] } null),
+                    (if @config.showCoefB { type: stack, direction: vertical, gap: xs, children: [
                         { type: typography, variant: caption, color: muted, content: (str/concat @entity.coefBLabel ": " (math/round @entity.coefB 3)) },
                         { type: range-slider, min: @config.coefBMin, max: @config.coefBMax, step: @config.coefBStep, value: @entity.coefB, showTooltip: true, action: "SET_B" }
-                      ] }
+                      ] } null)
                   ] },
                 { type: stack, direction: vertical, gap: xs, children: [
                     { type: typography, variant: body, content: @entity.taskText },
-                    { type: typography, variant: caption, color: muted, content: (str/concat @entity.pLabel " = " (math/round @entity.p 1) " · " @entity.qLabel " = " (math/round @entity.q 1)) }
+                    { type: typography, variant: caption, color: muted, content: (if @config.showQ (str/concat @entity.pLabel " = " (math/round @entity.p 1) " · " @entity.qLabel " = " (math/round @entity.q 1)) (str/concat @entity.pLabel " = " (math/round @entity.p 1))) }
                   ] }
               ] }
           ]
@@ -133,10 +135,12 @@ orbital CoupledSimOrbital {
         (set @entity.running @config.autoRun)
         (set @entity.pSamples [ { x: 0, y: @entity.pStart } ])
         (set @entity.qSamples [ { x: 0, y: @entity.qStart } ])
-        (set @entity.curves [
+        (set @entity.curves (if @config.showQ [
           { label: @entity.pLabel, color: @config.pColor, samples: @entity.pSamples },
           { label: @entity.qLabel, color: @config.qColor, samples: @entity.qSamples }
-        ])
+        ] [
+          { label: @entity.pLabel, color: @config.pColor, samples: @entity.pSamples }
+        ]))
         (render-ui main {
           type: box
           padding: md
@@ -164,18 +168,18 @@ orbital CoupledSimOrbital {
                   ] },
                 { type: math-canvas, width: @config.width, height: @config.height, title: "", xMin: 0, xMax: @config.duration, yMin: 0, yMax: @config.valueMax, showAxes: true, showGrid: true, gridStep: @config.gridStep, curves: @entity.curves, points: [], vectors: [], shapes: [], interactive: false, animate: false, keyMap: { Space: TOGGLE_RUN, KeyR: RESET } },
                 { type: stack, direction: vertical, gap: sm, children: [
-                    { type: stack, direction: vertical, gap: xs, children: [
+                    (if @config.showCoefA { type: stack, direction: vertical, gap: xs, children: [
                         { type: typography, variant: caption, color: muted, content: (str/concat @entity.coefALabel ": " (math/round @entity.coefA 3)) },
                         { type: range-slider, min: @config.coefAMin, max: @config.coefAMax, step: @config.coefAStep, value: @entity.coefA, showTooltip: true, action: "SET_A" }
-                      ] },
-                    { type: stack, direction: vertical, gap: xs, children: [
+                      ] } null),
+                    (if @config.showCoefB { type: stack, direction: vertical, gap: xs, children: [
                         { type: typography, variant: caption, color: muted, content: (str/concat @entity.coefBLabel ": " (math/round @entity.coefB 3)) },
                         { type: range-slider, min: @config.coefBMin, max: @config.coefBMax, step: @config.coefBStep, value: @entity.coefB, showTooltip: true, action: "SET_B" }
-                      ] }
+                      ] } null)
                   ] },
                 { type: stack, direction: vertical, gap: xs, children: [
                     { type: typography, variant: body, content: @entity.taskText },
-                    { type: typography, variant: caption, color: muted, content: (str/concat @entity.pLabel " = " (math/round @entity.p 1) " · " @entity.qLabel " = " (math/round @entity.q 1)) }
+                    { type: typography, variant: caption, color: muted, content: (if @config.showQ (str/concat @entity.pLabel " = " (math/round @entity.p 1) " · " @entity.qLabel " = " (math/round @entity.q 1)) (str/concat @entity.pLabel " = " (math/round @entity.p 1))) }
                   ] }
               ] }
           ]
@@ -200,10 +204,12 @@ orbital CoupledSimOrbital {
         (set @entity.running @config.autoRun)
         (set @entity.pSamples [ { x: 0, y: @entity.pStart } ])
         (set @entity.qSamples [ { x: 0, y: @entity.qStart } ])
-        (set @entity.curves [
+        (set @entity.curves (if @config.showQ [
           { label: @entity.pLabel, color: @config.pColor, samples: @entity.pSamples },
           { label: @entity.qLabel, color: @config.qColor, samples: @entity.qSamples }
-        ])
+        ] [
+          { label: @entity.pLabel, color: @config.pColor, samples: @entity.pSamples }
+        ]))
         (render-ui main {
           type: box
           padding: md
@@ -231,18 +237,18 @@ orbital CoupledSimOrbital {
                   ] },
                 { type: math-canvas, width: @config.width, height: @config.height, title: "", xMin: 0, xMax: @config.duration, yMin: 0, yMax: @config.valueMax, showAxes: true, showGrid: true, gridStep: @config.gridStep, curves: @entity.curves, points: [], vectors: [], shapes: [], interactive: false, animate: false, keyMap: { Space: TOGGLE_RUN, KeyR: RESET } },
                 { type: stack, direction: vertical, gap: sm, children: [
-                    { type: stack, direction: vertical, gap: xs, children: [
+                    (if @config.showCoefA { type: stack, direction: vertical, gap: xs, children: [
                         { type: typography, variant: caption, color: muted, content: (str/concat @entity.coefALabel ": " (math/round @entity.coefA 3)) },
                         { type: range-slider, min: @config.coefAMin, max: @config.coefAMax, step: @config.coefAStep, value: @entity.coefA, showTooltip: true, action: "SET_A" }
-                      ] },
-                    { type: stack, direction: vertical, gap: xs, children: [
+                      ] } null),
+                    (if @config.showCoefB { type: stack, direction: vertical, gap: xs, children: [
                         { type: typography, variant: caption, color: muted, content: (str/concat @entity.coefBLabel ": " (math/round @entity.coefB 3)) },
                         { type: range-slider, min: @config.coefBMin, max: @config.coefBMax, step: @config.coefBStep, value: @entity.coefB, showTooltip: true, action: "SET_B" }
-                      ] }
+                      ] } null)
                   ] },
                 { type: stack, direction: vertical, gap: xs, children: [
                     { type: typography, variant: body, content: @entity.taskText },
-                    { type: typography, variant: caption, color: muted, content: (str/concat @entity.pLabel " = " (math/round @entity.p 1) " · " @entity.qLabel " = " (math/round @entity.q 1)) }
+                    { type: typography, variant: caption, color: muted, content: (if @config.showQ (str/concat @entity.pLabel " = " (math/round @entity.p 1) " · " @entity.qLabel " = " (math/round @entity.q 1)) (str/concat @entity.pLabel " = " (math/round @entity.p 1))) }
                   ] }
               ] }
           ]
@@ -282,18 +288,18 @@ orbital CoupledSimOrbital {
                   ] },
                 { type: math-canvas, width: @config.width, height: @config.height, title: "", xMin: 0, xMax: @config.duration, yMin: 0, yMax: @config.valueMax, showAxes: true, showGrid: true, gridStep: @config.gridStep, curves: @entity.curves, points: [], vectors: [], shapes: [], interactive: false, animate: false, keyMap: { Space: TOGGLE_RUN, KeyR: RESET } },
                 { type: stack, direction: vertical, gap: sm, children: [
-                    { type: stack, direction: vertical, gap: xs, children: [
+                    (if @config.showCoefA { type: stack, direction: vertical, gap: xs, children: [
                         { type: typography, variant: caption, color: muted, content: (str/concat @entity.coefALabel ": " (math/round @entity.coefA 3)) },
                         { type: range-slider, min: @config.coefAMin, max: @config.coefAMax, step: @config.coefAStep, value: @entity.coefA, showTooltip: true, action: "SET_A" }
-                      ] },
-                    { type: stack, direction: vertical, gap: xs, children: [
+                      ] } null),
+                    (if @config.showCoefB { type: stack, direction: vertical, gap: xs, children: [
                         { type: typography, variant: caption, color: muted, content: (str/concat @entity.coefBLabel ": " (math/round @entity.coefB 3)) },
                         { type: range-slider, min: @config.coefBMin, max: @config.coefBMax, step: @config.coefBStep, value: @entity.coefB, showTooltip: true, action: "SET_B" }
-                      ] }
+                      ] } null)
                   ] },
                 { type: stack, direction: vertical, gap: xs, children: [
                     { type: typography, variant: body, content: @entity.taskText },
-                    { type: typography, variant: caption, color: muted, content: (str/concat @entity.pLabel " = " (math/round @entity.p 1) " · " @entity.qLabel " = " (math/round @entity.q 1)) }
+                    { type: typography, variant: caption, color: muted, content: (if @config.showQ (str/concat @entity.pLabel " = " (math/round @entity.p 1) " · " @entity.qLabel " = " (math/round @entity.q 1)) (str/concat @entity.pLabel " = " (math/round @entity.p 1))) }
                   ] }
               ] }
           ]
@@ -329,18 +335,18 @@ orbital CoupledSimOrbital {
                   ] },
                 { type: math-canvas, width: @config.width, height: @config.height, title: "", xMin: 0, xMax: @config.duration, yMin: 0, yMax: @config.valueMax, showAxes: true, showGrid: true, gridStep: @config.gridStep, curves: @entity.curves, points: [], vectors: [], shapes: [], interactive: false, animate: false, keyMap: { Space: TOGGLE_RUN, KeyR: RESET } },
                 { type: stack, direction: vertical, gap: sm, children: [
-                    { type: stack, direction: vertical, gap: xs, children: [
+                    (if @config.showCoefA { type: stack, direction: vertical, gap: xs, children: [
                         { type: typography, variant: caption, color: muted, content: (str/concat @entity.coefALabel ": " (math/round @entity.coefA 3)) },
                         { type: range-slider, min: @config.coefAMin, max: @config.coefAMax, step: @config.coefAStep, value: @entity.coefA, showTooltip: true, action: "SET_A" }
-                      ] },
-                    { type: stack, direction: vertical, gap: xs, children: [
+                      ] } null),
+                    (if @config.showCoefB { type: stack, direction: vertical, gap: xs, children: [
                         { type: typography, variant: caption, color: muted, content: (str/concat @entity.coefBLabel ": " (math/round @entity.coefB 3)) },
                         { type: range-slider, min: @config.coefBMin, max: @config.coefBMax, step: @config.coefBStep, value: @entity.coefB, showTooltip: true, action: "SET_B" }
-                      ] }
+                      ] } null)
                   ] },
                 { type: stack, direction: vertical, gap: xs, children: [
                     { type: typography, variant: body, content: @entity.taskText },
-                    { type: typography, variant: caption, color: muted, content: (str/concat @entity.pLabel " = " (math/round @entity.p 1) " · " @entity.qLabel " = " (math/round @entity.q 1)) }
+                    { type: typography, variant: caption, color: muted, content: (if @config.showQ (str/concat @entity.pLabel " = " (math/round @entity.p 1) " · " @entity.qLabel " = " (math/round @entity.q 1)) (str/concat @entity.pLabel " = " (math/round @entity.p 1))) }
                   ] }
               ] }
           ]
@@ -375,18 +381,18 @@ orbital CoupledSimOrbital {
                   ] },
                 { type: math-canvas, width: @config.width, height: @config.height, title: "", xMin: 0, xMax: @config.duration, yMin: 0, yMax: @config.valueMax, showAxes: true, showGrid: true, gridStep: @config.gridStep, curves: @entity.curves, points: [], vectors: [], shapes: [], interactive: false, animate: false, keyMap: { Space: TOGGLE_RUN, KeyR: RESET } },
                 { type: stack, direction: vertical, gap: sm, children: [
-                    { type: stack, direction: vertical, gap: xs, children: [
+                    (if @config.showCoefA { type: stack, direction: vertical, gap: xs, children: [
                         { type: typography, variant: caption, color: muted, content: (str/concat @entity.coefALabel ": " (math/round @entity.coefA 3)) },
                         { type: range-slider, min: @config.coefAMin, max: @config.coefAMax, step: @config.coefAStep, value: @entity.coefA, showTooltip: true, action: "SET_A" }
-                      ] },
-                    { type: stack, direction: vertical, gap: xs, children: [
+                      ] } null),
+                    (if @config.showCoefB { type: stack, direction: vertical, gap: xs, children: [
                         { type: typography, variant: caption, color: muted, content: (str/concat @entity.coefBLabel ": " (math/round @entity.coefB 3)) },
                         { type: range-slider, min: @config.coefBMin, max: @config.coefBMax, step: @config.coefBStep, value: @entity.coefB, showTooltip: true, action: "SET_B" }
-                      ] }
+                      ] } null)
                   ] },
                 { type: stack, direction: vertical, gap: xs, children: [
                     { type: typography, variant: body, content: @entity.taskText },
-                    { type: typography, variant: caption, color: muted, content: (str/concat @entity.pLabel " = " (math/round @entity.p 1) " · " @entity.qLabel " = " (math/round @entity.q 1)) }
+                    { type: typography, variant: caption, color: muted, content: (if @config.showQ (str/concat @entity.pLabel " = " (math/round @entity.p 1) " · " @entity.qLabel " = " (math/round @entity.q 1)) (str/concat @entity.pLabel " = " (math/round @entity.p 1))) }
                   ] }
               ] }
           ]
@@ -422,18 +428,18 @@ orbital CoupledSimOrbital {
                   ] },
                 { type: math-canvas, width: @config.width, height: @config.height, title: "", xMin: 0, xMax: @config.duration, yMin: 0, yMax: @config.valueMax, showAxes: true, showGrid: true, gridStep: @config.gridStep, curves: @entity.curves, points: [], vectors: [], shapes: [], interactive: false, animate: false, keyMap: { Space: TOGGLE_RUN, KeyR: RESET } },
                 { type: stack, direction: vertical, gap: sm, children: [
-                    { type: stack, direction: vertical, gap: xs, children: [
+                    (if @config.showCoefA { type: stack, direction: vertical, gap: xs, children: [
                         { type: typography, variant: caption, color: muted, content: (str/concat @entity.coefALabel ": " (math/round @entity.coefA 3)) },
                         { type: range-slider, min: @config.coefAMin, max: @config.coefAMax, step: @config.coefAStep, value: @entity.coefA, showTooltip: true, action: "SET_A" }
-                      ] },
-                    { type: stack, direction: vertical, gap: xs, children: [
+                      ] } null),
+                    (if @config.showCoefB { type: stack, direction: vertical, gap: xs, children: [
                         { type: typography, variant: caption, color: muted, content: (str/concat @entity.coefBLabel ": " (math/round @entity.coefB 3)) },
                         { type: range-slider, min: @config.coefBMin, max: @config.coefBMax, step: @config.coefBStep, value: @entity.coefB, showTooltip: true, action: "SET_B" }
-                      ] }
+                      ] } null)
                   ] },
                 { type: stack, direction: vertical, gap: xs, children: [
                     { type: typography, variant: body, content: @entity.taskText },
-                    { type: typography, variant: caption, color: muted, content: (str/concat @entity.pLabel " = " (math/round @entity.p 1) " · " @entity.qLabel " = " (math/round @entity.q 1)) }
+                    { type: typography, variant: caption, color: muted, content: (if @config.showQ (str/concat @entity.pLabel " = " (math/round @entity.p 1) " · " @entity.qLabel " = " (math/round @entity.q 1)) (str/concat @entity.pLabel " = " (math/round @entity.p 1))) }
                   ] }
               ] }
           ]
@@ -449,10 +455,12 @@ orbital CoupledSimOrbital {
         (set @entity.running false)
         (set @entity.pSamples [ { x: 0, y: @entity.pStart } ])
         (set @entity.qSamples [ { x: 0, y: @entity.qStart } ])
-        (set @entity.curves [
+        (set @entity.curves (if @config.showQ [
           { label: @entity.pLabel, color: @config.pColor, samples: @entity.pSamples },
           { label: @entity.qLabel, color: @config.qColor, samples: @entity.qSamples }
-        ])
+        ] [
+          { label: @entity.pLabel, color: @config.pColor, samples: @entity.pSamples }
+        ]))
         (render-ui main {
           type: box
           padding: md
@@ -480,18 +488,18 @@ orbital CoupledSimOrbital {
                   ] },
                 { type: math-canvas, width: @config.width, height: @config.height, title: "", xMin: 0, xMax: @config.duration, yMin: 0, yMax: @config.valueMax, showAxes: true, showGrid: true, gridStep: @config.gridStep, curves: @entity.curves, points: [], vectors: [], shapes: [], interactive: false, animate: false, keyMap: { Space: TOGGLE_RUN, KeyR: RESET } },
                 { type: stack, direction: vertical, gap: sm, children: [
-                    { type: stack, direction: vertical, gap: xs, children: [
+                    (if @config.showCoefA { type: stack, direction: vertical, gap: xs, children: [
                         { type: typography, variant: caption, color: muted, content: (str/concat @entity.coefALabel ": " (math/round @entity.coefA 3)) },
                         { type: range-slider, min: @config.coefAMin, max: @config.coefAMax, step: @config.coefAStep, value: @entity.coefA, showTooltip: true, action: "SET_A" }
-                      ] },
-                    { type: stack, direction: vertical, gap: xs, children: [
+                      ] } null),
+                    (if @config.showCoefB { type: stack, direction: vertical, gap: xs, children: [
                         { type: typography, variant: caption, color: muted, content: (str/concat @entity.coefBLabel ": " (math/round @entity.coefB 3)) },
                         { type: range-slider, min: @config.coefBMin, max: @config.coefBMax, step: @config.coefBStep, value: @entity.coefB, showTooltip: true, action: "SET_B" }
-                      ] }
+                      ] } null)
                   ] },
                 { type: stack, direction: vertical, gap: xs, children: [
                     { type: typography, variant: body, content: @entity.taskText },
-                    { type: typography, variant: caption, color: muted, content: (str/concat @entity.pLabel " = " (math/round @entity.p 1) " · " @entity.qLabel " = " (math/round @entity.q 1)) }
+                    { type: typography, variant: caption, color: muted, content: (if @config.showQ (str/concat @entity.pLabel " = " (math/round @entity.p 1) " · " @entity.qLabel " = " (math/round @entity.q 1)) (str/concat @entity.pLabel " = " (math/round @entity.p 1))) }
                   ] }
               ] }
           ]
@@ -527,18 +535,18 @@ orbital CoupledSimOrbital {
                   ] },
                 { type: math-canvas, width: @config.width, height: @config.height, title: "", xMin: 0, xMax: @config.duration, yMin: 0, yMax: @config.valueMax, showAxes: true, showGrid: true, gridStep: @config.gridStep, curves: @entity.curves, points: [], vectors: [], shapes: [], interactive: false, animate: false, keyMap: { Space: TOGGLE_RUN, KeyR: RESET } },
                 { type: stack, direction: vertical, gap: sm, children: [
-                    { type: stack, direction: vertical, gap: xs, children: [
+                    (if @config.showCoefA { type: stack, direction: vertical, gap: xs, children: [
                         { type: typography, variant: caption, color: muted, content: (str/concat @entity.coefALabel ": " (math/round @entity.coefA 3)) },
                         { type: range-slider, min: @config.coefAMin, max: @config.coefAMax, step: @config.coefAStep, value: @entity.coefA, showTooltip: true, action: "SET_A" }
-                      ] },
-                    { type: stack, direction: vertical, gap: xs, children: [
+                      ] } null),
+                    (if @config.showCoefB { type: stack, direction: vertical, gap: xs, children: [
                         { type: typography, variant: caption, color: muted, content: (str/concat @entity.coefBLabel ": " (math/round @entity.coefB 3)) },
                         { type: range-slider, min: @config.coefBMin, max: @config.coefBMax, step: @config.coefBStep, value: @entity.coefB, showTooltip: true, action: "SET_B" }
-                      ] }
+                      ] } null)
                   ] },
                 { type: stack, direction: vertical, gap: xs, children: [
                     { type: typography, variant: body, content: @entity.taskText },
-                    { type: typography, variant: caption, color: muted, content: (str/concat @entity.pLabel " = " (math/round @entity.p 1) " · " @entity.qLabel " = " (math/round @entity.q 1)) }
+                    { type: typography, variant: caption, color: muted, content: (if @config.showQ (str/concat @entity.pLabel " = " (math/round @entity.p 1) " · " @entity.qLabel " = " (math/round @entity.q 1)) (str/concat @entity.pLabel " = " (math/round @entity.p 1))) }
                   ] }
               ] }
           ]
@@ -574,18 +582,18 @@ orbital CoupledSimOrbital {
                   ] },
                 { type: math-canvas, width: @config.width, height: @config.height, title: "", xMin: 0, xMax: @config.duration, yMin: 0, yMax: @config.valueMax, showAxes: true, showGrid: true, gridStep: @config.gridStep, curves: @entity.curves, points: [], vectors: [], shapes: [], interactive: false, animate: false, keyMap: { Space: TOGGLE_RUN, KeyR: RESET } },
                 { type: stack, direction: vertical, gap: sm, children: [
-                    { type: stack, direction: vertical, gap: xs, children: [
+                    (if @config.showCoefA { type: stack, direction: vertical, gap: xs, children: [
                         { type: typography, variant: caption, color: muted, content: (str/concat @entity.coefALabel ": " (math/round @entity.coefA 3)) },
                         { type: range-slider, min: @config.coefAMin, max: @config.coefAMax, step: @config.coefAStep, value: @entity.coefA, showTooltip: true, action: "SET_A" }
-                      ] },
-                    { type: stack, direction: vertical, gap: xs, children: [
+                      ] } null),
+                    (if @config.showCoefB { type: stack, direction: vertical, gap: xs, children: [
                         { type: typography, variant: caption, color: muted, content: (str/concat @entity.coefBLabel ": " (math/round @entity.coefB 3)) },
                         { type: range-slider, min: @config.coefBMin, max: @config.coefBMax, step: @config.coefBStep, value: @entity.coefB, showTooltip: true, action: "SET_B" }
-                      ] }
+                      ] } null)
                   ] },
                 { type: stack, direction: vertical, gap: xs, children: [
                     { type: typography, variant: body, content: @entity.taskText },
-                    { type: typography, variant: caption, color: muted, content: (str/concat @entity.pLabel " = " (math/round @entity.p 1) " · " @entity.qLabel " = " (math/round @entity.q 1)) }
+                    { type: typography, variant: caption, color: muted, content: (if @config.showQ (str/concat @entity.pLabel " = " (math/round @entity.p 1) " · " @entity.qLabel " = " (math/round @entity.q 1)) (str/concat @entity.pLabel " = " (math/round @entity.p 1))) }
                   ] }
               ] }
           ]
@@ -595,10 +603,12 @@ orbital CoupledSimOrbital {
       SHOCK -> idle when (== @entity.active true)
         (set @entity.p (math/max 0 (+ @entity.p ?delta)))
         (set @entity.pSamples (array/append @entity.pSamples { x: @entity.t, y: @entity.p }))
-        (set @entity.curves [
+        (set @entity.curves (if @config.showQ [
           { label: @entity.pLabel, color: @config.pColor, samples: @entity.pSamples },
           { label: @entity.qLabel, color: @config.qColor, samples: @entity.qSamples }
-        ])
+        ] [
+          { label: @entity.pLabel, color: @config.pColor, samples: @entity.pSamples }
+        ]))
         (render-ui main {
           type: box
           padding: md
@@ -626,61 +636,113 @@ orbital CoupledSimOrbital {
                   ] },
                 { type: math-canvas, width: @config.width, height: @config.height, title: "", xMin: 0, xMax: @config.duration, yMin: 0, yMax: @config.valueMax, showAxes: true, showGrid: true, gridStep: @config.gridStep, curves: @entity.curves, points: [], vectors: [], shapes: [], interactive: false, animate: false, keyMap: { Space: TOGGLE_RUN, KeyR: RESET } },
                 { type: stack, direction: vertical, gap: sm, children: [
-                    { type: stack, direction: vertical, gap: xs, children: [
+                    (if @config.showCoefA { type: stack, direction: vertical, gap: xs, children: [
                         { type: typography, variant: caption, color: muted, content: (str/concat @entity.coefALabel ": " (math/round @entity.coefA 3)) },
                         { type: range-slider, min: @config.coefAMin, max: @config.coefAMax, step: @config.coefAStep, value: @entity.coefA, showTooltip: true, action: "SET_A" }
-                      ] },
-                    { type: stack, direction: vertical, gap: xs, children: [
+                      ] } null),
+                    (if @config.showCoefB { type: stack, direction: vertical, gap: xs, children: [
                         { type: typography, variant: caption, color: muted, content: (str/concat @entity.coefBLabel ": " (math/round @entity.coefB 3)) },
                         { type: range-slider, min: @config.coefBMin, max: @config.coefBMax, step: @config.coefBStep, value: @entity.coefB, showTooltip: true, action: "SET_B" }
-                      ] }
+                      ] } null)
                   ] },
                 { type: stack, direction: vertical, gap: xs, children: [
                     { type: typography, variant: body, content: @entity.taskText },
-                    { type: typography, variant: caption, color: muted, content: (str/concat @entity.pLabel " = " (math/round @entity.p 1) " · " @entity.qLabel " = " (math/round @entity.q 1)) }
+                    { type: typography, variant: caption, color: muted, content: (if @config.showQ (str/concat @entity.pLabel " = " (math/round @entity.p 1) " · " @entity.qLabel " = " (math/round @entity.q 1)) (str/concat @entity.pLabel " = " (math/round @entity.p 1))) }
                   ] }
               ] }
           ]
         })
         (emit SHOCK_APPLIED { delta: ?delta, p: @entity.p, q: @entity.q })
+
+      ADVANCE -> idle when (and (== @entity.active true) (and (== @entity.running true) (< @entity.t @config.duration)))
+        (let (
+            (mapStep (== @config.stepMode "map"))
+            (dt (if @mapStep 1 (* 0.1 (* @config.timeScale @entity.speed))))
+            (a @entity.coefA)
+            (b @entity.coefB)
+            (P @entity.p)
+            (Q @entity.q)
+            (met (default (/ 100 (+ 1 (default (math/pow 2.718281828 (math/max -30 (math/min 30 (default (/ (- @a @P) (* 0.5513 (math/max 1 @b))) 0)))) 1))) 0))
+            (mm (default (/ (* @a @P) (+ @b @P)) 0))
+            (kArr (default (* @config.arrheniusFactor (math/pow 2.718281828 (- 0 (/ @config.arrheniusBarrier (math/max 1 @a))))) 0))
+            (dP (if (== @entity.kind "threshold")
+                  (- @met @P)
+                  (if (== @entity.kind "exchange")
+                    (+ (- (* @b @Q) (* @a @P)) @config.exchangeInput)
+                  (if (== @entity.kind "logistic-growth")
+                    (* @a @P (- 1 (default (/ @P @config.capacity) 0)))
+                  (if (== @entity.kind "michaelis-menten")
+                    (- 0 @mm)
+                  (if (== @entity.kind "selection")
+                    (* @a @P (- 1 @P))
+                  (if (== @entity.kind "logistic-map")
+                    (- (* @a @P (- 1 @P)) @P)
+                  (if (== @entity.kind "newton-sqrt")
+                    (- (/ (+ @P (default (/ @b @P) 0)) 2) @P)
+                  (if (== @entity.kind "arrhenius")
+                    (- 0 (* @kArr @P))
+                  (if (== @entity.kind "linear")
+                    (+ (- (* @a @Q) (* @b @P)) @config.linearDriveP)
+                  (if (== @entity.kind "predator-prey")
+                    (- (* @a @P) (* @b @P @Q 0.01))
+                    (if (== @entity.kind "epidemic")
+                      (- 0 (* @a @P @Q 0.01))
+                      (- 0 (* @a @P))))))))))))))
+            (dQ (if (== @entity.kind "threshold")
+                  (- @met @Q)
+                  (if (== @entity.kind "exchange")
+                    (- (* @a @P) (* @b @Q))
+                  (if (== @entity.kind "logistic-growth")
+                    (- 0 @dP)
+                  (if (== @entity.kind "michaelis-menten")
+                    @mm
+                  (if (== @entity.kind "selection")
+                    (- 0 @dP)
+                  (if (== @entity.kind "logistic-map")
+                    0
+                  (if (== @entity.kind "newton-sqrt")
+                    0
+                  (if (== @entity.kind "arrhenius")
+                    (* @kArr @P)
+                  (if (== @entity.kind "linear")
+                    (+ (- (* @config.coefC @P) (* @config.coefD @Q)) @config.linearDriveQ)
+                  (if (== @entity.kind "predator-prey")
+                    (- (* @config.coefC @b @P @Q 0.01) (* @config.coefD @Q))
+                    (if (== @entity.kind "epidemic")
+                      (- (* @a @P @Q 0.01) (* @b @Q))
+                      (- (* @a @P) (* @b @Q))))))))))))))
+            (rawP (math/max 0 (+ @P (* @dP @dt))))
+            (newP (if (== @entity.kind "selection") (math/min 1 @rawP) @rawP))
+            (newQ (if (== @entity.kind "newton-sqrt")
+                    (math/abs (- (* @newP @newP) @b))
+                    (math/max 0 (+ @Q (* @dQ @dt)))))
+          )
+          (do
+            (set @entity.t (math/min @config.duration (+ @entity.t (if @mapStep 1 (* 0.1 @entity.speed)))))
+            (set @entity.p @newP)
+            (set @entity.q @newQ)
+            (set @entity.pSamples (array/append @entity.pSamples { x: @entity.t, y: @newP }))
+            (set @entity.qSamples (array/append @entity.qSamples { x: @entity.t, y: @newQ }))
+            (set @entity.curves (if @config.showQ [
+              { label: @entity.pLabel, color: @config.pColor, samples: @entity.pSamples },
+              { label: @entity.qLabel, color: @config.qColor, samples: @entity.qSamples }
+            ] [
+              { label: @entity.pLabel, color: @config.pColor, samples: @entity.pSamples }
+            ]))
+            (set @entity.running (if (>= @entity.t @config.duration) false true))))
     }
 
     ticks {
       coupledTick every 100ms
         when (and (== @entity.active true) (and (== @entity.running true) (< @entity.t @config.duration)))
-        (let (
-            (dt (* 0.1 (* @config.timeScale @entity.speed)))
-            (a @entity.coefA)
-            (b @entity.coefB)
-            (P @entity.p)
-            (Q @entity.q)
-            (dP (if (== @entity.kind "predator-prey")
-                  (- (* @a @P) (* @b @P @Q 0.01))
-                  (if (== @entity.kind "epidemic")
-                    (- 0 (* @a @P @Q 0.01))
-                    (- 0 (* @a @P)))))
-            (dQ (if (== @entity.kind "predator-prey")
-                  (- (* @config.coefC @b @P @Q 0.01) (* @config.coefD @Q))
-                  (if (== @entity.kind "epidemic")
-                    (- (* @a @P @Q 0.01) (* @b @Q))
-                    (- (* @a @P) (* @b @Q)))))
-            (newP (math/max 0 (+ @P (* @dP @dt))))
-            (newQ (math/max 0 (+ @Q (* @dQ @dt))))
-          )
-          (do
-            (set @entity.t (math/min @config.duration (+ @entity.t (* 0.1 @entity.speed))))
-            (set @entity.p @newP)
-            (set @entity.q @newQ)
-            (set @entity.pSamples (array/append @entity.pSamples { x: @entity.t, y: @newP }))
-            (set @entity.qSamples (array/append @entity.qSamples { x: @entity.t, y: @newQ }))
-            (set @entity.curves [
-              { label: @entity.pLabel, color: @config.pColor, samples: @entity.pSamples },
-              { label: @entity.qLabel, color: @config.qColor, samples: @entity.qSamples }
-            ])
-            (set @entity.running (if (>= @entity.t @config.duration) false true))))
+        (emit ADVANCE {})
     }
 
     listens {
+      ADVANCE {
+      }
+        @description "Internal one-step integration of the coupled system; the tick emits it and tests drive it directly. Not a learner control."
+        @tier "presentation"
       MODE_SELECTED {
         mode : string
       }
@@ -738,6 +800,10 @@ orbital CoupledSimOrbital {
     }
 
     emits {
+      ADVANCE -> internal {
+      }
+        @description "Internal: one integration step, emitted by the tick."
+        @tier "presentation"
       RUN_TOGGLED -> external {
         running : boolean
       }
@@ -768,123 +834,180 @@ orbital CoupledSimOrbital {
     config {
       matchMode : string = ""
         @label "Match Mode"
-        @description "When composed behind a lab router, the MODE_SELECTED mode value this instrument responds to. Empty string means standalone — render immediately on INIT (or on ROSTER_LOADED when rosterSource is event)."
+        @description "When composed behind a lab router, the MODE_SELECTED mode value this instrument responds to. Empty string means standalone — render immediately on INIT (or on ROSTER_LOADED when rosterSource is event). Units and scale come from the config labels."
         @tier "presentation"
       rosterSource : "config" | "event" = "config"
         @label "Roster Source"
-        @description "Where the system definition (taskText, kind, pLabel, qLabel, pStart, qStart, coefALabel, coefBLabel) comes from: config reads those knobs at INIT; event waits for ROSTER_LOADED and takes them from its payload."
+        @description "Where the system definition (taskText, kind, pLabel, qLabel, pStart, qStart, coefALabel, coefBLabel) comes from: config reads those knobs at INIT; event waits for ROSTER_LOADED and takes them from its payload. Units and scale come from the config labels."
         @tier "domain"
       title : string = "Coupled System"
         @label "Title"
-        @description "The instrument's name, the header's one hero."
+        @description "The instrument's name, the header's one hero. Units and scale come from the config labels."
         @tier "presentation"
       summary : string = ""
         @label "Concept"
-        @description "One line under the title saying what the learner is looking at (keep it under ~65 characters). Empty shows no line."
+        @description "One line under the title saying what the learner is looking at (keep it under ~65 characters). Empty shows no line. Units and scale come from the config labels."
         @tier "presentation"
       taskText : string = "Run the system, retune the rates, and shock it — watch how the two quantities push and pull each other."
         @label "Task Text"
-        @description "One-sentence statement of what to explore."
+        @description "One-sentence statement of what to explore. Units and scale come from the config labels."
         @tier "domain"
       kind : string = "predator-prey"
         @label "Interaction Family"
-        @description "Which coupled dynamics govern the two quantities: predator-prey (oscillating cycles), epidemic (S and I with transmission and recovery), or kinetics (A decaying into B)."
+        @description "Which coupled dynamics govern the two quantities: predator-prey (oscillating cycles), epidemic (S and I with transmission and recovery), kinetics (A decaying into B), threshold (Granovetter model: P is the percent of the crowd already participating, Q the percent whose personal threshold that crowd size meets, coefA the mean join-threshold in percent and coefB its spread in percent; the crowd tips when it passes a threshold fixed point), or logistic-growth (dP = coefA*P*(1 - P/capacity); Q is the room left, dQ = -dP), michaelis-menten (substrate P becomes product Q at rate coefA*P/(coefB + P), coefA = Vmax and coefB = Km), selection (P is an allele frequency in 0..1 and Q its complement: dP = coefA*P*(1 - P), deterministic), logistic-map (P becomes coefA*P*(1 - P) with P in 0..1; Q unused; meant for stepMode map), newton-sqrt (P becomes (P + coefB/P)/2 converging to the square root of coefB, Q = |P*P - coefB| is the error; meant for stepMode map; in flow mode P relaxes toward that update), or arrhenius (first-order conversion of P into Q at the temperature-dependent rate k = arrheniusFactor*e^(-arrheniusBarrier/coefA), coefA being the temperature, so the same run goes faster when heated), or linear (two quantities coupled linearly with decay and constant drive: dP = coefA*Q - coefB*P + linearDriveP and dQ = coefC*P - coefD*Q + linearDriveQ per unit of time, applied once per step in map mode; positive couplings make each quantity feed on the other, negative couplings make each erode the other, decay and drive may be 0; values floor at 0), or exchange (two-way flow between two reservoirs: dP = -coefA*P + coefB*Q + exchangeInput, dQ = coefA*P - coefB*Q, so coefA is the P-to-Q transfer rate, coefB the Q-to-P rate and P+Q is conserved when exchangeInput is 0). Units and scale come from the config labels."
         @synonyms "predator prey, Lotka-Volterra, SIR, epidemic, reaction kinetics, coupled ODE"
+        @tier "domain"
+      stepMode : "flow" | "map" = "flow"
+        @label "Step Mode"
+        @description "flow integrates the family's rates with an Euler step of 0.1 x timeScale x speed per tick; map applies the family's update once per tick as a discrete iteration (the rates times a step of 1) and advances t by 1, for iterated maps such as logistic-map and newton-sqrt. Units and scale come from the config labels."
+        @tier "domain"
+      capacity : number = 100
+        @label "Capacity"
+        @description "Logistic-growth only: the carrying capacity K in dP = coefA*P*(1 - P/K); Q tracks the remaining room K - P when qStart is K - pStart. Units and scale come from the config labels."
+        @tier "domain"
+      arrheniusFactor : number = 1
+        @label "Arrhenius Factor"
+        @description "Arrhenius family only: the pre-exponential factor A in k = A*e^(-B/T), in the run's rate unit; coefA is T. Units and scale come from the config labels."
+        @tier "domain"
+      arrheniusBarrier : number = 3000
+        @label "Arrhenius Barrier"
+        @description "Arrhenius family only: B = Ea/R in the units of coefA in k = A*e^(-B/T). Units and scale come from the config labels."
+        @tier "domain"
+      exchangeInput : number = 0
+        @label "Exchange Input"
+        @description "Exchange family only: constant external input (positive) or sink (negative) added to the first quantity each unit of time; 0 means a closed system. Units and scale come from the config labels."
+        @tier "domain"
+      linearDriveP : number = 0
+        @label "Linear Drive P"
+        @description "Linear family only: constant amount added to the first quantity per unit of time (g in dP = coefA*Q - coefB*P + g), in the first quantity's unit; 0 means no constant drive. Units and scale come from the config labels."
+        @tier "domain"
+      linearDriveQ : number = 0
+        @label "Linear Drive Q"
+        @description "Linear family only: constant amount added to the second quantity per unit of time (h in dQ = coefC*P - coefD*Q + h), in the second quantity's unit; 0 means no constant drive. Units and scale come from the config labels."
         @tier "domain"
       pLabel : string = "Prey"
         @label "P Label"
-        @description "Display name of the first quantity."
+        @description "Display name of the first quantity. Units and scale come from the config labels."
         @tier "domain"
       qLabel : string = "Predators"
         @label "Q Label"
-        @description "Display name of the second quantity."
+        @description "Display name of the second quantity. Units and scale come from the config labels."
         @tier "domain"
       pStart : number = 120
         @label "P Start"
+        @description "Starting value of the first quantity, in the unit its P Label names. Units and scale come from the config labels."
         @tier "domain"
       qStart : number = 40
         @label "Q Start"
+        @description "Starting value of the second quantity, in the unit its Q Label names. Units and scale come from the config labels."
         @tier "domain"
       coefALabel : string = "Prey growth rate"
         @label "Coefficient A Label"
-        @description "Display label of the first governing rate slider."
+        @description "Display label of the first governing rate slider. Units and scale come from the config labels."
         @tier "domain"
       coefBLabel : string = "Predation rate"
         @label "Coefficient B Label"
-        @description "Display label of the second governing rate slider."
+        @description "Display label of the second governing rate slider. Units and scale come from the config labels."
         @tier "domain"
       coefADefault : number = 0.6
         @label "Coefficient A Default"
+        @description "Starting value of the first rate slider, in the unit its Coefficient A Label names. Units and scale come from the config labels."
         @tier "domain"
       coefBDefault : number = 0.9
         @label "Coefficient B Default"
+        @description "Starting value of the second rate slider, in the unit its Coefficient B Label names. Units and scale come from the config labels."
         @tier "domain"
       coefAMin : number = 0
         @label "Coefficient A Min"
+        @description "Lower end of the first rate slider. Units and scale come from the config labels."
         @tier "domain"
       coefAMax : number = 2
         @label "Coefficient A Max"
+        @description "Upper end of the first rate slider. Units and scale come from the config labels."
         @tier "domain"
       coefAStep : number = 0.01
         @label "Coefficient A Step"
+        @description "Step of the first rate slider. Units and scale come from the config labels."
         @tier "presentation"
       coefBMin : number = 0
         @label "Coefficient B Min"
+        @description "Lower end of the second rate slider. Units and scale come from the config labels."
         @tier "domain"
       coefBMax : number = 2
         @label "Coefficient B Max"
+        @description "Upper end of the second rate slider. Units and scale come from the config labels."
         @tier "domain"
       coefBStep : number = 0.01
         @label "Coefficient B Step"
+        @description "Step of the second rate slider. Units and scale come from the config labels."
         @tier "presentation"
       coefC : number = 0.5
         @label "Coefficient C"
-        @description "Predator-prey only: conversion efficiency of predation into predator growth."
+        @description "Predator-prey: conversion efficiency of predation into predator growth. Linear: how strongly the first quantity drives the second (dQ = coefC*P - coefD*Q + h), negative to erode it. Units and scale come from the config labels."
         @tier "domain"
       coefD : number = 0.4
         @label "Coefficient D"
-        @description "Predator-prey only: predator death rate."
+        @description "Predator-prey: predator death rate. Linear: decay of the second quantity (dQ = coefC*P - coefD*Q + h). Units and scale come from the config labels."
         @tier "domain"
       timeScale : number = 1
         @label "Time Scale"
-        @description "Multiplier on the integration step; raise it to fast-forward the dynamics."
+        @description "Multiplier on the integration step; raise it to fast-forward the dynamics. Units and scale come from the config labels."
         @tier "domain"
       duration : number = 30
         @label "Duration"
-        @description "Simulated seconds before the run stops automatically."
+        @description "Simulated seconds before the run stops automatically. Units and scale come from the config labels."
         @tier "domain"
       shockSize : number = 40
         @label "Shock Size"
-        @description "How much of the first quantity a shock button injects or removes."
+        @description "How much of the first quantity a shock button injects or removes. Units and scale come from the config labels."
         @tier "domain"
       shockUpLabel : string = (i18n/t "preyBurst")
         @label "Shock Up Label"
+        @description "Text of the button that injects the first quantity. Units and scale come from the config labels."
         @tier "presentation"
       shockDownLabel : string = (i18n/t "preyCull")
         @label "Shock Down Label"
+        @description "Text of the button that removes the first quantity. Units and scale come from the config labels."
         @tier "presentation"
       valueMax : number = 300
         @label "Value Max"
-        @description "Upper bound of the chart's y axis."
+        @description "Upper bound of the chart's y axis. Units and scale come from the config labels."
         @tier "presentation"
       gridStep : number = 50
         @label "Grid Step"
+        @description "Spacing of the chart grid lines on the value axis. Units and scale come from the config labels."
         @tier "presentation"
       pColor : string = "series-1"
         @label "P Color"
+        @description "Series colour of the first quantity curve. Units and scale come from the config labels."
         @tier "presentation"
       qColor : string = "series-2"
         @label "Q Color"
+        @description "Series colour of the second quantity curve. Units and scale come from the config labels."
         @tier "presentation"
       autoRun : boolean = true
         @label "Auto Run"
-        @description "Whether the simulation starts running immediately on load."
+        @description "Whether the simulation starts running immediately on load. Units and scale come from the config labels."
         @tier "domain"
+      showCoefA : boolean = true
+        @label "Show Coefficient A"
+        @description "Whether the first rate slider is drawn; when false the coefficient keeps its default value and no slider offers it. Units and scale come from the config labels."
+        @tier "presentation"
+      showCoefB : boolean = true
+        @label "Show Coefficient B"
+        @description "Whether the second rate slider is drawn; when false the coefficient keeps its default value and no slider offers it. Units and scale come from the config labels."
+        @tier "presentation"
+      showQ : boolean = true
+        @label "Show Q"
+        @description "Whether the second quantity curve and its readout are drawn; turn it off for single-quantity families. Units and scale come from the config labels."
+        @tier "presentation"
       width : number = 600
         @label "Width"
+        @description "Chart width in pixels. Units and scale come from the config labels."
         @tier "presentation"
       height : number = 360
         @label "Height"
+        @description "Chart height in pixels. Units and scale come from the config labels."
         @tier "presentation"
     }
   }

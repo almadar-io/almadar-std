@@ -122,7 +122,7 @@ orbital AgentProposalOrbital {
       @description "The request that precedes the person's input in every run."
       @synonyms "task, goal, brief, question"
       @tier "domain"
-    tools : [AgentTool] = [{ event: AgentProposalWorkflow.PROPOSE, fireAndForget: true, roles: [] }]
+    tools : [AgentTool] = [{ event: AgentProposalModel.PROPOSE, fireAndForget: true, roles: [] }]
       @label "What may the agent do?"
       @description "The declared inputs it may fire and the entities it may read, as the signed-in person. An importing app restates the list with PROPOSE addressed by its local orbital name, which the agent can never propose without."
       @synonyms "allowlist, abilities, permissions"
@@ -140,11 +140,6 @@ orbital AgentProposalOrbital {
       @description "The item keys to show, each `{ name, label, variant }`."
       @synonyms "columns, fields, attributes"
       @tier "domain"
-    paint : boolean = true
-      @label "Paint the proposal panel?"
-      @description "On, the workflow draws its panel into panelSlot. Off, it paints nothing and emits PROPOSAL_SHOWN (state, input, summary, items, error) and PROPOSAL_CLEARED for a composer to paint, for a page with no render-ui slot such as one painted with ui/rasm."
-      @synonyms "headless proposal, emit instead of paint, rasm proposal"
-      @tier "presentation"
     showInputForm : boolean = true
       @label "Show a start form?"
       @description "On, the idle panel lets the person type what the agent works from. Off, the panel renders nothing until the app starts it with PROPOSAL_REQUESTED."
@@ -209,17 +204,27 @@ orbital AgentProposalOrbital {
     summary : string @description "The proposal in a few lines." = ""
     items : [Map string string] @description "The proposed items." = []
     error : string @description "Why the last run failed." = ""
+    phase : string @description "Which panel step is shown: closed, form, working, review or failed." = "closed"
     runContext : string @description "The id of the page's record the run is scoped to (runContextFromPage), empty otherwise." = ""
   }
 
-  trait AgentProposalWorkflow -> AgentProposalRun {
+  type AgentProposalSceneView = {
+    phase : string!
+    input : string
+    summary : string
+    items : [Map string string]!
+    feedback : string
+    error : string
+  }
+
+  entity AgentProposalView [runtime] {
+    id : string!
+    scene : AgentProposalSceneView = { phase: "closed", input: "", summary: "", items: [], feedback: "", error: "" }
+  }
+
+  trait AgentProposalModel -> AgentProposalRun {
+    @description "The agent-proposal mechanism with no drawing: it takes the request, runs the agent, holds the proposal for review and commits nothing until approved; it announces every change of the panel as AGENT_PROPOSAL_SCENE, which any view draws."
     config {
-      heading : string = @config.title
-        @label "Panel heading"
-        @tier "presentation"
-      headingIcon : string = @config.icon
-        @label "Panel icon"
-        @tier "presentation"
       framing : string = @config.prompt
         @label "What is the agent asked to do?"
         @description "The request that precedes the person's input."
@@ -228,20 +233,265 @@ orbital AgentProposalOrbital {
       slot : slot = @config.panelSlot
         @label "Where the panel renders"
         @tier "internal"
-      painting : boolean = @config.paint
-        @label "Paint the panel here?"
-        @tier "internal"
       withInputForm : boolean = @config.showInputForm
         @label "Show a start form?"
         @tier "presentation"
+      scopeToPage : boolean = @config.runContextFromPage
+        @label "Scope each run to the page it is opened on?"
+        @tier "domain"
+    }
+    initial: idle
+
+    state idle {
+      PROPOSE -> idle
+      INIT -> idle when @config.withInputForm
+        (set @entity.runContext (if @config.scopeToPage (default ?id "") ""))
+        (set @entity.phase "form")
+        (emit AGENT_PROPOSAL_SCENE { scene: @entity })
+      INIT -> idle when (not @config.withInputForm)
+        (set @entity.runContext (if @config.scopeToPage (default ?id "") ""))
+      INPUT_CHANGED -> idle
+        (set @entity.input (default ?value ""))
+      CLOSE -> idle
+        (set @entity.phase "closed")
+        (emit AGENT_PROPOSAL_SCENE { scene: @entity })
+      START_TYPED -> working when (!= (default @entity.input "") "")
+        (set @entity.context "")
+        (set @entity.request (str/concat @config.framing "\n\n" @entity.input))
+        (set @entity.feedback "")
+        (emit PROPOSAL_RUN_REQUESTED { messages: [{ role: user, content: @entity.request }] })
+        (set @entity.phase "working")
+        (emit AGENT_PROPOSAL_SCENE { scene: @entity })
+      PROPOSAL_REQUESTED -> working
+        (set @entity.input ?input)
+        (set @entity.context (default ?context ""))
+        (set @entity.request (if (= (default ?context "") "") (str/concat @config.framing "\n\n" ?input) (str/concat @config.framing "\n\n" ?input "\n\nBackground:\n" (default ?context ""))))
+        (set @entity.feedback "")
+        (emit PROPOSAL_RUN_REQUESTED { messages: [{ role: user, content: @entity.request }] })
+        (set @entity.phase "working")
+        (emit AGENT_PROPOSAL_SCENE { scene: @entity })
+    }
+
+    state working {
+      INIT -> idle when @config.withInputForm
+        (set @entity.runContext (if @config.scopeToPage (default ?id "") ""))
+        (set @entity.phase "form")
+        (emit AGENT_PROPOSAL_SCENE { scene: @entity })
+      INIT -> idle when (not @config.withInputForm)
+        (set @entity.runContext (if @config.scopeToPage (default ?id "") ""))
+        (set @entity.phase "closed")
+        (emit AGENT_PROPOSAL_SCENE { scene: @entity })
+      PROPOSE -> review
+        (set @entity.summary (default ?summary ""))
+        (set @entity.items ?items)
+        (set @entity.phase "review")
+        (emit AGENT_PROPOSAL_SCENE { scene: @entity })
+      PROPOSAL_LOOP_REPLIED -> failed
+        (set @entity.error "The agent finished without making a proposal.")
+        (set @entity.phase "failed")
+        (emit AGENT_PROPOSAL_SCENE { scene: @entity })
+      PROPOSAL_LOOP_FAILED -> failed
+        (set @entity.error ?error)
+        (set @entity.phase "failed")
+        (emit AGENT_PROPOSAL_SCENE { scene: @entity })
+      CANCEL -> idle when (== @config.slot main)
+        (emit PROPOSAL_CANCELLED {})
+      CANCEL -> idle when (!= @config.slot main)
+        (emit PROPOSAL_CANCELLED {})
+        (set @entity.phase "closed")
+        (emit AGENT_PROPOSAL_SCENE { scene: @entity })
+      CLOSE -> idle
+        (emit PROPOSAL_CANCELLED {})
+        (set @entity.phase "closed")
+        (emit AGENT_PROPOSAL_SCENE { scene: @entity })
+    }
+
+    state review {
+      INIT -> idle when @config.withInputForm
+        (set @entity.runContext (if @config.scopeToPage (default ?id "") ""))
+        (set @entity.phase "form")
+        (emit AGENT_PROPOSAL_SCENE { scene: @entity })
+      INIT -> idle when (not @config.withInputForm)
+        (set @entity.runContext (if @config.scopeToPage (default ?id "") ""))
+        (set @entity.phase "closed")
+        (emit AGENT_PROPOSAL_SCENE { scene: @entity })
+      FEEDBACK_CHANGED -> review
+        (set @entity.feedback (default ?value ""))
+      ITEM_PICK -> review
+        (set @entity.feedback (str/concat @entity.feedback (if (= @entity.feedback "") "" "\n") (str/join (array/filter (object/values (default (array/nth @entity.items (default (str/to-number ?id) 0)) {})) (fn v (!= @v ""))) " · ") ": "))
+        (set @entity.phase "review")
+        (emit AGENT_PROPOSAL_SCENE { scene: @entity })
+      PROPOSE -> review
+        (set @entity.summary (default ?summary ""))
+        (set @entity.items ?items)
+      APPROVE -> idle when (== @config.slot main)
+        (emit PROPOSAL_APPROVED { proposal: { summary: @entity.summary, items: @entity.items }, runContext: @entity.runContext })
+      APPROVE -> idle when (!= @config.slot main)
+        (emit PROPOSAL_APPROVED { proposal: { summary: @entity.summary, items: @entity.items }, runContext: @entity.runContext })
+        (set @entity.phase "closed")
+        (emit AGENT_PROPOSAL_SCENE { scene: @entity })
+      REVISE -> working when (!= (default @entity.feedback "") "")
+        (set @entity.request (str/concat @entity.request "\n\nYour earlier proposal:\n" (json/stringify { summary: @entity.summary, items: @entity.items }) "\n\nRevise it: " @entity.feedback))
+        (emit PROPOSAL_RUN_REQUESTED { messages: [{ role: user, content: @entity.request }] })
+        (set @entity.feedback "")
+      REVISE -> review when (= (default @entity.feedback "") "")
+        (notify warning (i18n/t "sayWhatShouldChange"))
+      DISCARD -> idle when (== @config.slot main)
+        (emit PROPOSAL_DISCARDED {})
+      DISCARD -> idle when (!= @config.slot main)
+        (emit PROPOSAL_DISCARDED {})
+        (set @entity.phase "closed")
+        (emit AGENT_PROPOSAL_SCENE { scene: @entity })
+      CLOSE -> idle
+        (emit PROPOSAL_DISCARDED {})
+        (set @entity.phase "closed")
+        (emit AGENT_PROPOSAL_SCENE { scene: @entity })
+    }
+
+    state failed {
+      INIT -> idle when @config.withInputForm
+        (set @entity.runContext (if @config.scopeToPage (default ?id "") ""))
+        (set @entity.phase "form")
+        (emit AGENT_PROPOSAL_SCENE { scene: @entity })
+      INIT -> idle when (not @config.withInputForm)
+        (set @entity.runContext (if @config.scopeToPage (default ?id "") ""))
+        (set @entity.phase "closed")
+        (emit AGENT_PROPOSAL_SCENE { scene: @entity })
+      RETRY -> working
+        (emit PROPOSAL_RUN_REQUESTED { messages: [{ role: user, content: @entity.request }] })
+      DISCARD -> idle when (== @config.slot main)
+        (emit PROPOSAL_DISCARDED {})
+      DISCARD -> idle when (!= @config.slot main)
+        (emit PROPOSAL_DISCARDED {})
+        (set @entity.phase "closed")
+        (emit AGENT_PROPOSAL_SCENE { scene: @entity })
+      CLOSE -> idle
+        (emit PROPOSAL_DISCARDED {})
+        (set @entity.phase "closed")
+        (emit AGENT_PROPOSAL_SCENE { scene: @entity })
+    }
+
+    emits {
+      PROPOSAL_APPROVED -> external {
+        proposal : ProposalPayload!
+        runContext : string
+      }
+        @description "The person approved the proposal as it stands. The app commits it; nothing has been written."
+        @synonyms "approved, accepted, confirmed, go ahead, commit"
+        @tier "domain"
+      PROPOSAL_DISCARDED -> external {
+      }
+        @description "The person discarded the proposal (or a failed run); nothing was committed."
+        @synonyms "rejected, dismissed, thrown away"
+        @tier "domain"
+      PROPOSAL_CANCELLED -> external {
+      }
+        @description "The person cancelled while the agent was still working; its model call was aborted."
+        @synonyms "stopped, aborted"
+        @tier "domain"
+      PROPOSAL_RUN_REQUESTED -> external {
+        messages : [AgentChatMessage]!
+      }
+        @description "The agent was asked to work out (or revise) a proposal."
+        @synonyms "run started, working"
+        @tier "domain"
+      AGENT_PROPOSAL_SCENE -> external {
+        scene : AgentProposalSceneView!
+      }
+        @description "The panel changed: the whole scene (which step is shown, the typed text, the proposal, the feedback, the error) for a view to draw; a closed scene is drawn as nothing."
+        @tier "presentation"
+    }
+    listens {
+      INIT {
+        id : string
+      }
+        @description "The page mounted; on a detail page the route's :id arrives here."
+      PROPOSAL_REQUESTED {
+        input : string!
+        context : string
+      }
+        @description "Work out a proposal from this: the documents or text the person handed over, and optional background."
+        @synonyms "start, propose, analyze, extract, begin"
+      PROPOSE -> input {
+        summary : string?
+        items : [Map string string]!
+      }
+        @description "Submit the proposal for the person to review: a short summary and the list of proposed items, each a flat map of values. Call it once with everything; the person approves, asks for a revision, or discards it."
+        @synonyms "propose, submit proposal, draft"
+      INPUT_CHANGED {
+        value : string
+      }
+        @description "The start form's text changed."
+      FEEDBACK_CHANGED {
+        value : string
+      }
+        @description "The revision feedback changed."
+      ITEM_PICK {
+        id : string!
+        row : ProposalItemRow!
+      }
+        @description "A proposed item was clicked (its id is its position in the list); it is put into the revision feedback so the person can say what should change about it."
+      AgentProposalLoop.PROPOSAL_LOOP_REPLIED -> PROPOSAL_LOOP_REPLIED
+      AgentProposalLoop.PROPOSAL_LOOP_FAILED -> PROPOSAL_LOOP_FAILED
+      AgentProposalWorkflow.INPUT_CHANGED_PICKED -> INPUT_CHANGED
+      AgentProposalWorkflow.FEEDBACK_CHANGED_PICKED -> FEEDBACK_CHANGED
+      AgentProposalWorkflow.ITEM_PICKED -> ITEM_PICK
+      AgentProposalWorkflow.CANCEL_PRESSED -> CANCEL
+      AgentProposalWorkflow.CLOSE_PRESSED -> CLOSE
+      AgentProposalWorkflow.APPROVE_PRESSED -> APPROVE
+      AgentProposalWorkflow.REVISE_PRESSED -> REVISE
+      AgentProposalWorkflow.DISCARD_PRESSED -> DISCARD
+      AgentProposalWorkflow.RETRY_PRESSED -> RETRY
+      AgentProposalWorkflow.START_PRESSED -> START_TYPED
+      PROPOSAL_LOOP_REPLIED {
+        reply : string
+      }
+        @description "The agent's run ended."
+      PROPOSAL_LOOP_FAILED {
+        error : string!
+      }
+        @description "The agent's run failed."
+      CANCEL {
+      }
+        @description "Cancel the agent's work."
+      CLOSE {
+      }
+        @description "The overlay's own close control was used: cancels the agent's work while it runs, discards the proposal otherwise."
+      APPROVE {
+      }
+        @description "Approve the proposal."
+      REVISE {
+      }
+        @description "Ask for a revision with the written feedback."
+      DISCARD {
+      }
+        @description "Discard the proposal."
+      RETRY {
+      }
+        @description "Run the agent again."
+      START_TYPED {
+      }
+        @description "Start from the text typed into the start form."
+    }
+  }
+
+  trait AgentProposalWorkflow -> AgentProposalView {
+    @description "The web view of std-agent-proposal: draws the scene AgentProposalModel announces into the panel slot and hands every press back to it."
+    config {
+      heading : string = @config.title
+        @label "Panel heading"
+        @tier "presentation"
+      headingIcon : string = @config.icon
+        @label "Panel icon"
+        @tier "presentation"
+      slot : slot = @config.panelSlot
+        @label "Where the panel renders"
+        @tier "internal"
       patternForItems : pattern = @config.itemPattern
         @label "How are the proposed items drawn?"
         @tier "presentation"
       fieldsForItems : [ProposalField] = @config.itemFields
         @label "Which item values are shown?"
-        @tier "domain"
-      scopeToPage : boolean = @config.runContextFromPage
-        @label "Scope each run to the page it is opened on?"
         @tier "domain"
       inputText : string = @config.inputLabel
         @label "Start form label"
@@ -280,10 +530,10 @@ orbital AgentProposalOrbital {
     initial: idle
 
     state idle {
-      PROPOSE -> idle
-      INIT -> idle when @config.withInputForm
-        (set @entity.runContext (if @config.scopeToPage (default ?id "") ""))
-        (when @config.painting (render-ui @config.slot {
+      INIT -> idle
+      AGENT_PROPOSAL_SCENE -> idle when (== ?scene.phase "form")
+        (set @entity.scene ?scene)
+        (render-ui @config.slot {
           children: [{
             align: center
             children: [{ name: @config.headingIcon, size: lg, type: icon }, {
@@ -299,7 +549,7 @@ orbital AgentProposalOrbital {
             onChange: INPUT_CHANGED
             rows: 6
             type: textarea
-            value: @entity.input
+            value: @entity.scene.input
           }, {
             action: START_TYPED
             icon: sparkles
@@ -310,573 +560,258 @@ orbital AgentProposalOrbital {
           direction: vertical
           gap: md
           type: stack
-        }))
-        (when (not @config.painting) (emit PROPOSAL_SHOWN { state: "idle", input: @entity.input, summary: @entity.summary, items: @entity.items, error: @entity.error }))
-      INIT -> idle when (not @config.withInputForm)
-        (set @entity.runContext (if @config.scopeToPage (default ?id "") ""))
+        })
+      AGENT_PROPOSAL_SCENE -> idle when (== ?scene.phase "working")
+        (set @entity.scene ?scene)
+        (render-ui @config.slot {
+          children: [{
+            align: center
+            children: [{ size: sm, type: spinner }, {
+              color: muted
+              content: @config.workingText
+              type: typography
+              variant: caption
+            }]
+            direction: horizontal
+            gap: sm
+            role: status
+            type: stack
+          }, {
+            action: CANCEL
+            icon: x
+            label: @config.cancelButton
+            type: button
+            variant: ghost
+          }]
+          direction: vertical
+          gap: md
+          type: stack
+        })
+      AGENT_PROPOSAL_SCENE -> idle when (== ?scene.phase "review")
+        (set @entity.scene ?scene)
+        (render-ui @config.slot {
+          children: [{
+            align: center
+            children: [{ name: @config.headingIcon, size: lg, type: icon }, {
+              content: @config.heading
+              type: typography
+              variant: h3
+            }]
+            direction: horizontal
+            gap: sm
+            type: stack
+          }, { type: divider }, {
+            content: @config.summaryTitle
+            type: typography
+            variant: h4
+          }, {
+            content: @entity.scene.summary
+            type: typography
+            variant: body
+          }, {
+            content: @config.itemsTitle
+            type: typography
+            variant: h4
+          }, {
+            entity: (array/map (array/range (array/len @entity.scene.items)) (fn i (object/set (array/nth @entity.scene.items @i) "id" (str/concat "" @i))))
+            fields: @config.fieldsForItems
+            gap: sm
+            itemClickEvent: ITEM_PICK
+            type: @config.patternForItems
+          }, { type: divider }, {
+            label: @config.feedbackText
+            onChange: FEEDBACK_CHANGED
+            rows: 3
+            type: textarea
+            value: @entity.scene.feedback
+          }, {
+            align: center
+            children: [{
+              action: APPROVE
+              icon: check
+              label: @config.approveButton
+              type: button
+              variant: primary
+            }, {
+              action: REVISE
+              icon: refresh-cw
+              label: @config.reviseButton
+              type: button
+              variant: secondary
+            }, {
+              action: DISCARD
+              icon: x
+              label: @config.discardButton
+              type: button
+              variant: ghost
+            }]
+            direction: horizontal
+            gap: sm
+            type: stack
+            wrap: true
+          }]
+          direction: vertical
+          gap: md
+          type: stack
+        })
+      AGENT_PROPOSAL_SCENE -> idle when (== ?scene.phase "failed")
+        (set @entity.scene ?scene)
+        (render-ui @config.slot {
+          children: [{
+            message: @entity.scene.error
+            type: alert
+            variant: error
+          }, {
+            align: center
+            children: [{
+              action: RETRY
+              icon: refresh-cw
+              label: @config.retryButton
+              type: button
+              variant: primary
+            }, {
+              action: DISCARD
+              icon: x
+              label: @config.discardButton
+              type: button
+              variant: ghost
+            }]
+            direction: horizontal
+            gap: sm
+            type: stack
+          }]
+          direction: vertical
+          gap: md
+          type: stack
+        })
+      AGENT_PROPOSAL_SCENE -> idle when (== ?scene.phase "closed")
+        (set @entity.scene ?scene)
+        (render-ui @config.slot null)
       INPUT_CHANGED -> idle
-        (set @entity.input (default ?value ""))
+        (emit INPUT_CHANGED_PICKED { value: ?value })
+      FEEDBACK_CHANGED -> idle
+        (emit FEEDBACK_CHANGED_PICKED { value: ?value })
+      ITEM_PICK -> idle
+        (emit ITEM_PICKED { id: ?id, row: ?row })
+      CANCEL -> idle
+        (emit CANCEL_PRESSED {})
       CLOSE -> idle
-        (when @config.painting (render-ui @config.slot null))
-        (when (not @config.painting) (emit PROPOSAL_CLEARED {}))
-      START_TYPED -> working when (!= (default @entity.input "") "")
-        (set @entity.context "")
-        (set @entity.request (str/concat @config.framing "\n\n" @entity.input))
-        (set @entity.feedback "")
-        (emit PROPOSAL_RUN_REQUESTED { messages: [{ role: user, content: @entity.request }] })
-        (when @config.painting (render-ui @config.slot {
-          children: [{
-            align: center
-            children: [{ size: sm, type: spinner }, {
-              color: muted
-              content: @config.workingText
-              type: typography
-              variant: caption
-            }]
-            direction: horizontal
-            gap: sm
-            role: status
-            type: stack
-          }, {
-            action: CANCEL
-            icon: x
-            label: @config.cancelButton
-            type: button
-            variant: ghost
-          }]
-          direction: vertical
-          gap: md
-          type: stack
-        }))
-        (when (not @config.painting) (emit PROPOSAL_SHOWN { state: "working", input: @entity.input, summary: @entity.summary, items: @entity.items, error: @entity.error }))
-      PROPOSAL_REQUESTED -> working
-        (set @entity.input ?input)
-        (set @entity.context (default ?context ""))
-        (set @entity.request (if (= (default ?context "") "") (str/concat @config.framing "\n\n" ?input) (str/concat @config.framing "\n\n" ?input "\n\nBackground:\n" (default ?context ""))))
-        (set @entity.feedback "")
-        (emit PROPOSAL_RUN_REQUESTED { messages: [{ role: user, content: @entity.request }] })
-        (when @config.painting (render-ui @config.slot {
-          children: [{
-            align: center
-            children: [{ size: sm, type: spinner }, {
-              color: muted
-              content: @config.workingText
-              type: typography
-              variant: caption
-            }]
-            direction: horizontal
-            gap: sm
-            role: status
-            type: stack
-          }, {
-            action: CANCEL
-            icon: x
-            label: @config.cancelButton
-            type: button
-            variant: ghost
-          }]
-          direction: vertical
-          gap: md
-          type: stack
-        }))
-        (when (not @config.painting) (emit PROPOSAL_SHOWN { state: "working", input: @entity.input, summary: @entity.summary, items: @entity.items, error: @entity.error }))
-    }
-
-    state working {
-      INIT -> idle when @config.withInputForm
-        (set @entity.runContext (if @config.scopeToPage (default ?id "") ""))
-        (when @config.painting (render-ui @config.slot null))
-        (when (not @config.painting) (emit PROPOSAL_CLEARED {}))
-        (when @config.painting (render-ui @config.slot {
-          children: [{
-            align: center
-            children: [{ name: @config.headingIcon, size: lg, type: icon }, {
-              content: @config.heading
-              type: typography
-              variant: h3
-            }]
-            direction: horizontal
-            gap: sm
-            type: stack
-          }, { type: divider }, {
-            label: @config.inputText
-            onChange: INPUT_CHANGED
-            rows: 6
-            type: textarea
-            value: @entity.input
-          }, {
-            action: START_TYPED
-            icon: sparkles
-            label: @config.startButton
-            type: button
-            variant: primary
-          }]
-          direction: vertical
-          gap: md
-          type: stack
-        }))
-        (when (not @config.painting) (emit PROPOSAL_SHOWN { state: "idle", input: @entity.input, summary: @entity.summary, items: @entity.items, error: @entity.error }))
-      INIT -> idle when (not @config.withInputForm)
-        (set @entity.runContext (if @config.scopeToPage (default ?id "") ""))
-        (when @config.painting (render-ui @config.slot null))
-        (when (not @config.painting) (emit PROPOSAL_CLEARED {}))
-      PROPOSE -> review
-        (set @entity.summary (default ?summary ""))
-        (set @entity.items ?items)
-        (when @config.painting (render-ui @config.slot {
-          children: [{
-            align: center
-            children: [{ name: @config.headingIcon, size: lg, type: icon }, {
-              content: @config.heading
-              type: typography
-              variant: h3
-            }]
-            direction: horizontal
-            gap: sm
-            type: stack
-          }, { type: divider }, {
-            content: @config.summaryTitle
-            type: typography
-            variant: h4
-          }, {
-            content: @entity.summary
-            type: typography
-            variant: body
-          }, {
-            content: @config.itemsTitle
-            type: typography
-            variant: h4
-          }, {
-            entity: (array/map (array/range (array/len @entity.items)) (fn i (object/set (array/nth @entity.items @i) "id" (str/concat "" @i))))
-            fields: @config.fieldsForItems
-            gap: sm
-            itemClickEvent: ITEM_PICK
-            type: @config.patternForItems
-          }, { type: divider }, {
-            label: @config.feedbackText
-            onChange: FEEDBACK_CHANGED
-            rows: 3
-            type: textarea
-            value: @entity.feedback
-          }, {
-            align: center
-            children: [{
-              action: APPROVE
-              icon: check
-              label: @config.approveButton
-              type: button
-              variant: primary
-            }, {
-              action: REVISE
-              icon: refresh-cw
-              label: @config.reviseButton
-              type: button
-              variant: secondary
-            }, {
-              action: DISCARD
-              icon: x
-              label: @config.discardButton
-              type: button
-              variant: ghost
-            }]
-            direction: horizontal
-            gap: sm
-            type: stack
-            wrap: true
-          }]
-          direction: vertical
-          gap: md
-          type: stack
-        }))
-        (when (not @config.painting) (emit PROPOSAL_SHOWN { state: "review", input: @entity.input, summary: @entity.summary, items: @entity.items, error: @entity.error }))
-      PROPOSAL_LOOP_REPLIED -> failed
-        (set @entity.error "The agent finished without making a proposal.")
-        (when @config.painting (render-ui @config.slot {
-          children: [{
-            message: @entity.error
-            type: alert
-            variant: error
-          }, {
-            align: center
-            children: [{
-              action: RETRY
-              icon: refresh-cw
-              label: @config.retryButton
-              type: button
-              variant: primary
-            }, {
-              action: DISCARD
-              icon: x
-              label: @config.discardButton
-              type: button
-              variant: ghost
-            }]
-            direction: horizontal
-            gap: sm
-            type: stack
-          }]
-          direction: vertical
-          gap: md
-          type: stack
-        }))
-        (when (not @config.painting) (emit PROPOSAL_SHOWN { state: "failed", input: @entity.input, summary: @entity.summary, items: @entity.items, error: @entity.error }))
-      PROPOSAL_LOOP_FAILED -> failed
-        (set @entity.error ?error)
-        (when @config.painting (render-ui @config.slot {
-          children: [{
-            message: @entity.error
-            type: alert
-            variant: error
-          }, {
-            align: center
-            children: [{
-              action: RETRY
-              icon: refresh-cw
-              label: @config.retryButton
-              type: button
-              variant: primary
-            }, {
-              action: DISCARD
-              icon: x
-              label: @config.discardButton
-              type: button
-              variant: ghost
-            }]
-            direction: horizontal
-            gap: sm
-            type: stack
-          }]
-          direction: vertical
-          gap: md
-          type: stack
-        }))
-        (when (not @config.painting) (emit PROPOSAL_SHOWN { state: "failed", input: @entity.input, summary: @entity.summary, items: @entity.items, error: @entity.error }))
-      CANCEL -> idle when (== @config.slot main)
-        (emit PROPOSAL_CANCELLED {})
-      CANCEL -> idle when (!= @config.slot main)
-        (emit PROPOSAL_CANCELLED {})
-        (when @config.painting (render-ui @config.slot null))
-        (when (not @config.painting) (emit PROPOSAL_CLEARED {}))
-      CLOSE -> idle
-        (emit PROPOSAL_CANCELLED {})
-        (when @config.painting (render-ui @config.slot null))
-        (when (not @config.painting) (emit PROPOSAL_CLEARED {}))
-    }
-
-    state review {
-      INIT -> idle when @config.withInputForm
-        (set @entity.runContext (if @config.scopeToPage (default ?id "") ""))
-        (when @config.painting (render-ui @config.slot null))
-        (when (not @config.painting) (emit PROPOSAL_CLEARED {}))
-        (when @config.painting (render-ui @config.slot {
-          children: [{
-            align: center
-            children: [{ name: @config.headingIcon, size: lg, type: icon }, {
-              content: @config.heading
-              type: typography
-              variant: h3
-            }]
-            direction: horizontal
-            gap: sm
-            type: stack
-          }, { type: divider }, {
-            label: @config.inputText
-            onChange: INPUT_CHANGED
-            rows: 6
-            type: textarea
-            value: @entity.input
-          }, {
-            action: START_TYPED
-            icon: sparkles
-            label: @config.startButton
-            type: button
-            variant: primary
-          }]
-          direction: vertical
-          gap: md
-          type: stack
-        }))
-        (when (not @config.painting) (emit PROPOSAL_SHOWN { state: "idle", input: @entity.input, summary: @entity.summary, items: @entity.items, error: @entity.error }))
-      INIT -> idle when (not @config.withInputForm)
-        (set @entity.runContext (if @config.scopeToPage (default ?id "") ""))
-        (when @config.painting (render-ui @config.slot null))
-        (when (not @config.painting) (emit PROPOSAL_CLEARED {}))
-      FEEDBACK_CHANGED -> review
-        (set @entity.feedback (default ?value ""))
-      ITEM_PICK -> review
-        (set @entity.feedback (str/concat @entity.feedback (if (= @entity.feedback "") "" "\n") (str/join (array/filter (object/values (default (array/nth @entity.items (default (str/to-number ?id) 0)) {})) (fn v (!= @v ""))) " · ") ": "))
-        (when @config.painting (render-ui @config.slot {
-          children: [{
-            align: center
-            children: [{ name: @config.headingIcon, size: lg, type: icon }, {
-              content: @config.heading
-              type: typography
-              variant: h3
-            }]
-            direction: horizontal
-            gap: sm
-            type: stack
-          }, { type: divider }, {
-            content: @config.summaryTitle
-            type: typography
-            variant: h4
-          }, {
-            content: @entity.summary
-            type: typography
-            variant: body
-          }, {
-            content: @config.itemsTitle
-            type: typography
-            variant: h4
-          }, {
-            entity: (array/map (array/range (array/len @entity.items)) (fn i (object/set (array/nth @entity.items @i) "id" (str/concat "" @i))))
-            fields: @config.fieldsForItems
-            gap: sm
-            itemClickEvent: ITEM_PICK
-            type: @config.patternForItems
-          }, { type: divider }, {
-            label: @config.feedbackText
-            onChange: FEEDBACK_CHANGED
-            rows: 3
-            type: textarea
-            value: @entity.feedback
-          }, {
-            align: center
-            children: [{
-              action: APPROVE
-              icon: check
-              label: @config.approveButton
-              type: button
-              variant: primary
-            }, {
-              action: REVISE
-              icon: refresh-cw
-              label: @config.reviseButton
-              type: button
-              variant: secondary
-            }, {
-              action: DISCARD
-              icon: x
-              label: @config.discardButton
-              type: button
-              variant: ghost
-            }]
-            direction: horizontal
-            gap: sm
-            type: stack
-            wrap: true
-          }]
-          direction: vertical
-          gap: md
-          type: stack
-        }))
-        (when (not @config.painting) (emit PROPOSAL_SHOWN { state: "review", input: @entity.input, summary: @entity.summary, items: @entity.items, error: @entity.error }))
-      PROPOSE -> review
-        (set @entity.summary (default ?summary ""))
-        (set @entity.items ?items)
-      APPROVE -> idle when (== @config.slot main)
-        (emit PROPOSAL_APPROVED { proposal: { summary: @entity.summary, items: @entity.items }, runContext: @entity.runContext })
-      APPROVE -> idle when (!= @config.slot main)
-        (emit PROPOSAL_APPROVED { proposal: { summary: @entity.summary, items: @entity.items }, runContext: @entity.runContext })
-        (when @config.painting (render-ui @config.slot null))
-        (when (not @config.painting) (emit PROPOSAL_CLEARED {}))
-      REVISE -> working when (!= (default @entity.feedback "") "")
-        (set @entity.request (str/concat @entity.request "\n\nYour earlier proposal:\n" (json/stringify { summary: @entity.summary, items: @entity.items }) "\n\nRevise it: " @entity.feedback))
-        (emit PROPOSAL_RUN_REQUESTED { messages: [{ role: user, content: @entity.request }] })
-        (set @entity.feedback "")
-        (when @config.painting (render-ui @config.slot {
-          children: [{
-            align: center
-            children: [{ size: sm, type: spinner }, {
-              color: muted
-              content: @config.workingText
-              type: typography
-              variant: caption
-            }]
-            direction: horizontal
-            gap: sm
-            role: status
-            type: stack
-          }, {
-            action: CANCEL
-            icon: x
-            label: @config.cancelButton
-            type: button
-            variant: ghost
-          }]
-          direction: vertical
-          gap: md
-          type: stack
-        }))
-        (when (not @config.painting) (emit PROPOSAL_SHOWN { state: "working", input: @entity.input, summary: @entity.summary, items: @entity.items, error: @entity.error }))
-      REVISE -> review when (= (default @entity.feedback "") "")
-        (notify warning (i18n/t "sayWhatShouldChange"))
-      DISCARD -> idle when (== @config.slot main)
-        (emit PROPOSAL_DISCARDED {})
-      DISCARD -> idle when (!= @config.slot main)
-        (emit PROPOSAL_DISCARDED {})
-        (when @config.painting (render-ui @config.slot null))
-        (when (not @config.painting) (emit PROPOSAL_CLEARED {}))
-      CLOSE -> idle
-        (emit PROPOSAL_DISCARDED {})
-        (when @config.painting (render-ui @config.slot null))
-        (when (not @config.painting) (emit PROPOSAL_CLEARED {}))
-    }
-
-    state failed {
-      INIT -> idle when @config.withInputForm
-        (set @entity.runContext (if @config.scopeToPage (default ?id "") ""))
-        (when @config.painting (render-ui @config.slot null))
-        (when (not @config.painting) (emit PROPOSAL_CLEARED {}))
-        (when @config.painting (render-ui @config.slot {
-          children: [{
-            align: center
-            children: [{ name: @config.headingIcon, size: lg, type: icon }, {
-              content: @config.heading
-              type: typography
-              variant: h3
-            }]
-            direction: horizontal
-            gap: sm
-            type: stack
-          }, { type: divider }, {
-            label: @config.inputText
-            onChange: INPUT_CHANGED
-            rows: 6
-            type: textarea
-            value: @entity.input
-          }, {
-            action: START_TYPED
-            icon: sparkles
-            label: @config.startButton
-            type: button
-            variant: primary
-          }]
-          direction: vertical
-          gap: md
-          type: stack
-        }))
-        (when (not @config.painting) (emit PROPOSAL_SHOWN { state: "idle", input: @entity.input, summary: @entity.summary, items: @entity.items, error: @entity.error }))
-      INIT -> idle when (not @config.withInputForm)
-        (set @entity.runContext (if @config.scopeToPage (default ?id "") ""))
-        (when @config.painting (render-ui @config.slot null))
-        (when (not @config.painting) (emit PROPOSAL_CLEARED {}))
-      RETRY -> working
-        (emit PROPOSAL_RUN_REQUESTED { messages: [{ role: user, content: @entity.request }] })
-      DISCARD -> idle when (== @config.slot main)
-        (emit PROPOSAL_DISCARDED {})
-      DISCARD -> idle when (!= @config.slot main)
-        (emit PROPOSAL_DISCARDED {})
-        (when @config.painting (render-ui @config.slot null))
-        (when (not @config.painting) (emit PROPOSAL_CLEARED {}))
-      CLOSE -> idle
-        (emit PROPOSAL_DISCARDED {})
-        (when @config.painting (render-ui @config.slot null))
-        (when (not @config.painting) (emit PROPOSAL_CLEARED {}))
-    }
-
-    emits {
-      PROPOSAL_SHOWN -> external {
-        state : "idle" | "working" | "review" | "failed"!
-        input : string!
-        summary : string!
-        items : [Map string string]!
-        error : string!
-      }
-        @description "With paint off: the proposal panel moved to this state, with the input, summary, items and error it shows; the composer paints it."
-        @synonyms "proposal state, proposal content, review panel"
-        @tier "domain"
-      PROPOSAL_CLEARED -> external {
-      }
-        @description "With paint off: the proposal panel was closed."
-        @synonyms "panel closed, proposal dismissed"
-        @tier "domain"
-      PROPOSAL_APPROVED -> external {
-        proposal : ProposalPayload!
-        runContext : string
-      }
-        @description "The person approved the proposal as it stands. The app commits it; nothing has been written."
-        @synonyms "approved, accepted, confirmed, go ahead, commit"
-        @tier "domain"
-      PROPOSAL_DISCARDED -> external {
-      }
-        @description "The person discarded the proposal (or a failed run); nothing was committed."
-        @synonyms "rejected, dismissed, thrown away"
-        @tier "domain"
-      PROPOSAL_CANCELLED -> external {
-      }
-        @description "The person cancelled while the agent was still working; its model call was aborted."
-        @synonyms "stopped, aborted"
-        @tier "domain"
-      PROPOSAL_RUN_REQUESTED -> external {
-        messages : [AgentChatMessage]!
-      }
-        @description "The agent was asked to work out (or revise) a proposal."
-        @synonyms "run started, working"
-        @tier "domain"
+        (emit CLOSE_PRESSED {})
+      APPROVE -> idle
+        (emit APPROVE_PRESSED {})
+      REVISE -> idle
+        (emit REVISE_PRESSED {})
+      DISCARD -> idle
+        (emit DISCARD_PRESSED {})
+      RETRY -> idle
+        (emit RETRY_PRESSED {})
+      START_TYPED -> idle
+        (emit START_PRESSED {})
     }
 
     listens {
+      AgentProposalModel.AGENT_PROPOSAL_SCENE -> AGENT_PROPOSAL_SCENE
+      AGENT_PROPOSAL_SCENE {
+        scene : AgentProposalSceneView!
+      }
+        @description "The scene to draw."
+        @tier "presentation"
       INIT {
         id : string
       }
-        @description "The page mounted; on a detail page the route's :id arrives here."
-      PROPOSAL_REQUESTED {
-        input : string!
-        context : string
-      }
-        @description "Work out a proposal from this: the documents or text the person handed over, and optional background."
-        @synonyms "start, propose, analyze, extract, begin"
-      PROPOSE -> input {
-        summary : string?
-        items : [Map string string]!
-      }
-        @description "Submit the proposal for the person to review: a short summary and the list of proposed items, each a flat map of values. Call it once with everything; the person approves, asks for a revision, or discards it."
-        @synonyms "propose, submit proposal, draft"
+        @description "The page mounted."
+        @tier "presentation"
       INPUT_CHANGED {
         value : string
       }
         @description "The start form's text changed."
+        @tier "presentation"
       FEEDBACK_CHANGED {
         value : string
       }
         @description "The revision feedback changed."
+        @tier "presentation"
       ITEM_PICK {
         id : string!
         row : ProposalItemRow!
       }
-        @description "A proposed item was clicked (its id is its position in the list); it is put into the revision feedback so the person can say what should change about it."
-      AgentProposalLoop.PROPOSAL_LOOP_REPLIED -> PROPOSAL_LOOP_REPLIED
-      AgentProposalLoop.PROPOSAL_LOOP_FAILED -> PROPOSAL_LOOP_FAILED
-      PROPOSAL_LOOP_REPLIED {
-        reply : string
-      }
-        @description "The agent's run ended."
-      PROPOSAL_LOOP_FAILED {
-        error : string!
-      }
-        @description "The agent's run failed."
+        @description "A proposed item was clicked."
+        @tier "presentation"
       CANCEL {
       }
-        @description "Cancel the agent's work."
+        @description "Cancel was pressed."
+        @tier "presentation"
       CLOSE {
       }
-        @description "The overlay's own close control was used: cancels the agent's work while it runs, discards the proposal otherwise."
+        @description "The overlay's own close control was used."
+        @tier "presentation"
       APPROVE {
       }
-        @description "Approve the proposal."
+        @description "Approve was pressed."
+        @tier "presentation"
       REVISE {
       }
-        @description "Ask for a revision with the written feedback."
+        @description "Revise was pressed."
+        @tier "presentation"
       DISCARD {
       }
-        @description "Discard the proposal."
+        @description "Discard was pressed."
+        @tier "presentation"
       RETRY {
       }
-        @description "Run the agent again."
+        @description "Retry was pressed."
+        @tier "presentation"
       START_TYPED {
       }
-        @description "Start from the text typed into the start form."
+        @description "The start button was pressed."
+        @tier "presentation"
+    }
+
+    emits {
+      INPUT_CHANGED_PICKED -> external {
+        value : string?
+      }
+        @description "The start form text changed. The model handles it."
+        @tier "presentation"
+      FEEDBACK_CHANGED_PICKED -> external {
+        value : string?
+      }
+        @description "The feedback text changed. The model handles it."
+        @tier "presentation"
+      ITEM_PICKED -> external {
+        id : string!
+        row : ProposalItemRow!
+      }
+        @description "A proposed item was clicked. The model handles it."
+        @tier "presentation"
+      CANCEL_PRESSED -> external {
+      }
+        @description "Cancel was pressed. The model handles it."
+        @tier "presentation"
+      CLOSE_PRESSED -> external {
+      }
+        @description "The overlay close control was used. The model handles it."
+        @tier "presentation"
+      APPROVE_PRESSED -> external {
+      }
+        @description "Approve was pressed. The model handles it."
+        @tier "presentation"
+      REVISE_PRESSED -> external {
+      }
+        @description "Revise was pressed. The model handles it."
+        @tier "presentation"
+      DISCARD_PRESSED -> external {
+      }
+        @description "Discard was pressed. The model handles it."
+        @tier "presentation"
+      RETRY_PRESSED -> external {
+      }
+        @description "Retry was pressed. The model handles it."
+        @tier "presentation"
+      START_PRESSED -> external {
+      }
+        @description "Start was pressed. The model handles it."
+        @tier "presentation"
     }
   }
 
@@ -892,8 +827,8 @@ orbital AgentProposalOrbital {
       ASSISTANT_REPLY_FAILED: PROPOSAL_LOOP_FAILED
     }
     listens {
-      AgentProposalWorkflow.PROPOSAL_RUN_REQUESTED -> CONVERSE
-      AgentProposalWorkflow.PROPOSAL_CANCELLED -> CANCEL
+      AgentProposalModel.PROPOSAL_RUN_REQUESTED -> CONVERSE
+      AgentProposalModel.PROPOSAL_CANCELLED -> CANCEL
       AgentProposalLlm.LLM_TOOLS_REQUESTED -> ToolsRequested
       AgentProposalLlm.LLM_TOOLS_STEP -> ToolsStep
       AgentProposalLlm.LLM_CALL_TOOLS_RESULT -> ToolsReplied
@@ -983,5 +918,5 @@ orbital AgentProposalOrbital {
     }
   }
 
-  page "/agent-proposal" as AgentProposalPage -> AgentProposalWorkflow, AgentProposalLoop, AgentProposalLlm, ProposalChatRequest, ProposalChatRequestDelay, ProposalChatRequestDeadline, ProposalChatHttp, ProposalChatHttpFrame
+  page "/agent-proposal" as AgentProposalPage -> AgentProposalModel, AgentProposalWorkflow, AgentProposalLoop, AgentProposalLlm, ProposalChatRequest, ProposalChatRequestDelay, ProposalChatRequestDeadline, ProposalChatHttp, ProposalChatHttpFrame
 }

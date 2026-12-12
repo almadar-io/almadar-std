@@ -691,6 +691,7 @@ orbital AgentToolLoopOrbital {
         (let ((b (array/find @entity.table (fn x (= @x.name @entity.current.name)))))
           (do
             (set @entity.binding @b)
+            (set @entity.current { id: (default @entity.current.id ""), name: (default @entity.current.name ""), arguments: (as (object/merge (default @entity.current.arguments {}) (object/fromEntries (array/map (default @b.keyFields []) (fn k [@k (str/concat "tool-call:" (default @entity.current.id ""))])))) ToolArguments) })
             (emit AGENT_ACT { callId: @entity.current.id, address: (default @b.address ""), arguments: (default @entity.current.arguments {}), contract: (object/get @b contract []), contracted: @b.contracted })))
       CALL_BEGIN -> running when (let ((b (array/find @entity.table (fn x (= @x.name @entity.current.name))))) (and (= @config.caller "identity") (!= @b null) (= @b.kind "read") (or (not @b.readAny) (!= @entity.current.arguments null))))
         (let ((b (array/find @entity.table (fn x (= @x.name @entity.current.name)))))

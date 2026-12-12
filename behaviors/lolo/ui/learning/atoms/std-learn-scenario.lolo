@@ -32,10 +32,28 @@ orbital ScenarioOrbital {
     path : [string] = []
     done : boolean = false
     feedback : string
-    view : [node]
   }
 
-  trait ScenarioSim -> @rebindable ScenarioScene [client] {
+  type ScenarioSceneView = {
+    active : boolean!
+    title : string
+    choices : [ScenarioChoice]!
+    metricA : number!
+    metricB : number!
+    stepCount : number!
+    path : [string]!
+    done : boolean!
+    situation : string
+    feedback : string
+  }
+
+  entity ScenarioView [runtime] {
+    id : string!
+    scene : ScenarioSceneView = { active: false, title: "", choices: [], metricA: 0, metricB: 0, stepCount: 0, path: [], done: false, situation: "", feedback: "" }
+  }
+
+  trait ScenarioModel -> @rebindable ScenarioScene [client] {
+    @description "The branching-decision mechanism with no drawing: it holds the node graph, metrics and decision log and announces every change as SCENARIO_SCENE, which any view (web, Rasm) draws."
     initial: idle
 
     state idle {
@@ -56,45 +74,12 @@ orbital ScenarioOrbital {
             (set @entity.stepCount 0)
             (set @entity.path [])
             (set @entity.done false)
-            (set @entity.feedback "")
-            (set @entity.view [
-              { type: card, variant: bordered, padding: md, children: [
-                  { type: typography, variant: body, content: @entity.situation }
-                ] }
-            ])))
-        (render-ui main {
-          type: box
-          padding: md
-          children: [
-            { type: stack, direction: vertical, gap: md, children: [
-                { type: stack, direction: horizontal, justify: between, align: start, gap: md, children: [
-                    { type: stack, direction: vertical, gap: xs, children: [
-                        { type: typography, variant: h4, content: @entity.title },
-                        (if (== @config.summary "") null { type: typography, variant: body2, color: muted, content: @config.summary })
-                      ] },
-                    { type: badge, label: (if @entity.done "Ended" (str/concat "Decision " (+ @entity.stepCount 1))), variant: (if @entity.done "primary" "neutral") }
-                  ] },
-                { type: stack, direction: horizontal, align: center, gap: md, wrap: true, children: [
-                    { type: stat-display, label: @config.metricALabel, value: (math/round @entity.metricA 0) },
-                    { type: stat-display, label: @config.metricBLabel, value: (math/round @entity.metricB 0) }
-                  ] },
-                { type: stack, direction: vertical, gap: md, children: @entity.view },
-                { type: stack, direction: vertical, gap: sm, children: (array/map (array/range 0 (array/len @entity.choices)) (fn (i)
-                    { type: button, action: CHOOSE, actionPayload: { index: @i }, label: (object/get (array/nth @entity.choices @i) label), variant: secondary, size: lg, disabled: (if @entity.done true false) })) },
-                { type: typography, variant: body, content: @entity.feedback },
-                { type: stack, direction: vertical, gap: xs, children: (array/map @entity.path (fn (line)
-                    { type: typography, variant: caption, color: muted, content: @line })) },
-                { type: stack, direction: horizontal, align: center, gap: sm, wrap: true, children: [
-                    { type: button, action: RESTART, label: @config.restartLabel, icon: "rotate-ccw", variant: primary, disabled: (if @entity.done false true) },
-                    { type: typography, variant: caption, color: muted, content: (str/concat "Decisions " @entity.stepCount) }
-                  ] }
-              ] }
-          ]
-        })
+            (set @entity.feedback "")))
+        (emit SCENARIO_SCENE { scene: @entity })
 
       MODE_SELECTED -> idle when (and (not (== @config.matchMode "")) (not (== ?mode @config.matchMode)))
         (set @entity.active false)
-        (render-ui main null)
+        (emit SCENARIO_SCENE { scene: @entity })
 
       MODE_SELECTED -> idle when (and (== ?mode @config.matchMode) (== @config.rosterSource "config"))
         (set @entity.nodes @config.nodes)
@@ -113,41 +98,8 @@ orbital ScenarioOrbital {
             (set @entity.stepCount 0)
             (set @entity.path [])
             (set @entity.done false)
-            (set @entity.feedback "")
-            (set @entity.view [
-              { type: card, variant: bordered, padding: md, children: [
-                  { type: typography, variant: body, content: @entity.situation }
-                ] }
-            ])))
-        (render-ui main {
-          type: box
-          padding: md
-          children: [
-            { type: stack, direction: vertical, gap: md, children: [
-                { type: stack, direction: horizontal, justify: between, align: start, gap: md, children: [
-                    { type: stack, direction: vertical, gap: xs, children: [
-                        { type: typography, variant: h4, content: @entity.title },
-                        (if (== @config.summary "") null { type: typography, variant: body2, color: muted, content: @config.summary })
-                      ] },
-                    { type: badge, label: (if @entity.done "Ended" (str/concat "Decision " (+ @entity.stepCount 1))), variant: (if @entity.done "primary" "neutral") }
-                  ] },
-                { type: stack, direction: horizontal, align: center, gap: md, wrap: true, children: [
-                    { type: stat-display, label: @config.metricALabel, value: (math/round @entity.metricA 0) },
-                    { type: stat-display, label: @config.metricBLabel, value: (math/round @entity.metricB 0) }
-                  ] },
-                { type: stack, direction: vertical, gap: md, children: @entity.view },
-                { type: stack, direction: vertical, gap: sm, children: (array/map (array/range 0 (array/len @entity.choices)) (fn (i)
-                    { type: button, action: CHOOSE, actionPayload: { index: @i }, label: (object/get (array/nth @entity.choices @i) label), variant: secondary, size: lg, disabled: (if @entity.done true false) })) },
-                { type: typography, variant: body, content: @entity.feedback },
-                { type: stack, direction: vertical, gap: xs, children: (array/map @entity.path (fn (line)
-                    { type: typography, variant: caption, color: muted, content: @line })) },
-                { type: stack, direction: horizontal, align: center, gap: sm, wrap: true, children: [
-                    { type: button, action: RESTART, label: @config.restartLabel, icon: "rotate-ccw", variant: primary, disabled: (if @entity.done false true) },
-                    { type: typography, variant: caption, color: muted, content: (str/concat "Decisions " @entity.stepCount) }
-                  ] }
-              ] }
-          ]
-        })
+            (set @entity.feedback "")))
+        (emit SCENARIO_SCENE { scene: @entity })
 
       ROSTER_LOADED -> idle when (and (== @config.rosterSource "event") (and (== ?mode @config.matchMode) (> (array/len ?nodes) 0)))
         (set @entity.nodes ?nodes)
@@ -166,45 +118,12 @@ orbital ScenarioOrbital {
             (set @entity.stepCount 0)
             (set @entity.path [])
             (set @entity.done false)
-            (set @entity.feedback "")
-            (set @entity.view [
-              { type: card, variant: bordered, padding: md, children: [
-                  { type: typography, variant: body, content: @entity.situation }
-                ] }
-            ])))
-        (render-ui main {
-          type: box
-          padding: md
-          children: [
-            { type: stack, direction: vertical, gap: md, children: [
-                { type: stack, direction: horizontal, justify: between, align: start, gap: md, children: [
-                    { type: stack, direction: vertical, gap: xs, children: [
-                        { type: typography, variant: h4, content: @entity.title },
-                        (if (== @config.summary "") null { type: typography, variant: body2, color: muted, content: @config.summary })
-                      ] },
-                    { type: badge, label: (if @entity.done "Ended" (str/concat "Decision " (+ @entity.stepCount 1))), variant: (if @entity.done "primary" "neutral") }
-                  ] },
-                { type: stack, direction: horizontal, align: center, gap: md, wrap: true, children: [
-                    { type: stat-display, label: @config.metricALabel, value: (math/round @entity.metricA 0) },
-                    { type: stat-display, label: @config.metricBLabel, value: (math/round @entity.metricB 0) }
-                  ] },
-                { type: stack, direction: vertical, gap: md, children: @entity.view },
-                { type: stack, direction: vertical, gap: sm, children: (array/map (array/range 0 (array/len @entity.choices)) (fn (i)
-                    { type: button, action: CHOOSE, actionPayload: { index: @i }, label: (object/get (array/nth @entity.choices @i) label), variant: secondary, size: lg, disabled: (if @entity.done true false) })) },
-                { type: typography, variant: body, content: @entity.feedback },
-                { type: stack, direction: vertical, gap: xs, children: (array/map @entity.path (fn (line)
-                    { type: typography, variant: caption, color: muted, content: @line })) },
-                { type: stack, direction: horizontal, align: center, gap: sm, wrap: true, children: [
-                    { type: button, action: RESTART, label: @config.restartLabel, icon: "rotate-ccw", variant: primary, disabled: (if @entity.done false true) },
-                    { type: typography, variant: caption, color: muted, content: (str/concat "Decisions " @entity.stepCount) }
-                  ] }
-              ] }
-          ]
-        })
+            (set @entity.feedback "")))
+        (emit SCENARIO_SCENE { scene: @entity })
 
       ROSTER_LOADED -> idle when (and (== @config.rosterSource "event") (not (== ?mode @config.matchMode)))
         (set @entity.active false)
-        (render-ui main null)
+        (emit SCENARIO_SCENE { scene: @entity })
 
       CHOOSE -> idle when (and (== @entity.active true) (== @entity.done false))
         (let (
@@ -227,52 +146,13 @@ orbital ScenarioOrbital {
             (set @entity.path (array/append @entity.path (str/concat (str/concat "" @entity.stepCount) ". " (if (== @choice null) "" (object/get @choice label)) (if (!= @note "") (str/concat " — " @note) ""))))
             (set @entity.done (if @ended true false))
             (set @entity.feedback (if (!= @note "") @note ""))
-            (set @entity.view (if @ended
-              [
-                { type: card, variant: bordered, padding: md, children: [
-                    { type: typography, variant: h4, content: "Outcome" },
-                    { type: typography, variant: body, content: @entity.situation },
-                    { type: typography, variant: body, content: (str/concat "Final " @config.metricALabel ": " (math/round @entity.metricA 0) " · final " @config.metricBLabel ": " (math/round @entity.metricB 0) " after " (str/concat "" @entity.stepCount) " decisions.") }
-                  ] }
-              ]
-              [
-                { type: card, variant: bordered, padding: md, children: [
-                    { type: typography, variant: body, content: @entity.situation }
-                  ] }
-              ])))
-          )
-        (render-ui main {
-          type: box
-          padding: md
-          children: [
-            { type: stack, direction: vertical, gap: md, children: [
-                { type: stack, direction: horizontal, justify: between, align: start, gap: md, children: [
-                    { type: stack, direction: vertical, gap: xs, children: [
-                        { type: typography, variant: h4, content: @entity.title },
-                        (if (== @config.summary "") null { type: typography, variant: body2, color: muted, content: @config.summary })
-                      ] },
-                    { type: badge, label: (if @entity.done "Ended" (str/concat "Decision " (+ @entity.stepCount 1))), variant: (if @entity.done "primary" "neutral") }
-                  ] },
-                { type: stack, direction: horizontal, align: center, gap: md, wrap: true, children: [
-                    { type: stat-display, label: @config.metricALabel, value: (math/round @entity.metricA 0) },
-                    { type: stat-display, label: @config.metricBLabel, value: (math/round @entity.metricB 0) }
-                  ] },
-                { type: stack, direction: vertical, gap: md, children: @entity.view },
-                { type: stack, direction: vertical, gap: sm, children: (array/map (array/range 0 (array/len @entity.choices)) (fn (i)
-                    { type: button, action: CHOOSE, actionPayload: { index: @i }, label: (object/get (array/nth @entity.choices @i) label), variant: secondary, size: lg, disabled: (if @entity.done true false) })) },
-                { type: typography, variant: body, content: @entity.feedback },
-                { type: stack, direction: vertical, gap: xs, children: (array/map @entity.path (fn (line)
-                    { type: typography, variant: caption, color: muted, content: @line })) },
-                { type: stack, direction: horizontal, align: center, gap: sm, wrap: true, children: [
-                    { type: button, action: RESTART, label: @config.restartLabel, icon: "rotate-ccw", variant: primary, disabled: (if @entity.done false true) },
-                    { type: typography, variant: caption, color: muted, content: (str/concat "Decisions " @entity.stepCount) }
-                  ] }
-              ] }
-          ]
-        })
+            ))
+        (emit SCENARIO_SCENE { scene: @entity })
         (emit CHOICE_MADE { nodeId: @entity.currentId, metricA: @entity.metricA, metricB: @entity.metricB, ended: @entity.done })
 
       RESTART -> idle when (and (== @entity.active true) (== @entity.done true))
+        (set @entity.nodes @entity.nodes)
+        (set @entity.startId @entity.startId)
         (let (
             (start (array/find @entity.nodes (fn n (== (object/get @n id) @entity.startId))))
           )
@@ -287,45 +167,14 @@ orbital ScenarioOrbital {
             (set @entity.stepCount 0)
             (set @entity.path [])
             (set @entity.done false)
-            (set @entity.feedback "")
-            (set @entity.view [
-              { type: card, variant: bordered, padding: md, children: [
-                  { type: typography, variant: body, content: @entity.situation }
-                ] }
-            ])))
-        (render-ui main {
-          type: box
-          padding: md
-          children: [
-            { type: stack, direction: vertical, gap: md, children: [
-                { type: stack, direction: horizontal, justify: between, align: start, gap: md, children: [
-                    { type: stack, direction: vertical, gap: xs, children: [
-                        { type: typography, variant: h4, content: @entity.title },
-                        (if (== @config.summary "") null { type: typography, variant: body2, color: muted, content: @config.summary })
-                      ] },
-                    { type: badge, label: (if @entity.done "Ended" (str/concat "Decision " (+ @entity.stepCount 1))), variant: (if @entity.done "primary" "neutral") }
-                  ] },
-                { type: stack, direction: horizontal, align: center, gap: md, wrap: true, children: [
-                    { type: stat-display, label: @config.metricALabel, value: (math/round @entity.metricA 0) },
-                    { type: stat-display, label: @config.metricBLabel, value: (math/round @entity.metricB 0) }
-                  ] },
-                { type: stack, direction: vertical, gap: md, children: @entity.view },
-                { type: stack, direction: vertical, gap: sm, children: (array/map (array/range 0 (array/len @entity.choices)) (fn (i)
-                    { type: button, action: CHOOSE, actionPayload: { index: @i }, label: (object/get (array/nth @entity.choices @i) label), variant: secondary, size: lg, disabled: (if @entity.done true false) })) },
-                { type: typography, variant: body, content: @entity.feedback },
-                { type: stack, direction: vertical, gap: xs, children: (array/map @entity.path (fn (line)
-                    { type: typography, variant: caption, color: muted, content: @line })) },
-                { type: stack, direction: horizontal, align: center, gap: sm, wrap: true, children: [
-                    { type: button, action: RESTART, label: @config.restartLabel, icon: "rotate-ccw", variant: primary, disabled: (if @entity.done false true) },
-                    { type: typography, variant: caption, color: muted, content: (str/concat "Decisions " @entity.stepCount) }
-                  ] }
-              ] }
-          ]
-        })
+            (set @entity.feedback "")))
+        (emit SCENARIO_SCENE { scene: @entity })
         (emit SCENARIO_RESTARTED { startId: @entity.startId })
     }
 
     listens {
+      ScenarioSim.CHOOSE_PICKED -> CHOOSE
+      ScenarioSim.RESTART_PRESSED -> RESTART
       MODE_SELECTED {
         mode : string
       }
@@ -350,6 +199,11 @@ orbital ScenarioOrbital {
     }
 
     emits {
+      SCENARIO_SCENE -> external {
+        scene : ScenarioSceneView!
+      }
+        @description "The scenario changed: the whole scene (situation, choices, metrics, decision log, ending) for a view to draw; inactive scenes are drawn as nothing."
+        @tier "presentation"
       CHOICE_MADE -> external {
         nodeId : string
         metricA : number
@@ -375,18 +229,6 @@ orbital ScenarioOrbital {
         @label "Title"
         @description "Title shown above the scenario."
         @tier "presentation"
-      summary : string = ""
-        @label "Concept"
-        @description "One line under the title saying what the scenario explores (keep it under ~65 characters). Empty shows no line."
-        @tier "presentation"
-      metricALabel : string = "Budget"
-        @label "Metric A Label"
-        @description "Display name of the first tracked consequence metric."
-        @tier "domain"
-      metricBLabel : string = "Support"
-        @label "Metric B Label"
-        @description "Display name of the second tracked consequence metric."
-        @tier "domain"
       metricAStart : number = 100
         @label "Metric A Start"
         @tier "domain"
@@ -422,11 +264,113 @@ orbital ScenarioOrbital {
         @label "Nodes"
         @description "The decision graph; each node carries a situation and its choices, each choice naming the next node, metric deltas, and a consequence note. A node with no choices ends the run. Realizations declare their own subject's decision tree here."
         @tier "domain"
+    }
+  }
+
+  trait ScenarioSim -> ScenarioView [client] {
+    @description "The web view of std-learn-scenario: draws the scene ScenarioModel announces and hands the learner's choices back to it."
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      SCENARIO_SCENE -> idle when ?scene.active
+        (set @entity.scene ?scene)
+        (render-ui main {
+          type: box
+          padding: md
+          children: [
+            { type: stack, direction: vertical, gap: md, children: [
+                { type: stack, direction: horizontal, justify: between, align: start, gap: md, children: [
+                    { type: stack, direction: vertical, gap: xs, children: [
+                        { type: typography, variant: h4, content: @entity.scene.title },
+                        (if (== @config.summary "") null { type: typography, variant: body2, color: muted, content: @config.summary })
+                      ] },
+                    { type: badge, label: (if @entity.scene.done "Ended" (str/concat "Decision " (+ @entity.scene.stepCount 1))), variant: (if @entity.scene.done "primary" "neutral") }
+                  ] },
+                { type: stack, direction: horizontal, align: center, gap: md, wrap: true, children: [
+                    { type: stat-display, label: @config.metricALabel, value: (math/round @entity.scene.metricA 0) },
+                    { type: stat-display, label: @config.metricBLabel, value: (math/round @entity.scene.metricB 0) }
+                  ] },
+                { type: stack, direction: vertical, gap: md, children: [
+                    (if @entity.scene.done
+                      { type: card, variant: bordered, padding: md, children: [
+                          { type: typography, variant: h4, content: "Outcome" },
+                          { type: typography, variant: body, content: @entity.scene.situation },
+                          { type: typography, variant: body, content: (str/concat "Final " @config.metricALabel ": " (math/round @entity.scene.metricA 0) " · final " @config.metricBLabel ": " (math/round @entity.scene.metricB 0) " after " (str/concat "" @entity.scene.stepCount) " decisions.") }
+                        ] }
+                      { type: card, variant: bordered, padding: md, children: [
+                          { type: typography, variant: body, content: @entity.scene.situation }
+                        ] })
+                  ] },
+                { type: stack, direction: vertical, gap: sm, children: (array/map (array/range 0 (array/len @entity.scene.choices)) (fn (i)
+                    { type: button, action: CHOOSE, actionPayload: { index: @i }, label: (object/get (array/nth @entity.scene.choices @i) label), variant: secondary, size: lg, disabled: (if @entity.scene.done true false) })) },
+                { type: typography, variant: body, content: @entity.scene.feedback },
+                { type: stack, direction: vertical, gap: xs, children: (array/map @entity.scene.path (fn (line)
+                    { type: typography, variant: caption, color: muted, content: @line })) },
+                { type: stack, direction: horizontal, align: center, gap: sm, wrap: true, children: [
+                    { type: button, action: RESTART, label: @config.restartLabel, icon: "rotate-ccw", variant: primary, disabled: (if @entity.scene.done false true) },
+                    { type: typography, variant: caption, color: muted, content: (str/concat "Decisions " @entity.scene.stepCount) }
+                  ] }
+              ] }
+          ]
+        })
+      SCENARIO_SCENE -> idle when (not ?scene.active)
+        (render-ui main null)
+      CHOOSE -> idle
+        (emit CHOOSE_PICKED { index: ?index })
+      RESTART -> idle
+        (emit RESTART_PRESSED {})
+    }
+
+    listens {
+      ScenarioModel.SCENARIO_SCENE -> SCENARIO_SCENE
+      SCENARIO_SCENE {
+        scene : ScenarioSceneView!
+      }
+        @description "The scene to draw."
+        @tier "presentation"
+      CHOOSE {
+        index : number
+      }
+        @description "A choice button was pressed."
+        @tier "presentation"
+      RESTART {
+      }
+        @description "Play again was pressed."
+        @tier "presentation"
+    }
+
+    emits {
+      CHOOSE_PICKED -> external {
+        index : number
+      }
+        @description "The learner picked a choice; ScenarioModel applies it."
+        @tier "presentation"
+      RESTART_PRESSED -> external {
+      }
+        @description "The learner asked to restart the scenario."
+        @tier "presentation"
+    }
+
+    config {
+      summary : string = ""
+        @label "Summary"
+        @description "A line under the title."
+        @tier "presentation"
+      metricALabel : string = "Budget"
+        @label "Metric A label"
+        @description "Display name of the first metric."
+        @tier "presentation"
+      metricBLabel : string = "Support"
+        @label "Metric B label"
+        @description "Display name of the second metric."
+        @tier "presentation"
       restartLabel : string = (i18n/t "playAgain")
-        @label "Restart Label"
+        @label "Restart label"
+        @description "The label of the restart button."
         @tier "presentation"
     }
   }
 
-  page "/learn-scenario" as ScenarioPage -> ScenarioSim
+  page "/learn-scenario" as ScenarioPage -> ScenarioModel, ScenarioSim
 }

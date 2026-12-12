@@ -1,0 +1,52 @@
+{
+ "atom": "../ui/learning/atoms/std-learn-scenario.lolo",
+ "trait": "ScenarioModel",
+ "cases": [
+  {
+   "id": "a choice moves to the next node, shifts the metrics and announces the scene",
+   "config": {},
+   "entity": {
+    "id": "s",
+    "active": true,
+    "done": false,
+    "currentId": "a",
+    "metricA": 100,
+    "metricB": 50,
+    "stepCount": 0,
+    "path": [],
+    "choices": [{ "label": "go", "next": "b", "deltaA": -10, "deltaB": 5, "note": "n" }],
+    "nodes": [
+     { "id": "a", "situation": "sa", "choices": [{ "label": "go", "next": "b", "deltaA": -10, "deltaB": 5, "note": "n" }] },
+     { "id": "b", "situation": "sb", "choices": [] }
+    ]
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "CHOOSE",
+     "payload": { "index": 0 },
+     "expect": {
+      "fired": true,
+      "entity": { "currentId": "b", "metricA": 90, "metricB": 55, "stepCount": 1, "done": true, "situation": "sb" },
+      "emits": [
+       { "event": "CHOICE_MADE", "payload": { "nodeId": "b", "metricA": 90, "metricB": 55, "ended": true } }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: a choice on a finished run does not fire",
+   "config": {},
+   "entity": { "id": "s", "active": true, "done": true, "nodes": [], "choices": [] },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "CHOOSE",
+     "payload": { "index": 0 },
+     "expect": { "fired": false }
+    }
+   ]
+  }
+ ]
+}

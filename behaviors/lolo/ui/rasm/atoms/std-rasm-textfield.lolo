@@ -1,6 +1,6 @@
 app std-rasm-textfield [
   version: "1.0.0",
-  description: "std-rasm-textfield — a Rasm text field painted on the orbital canvas, editing through a std-text-buffer orbital wired to it by editor id (the field's id). States idle, hovered, focused (editing) and disabled. A press moves the caret to the index the canvas reports, RASM_TEXT inserts committed text or shows the input method's preedit, RASM_KEYPRESS maps Backspace, Delete, the arrows, Home, End and Enter to buffer motions and operators (shift+arrows select on a single-line field), and every committed edit emits the configured changed event with { value }. Enter on a single-line field emits the configured submitted event. The painted nodes carry a textbox semantic with value, caret, selection, focus and order. Looks are keyed textfield/default/<idle|hovered|focused|disabled|label|placeholder|selection|caret>."
+  description: "std-rasm-textfield — a Rasm text field painted on the orbital canvas, editing through a std-text-buffer orbital wired to it by editor id (the field's id). States idle, hovered, focused (editing) and disabled. A press moves the caret to the index the canvas reports, RASM_TEXT inserts committed text or shows the input method's preedit, RASM_KEYPRESS maps Backspace, Delete, the arrows, Home, End and Enter to buffer motions and operators (shift+arrows select on a single-line field), and every committed edit emits the configured changed event with { value }; RASM_TEXTFIELD_SET for its id replaces the text from the program's data (through the buffer's LOAD_TEXT, caret at the end) without emitting changed or submitted. Enter on a single-line field emits the configured submitted event. The painted nodes carry a textbox semantic with value, caret, selection, focus and order. Looks are keyed textfield/default/<idle|hovered|focused|disabled|label|placeholder|selection|caret>."
 ]
 
 type RasmRect = { x : number!, y : number!, w : number!, h : number! }
@@ -46,6 +46,14 @@ orbital RasmTextFieldOrbital {
     initial: idle
 
     state idle {
+      RASM_TEXTFIELD_SET -> idle when (= ?id @config.id)
+        (set @entity.loading true)
+        (set @entity.anchor -1)
+        (set @entity.preedit "")
+        (set @entity.hasPending false)
+        (emit LOAD_TEXT { editorId: @config.id, path: "", text: ?text })
+        (let ((parts (str/split ?text "\n")))
+          (emit CURSOR_SET { editorId: @config.id, row: (- (array/len @parts) 1), col: (str/len (default (array/last @parts) "")) }))
       RASM_DIRECTION -> idle
         (set @entity.dir ?direction)
         (set @entity.paints (+ @entity.paints 1))
@@ -138,6 +146,14 @@ orbital RasmTextFieldOrbital {
     }
 
     state hovered {
+      RASM_TEXTFIELD_SET -> hovered when (= ?id @config.id)
+        (set @entity.loading true)
+        (set @entity.anchor -1)
+        (set @entity.preedit "")
+        (set @entity.hasPending false)
+        (emit LOAD_TEXT { editorId: @config.id, path: "", text: ?text })
+        (let ((parts (str/split ?text "\n")))
+          (emit CURSOR_SET { editorId: @config.id, row: (- (array/len @parts) 1), col: (str/len (default (array/last @parts) "")) }))
       RASM_DIRECTION -> hovered
         (set @entity.dir ?direction)
         (set @entity.paints (+ @entity.paints 1))
@@ -230,6 +246,14 @@ orbital RasmTextFieldOrbital {
     }
 
     state focused {
+      RASM_TEXTFIELD_SET -> focused when (= ?id @config.id)
+        (set @entity.loading true)
+        (set @entity.anchor -1)
+        (set @entity.preedit "")
+        (set @entity.hasPending false)
+        (emit LOAD_TEXT { editorId: @config.id, path: "", text: ?text })
+        (let ((parts (str/split ?text "\n")))
+          (emit CURSOR_SET { editorId: @config.id, row: (- (array/len @parts) 1), col: (str/len (default (array/last @parts) "")) }))
       RASM_DIRECTION -> focused
         (set @entity.dir ?direction)
         (set @entity.paints (+ @entity.paints 1))
@@ -385,6 +409,14 @@ orbital RasmTextFieldOrbital {
     }
 
     state disabled {
+      RASM_TEXTFIELD_SET -> disabled when (= ?id @config.id)
+        (set @entity.loading true)
+        (set @entity.anchor -1)
+        (set @entity.preedit "")
+        (set @entity.hasPending false)
+        (emit LOAD_TEXT { editorId: @config.id, path: "", text: ?text })
+        (let ((parts (str/split ?text "\n")))
+          (emit CURSOR_SET { editorId: @config.id, row: (- (array/len @parts) 1), col: (str/len (default (array/last @parts) "")) }))
       RASM_DIRECTION -> disabled
         (set @entity.dir ?direction)
         (set @entity.paints (+ @entity.paints 1))
@@ -540,16 +572,18 @@ orbital RasmTextFieldOrbital {
         @description "Focus moved; the field with that id edits, the others clear."
       RASM_ACTIVATE { id : string! }
         @description "Keyboard or assistive activation of the field focuses it."
+      RASM_TEXTFIELD_SET { id : string!  text : string! }
+        @description "The program replaces this field's text from its data, caret at the end; the changed and submitted events are not emitted, since the person did not edit it."
       RASM_TEXT { target : string!  text : string!  composing : boolean! }
         @description "Committed text to insert, or the input method's preedit."
       RASM_KEYPRESS { target : string!  key : string!  shift : boolean!  alt : boolean!  ctrl : boolean!  meta : boolean! }
         @description "An editing key for the focused field."
       BUFFER_EDITED { editorId : string!  path : string!  version : number!  text : string!  dirty : boolean! }
+        @description "The field's buffer announced its text."
       BUFFER_KEY { editorId : string  key : string!  code : string  ctrl : boolean!  alt : boolean  shift : boolean  meta : boolean  repeat : boolean }
         @description "The buffer's own code-block key event; unreachable while the buffer is headless, kept because validate cannot fold the headless knob into the buffer's render (G-ORB-309)."
       BUFFER_HOVER { editorId : string!  row : number!  col : number! }
         @description "The buffer's own code-block hover; unreachable while the buffer is headless (G-ORB-309)."
-        @description "The field's buffer announced its text."
       CURSOR_MOVED { editorId : string!  row : number!  col : number!  mode : string! }
         @description "The field's buffer announced its caret."
     }

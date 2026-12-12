@@ -1,0 +1,417 @@
+app std-learn-circuit [
+  version: "1.0.0",
+  locales: [en],
+  description: "Generic DC circuit solver — a voltage source drives a config-declared list of resistors wired in series or in parallel, optionally through a capacitor for an RC transient. Steady state (total resistance, source current, each resistor's voltage drop and current, source power) is recomputed on every slider move; with a capacitor the capacitor voltage charges toward the source with time constant tau = R·C, one Euler step per tick, drawn live as a trace beside a bar per resistor showing its voltage share. Every name, unit and value is config-declared, so one mechanism serves a voltage divider, a current divider, a charging capacitor or a heater bank. Standalone by default; behind a lab router set matchMode and it renders only when MODE_SELECTED matches."
+]
+orbital CircuitOrbital {
+  type CircuitSample = {
+    x : number!
+    y : number!
+  }
+  type CircuitCurve = {
+    label : string
+    color : string
+    samples : [CircuitSample]!
+  }
+  type CircuitResistor = {
+    key : string!
+    label : string!
+    min : number!
+    max : number!
+    step : number!
+    initial : number!
+  }
+  type CircuitResistorState = {
+    key : string!
+    label : string!
+    min : number!
+    max : number!
+    step : number!
+    value : number!
+  }
+  type CircuitRow = {
+    key : string!
+    label : string!
+    resistance : number!
+    volts : number!
+    amps : number!
+    x : number!
+  }
+  type CircuitShape = {
+    type : string!
+    x : number
+    y : number
+    width : number
+    height : number
+    text : string
+    tone : string
+    fillStyle : string
+  }
+
+  entity CircuitScene [runtime] {
+    id : string!
+    active : boolean = false
+    title : string
+    t : number = 0
+    vc : number = 0
+    running : boolean = false
+    resistors : [CircuitResistorState] = []
+    rTotal : number = 0
+    current : number = 0
+    power : number = 0
+    rows : [CircuitRow] = []
+    bars : [CircuitShape] = []
+    vcSamples : [CircuitSample] = []
+    curves : [CircuitCurve]
+  }
+
+  trait CircuitSim -> @rebindable CircuitScene [client] {
+    initial: idle
+
+    state idle {
+      INIT -> idle when (== @config.matchMode "")
+        (set @entity.active true)
+        (set @entity.title @config.title)
+        (set @entity.t 0)
+        (set @entity.vc 0)
+        (set @entity.resistors (array/map @config.resistors (fn r { key: (object/get @r key), label: (object/get @r label), min: (object/get @r min), max: (object/get @r max), step: (object/get @r step), value: (object/get @r initial) })))
+        (set @entity.running (and @config.autoRun (> @config.capacitance 0)))
+        (set @entity.vcSamples [ { x: 0, y: 0 } ])
+        (emit SOLVE {})
+
+      MODE_SELECTED -> idle when (and (not (== @config.matchMode "")) (not (== ?mode @config.matchMode)))
+        (set @entity.active false)
+        (set @entity.running false)
+        (render-ui main null)
+
+      MODE_SELECTED -> idle when (== ?mode @config.matchMode)
+        (set @entity.active true)
+        (set @entity.title @config.title)
+        (set @entity.t 0)
+        (set @entity.vc 0)
+        (set @entity.resistors (array/map @config.resistors (fn r { key: (object/get @r key), label: (object/get @r label), min: (object/get @r min), max: (object/get @r max), step: (object/get @r step), value: (object/get @r initial) })))
+        (set @entity.running (and @config.autoRun (> @config.capacitance 0)))
+        (set @entity.vcSamples [ { x: 0, y: 0 } ])
+        (emit SOLVE {})
+
+      SOLVE -> idle when (== @entity.active true)
+        (let (
+            (rs (array/map @entity.resistors (fn s (object/get @s value))))
+            (rSeries (array/reduce @rs 0 (fn (acc r) (+ @acc @r))))
+            (gSum (array/reduce @rs 0 (fn (acc r) (+ @acc (default (/ 1 @r) 0)))))
+            (rTotal (if (== @config.topology "series") @rSeries (default (/ 1 @gSum) 0)))
+            (ieff (default (/ (- @config.sourceVolts @entity.vc) @rTotal) 0))
+            (rows (array/reduce @entity.resistors [] (fn (acc s) (array/append @acc {
+                key: (object/get @s key),
+                label: (object/get @s label),
+                resistance: (object/get @s value),
+                volts: (if (== @config.topology "series") (* @ieff (object/get @s value)) (* @ieff @rTotal)),
+                amps: (if (== @config.topology "series") @ieff (default (/ (* @ieff @rTotal) (object/get @s value)) 0)),
+                x: (+ 30 (* 70 (array/len @acc)))
+              }))))
+          )
+          (do
+            (set @entity.rTotal @rTotal)
+            (set @entity.current @ieff)
+            (set @entity.power (* @config.sourceVolts @ieff))
+            (set @entity.rows @rows)
+            (set @entity.bars (array/concat
+              (array/map @rows (fn w { type: "rect", x: (object/get @w x), y: (- 150 (* 120 (default (/ (object/get @w volts) @config.sourceVolts) 0))), width: 40, height: (* 120 (default (/ (object/get @w volts) @config.sourceVolts) 0)), tone: "primary", fillStyle: "solid" }))
+              (array/map @rows (fn w { type: "text", x: (object/get @w x), y: 168, text: (object/get @w label), tone: "label" }))))
+            (set @entity.curves [
+              { label: @config.sourceLabel, color: @config.sourceColor, samples: [ { x: 0, y: @config.sourceVolts }, { x: @config.duration, y: @config.sourceVolts } ] },
+              { label: @config.capacitorLabel, color: @config.capacitorColor, samples: @entity.vcSamples }
+            ])))
+        (render-ui main {
+          type: box
+          padding: md
+          children: [
+            { type: stack, direction: vertical, gap: md, children: [
+                { type: stack, direction: horizontal, justify: between, align: start, gap: md, children: [
+                    { type: stack, direction: vertical, gap: xs, children: [
+                        { type: typography, variant: h4, content: @entity.title },
+                        (if (== @config.summary "") null { type: typography, variant: body2, color: muted, content: @config.summary })
+                      ] },
+                    (if (> @config.capacitance 0) { type: badge, label: (if (>= @entity.t @config.duration) @config.doneLabel (if @entity.running @config.runningLabel @config.pausedLabel)), variant: (if (>= @entity.t @config.duration) "success" (if @entity.running "primary" "neutral")) } null)
+                  ] },
+                (if (> @config.capacitance 0)
+                  { type: stack, direction: horizontal, align: center, gap: sm, wrap: true, children: [
+                      (if @entity.running { type: button, action: TOGGLE_RUN, label: @config.pauseLabel, icon: "pause", variant: primary, aria-pressed: "true" } { type: button, action: TOGGLE_RUN, label: @config.runLabel, icon: "play", variant: primary, aria-pressed: "false", disabled: (>= @entity.t @config.duration) }),
+                      { type: button, action: RESET, label: @config.resetLabel, icon: "rotate-ccw", variant: ghost },
+                      { type: typography, variant: caption, color: muted, content: (str/concat "t = " (math/round @entity.t 2) " of " @config.duration " " @config.timeUnit) }
+                    ] }
+                  null),
+                { type: stack, direction: horizontal, gap: md, wrap: true, children: [
+                    { type: math-canvas, width: @config.barWidth, height: 190, title: "", xMin: 0, xMax: @config.barWidth, yMin: 0, yMax: 190, showAxes: false, showGrid: false, curves: [], points: [], vectors: [], shapes: @entity.bars, interactive: false, animate: false },
+                    (if (> @config.capacitance 0)
+                      { type: math-canvas, width: @config.width, height: @config.height, title: "", xMin: 0, xMax: @config.duration, yMin: 0, yMax: @config.voltageMax, showAxes: true, showGrid: true, gridStep: @config.gridStep, curves: @entity.curves, points: [], vectors: [], shapes: [], interactive: false, animate: false, keyMap: { Space: TOGGLE_RUN, KeyR: RESET } }
+                      null)
+                  ] },
+                { type: stack, direction: vertical, gap: sm, children: (array/map @entity.resistors (fn s { type: stack, direction: vertical, gap: xs, children: [
+                    { type: typography, variant: caption, color: muted, content: (str/concat (object/get @s label) ": " (math/round (object/get @s value) 2) " " @config.resistanceUnit) },
+                    { type: range-slider, min: (object/get @s min), max: (object/get @s max), step: (object/get @s step), value: (object/get @s value), showTooltip: true, action: "SET_R", actionPayload: { key: (object/get @s key) } }
+                  ] })) },
+                { type: stack, direction: vertical, gap: xs, children: [
+                    { type: typography, variant: body, content: (str/concat @config.sourceLabel ": " @config.sourceVolts " " @config.voltageUnit " · " @config.totalLabel ": " (math/round @entity.rTotal 3) " " @config.resistanceUnit " · " @config.currentLabel ": " (math/round @entity.current 3) " " @config.currentUnit " · " @config.powerLabel ": " (math/round @entity.power 3) " " @config.powerUnit) },
+                    { type: stack, direction: vertical, gap: xs, children: (array/map @entity.rows (fn w { type: typography, variant: caption, color: muted, content: (str/concat (object/get @w label) ": " (math/round (object/get @w volts) 3) " " @config.voltageUnit " · " (math/round (object/get @w amps) 3) " " @config.currentUnit) })) },
+                    (if (> @config.capacitance 0) { type: typography, variant: caption, color: muted, content: (str/concat @config.capacitorLabel ": " (math/round @entity.vc 3) " " @config.voltageUnit) } null)
+                  ] }
+              ] }
+          ]
+        })
+
+      SET_R -> idle when (== @entity.active true)
+        (set @entity.resistors (array/map @entity.resistors (fn s (if (== (object/get @s key) ?key) { key: (object/get @s key), label: (object/get @s label), min: (object/get @s min), max: (object/get @s max), step: (object/get @s step), value: (math/clamp ?value (object/get @s min) (object/get @s max)) } @s))))
+        (emit SOLVE {})
+        (emit RESISTANCE_CHANGED { key: ?key, value: ?value })
+
+      TOGGLE_RUN -> idle when (and (== @entity.active true) (and (> @config.capacitance 0) (or (== @entity.running true) (< @entity.t @config.duration))))
+        (set @entity.running (not @entity.running))
+        (emit SOLVE {})
+        (emit RUN_TOGGLED { running: @entity.running })
+
+      RUN -> idle when (and (== @entity.active true) (and (> @config.capacitance 0) (and (== @entity.running false) (< @entity.t @config.duration))))
+        (set @entity.running true)
+        (emit SOLVE {})
+        (emit RUN_TOGGLED { running: @entity.running })
+
+      PAUSE -> idle when (and (== @entity.active true) (== @entity.running true))
+        (set @entity.running false)
+        (emit SOLVE {})
+        (emit RUN_TOGGLED { running: @entity.running })
+
+      RESET -> idle when (== @entity.active true)
+        (set @entity.t 0)
+        (set @entity.vc 0)
+        (set @entity.resistors (array/map @config.resistors (fn r { key: (object/get @r key), label: (object/get @r label), min: (object/get @r min), max: (object/get @r max), step: (object/get @r step), value: (object/get @r initial) })))
+        (set @entity.running false)
+        (set @entity.vcSamples [ { x: 0, y: 0 } ])
+        (emit SOLVE {})
+        (emit SIM_RESET {})
+
+      ADVANCE -> idle when (and (== @entity.active true) (and (== @entity.running true) (and (> @config.capacitance 0) (< @entity.t @config.duration))))
+        (let (
+            (rs (array/map @entity.resistors (fn s (object/get @s value))))
+            (rSeries (array/reduce @rs 0 (fn (acc r) (+ @acc @r))))
+            (gSum (array/reduce @rs 0 (fn (acc r) (+ @acc (default (/ 1 @r) 0)))))
+            (rTotal (if (== @config.topology "series") @rSeries (default (/ 1 @gSum) 0)))
+            (newT (math/min @config.duration (+ @entity.t @config.dt)))
+            (newVc (+ @entity.vc (default (/ (* (- @config.sourceVolts @entity.vc) @config.dt) (* @rTotal @config.capacitance)) 0)))
+          )
+          (do
+            (set @entity.t @newT)
+            (set @entity.vc @newVc)
+            (set @entity.vcSamples (array/append @entity.vcSamples { x: @newT, y: @newVc }))
+            (set @entity.running (< @newT @config.duration))))
+        (emit SOLVE {})
+    }
+
+    ticks {
+      circuitTick every 100ms
+        when (and (== @entity.active true) (and (== @entity.running true) (< @entity.t @config.duration)))
+        (emit ADVANCE {})
+    }
+
+    listens {
+      SOLVE {
+      }
+        @description "Internal: recompute the steady-state readouts and redraw from the current resistances and capacitor voltage."
+        @tier "presentation"
+      ADVANCE {
+      }
+        @description "Internal one-step Euler integration of the capacitor voltage; the tick emits it and tests drive it directly. Not a learner control."
+        @tier "presentation"
+      MODE_SELECTED {
+        mode : string
+      }
+        @description "Lab router broadcast naming the active mode; this instrument renders when the mode equals matchMode, otherwise renders null."
+        @tier "domain"
+      TOGGLE_RUN {
+      }
+        @description "Learner pressed the Run/Pause toggle on the RC transient."
+        @tier "domain"
+      RUN {
+      }
+        @description "Learner started or resumed the capacitor charging."
+        @tier "domain"
+      PAUSE {
+      }
+        @description "Learner froze the charging; sliders still recompute the readouts."
+        @tier "domain"
+      RESET {
+      }
+        @description "Learner restored every resistance, the capacitor voltage and the clock to their configured start."
+        @tier "domain"
+      SET_R {
+        key : string!
+        value : number!
+      }
+        @description "Learner moved one resistor's slider; key names the resistor and value is its new resistance in the configured resistance unit. Totals, drops and currents recompute at once."
+        @tier "domain"
+    }
+
+    emits {
+      SOLVE -> internal {
+      }
+        @description "Internal: recompute readouts and redraw."
+        @tier "presentation"
+      ADVANCE -> internal {
+      }
+        @description "Internal: one integration step, emitted by the tick."
+        @tier "presentation"
+      RUN_TOGGLED -> external {
+        running : boolean
+      }
+        @description "The capacitor charging was started or paused; a harmless no-op when the atom runs standalone."
+        @tier "domain"
+      SIM_RESET -> external {
+      }
+        @description "The learner reset the circuit to its configured starting state."
+        @tier "domain"
+      RESISTANCE_CHANGED -> external {
+        key : string
+        value : number
+      }
+        @description "A resistor slider moved: which resistor and its requested resistance."
+        @synonyms "circuit, Ohm's law, Kirchhoff, series, parallel, resistor, RC circuit, capacitor, time constant"
+        @tier "domain"
+    }
+
+    config {
+      matchMode : string = ""
+        @label "Match Mode"
+        @description "When composed behind a lab router, the MODE_SELECTED mode value this instrument responds to. Empty string means standalone and it renders on INIT. Units and names come from the config labels."
+        @tier "presentation"
+      title : string = "DC Circuit"
+        @label "Title"
+        @description "The instrument's name. Units and names come from the config labels."
+        @tier "presentation"
+      summary : string = ""
+        @label "Concept"
+        @description "One line under the title saying what the learner is looking at. Empty shows no line. Units and names come from the config labels."
+        @tier "presentation"
+      topology : "series" | "parallel" = "series"
+        @label "Topology"
+        @description "How the resistors are wired to the source: series shares one current and splits the voltage, parallel shares one voltage and splits the current. Units and names come from the config labels."
+        @tier "domain"
+      sourceVolts : number = 12
+        @label "Source Voltage"
+        @description "The source's voltage in the configured voltage unit. Units and names come from the config labels."
+        @tier "domain"
+      capacitance : number = 0
+        @label "Capacitance"
+        @description "Capacitor in series with the resistors, in farads; 0 means no capacitor (steady state only, no Run controls). Above 0 the capacitor charges from empty toward the source with time constant tau = total resistance x capacitance. Units and names come from the config labels."
+        @tier "domain"
+      resistors : [CircuitResistor] = [ { key: "r1", label: "R1", min: 1, max: 20, step: 1, initial: 2 }, { key: "r2", label: "R2", min: 1, max: 20, step: 1, initial: 4 } ]
+        @label "Resistors"
+        @description "The resistors: key, display label, slider range (minimum must be above zero) and initial resistance in the configured resistance unit. Units and names come from the config labels."
+        @tier "domain"
+      dt : number = 0.1
+        @label "Time Step"
+        @description "Simulated time advanced by each tick, in the configured time unit. Units and names come from the config labels."
+        @tier "domain"
+      duration : number = 5
+        @label "Duration"
+        @description "Simulated time after which the charging run stops. Units and names come from the config labels."
+        @tier "domain"
+      sourceLabel : string = "Source"
+        @label "Source Label"
+        @description "Display name of the source and its level line on the chart. Units and names come from the config labels."
+        @tier "presentation"
+      capacitorLabel : string = "Capacitor"
+        @label "Capacitor Label"
+        @description "Display name of the capacitor voltage trace. Units and names come from the config labels."
+        @tier "presentation"
+      totalLabel : string = "Total resistance"
+        @label "Total Label"
+        @description "Readout name of the equivalent resistance. Units and names come from the config labels."
+        @tier "presentation"
+      currentLabel : string = "Current"
+        @label "Current Label"
+        @description "Readout name of the current drawn from the source. Units and names come from the config labels."
+        @tier "presentation"
+      powerLabel : string = "Power"
+        @label "Power Label"
+        @description "Readout name of the power delivered by the source. Units and names come from the config labels."
+        @tier "presentation"
+      voltageUnit : string = "V"
+        @label "Voltage Unit"
+        @description "Unit text for voltages. Units and names come from the config labels."
+        @tier "presentation"
+      currentUnit : string = "A"
+        @label "Current Unit"
+        @description "Unit text for currents. Units and names come from the config labels."
+        @tier "presentation"
+      resistanceUnit : string = "Ω"
+        @label "Resistance Unit"
+        @description "Unit text for resistances. Units and names come from the config labels."
+        @tier "presentation"
+      powerUnit : string = "W"
+        @label "Power Unit"
+        @description "Unit text for power. Units and names come from the config labels."
+        @tier "presentation"
+      timeUnit : string = "s"
+        @label "Time Unit"
+        @description "Unit text for the transient clock. Units and names come from the config labels."
+        @tier "presentation"
+      runLabel : string = "Run"
+        @label "Run Label"
+        @description "Text of the button that starts the charging. Units and names come from the config labels."
+        @tier "presentation"
+      pauseLabel : string = "Pause"
+        @label "Pause Label"
+        @description "Text of the button that pauses the charging. Units and names come from the config labels."
+        @tier "presentation"
+      resetLabel : string = "Reset"
+        @label "Reset Label"
+        @description "Text of the button that restores the circuit. Units and names come from the config labels."
+        @tier "presentation"
+      runningLabel : string = "Running"
+        @label "Running Label"
+        @description "Badge text while charging. Units and names come from the config labels."
+        @tier "presentation"
+      pausedLabel : string = "Paused"
+        @label "Paused Label"
+        @description "Badge text while paused. Units and names come from the config labels."
+        @tier "presentation"
+      doneLabel : string = "Done"
+        @label "Done Label"
+        @description "Badge text once the duration is reached. Units and names come from the config labels."
+        @tier "presentation"
+      width : number = 480
+        @label "Chart Width"
+        @description "Width of the capacitor-voltage chart in pixels. Units and names come from the config labels."
+        @tier "presentation"
+      height : number = 190
+        @label "Chart Height"
+        @description "Height of the capacitor-voltage chart in pixels. Units and names come from the config labels."
+        @tier "presentation"
+      barWidth : number = 260
+        @label "Bar Width"
+        @description "Width of the per-resistor voltage bar drawing in pixels; allow 70 per resistor. Units and names come from the config labels."
+        @tier "presentation"
+      voltageMax : number = 15
+        @label "Voltage Max"
+        @description "Upper bound of the chart's voltage axis. Units and names come from the config labels."
+        @tier "presentation"
+      gridStep : number = 5
+        @label "Grid Step"
+        @description "Spacing of the chart grid lines on the voltage axis. Units and names come from the config labels."
+        @tier "presentation"
+      sourceColor : string = "series-1"
+        @label "Source Color"
+        @description "Colour of the source level line. Units and names come from the config labels."
+        @tier "presentation"
+      capacitorColor : string = "series-2"
+        @label "Capacitor Color"
+        @description "Colour of the capacitor voltage trace. Units and names come from the config labels."
+        @tier "presentation"
+      autoRun : boolean = false
+        @label "Auto Run"
+        @description "Whether the charging starts immediately on load (only with a capacitor). Units and names come from the config labels."
+        @tier "domain"
+    }
+  }
+
+  page "/learn-circuit" as CircuitPage -> CircuitSim
+}

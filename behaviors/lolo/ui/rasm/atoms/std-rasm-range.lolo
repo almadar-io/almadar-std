@@ -1,6 +1,6 @@
 app std-rasm-range [
   version: "1.0.0",
-  description: "std-rasm-range — a Rasm slider painted on the orbital canvas. States idle, hovered, dragging and focused. A press on the thumb or track starts a drag and sets the value from the pointer x, moves while dragging update it clamped and stepped, and the release ends the drag and emits the configured changed event with { value }; RASM_STEP for its id changes the value by step times delta. Paints a label, track, fill to the value and a thumb (an eight-point star when the look's decor is star8, else a circle). A read-only range is a meter. Looks are range/default/track, fill and thumb-<state>."
+  description: "std-rasm-range — a Rasm slider painted on the orbital canvas. States idle, hovered, dragging and focused. A press on the thumb or track starts a drag and sets the value from the pointer x, moves while dragging update it clamped and stepped, and the release ends the drag and emits the configured changed event with { value }; RASM_STEP for its id changes the value by step times delta; RASM_RANGE_SET for its id sets the value (clamped to min..max) from the program's data without emitting. Paints a label, track, fill to the value and a thumb (an eight-point star when the look's decor is star8, else a circle). A read-only range is a meter. Looks are range/default/track, fill and thumb-<state>."
 ]
 
 type RasmRect = { x : number!, y : number!, w : number!, h : number! }
@@ -39,6 +39,10 @@ orbital RasmRangeOrbital {
     initial: idle
 
     state idle {
+      RASM_RANGE_SET -> idle when (= ?id @config.id)
+        (set @entity.value (math/clamp ?value @config.min @config.max))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit REPAINT { n: @entity.paints })
       RASM_DIRECTION -> idle
         (set @entity.dir ?direction)
         (set @entity.paints (+ @entity.paints 1))
@@ -100,6 +104,10 @@ orbital RasmRangeOrbital {
     }
 
     state hovered {
+      RASM_RANGE_SET -> hovered when (= ?id @config.id)
+        (set @entity.value (math/clamp ?value @config.min @config.max))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit REPAINT { n: @entity.paints })
       RASM_DIRECTION -> hovered
         (set @entity.dir ?direction)
         (set @entity.paints (+ @entity.paints 1))
@@ -161,6 +169,10 @@ orbital RasmRangeOrbital {
     }
 
     state dragging {
+      RASM_RANGE_SET -> dragging when (= ?id @config.id)
+        (set @entity.value (math/clamp ?value @config.min @config.max))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit REPAINT { n: @entity.paints })
       RASM_DIRECTION -> dragging
         (set @entity.dir ?direction)
         (set @entity.paints (+ @entity.paints 1))
@@ -224,6 +236,10 @@ orbital RasmRangeOrbital {
     }
 
     state focused {
+      RASM_RANGE_SET -> focused when (= ?id @config.id)
+        (set @entity.value (math/clamp ?value @config.min @config.max))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit REPAINT { n: @entity.paints })
       RASM_DIRECTION -> focused
         (set @entity.dir ?direction)
         (set @entity.paints (+ @entity.paints 1))
@@ -322,6 +338,8 @@ orbital RasmRangeOrbital {
         @description "A pointer event from the surface; the control acts on its own id."
       RASM_FOCUS { id : string! }
         @description "Focus moved; the control with that id is focused, the others clear."
+      RASM_RANGE_SET { id : string!  value : number! }
+        @description "The program sets this range's value from its data, clamped to min and max; the changed event is not emitted, since the person did not move it."
       RASM_STEP { id : string!  delta : number! }
         @description "A keyboard step for the focused range."
     }

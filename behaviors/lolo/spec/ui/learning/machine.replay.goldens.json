@@ -1,0 +1,783 @@
+{
+  "atom": "../ui/learning/atoms/std-learn-machine.lolo",
+  "trait": "MachineSim",
+  "cases": [
+    {
+      "id": "parity DFA on 1011: even->odd->odd->even->odd (three 1s), blank rule to accept after 5 steps",
+      "config": {
+        "states": [
+          "even",
+          "odd",
+          "accept"
+        ],
+        "startState": "even",
+        "acceptStates": [
+          "accept"
+        ],
+        "blank": "_",
+        "tape": [
+          "1",
+          "0",
+          "1",
+          "1"
+        ],
+        "headStart": 0,
+        "rules": [
+          {
+            "state": "even",
+            "read": "0",
+            "write": "0",
+            "move": "R",
+            "next": "even"
+          },
+          {
+            "state": "even",
+            "read": "1",
+            "write": "1",
+            "move": "R",
+            "next": "odd"
+          },
+          {
+            "state": "odd",
+            "read": "0",
+            "write": "0",
+            "move": "R",
+            "next": "odd"
+          },
+          {
+            "state": "odd",
+            "read": "1",
+            "write": "1",
+            "move": "R",
+            "next": "even"
+          },
+          {
+            "state": "odd",
+            "read": "_",
+            "write": "_",
+            "move": "R",
+            "next": "accept"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "entity": {
+              "active": true,
+              "steps": 0,
+              "halted": false
+            }
+          }
+        },
+        {
+          "from": "idle",
+          "event": "ADVANCE",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "entity": {
+              "state": "odd",
+              "steps": 1,
+              "head": 1,
+              "halted": false,
+              "tape": [
+                "1",
+                "0",
+                "1",
+                "1"
+              ]
+            }
+          }
+        },
+        {
+          "from": "idle",
+          "event": "ADVANCE",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "entity": {
+              "state": "odd",
+              "steps": 2,
+              "head": 2,
+              "halted": false,
+              "tape": [
+                "1",
+                "0",
+                "1",
+                "1"
+              ]
+            }
+          }
+        },
+        {
+          "from": "idle",
+          "event": "ADVANCE",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "entity": {
+              "state": "even",
+              "steps": 3,
+              "head": 3,
+              "halted": false,
+              "tape": [
+                "1",
+                "0",
+                "1",
+                "1"
+              ]
+            }
+          }
+        },
+        {
+          "from": "idle",
+          "event": "ADVANCE",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "entity": {
+              "state": "odd",
+              "steps": 4,
+              "head": 4,
+              "halted": false,
+              "tape": [
+                "1",
+                "0",
+                "1",
+                "1"
+              ]
+            }
+          }
+        },
+        {
+          "from": "idle",
+          "event": "ADVANCE",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "entity": {
+              "state": "accept",
+              "steps": 5,
+              "head": 5,
+              "halted": true,
+              "outcome": "accept",
+              "tape": [
+                "1",
+                "0",
+                "1",
+                "1",
+                "_"
+              ]
+            }
+          }
+        },
+        {
+          "from": "idle",
+          "event": "ADVANCE",
+          "payload": {},
+          "expect": {
+            "fired": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "binary increment 011 -> 100: head on last digit; 1->0 L, 1->0 L, 0->1 S into done in 3 steps",
+      "config": {
+        "states": [
+          "inc",
+          "done"
+        ],
+        "startState": "inc",
+        "acceptStates": [
+          "done"
+        ],
+        "blank": "_",
+        "tape": [
+          "0",
+          "1",
+          "1"
+        ],
+        "headStart": 2,
+        "rules": [
+          {
+            "state": "inc",
+            "read": "1",
+            "write": "0",
+            "move": "L",
+            "next": "inc"
+          },
+          {
+            "state": "inc",
+            "read": "0",
+            "write": "1",
+            "move": "S",
+            "next": "done"
+          },
+          {
+            "state": "inc",
+            "read": "_",
+            "write": "1",
+            "move": "S",
+            "next": "done"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "entity": {
+              "active": true,
+              "steps": 0,
+              "halted": false
+            }
+          }
+        },
+        {
+          "from": "idle",
+          "event": "ADVANCE",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "entity": {
+              "state": "inc",
+              "steps": 1,
+              "head": 1,
+              "tape": [
+                "0",
+                "1",
+                "0"
+              ],
+              "halted": false
+            }
+          }
+        },
+        {
+          "from": "idle",
+          "event": "ADVANCE",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "entity": {
+              "state": "inc",
+              "steps": 2,
+              "head": 0,
+              "tape": [
+                "0",
+                "0",
+                "0"
+              ],
+              "halted": false
+            }
+          }
+        },
+        {
+          "from": "idle",
+          "event": "ADVANCE",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "entity": {
+              "state": "done",
+              "steps": 3,
+              "head": 0,
+              "tape": [
+                "1",
+                "0",
+                "0"
+              ],
+              "halted": true,
+              "outcome": "accept",
+              "lastRule": "inc, 0 → 1, S, done"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "increment 11 overflows left: tape grows by a blank, 11 -> 100",
+      "config": {
+        "states": [
+          "inc",
+          "done"
+        ],
+        "startState": "inc",
+        "acceptStates": [
+          "done"
+        ],
+        "blank": "_",
+        "tape": [
+          "1",
+          "1"
+        ],
+        "headStart": 1,
+        "rules": [
+          {
+            "state": "inc",
+            "read": "1",
+            "write": "0",
+            "move": "L",
+            "next": "inc"
+          },
+          {
+            "state": "inc",
+            "read": "0",
+            "write": "1",
+            "move": "S",
+            "next": "done"
+          },
+          {
+            "state": "inc",
+            "read": "_",
+            "write": "1",
+            "move": "S",
+            "next": "done"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "entity": {
+              "active": true,
+              "steps": 0,
+              "halted": false
+            }
+          }
+        },
+        {
+          "from": "idle",
+          "event": "ADVANCE",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "entity": {
+              "state": "inc",
+              "steps": 1,
+              "head": 0,
+              "tape": [
+                "1",
+                "0"
+              ]
+            }
+          }
+        },
+        {
+          "from": "idle",
+          "event": "ADVANCE",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "entity": {
+              "state": "inc",
+              "steps": 2,
+              "head": 0,
+              "tape": [
+                "_",
+                "0",
+                "0"
+              ]
+            }
+          }
+        },
+        {
+          "from": "idle",
+          "event": "ADVANCE",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "entity": {
+              "state": "done",
+              "steps": 3,
+              "head": 0,
+              "tape": [
+                "1",
+                "0",
+                "0"
+              ],
+              "halted": true,
+              "outcome": "accept"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "halt-reject: parity DFA on 11 ends in even with no blank rule, so it rejects after 2 steps",
+      "config": {
+        "states": [
+          "even",
+          "odd",
+          "accept"
+        ],
+        "startState": "even",
+        "acceptStates": [
+          "accept"
+        ],
+        "blank": "_",
+        "tape": [
+          "1",
+          "1"
+        ],
+        "headStart": 0,
+        "rules": [
+          {
+            "state": "even",
+            "read": "0",
+            "write": "0",
+            "move": "R",
+            "next": "even"
+          },
+          {
+            "state": "even",
+            "read": "1",
+            "write": "1",
+            "move": "R",
+            "next": "odd"
+          },
+          {
+            "state": "odd",
+            "read": "0",
+            "write": "0",
+            "move": "R",
+            "next": "odd"
+          },
+          {
+            "state": "odd",
+            "read": "1",
+            "write": "1",
+            "move": "R",
+            "next": "even"
+          },
+          {
+            "state": "odd",
+            "read": "_",
+            "write": "_",
+            "move": "R",
+            "next": "accept"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "entity": {
+              "active": true,
+              "steps": 0,
+              "halted": false
+            }
+          }
+        },
+        {
+          "from": "idle",
+          "event": "ADVANCE",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "entity": {
+              "state": "odd",
+              "steps": 1,
+              "head": 1
+            }
+          }
+        },
+        {
+          "from": "idle",
+          "event": "ADVANCE",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "entity": {
+              "state": "even",
+              "steps": 2,
+              "head": 2,
+              "halted": false
+            }
+          }
+        },
+        {
+          "from": "idle",
+          "event": "ADVANCE",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "entity": {
+              "state": "even",
+              "steps": 2,
+              "halted": true,
+              "outcome": "reject"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "reset control: typed input 10 replaces the tape and Reset restores head 0, start state, 0 steps",
+      "config": {
+        "states": [
+          "even",
+          "odd",
+          "accept"
+        ],
+        "startState": "even",
+        "acceptStates": [
+          "accept"
+        ],
+        "blank": "_",
+        "tape": [
+          "1",
+          "0",
+          "1",
+          "1"
+        ],
+        "headStart": 0,
+        "rules": [
+          {
+            "state": "even",
+            "read": "0",
+            "write": "0",
+            "move": "R",
+            "next": "even"
+          },
+          {
+            "state": "even",
+            "read": "1",
+            "write": "1",
+            "move": "R",
+            "next": "odd"
+          },
+          {
+            "state": "odd",
+            "read": "0",
+            "write": "0",
+            "move": "R",
+            "next": "odd"
+          },
+          {
+            "state": "odd",
+            "read": "1",
+            "write": "1",
+            "move": "R",
+            "next": "even"
+          },
+          {
+            "state": "odd",
+            "read": "_",
+            "write": "_",
+            "move": "R",
+            "next": "accept"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "entity": {
+              "active": true,
+              "steps": 0,
+              "halted": false
+            }
+          }
+        },
+        {
+          "from": "idle",
+          "event": "ADVANCE",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "entity": {
+              "state": "odd",
+              "steps": 1
+            }
+          }
+        },
+        {
+          "from": "idle",
+          "event": "ADVANCE",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "entity": {
+              "state": "odd",
+              "steps": 2
+            }
+          }
+        },
+        {
+          "from": "idle",
+          "event": "SET_TAPE",
+          "payload": {
+            "value": "10"
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "inputText": "10",
+              "edited": true
+            }
+          }
+        },
+        {
+          "from": "idle",
+          "event": "RESET",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "entity": {
+              "tape": [
+                "1",
+                "0"
+              ],
+              "head": 0,
+              "state": "even",
+              "steps": 0,
+              "halted": false,
+              "outcome": "",
+              "lastRule": "",
+              "running": false
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: Step pauses a running machine and run/pause toggles",
+      "config": {
+        "states": [
+          "even",
+          "odd",
+          "accept"
+        ],
+        "startState": "even",
+        "acceptStates": [
+          "accept"
+        ],
+        "blank": "_",
+        "tape": [
+          "1",
+          "0",
+          "1",
+          "1"
+        ],
+        "headStart": 0,
+        "rules": [
+          {
+            "state": "even",
+            "read": "0",
+            "write": "0",
+            "move": "R",
+            "next": "even"
+          },
+          {
+            "state": "even",
+            "read": "1",
+            "write": "1",
+            "move": "R",
+            "next": "odd"
+          },
+          {
+            "state": "odd",
+            "read": "0",
+            "write": "0",
+            "move": "R",
+            "next": "odd"
+          },
+          {
+            "state": "odd",
+            "read": "1",
+            "write": "1",
+            "move": "R",
+            "next": "even"
+          },
+          {
+            "state": "odd",
+            "read": "_",
+            "write": "_",
+            "move": "R",
+            "next": "accept"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "entity": {
+              "active": true,
+              "steps": 0,
+              "halted": false
+            }
+          }
+        },
+        {
+          "from": "idle",
+          "event": "TOGGLE_RUN",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "entity": {
+              "running": true
+            }
+          }
+        },
+        {
+          "from": "idle",
+          "event": "TOGGLE_RUN",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "entity": {
+              "running": false
+            }
+          }
+        },
+        {
+          "from": "idle",
+          "event": "RUN",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "entity": {
+              "running": true
+            }
+          }
+        },
+        {
+          "from": "idle",
+          "event": "PAUSE",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "entity": {
+              "running": false
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

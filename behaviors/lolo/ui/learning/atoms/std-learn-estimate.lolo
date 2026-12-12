@@ -35,10 +35,34 @@ orbital EstimateOrbital {
     answer : number = 0
     unit : string = ""
     feedback : string
-    view : [node]
   }
 
-  trait EstimateSim -> @rebindable EstimateScene [client] {
+  type EstimateSceneView = {
+    active : boolean!
+    title : string
+    promptIndex : number!
+    totalPrompts : number!
+    estimate : number!
+    locked : boolean!
+    band : string!
+    score : number!
+    done : boolean!
+    promptText : string!
+    promptHint : string!
+    sliderLo : number!
+    sliderHi : number!
+    sliderInc : number!
+    unit : string!
+    feedback : string
+  }
+
+  entity EstimateView [runtime] {
+    id : string!
+    scene : EstimateSceneView = { active: false, title: "", promptIndex: 0, totalPrompts: 0, estimate: 0, locked: false, band: "", score: 0, done: false, promptText: "", promptHint: "", sliderLo: 0, sliderHi: 500, sliderInc: 0.1, unit: "", feedback: "" }
+  }
+
+  trait EstimateModel -> @rebindable EstimateScene [client] {
+    @description "The estimate-a-quantity mechanism with no drawing: it holds the round, grades each lock-in by relative-error band and announces every change as ESTIMATE_SCENE, which any view (web, Rasm) draws."
     initial: idle
 
     state idle {
@@ -65,46 +89,12 @@ orbital EstimateOrbital {
             (set @entity.promptHint (if (== @first null) "" (object/get @first hint "")))
             (set @entity.answer (if (== @first null) 0 (object/get @first answer)))
             (set @entity.unit (if (== @first null) "" (object/get @first unit "")))
-            (set @entity.feedback "")
-            (set @entity.view [
-              { type: card, variant: bordered, padding: md, children: [
-                  { type: typography, variant: body, content: @entity.promptText },
-                  { type: typography, variant: caption, color: muted, content: @entity.promptHint }
-                ] },
-              { type: stack, direction: vertical, gap: xs, children: [
-                  { type: typography, variant: caption, content: (str/concat "Your estimate: " (math/round @entity.estimate 2) " " @entity.unit) },
-                  { type: range-slider, min: @entity.sliderLo, max: @entity.sliderHi, step: @entity.sliderInc, value: @entity.estimate, showTooltip: true, action: "SET_ESTIMATE" }
-                ] },
-              { type: stack, direction: horizontal, align: center, gap: sm, wrap: true, children: [
-                  { type: button, action: LOCK_IN, label: @config.lockLabel, icon: "check", variant: primary, disabled: (if @entity.locked true false) },
-                  { type: button, action: NEXT, label: @config.nextLabel, icon: "chevron-right", variant: secondary, disabled: (if @entity.locked false true) }
-                ] },
-              { type: stack, direction: horizontal, gap: xs, children: [
-                  { type: typography, variant: body, content: @entity.feedback }
-                ] },
-              { type: stat-display, label: "Score", value: @entity.score, max: (* @entity.totalPrompts @config.exactPoints) }
-            ])))
-        (render-ui main {
-          type: box
-          padding: md
-          children: [
-            { type: stack, direction: vertical, gap: md, children: [
-                { type: stack, direction: horizontal, justify: between, align: start, gap: md, children: [
-                    { type: stack, direction: vertical, gap: xs, children: [
-                        { type: typography, variant: h4, content: @entity.title },
-                        (if (== @config.summary "") null { type: typography, variant: body2, color: muted, content: @config.summary })
-                      ] },
-                    { type: badge, label: (if @entity.done "Complete" (if (== @entity.band "exact") "Spot on" (if (== @entity.band "close") "Close" (if (== @entity.band "off") "Off" "Estimating")))), variant: (if @entity.done "success" (if (== @entity.band "exact") "success" (if (== @entity.band "close") "warning" (if (== @entity.band "off") "danger" "neutral")))) }
-                  ] },
-                { type: progress-bar, value: (+ @entity.promptIndex 1), max: @entity.totalPrompts, showPercentage: false, label: (str/concat "Prompt " (str/concat "" (+ @entity.promptIndex 1)) " of " (str/concat "" @entity.totalPrompts)) },
-                { type: stack, direction: vertical, gap: md, children: @entity.view }
-              ] }
-          ]
-        })
+            (set @entity.feedback "")))
+        (emit ESTIMATE_SCENE { scene: @entity })
 
       MODE_SELECTED -> idle when (and (not (== @config.matchMode "")) (not (== ?mode @config.matchMode)))
         (set @entity.active false)
-        (render-ui main null)
+        (emit ESTIMATE_SCENE { scene: @entity })
 
       MODE_SELECTED -> idle when (and (== ?mode @config.matchMode) (== @config.rosterSource "config"))
         (set @entity.prompts @config.prompts)
@@ -129,42 +119,8 @@ orbital EstimateOrbital {
             (set @entity.promptHint (if (== @first null) "" (object/get @first hint "")))
             (set @entity.answer (if (== @first null) 0 (object/get @first answer)))
             (set @entity.unit (if (== @first null) "" (object/get @first unit "")))
-            (set @entity.feedback "")
-            (set @entity.view [
-              { type: card, variant: bordered, padding: md, children: [
-                  { type: typography, variant: body, content: @entity.promptText },
-                  { type: typography, variant: caption, color: muted, content: @entity.promptHint }
-                ] },
-              { type: stack, direction: vertical, gap: xs, children: [
-                  { type: typography, variant: caption, content: (str/concat "Your estimate: " (math/round @entity.estimate 2) " " @entity.unit) },
-                  { type: range-slider, min: @entity.sliderLo, max: @entity.sliderHi, step: @entity.sliderInc, value: @entity.estimate, showTooltip: true, action: "SET_ESTIMATE" }
-                ] },
-              { type: stack, direction: horizontal, align: center, gap: sm, wrap: true, children: [
-                  { type: button, action: LOCK_IN, label: @config.lockLabel, icon: "check", variant: primary, disabled: (if @entity.locked true false) },
-                  { type: button, action: NEXT, label: @config.nextLabel, icon: "chevron-right", variant: secondary, disabled: (if @entity.locked false true) }
-                ] },
-              { type: stack, direction: horizontal, gap: xs, children: [
-                  { type: typography, variant: body, content: @entity.feedback }
-                ] },
-              { type: stat-display, label: "Score", value: @entity.score, max: (* @entity.totalPrompts @config.exactPoints) }
-            ])))
-        (render-ui main {
-          type: box
-          padding: md
-          children: [
-            { type: stack, direction: vertical, gap: md, children: [
-                { type: stack, direction: horizontal, justify: between, align: start, gap: md, children: [
-                    { type: stack, direction: vertical, gap: xs, children: [
-                        { type: typography, variant: h4, content: @entity.title },
-                        (if (== @config.summary "") null { type: typography, variant: body2, color: muted, content: @config.summary })
-                      ] },
-                    { type: badge, label: (if @entity.done "Complete" (if (== @entity.band "exact") "Spot on" (if (== @entity.band "close") "Close" (if (== @entity.band "off") "Off" "Estimating")))), variant: (if @entity.done "success" (if (== @entity.band "exact") "success" (if (== @entity.band "close") "warning" (if (== @entity.band "off") "danger" "neutral")))) }
-                  ] },
-                { type: progress-bar, value: (+ @entity.promptIndex 1), max: @entity.totalPrompts, showPercentage: false, label: (str/concat "Prompt " (str/concat "" (+ @entity.promptIndex 1)) " of " (str/concat "" @entity.totalPrompts)) },
-                { type: stack, direction: vertical, gap: md, children: @entity.view }
-              ] }
-          ]
-        })
+            (set @entity.feedback "")))
+        (emit ESTIMATE_SCENE { scene: @entity })
 
       ROSTER_LOADED -> idle when (and (== @config.rosterSource "event") (and (== ?mode @config.matchMode) (> (array/len ?prompts) 0)))
         (set @entity.prompts ?prompts)
@@ -189,84 +145,16 @@ orbital EstimateOrbital {
             (set @entity.promptHint (if (== @first null) "" (object/get @first hint "")))
             (set @entity.answer (if (== @first null) 0 (object/get @first answer)))
             (set @entity.unit (if (== @first null) "" (object/get @first unit "")))
-            (set @entity.feedback "")
-            (set @entity.view [
-              { type: card, variant: bordered, padding: md, children: [
-                  { type: typography, variant: body, content: @entity.promptText },
-                  { type: typography, variant: caption, color: muted, content: @entity.promptHint }
-                ] },
-              { type: stack, direction: vertical, gap: xs, children: [
-                  { type: typography, variant: caption, content: (str/concat "Your estimate: " (math/round @entity.estimate 2) " " @entity.unit) },
-                  { type: range-slider, min: @entity.sliderLo, max: @entity.sliderHi, step: @entity.sliderInc, value: @entity.estimate, showTooltip: true, action: "SET_ESTIMATE" }
-                ] },
-              { type: stack, direction: horizontal, align: center, gap: sm, wrap: true, children: [
-                  { type: button, action: LOCK_IN, label: @config.lockLabel, icon: "check", variant: primary, disabled: (if @entity.locked true false) },
-                  { type: button, action: NEXT, label: @config.nextLabel, icon: "chevron-right", variant: secondary, disabled: (if @entity.locked false true) }
-                ] },
-              { type: stack, direction: horizontal, gap: xs, children: [
-                  { type: typography, variant: body, content: @entity.feedback }
-                ] },
-              { type: stat-display, label: "Score", value: @entity.score, max: (* @entity.totalPrompts @config.exactPoints) }
-            ])))
-        (render-ui main {
-          type: box
-          padding: md
-          children: [
-            { type: stack, direction: vertical, gap: md, children: [
-                { type: stack, direction: horizontal, justify: between, align: start, gap: md, children: [
-                    { type: stack, direction: vertical, gap: xs, children: [
-                        { type: typography, variant: h4, content: @entity.title },
-                        (if (== @config.summary "") null { type: typography, variant: body2, color: muted, content: @config.summary })
-                      ] },
-                    { type: badge, label: (if @entity.done "Complete" (if (== @entity.band "exact") "Spot on" (if (== @entity.band "close") "Close" (if (== @entity.band "off") "Off" "Estimating")))), variant: (if @entity.done "success" (if (== @entity.band "exact") "success" (if (== @entity.band "close") "warning" (if (== @entity.band "off") "danger" "neutral")))) }
-                  ] },
-                { type: progress-bar, value: (+ @entity.promptIndex 1), max: @entity.totalPrompts, showPercentage: false, label: (str/concat "Prompt " (str/concat "" (+ @entity.promptIndex 1)) " of " (str/concat "" @entity.totalPrompts)) },
-                { type: stack, direction: vertical, gap: md, children: @entity.view }
-              ] }
-          ]
-        })
+            (set @entity.feedback "")))
+        (emit ESTIMATE_SCENE { scene: @entity })
 
       ROSTER_LOADED -> idle when (and (== @config.rosterSource "event") (not (== ?mode @config.matchMode)))
         (set @entity.active false)
-        (render-ui main null)
+        (emit ESTIMATE_SCENE { scene: @entity })
 
       SET_ESTIMATE -> idle when (and (== @entity.active true) (and (== @entity.locked false) (== @entity.done false)))
         (set @entity.estimate (math/clamp (default ?value @entity.estimate) @entity.sliderLo @entity.sliderHi))
-        (set @entity.view [
-          { type: card, variant: bordered, padding: md, children: [
-              { type: typography, variant: body, content: @entity.promptText },
-              { type: typography, variant: caption, color: muted, content: @entity.promptHint }
-            ] },
-          { type: stack, direction: vertical, gap: xs, children: [
-              { type: typography, variant: caption, content: (str/concat "Your estimate: " (math/round @entity.estimate 2) " " @entity.unit) },
-              { type: range-slider, min: @entity.sliderLo, max: @entity.sliderHi, step: @entity.sliderInc, value: @entity.estimate, showTooltip: true, action: "SET_ESTIMATE" }
-            ] },
-          { type: stack, direction: horizontal, align: center, gap: sm, wrap: true, children: [
-              { type: button, action: LOCK_IN, label: @config.lockLabel, icon: "check", variant: primary, disabled: (if @entity.locked true false) },
-              { type: button, action: NEXT, label: @config.nextLabel, icon: "chevron-right", variant: secondary, disabled: (if @entity.locked false true) }
-            ] },
-          { type: stack, direction: horizontal, gap: xs, children: [
-              { type: typography, variant: body, content: @entity.feedback }
-            ] },
-          { type: stat-display, label: "Score", value: @entity.score, max: (* @entity.totalPrompts @config.exactPoints) }
-        ])
-        (render-ui main {
-          type: box
-          padding: md
-          children: [
-            { type: stack, direction: vertical, gap: md, children: [
-                { type: stack, direction: horizontal, justify: between, align: start, gap: md, children: [
-                    { type: stack, direction: vertical, gap: xs, children: [
-                        { type: typography, variant: h4, content: @entity.title },
-                        (if (== @config.summary "") null { type: typography, variant: body2, color: muted, content: @config.summary })
-                      ] },
-                    { type: badge, label: (if @entity.done "Complete" (if (== @entity.band "exact") "Spot on" (if (== @entity.band "close") "Close" (if (== @entity.band "off") "Off" "Estimating")))), variant: (if @entity.done "success" (if (== @entity.band "exact") "success" (if (== @entity.band "close") "warning" (if (== @entity.band "off") "danger" "neutral")))) }
-                  ] },
-                { type: progress-bar, value: (+ @entity.promptIndex 1), max: @entity.totalPrompts, showPercentage: false, label: (str/concat "Prompt " (str/concat "" (+ @entity.promptIndex 1)) " of " (str/concat "" @entity.totalPrompts)) },
-                { type: stack, direction: vertical, gap: md, children: @entity.view }
-              ] }
-          ]
-        })
+        (emit ESTIMATE_SCENE { scene: @entity })
 
       LOCK_IN -> idle when (and (== @entity.active true) (and (== @entity.locked false) (== @entity.done false)))
         (let (
@@ -279,42 +167,8 @@ orbital EstimateOrbital {
             (set @entity.locked true)
             (set @entity.band @band)
             (set @entity.score (+ @entity.score @points))
-            (set @entity.feedback (str/concat "Answer: " (math/round @entity.answer 2) " " @entity.unit " — you were off by " (math/round @err 2) " (" (math/round (* @rel 100) 1) "%). +" (str/concat "" @points) " points." (if (== @entity.promptExplanation "") "" (str/concat " " @entity.promptExplanation))))
-            (set @entity.view [
-              { type: card, variant: bordered, padding: md, children: [
-                  { type: typography, variant: body, content: @entity.promptText },
-                  { type: typography, variant: caption, color: muted, content: @entity.promptHint }
-                ] },
-              { type: stack, direction: vertical, gap: xs, children: [
-                  { type: typography, variant: caption, content: (str/concat "Your estimate: " (math/round @entity.estimate 2) " " @entity.unit) },
-                  { type: range-slider, min: @entity.sliderLo, max: @entity.sliderHi, step: @entity.sliderInc, value: @entity.estimate, showTooltip: true, action: "SET_ESTIMATE" }
-                ] },
-              { type: stack, direction: horizontal, align: center, gap: sm, wrap: true, children: [
-                  { type: button, action: LOCK_IN, label: @config.lockLabel, icon: "check", variant: primary, disabled: (if @entity.locked true false) },
-                  { type: button, action: NEXT, label: @config.nextLabel, icon: "chevron-right", variant: secondary, disabled: (if @entity.locked false true) }
-                ] },
-              { type: stack, direction: horizontal, gap: xs, children: [
-                  { type: typography, variant: body, content: @entity.feedback }
-                ] },
-              { type: stat-display, label: "Score", value: @entity.score, max: (* @entity.totalPrompts @config.exactPoints) }
-            ])))
-        (render-ui main {
-          type: box
-          padding: md
-          children: [
-            { type: stack, direction: vertical, gap: md, children: [
-                { type: stack, direction: horizontal, justify: between, align: start, gap: md, children: [
-                    { type: stack, direction: vertical, gap: xs, children: [
-                        { type: typography, variant: h4, content: @entity.title },
-                        (if (== @config.summary "") null { type: typography, variant: body2, color: muted, content: @config.summary })
-                      ] },
-                    { type: badge, label: (if @entity.done "Complete" (if (== @entity.band "exact") "Spot on" (if (== @entity.band "close") "Close" (if (== @entity.band "off") "Off" "Estimating")))), variant: (if @entity.done "success" (if (== @entity.band "exact") "success" (if (== @entity.band "close") "warning" (if (== @entity.band "off") "danger" "neutral")))) }
-                  ] },
-                { type: progress-bar, value: (+ @entity.promptIndex 1), max: @entity.totalPrompts, showPercentage: false, label: (str/concat "Prompt " (str/concat "" (+ @entity.promptIndex 1)) " of " (str/concat "" @entity.totalPrompts)) },
-                { type: stack, direction: vertical, gap: md, children: @entity.view }
-              ] }
-          ]
-        })
+            (set @entity.feedback (str/concat "Answer: " (math/round @entity.answer 2) " " @entity.unit " — you were off by " (math/round @err 2) " (" (math/round (* @rel 100) 1) "%). +" (str/concat "" @points) " points." (if (== @entity.promptExplanation "") "" (str/concat " " @entity.promptExplanation))))))
+        (emit ESTIMATE_SCENE { scene: @entity })
         (emit ESTIMATE_JUDGED { band: @entity.band, estimate: @entity.estimate, answer: @entity.answer, score: @entity.score })
 
       NEXT -> idle when (and (== @entity.active true) (and (== @entity.locked true) (== @entity.done false)))
@@ -338,49 +192,9 @@ orbital EstimateOrbital {
             (set @entity.promptHint (if @finished @entity.promptHint (if (== @next null) "" (object/get @next hint ""))))
             (set @entity.answer (if @finished @entity.answer (if (== @next null) 0 (object/get @next answer))))
             (set @entity.unit (if @finished @entity.unit (if (== @next null) "" (object/get @next unit ""))))
-            (set @entity.feedback "")
-            (set @entity.view (if @finished
-              [
-                { type: typography, variant: h4, content: "Round Complete" },
-                { type: stat-display, label: "Final score", value: @entity.score, max: (* @entity.totalPrompts @config.exactPoints) },
-                { type: button, action: RETRY, label: @config.retryLabel, icon: "rotate-ccw", variant: primary }
-              ]
-              [
-                { type: card, variant: bordered, padding: md, children: [
-                    { type: typography, variant: body, content: @entity.promptText },
-                    { type: typography, variant: caption, color: muted, content: @entity.promptHint }
-                  ] },
-                { type: stack, direction: vertical, gap: xs, children: [
-                    { type: typography, variant: caption, content: (str/concat "Your estimate: " (math/round @entity.estimate 2) " " @entity.unit) },
-                    { type: range-slider, min: @entity.sliderLo, max: @entity.sliderHi, step: @entity.sliderInc, value: @entity.estimate, showTooltip: true, action: "SET_ESTIMATE" }
-                  ] },
-                { type: stack, direction: horizontal, align: center, gap: sm, wrap: true, children: [
-                    { type: button, action: LOCK_IN, label: @config.lockLabel, icon: "check", variant: primary, disabled: (if @entity.locked true false) },
-                    { type: button, action: NEXT, label: @config.nextLabel, icon: "chevron-right", variant: secondary, disabled: (if @entity.locked false true) }
-                  ] },
-                { type: stack, direction: horizontal, gap: xs, children: [
-                    { type: typography, variant: body, content: @entity.feedback }
-                  ] },
-                { type: stat-display, label: "Score", value: @entity.score, max: (* @entity.totalPrompts @config.exactPoints) }
-              ])))
+            (set @entity.feedback ""))
           )
-        (render-ui main {
-          type: box
-          padding: md
-          children: [
-            { type: stack, direction: vertical, gap: md, children: [
-                { type: stack, direction: horizontal, justify: between, align: start, gap: md, children: [
-                    { type: stack, direction: vertical, gap: xs, children: [
-                        { type: typography, variant: h4, content: @entity.title },
-                        (if (== @config.summary "") null { type: typography, variant: body2, color: muted, content: @config.summary })
-                      ] },
-                    { type: badge, label: (if @entity.done "Complete" (if (== @entity.band "exact") "Spot on" (if (== @entity.band "close") "Close" (if (== @entity.band "off") "Off" "Estimating")))), variant: (if @entity.done "success" (if (== @entity.band "exact") "success" (if (== @entity.band "close") "warning" (if (== @entity.band "off") "danger" "neutral")))) }
-                  ] },
-                { type: progress-bar, value: (+ @entity.promptIndex 1), max: @entity.totalPrompts, showPercentage: false, label: (str/concat "Prompt " (str/concat "" (+ @entity.promptIndex 1)) " of " (str/concat "" @entity.totalPrompts)) },
-                { type: stack, direction: vertical, gap: md, children: @entity.view }
-              ] }
-          ]
-        })
+        (emit ESTIMATE_SCENE { scene: @entity })
         (emit PROMPT_ADVANCED { promptIndex: @entity.promptIndex, done: @entity.done, score: @entity.score })
 
       RETRY -> idle when (and (== @entity.active true) (== @entity.done true))
@@ -402,46 +216,16 @@ orbital EstimateOrbital {
             (set @entity.promptHint (if (== @first null) "" (object/get @first hint "")))
             (set @entity.answer (if (== @first null) 0 (object/get @first answer)))
             (set @entity.unit (if (== @first null) "" (object/get @first unit "")))
-            (set @entity.feedback "")
-            (set @entity.view [
-              { type: card, variant: bordered, padding: md, children: [
-                  { type: typography, variant: body, content: @entity.promptText },
-                  { type: typography, variant: caption, color: muted, content: @entity.promptHint }
-                ] },
-              { type: stack, direction: vertical, gap: xs, children: [
-                  { type: typography, variant: caption, content: (str/concat "Your estimate: " (math/round @entity.estimate 2) " " @entity.unit) },
-                  { type: range-slider, min: @entity.sliderLo, max: @entity.sliderHi, step: @entity.sliderInc, value: @entity.estimate, showTooltip: true, action: "SET_ESTIMATE" }
-                ] },
-              { type: stack, direction: horizontal, align: center, gap: sm, wrap: true, children: [
-                  { type: button, action: LOCK_IN, label: @config.lockLabel, icon: "check", variant: primary, disabled: (if @entity.locked true false) },
-                  { type: button, action: NEXT, label: @config.nextLabel, icon: "chevron-right", variant: secondary, disabled: (if @entity.locked false true) }
-                ] },
-              { type: stack, direction: horizontal, gap: xs, children: [
-                  { type: typography, variant: body, content: @entity.feedback }
-                ] },
-              { type: stat-display, label: "Score", value: @entity.score, max: (* @entity.totalPrompts @config.exactPoints) }
-            ])))
-        (render-ui main {
-          type: box
-          padding: md
-          children: [
-            { type: stack, direction: vertical, gap: md, children: [
-                { type: stack, direction: horizontal, justify: between, align: start, gap: md, children: [
-                    { type: stack, direction: vertical, gap: xs, children: [
-                        { type: typography, variant: h4, content: @entity.title },
-                        (if (== @config.summary "") null { type: typography, variant: body2, color: muted, content: @config.summary })
-                      ] },
-                    { type: badge, label: (if @entity.done "Complete" (if (== @entity.band "exact") "Spot on" (if (== @entity.band "close") "Close" (if (== @entity.band "off") "Off" "Estimating")))), variant: (if @entity.done "success" (if (== @entity.band "exact") "success" (if (== @entity.band "close") "warning" (if (== @entity.band "off") "danger" "neutral")))) }
-                  ] },
-                { type: progress-bar, value: (+ @entity.promptIndex 1), max: @entity.totalPrompts, showPercentage: false, label: (str/concat "Prompt " (str/concat "" (+ @entity.promptIndex 1)) " of " (str/concat "" @entity.totalPrompts)) },
-                { type: stack, direction: vertical, gap: md, children: @entity.view }
-              ] }
-          ]
-        })
+            (set @entity.feedback "")))
+        (emit ESTIMATE_SCENE { scene: @entity })
         (emit ROUND_RESTARTED { totalPrompts: @entity.totalPrompts })
     }
 
     listens {
+      EstimateSim.ESTIMATE_SET -> SET_ESTIMATE
+      EstimateSim.LOCK_IN_PRESSED -> LOCK_IN
+      EstimateSim.NEXT_PRESSED -> NEXT
+      EstimateSim.RETRY_PRESSED -> RETRY
       MODE_SELECTED {
         mode : string
       }
@@ -473,6 +257,11 @@ orbital EstimateOrbital {
     }
 
     emits {
+      ESTIMATE_SCENE -> external {
+        scene : EstimateSceneView!
+      }
+        @description "The drill changed: the whole scene (prompt, estimate, band, feedback, score) for a view to draw; inactive scenes are drawn as nothing."
+        @tier "presentation"
       ESTIMATE_JUDGED -> external {
         band : string
         estimate : number
@@ -511,10 +300,6 @@ orbital EstimateOrbital {
       title : string = "Estimate It"
         @label "Title"
         @description "Title shown above the drill."
-        @tier "presentation"
-      summary : string = ""
-        @label "Concept"
-        @description "One line under the title saying what the learner is looking at (keep it under ~65 characters). Empty shows no line."
         @tier "presentation"
       rosterSource : "config" | "event" = "config"
         @label "Roster Source"
@@ -557,6 +342,124 @@ orbital EstimateOrbital {
       closePoints : number = 1
         @label "Close Points"
         @tier "domain"
+    }
+  }
+
+  trait EstimateSim -> EstimateView [client] {
+    @description "The web view of std-learn-estimate: draws the scene EstimateModel announces with the web patterns and hands the learner's slider moves and presses back to it."
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      ESTIMATE_SCENE -> idle when ?scene.active
+        (set @entity.scene ?scene)
+        (render-ui main {
+          type: box
+          padding: md
+          children: [
+            { type: stack, direction: vertical, gap: md, children: [
+                { type: stack, direction: horizontal, justify: between, align: start, gap: md, children: [
+                    { type: stack, direction: vertical, gap: xs, children: [
+                        { type: typography, variant: h4, content: @entity.scene.title },
+                        (if (== @config.summary "") null { type: typography, variant: body2, color: muted, content: @config.summary })
+                      ] },
+                    { type: badge, label: (if @entity.scene.done "Complete" (if (== @entity.scene.band "exact") "Spot on" (if (== @entity.scene.band "close") "Close" (if (== @entity.scene.band "off") "Off" "Estimating")))), variant: (if @entity.scene.done "success" (if (== @entity.scene.band "exact") "success" (if (== @entity.scene.band "close") "warning" (if (== @entity.scene.band "off") "danger" "neutral")))) }
+                  ] },
+                { type: progress-bar, value: (+ @entity.scene.promptIndex 1), max: @entity.scene.totalPrompts, showPercentage: false, label: (str/concat "Prompt " (str/concat "" (+ @entity.scene.promptIndex 1)) " of " (str/concat "" @entity.scene.totalPrompts)) },
+                { type: stack, direction: vertical, gap: md, children: (if @entity.scene.done
+                    [
+                      { type: typography, variant: h4, content: "Round Complete" },
+                      { type: stat-display, label: "Final score", value: @entity.scene.score, max: (* @entity.scene.totalPrompts @config.exactPoints) },
+                      { type: button, action: RETRY, label: @config.retryLabel, icon: "rotate-ccw", variant: primary }
+                    ]
+                    [
+                      { type: card, variant: bordered, padding: md, children: [
+                          { type: typography, variant: body, content: @entity.scene.promptText },
+                          { type: typography, variant: caption, color: muted, content: @entity.scene.promptHint }
+                        ] },
+                      { type: stack, direction: vertical, gap: xs, children: [
+                          { type: typography, variant: caption, content: (str/concat "Your estimate: " (math/round @entity.scene.estimate 2) " " @entity.scene.unit) },
+                          { type: range-slider, min: @entity.scene.sliderLo, max: @entity.scene.sliderHi, step: @entity.scene.sliderInc, value: @entity.scene.estimate, showTooltip: true, action: "SET_ESTIMATE" }
+                        ] },
+                      { type: stack, direction: horizontal, align: center, gap: sm, wrap: true, children: [
+                          { type: button, action: LOCK_IN, label: @config.lockLabel, icon: "check", variant: primary, disabled: (if @entity.scene.locked true false) },
+                          { type: button, action: NEXT, label: @config.nextLabel, icon: "chevron-right", variant: secondary, disabled: (if @entity.scene.locked false true) }
+                        ] },
+                      { type: stack, direction: horizontal, gap: xs, children: [
+                          { type: typography, variant: body, content: @entity.scene.feedback }
+                        ] },
+                      { type: stat-display, label: "Score", value: @entity.scene.score, max: (* @entity.scene.totalPrompts @config.exactPoints) }
+                    ]) }
+              ] }
+          ]
+        })
+      ESTIMATE_SCENE -> idle when (not ?scene.active)
+        (render-ui main null)
+      SET_ESTIMATE -> idle
+        (emit ESTIMATE_SET { value: ?value })
+      LOCK_IN -> idle
+        (emit LOCK_IN_PRESSED {})
+      NEXT -> idle
+        (emit NEXT_PRESSED {})
+      RETRY -> idle
+        (emit RETRY_PRESSED {})
+    }
+
+    listens {
+      EstimateModel.ESTIMATE_SCENE -> ESTIMATE_SCENE
+      ESTIMATE_SCENE {
+        scene : EstimateSceneView!
+      }
+        @description "The scene to draw."
+        @tier "presentation"
+      SET_ESTIMATE {
+        value : number
+      }
+        @description "The estimate slider moved."
+        @tier "presentation"
+      LOCK_IN {
+      }
+        @description "Lock In was pressed."
+        @tier "presentation"
+      NEXT {
+      }
+        @description "Next was pressed."
+        @tier "presentation"
+      RETRY {
+      }
+        @description "Try again was pressed."
+        @tier "presentation"
+    }
+
+    emits {
+      ESTIMATE_SET -> external {
+        value : number
+      }
+        @description "The learner moved the slider; EstimateModel records the guess."
+        @tier "presentation"
+      LOCK_IN_PRESSED -> external {
+      }
+        @description "The learner locked in the estimate."
+        @tier "presentation"
+      NEXT_PRESSED -> external {
+      }
+        @description "The learner asked for the next prompt."
+        @tier "presentation"
+      RETRY_PRESSED -> external {
+      }
+        @description "The learner asked to start the round again."
+        @tier "presentation"
+    }
+
+    config {
+      summary : string = ""
+        @label "Concept"
+        @description "One line under the title saying what the learner is looking at (keep it under ~65 characters). Empty shows no line."
+        @tier "presentation"
+      exactPoints : number = 2
+        @label "Exact Points"
+        @description "Points an exact estimate scores; the score meter's maximum is this times the prompt count."
+        @tier "presentation"
       lockLabel : string = "Lock In"
         @label "Lock Label"
         @tier "presentation"
@@ -569,5 +472,5 @@ orbital EstimateOrbital {
     }
   }
 
-  page "/learn-estimate" as EstimatePage -> EstimateSim
+  page "/learn-estimate" as EstimatePage -> EstimateModel, EstimateSim
 }

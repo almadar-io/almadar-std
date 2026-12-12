@@ -50,21 +50,20 @@ orbital GlobalSearchOrbital {
     lastError : string @description "Scratch: last failure shown to the user; blank = none." @synonyms "error, failure reason" = ""
   }
 
-  trait GlobalSearch -> @rebindable SearchQuery {
+  type GlobalSearchSceneView = { queryText : string!, createdAt : instant?, fanOutDone : boolean!, requestedCount : number!, respondedCount : number!, results : [SearchResultGroup]! }
+
+  entity GlobalSearchView [runtime] {
+    id : string!
+    scene : GlobalSearchSceneView = { queryText: "", createdAt: null, fanOutDone: false, requestedCount: 0, respondedCount: 0, results: [] }
+  }
+
+  trait GlobalSearchModel -> @rebindable SearchQuery {
+    @description "The federated search with no drawing: it fans each query out to the configured modules, merges their answers into grouped results, keeps the history and announces every change as GLOBAL_SEARCH_SCENE, which a view draws."
     initial: idle
 
     state idle {
       INIT -> idle
-        (render-ui main {
-          children: [(if @config.showSearchBox {
-            event: SEARCH
-            placeholder: @config.placeholder
-            type: search-input
-          } { type: stack, direction: horizontal, gap: none, children: [] }), <Typography.traits.TypographyRender color={muted} content={@config.helperText} linkedEntity={SearchQuery} variant={caption} />]
-          direction: vertical
-          gap: md
-          type: stack
-        })
+        (emit GLOBAL_SEARCH_SCENE { scene: @entity })
       SEARCH -> searching
         (set @entity.queryText (default ?queryText (default ?value (default ?searchTerm ""))))
         (set @entity.typeFilter (default ?typeFilter ""))
@@ -95,23 +94,7 @@ orbital GlobalSearchOrbital {
           } { emit: { failure: QUERY_SAVE_FAILED, success: QUERY_SAVED } }))
         (when (> (array/len @entity.pendingModules) 0)
           (emit FAN_OUT_STEP { remaining: (array/len @entity.pendingModules) }))
-        (render-ui main {
-          children: [(if @config.showHeader { type: page-header, title: (i18n/t "resultsFor" { query: @entity.queryText }), subtitle: (i18n/t "searching"), breadcrumbs: @config.breadcrumbs } { type: stack, direction: horizontal, gap: none, children: [] }), (if @config.showSearchBox {
-            event: SEARCH
-            placeholder: @config.placeholder
-            type: search-input
-          } { type: stack, direction: horizontal, gap: none, children: [] }), {
-            align: center
-            children: [<Spinner.traits.SpinnerRender linkedEntity={SearchQuery} />, <Typography.traits.TypographyRender color={muted} content={(i18n/t "searching")} linkedEntity={SearchQuery} variant={caption} />]
-            direction: horizontal
-            gap: sm
-            type: stack
-          }]
-          direction: vertical
-          gap: md
-          type: stack
-        })
-    }
+        (emit GLOBAL_SEARCH_SCENE { scene: @entity })
 
     state searching {
       INIT -> searching
@@ -175,55 +158,7 @@ orbital GlobalSearchOrbital {
           answeredBy: (default @event.source.trait "")
         }))
         (set @entity.resultsSummary (str/concat @entity.resultsSummary (str/concat (default ?moduleKey (default @event.source.orbital "")) (str/concat ": " (str/concat (default ?resultsJson "") "\n")))))
-        (render-ui main {
-          children: [(if @config.showHeader { type: page-header, title: (i18n/t "resultsFor" { query: @entity.queryText }), subtitle: (if (and @entity.fanOutDone (>= @entity.respondedCount @entity.requestedCount)) (i18n/t "resultCount" { count: (array/len (array/flatten (array/map @entity.results (fn g (object/get @g hits))))) }) (i18n/t "searching")), breadcrumbs: @config.breadcrumbs } { type: stack, direction: horizontal, gap: none, children: [] }), (if @config.showSearchBox {
-            event: SEARCH
-            placeholder: @config.placeholder
-            type: search-input
-          } { type: stack, direction: horizontal, gap: none, children: [] }), (if (> (array/len (array/filter @entity.results (fn g (or (!= @g.resultsJson "") (> (array/len @g.hits) 0))))) 0)
-            {
-              type: stack
-              direction: vertical
-              gap: sm
-              children: (array/map (array/filter @entity.results (fn g (or (!= @g.resultsJson "") (> (array/len @g.hits) 0)))) (fn g {
-                type: stack
-                direction: vertical
-                gap: sm
-                ;; a bare array/map result as a sibling of a static element in the SAME children list mis-renders as "Unknown pattern" in @almadar/ui (confirmed live via play_scene) — wrap it in its own container so every children element is a single node
-                children: [
-                  { type: typography, variant: h4, content: (default (object/get @config.moduleLabels @g.moduleKey) @g.moduleKey) },
-                  (if (> (array/len @g.hits) 0)
-                    {
-                      type: stack
-                      direction: vertical
-                      gap: xs
-                      align: start
-                      children: (array/map @g.hits (fn h { type: stack, direction: horizontal, gap: sm, align: center, wrap: true, children: [
-                        { type: button, variant: ghost, size: sm, label: @h.title, action: HIT_OPENED, actionPayload: { moduleKey: @g.moduleKey, id: @h.id, href: (default @h.href ""), kind: (default @h.kind "") } },
-                        (if (= (default @h.badge "") "") { type: stack, direction: horizontal, gap: none, children: [] } { type: badge, label: (object/get @config.badgeLabels @h.badge @h.badge), variant: (default @h.badgeTone "neutral") }),
-                        (if (= (default @h.detail "") "") { type: stack, direction: horizontal, gap: none, children: [] } { type: typography, variant: caption, color: muted, content: @h.detail })
-                      ] }))
-                    }
-                    {
-                      type: stack
-                      direction: vertical
-                      gap: xs
-                      children: (array/map (array/filter (str/split @g.resultsJson ", ") (fn item (!= @item ""))) (fn item { type: typography, variant: body, content: @item }))
-                    })
-                ]
-              }))
-            }
-            ;; children[1] must never be a bare empty array (renders nothing, and was observed to blank the whole slot) — always a single well-formed node instead; the two "no results yet" sub-cases share one empty-state node, distinguished only by its string props
-            {
-              description: (if (and @entity.fanOutDone (>= @entity.respondedCount @entity.requestedCount)) (i18n/t "tryDifferentSearch") (i18n/t "waitingForResults"))
-              icon: search-x
-              title: (if (and @entity.fanOutDone (>= @entity.respondedCount @entity.requestedCount)) (i18n/t "noResultsFound") (i18n/t "searching"))
-              type: empty-state
-            })]
-          direction: vertical
-          gap: md
-          type: stack
-        })
+        (emit GLOBAL_SEARCH_SCENE { scene: @entity })
         (when (and @entity.fanOutDone (>= @entity.respondedCount @entity.requestedCount))
           (do
             (set @entity.searching false)
@@ -245,6 +180,11 @@ orbital GlobalSearchOrbital {
     }
 
     emits {
+      GLOBAL_SEARCH_SCENE -> external {
+        scene : GlobalSearchSceneView!
+      }
+        @description "The search changed: the query, its progress and the grouped results for a view to draw."
+        @tier "presentation"
       SEARCH -> external {
         queryText : string
         typeFilter : string
@@ -326,6 +266,8 @@ orbital GlobalSearchOrbital {
         remaining : number!
       }
       *.SEARCH_RESULTS -> SEARCH_RESULTS
+      GlobalSearch.SEARCH_SUBMITTED -> SEARCH
+      GlobalSearch.HIT_PICKED -> HIT_OPENED
     }
 
     config {
@@ -339,6 +281,155 @@ orbital GlobalSearchOrbital {
         @description "Persist each query as a SearchQuery row so recent and saved searches survive reloads."
         @synonyms "search history, recent searches, saved searches, remember searches, keep history"
         @tier "policy"
+    }
+  }
+
+  trait GlobalSearch -> GlobalSearchView [client] {
+    @description "The web view of std-global-search: draws the search box, the searching state and the grouped results GlobalSearchModel announces, and hands the typed query and a clicked hit back to it."
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      GLOBAL_SEARCH_SCENE -> idle when (== ?scene.createdAt null)
+        (set @entity.scene ?scene)
+        (render-ui main {
+          children: [(if @config.showSearchBox {
+            event: SEARCH
+            placeholder: @config.placeholder
+            type: search-input
+          } { type: stack, direction: horizontal, gap: none, children: [] }), <Typography.traits.TypographyRender color={muted} content={@config.helperText} linkedEntity={GlobalSearchView} variant={caption} />]
+          direction: vertical
+          gap: md
+          type: stack
+        })
+      GLOBAL_SEARCH_SCENE -> idle when (and (not (== ?scene.createdAt null)) (== ?scene.respondedCount 0))
+        (set @entity.scene ?scene)
+        (render-ui main {
+          children: [(if @config.showHeader { type: page-header, title: (i18n/t "resultsFor" { query: @entity.scene.queryText }), subtitle: (i18n/t "searching"), breadcrumbs: @config.breadcrumbs } { type: stack, direction: horizontal, gap: none, children: [] }), (if @config.showSearchBox {
+            event: SEARCH
+            placeholder: @config.placeholder
+            type: search-input
+          } { type: stack, direction: horizontal, gap: none, children: [] }), {
+            align: center
+            children: [<Spinner.traits.SpinnerRender linkedEntity={GlobalSearchView} />, <Typography.traits.TypographyRender color={muted} content={(i18n/t "searching")} linkedEntity={GlobalSearchView} variant={caption} />]
+            direction: horizontal
+            gap: sm
+            type: stack
+          }]
+          direction: vertical
+          gap: md
+          type: stack
+        })
+      GLOBAL_SEARCH_SCENE -> idle when (and (not (== ?scene.createdAt null)) (> ?scene.respondedCount 0))
+        (set @entity.scene ?scene)
+        (render-ui main {
+          children: [(if @config.showHeader { type: page-header, title: (i18n/t "resultsFor" { query: @entity.scene.queryText }), subtitle: (if (and @entity.scene.fanOutDone (>= @entity.scene.respondedCount @entity.scene.requestedCount)) (i18n/t "resultCount" { count: (array/len (array/flatten (array/map @entity.scene.results (fn g (object/get @g hits))))) }) (i18n/t "searching")), breadcrumbs: @config.breadcrumbs } { type: stack, direction: horizontal, gap: none, children: [] }), (if @config.showSearchBox {
+            event: SEARCH
+            placeholder: @config.placeholder
+            type: search-input
+          } { type: stack, direction: horizontal, gap: none, children: [] }), (if (> (array/len (array/filter @entity.scene.results (fn g (or (!= @g.resultsJson "") (> (array/len @g.hits) 0))))) 0)
+            {
+              type: stack
+              direction: vertical
+              gap: sm
+              children: (array/map (array/filter @entity.scene.results (fn g (or (!= @g.resultsJson "") (> (array/len @g.hits) 0)))) (fn g {
+                type: stack
+                direction: vertical
+                gap: sm
+                ;; a bare array/map result as a sibling of a static element in the SAME children list mis-renders as "Unknown pattern" in @almadar/ui (confirmed live via play_scene) — wrap it in its own container so every children element is a single node
+                children: [
+                  { type: typography, variant: h4, content: (default (object/get @config.moduleLabels @g.moduleKey) @g.moduleKey) },
+                  (if (> (array/len @g.hits) 0)
+                    {
+                      type: stack
+                      direction: vertical
+                      gap: xs
+                      align: start
+                      children: (array/map @g.hits (fn h { type: stack, direction: horizontal, gap: sm, align: center, wrap: true, children: [
+                        { type: button, variant: ghost, size: sm, label: @h.title, action: HIT_OPENED, actionPayload: { moduleKey: @g.moduleKey, id: @h.id, href: (default @h.href ""), kind: (default @h.kind "") } },
+                        (if (= (default @h.badge "") "") { type: stack, direction: horizontal, gap: none, children: [] } { type: badge, label: (object/get @config.badgeLabels @h.badge @h.badge), variant: (default @h.badgeTone "neutral") }),
+                        (if (= (default @h.detail "") "") { type: stack, direction: horizontal, gap: none, children: [] } { type: typography, variant: caption, color: muted, content: @h.detail })
+                      ] }))
+                    }
+                    {
+                      type: stack
+                      direction: vertical
+                      gap: xs
+                      children: (array/map (array/filter (str/split @g.resultsJson ", ") (fn item (!= @item ""))) (fn item { type: typography, variant: body, content: @item }))
+                    })
+                ]
+              }))
+            }
+            ;; children[1] must never be a bare empty array (renders nothing, and was observed to blank the whole slot) — always a single well-formed node instead; the two "no results yet" sub-cases share one empty-state node, distinguished only by its string props
+            {
+              description: (if (and @entity.scene.fanOutDone (>= @entity.scene.respondedCount @entity.scene.requestedCount)) (i18n/t "tryDifferentSearch") (i18n/t "waitingForResults"))
+              icon: search-x
+              title: (if (and @entity.scene.fanOutDone (>= @entity.scene.respondedCount @entity.scene.requestedCount)) (i18n/t "noResultsFound") (i18n/t "searching"))
+              type: empty-state
+            })]
+          direction: vertical
+          gap: md
+          type: stack
+        })
+      SEARCH -> idle
+        (emit SEARCH_SUBMITTED { queryText: ?queryText, typeFilter: ?typeFilter, scopeClientId: ?scopeClientId, scopePersonId: ?scopePersonId, scopeFrom: ?scopeFrom, scopeTo: ?scopeTo, value: ?value, searchTerm: ?searchTerm })
+      HIT_OPENED -> idle
+        (emit HIT_PICKED { moduleKey: ?moduleKey, id: ?id, href: ?href, kind: ?kind })
+    }
+
+    listens {
+      GlobalSearchModel.GLOBAL_SEARCH_SCENE -> GLOBAL_SEARCH_SCENE
+      GLOBAL_SEARCH_SCENE {
+        scene : GlobalSearchSceneView!
+      }
+        @description "The search to draw."
+        @tier "presentation"
+      SEARCH {
+        queryText : string
+        typeFilter : string
+        scopeClientId : string
+        scopePersonId : string
+        scopeFrom : string
+        scopeTo : string
+        value : string
+        searchTerm : string
+      }
+        @description "The search box was submitted."
+        @tier "presentation"
+      HIT_OPENED {
+        moduleKey : string
+        id : string
+        href : string
+        kind : string
+      }
+        @description "A result row was pressed."
+        @tier "presentation"
+    }
+
+    emits {
+      SEARCH_SUBMITTED -> external {
+        queryText : string?
+        typeFilter : string?
+        scopeClientId : string?
+        scopePersonId : string?
+        scopeFrom : string?
+        scopeTo : string?
+        value : string?
+        searchTerm : string?
+      }
+        @description "The query as the box submitted it; GlobalSearchModel runs it."
+        @tier "presentation"
+      HIT_PICKED -> external {
+        moduleKey : string?
+        id : string?
+        href : string?
+        kind : string?
+      }
+        @description "A result row was pressed; GlobalSearchModel opens it."
+        @tier "presentation"
+    }
+
+    config {
       placeholder : string = (i18n/t "searchAcrossModules")
         @label "Search placeholder"
         @description "Hint text in the search input."
@@ -397,5 +488,5 @@ orbital GlobalSearchOrbital {
     }
   }
 
-  page "/global-search" as GlobalSearchPage -> GlobalSearch, GlobalSearchFromRoute
+  page "/global-search" as GlobalSearchPage -> GlobalSearchModel, GlobalSearch, GlobalSearchFromRoute
 }

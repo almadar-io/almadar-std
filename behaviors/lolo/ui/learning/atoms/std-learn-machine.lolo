@@ -1,0 +1,356 @@
+app std-learn-machine [
+  version: "1.0.0",
+  locales: [en],
+  description: "Generic state-machine runner — a config-declared transition table (state, symbol read, symbol written, head move, next state) runs live over an editable tape, one step per tick or per Step press. Each step finds the rule for the current state and the symbol under the head, writes, moves and changes state; the run halts when an accept state is reached (accept) or when no rule matches (reject). A finite automaton is the special case where every rule writes what it read and moves right; a Turing machine uses the full table. The tape cells with the highlighted head, the current state, the step count and the last rule applied are drawn live, and the learner can type their own input and reset. Every name and label is config-declared. Standalone by default; behind a lab router set matchMode and it renders only when MODE_SELECTED matches."
+]
+orbital MachineOrbital {
+  type MachineRule = {
+    state : string!
+    read : string!
+    write : string!
+    move : "L" | "R" | "S"
+    next : string!
+  }
+
+  entity MachineScene [runtime] {
+    id : string!
+    active : boolean = false
+    title : string
+    tape : [string] = []
+    head : number = 0
+    state : string = ""
+    steps : number = 0
+    halted : boolean = false
+    outcome : string = ""
+    running : boolean = false
+    lastRule : string = ""
+    inputText : string = ""
+    edited : boolean = false
+  }
+
+  trait MachineSim -> @rebindable MachineScene [client] {
+    initial: idle
+
+    state idle {
+      INIT -> idle when (== @config.matchMode "")
+        (set @entity.active true)
+        (set @entity.title @config.title)
+        (set @entity.tape @config.tape)
+        (set @entity.inputText (str/join @config.tape ""))
+        (set @entity.edited false)
+        (set @entity.head @config.headStart)
+        (set @entity.state @config.startState)
+        (set @entity.steps 0)
+        (set @entity.lastRule "")
+        (set @entity.halted (array/includes @config.acceptStates @config.startState))
+        (set @entity.outcome (if (array/includes @config.acceptStates @config.startState) "accept" ""))
+        (set @entity.running (and @config.autoRun (not (array/includes @config.acceptStates @config.startState))))
+        (emit RENDER {})
+
+      MODE_SELECTED -> idle when (and (not (== @config.matchMode "")) (not (== ?mode @config.matchMode)))
+        (set @entity.active false)
+        (set @entity.running false)
+        (render-ui main null)
+
+      MODE_SELECTED -> idle when (== ?mode @config.matchMode)
+        (set @entity.active true)
+        (set @entity.title @config.title)
+        (set @entity.tape @config.tape)
+        (set @entity.inputText (str/join @config.tape ""))
+        (set @entity.edited false)
+        (set @entity.head @config.headStart)
+        (set @entity.state @config.startState)
+        (set @entity.steps 0)
+        (set @entity.lastRule "")
+        (set @entity.halted (array/includes @config.acceptStates @config.startState))
+        (set @entity.outcome (if (array/includes @config.acceptStates @config.startState) "accept" ""))
+        (set @entity.running (and @config.autoRun (not (array/includes @config.acceptStates @config.startState))))
+        (emit RENDER {})
+
+      RENDER -> idle when (== @entity.active true)
+        (render-ui main {
+          type: box
+          padding: md
+          children: [
+            { type: stack, direction: vertical, gap: md, children: [
+                { type: stack, direction: horizontal, justify: between, align: start, gap: md, children: [
+                    { type: stack, direction: vertical, gap: xs, children: [
+                        { type: typography, variant: h4, content: @entity.title },
+                        (if (== @config.summary "") null { type: typography, variant: body2, color: muted, content: @config.summary })
+                      ] },
+                    { type: badge, label: (if (== @entity.outcome "accept") @config.acceptLabel (if (== @entity.outcome "reject") @config.rejectLabel (if @entity.running @config.runningLabel @config.pausedLabel))), variant: (if (== @entity.outcome "accept") "success" (if (== @entity.outcome "reject") "danger" (if @entity.running "primary" "neutral"))) }
+                  ] },
+                { type: stack, direction: horizontal, align: center, gap: sm, wrap: true, children: [
+                    (if @entity.running { type: button, action: TOGGLE_RUN, label: @config.pauseLabel, icon: "pause", variant: primary, aria-pressed: "true" } { type: button, action: TOGGLE_RUN, label: @config.runLabel, icon: "play", variant: primary, aria-pressed: "false", disabled: @entity.halted }),
+                    { type: button, action: STEP, label: @config.stepLabel, icon: "skip-forward", variant: secondary, disabled: @entity.halted },
+                    { type: button, action: RESET, label: @config.resetLabel, icon: "rotate-ccw", variant: ghost }
+                  ] },
+                { type: stack, direction: horizontal, gap: xs, wrap: true, children: (array/map (array/range 0 (array/len @entity.tape)) (fn i { type: badge, label: (if (== (array/nth @entity.tape @i) @config.blank) @config.blankDisplay (array/nth @entity.tape @i)), variant: (if (and (== @i @entity.head) (not @entity.halted)) "primary" (if (== @i @entity.head) (if (== @entity.outcome "accept") "success" "danger") "neutral")) })) },
+                { type: input-group, inputType: text, label: @config.inputLabel, placeholder: @config.inputPlaceholder, value: @entity.inputText, onChange: SET_TAPE, action: RESET },
+                { type: stack, direction: vertical, gap: xs, children: [
+                    { type: typography, variant: body, content: (str/concat @config.stateLabel ": " @entity.state " · " @config.stepsLabel ": " @entity.steps " · " @config.headLabel ": " @entity.head) },
+                    { type: stack, direction: horizontal, gap: xs, wrap: true, children: (array/map @config.states (fn s { type: badge, label: @s, variant: (if (== @s @entity.state) "primary" "neutral") })) },
+                    { type: typography, variant: caption, color: muted, content: (str/concat @config.lastRuleLabel ": " (if (== @entity.lastRule "") @config.noRuleText @entity.lastRule)) }
+                  ] }
+              ] }
+          ]
+        })
+
+      SET_TAPE -> idle when (== @entity.active true)
+        (set @entity.inputText ?value)
+        (set @entity.edited true)
+        (emit RENDER {})
+
+      TOGGLE_RUN -> idle when (and (== @entity.active true) (== @entity.halted false))
+        (set @entity.running (not @entity.running))
+        (emit RENDER {})
+        (emit RUN_TOGGLED { running: @entity.running })
+
+      RUN -> idle when (and (== @entity.active true) (and (== @entity.halted false) (== @entity.running false)))
+        (set @entity.running true)
+        (emit RENDER {})
+        (emit RUN_TOGGLED { running: @entity.running })
+
+      PAUSE -> idle when (and (== @entity.active true) (== @entity.running true))
+        (set @entity.running false)
+        (emit RENDER {})
+        (emit RUN_TOGGLED { running: @entity.running })
+
+      STEP -> idle when (and (== @entity.active true) (== @entity.halted false))
+        (set @entity.running false)
+        (emit ADVANCE {})
+
+      RESET -> idle when (== @entity.active true)
+        (set @entity.tape (if @entity.edited (str/split @entity.inputText "") @config.tape))
+        (set @entity.head @config.headStart)
+        (set @entity.state @config.startState)
+        (set @entity.steps 0)
+        (set @entity.lastRule "")
+        (set @entity.halted (array/includes @config.acceptStates @config.startState))
+        (set @entity.outcome (if (array/includes @config.acceptStates @config.startState) "accept" ""))
+        (set @entity.running false)
+        (emit RENDER {})
+        (emit MACHINE_RESET {})
+
+      ADVANCE -> idle when (and (== @entity.active true) (and (== @entity.halted false) (array/some @config.rules (fn r (and (== (object/get @r state) @entity.state) (== (object/get @r read) (if (< @entity.head (array/len @entity.tape)) (array/nth @entity.tape @entity.head) @config.blank)))))))
+        (let (
+            (len (array/len @entity.tape))
+            (sym (if (< @entity.head @len) (array/nth @entity.tape @entity.head) @config.blank))
+            (rule (default (array/find @config.rules (fn r (and (== (object/get @r state) @entity.state) (== (object/get @r read) @sym)))) { state: "", read: "", write: "", move: "S", next: "" }))
+            (base (if (< @entity.head @len) @entity.tape (array/append @entity.tape @config.blank)))
+            (written (array/map (array/range 0 (array/len @base)) (fn i (if (== @i @entity.head) (object/get @rule write) (array/nth @base @i)))))
+            (raw (+ @entity.head (if (== (object/get @rule move) "R") 1 (if (== (object/get @rule move) "L") -1 0))))
+            (nextTape (if (< @raw 0) (array/prepend @written @config.blank) @written))
+            (nextHead (if (< @raw 0) 0 @raw))
+            (nextState (object/get @rule next))
+            (accepted (array/includes @config.acceptStates @nextState))
+          )
+          (do
+            (set @entity.tape @nextTape)
+            (set @entity.head @nextHead)
+            (set @entity.state @nextState)
+            (set @entity.steps (+ @entity.steps 1))
+            (set @entity.lastRule (str/concat (object/get @rule state) ", " (object/get @rule read) " → " (object/get @rule write) ", " (default (object/get @rule move) "S") ", " @nextState))
+            (set @entity.halted @accepted)
+            (set @entity.outcome (if @accepted "accept" ""))
+            (set @entity.running (and @entity.running (not @accepted)))))
+        (emit RENDER {})
+        (emit MACHINE_STEPPED { state: @entity.state, steps: @entity.steps, halted: @entity.halted })
+
+      ADVANCE -> idle when (and (== @entity.active true) (== @entity.halted false))
+        (set @entity.halted true)
+        (set @entity.running false)
+        (set @entity.outcome (if (array/includes @config.acceptStates @entity.state) "accept" "reject"))
+        (emit RENDER {})
+        (emit MACHINE_STEPPED { state: @entity.state, steps: @entity.steps, halted: @entity.halted })
+    }
+
+    ticks {
+      machineTick every 100ms
+        when (and (== @entity.active true) (and (== @entity.running true) (== @entity.halted false)))
+        (emit ADVANCE {})
+    }
+
+    listens {
+      RENDER {
+      }
+        @description "Internal: redraw the tape, state, step count and last rule from the current entity."
+        @tier "presentation"
+      ADVANCE {
+      }
+        @description "Internal one-step transition: apply the matching rule, or halt with reject when none matches; the tick emits it and tests drive it directly. Not a learner control."
+        @tier "presentation"
+      MODE_SELECTED {
+        mode : string
+      }
+        @description "Lab router broadcast naming the active mode; this instrument renders when the mode equals matchMode, otherwise renders null."
+        @tier "domain"
+      TOGGLE_RUN {
+      }
+        @description "Learner pressed the Run/Pause toggle."
+        @tier "domain"
+      RUN {
+      }
+        @description "Learner started or resumed the machine."
+        @tier "domain"
+      PAUSE {
+      }
+        @description "Learner froze the machine."
+        @tier "domain"
+      STEP {
+      }
+        @description "Learner pressed Step: pause and apply exactly one transition."
+        @tier "domain"
+      RESET {
+      }
+        @description "Learner restored the tape (their typed input if any, else the configured tape), head, start state and step count."
+        @tier "domain"
+      SET_TAPE {
+        value : string
+      }
+        @description "Learner edited the input text; each character becomes one tape cell on the next Reset (Enter in the field also resets)."
+        @tier "domain"
+    }
+
+    emits {
+      RENDER -> internal {
+      }
+        @description "Internal: redraw."
+        @tier "presentation"
+      ADVANCE -> internal {
+      }
+        @description "Internal: one machine step, emitted by the tick and by Step."
+        @tier "presentation"
+      RUN_TOGGLED -> external {
+        running : boolean
+      }
+        @description "The machine was started or paused; a harmless no-op when the atom runs standalone."
+        @tier "domain"
+      MACHINE_RESET -> external {
+      }
+        @description "The learner reset the machine to its starting configuration."
+        @tier "domain"
+      MACHINE_STEPPED -> external {
+        state : string
+        steps : number
+        halted : boolean
+      }
+        @description "One step was taken or the machine halted: current state, steps so far and whether it has stopped."
+        @synonyms "Turing machine, finite automaton, DFA, state machine, transition table, tape, parity, binary increment"
+        @tier "domain"
+    }
+
+    config {
+      matchMode : string = ""
+        @label "Match Mode"
+        @description "When composed behind a lab router, the MODE_SELECTED mode value this instrument responds to. Empty string means standalone and it renders on INIT."
+        @tier "presentation"
+      title : string = "State Machine"
+        @label "Title"
+        @description "The instrument's name."
+        @tier "presentation"
+      summary : string = ""
+        @label "Concept"
+        @description "One line under the title saying what the learner is looking at. Empty shows no line."
+        @tier "presentation"
+      states : [string] = [ "even", "odd", "accept" ]
+        @label "States"
+        @description "The machine's state names, for the author's reference; rules and acceptStates must name states from this list."
+        @tier "domain"
+      startState : string = "even"
+        @label "Start State"
+        @description "The state the run begins in and every Reset returns to."
+        @tier "domain"
+      acceptStates : [string] = [ "accept" ]
+        @label "Accept States"
+        @description "States that stop the run with an accept verdict as soon as they are entered. A run that halts because no rule matches in any other state is a reject."
+        @tier "domain"
+      blank : string = "_"
+        @label "Blank Symbol"
+        @description "The symbol read when the head is past either end of the tape; the tape grows with blanks on demand."
+        @tier "domain"
+      tape : [string] = [ "1", "0", "1", "1" ]
+        @label "Initial Tape"
+        @description "The starting tape, one symbol per cell. Typing input replaces it with one cell per character on the next Reset."
+        @tier "domain"
+      headStart : number = 0
+        @label "Head Start"
+        @description "Zero-based tape cell the head starts on and every Reset returns to."
+        @tier "domain"
+      rules : [MachineRule] = [ { state: "even", read: "0", write: "0", move: "R", next: "even" }, { state: "even", read: "1", write: "1", move: "R", next: "odd" }, { state: "odd", read: "0", write: "0", move: "R", next: "odd" }, { state: "odd", read: "1", write: "1", move: "R", next: "even" }, { state: "odd", read: "_", write: "_", move: "R", next: "accept" } ]
+        @label "Rules"
+        @description "The transition table: in state, reading read, write write, move the head L (left), R (right) or S (stay), and go to state next. The first matching rule applies. Defaults are a parity DFA that accepts an odd number of 1s."
+        @tier "domain"
+      autoRun : boolean = false
+        @label "Auto Run"
+        @description "Whether the machine starts running immediately on load (one step per 100 ms tick)."
+        @tier "domain"
+      blankDisplay : string = "␣"
+        @label "Blank Display"
+        @description "Text drawn in a tape cell holding the blank symbol."
+        @tier "presentation"
+      stateLabel : string = "State"
+        @label "State Label"
+        @description "Readout name of the current state."
+        @tier "presentation"
+      stepsLabel : string = "Steps"
+        @label "Steps Label"
+        @description "Readout name of the step count."
+        @tier "presentation"
+      headLabel : string = "Head"
+        @label "Head Label"
+        @description "Readout name of the head position (zero-based cell)."
+        @tier "presentation"
+      lastRuleLabel : string = "Last rule"
+        @label "Last Rule Label"
+        @description "Readout name of the rule just applied, shown as state, read, write, move, next."
+        @tier "presentation"
+      noRuleText : string = "none yet"
+        @label "No Rule Text"
+        @description "Shown as the last rule before any step is taken."
+        @tier "presentation"
+      inputLabel : string = "Tape input"
+        @label "Input Label"
+        @description "Label of the text field where the learner types their own tape."
+        @tier "presentation"
+      inputPlaceholder : string = "Type symbols, then Reset"
+        @label "Input Placeholder"
+        @description "Placeholder of the tape input field."
+        @tier "presentation"
+      runLabel : string = "Run"
+        @label "Run Label"
+        @description "Text of the button that starts the machine."
+        @tier "presentation"
+      pauseLabel : string = "Pause"
+        @label "Pause Label"
+        @description "Text of the button that pauses the machine."
+        @tier "presentation"
+      stepLabel : string = "Step"
+        @label "Step Label"
+        @description "Text of the single-step button."
+        @tier "presentation"
+      resetLabel : string = "Reset"
+        @label "Reset Label"
+        @description "Text of the button that restores the starting configuration."
+        @tier "presentation"
+      runningLabel : string = "Running"
+        @label "Running Label"
+        @description "Badge text while running."
+        @tier "presentation"
+      pausedLabel : string = "Paused"
+        @label "Paused Label"
+        @description "Badge text while paused."
+        @tier "presentation"
+      acceptLabel : string = "Accepted"
+        @label "Accept Label"
+        @description "Badge text once an accept state is reached."
+        @tier "presentation"
+      rejectLabel : string = "Rejected"
+        @label "Reject Label"
+        @description "Badge text when the run halts with no matching rule."
+        @tier "presentation"
+    }
+  }
+
+  page "/learn-machine" as MachinePage -> MachineSim
+}

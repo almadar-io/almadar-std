@@ -1,0 +1,103 @@
+{
+ "atom": "../ui/learning/atoms/std-learn-arrangement.lolo",
+ "trait": "LearnArrangementModel",
+ "cases": [
+  {
+   "id": "placing an item appends it to the sequence",
+   "config": {},
+   "entity": {
+    "id": "a",
+    "active": true,
+    "totalItems": 2,
+    "placedIds": [],
+    "items": [
+     { "id": "1", "label": "first", "correctPosition": 0 },
+     { "id": "2", "label": "second", "correctPosition": 1 }
+    ]
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "PLACE",
+     "payload": { "itemId": "1" },
+     "expect": {
+      "fired": true,
+      "entity": { "placedIds": ["1"], "checked": false }
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: placing into a full sequence changes nothing",
+   "config": {},
+   "entity": {
+    "id": "a",
+    "active": true,
+    "totalItems": 1,
+    "placedIds": ["1"],
+    "items": [
+     { "id": "1", "label": "first", "correctPosition": 0 }
+    ]
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "PLACE",
+     "payload": { "itemId": "1" },
+     "expect": { "fired": false }
+    }
+   ]
+  },
+  {
+   "id": "checking a correct full sequence grades it and reports it",
+   "config": {},
+   "entity": {
+    "id": "a",
+    "active": true,
+    "totalItems": 2,
+    "placedIds": ["1", "2"],
+    "items": [
+     { "id": "1", "label": "first", "correctPosition": 0 },
+     { "id": "2", "label": "second", "correctPosition": 1 }
+    ]
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "CHECK",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "entity": { "checked": true, "correctCount": 2 },
+      "emits": [
+       { "event": "ARRANGEMENT_CHECKED", "payload": { "correctCount": 2, "total": 2 } },
+       { "event": "LEARN_ROUND_COMPLETE", "payload": { "score": 2, "total": 2 } }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: checking before every slot is filled changes nothing",
+   "config": {},
+   "entity": {
+    "id": "a",
+    "active": true,
+    "totalItems": 2,
+    "placedIds": ["1"],
+    "items": [
+     { "id": "1", "label": "first", "correctPosition": 0 },
+     { "id": "2", "label": "second", "correctPosition": 1 }
+    ]
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "CHECK",
+     "payload": {},
+     "expect": { "fired": false }
+    }
+   ]
+  }
+ ]
+}

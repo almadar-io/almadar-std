@@ -4,7 +4,8 @@ app std-selection-bar [
   description: "std-selection-bar — a generic multi-select set plus a contextual bulk-action bar, composed by any list or map. SELECT_TOGGLE and SELECT_SET change the selected ids, SELECT_CLEAR empties them, SELECT_MODE turns select mode on or off (off clears). While anything is selected the bar shows the count, one button per configured action and a Clear button; an action whose minCount or maxCount the count falls outside renders disabled and is refused if pressed. A pressed action emits SELECTION_ACTION { action, ids, labels } where action is the configured action's event string; every change emits SELECTION_CHANGED { ids, count }. An action with run: companion is an intent for the app's companion instead: pressing it hands every selected item (the bar's kind, its id, label and ref) to the companion as ASSISTANT_CONTEXT, asks the action's prompt at once as ASSISTANT_ASK when it has one (with no prompt the person types the question), and clears the selection; the companion then acts with the same declared inputs a button would fire."
 ]
 ;; @capabilities "multi-select, bulk actions, selection bar, select mode, batch action bar"
-type SelectionAction = { event : string!, label : string, labelKey : MessageKey, icon : string!, variant : "primary" | "secondary" | "ghost" | "danger", minCount : number, maxCount : number, run : "event" | "companion", prompt : string }
+type SelectionAction = { event : string!, label : string, labelKey : MessageKey, icon : string!, variant : "primary" | "secondary" | "ghost" | "danger", minCount : number, maxCount : number, run : "event" | "companion", prompt : string, rank : number, whenFacts : [string], boostFacts : [string], pinned : boolean, suggestKey : MessageKey, suggestFacts : [string] }
+type SelectionUse = { event : string!, count : number! }
 type SelectionContextItem = { kind : string!, id : string!, label : string!, ref : string }
 
 orbital SelectionBarOrbital {
@@ -14,13 +15,16 @@ orbital SelectionBarOrbital {
     labels : [string] @description "Display labels parallel to selectedIds." = []
     refs : [string] @description "What each selected item is, parallel to selectedIds, handed to the companion with it." = []
     mode : boolean @description "Select mode is on." = false
+    facts : [string] @description "What the composer says holds for the current selection (for example shares-concepts, linked), set by SELECT_FACTS." = []
+    usage : [SelectionUse] @description "How often the person used each action, seeded by SELECT_USAGE and counted on each press." = []
+    dismissed : [string] @description "Actions whose suggestion the person dismissed for this selection." = []
   }
 
   trait SelectionBar -> @rebindable SelectionBarView [client] {
     config {
       actions : [SelectionAction] = []
         @label "Bulk actions"
-        @description "One button each, labelled by labelKey translated (a message key, qualified at the call site) or else by label as given; minCount defaults to 1 and maxCount 0 means no limit."
+        @description "The actions offered on a selection, labelled by labelKey translated (a message key, qualified at the call site) or else by label as given. An action shows only while the count fits minCount (default 1) and maxCount (0 means no limit) and every fact in whenFacts holds. Shown actions are ordered by rank, plus 10 for each boostFacts fact that holds, plus how often the person used it; pinned actions always stay in the bar, the next ones fill it up to maxInline, the rest go under More. The first shown action whose suggestFacts all hold is offered above the bar with its suggestKey text, Do it and Dismiss."
         @tier "domain"
       kind : string = "item"
         @label "What it selects"
@@ -30,6 +34,19 @@ orbital SelectionBarOrbital {
         @label "Bar key"
         @description "Tells this bar's actions from another bar's: sent on SELECTION_ACTION, so a listener acts only on the bar it serves."
         @tier "domain"
+      maxInline : number = 3
+        @label "Actions in the bar"
+        @description "How many actions show as buttons; the rest go under More."
+        @tier "presentation"
+      moreLabel : string = (i18n/t "more")
+        @label "More menu label"
+        @tier "presentation"
+      doItLabel : string = (i18n/t "doIt")
+        @label "Suggestion accept label"
+        @tier "presentation"
+      dismissLabel : string = (i18n/t "dismiss")
+        @label "Suggestion dismiss label"
+        @tier "presentation"
       slot : slot = floating
         @label "Where the bar shows"
         @tier "presentation"
@@ -42,11 +59,15 @@ orbital SelectionBarOrbital {
         @tier "presentation"
       barView : render-ui = {
         type: stack
-        direction: horizontal
-        gap: sm
-        align: center
+        direction: vertical
+        gap: xs
         className: "fixed top-0 inset-x-0 z-50 min-h-16 px-4 py-2 bg-card border-b border-border shadow-elevation-popover overflow-x-auto"
-        children: (array/concat [{ type: typography, variant: body, content: (str/concat (array/len @entity.selectedIds) " " @config.countLabel) }] (array/concat (array/map @config.actions (fn a { type: button, variant: @a.variant, icon: @a.icon, label: (if (= (default @a.labelKey "") "") (default @a.label "") (i18n/t @a.labelKey)), disabled: (not (and (>= (array/len @entity.selectedIds) (default @a.minCount 1)) (or (= (default @a.maxCount 0) 0) (<= (array/len @entity.selectedIds) (default @a.maxCount 0))))), action: SELECTION_ACTION_PRESSED, actionPayload: { action: @a.event } })) [{ type: button, variant: ghost, icon: x, label: @config.clearLabel, action: SELECT_CLEAR }]))
+        children: (let ((sorted (array/sort (array/map (array/filter @config.actions (fn a (and (>= (array/len @entity.selectedIds) (default @a.minCount 1)) (or (= (default @a.maxCount 0) 0) (<= (array/len @entity.selectedIds) (default @a.maxCount 0))) (array/every (default @a.whenFacts []) (fn f (array/includes @entity.facts @f)))))) (fn a (object/merge @a { score: (+ (default @a.rank 0) (* 10 (array/len (array/filter (default @a.boostFacts []) (fn f (array/includes @entity.facts @f))))) (default (object/get (default (array/find @entity.usage (fn u (= @u.event @a.event))) { event: "", count: 0 }) count) 0)) }))) score desc)))
+          (let ((pinned (array/filter @sorted (fn a (default @a.pinned false)))) (rest (array/filter @sorted (fn a (not (default @a.pinned false))))) (tip (array/find @sorted (fn a (and (> (array/len (default @a.suggestFacts [])) 0) (array/every (default @a.suggestFacts []) (fn f (array/includes @entity.facts @f))) (not (array/includes @entity.dismissed @a.event)))))))
+            (let ((room (math/max 0 (- @config.maxInline (array/len @pinned)))))
+              (array/concat
+                (if (= @tip null) [] [{ type: stack, direction: horizontal, gap: sm, align: center, className: "w-full", children: [{ type: icon, name: sparkles, size: sm, color: primary }, { type: typography, variant: body, className: "flex-1 min-w-0", overflow: wrap, content: (if (= (default @tip.suggestKey "") "") "" (i18n/t @tip.suggestKey)) }, { type: button, variant: primary, size: sm, label: @config.doItLabel, action: SELECTION_ACTION_PRESSED, actionPayload: { action: @tip.event } }, { type: button, variant: ghost, size: sm, label: @config.dismissLabel, action: SELECTION_SUGGESTION_DISMISS, actionPayload: { action: @tip.event } }] }])
+                [{ type: stack, direction: horizontal, gap: sm, align: center, className: "w-full", children: (array/concat [{ type: typography, variant: body, className: "whitespace-nowrap", content: (str/concat (array/len @entity.selectedIds) " " @config.countLabel) }] (array/concat (array/map (array/concat @pinned (array/take @rest @room)) (fn a { type: button, variant: @a.variant, icon: @a.icon, label: (if (= (default @a.labelKey "") "") (default @a.label "") (i18n/t @a.labelKey)), action: SELECTION_ACTION_PRESSED, actionPayload: { action: @a.event } })) (array/concat (if (> (array/len (array/drop @rest @room)) 0) [{ type: menu, position: bottom-end, trigger: { type: button, variant: ghost, size: sm, icon: ellipsis, label: @config.moreLabel }, items: (array/map (array/drop @rest @room) (fn a { id: @a.event, label: (if (= (default @a.labelKey "") "") (default @a.label "") (i18n/t @a.labelKey)), icon: @a.icon, event: SELECTION_ACTION_PRESSED })) }] []) [{ type: button, variant: ghost, icon: x, label: @config.clearLabel, action: SELECT_CLEAR }]))) }]))))
       }
         @label "Bar view"
         @tier "internal"
@@ -67,6 +88,7 @@ orbital SelectionBarOrbital {
         (set @entity.selectedIds [])
         (set @entity.labels [])
         (set @entity.refs [])
+        (set @entity.dismissed [])
         (render-ui @config.slot null)
         (emit SELECTION_CHANGED { ids: [], count: 0 })
       SELECT_TOGGLE -> ready when (array/includes @entity.selectedIds ?id)
@@ -91,20 +113,33 @@ orbital SelectionBarOrbital {
         (set @entity.selectedIds [])
         (set @entity.labels [])
         (set @entity.refs [])
+        (set @entity.dismissed [])
         (render-ui @config.slot null)
         (emit SELECTION_CHANGED { ids: [], count: 0 })
-      SELECTION_ACTION_PRESSED -> ready when (array/some @config.actions (fn a (and (= @a.event ?action) (>= (array/len @entity.selectedIds) (default @a.minCount 1)) (or (= (default @a.maxCount 0) 0) (<= (array/len @entity.selectedIds) (default @a.maxCount 0))) (!= (default @a.run "event") "companion"))))
-        (emit SELECTION_ACTION { action: ?action, ids: @entity.selectedIds, labels: @entity.labels, key: @config.key })
-      SELECTION_ACTION_PRESSED -> ready when (array/some @config.actions (fn a (and (= @a.event ?action) (>= (array/len @entity.selectedIds) (default @a.minCount 1)) (or (= (default @a.maxCount 0) 0) (<= (array/len @entity.selectedIds) (default @a.maxCount 0))) (= (default @a.run "event") "companion"))))
-        (let ((a (default (array/find @config.actions (fn x (= @x.event ?action))) { event: "", label: "", icon: "", prompt: "" })) (items (array/map (array/range 0 (array/len @entity.selectedIds) 1) (fn i { kind: @config.kind, id: (default (array/nth @entity.selectedIds @i) ""), label: (default (array/nth @entity.labels @i) ""), ref: (default (array/nth @entity.refs @i) "") })))) (do
+      SELECTION_ACTION_PRESSED -> ready when (array/some @config.actions (fn a (and (= @a.event (default ?action ?itemId)) (and (>= (array/len @entity.selectedIds) (default @a.minCount 1)) (or (= (default @a.maxCount 0) 0) (<= (array/len @entity.selectedIds) (default @a.maxCount 0))) (array/every (default @a.whenFacts []) (fn f (array/includes @entity.facts @f)))) (!= (default @a.run "event") "companion"))))
+        (set @entity.usage (array/concat (array/filter @entity.usage (fn u (!= @u.event (default ?action ?itemId)))) [{ event: (default ?action ?itemId), count: (+ 1 (default (object/get (default (array/find @entity.usage (fn u (= @u.event (default ?action ?itemId)))) { event: "", count: 0 }) count) 0)) }]))
+        (emit SELECTION_ACTION { action: (default ?action ?itemId), ids: @entity.selectedIds, labels: @entity.labels, key: @config.key })
+      SELECTION_ACTION_PRESSED -> ready when (array/some @config.actions (fn a (and (= @a.event (default ?action ?itemId)) (and (>= (array/len @entity.selectedIds) (default @a.minCount 1)) (or (= (default @a.maxCount 0) 0) (<= (array/len @entity.selectedIds) (default @a.maxCount 0))) (array/every (default @a.whenFacts []) (fn f (array/includes @entity.facts @f)))) (= (default @a.run "event") "companion"))))
+        (let ((a (default (array/find @config.actions (fn x (= @x.event (default ?action ?itemId)))) { event: "", label: "", icon: "", prompt: "" })) (items (array/map (array/range 0 (array/len @entity.selectedIds) 1) (fn i { kind: @config.kind, id: (default (array/nth @entity.selectedIds @i) ""), label: (default (array/nth @entity.labels @i) ""), ref: (default (array/nth @entity.refs @i) "") })))) (do
           (emit ASSISTANT_CONTEXT { items: @items, prompt: (default @a.prompt "") })
           (emit ASSISTANT_OPEN {})
           (when (!= (default @a.prompt "") "") (emit ASSISTANT_ASK { message: @a.prompt }))))
         (set @entity.selectedIds [])
         (set @entity.labels [])
         (set @entity.refs [])
+        (set @entity.dismissed [])
         (render-ui @config.slot null)
         (emit SELECTION_CHANGED { ids: [], count: 0 })
+      SELECT_FACTS -> ready when (> (array/len @entity.selectedIds) 0)
+        (set @entity.facts ?facts)
+        (render-ui @config.slot @config.barView)
+      SELECT_FACTS -> ready when (= (array/len @entity.selectedIds) 0)
+        (set @entity.facts ?facts)
+      SELECT_USAGE -> ready
+        (set @entity.usage ?usage)
+      SELECTION_SUGGESTION_DISMISS -> ready
+        (set @entity.dismissed (array/append @entity.dismissed ?action))
+        (render-ui @config.slot @config.barView)
     }
 
     emits {
@@ -158,8 +193,18 @@ orbital SelectionBarOrbital {
         @synonyms "deselect, clear"
       SELECT_MODE { on : boolean! }
         @description "Turn select mode on or off; off clears the selection."
-      SELECTION_ACTION_PRESSED { action : string! }
-        @description "A bar action button was pressed."
+      SELECTION_ACTION_PRESSED {
+        action : string
+        itemId : string
+      }
+        @description "A bar action was pressed: action from a button, itemId from the More menu."
+      SELECT_FACTS { facts : [string]! }
+        @description "What holds for the current selection, as the composer knows it; actions show and rank by these facts."
+        @synonyms "selection context, relevance"
+      SELECT_USAGE { usage : [SelectionUse]! }
+        @description "How often the person has used each action before, so the ones they use rank first."
+      SELECTION_SUGGESTION_DISMISS { action : string! }
+        @description "The suggestion offered above the bar was dismissed for this selection."
     }
   }
 

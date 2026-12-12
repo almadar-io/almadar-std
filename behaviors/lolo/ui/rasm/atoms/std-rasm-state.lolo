@@ -1,0 +1,297 @@
+app std-rasm-state [
+  version: "0.1.0",
+  description: "std-rasm-state — the Rasm kit's page state block: what a page paints in place of its content while it loads, when it has nothing to show, when something failed and when it has a notice. One `kind` (loading, empty, error, notice or hidden) set by the knob and, at runtime, by RASM_STATE_SET {id, kind, title, body, action}. loading paints pulsing skeleton bars in the state/skeleton/idle look. empty, error and notice paint an icon mark (state/mark/<kind>), a title, a body and an optional action button (state/action/idle, state/action/focused). hidden paints nothing and reports a height of 0. The title, the body and the action label RASM_STATE_SET carries are the program's own literal text; one it leaves empty falls back to the kind's catalog key (emptyTitle, errorBody, noticeTitle and so on, loadingLabel for the loading status) and the action button shows only when a literal action label exists or the `actionShown` knob is on (labelled by `actionKey`). Pressing the button (pointer release, or RASM_ACTIVATE from the keyboard) emits the `action` event (for example RETRY); RASM_FOCUS gives it the focused look and the focused flag. The region is announced to assistive technology as `status`, or `alert` for an error. RASM_MEASURED hands back the title, body and label sizes, so the block reports its whole height on RASM_EXTENT after every paint and its parent stack can size it. `align` center centres the block, start puts it on the reading edge; under rtl the bars, the mark, the text and the button mirror. RASM_ENTER plays its entry choreography.",
+  locales: [en, ar, sl]
+]
+
+type RasmRect = { x : number!, y : number!, w : number!, h : number! }
+type RasmPlaced = { id : string!, rect : RasmRect!, rotate : number }
+type RasmMaterial = { wgsl : string!, params : [number]!, live : boolean! }
+type RasmCorners = { radius : [number]!, kind : "round" | "bevel" | "notch" | "scoop" }
+type RasmSpring = { stiffness : number!, damping : number! }
+type RasmKeyframe = { at : number!, opacity : number, offsetY : number }
+type RasmAnimation = { durationMs : number!, startMs : number, loop : boolean!, keyframes : [RasmKeyframe]! }
+type RasmMeasureItem = { id : string!, width : number!, height : number!, lines : number! }
+type RasmText = { id : string!, key : MessageKey?, text : string?, x : number!, y : number!, z : number!, align : string!, baseline : string!, color : string?, font : string?, spring : RasmSpring?, width : number?, wrap : boolean?, measure : boolean?, role : string?, level : number?, animation : RasmAnimation? }
+type RasmShadow = { color : string!, blur : number!, offsetX : number, offsetY : number }
+type RasmBackdrop = { blur : number!, tint : string, saturate : number }
+type RasmLook = { fill : string, stroke : string, strokeWidth : number, corners : RasmCorners, shadow : RasmShadow, material : RasmMaterial, textColor : string, font : string, spring : RasmSpring, decor : string, backdrop : RasmBackdrop }
+
+type RasmEntryKey = { at : number!, opacity : number!, offsetX : number!, offsetY : number!, scale : number, rotate : number }
+type RasmEntryItem = { id : string!, durationMs : number!, keyframes : [RasmEntryKey]! }
+
+orbital RasmStateOrbital {
+  entity RasmStateRun [runtime] {
+    id : string!
+    entry : RasmEntryItem? @description "This block's entry from the announced style's choreography, null for the built-in one." = null
+    looks : Map string RasmLook @description "The announced look table." = {}
+    dir : "ltr" | "rtl" @description "The direction the surface announced." = "ltr"
+    rect : RasmRect @description "The rect RASM_PLACE gave this block, meaningful once hasRect." = { x: 0, y: 0, w: 0, h: 0 }
+    hasRect : boolean @description "True once RASM_PLACE gave this block a rect." = false
+    kind : string @description "What the block shows now: loading, empty, error, notice or hidden; set from the knob at INIT and by RASM_STATE_SET." = ""
+    title : string @description "The literal title RASM_STATE_SET gave, empty while the kind's catalog key shows." = ""
+    body : string @description "The literal body RASM_STATE_SET gave, empty while the kind's catalog key shows." = ""
+    action : string @description "The literal action label RASM_STATE_SET gave, empty while the actionKey knob (or no button) shows." = ""
+    focused : boolean @description "True while RASM_FOCUS names the action button." = false
+    titleH : number @description "The height RASM_MEASURED gave the title, 0 before it." = 0
+    bodyH : number @description "The height RASM_MEASURED gave the body, 0 before it." = 0
+    actionW : number @description "The width RASM_MEASURED gave the action label, 0 before it." = 0
+    enterIndex : number @description "This block's position in the RASM_ENTER order, -1 when it is not in it." = -1
+    enteredMs : number @description "The epoch-ms instant the entry animation started, 0 before it." = 0
+    staggerMs : number = 70
+    paints : number @description "Counts paints, so each paint in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
+  }
+
+  trait RasmState -> RasmStateRun [client] {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+        (set @entity.kind @config.kind)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit STATE_PAINT { n: @entity.paints })
+      RASM_DIRECTION -> ready
+        (set @entity.dir ?direction)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit STATE_PAINT { n: @entity.paints })
+      RASM_THEME -> ready
+        (set @entity.looks ?looks)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit STATE_PAINT { n: @entity.paints })
+      RASM_PLACE -> ready when (and (array/some ?placed (fn p (= @p.id @config.id))) (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (and @entity.hasRect (= @mine.rect.x @entity.rect.x) (= @mine.rect.y @entity.rect.y) (= @mine.rect.w @entity.rect.w) (= @mine.rect.h @entity.rect.h))))
+      RASM_PLACE -> ready when (and (array/some ?placed (fn p (= @p.id @config.id))) (not (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (and @entity.hasRect (= @mine.rect.x @entity.rect.x) (= @mine.rect.y @entity.rect.y) (= @mine.rect.w @entity.rect.w) (= @mine.rect.h @entity.rect.h)))))
+        (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) @mine.rect))
+        (set @entity.hasRect true)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit STATE_PAINT { n: @entity.paints })
+      RASM_PLACE -> ready when (not (array/some ?placed (fn p (= @p.id @config.id))))
+      RASM_STATE_SET -> ready when (and (= ?id @config.id) (!= (default ?kind "") ""))
+        (set @entity.kind ?kind)
+        (set @entity.title (default ?title ""))
+        (set @entity.body (default ?body ""))
+        (set @entity.action (default ?action ""))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit STATE_PAINT { n: @entity.paints })
+      RASM_STATE_SET -> ready when (and (= ?id @config.id) (= (default ?kind "") ""))
+        (set @entity.title (default ?title ""))
+        (set @entity.body (default ?body ""))
+        (set @entity.action (default ?action ""))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit STATE_PAINT { n: @entity.paints })
+      RASM_STATE_SET -> ready when (!= ?id @config.id)
+      RASM_ENTER -> ready when (array/includes ?order @config.id)
+        (set @entity.entry (array/find (default ?entries []) (fn e (= @e.id @config.id))))
+        (set @entity.enterIndex (array/indexOf ?order @config.id))
+        (set @entity.enteredMs (time/epoch-ms @now))
+        (set @entity.staggerMs ?staggerMs)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit STATE_PAINT { n: @entity.paints })
+      RASM_ENTER -> ready when (not (array/includes ?order @config.id))
+      RASM_FOCUS -> ready
+        (set @entity.focused (= ?id (str/concat @config.id ":action")))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit STATE_PAINT { n: @entity.paints })
+      RASM_ACTIVATE -> ready when (and (= ?id (str/concat @config.id ":action")) (or (!= @entity.action "") @config.actionShown))
+        (emit @config.action { })
+      RASM_ACTIVATE -> ready when (not (and (= ?id (str/concat @config.id ":action")) (or (!= @entity.action "") @config.actionShown)))
+      RASM_POINTER -> ready when (and (= ?kind "up") (= ?id (str/concat @config.id ":action")) (or (!= @entity.action "") @config.actionShown))
+        (emit @config.action { })
+      RASM_POINTER -> ready when (not (and (= ?kind "up") (= ?id (str/concat @config.id ":action")) (or (!= @entity.action "") @config.actionShown)))
+      RASM_MEASURED -> ready when (or (!= (let ((m (array/find ?items (fn it (= @it.id (str/concat @config.id ":title")))))) (if (= @m null) 0 @m.height)) @entity.titleH) (!= (let ((m (array/find ?items (fn it (= @it.id (str/concat @config.id ":body")))))) (if (= @m null) 0 @m.height)) @entity.bodyH) (!= (let ((m (array/find ?items (fn it (= @it.id (str/concat @config.id ":action:label")))))) (if (= @m null) 0 @m.width)) @entity.actionW))
+        (set @entity.titleH (let ((m (array/find ?items (fn it (= @it.id (str/concat @config.id ":title")))))) (if (= @m null) 0 @m.height)))
+        (set @entity.bodyH (let ((m (array/find ?items (fn it (= @it.id (str/concat @config.id ":body")))))) (if (= @m null) 0 @m.height)))
+        (set @entity.actionW (let ((m (array/find ?items (fn it (= @it.id (str/concat @config.id ":action:label")))))) (if (= @m null) 0 @m.width)))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit STATE_PAINT { n: @entity.paints })
+      RASM_MEASURED -> ready when (not (or (!= (let ((m (array/find ?items (fn it (= @it.id (str/concat @config.id ":title")))))) (if (= @m null) 0 @m.height)) @entity.titleH) (!= (let ((m (array/find ?items (fn it (= @it.id (str/concat @config.id ":body")))))) (if (= @m null) 0 @m.height)) @entity.bodyH) (!= (let ((m (array/find ?items (fn it (= @it.id (str/concat @config.id ":action:label")))))) (if (= @m null) 0 @m.width)) @entity.actionW)))
+      STATE_PAINT -> ready when (not @entity.hasRect)
+      STATE_PAINT -> ready when (and @entity.hasRect (or (<= @entity.rect.w 0) (= @entity.kind "") (= @entity.kind "hidden")))
+        (emit RASM_EXTENT { n: ?n, id: @config.id, w: @entity.rect.w, h: 0 })
+        (emit RASM_PAINT { n: ?n, id: @config.id, z: @config.z, nodes: [], texts: [] })
+      STATE_PAINT -> ready when (and @entity.hasRect (> @entity.rect.w 0) (= @entity.kind "loading"))
+        (let ((r @entity.rect) (rtl (= @entity.dir "rtl")) (n (array/len @config.barWidths)))
+          (let ((sk (default (object/get @entity.looks "state/skeleton/idle" null) {})) (iw (math/max 0 (- @r.w (* 2 @config.padX)))) (h (+ (* 2 @config.padY) (- (+ (* @n @config.barH) (* @n @config.barGap)) @config.barGap))))
+            (do
+              (emit RASM_EXTENT { n: ?n, id: @config.id, w: @r.w, h: @h })
+              (emit RASM_PAINT { n: ?n, id: @config.id, z: @config.z, texts: [{ id: (str/concat @config.id ":label"), key: @config.loadingLabel, x: @r.x, y: @r.y, z: @config.z, align: "left", baseline: "top", color: "rgba(0,0,0,0)", font: "400 1px body", measure: true }], nodes: (array/concat [{ type: draw-shape, id: @config.id, shape: rect, anchor: "top-left", position: { x: @r.x, y: @r.y, z: @config.z }, width: @r.w, height: @h, fill: "rgba(0,0,0,0)", hit: false, semantic: { role: "status", labelledBy: (str/concat @config.id ":label") } }] (array/map (array/range @n) (fn i (let ((bw (* @iw (default (array/nth @config.barWidths @i) 1)))) { type: draw-shape, id: (str/concat @config.id ":bar:" @i), shape: rect, anchor: "top-left", position: { x: (if @rtl (- (- (+ @r.x @r.w) @config.padX) @bw) (+ @r.x @config.padX)), y: (+ (+ @r.y @config.padY) (* @i (+ @config.barH @config.barGap))), z: @config.z }, width: @bw, height: @config.barH, fill: (default @sk.fill "muted"), corners: (default @sk.corners { radius: [6, 6, 6, 6], kind: "round" }), animation: { durationMs: 1200, loop: true, keyframes: [{ at: 0, opacity: 0.45, offsetY: 0 }, { at: 0.5, opacity: 1, offsetY: 0 }, { at: 1, opacity: 0.45, offsetY: 0 }] }, hit: false })))) }))))
+      STATE_PAINT -> ready when (and @entity.hasRect (> @entity.rect.w 0) (!= @entity.kind "") (!= @entity.kind "hidden") (!= @entity.kind "loading"))
+        (let ((r @entity.rect) (k @entity.kind) (rtl (= @entity.dir "rtl")) (st (= @config.align "start")))
+          (let ((pad @config.padX) (padY @config.padY) (gap @config.gap) (ms @config.markSize) (anim (if (>= @entity.enterIndex 0) (if (= @entity.entry null) { durationMs: (+ 520 (* @entity.enterIndex @entity.staggerMs)), startMs: @entity.enteredMs, loop: false, keyframes: [{ at: 0, opacity: 0, offsetY: 14 }, { at: (default (/ (* @entity.enterIndex @entity.staggerMs) (+ 520 (* @entity.enterIndex @entity.staggerMs))) 0), opacity: 0, offsetY: 14 }, { at: 1, opacity: 1, offsetY: 0 }] } { durationMs: @entity.entry.durationMs, startMs: @entity.enteredMs, loop: false, keyframes: @entity.entry.keyframes }) null)) (hasAct (or (!= @entity.action "") @config.actionShown)) (tlit (!= @entity.title "")) (blit (!= @entity.body "")) (alit (!= @entity.action "")))
+            (let ((iw (math/max 0 (- @r.w (* 2 @pad)))) (z @config.z)
+                  (mk (default (object/get @entity.looks (str/concat "state/mark/" @k) null) {}))
+                  (tl (default (object/get @entity.looks "state/title/idle" null) {}))
+                  (bl (default (object/get @entity.looks "state/body/idle" null) {}))
+                  (ac (default (object/get @entity.looks (if @entity.focused "state/action/focused" "state/action/idle") null) {}))
+                  (tk : MessageKey (if (= @k "empty") @config.emptyTitle (if (= @k "error") @config.errorTitle @config.noticeTitle)))
+                  (bk : MessageKey (if (= @k "empty") @config.emptyBody (if (= @k "error") @config.errorBody @config.noticeBody)))
+                  (ty (+ (+ (+ @r.y @padY) @ms) @gap)))
+              (let ((by (+ (+ @ty @entity.titleH) @config.textGap)))
+                (let ((tx (if @st (if @rtl (- (+ @r.x @r.w) @pad) (+ @r.x @pad)) (+ @r.x (/ @r.w 2))))
+                      (ta (if @st (if @rtl "right" "left") "center"))
+                      (mx (if @st (if @rtl (- (- (+ @r.x @r.w) @pad) @ms) (+ @r.x @pad)) (+ @r.x (/ (- @r.w @ms) 2))))
+                      (bw (math/max @config.actionMinW (+ @entity.actionW (* 2 @config.actionPadX))))
+                      (ay (+ (+ @by @entity.bodyH) @gap)))
+                  (let ((bx (if @st (if @rtl (- (- (+ @r.x @r.w) @pad) @bw) (+ @r.x @pad)) (+ @r.x (/ (- @r.w @bw) 2))))
+                        (h (- (+ (if @hasAct (+ @ay @config.actionH) (+ @by @entity.bodyH)) @padY) @r.y)))
+                    (let ((markNodes : [node] [{ type: draw-shape, id: (str/concat @config.id ":mark"), shape: rect, anchor: "top-left", position: { x: @mx, y: (+ @r.y @padY), z: @z }, width: @ms, height: @ms, fill: (default @mk.fill (if (= @k "error") "error" (if (= @k "notice") "primary" "muted"))), corners: { radius: [999, 999, 999, 999], kind: "round" }, animation: @anim, hit: false }, { type: draw-shape, id: (str/concat @config.id ":glyph"), shape: "path", anchor: "top-left", position: { x: (+ @mx (/ @ms 4)), y: (+ (+ @r.y @padY) (/ @ms 4)), z: (+ @z 1) }, d: (if (= @k "error") "M12 6 L12 13 M12 17 L12 18" (if (= @k "notice") "M12 11 L12 18 M12 6 L12 7" "M4 13 L8 13 L10 16 L14 16 L16 13 L20 13 L17 5 L7 5 Z M4 13 L4 19 L20 19 L20 13")), scale: (/ (/ @ms 2) 24), fill: "rgba(0,0,0,0)", stroke: (default @mk.textColor (if (= @k "empty") "muted-foreground" (if (= @k "error") "error-foreground" "primary-foreground"))), strokeWidth: 2, animation: @anim, hit: false }]))
+                      (let (                                                        (btn : [node] (if @hasAct [{ type: draw-shape, id: (str/concat @config.id ":action"), shape: rect, anchor: "top-left", position: { x: @bx, y: @ay, z: (+ @z 1) }, width: @bw, height: @config.actionH, fill: (default @ac.fill "primary"), stroke: (if @entity.focused (default @ac.stroke "foreground") (default @ac.stroke null)), strokeWidth: (if @entity.focused (default @ac.strokeWidth 3) (default @ac.strokeWidth null)), corners: (default @ac.corners { radius: [10, 10, 10, 10], kind: "round" }), animation: @anim, hit: true, semantic: { role: "button", labelledBy: (str/concat @config.id ":action:label"), disabled: false, order: 0, focused: @entity.focused } }] [])))
+                        (do
+                          (emit RASM_EXTENT { n: ?n, id: @config.id, w: @r.w, h: @h })
+                          (emit RASM_PAINT { n: ?n, id: @config.id, z: @z, texts: (array/concat [{ id: (str/concat @config.id ":title"), key: (if @tlit null @tk), text: (if @tlit @entity.title null), x: @tx, y: @ty, z: @z, align: @ta, baseline: "top", color: (default @tl.textColor "foreground"), font: (default @tl.font "700 18px display"), width: @iw, wrap: true, measure: true, role: "heading", level: 2, animation: @anim }, { id: (str/concat @config.id ":body"), key: (if @blit null @bk), text: (if @blit @entity.body null), x: @tx, y: @by, z: @z, align: @ta, baseline: "top", color: (default @bl.textColor "muted-foreground"), font: (default @bl.font "400 15px body"), width: @iw, wrap: true, measure: true, animation: @anim }] (if @hasAct [{ id: (str/concat @config.id ":action:label"), key: (if @alit null @config.actionKey), text: (if @alit @entity.action null), x: (+ @bx (/ @bw 2)), y: (+ @ay (/ @config.actionH 2)), z: (+ @z 2), align: "center", baseline: "middle", color: (default @ac.textColor "primary-foreground"), font: (default @ac.font "600 15px body"), wrap: false, measure: true, animation: @anim }] [])), nodes: (array/concat [{ type: draw-shape, id: @config.id, shape: rect, anchor: "top-left", position: { x: @r.x, y: @r.y, z: @z }, width: @r.w, height: @h, fill: "rgba(0,0,0,0)", hit: false, semantic: { role: (if (= @k "error") "alert" "status"), labelledBy: (str/concat @config.id ":title") } }] @markNodes @btn) }))))))))))
+    }
+
+    emits {
+      STATE_PAINT -> internal {
+        n : number!
+      }
+        @description "Repaint the block from the stored rect, kind, texts and looks."
+        @tier "internal"
+      RASM_PAINT -> external {
+        n : number!
+        id : string!
+        z : number!
+        nodes : [node]!
+        texts : [RasmText]!
+      }
+        @description "The block's whole paint: the skeleton bars, or the mark, title, body and action button, with the semantic region around them."
+        @tier "primary"
+      RASM_EXTENT -> external {
+        n : number!
+        id : string!
+        w : number!
+        h : number!
+      }
+        @description "The block's height after each paint (0 when hidden or unplaced wide), so a parent stack can size it."
+        @tier "primary"
+      @config.action -> external { }
+        @description "The action button was released over itself or activated from the keyboard."
+        @tier "domain"
+    }
+
+    listens {
+      RASM_DIRECTION { direction : "ltr" | "rtl"! }
+        @description "The surface's reading direction: the bars, the mark, the text and the button mirror under rtl."
+      RASM_THEME { name : string!  looks : Map string RasmLook! }
+        @description "Store the looks and repaint."
+      RASM_PLACE { placed : [RasmPlaced]!  n : number }
+        @description "Take this block's rect when it is placed and repaint."
+      RASM_ENTER { order : [string]!  staggerMs : number!  entries : [RasmEntryItem] }
+        @description "Play the entry choreography when this block's id is in the order."
+      RASM_STATE_SET { id : string!  kind : "loading" | "empty" | "error" | "notice" | "hidden"  title : string  body : string  action : string }
+        @description "Show this kind, with this literal title, body and action label, when the id is this block's, and repaint. A kind it leaves out keeps the current one; a title, body or action it leaves out brings back the kind's catalog key (no action label, no button unless actionShown)."
+      RASM_FOCUS { id : string! }
+        @description "Focus moved; the action button is focused when the id is its own, any other id clears it."
+      RASM_ACTIVATE { id : string! }
+        @description "Keyboard activation: the action event is emitted when the id is this block's action button and it has one."
+      RASM_POINTER { kind : "down" | "up" | "enter" | "leave" | "move"!  id : string!  x : number!  y : number! }
+        @description "A pointer release over the action button emits the action event."
+      RASM_MEASURED { items : [RasmMeasureItem]! }
+        @description "Canvas text measurements: the title and body heights and the action label width place the lines under each other, size the button and the block's reported height."
+    }
+
+    config {
+      id : string = "state"
+        @label "Id"
+        @description "The block's id: its RASM_PLACE key, paint id and the RASM_STATE_SET id it answers to."
+        @tier "domain"
+      kind : "loading" | "empty" | "error" | "notice" | "hidden" = "loading"
+        @label "Kind"
+        @description "What the block shows at INIT: loading paints skeleton bars, empty, error and notice paint a mark, title, body and optional action, hidden paints nothing. RASM_STATE_SET changes it at runtime."
+        @tier "domain"
+      action : event = STATE_ACTION
+        @label "Action"
+        @description "The event emitted when the action button is released or activated (for example RETRY)."
+        @tier "domain"
+      actionKey : MessageKey = "state.action.label"
+        @label "Action label key"
+        @description "The catalog key of the action button label shown when RASM_STATE_SET gave no literal label and actionShown is on."
+        @tier "presentation"
+      actionShown : boolean = false
+        @label "Show action"
+        @description "On, the action button shows with the actionKey label even when RASM_STATE_SET gave no literal label; off, it shows only for a literal label."
+        @tier "presentation"
+      loadingLabel : MessageKey = "state.loading.label"
+        @label "Loading label"
+        @description "The catalog key of the loading status read by assistive technology."
+        @tier "presentation"
+      emptyTitle : MessageKey = "state.empty.title"
+        @label "Empty title"
+        @description "The catalog key of the empty title shown when RASM_STATE_SET gave no literal one."
+        @tier "presentation"
+      emptyBody : MessageKey = "state.empty.body"
+        @label "Empty body"
+        @description "The catalog key of the empty body shown when RASM_STATE_SET gave no literal one."
+        @tier "presentation"
+      errorTitle : MessageKey = "state.error.title"
+        @label "Error title"
+        @description "The catalog key of the error title shown when RASM_STATE_SET gave no literal one."
+        @tier "presentation"
+      errorBody : MessageKey = "state.error.body"
+        @label "Error body"
+        @description "The catalog key of the error body shown when RASM_STATE_SET gave no literal one."
+        @tier "presentation"
+      noticeTitle : MessageKey = "state.notice.title"
+        @label "Notice title"
+        @description "The catalog key of the notice title shown when RASM_STATE_SET gave no literal one."
+        @tier "presentation"
+      noticeBody : MessageKey = "state.notice.body"
+        @label "Notice body"
+        @description "The catalog key of the notice body shown when RASM_STATE_SET gave no literal one."
+        @tier "presentation"
+      align : "center" | "start" = "center"
+        @label "Align"
+        @description "center centres the block in its rect; start puts the mark, text and button on the reading edge (the right under rtl)."
+        @tier "presentation"
+      barWidths : [number] = [1, 0.85, 0.6]
+        @label "Bar widths"
+        @description "The loading skeleton: one bar per entry, its width the entry times the room inside the padding."
+        @tier "presentation"
+      barH : number = 14
+        @label "Bar height"
+        @description "The height of a skeleton bar in px."
+        @tier "presentation"
+      barGap : number = 10
+        @label "Bar gap"
+        @description "The gap between skeleton bars in px."
+        @tier "presentation"
+      markSize : number = 44
+        @label "Mark size"
+        @description "The diameter of the icon mark in px."
+        @tier "presentation"
+      padX : number = 16
+        @label "Side padding"
+        @description "The padding at the reading edges, in px."
+        @tier "presentation"
+      padY : number = 16
+        @label "Vertical padding"
+        @description "The padding above and below the block, in px."
+        @tier "presentation"
+      gap : number = 12
+        @label "Gap"
+        @description "The gap between the mark, the text and the button, in px."
+        @tier "presentation"
+      textGap : number = 6
+        @label "Text gap"
+        @description "The gap between the title and the body, in px."
+        @tier "presentation"
+      actionH : number = 40
+        @label "Button height"
+        @description "The action button height in px."
+        @tier "presentation"
+      actionMinW : number = 120
+        @label "Button minimum width"
+        @description "The narrowest the action button is, in px."
+        @tier "presentation"
+      actionPadX : number = 20
+        @label "Button padding"
+        @description "The padding each side of the action label, in px."
+        @tier "presentation"
+      z : number = 0
+        @label "Z"
+        @description "Paint order on the surface."
+        @tier "presentation"
+    }
+  }
+
+  page boot as RasmStateStart -> RasmState
+}

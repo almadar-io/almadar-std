@@ -1,0 +1,463 @@
+{
+  "atom": "../ui/learning/atoms/std-learn-circuit.lolo",
+  "trait": "CircuitSim",
+  "cases": [
+    {
+      "id": "series 12 V over 2 + 4 ohm: Rtotal 6, I 2 A, P 24 W, drops 4 V and 8 V",
+      "config": {
+        "topology": "series",
+        "sourceVolts": 12,
+        "resistors": [
+          {
+            "key": "r1",
+            "label": "R1",
+            "min": 1,
+            "max": 20,
+            "step": 1,
+            "initial": 2
+          },
+          {
+            "key": "r2",
+            "label": "R2",
+            "min": 1,
+            "max": 20,
+            "step": 1,
+            "initial": 4
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "entity": {
+              "active": true
+            }
+          }
+        },
+        {
+          "from": "idle",
+          "event": "SOLVE",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "entity": {
+              "rTotal": 6,
+              "current": 2,
+              "power": 24,
+              "rows": [
+                {
+                  "key": "r1",
+                  "label": "R1",
+                  "resistance": 2,
+                  "volts": 4,
+                  "amps": 2,
+                  "x": 30
+                },
+                {
+                  "key": "r2",
+                  "label": "R2",
+                  "resistance": 4,
+                  "volts": 8,
+                  "amps": 2,
+                  "x": 100
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "parallel 2 ohm and 2 ohm at 6 V: Rtotal 1, I 6 A, 3 A each at 6 V",
+      "config": {
+        "topology": "parallel",
+        "sourceVolts": 6,
+        "resistors": [
+          {
+            "key": "a",
+            "label": "A",
+            "min": 1,
+            "max": 20,
+            "step": 1,
+            "initial": 2
+          },
+          {
+            "key": "b",
+            "label": "B",
+            "min": 1,
+            "max": 20,
+            "step": 1,
+            "initial": 2
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "entity": {
+              "active": true
+            }
+          }
+        },
+        {
+          "from": "idle",
+          "event": "SOLVE",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "entity": {
+              "rTotal": 1,
+              "current": 6,
+              "power": 36,
+              "rows": [
+                {
+                  "key": "a",
+                  "label": "A",
+                  "resistance": 2,
+                  "volts": 6,
+                  "amps": 3,
+                  "x": 30
+                },
+                {
+                  "key": "b",
+                  "label": "B",
+                  "resistance": 2,
+                  "volts": 6,
+                  "amps": 3,
+                  "x": 100
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "slider move recomputes: series 12 V, R2 moved 4 to 10 ohm gives Rtotal 12, I 1 A",
+      "config": {
+        "topology": "series",
+        "sourceVolts": 12,
+        "resistors": [
+          {
+            "key": "r1",
+            "label": "R1",
+            "min": 1,
+            "max": 20,
+            "step": 1,
+            "initial": 2
+          },
+          {
+            "key": "r2",
+            "label": "R2",
+            "min": 1,
+            "max": 20,
+            "step": 1,
+            "initial": 4
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "entity": {
+              "rTotal": 6
+            }
+          }
+        },
+        {
+          "from": "idle",
+          "event": "SOLVE",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "entity": {
+              "current": 2
+            }
+          }
+        },
+        {
+          "from": "idle",
+          "event": "SET_R",
+          "payload": {
+            "key": "r2",
+            "value": 10
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "resistors": [
+                {
+                  "key": "r1",
+                  "label": "R1",
+                  "min": 1,
+                  "max": 20,
+                  "step": 1,
+                  "value": 2
+                },
+                {
+                  "key": "r2",
+                  "label": "R2",
+                  "min": 1,
+                  "max": 20,
+                  "step": 1,
+                  "value": 10
+                }
+              ]
+            }
+          }
+        },
+        {
+          "from": "idle",
+          "event": "SOLVE",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "entity": {
+              "rTotal": 12,
+              "current": 1,
+              "power": 12
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: slider value above the range is clamped to the maximum",
+      "config": {
+        "topology": "series",
+        "sourceVolts": 12,
+        "resistors": [
+          {
+            "key": "r1",
+            "label": "R1",
+            "min": 1,
+            "max": 8,
+            "step": 1,
+            "initial": 2
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "fired": true
+          }
+        },
+        {
+          "from": "idle",
+          "event": "SET_R",
+          "payload": {
+            "key": "r1",
+            "value": 50
+          },
+          "expect": {
+            "fired": true
+          }
+        },
+        {
+          "from": "idle",
+          "event": "SOLVE",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "entity": {
+              "rTotal": 8,
+              "current": 1.5
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "RC charge: 10 V, 2 ohm, 1 F, dt 0.5: tau 2 s, Vc 2.5 V after one step then 4.375 V after two",
+      "config": {
+        "topology": "series",
+        "sourceVolts": 10,
+        "capacitance": 1,
+        "dt": 0.5,
+        "duration": 5,
+        "autoRun": true,
+        "resistors": [
+          {
+            "key": "r1",
+            "label": "R1",
+            "min": 1,
+            "max": 20,
+            "step": 1,
+            "initial": 2
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "entity": {
+              "running": true,
+              "vc": 0
+            }
+          }
+        },
+        {
+          "from": "idle",
+          "event": "ADVANCE",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "entity": {
+              "vc": 2.5,
+              "t": 0.5,
+              "running": true
+            }
+          }
+        },
+        {
+          "from": "idle",
+          "event": "SOLVE",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "entity": {
+              "current": 3.75,
+              "rows": [
+                {
+                  "key": "r1",
+                  "label": "R1",
+                  "resistance": 2,
+                  "volts": 7.5,
+                  "amps": 3.75,
+                  "x": 30
+                }
+              ]
+            }
+          }
+        },
+        {
+          "from": "idle",
+          "event": "ADVANCE",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "entity": {
+              "vc": 4.375,
+              "t": 1
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: without a capacitor ADVANCE does nothing",
+      "config": {
+        "topology": "series",
+        "sourceVolts": 10,
+        "capacitance": 0,
+        "autoRun": true,
+        "resistors": [
+          {
+            "key": "r1",
+            "label": "R1",
+            "min": 1,
+            "max": 20,
+            "step": 1,
+            "initial": 2
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "entity": {
+              "running": false
+            }
+          }
+        },
+        {
+          "from": "idle",
+          "event": "ADVANCE",
+          "payload": {},
+          "expect": {
+            "fired": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "RC reset returns the capacitor to empty and the clock to zero",
+      "config": {
+        "topology": "series",
+        "sourceVolts": 10,
+        "capacitance": 1,
+        "dt": 0.5,
+        "duration": 5,
+        "autoRun": true,
+        "resistors": [
+          {
+            "key": "r1",
+            "label": "R1",
+            "min": 1,
+            "max": 20,
+            "step": 1,
+            "initial": 2
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "fired": true
+          }
+        },
+        {
+          "from": "idle",
+          "event": "ADVANCE",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "entity": {
+              "vc": 2.5
+            }
+          }
+        },
+        {
+          "from": "idle",
+          "event": "RESET",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "entity": {
+              "vc": 0,
+              "t": 0,
+              "running": false
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

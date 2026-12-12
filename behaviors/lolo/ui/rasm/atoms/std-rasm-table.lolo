@@ -1,6 +1,6 @@
 app std-rasm-table [
   version: "0.1.0",
-  description: "std-rasm-table — a data table painted by one trait: a frame, a header band with each column's label, and one row per record with a divider, its cells written as text or as a pill (a rounded badge whose look follows the cell's tone, such as pending or approved). The composer declares the columns (a key, a message key label, a share of the width, a kind, and whether it is a wide column shown only from `wideAt`) and the rows (an id and its cells, each a column key, a message key and a pill tone). Steps change it over time: each step names the id whose RASM_ENTER (from a std-rasm-stream line or a std-rasm-presence group) triggers it and sets one cell of one row, optionally with a new tone; the row that changed is washed in the table/changed/idle look as it fades in, so a running system can be seen updating a record. Columns lay out from the reading start (mirrored under rtl). Looks (prefix `lookSet`, default table): table/frame/idle, table/header/idle (fill, text colour and font of the labels), table/row/idle (divider stroke, text colour and font of the cells), table/pill-<tone>/idle (pill fill, text colour and font) and table/changed/idle.",
+  description: "std-rasm-table — a data table painted by one trait: a frame, a header band with each column's label, and one row per record with a divider, its cells written as text or as a pill (a rounded badge whose look follows the cell's tone, such as pending or approved). The composer declares the columns (a key, a message key label, a share of the width, a kind, and whether it is a wide column shown only from `wideAt`) and the rows (an id and its cells, each a column key, a message key and a pill tone). Steps change it over time: each step names the id whose RASM_ENTER (from a std-rasm-stream line or a std-rasm-presence group) triggers it and sets one cell of one row, optionally with a new tone; the row that changed is washed in the table/changed/idle look as it fades in, so a running system can be seen updating a record. A cell may carry literal text (`literal`, the programs own data) instead of a message key; a step still overrides it. RASM_TABLE_ROWS {id, rows} replaces the rows with delivered ones, repaints and reports the new height by RASM_EXTENT; RASM_TABLE_LOADING {id} drops the rows and, with `skeleton` on, paints placeholder rows until they arrive. Columns lay out from the reading start (mirrored under rtl). Looks (prefix `lookSet`, default table): table/frame/idle, table/header/idle (fill, text colour and font of the labels), table/row/idle (divider stroke, text colour and font of the cells), table/pill-<tone>/idle (pill fill, text colour and font) and table/changed/idle.",
   locales: [en, ar, sl]
 ]
 
@@ -12,11 +12,11 @@ type RasmMaterial = { wgsl : string!, params : [number]!, live : boolean! }
 type RasmShadow = { color : string!, blur : number!, offsetX : number, offsetY : number }
 type RasmKeyframe = { at : number!, opacity : number, offsetY : number }
 type RasmAnimation = { durationMs : number!, loop : boolean!, keyframes : [RasmKeyframe]! }
-type RasmText = { id : string!, key : MessageKey!, x : number!, y : number!, z : number!, align : string!, baseline : string!, color : string?, font : string?, spring : RasmSpring?, width : number?, wrap : boolean?, measure : boolean?, role : string?, animation : RasmAnimation?, maxWidth : number? }
+type RasmText = { id : string!, key : MessageKey?, text : string?, x : number!, y : number!, z : number!, align : string!, baseline : string!, color : string?, font : string?, spring : RasmSpring?, width : number?, wrap : boolean?, measure : boolean?, role : string?, animation : RasmAnimation?, maxWidth : number? }
 type RasmLook = { fill : string, stroke : string, strokeWidth : number, corners : RasmCorners, shadow : RasmShadow, material : RasmMaterial, textColor : string, font : string, spring : RasmSpring, decor : string }
 type RasmKey = { k : MessageKey! }
 type RasmTableColumn = { key : string!, label : MessageKey!, share : number!, kind : "text" | "pill", wide : boolean }
-type RasmTableCell = { key : string!, text : MessageKey!, tone : string }
+type RasmTableCell = { key : string!, text : MessageKey, literal : string, tone : string }
 type RasmTableRow = { id : string!, cells : [RasmTableCell]! }
 type RasmTableStep = { on : string!, row : string!, key : string!, value : MessageKey!, tone : string }
 
@@ -28,6 +28,9 @@ orbital RasmTableOrbital {
     dir : "ltr" | "rtl" @description "The reading direction the surface announced: columns run from its start." = "ltr"
     applied : [RasmTableStep] @description "The steps applied so far, in order; the latest for a cell wins." = []
     changed : string @description "The id of the row the last step changed, washed as it fades in; empty before any step." = ""
+    rows : [RasmTableRow] @description "The rows RASM_TABLE_ROWS delivered; they replace the config rows once live." = []
+    live : boolean @description "RASM_TABLE_ROWS or RASM_TABLE_LOADING has reached this table: the rows shown are the delivered ones, not the config rows." = false
+    loading : boolean @description "RASM_TABLE_LOADING arrived and RASM_TABLE_ROWS has not: with `skeleton` on, placeholder rows paint." = false
     paints : number @description "Counts paints, so each paint in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
   }
 
@@ -48,6 +51,22 @@ orbital RasmTableOrbital {
         (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) null @mine.rect)))
         (set @entity.paints (+ @entity.paints 1))
         (emit TABLE_PAINT { n: @entity.paints })
+      RASM_TABLE_ROWS -> ready when (= ?id @config.id)
+        (set @entity.rows ?rows)
+        (set @entity.live true)
+        (set @entity.loading false)
+        (set @entity.changed "")
+        (set @entity.paints (+ @entity.paints 1))
+        (emit TABLE_PAINT { n: @entity.paints })
+      RASM_TABLE_ROWS -> ready when (!= ?id @config.id)
+      RASM_TABLE_LOADING -> ready when (= ?id @config.id)
+        (set @entity.rows [])
+        (set @entity.live true)
+        (set @entity.loading true)
+        (set @entity.changed "")
+        (set @entity.paints (+ @entity.paints 1))
+        (emit TABLE_PAINT { n: @entity.paints })
+      RASM_TABLE_LOADING -> ready when (!= ?id @config.id)
       RASM_ENTER -> ready when (and (!= @config.resetOn "") (array/includes ?order @config.resetOn))
         (set @entity.applied [])
         (set @entity.changed "")
@@ -60,22 +79,24 @@ orbital RasmTableOrbital {
         (emit TABLE_PAINT { n: @entity.paints })
       RASM_ENTER -> ready when (and (not (and (!= @config.resetOn "") (array/includes ?order @config.resetOn))) (not (array/some @config.steps (fn s (array/includes ?order @s.on)))))
       TABLE_PAINT -> ready when (!= @entity.rect null)
-        (let ((r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 })) (fr (default (object/get @entity.looks (str/concat @config.lookSet "/frame/idle") null) {})) (hd (default (object/get @entity.looks (str/concat @config.lookSet "/header/idle") null) {})) (rw (default (object/get @entity.looks (str/concat @config.lookSet "/row/idle") null) {})) (ch (default (object/get @entity.looks (str/concat @config.lookSet "/changed/idle") null) {})) (total (math/max 1 (array/reduce (array/filter @config.columns (fn cl (or (not (default @cl.wide false)) (>= (if (= @entity.rect null) 0 (default @entity.rect.w 0)) @config.wideAt)))) 0 (fn acc c (+ @acc @c.share))))) (inner (- @r.w (* 2 @config.padX))) (fade { durationMs: 420, loop: false, keyframes: [{ at: 0, opacity: 0, offsetY: 6 }, { at: 1, opacity: 1, offsetY: 0 }] }))
+        (let ((r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 })) (fr (default (object/get @entity.looks (str/concat @config.lookSet "/frame/idle") null) {})) (hd (default (object/get @entity.looks (str/concat @config.lookSet "/header/idle") null) {})) (rw (default (object/get @entity.looks (str/concat @config.lookSet "/row/idle") null) {})) (ch (default (object/get @entity.looks (str/concat @config.lookSet "/changed/idle") null) {})) (total (math/max 1 (array/reduce (array/filter @config.columns (fn cl (or (not (default @cl.wide false)) (>= (if (= @entity.rect null) 0 (default @entity.rect.w 0)) @config.wideAt)))) 0 (fn acc c (+ @acc @c.share))))) (ph (and @entity.loading @config.skeleton)) (rws (if (and @entity.loading @config.skeleton) (array/map (array/range (math/max 1 @config.skeletonCount)) (fn i { id: (str/concat "sk" @i), cells: [] })) (if @entity.live @entity.rows @config.rows))) (sk (default (object/get @entity.looks (str/concat @config.lookSet "/skeleton/idle") null) (default (object/get @entity.looks (str/concat @config.lookSet "/row/idle") null) {}))) (pulse { durationMs: 1200, loop: true, keyframes: [{ at: 0, opacity: 0.45, offsetY: 0 }, { at: 0.5, opacity: 1, offsetY: 0 }, { at: 1, opacity: 0.45, offsetY: 0 }] }) (inner (- @r.w (* 2 @config.padX))) (fade { durationMs: 420, loop: false, keyframes: [{ at: 0, opacity: 0, offsetY: 6 }, { at: 1, opacity: 1, offsetY: 0 }] }))
           (let ((cols (array/map (array/range (array/len (array/filter @config.columns (fn cl (or (not (default @cl.wide false)) (>= (if (= @entity.rect null) 0 (default @entity.rect.w 0)) @config.wideAt)))))) (fn i (let ((c (array/nth (array/filter @config.columns (fn cl (or (not (default @cl.wide false)) (>= (if (= @entity.rect null) 0 (default @entity.rect.w 0)) @config.wideAt)))) @i)) (before (array/reduce (array/filter (array/range (array/len (array/filter @config.columns (fn cl (or (not (default @cl.wide false)) (>= (if (= @entity.rect null) 0 (default @entity.rect.w 0)) @config.wideAt)))))) (fn j (< @j @i))) 0 (fn acc j (+ @acc (let ((cj (array/nth (array/filter @config.columns (fn cl (or (not (default @cl.wide false)) (>= (if (= @entity.rect null) 0 (default @entity.rect.w 0)) @config.wideAt)))) @j))) (if (= @cj null) 0 @cj.share))))))) (let ((w (* @inner (/ (default @c.share 0) @total))) (x0 (* @inner (/ @before @total)))) { c: @c, w: @w, x: (if (= @entity.dir "rtl") (- (+ @r.x @r.w) (+ @config.padX (+ @x0 @w))) (+ @r.x (+ @config.padX @x0))) }))))))
+            (do (emit RASM_EXTENT { n: ?n, id: @config.id, w: @r.w, h: (+ @config.headerH (* (array/len @rws) @config.rowH)) })
             (emit RASM_PAINT {
               id: @config.id,
               z: @config.z,
               texts: (array/concat
                 (array/map @cols (fn k { id: (str/concat @config.id ":head:" @k.c.key), key: (let ((kk (as { k: @k.c.label } RasmKey))) @kk.k), x: (if (= @entity.dir "rtl") (+ @k.x @k.w) @k.x), y: (+ @r.y (/ @config.headerH 2)), z: (+ @config.z 2), align: (if (= @entity.dir "rtl") "right" "left"), baseline: "middle", color: @hd.textColor, font: @hd.font, maxWidth: @k.w }))
-                (array/flatten (array/map (array/range (array/len @config.rows)) (fn ri (let ((row (array/nth @config.rows @ri))) (let ((cy (+ (+ @r.y @config.headerH) (+ (* @ri @config.rowH) (/ @config.rowH 2)))) (hot (and (!= @entity.changed "") (= @row.id @entity.changed)))) (array/map @cols (fn k (let ((ck (str/concat @row.id ":" @k.c.key)) (pill (= @k.c.kind "pill")) (cell (array/find @row.cells (fn c (= @c.key @k.c.key)))) (last (array/find (array/reverse @entity.applied) (fn s (and (= @s.row @row.id) (= @s.key @k.c.key))))) (lastT (array/find (array/reverse @entity.applied) (fn s (and (= @s.row @row.id) (= @s.key @k.c.key) (!= (default @s.tone "") "")))))) (let ((tone (if (= @lastT null) (if (= @cell null) "default" (default @cell.tone "default")) @lastT.tone))) (let ((pl (default (object/get @entity.looks (str/concat @config.lookSet "/pill-" @tone "/idle") null) {})) (pw (math/min @config.pillW (- @k.w 4)))) { id: (str/concat @config.id ":cell:" @ck), key: (let ((kk (as { k: (if (= @last null) (if (= @cell null) @config.blank @cell.text) @last.value) } RasmKey))) @kk.k), x: (if @pill (+ (if (= @entity.dir "rtl") (- (+ @k.x @k.w) @pw) @k.x) (/ @pw 2)) (if (= @entity.dir "rtl") (+ @k.x @k.w) @k.x)), y: @cy, z: (+ @config.z 4), align: (if @pill "center" (if (= @entity.dir "rtl") "right" "left")), baseline: "middle", color: (if @pill @pl.textColor @rw.textColor), font: (if @pill @pl.font @rw.font), maxWidth: (if @pill (- @pw 8) @k.w), animation: (if (and @hot (!= @last null)) @fade null) }))))))))))),
+                (array/filter (array/flatten (array/map (array/range (array/len @rws)) (fn ri (let ((row (array/nth @rws @ri))) (let ((cy (+ (+ @r.y @config.headerH) (+ (* @ri @config.rowH) (/ @config.rowH 2)))) (hot (and (!= @entity.changed "") (= @row.id @entity.changed)))) (array/map @cols (fn k (let ((ck (str/concat @row.id ":" @k.c.key)) (pill (= @k.c.kind "pill")) (cell (array/find @row.cells (fn c (= @c.key @k.c.key)))) (last (array/find (array/reverse @entity.applied) (fn s (and (= @s.row @row.id) (= @s.key @k.c.key))))) (lastT (array/find (array/reverse @entity.applied) (fn s (and (= @s.row @row.id) (= @s.key @k.c.key) (!= (default @s.tone "") ""))))) (lit (if (or @ph (not (= @last null)) (= @cell null)) "" (default @cell.literal "")))) (let ((tone (if (= @lastT null) (if (= @cell null) "default" (default @cell.tone "default")) @lastT.tone))) (let ((pl (default (object/get @entity.looks (str/concat @config.lookSet "/pill-" @tone "/idle") null) {})) (pw (math/min @config.pillW (- @k.w 4)))) { id: (str/concat @config.id ":cell:" @ck), key: (if (or @ph (!= @lit "")) null (let ((kk (as { k: (if (= @last null) (if (= @cell null) @config.blank (default @cell.text @config.blank)) @last.value) } RasmKey))) @kk.k)), text: (if (!= @lit "") @lit null), x: (if @pill (+ (if (= @entity.dir "rtl") (- (+ @k.x @k.w) @pw) @k.x) (/ @pw 2)) (if (= @entity.dir "rtl") (+ @k.x @k.w) @k.x)), y: @cy, z: (+ @config.z 4), align: (if @pill "center" (if (= @entity.dir "rtl") "right" "left")), baseline: "middle", color: (if @pill @pl.textColor @rw.textColor), font: (if @pill @pl.font @rw.font), maxWidth: (if @pill (- @pw 8) @k.w), animation: (if (and @hot (!= @last null)) @fade null) })))))))))) (fn t (or (!= @t.key null) (!= @t.text null))))),
               nodes: (array/concat
-                [{ type: draw-shape, id: (str/concat @config.id ":frame"), shape: rect, anchor: "top-left", position: { x: @r.x, y: @r.y, z: @config.z }, width: @r.w, height: (+ @config.headerH (* (array/len @config.rows) @config.rowH)), fill: @fr.fill, stroke: @fr.stroke, strokeWidth: @fr.strokeWidth, corners: @fr.corners, shadow: @fr.shadow, hit: false },
+                [{ type: draw-shape, id: (str/concat @config.id ":frame"), shape: rect, anchor: "top-left", position: { x: @r.x, y: @r.y, z: @config.z }, width: @r.w, height: (+ @config.headerH (* (array/len @rws) @config.rowH)), fill: @fr.fill, stroke: @fr.stroke, strokeWidth: @fr.strokeWidth, corners: @fr.corners, shadow: @fr.shadow, hit: false },
                  { type: draw-shape, id: (str/concat @config.id ":header"), shape: rect, anchor: "top-left", position: { x: @r.x, y: @r.y, z: (+ @config.z 1) }, width: @r.w, height: @config.headerH, fill: @hd.fill, stroke: @hd.stroke, strokeWidth: @hd.strokeWidth, corners: @hd.corners, hit: false }]
-                (array/flatten (array/map (array/range (array/len @config.rows)) (fn ri (let ((row (array/nth @config.rows @ri))) (let ((ry (+ (+ @r.y @config.headerH) (* @ri @config.rowH))) (hot (and (!= @entity.changed "") (= @row.id @entity.changed)))) (array/concat
+                (array/flatten (array/map (array/range (array/len @rws)) (fn ri (let ((row (array/nth @rws @ri))) (let ((ry (+ (+ @r.y @config.headerH) (* @ri @config.rowH))) (hot (and (!= @entity.changed "") (= @row.id @entity.changed)))) (array/concat
                   (if @hot [{ type: draw-shape, id: (str/concat @config.id ":changed"), shape: rect, anchor: "top-left", position: { x: (+ @r.x 1), y: @ry, z: (+ @config.z 1) }, width: (- @r.w 2), height: @config.rowH, fill: @ch.fill, stroke: @ch.stroke, strokeWidth: @ch.strokeWidth, corners: @ch.corners, animation: @fade, hit: false }] [])
                   (if (> @ri 0) [{ type: draw-shape, id: (str/concat @config.id ":rule:" @row.id), shape: rect, anchor: "top-left", position: { x: @r.x, y: @ry, z: (+ @config.z 2) }, width: @r.w, height: (default @rw.strokeWidth 1), fill: @rw.stroke, hit: false }] [])
-                  (array/flatten (array/map (array/filter @cols (fn k (= @k.c.kind "pill"))) (fn k (let ((ck (str/concat @row.id ":" @k.c.key)) (cell (array/find @row.cells (fn c (= @c.key @k.c.key)))) (lastT (array/find (array/reverse @entity.applied) (fn s (and (= @s.row @row.id) (= @s.key @k.c.key) (!= (default @s.tone "") "")))))) (let ((tone (if (= @lastT null) (if (= @cell null) "default" (default @cell.tone "default")) @lastT.tone))) (let ((pl (default (object/get @entity.looks (str/concat @config.lookSet "/pill-" @tone "/idle") null) {})) (pw (math/min @config.pillW (- @k.w 4)))) [{ type: draw-shape, id: (str/concat @config.id ":pill:" @ck), shape: rect, anchor: "top-left", position: { x: (if (= @entity.dir "rtl") (- (+ @k.x @k.w) @pw) @k.x), y: (+ @ry (/ (- @config.rowH @config.pillH) 2)), z: (+ @config.z 3) }, width: @pw, height: @config.pillH, fill: @pl.fill, stroke: @pl.stroke, strokeWidth: @pl.strokeWidth, corners: @pl.corners, animation: (if (and @hot (!= @lastT null)) @fade null), hit: false }])))))))))))))
-            })))
+                  (array/flatten (array/map (array/filter @cols (fn k (and (not @ph) (= @k.c.kind "pill")))) (fn k (let ((ck (str/concat @row.id ":" @k.c.key)) (cell (array/find @row.cells (fn c (= @c.key @k.c.key)))) (lastT (array/find (array/reverse @entity.applied) (fn s (and (= @s.row @row.id) (= @s.key @k.c.key) (!= (default @s.tone "") "")))))) (let ((tone (if (= @lastT null) (if (= @cell null) "default" (default @cell.tone "default")) @lastT.tone))) (let ((pl (default (object/get @entity.looks (str/concat @config.lookSet "/pill-" @tone "/idle") null) {})) (pw (math/min @config.pillW (- @k.w 4)))) [{ type: draw-shape, id: (str/concat @config.id ":pill:" @ck), shape: rect, anchor: "top-left", position: { x: (if (= @entity.dir "rtl") (- (+ @k.x @k.w) @pw) @k.x), y: (+ @ry (/ (- @config.rowH @config.pillH) 2)), z: (+ @config.z 3) }, width: @pw, height: @config.pillH, fill: @pl.fill, stroke: @pl.stroke, strokeWidth: @pl.strokeWidth, corners: @pl.corners, animation: (if (and @hot (!= @lastT null)) @fade null), hit: false }]))))))
+                  (if @ph (array/map @cols (fn k { type: draw-shape, id: (str/concat @config.id ":skeleton:" @row.id ":" @k.c.key), shape: rect, anchor: "top-left", position: { x: (if (= @entity.dir "rtl") (- (+ @k.x @k.w) (* @k.w 0.6)) @k.x), y: (+ @ry (/ (- @config.rowH 12) 2)), z: (+ @config.z 3) }, width: (* @k.w 0.6), height: 12, fill: @sk.fill, corners: @sk.corners, animation: @pulse, hit: false })) []))))))))
+            }))))
       TABLE_PAINT -> ready when (= @entity.rect null)
     }
 
@@ -85,6 +106,14 @@ orbital RasmTableOrbital {
       }
         @description "Repaint the table from the stored rect, looks and changed cells."
         @tier "internal"
+      RASM_EXTENT -> external {
+        n : number!
+        id : string!
+        w : number!
+        h : number!
+      }
+        @description "The table height after each paint: the header band plus every row, so a parent stack measures the table by it and grows or shrinks when RASM_TABLE_ROWS changes the row count."
+        @tier "primary"
       RASM_PAINT -> external {
         id : string!
         z : number!
@@ -104,6 +133,10 @@ orbital RasmTableOrbital {
         @description "Take the table's rect when it is placed."
       RASM_ENTER { order : [string]!  staggerMs : number }
         @description "An entry naming a step's `on` id applies that step: one cell (and tone) of one row changes and the row is washed."
+      RASM_TABLE_ROWS { id : string!  rows : [RasmTableRow]! }
+        @description "The table with this id takes these rows in place of its config rows, each cell carrying literal text (`literal`) or a catalog key (`text`), and repaints and reports its new height."
+      RASM_TABLE_LOADING { id : string! }
+        @description "The table with this id is loading its rows: it drops them and, with `skeleton` on, paints placeholder rows until RASM_TABLE_ROWS arrives."
     }
 
     config {
@@ -158,6 +191,14 @@ orbital RasmTableOrbital {
       blank : MessageKey = "table.blank"
         @label "Blank"
         @description "Written in a cell its row does not fill."
+        @tier "presentation"
+      skeleton : boolean = false
+        @label "Skeleton"
+        @description "After RASM_TABLE_LOADING and until RASM_TABLE_ROWS, paint pulsing placeholder rows in the table/skeleton/idle look (the row look fill when the theme declares none)."
+        @tier "presentation"
+      skeletonCount : number = 4
+        @label "Skeleton rows"
+        @description "How many placeholder rows the skeleton paints."
         @tier "presentation"
       wideAt : number = 520
         @label "Wide at"

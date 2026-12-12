@@ -1,0 +1,140 @@
+app std-markdown-blocks [
+  version: "0.1.0",
+  description: "std-markdown-blocks — markdown text as blocks, for a painter that does not parse. MARKDOWN_PARSE { key, text } answers MARKDOWN_BLOCKS { key, blocks }. A block is one of: heading (level 1 to 6, ATX `# ` or setext `===`/`---` underline), paragraph, bullet (an item of a `-`, `+` or `*` list, with its nesting depth from 0), numbered (an item of a `1.` or `1)` list, with the number as written and its depth), code (a fenced block of backticks or tildes: its language is the info line's first word and its content is verbatim, never parsed inline, with up to the fence's indent removed), quote (consecutive `>` lines, lazy continuations included, as one block of inline text) and rule (`---`, `***` or `___`, three or more, spaces allowed). A text block (heading, paragraph, bullet, numbered, quote) carries `spans`, its inline runs in order: plain, bold (`**x**` or `__x__`), italic (`*x*` or `_x_`; an underscore inside a word stays plain), code (`` `x` ``) and link (`[text](href)`); `content` is the spans' text joined. Lines of one block are joined with a single space. A lone `*` or an unclosed marker stays plain. Blocks follow CommonMark for these constructs; out of scope, and read as paragraph text: tables, raw HTML, images, footnotes, indented code, nested emphasis, backslash escapes, link titles and reference links, hard line breaks, blocks nested inside a quote or list item. Deterministic and pure: it reads only the text."
+]
+
+type MarkdownBlockKind = "heading" | "paragraph" | "bullet" | "numbered" | "code" | "quote" | "rule"
+type MarkdownSpanKind = "plain" | "bold" | "italic" | "code" | "link"
+type MarkdownSpan = { kind : MarkdownSpanKind!, text : string!, href : string! }
+type MarkdownBlock = { kind : MarkdownBlockKind!, level : number!, depth : number!, number : number!, language : string!, spans : [MarkdownSpan]!, content : string! }
+type MarkdownOpen = "none" | "paragraph" | "quote" | "bullet" | "numbered"
+type MarkdownMatch = { start : number!, end : number!, text : string! }
+type MarkdownScan = { blocks : [MarkdownBlock]!, open : MarkdownOpen!, lines : [string]!, depth : number!, number : number!, cols : [number]!, fence : string!, fenceIndent : number!, language : string! }
+type MarkdownInline = { pos : number!, spans : [MarkdownSpan]! }
+
+orbital MarkdownBlocksOrbital {
+  entity MarkdownParse [runtime] {
+    id : string!
+    count : number @description "How many blocks the last parse produced." = 0
+  }
+
+  trait MarkdownBlocks -> MarkdownParse [client] {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      MARKDOWN_PARSE -> ready
+        (let ((none : [MarkdownMatch] [])
+              (nomatch : MarkdownMatch { start: -1, end: -1, text: "" })
+              (noBlocks : [MarkdownBlock] [])
+              (noSpans : [MarkdownSpan] [])
+              (noLines : [string] [])
+              (noCols : [number] [])
+              (blank : MarkdownBlock { kind: "paragraph", level: 0, depth: 0, number: 0, language: "", spans: [], content: "" })
+              (start : MarkdownScan { blocks: [], open: "none", lines: [], depth: 0, number: 0, cols: [], fence: "", fenceIndent: 0, language: "" })
+              (source (str/replace-pattern ?text "\\r\\n|\\r" "\n")))
+          (let ((scan : MarkdownScan
+                  (array/reduce (str/split @source "\n") @start (fn acc raw
+                    (let ((trimmed (str/trim @raw))
+                          (flushed : [MarkdownBlock]
+                            (if (= @acc.open "none") @acc.blocks
+                              (array/append @acc.blocks { kind: (if (= @acc.open "bullet") "bullet" (if (= @acc.open "numbered") "numbered" @acc.open)), level: 0, depth: @acc.depth, number: @acc.number, language: "", spans: @noSpans, content: (str/join (array/filter @acc.lines (fn l (!= @l ""))) " ") })))
+                          (indent (let ((m (default (array/first (default (str/find-pattern @raw "\\S") @none)) @nomatch))) (if (< @m.start 0) 0 @m.start)))
+                          (fenceMark (default (array/first (default (str/find-pattern @raw "`{3,}|~{3,}") @none)) @nomatch))
+                          (fenceStart (default (array/first (default (str/find-pattern @raw "^ {0,3}(`{3,}[^`]*|~{3,}.*)$") @none)) @nomatch))
+                          (fenceClose (default (array/first (default (str/find-pattern @raw "^ {0,3}(`{3,}|~{3,})[ \\t]*$") @none)) @nomatch))
+                          (setext (default (array/first (default (str/find-pattern @raw "^ {0,3}(=+|-+)[ \\t]*$") @none)) @nomatch))
+                          (atx (default (array/first (default (str/find-pattern @raw "^ {0,3}#{1,6}([ \\t]|$)") @none)) @nomatch))
+                          (rule (default (array/first (default (str/find-pattern @raw "^ {0,3}((-[ \\t]*){3,}|(\\*[ \\t]*){3,}|(_[ \\t]*){3,})$") @none)) @nomatch))
+                          (bullet (default (array/first (default (str/find-pattern @raw "^ *[-+*] +\\S") @none)) @nomatch))
+                          (numbered (default (array/first (default (str/find-pattern @raw "^ *[0-9]{1,9}[.)] +\\S") @none)) @nomatch))
+                          (digits (default (array/first (default (str/find-pattern @raw "[0-9]+") @none)) @nomatch))
+                          (quote (default (array/first (default (str/find-pattern @raw "^ {0,3}>") @none)) @nomatch)))
+                      (let ((base : MarkdownScan { blocks: @flushed, open: "none", lines: @noLines, depth: 0, number: 0, cols: @acc.cols, fence: @acc.fence, fenceIndent: @acc.fenceIndent, language: @acc.language }))
+                        (if (!= @acc.fence "")
+                          (if (and (>= @fenceClose.start 0) (>= (str/len (str/trim @fenceClose.text)) (str/len @acc.fence)) (= (str/slice (str/trim @fenceClose.text) 0 1) (str/slice @acc.fence 0 1)))
+                            { blocks: (array/append @acc.blocks { kind: "code", level: 0, depth: 0, number: 0, language: @acc.language, spans: @noSpans, content: (str/join @acc.lines "\n") }), open: @acc.open, lines: @noLines, depth: @acc.depth, number: @acc.number, cols: @acc.cols, fence: "", fenceIndent: 0, language: "" }
+                            { blocks: @acc.blocks, open: @acc.open, lines: (array/append @acc.lines (str/slice @raw (math/min @indent @acc.fenceIndent))), depth: @acc.depth, number: @acc.number, cols: @acc.cols, fence: @acc.fence, fenceIndent: @acc.fenceIndent, language: @acc.language })
+                          (if (>= @fenceStart.start 0)
+                            (let ((info (str/trim (str/slice @raw @fenceMark.end)))
+                                  (word (default (array/first (default (str/find-pattern (str/trim (str/slice @raw @fenceMark.end)) "\\S+") @none)) @nomatch)))
+                              { blocks: @flushed, open: "none", lines: @noLines, depth: @acc.depth, number: @acc.number, cols: @noCols, fence: @fenceMark.text, fenceIndent: @fenceMark.start, language: (if (< @word.start 0) "" @word.text) })
+                            (if (= @trimmed "") @base
+                              (if (and (= @acc.open "paragraph") (>= @setext.start 0))
+                                { blocks: (array/append @acc.blocks { kind: "heading", level: (if (= (str/slice @trimmed 0 1) "=") 1 2), depth: 0, number: 0, language: "", spans: @noSpans, content: (str/join @acc.lines " ") }), open: "none", lines: @noLines, depth: @acc.depth, number: @acc.number, cols: @acc.cols, fence: @acc.fence, fenceIndent: @acc.fenceIndent, language: @acc.language }
+                                (if (>= @atx.start 0)
+                                  (let ((hashes (default (array/first (default (str/find-pattern @trimmed "^#+") @none)) @nomatch)))
+                                    { blocks: (array/append @flushed { kind: "heading", level: (str/len @hashes.text), depth: 0, number: 0, language: "", spans: @noSpans, content: (str/trim (str/replace-pattern (str/slice @trimmed (str/len @hashes.text)) "(^|[ \\t]+)#+[ \\t]*$" "")) }), open: "none", lines: @noLines, depth: @acc.depth, number: @acc.number, cols: @noCols, fence: @acc.fence, fenceIndent: @acc.fenceIndent, language: @acc.language })
+                                  (if (>= @rule.start 0)
+                                    { blocks: (array/append @flushed { kind: "rule", level: 0, depth: 0, number: 0, language: "", spans: @noSpans, content: "" }), open: "none", lines: @noLines, depth: @acc.depth, number: @acc.number, cols: @noCols, fence: @acc.fence, fenceIndent: @acc.fenceIndent, language: @acc.language }
+                                    (if (>= @bullet.start 0)
+                                      (let ((mark (default (array/first (default (str/find-pattern @raw "[-+*]") @none)) @nomatch)))
+                        (let ((inside (default (array/first (default (str/find-pattern @raw "\\S" @mark.end) @none)) @nomatch))
+                              (parents (array/filter @acc.cols (fn c (<= @c @indent)))))
+                          { blocks: @flushed, open: "bullet", lines: [(str/slice @raw @inside.start)], depth: (array/len @parents), number: 0, cols: (array/append @parents @inside.start), fence: @acc.fence, fenceIndent: @acc.fenceIndent, language: @acc.language }))
+                                      (if (and (>= @numbered.start 0) (or (!= @acc.open "paragraph") (= (default (str/to-int @digits.text) 0) 1)))
+                                        (let ((marker @digits))
+                                          (let ((inside (default (array/first (default (str/find-pattern @raw "\\S" (+ @digits.end 1)) @none)) @nomatch))
+                                                (parents (array/filter @acc.cols (fn c (<= @c @indent)))))
+                                            { blocks: @flushed, open: "numbered", lines: [(str/slice @raw @inside.start)], depth: (array/len @parents), number: (default (str/to-int @digits.text) 0), cols: (array/append @parents @inside.start), fence: @acc.fence, fenceIndent: @acc.fenceIndent, language: @acc.language }))
+                                        (if (>= @quote.start 0)
+                                          (let ((body (str/trim (str/replace-pattern @raw "^ {0,3}> ?" ""))))
+                                            (if (= @acc.open "quote")
+                                              { blocks: @acc.blocks, open: @acc.open, lines: (array/append @acc.lines @body), depth: @acc.depth, number: @acc.number, cols: @acc.cols, fence: @acc.fence, fenceIndent: @acc.fenceIndent, language: @acc.language }
+                                              { blocks: @flushed, open: "quote", lines: [@body], depth: @acc.depth, number: @acc.number, cols: @noCols, fence: @acc.fence, fenceIndent: @acc.fenceIndent, language: @acc.language }))
+                                          (if (!= @acc.open "none")
+                                            { blocks: @acc.blocks, open: @acc.open, lines: (array/append @acc.lines @trimmed), depth: @acc.depth, number: @acc.number, cols: @acc.cols, fence: @acc.fence, fenceIndent: @acc.fenceIndent, language: @acc.language }
+                                            { blocks: @flushed, open: "paragraph", lines: [@trimmed], depth: @acc.depth, number: @acc.number, cols: @noCols, fence: @acc.fence, fenceIndent: @acc.fenceIndent, language: @acc.language }))))))))))))))))
+            (let ((tailBlocks : [MarkdownBlock]
+                    (array/concat
+                      @scan.blocks
+                      (if (= @scan.open "none") @noBlocks [{ kind: @scan.open, level: 0, depth: @scan.depth, number: @scan.number, language: "", spans: @noSpans, content: (str/join (array/filter @scan.lines (fn l (!= @l ""))) " ") }])
+                      (if (= @scan.fence "") @noBlocks [{ kind: "code", level: 0, depth: 0, number: 0, language: @scan.language, spans: @noSpans, content: (str/join @scan.lines "\n") }]))))
+              (let ((blocks : [MarkdownBlock]
+                      (array/map @tailBlocks (fn block
+                        (if (or (= @block.kind "code") (= @block.kind "rule")) @block
+                          (let ((found : [MarkdownMatch]
+                                  (default (str/find-pattern @block.content "`[^`]+`|\\[[^\\]]+\\]\\([^)\\s]*\\)|\\*\\*[^*\\s]([^*]*[^*\\s])?\\*\\*|__[^_\\s]([^_]*[^_\\s])?__|\\*[^*\\s]([^*]*[^*\\s])?\\*|_[^_\\s]([^_]*[^_\\s])?_") @none))
+                                (begin : MarkdownInline { pos: 0, spans: @noSpans }))
+                            (let ((run : MarkdownInline
+                                    (array/reduce @found @begin (fn got m
+                                      (let ((first (str/slice @m.text 0 1))
+                                            (second (str/slice @m.text 1 2))
+                                            (before (if (> @m.start 0) (str/slice @block.content (- @m.start 1) @m.start) ""))
+                                            (after (str/slice @block.content @m.end (+ @m.end 1))))
+                                        (let ((wordy (or (> (array/len (default (str/find-pattern @before "[\\p{L}\\p{N}]") @none)) 0) (> (array/len (default (str/find-pattern @after "[\\p{L}\\p{N}]") @none)) 0))))
+                                          (if (or (< @m.start @got.pos) (and (= @first "_") @wordy) (and (= @first "_") (= @second "_") @wordy))
+                                            @got
+                                            (let ((gap (str/slice @block.content @got.pos @m.start))
+                                                  (marker (default (array/first (default (str/find-pattern @m.text "\\]\\(") @none)) @nomatch)))
+                                              (let ((lead : [MarkdownSpan] (if (= @gap "") @noSpans [{ kind: "plain", text: @gap, href: "" }]))
+                                                    (token : MarkdownSpan
+                                                      (if (= @first "`") { kind: "code", text: (str/slice @m.text 1 (- (str/len @m.text) 1)), href: "" }
+                                                        (if (= @first "[") { kind: "link", text: (str/slice @m.text 1 @marker.start), href: (str/slice @m.text (+ @marker.start 2) (- (str/len @m.text) 1)) }
+                                                          (if (= @first @second) { kind: "bold", text: (str/slice @m.text 2 (- (str/len @m.text) 2)), href: "" }
+                                                            { kind: "italic", text: (str/slice @m.text 1 (- (str/len @m.text) 1)), href: "" })))))
+                                                { pos: @m.end, spans: (array/concat @got.spans @lead [@token]) }))))))))
+                                  (tail (str/slice @block.content @run.pos)))
+                              (let ((spans : [MarkdownSpan] (array/concat @run.spans (if (= @tail "") @noSpans [{ kind: "plain", text: @tail, href: "" }]))))
+                                { kind: @block.kind, level: @block.level, depth: @block.depth, number: @block.number, language: @block.language, spans: @spans, content: (str/join (array/map @spans (fn s @s.text)) "") }))))))))
+                (do (set @entity.count (array/len @blocks))
+                  (emit MARKDOWN_BLOCKS { key: ?key, blocks: @blocks }))))))
+    }
+
+    emits {
+      MARKDOWN_BLOCKS -> external {
+        key : CallKey!
+        blocks : [MarkdownBlock]!
+      }
+        @description "The text's blocks, in order, for a painter."
+        @synonyms "parsed markdown, markdown blocks"
+        @tier "primary"
+    }
+
+    listens {
+      MARKDOWN_PARSE { key : CallKey!  text : string! }
+        @description "Parse markdown text into blocks with inline spans."
+        @synonyms "parse markdown"
+    }
+  }
+}

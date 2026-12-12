@@ -8,6 +8,26 @@ orbital PerturbOrbital {
     x : number!
     y : number!
   }
+  type PerturbForcing = {
+    key : string!
+    label : string!
+    unit : string
+    min : number!
+    max : number!
+    step : number!
+    initial : number!
+    weight : number!
+  }
+  type PerturbForcingState = {
+    key : string!
+    label : string!
+    unit : string!
+    min : number!
+    max : number!
+    step : number!
+    weight : number!
+    value : number!
+  }
   type PerturbCurve = {
     label : string
     color : string
@@ -21,6 +41,7 @@ orbital PerturbOrbital {
     t : number = 0
     value : number = 0
     setpoint : number = 0
+    forcingState : [PerturbForcingState] = []
     rate : number = 0
     running : boolean = false
     speed : number = 1
@@ -37,7 +58,8 @@ orbital PerturbOrbital {
         (set @entity.title @config.title)
         (set @entity.t 0)
         (set @entity.value @config.valueStart)
-        (set @entity.setpoint @config.setpointDefault)
+        (set @entity.forcingState (array/map @config.forcings (fn f { key: (object/get @f key), label: (object/get @f label), unit: (default (object/get @f unit) ""), min: (object/get @f min), max: (object/get @f max), step: (object/get @f step), weight: (object/get @f weight), value: (object/get @f initial) })))
+        (set @entity.setpoint (if (== @config.equilibrium "linear") (array/reduce @entity.forcingState @config.base (fn (acc s) (+ @acc (* (object/get @s weight) (object/get @s value))))) @config.setpointDefault))
         (set @entity.rate @config.rateDefault)
         (set @entity.running @config.autoRun)
         (set @entity.traceSamples [ { x: 0, y: @config.valueStart } ])
@@ -72,10 +94,18 @@ orbital PerturbOrbital {
                   ] },
                 { type: math-canvas, width: @config.width, height: @config.height, title: "", xMin: 0, xMax: @config.duration, yMin: @config.valueMin, yMax: @config.valueMax, showAxes: true, showGrid: true, gridStep: @config.gridStep, curves: @entity.curves, points: [], vectors: [], shapes: [], interactive: false, animate: false, keyMap: { Space: TOGGLE_RUN, KeyR: RESET } },
                 { type: stack, direction: vertical, gap: sm, children: [
-                    { type: stack, direction: vertical, gap: xs, children: [
-                        { type: typography, variant: caption, color: muted, content: (str/concat @config.setpointLabel ": " (math/round @entity.setpoint 1)) },
-                        { type: range-slider, min: @config.setpointMin, max: @config.setpointMax, step: @config.setpointStep, value: @entity.setpoint, showTooltip: true, action: "SET_POINT" }
-                      ] },
+                    (if (== @config.equilibrium "linear")
+                      { type: stack, direction: vertical, gap: sm, children: [
+                          { type: typography, variant: caption, color: muted, content: (str/concat @config.setpointLabel ": " (math/round @entity.setpoint 2)) },
+                          { type: stack, direction: vertical, gap: sm, children: (array/map @entity.forcingState (fn f { type: stack, direction: vertical, gap: xs, children: [
+                              { type: typography, variant: caption, color: muted, content: (str/concat (object/get @f label) ": " (math/round (object/get @f value) 2) " " (object/get @f unit)) },
+                              { type: range-slider, min: (object/get @f min), max: (object/get @f max), step: (object/get @f step), value: (object/get @f value), showTooltip: true, action: "SET_FORCING", actionPayload: { key: (object/get @f key) } }
+                            ] })) }
+                        ] }
+                      { type: stack, direction: vertical, gap: xs, children: [
+                          { type: typography, variant: caption, color: muted, content: (str/concat @config.setpointLabel ": " (math/round @entity.setpoint 1)) },
+                          { type: range-slider, min: @config.setpointMin, max: @config.setpointMax, step: @config.setpointStep, value: @entity.setpoint, showTooltip: true, action: "SET_POINT" }
+                        ] }),
                     { type: stack, direction: vertical, gap: xs, children: [
                         { type: typography, variant: caption, color: muted, content: (str/concat @config.rateLabel ": " (math/round @entity.rate 2)) },
                         { type: range-slider, min: @config.rateMin, max: @config.rateMax, step: @config.rateStep, value: @entity.rate, showTooltip: true, action: "SET_RATE" }
@@ -99,7 +129,8 @@ orbital PerturbOrbital {
         (set @entity.title @config.title)
         (set @entity.t 0)
         (set @entity.value @config.valueStart)
-        (set @entity.setpoint @config.setpointDefault)
+        (set @entity.forcingState (array/map @config.forcings (fn f { key: (object/get @f key), label: (object/get @f label), unit: (default (object/get @f unit) ""), min: (object/get @f min), max: (object/get @f max), step: (object/get @f step), weight: (object/get @f weight), value: (object/get @f initial) })))
+        (set @entity.setpoint (if (== @config.equilibrium "linear") (array/reduce @entity.forcingState @config.base (fn (acc s) (+ @acc (* (object/get @s weight) (object/get @s value))))) @config.setpointDefault))
         (set @entity.rate @config.rateDefault)
         (set @entity.running @config.autoRun)
         (set @entity.traceSamples [ { x: 0, y: @config.valueStart } ])
@@ -134,10 +165,18 @@ orbital PerturbOrbital {
                   ] },
                 { type: math-canvas, width: @config.width, height: @config.height, title: "", xMin: 0, xMax: @config.duration, yMin: @config.valueMin, yMax: @config.valueMax, showAxes: true, showGrid: true, gridStep: @config.gridStep, curves: @entity.curves, points: [], vectors: [], shapes: [], interactive: false, animate: false, keyMap: { Space: TOGGLE_RUN, KeyR: RESET } },
                 { type: stack, direction: vertical, gap: sm, children: [
-                    { type: stack, direction: vertical, gap: xs, children: [
-                        { type: typography, variant: caption, color: muted, content: (str/concat @config.setpointLabel ": " (math/round @entity.setpoint 1)) },
-                        { type: range-slider, min: @config.setpointMin, max: @config.setpointMax, step: @config.setpointStep, value: @entity.setpoint, showTooltip: true, action: "SET_POINT" }
-                      ] },
+                    (if (== @config.equilibrium "linear")
+                      { type: stack, direction: vertical, gap: sm, children: [
+                          { type: typography, variant: caption, color: muted, content: (str/concat @config.setpointLabel ": " (math/round @entity.setpoint 2)) },
+                          { type: stack, direction: vertical, gap: sm, children: (array/map @entity.forcingState (fn f { type: stack, direction: vertical, gap: xs, children: [
+                              { type: typography, variant: caption, color: muted, content: (str/concat (object/get @f label) ": " (math/round (object/get @f value) 2) " " (object/get @f unit)) },
+                              { type: range-slider, min: (object/get @f min), max: (object/get @f max), step: (object/get @f step), value: (object/get @f value), showTooltip: true, action: "SET_FORCING", actionPayload: { key: (object/get @f key) } }
+                            ] })) }
+                        ] }
+                      { type: stack, direction: vertical, gap: xs, children: [
+                          { type: typography, variant: caption, color: muted, content: (str/concat @config.setpointLabel ": " (math/round @entity.setpoint 1)) },
+                          { type: range-slider, min: @config.setpointMin, max: @config.setpointMax, step: @config.setpointStep, value: @entity.setpoint, showTooltip: true, action: "SET_POINT" }
+                        ] }),
                     { type: stack, direction: vertical, gap: xs, children: [
                         { type: typography, variant: caption, color: muted, content: (str/concat @config.rateLabel ": " (math/round @entity.rate 2)) },
                         { type: range-slider, min: @config.rateMin, max: @config.rateMax, step: @config.rateStep, value: @entity.rate, showTooltip: true, action: "SET_RATE" }
@@ -180,10 +219,18 @@ orbital PerturbOrbital {
                   ] },
                 { type: math-canvas, width: @config.width, height: @config.height, title: "", xMin: 0, xMax: @config.duration, yMin: @config.valueMin, yMax: @config.valueMax, showAxes: true, showGrid: true, gridStep: @config.gridStep, curves: @entity.curves, points: [], vectors: [], shapes: [], interactive: false, animate: false, keyMap: { Space: TOGGLE_RUN, KeyR: RESET } },
                 { type: stack, direction: vertical, gap: sm, children: [
-                    { type: stack, direction: vertical, gap: xs, children: [
-                        { type: typography, variant: caption, color: muted, content: (str/concat @config.setpointLabel ": " (math/round @entity.setpoint 1)) },
-                        { type: range-slider, min: @config.setpointMin, max: @config.setpointMax, step: @config.setpointStep, value: @entity.setpoint, showTooltip: true, action: "SET_POINT" }
-                      ] },
+                    (if (== @config.equilibrium "linear")
+                      { type: stack, direction: vertical, gap: sm, children: [
+                          { type: typography, variant: caption, color: muted, content: (str/concat @config.setpointLabel ": " (math/round @entity.setpoint 2)) },
+                          { type: stack, direction: vertical, gap: sm, children: (array/map @entity.forcingState (fn f { type: stack, direction: vertical, gap: xs, children: [
+                              { type: typography, variant: caption, color: muted, content: (str/concat (object/get @f label) ": " (math/round (object/get @f value) 2) " " (object/get @f unit)) },
+                              { type: range-slider, min: (object/get @f min), max: (object/get @f max), step: (object/get @f step), value: (object/get @f value), showTooltip: true, action: "SET_FORCING", actionPayload: { key: (object/get @f key) } }
+                            ] })) }
+                        ] }
+                      { type: stack, direction: vertical, gap: xs, children: [
+                          { type: typography, variant: caption, color: muted, content: (str/concat @config.setpointLabel ": " (math/round @entity.setpoint 1)) },
+                          { type: range-slider, min: @config.setpointMin, max: @config.setpointMax, step: @config.setpointStep, value: @entity.setpoint, showTooltip: true, action: "SET_POINT" }
+                        ] }),
                     { type: stack, direction: vertical, gap: xs, children: [
                         { type: typography, variant: caption, color: muted, content: (str/concat @config.rateLabel ": " (math/round @entity.rate 2)) },
                         { type: range-slider, min: @config.rateMin, max: @config.rateMax, step: @config.rateStep, value: @entity.rate, showTooltip: true, action: "SET_RATE" }
@@ -227,10 +274,18 @@ orbital PerturbOrbital {
                   ] },
                 { type: math-canvas, width: @config.width, height: @config.height, title: "", xMin: 0, xMax: @config.duration, yMin: @config.valueMin, yMax: @config.valueMax, showAxes: true, showGrid: true, gridStep: @config.gridStep, curves: @entity.curves, points: [], vectors: [], shapes: [], interactive: false, animate: false, keyMap: { Space: TOGGLE_RUN, KeyR: RESET } },
                 { type: stack, direction: vertical, gap: sm, children: [
-                    { type: stack, direction: vertical, gap: xs, children: [
-                        { type: typography, variant: caption, color: muted, content: (str/concat @config.setpointLabel ": " (math/round @entity.setpoint 1)) },
-                        { type: range-slider, min: @config.setpointMin, max: @config.setpointMax, step: @config.setpointStep, value: @entity.setpoint, showTooltip: true, action: "SET_POINT" }
-                      ] },
+                    (if (== @config.equilibrium "linear")
+                      { type: stack, direction: vertical, gap: sm, children: [
+                          { type: typography, variant: caption, color: muted, content: (str/concat @config.setpointLabel ": " (math/round @entity.setpoint 2)) },
+                          { type: stack, direction: vertical, gap: sm, children: (array/map @entity.forcingState (fn f { type: stack, direction: vertical, gap: xs, children: [
+                              { type: typography, variant: caption, color: muted, content: (str/concat (object/get @f label) ": " (math/round (object/get @f value) 2) " " (object/get @f unit)) },
+                              { type: range-slider, min: (object/get @f min), max: (object/get @f max), step: (object/get @f step), value: (object/get @f value), showTooltip: true, action: "SET_FORCING", actionPayload: { key: (object/get @f key) } }
+                            ] })) }
+                        ] }
+                      { type: stack, direction: vertical, gap: xs, children: [
+                          { type: typography, variant: caption, color: muted, content: (str/concat @config.setpointLabel ": " (math/round @entity.setpoint 1)) },
+                          { type: range-slider, min: @config.setpointMin, max: @config.setpointMax, step: @config.setpointStep, value: @entity.setpoint, showTooltip: true, action: "SET_POINT" }
+                        ] }),
                     { type: stack, direction: vertical, gap: xs, children: [
                         { type: typography, variant: caption, color: muted, content: (str/concat @config.rateLabel ": " (math/round @entity.rate 2)) },
                         { type: range-slider, min: @config.rateMin, max: @config.rateMax, step: @config.rateStep, value: @entity.rate, showTooltip: true, action: "SET_RATE" }
@@ -273,10 +328,18 @@ orbital PerturbOrbital {
                   ] },
                 { type: math-canvas, width: @config.width, height: @config.height, title: "", xMin: 0, xMax: @config.duration, yMin: @config.valueMin, yMax: @config.valueMax, showAxes: true, showGrid: true, gridStep: @config.gridStep, curves: @entity.curves, points: [], vectors: [], shapes: [], interactive: false, animate: false, keyMap: { Space: TOGGLE_RUN, KeyR: RESET } },
                 { type: stack, direction: vertical, gap: sm, children: [
-                    { type: stack, direction: vertical, gap: xs, children: [
-                        { type: typography, variant: caption, color: muted, content: (str/concat @config.setpointLabel ": " (math/round @entity.setpoint 1)) },
-                        { type: range-slider, min: @config.setpointMin, max: @config.setpointMax, step: @config.setpointStep, value: @entity.setpoint, showTooltip: true, action: "SET_POINT" }
-                      ] },
+                    (if (== @config.equilibrium "linear")
+                      { type: stack, direction: vertical, gap: sm, children: [
+                          { type: typography, variant: caption, color: muted, content: (str/concat @config.setpointLabel ": " (math/round @entity.setpoint 2)) },
+                          { type: stack, direction: vertical, gap: sm, children: (array/map @entity.forcingState (fn f { type: stack, direction: vertical, gap: xs, children: [
+                              { type: typography, variant: caption, color: muted, content: (str/concat (object/get @f label) ": " (math/round (object/get @f value) 2) " " (object/get @f unit)) },
+                              { type: range-slider, min: (object/get @f min), max: (object/get @f max), step: (object/get @f step), value: (object/get @f value), showTooltip: true, action: "SET_FORCING", actionPayload: { key: (object/get @f key) } }
+                            ] })) }
+                        ] }
+                      { type: stack, direction: vertical, gap: xs, children: [
+                          { type: typography, variant: caption, color: muted, content: (str/concat @config.setpointLabel ": " (math/round @entity.setpoint 1)) },
+                          { type: range-slider, min: @config.setpointMin, max: @config.setpointMax, step: @config.setpointStep, value: @entity.setpoint, showTooltip: true, action: "SET_POINT" }
+                        ] }),
                     { type: stack, direction: vertical, gap: xs, children: [
                         { type: typography, variant: caption, color: muted, content: (str/concat @config.rateLabel ": " (math/round @entity.rate 2)) },
                         { type: range-slider, min: @config.rateMin, max: @config.rateMax, step: @config.rateStep, value: @entity.rate, showTooltip: true, action: "SET_RATE" }
@@ -320,10 +383,18 @@ orbital PerturbOrbital {
                   ] },
                 { type: math-canvas, width: @config.width, height: @config.height, title: "", xMin: 0, xMax: @config.duration, yMin: @config.valueMin, yMax: @config.valueMax, showAxes: true, showGrid: true, gridStep: @config.gridStep, curves: @entity.curves, points: [], vectors: [], shapes: [], interactive: false, animate: false, keyMap: { Space: TOGGLE_RUN, KeyR: RESET } },
                 { type: stack, direction: vertical, gap: sm, children: [
-                    { type: stack, direction: vertical, gap: xs, children: [
-                        { type: typography, variant: caption, color: muted, content: (str/concat @config.setpointLabel ": " (math/round @entity.setpoint 1)) },
-                        { type: range-slider, min: @config.setpointMin, max: @config.setpointMax, step: @config.setpointStep, value: @entity.setpoint, showTooltip: true, action: "SET_POINT" }
-                      ] },
+                    (if (== @config.equilibrium "linear")
+                      { type: stack, direction: vertical, gap: sm, children: [
+                          { type: typography, variant: caption, color: muted, content: (str/concat @config.setpointLabel ": " (math/round @entity.setpoint 2)) },
+                          { type: stack, direction: vertical, gap: sm, children: (array/map @entity.forcingState (fn f { type: stack, direction: vertical, gap: xs, children: [
+                              { type: typography, variant: caption, color: muted, content: (str/concat (object/get @f label) ": " (math/round (object/get @f value) 2) " " (object/get @f unit)) },
+                              { type: range-slider, min: (object/get @f min), max: (object/get @f max), step: (object/get @f step), value: (object/get @f value), showTooltip: true, action: "SET_FORCING", actionPayload: { key: (object/get @f key) } }
+                            ] })) }
+                        ] }
+                      { type: stack, direction: vertical, gap: xs, children: [
+                          { type: typography, variant: caption, color: muted, content: (str/concat @config.setpointLabel ": " (math/round @entity.setpoint 1)) },
+                          { type: range-slider, min: @config.setpointMin, max: @config.setpointMax, step: @config.setpointStep, value: @entity.setpoint, showTooltip: true, action: "SET_POINT" }
+                        ] }),
                     { type: stack, direction: vertical, gap: xs, children: [
                         { type: typography, variant: caption, color: muted, content: (str/concat @config.rateLabel ": " (math/round @entity.rate 2)) },
                         { type: range-slider, min: @config.rateMin, max: @config.rateMax, step: @config.rateStep, value: @entity.rate, showTooltip: true, action: "SET_RATE" }
@@ -341,7 +412,8 @@ orbital PerturbOrbital {
       RESET -> idle when (== @entity.active true)
         (set @entity.t 0)
         (set @entity.value @config.valueStart)
-        (set @entity.setpoint @config.setpointDefault)
+        (set @entity.forcingState (array/map @config.forcings (fn f { key: (object/get @f key), label: (object/get @f label), unit: (default (object/get @f unit) ""), min: (object/get @f min), max: (object/get @f max), step: (object/get @f step), weight: (object/get @f weight), value: (object/get @f initial) })))
+        (set @entity.setpoint (if (== @config.equilibrium "linear") (array/reduce @entity.forcingState @config.base (fn (acc s) (+ @acc (* (object/get @s weight) (object/get @s value))))) @config.setpointDefault))
         (set @entity.rate @config.rateDefault)
         (set @entity.running false)
         (set @entity.traceSamples [ { x: 0, y: @config.valueStart } ])
@@ -376,10 +448,18 @@ orbital PerturbOrbital {
                   ] },
                 { type: math-canvas, width: @config.width, height: @config.height, title: "", xMin: 0, xMax: @config.duration, yMin: @config.valueMin, yMax: @config.valueMax, showAxes: true, showGrid: true, gridStep: @config.gridStep, curves: @entity.curves, points: [], vectors: [], shapes: [], interactive: false, animate: false, keyMap: { Space: TOGGLE_RUN, KeyR: RESET } },
                 { type: stack, direction: vertical, gap: sm, children: [
-                    { type: stack, direction: vertical, gap: xs, children: [
-                        { type: typography, variant: caption, color: muted, content: (str/concat @config.setpointLabel ": " (math/round @entity.setpoint 1)) },
-                        { type: range-slider, min: @config.setpointMin, max: @config.setpointMax, step: @config.setpointStep, value: @entity.setpoint, showTooltip: true, action: "SET_POINT" }
-                      ] },
+                    (if (== @config.equilibrium "linear")
+                      { type: stack, direction: vertical, gap: sm, children: [
+                          { type: typography, variant: caption, color: muted, content: (str/concat @config.setpointLabel ": " (math/round @entity.setpoint 2)) },
+                          { type: stack, direction: vertical, gap: sm, children: (array/map @entity.forcingState (fn f { type: stack, direction: vertical, gap: xs, children: [
+                              { type: typography, variant: caption, color: muted, content: (str/concat (object/get @f label) ": " (math/round (object/get @f value) 2) " " (object/get @f unit)) },
+                              { type: range-slider, min: (object/get @f min), max: (object/get @f max), step: (object/get @f step), value: (object/get @f value), showTooltip: true, action: "SET_FORCING", actionPayload: { key: (object/get @f key) } }
+                            ] })) }
+                        ] }
+                      { type: stack, direction: vertical, gap: xs, children: [
+                          { type: typography, variant: caption, color: muted, content: (str/concat @config.setpointLabel ": " (math/round @entity.setpoint 1)) },
+                          { type: range-slider, min: @config.setpointMin, max: @config.setpointMax, step: @config.setpointStep, value: @entity.setpoint, showTooltip: true, action: "SET_POINT" }
+                        ] }),
                     { type: stack, direction: vertical, gap: xs, children: [
                         { type: typography, variant: caption, color: muted, content: (str/concat @config.rateLabel ": " (math/round @entity.rate 2)) },
                         { type: range-slider, min: @config.rateMin, max: @config.rateMax, step: @config.rateStep, value: @entity.rate, showTooltip: true, action: "SET_RATE" }
@@ -394,7 +474,7 @@ orbital PerturbOrbital {
         })
         (emit SIM_RESET { valueStart: @config.valueStart })
 
-      SET_POINT -> idle when (== @entity.active true)
+      SET_POINT -> idle when (and (== @entity.active true) (== @config.equilibrium "setpoint"))
         (set @entity.setpoint (math/clamp ?value @config.setpointMin @config.setpointMax))
         (set @entity.curves [
           { label: @config.setpointLabel, color: @config.setpointColor, samples: [ { x: 0, y: @entity.setpoint }, { x: @config.duration, y: @entity.setpoint } ] },
@@ -427,10 +507,18 @@ orbital PerturbOrbital {
                   ] },
                 { type: math-canvas, width: @config.width, height: @config.height, title: "", xMin: 0, xMax: @config.duration, yMin: @config.valueMin, yMax: @config.valueMax, showAxes: true, showGrid: true, gridStep: @config.gridStep, curves: @entity.curves, points: [], vectors: [], shapes: [], interactive: false, animate: false, keyMap: { Space: TOGGLE_RUN, KeyR: RESET } },
                 { type: stack, direction: vertical, gap: sm, children: [
-                    { type: stack, direction: vertical, gap: xs, children: [
-                        { type: typography, variant: caption, color: muted, content: (str/concat @config.setpointLabel ": " (math/round @entity.setpoint 1)) },
-                        { type: range-slider, min: @config.setpointMin, max: @config.setpointMax, step: @config.setpointStep, value: @entity.setpoint, showTooltip: true, action: "SET_POINT" }
-                      ] },
+                    (if (== @config.equilibrium "linear")
+                      { type: stack, direction: vertical, gap: sm, children: [
+                          { type: typography, variant: caption, color: muted, content: (str/concat @config.setpointLabel ": " (math/round @entity.setpoint 2)) },
+                          { type: stack, direction: vertical, gap: sm, children: (array/map @entity.forcingState (fn f { type: stack, direction: vertical, gap: xs, children: [
+                              { type: typography, variant: caption, color: muted, content: (str/concat (object/get @f label) ": " (math/round (object/get @f value) 2) " " (object/get @f unit)) },
+                              { type: range-slider, min: (object/get @f min), max: (object/get @f max), step: (object/get @f step), value: (object/get @f value), showTooltip: true, action: "SET_FORCING", actionPayload: { key: (object/get @f key) } }
+                            ] })) }
+                        ] }
+                      { type: stack, direction: vertical, gap: xs, children: [
+                          { type: typography, variant: caption, color: muted, content: (str/concat @config.setpointLabel ": " (math/round @entity.setpoint 1)) },
+                          { type: range-slider, min: @config.setpointMin, max: @config.setpointMax, step: @config.setpointStep, value: @entity.setpoint, showTooltip: true, action: "SET_POINT" }
+                        ] }),
                     { type: stack, direction: vertical, gap: xs, children: [
                         { type: typography, variant: caption, color: muted, content: (str/concat @config.rateLabel ": " (math/round @entity.rate 2)) },
                         { type: range-slider, min: @config.rateMin, max: @config.rateMax, step: @config.rateStep, value: @entity.rate, showTooltip: true, action: "SET_RATE" }
@@ -443,7 +531,67 @@ orbital PerturbOrbital {
               ] }
           ]
         })
-        (emit SETPOINT_CHANGED { setpoint: @entity.setpoint })
+        
+      SET_FORCING -> idle when (and (== @entity.active true) (== @config.equilibrium "linear"))
+        (set @entity.forcingState (array/map @entity.forcingState (fn s (if (== (object/get @s key) ?key) { key: (object/get @s key), label: (object/get @s label), unit: (object/get @s unit), min: (object/get @s min), max: (object/get @s max), step: (object/get @s step), weight: (object/get @s weight), value: (math/clamp ?value (object/get @s min) (object/get @s max)) } @s))))
+        (set @entity.setpoint (array/reduce @entity.forcingState @config.base (fn (acc s) (+ @acc (* (object/get @s weight) (object/get @s value))))))
+        (set @entity.curves [
+          { label: @config.setpointLabel, color: @config.setpointColor, samples: [ { x: 0, y: @entity.setpoint }, { x: @config.duration, y: @entity.setpoint } ] },
+          { label: @config.valueLabel, color: @config.valueColor, samples: @entity.traceSamples }
+        ])
+        (render-ui main {
+          type: box
+          padding: md
+          children: [
+            { type: stack, direction: vertical, gap: md, children: [
+                { type: stack, direction: horizontal, justify: between, align: start, gap: md, children: [
+                    { type: stack, direction: vertical, gap: xs, children: [
+                        { type: typography, variant: h4, content: @entity.title },
+                        (if (== @config.summary "") null { type: typography, variant: body2, color: muted, content: @config.summary })
+                      ] },
+                    { type: badge, label: (if (>= @entity.t @config.duration) "Done" (if @entity.running "Running" "Paused")), variant: (if (>= @entity.t @config.duration) "success" (if @entity.running "primary" "neutral")) }
+                  ] },
+                { type: stack, direction: horizontal, align: center, gap: sm, wrap: true, children: [
+                    (if @entity.running { type: button, action: TOGGLE_RUN, label: (i18n/t "pause"), icon: "pause", variant: primary, aria-pressed: "true" } { type: button, action: TOGGLE_RUN, label: (i18n/t "play"), icon: "play", variant: primary, aria-pressed: "false", disabled: (>= @entity.t @config.duration) }),
+                    { type: button, action: RESET, label: (i18n/t "reset"), icon: "rotate-ccw", variant: ghost },
+                    { type: button, action: SHOCK, actionPayload: { delta: @config.shockSize }, label: @config.shockUpLabel, variant: secondary, size: sm },
+                    { type: button, action: SHOCK, actionPayload: { delta: (- 0 @config.shockSize) }, label: @config.shockDownLabel, variant: secondary, size: sm },
+                    { type: stack, direction: horizontal, align: center, gap: xs, role: "group", aria-label: "Speed", children: [
+                        { type: button, action: SPEED_SET, actionPayload: { speed: 0.5 }, label: (i18n/t "speed05"), size: sm, variant: (if (== @entity.speed 0.5) "secondary" "ghost"), aria-pressed: (if (== @entity.speed 0.5) "true" "false") },
+                        { type: button, action: SPEED_SET, actionPayload: { speed: 1 }, label: (i18n/t "speed1"), size: sm, variant: (if (== @entity.speed 1) "secondary" "ghost"), aria-pressed: (if (== @entity.speed 1) "true" "false") },
+                        { type: button, action: SPEED_SET, actionPayload: { speed: 2 }, label: (i18n/t "speed2"), size: sm, variant: (if (== @entity.speed 2) "secondary" "ghost"), aria-pressed: (if (== @entity.speed 2) "true" "false") },
+                        { type: button, action: SPEED_SET, actionPayload: { speed: 4 }, label: (i18n/t "speed4"), size: sm, variant: (if (== @entity.speed 4) "secondary" "ghost"), aria-pressed: (if (== @entity.speed 4) "true" "false") }
+                      ] },
+                    { type: typography, variant: caption, color: muted, content: (str/concat "t = " (math/round @entity.t 1) " of " @config.duration) }
+                  ] },
+                { type: math-canvas, width: @config.width, height: @config.height, title: "", xMin: 0, xMax: @config.duration, yMin: @config.valueMin, yMax: @config.valueMax, showAxes: true, showGrid: true, gridStep: @config.gridStep, curves: @entity.curves, points: [], vectors: [], shapes: [], interactive: false, animate: false, keyMap: { Space: TOGGLE_RUN, KeyR: RESET } },
+                { type: stack, direction: vertical, gap: sm, children: [
+                    (if (== @config.equilibrium "linear")
+                      { type: stack, direction: vertical, gap: sm, children: [
+                          { type: typography, variant: caption, color: muted, content: (str/concat @config.setpointLabel ": " (math/round @entity.setpoint 2)) },
+                          { type: stack, direction: vertical, gap: sm, children: (array/map @entity.forcingState (fn f { type: stack, direction: vertical, gap: xs, children: [
+                              { type: typography, variant: caption, color: muted, content: (str/concat (object/get @f label) ": " (math/round (object/get @f value) 2) " " (object/get @f unit)) },
+                              { type: range-slider, min: (object/get @f min), max: (object/get @f max), step: (object/get @f step), value: (object/get @f value), showTooltip: true, action: "SET_FORCING", actionPayload: { key: (object/get @f key) } }
+                            ] })) }
+                        ] }
+                      { type: stack, direction: vertical, gap: xs, children: [
+                          { type: typography, variant: caption, color: muted, content: (str/concat @config.setpointLabel ": " (math/round @entity.setpoint 1)) },
+                          { type: range-slider, min: @config.setpointMin, max: @config.setpointMax, step: @config.setpointStep, value: @entity.setpoint, showTooltip: true, action: "SET_POINT" }
+                        ] }),
+                    { type: stack, direction: vertical, gap: xs, children: [
+                        { type: typography, variant: caption, color: muted, content: (str/concat @config.rateLabel ": " (math/round @entity.rate 2)) },
+                        { type: range-slider, min: @config.rateMin, max: @config.rateMax, step: @config.rateStep, value: @entity.rate, showTooltip: true, action: "SET_RATE" }
+                      ] }
+                  ] },
+                { type: stack, direction: vertical, gap: xs, children: [
+                    { type: typography, variant: body, content: @config.taskText },
+                    { type: typography, variant: caption, color: muted, content: (str/concat @config.valueLabel " = " (math/round @entity.value 2) " · deviation " (math/round (- @entity.value @entity.setpoint) 2)) }
+                  ] }
+              ] }
+          ]
+        })
+        (emit FORCING_CHANGED { key: ?key, value: ?value, setpoint: @entity.setpoint })
+
 
       SET_RATE -> idle when (== @entity.active true)
         (set @entity.rate (math/clamp ?value @config.rateMin @config.rateMax))
@@ -474,10 +622,18 @@ orbital PerturbOrbital {
                   ] },
                 { type: math-canvas, width: @config.width, height: @config.height, title: "", xMin: 0, xMax: @config.duration, yMin: @config.valueMin, yMax: @config.valueMax, showAxes: true, showGrid: true, gridStep: @config.gridStep, curves: @entity.curves, points: [], vectors: [], shapes: [], interactive: false, animate: false, keyMap: { Space: TOGGLE_RUN, KeyR: RESET } },
                 { type: stack, direction: vertical, gap: sm, children: [
-                    { type: stack, direction: vertical, gap: xs, children: [
-                        { type: typography, variant: caption, color: muted, content: (str/concat @config.setpointLabel ": " (math/round @entity.setpoint 1)) },
-                        { type: range-slider, min: @config.setpointMin, max: @config.setpointMax, step: @config.setpointStep, value: @entity.setpoint, showTooltip: true, action: "SET_POINT" }
-                      ] },
+                    (if (== @config.equilibrium "linear")
+                      { type: stack, direction: vertical, gap: sm, children: [
+                          { type: typography, variant: caption, color: muted, content: (str/concat @config.setpointLabel ": " (math/round @entity.setpoint 2)) },
+                          { type: stack, direction: vertical, gap: sm, children: (array/map @entity.forcingState (fn f { type: stack, direction: vertical, gap: xs, children: [
+                              { type: typography, variant: caption, color: muted, content: (str/concat (object/get @f label) ": " (math/round (object/get @f value) 2) " " (object/get @f unit)) },
+                              { type: range-slider, min: (object/get @f min), max: (object/get @f max), step: (object/get @f step), value: (object/get @f value), showTooltip: true, action: "SET_FORCING", actionPayload: { key: (object/get @f key) } }
+                            ] })) }
+                        ] }
+                      { type: stack, direction: vertical, gap: xs, children: [
+                          { type: typography, variant: caption, color: muted, content: (str/concat @config.setpointLabel ": " (math/round @entity.setpoint 1)) },
+                          { type: range-slider, min: @config.setpointMin, max: @config.setpointMax, step: @config.setpointStep, value: @entity.setpoint, showTooltip: true, action: "SET_POINT" }
+                        ] }),
                     { type: stack, direction: vertical, gap: xs, children: [
                         { type: typography, variant: caption, color: muted, content: (str/concat @config.rateLabel ": " (math/round @entity.rate 2)) },
                         { type: range-slider, min: @config.rateMin, max: @config.rateMax, step: @config.rateStep, value: @entity.rate, showTooltip: true, action: "SET_RATE" }
@@ -526,10 +682,18 @@ orbital PerturbOrbital {
                   ] },
                 { type: math-canvas, width: @config.width, height: @config.height, title: "", xMin: 0, xMax: @config.duration, yMin: @config.valueMin, yMax: @config.valueMax, showAxes: true, showGrid: true, gridStep: @config.gridStep, curves: @entity.curves, points: [], vectors: [], shapes: [], interactive: false, animate: false, keyMap: { Space: TOGGLE_RUN, KeyR: RESET } },
                 { type: stack, direction: vertical, gap: sm, children: [
-                    { type: stack, direction: vertical, gap: xs, children: [
-                        { type: typography, variant: caption, color: muted, content: (str/concat @config.setpointLabel ": " (math/round @entity.setpoint 1)) },
-                        { type: range-slider, min: @config.setpointMin, max: @config.setpointMax, step: @config.setpointStep, value: @entity.setpoint, showTooltip: true, action: "SET_POINT" }
-                      ] },
+                    (if (== @config.equilibrium "linear")
+                      { type: stack, direction: vertical, gap: sm, children: [
+                          { type: typography, variant: caption, color: muted, content: (str/concat @config.setpointLabel ": " (math/round @entity.setpoint 2)) },
+                          { type: stack, direction: vertical, gap: sm, children: (array/map @entity.forcingState (fn f { type: stack, direction: vertical, gap: xs, children: [
+                              { type: typography, variant: caption, color: muted, content: (str/concat (object/get @f label) ": " (math/round (object/get @f value) 2) " " (object/get @f unit)) },
+                              { type: range-slider, min: (object/get @f min), max: (object/get @f max), step: (object/get @f step), value: (object/get @f value), showTooltip: true, action: "SET_FORCING", actionPayload: { key: (object/get @f key) } }
+                            ] })) }
+                        ] }
+                      { type: stack, direction: vertical, gap: xs, children: [
+                          { type: typography, variant: caption, color: muted, content: (str/concat @config.setpointLabel ": " (math/round @entity.setpoint 1)) },
+                          { type: range-slider, min: @config.setpointMin, max: @config.setpointMax, step: @config.setpointStep, value: @entity.setpoint, showTooltip: true, action: "SET_POINT" }
+                        ] }),
                     { type: stack, direction: vertical, gap: xs, children: [
                         { type: typography, variant: caption, color: muted, content: (str/concat @config.rateLabel ": " (math/round @entity.rate 2)) },
                         { type: range-slider, min: @config.rateMin, max: @config.rateMax, step: @config.rateStep, value: @entity.rate, showTooltip: true, action: "SET_RATE" }
@@ -543,13 +707,10 @@ orbital PerturbOrbital {
           ]
         })
         (emit SHOCK_APPLIED { delta: ?delta, value: @entity.value, deviation: (- @entity.value @entity.setpoint) })
-    }
 
-    ticks {
-      perturbTick every 100ms
-        when (and (== @entity.active true) (and (== @entity.running true) (< @entity.t @config.duration)))
+      ADVANCE -> idle when (and (== @entity.active true) (and (== @entity.running true) (< @entity.t @config.duration)))
         (set @entity.t (math/min @config.duration (+ @entity.t (* 0.1 @entity.speed))))
-        (set @entity.value (+ @entity.value (* (math/min 1 (* @entity.rate (* 0.1 @entity.speed))) (- @entity.setpoint @entity.value))))
+        (set @entity.value (+ @entity.value (* (math/min 1 (* @entity.rate (* 0.1 @entity.speed))) (- (+ @entity.setpoint (if (== @config.driveAmplitude 0) 0 (* @config.driveAmplitude (math/sin (+ (* 6.283185307179586 (/ @entity.t @config.drivePeriod)) @config.drivePhase))))) @entity.value))))
         (set @entity.traceSamples (array/append @entity.traceSamples { x: @entity.t, y: @entity.value }))
         (set @entity.curves [
           { label: @config.setpointLabel, color: @config.setpointColor, samples: [ { x: 0, y: @entity.setpoint }, { x: @config.duration, y: @entity.setpoint } ] },
@@ -558,7 +719,17 @@ orbital PerturbOrbital {
         (set @entity.running (if (>= @entity.t @config.duration) false true))
     }
 
+    ticks {
+      perturbTick every 100ms
+        when (and (== @entity.active true) (and (== @entity.running true) (< @entity.t @config.duration)))
+        (emit ADVANCE {})
+    }
+
     listens {
+      ADVANCE {
+      }
+        @description "Internal one-step relaxation toward the target; the tick emits it and tests drive it directly. Not a learner control."
+        @tier "presentation"
       MODE_SELECTED {
         mode : string
       }
@@ -590,6 +761,12 @@ orbital PerturbOrbital {
       }
         @description "Learner moved the equilibrium setpoint — mid-run the system visibly chases the new target."
         @tier "domain"
+      SET_FORCING {
+        key : string!
+        value : number!
+      }
+        @description "Learner moved one forcing slider (linear equilibrium only) — the computed target is recomputed and the quantity relaxes toward it."
+        @tier "domain"
       SET_RATE {
         value : number!
       }
@@ -603,6 +780,10 @@ orbital PerturbOrbital {
     }
 
     emits {
+      ADVANCE -> internal {
+      }
+        @description "Internal: one relaxation step, emitted by the tick."
+        @tier "presentation"
       RUN_TOGGLED -> external {
         running : boolean
       }
@@ -617,6 +798,13 @@ orbital PerturbOrbital {
         setpoint : number
       }
         @description "The equilibrium target after a slider change."
+        @tier "domain"
+      FORCING_CHANGED -> external {
+        key : string
+        value : number
+        setpoint : number
+      }
+        @description "A forcing slider moved: its index, the new forcing value, and the recomputed equilibrium target."
         @tier "domain"
       RATE_CHANGED -> external {
         rate : number
@@ -636,99 +824,139 @@ orbital PerturbOrbital {
     config {
       matchMode : string = ""
         @label "Match Mode"
-        @description "When composed behind a lab router, the MODE_SELECTED mode value this instrument responds to. Empty string means standalone — render immediately on INIT."
+        @description "When composed behind a lab router, the MODE_SELECTED mode value this instrument responds to. Empty string means standalone — render immediately on INIT. Units and scale come from the config labels (generic engine)."
         @tier "presentation"
       title : string = "Equilibrium & Shock"
         @label "Title"
-        @description "The instrument's name, the header's one hero."
+        @description "The instrument's name, the header's one hero. Units and scale come from the config labels (generic engine)."
         @tier "presentation"
       summary : string = ""
         @label "Concept"
-        @description "One line under the title saying what the learner is looking at (keep it under ~65 characters). Empty shows no line."
+        @description "One line under the title saying what the learner is looking at (keep it under ~65 characters). Empty shows no line. Units and scale come from the config labels (generic engine)."
         @tier "presentation"
       taskText : string = "Run the system, shock it off its setpoint, and watch it recover — then move the setpoint mid-run."
         @label "Task Text"
-        @description "One-sentence statement of what to explore."
+        @description "One-sentence statement of what to explore. Units and scale come from the config labels (generic engine)."
+        @tier "domain"
+      equilibrium : string = "setpoint"
+        @label "Equilibrium"
+        @description "How the target is determined: setpoint (the learner dials the target directly) or linear (target = base + sum of weight times forcing over the declared forcings, each with its own slider). Units and scale come from the config labels; the engine is generic. Units and scale come from the config labels (generic engine)."
+        @tier "domain"
+      base : number = 0
+        @label "Equilibrium Base"
+        @description "Linear equilibrium only: the constant term of the computed target, in the units named by the value label. Units and scale come from the config labels (generic engine)."
+        @tier "domain"
+      driveAmplitude : number = 0
+        @label "Drive Amplitude"
+        @description "Periodic drive: the effective target is the equilibrium plus amplitude times sin(2 pi t / period + phase). Zero turns the drive off. Units and scale come from the config labels (generic engine)."
+        @tier "domain"
+      drivePeriod : number = 1
+        @label "Drive Period"
+        @description "Length of one drive cycle in the engine's simulated-time units; must be above zero when the amplitude is set. Units and scale come from the config labels (generic engine)."
+        @tier "domain"
+      drivePhase : number = 0
+        @label "Drive Phase"
+        @description "Phase offset of the drive in radians. Units and scale come from the config labels (generic engine)."
+        @tier "domain"
+      forcings : [PerturbForcing] = []
+        @label "Forcings"
+        @description "Linear equilibrium only: the named forcings, each with its label, unit text, slider range, initial value and weight on the target. All names, units and scales come from config. Units and scale come from the config labels (generic engine)."
         @tier "domain"
       valueLabel : string = "Temperature"
         @label "Value Label"
-        @description "Display name of the regulated quantity."
+        @description "Display name of the regulated quantity. Units and scale come from the config labels (generic engine)."
         @tier "domain"
       setpointLabel : string = "Setpoint"
         @label "Setpoint Label"
-        @description "Display name of the equilibrium target."
+        @description "Display name of the equilibrium target. Units and scale come from the config labels (generic engine)."
         @tier "domain"
       rateLabel : string = "Recovery rate"
         @label "Rate Label"
-        @description "Display name of the relaxation-rate slider."
+        @description "Display name of the relaxation-rate slider. Units and scale come from the config labels (generic engine)."
         @tier "domain"
       valueStart : number = 37
         @label "Value Start"
+        @description "Value Start: units and scale come from the config labels (generic engine)."
         @tier "domain"
       setpointDefault : number = 37
         @label "Setpoint Default"
+        @description "Setpoint Default: units and scale come from the config labels (generic engine)."
         @tier "domain"
       setpointMin : number = 30
         @label "Setpoint Min"
+        @description "Setpoint Min: units and scale come from the config labels (generic engine)."
         @tier "domain"
       setpointMax : number = 44
         @label "Setpoint Max"
+        @description "Setpoint Max: units and scale come from the config labels (generic engine)."
         @tier "domain"
       setpointStep : number = 0.5
         @label "Setpoint Step"
+        @description "Setpoint Step: units and scale come from the config labels (generic engine)."
         @tier "presentation"
       rateDefault : number = 0.8
         @label "Rate Default"
+        @description "Rate Default: units and scale come from the config labels (generic engine)."
         @tier "domain"
       rateMin : number = 0.05
         @label "Rate Min"
+        @description "Rate Min: units and scale come from the config labels (generic engine)."
         @tier "domain"
       rateMax : number = 3
         @label "Rate Max"
+        @description "Rate Max: units and scale come from the config labels (generic engine)."
         @tier "domain"
       rateStep : number = 0.05
         @label "Rate Step"
+        @description "Rate Step: units and scale come from the config labels (generic engine)."
         @tier "presentation"
       shockSize : number = 4
         @label "Shock Size"
-        @description "How far a shock button knocks the quantity from its current value."
+        @description "How far a shock button knocks the quantity from its current value. Units and scale come from the config labels (generic engine)."
         @tier "domain"
       shockUpLabel : string = (i18n/t "shockUp")
         @label "Shock Up Label"
+        @description "Shock Up Label: units and scale come from the config labels (generic engine)."
         @tier "presentation"
       shockDownLabel : string = (i18n/t "shockDown")
         @label "Shock Down Label"
+        @description "Shock Down Label: units and scale come from the config labels (generic engine)."
         @tier "presentation"
       duration : number = 20
         @label "Duration"
-        @description "Simulated seconds before the run stops automatically."
+        @description "Simulated seconds before the run stops automatically. Units and scale come from the config labels (generic engine)."
         @tier "domain"
       valueMin : number = 28
         @label "Value Min"
-        @description "Lower bound of the chart's y axis."
+        @description "Lower bound of the chart's y axis. Units and scale come from the config labels (generic engine)."
         @tier "presentation"
       valueMax : number = 46
         @label "Value Max"
-        @description "Upper bound of the chart's y axis."
+        @description "Upper bound of the chart's y axis. Units and scale come from the config labels (generic engine)."
         @tier "presentation"
       gridStep : number = 2
         @label "Grid Step"
+        @description "Grid Step: units and scale come from the config labels (generic engine)."
         @tier "presentation"
       valueColor : string = "highlight"
         @label "Value Color"
+        @description "Value Color: units and scale come from the config labels (generic engine)."
         @tier "presentation"
       setpointColor : string = "guide"
         @label "Setpoint Color"
+        @description "Setpoint Color: units and scale come from the config labels (generic engine)."
         @tier "presentation"
       autoRun : boolean = true
         @label "Auto Run"
-        @description "Whether the simulation starts running immediately on load."
+        @description "Whether the simulation starts running immediately on load. Units and scale come from the config labels (generic engine)."
         @tier "domain"
       width : number = 600
         @label "Width"
+        @description "Width: units and scale come from the config labels (generic engine)."
         @tier "presentation"
       height : number = 360
         @label "Height"
+        @description "Height: units and scale come from the config labels (generic engine)."
         @tier "presentation"
     }
   }
