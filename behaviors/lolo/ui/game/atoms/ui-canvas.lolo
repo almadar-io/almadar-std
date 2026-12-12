@@ -114,6 +114,7 @@ orbital CanvasOrbital {
           featureClickEvent: @config.featureClickEvent
           pointerDownEvent: @config.pointerDownEvent
           pointerUpEvent: @config.pointerUpEvent
+          pointerHoldEvent: @config.pointerHoldEvent
           pointerEnterEvent: @config.pointerEnterEvent
           pointerLeaveEvent: @config.pointerLeaveEvent
           pointerMoveEvent: @config.pointerMoveEvent
@@ -194,6 +195,7 @@ orbital CanvasOrbital {
         target : string
         x : number
         y : number
+        index : number?
       }
         @description "A primary press began on a hit drawable (orbital painter)."
         @tier "essential"
@@ -201,8 +203,17 @@ orbital CanvasOrbital {
         target : string
         x : number
         y : number
+        index : number?
       }
         @description "The press ended; sent to the drawable that took the down, wherever the pointer is (orbital painter)."
+        @tier "essential"
+      @config.pointerHoldEvent -> external {
+        target : string
+        x : number
+        y : number
+        index : number?
+      }
+        @description "A press held still (the host long-press input), sent to the drawable that took the down; on a hit draw-text it carries the caret index (orbital painter)."
         @tier "essential"
       @config.pointerEnterEvent -> external {
         target : string
@@ -222,6 +233,7 @@ orbital CanvasOrbital {
         target : string
         x : number
         y : number
+        index : number?
       }
         @description "The pointer moved over a hit drawable, or anywhere while that drawable holds capture (orbital painter)."
         @tier "essential"
@@ -393,6 +405,10 @@ orbital CanvasOrbital {
       pointerUpEvent : event = ""
         @label "Pointer Up Event"
         @description "The press ended; sent to the drawable that took the down, wherever the pointer is (orbital painter)."
+        @tier "presentation"
+      pointerHoldEvent : event = ""
+        @label "Pointer Hold Event"
+        @description "A press held still (the host long-press input), sent to the drawable that took the down (orbital painter)."
         @tier "presentation"
       pointerEnterEvent : event = ""
         @label "Pointer Enter Event"
