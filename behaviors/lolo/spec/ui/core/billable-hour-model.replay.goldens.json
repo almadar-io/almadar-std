@@ -1,0 +1,207 @@
+{
+ "atom": "../ui/core/atoms/std-billable-hour.lolo",
+ "trait": "BillableHourModel",
+ "cases": [
+  {
+   "id": "boot announces the loading scene",
+   "entity": { "id": "b" },
+   "steps": [
+    {
+     "from": "loading",
+     "event": "INIT",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "state": "loading",
+      "emits": [
+       { "event": "BILLABLE_HOUR_SCENE", "payload": { "scene": { "phase": "loading", "rows": [], "totalCount": 0, "page": 1, "pageSize": 50, "row": null, "error": "" } } }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "loaded entries announce the list scene",
+   "entity": { "id": "b" },
+   "steps": [
+    {
+     "from": "loading",
+     "event": "BillableHourLoaded",
+     "payload": { "data": [{ "id": "h-1" }], "totalCount": 1 },
+     "expect": {
+      "fired": true,
+      "state": "browsing",
+      "emits": [
+       { "event": "BILLABLE_HOUR_SCENE", "payload": { "scene": { "phase": "list", "rows": [{ "id": "h-1" }], "totalCount": 1, "page": 1, "pageSize": 50, "row": null, "error": "" } } }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a failed load announces the error scene",
+   "entity": { "id": "b" },
+   "steps": [
+    {
+     "from": "loading",
+     "event": "BillableHourLoadFailed",
+     "payload": { "error": "offline" },
+     "expect": {
+      "fired": true,
+      "state": "error",
+      "emits": [
+       { "event": "BILLABLE_HOUR_SCENE", "payload": { "scene": { "phase": "error", "rows": [], "totalCount": 0, "page": 1, "pageSize": 50, "row": null, "error": "offline" } } }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: a page refetch announces no loading scene, only the list once the entries arrive",
+   "entity": { "id": "b" },
+   "steps": [
+    {
+     "from": "browsing",
+     "event": "REFETCH_PAGE",
+     "payload": { "page": 2 },
+     "expect": { "fired": true, "state": "loading", "emitCounts": { "BILLABLE_HOUR_SCENE": 1 }, "emits": [{ "event": "BILLABLE_HOUR_SCENE", "payload": { "scene": { "phase": "list", "rows": [], "totalCount": 0, "page": 2, "pageSize": 50, "row": null, "error": "" } } }] }
+    }
+   ]
+  },
+  {
+   "id": "re-entering the list announces the refreshing scene",
+   "entity": { "id": "b" },
+   "steps": [
+    {
+     "from": "browsing",
+     "event": "INIT",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "state": "loading",
+      "emits": [
+       { "event": "BILLABLE_HOUR_SCENE", "payload": { "scene": { "phase": "refreshing", "rows": [], "totalCount": 0, "page": 1, "pageSize": 50, "row": null, "error": "" } } }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "opening an entry announces the detail scene with that row",
+   "entity": { "id": "b" },
+   "steps": [
+    {
+     "from": "browsing",
+     "event": "OPEN_HOURS",
+     "payload": { "id": "h-1", "row": { "id": "h-1", "workerId": "w-1", "workerName": "Ana", "matterId": "m-1", "projectId": "p-1", "workDate": "2026-01-05", "hours": 2, "rate": 100, "description": "Review", "isBillable": true, "invoiceStatus": "unbilled" } },
+     "expect": {
+      "fired": true,
+      "state": "viewing_single",
+      "emits": [
+       { "event": "BILLABLE_HOUR_SCENE", "payload": { "scene": { "phase": "detail", "rows": [], "totalCount": 0, "page": 1, "pageSize": 50, "row": { "id": "h-1", "workerId": "w-1", "workerName": "Ana", "matterId": "m-1", "projectId": "p-1", "workDate": "2026-01-05", "hours": 2, "rate": 100, "description": "Review", "isBillable": true, "invoiceStatus": "unbilled" }, "error": "" } } }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: opening an entry while loading does nothing",
+   "entity": { "id": "b" },
+   "steps": [
+    {
+     "from": "loading",
+     "event": "OPEN_HOURS",
+     "payload": { "id": "h-1", "row": { "id": "h-1" } },
+     "expect": { "state": "loading", "neverEmits": ["BILLABLE_HOUR_SCENE"] }
+    }
+   ]
+  },
+  {
+   "id": "closing the entry announces the loading scene",
+   "entity": { "id": "b" },
+   "steps": [
+    {
+     "from": "viewing_single",
+     "event": "CLOSE_VIEW",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "state": "loading",
+      "emits": [
+       { "event": "BILLABLE_HOUR_SCENE", "payload": { "scene": { "phase": "loading", "rows": [], "totalCount": 0, "page": 1, "pageSize": 50, "row": null, "error": "" } } }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "invoicing hands out the domain event and announces the invoicing scene",
+   "entity": { "id": "b" },
+   "steps": [
+    {
+     "from": "viewing_single",
+     "event": "INVOICE_HOURS",
+     "payload": { "id": "h-1" },
+     "expect": {
+      "fired": true,
+      "state": "loading",
+      "emits": [
+       { "event": "INVOICE_HOURS", "payload": { "id": "h-1" } },
+       { "event": "BILLABLE_HOUR_SCENE", "payload": { "scene": { "phase": "invoicing", "rows": [], "totalCount": 0, "page": 1, "pageSize": 50, "row": null, "error": "" } } }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: invoicing from the list is not allowed",
+   "entity": { "id": "b" },
+   "steps": [
+    {
+     "from": "browsing",
+     "event": "INVOICE_HOURS",
+     "payload": { "id": "h-1" },
+     "expect": { "state": "browsing", "neverEmits": ["INVOICE_HOURS", "BILLABLE_HOUR_SCENE"] }
+    }
+   ]
+  },
+  {
+   "id": "writing off from the list hands out the domain event and announces the writing-off scene",
+   "entity": { "id": "b" },
+   "steps": [
+    {
+     "from": "browsing",
+     "event": "WRITE_OFF_HOURS",
+     "payload": { "id": "h-1" },
+     "expect": {
+      "fired": true,
+      "state": "loading",
+      "emits": [
+       { "event": "WRITE_OFF_HOURS", "payload": { "id": "h-1" } },
+       { "event": "BILLABLE_HOUR_SCENE", "payload": { "scene": { "phase": "writingOff", "rows": [], "totalCount": 0, "page": 1, "pageSize": 50, "row": null, "error": "" } } }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "writing off from the opened entry announces the writing-off scene",
+   "entity": { "id": "b" },
+   "steps": [
+    {
+     "from": "viewing_single",
+     "event": "WRITE_OFF_HOURS",
+     "payload": { "id": "h-1" },
+     "expect": {
+      "fired": true,
+      "state": "loading",
+      "emits": [
+       { "event": "WRITE_OFF_HOURS", "payload": { "id": "h-1" } },
+       { "event": "BILLABLE_HOUR_SCENE", "payload": { "scene": { "phase": "writingOff", "rows": [], "totalCount": 0, "page": 1, "pageSize": 50, "row": null, "error": "" } } }
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}

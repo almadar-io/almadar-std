@@ -1,0 +1,90 @@
+{
+ "atom": "../ui/core/atoms/std-quick-search.lolo",
+ "trait": "QuickSearch",
+ "cases": [
+  {
+   "id": "typing is handed to the model as QUICK_SEARCH_TYPED_PRESSED with the text",
+   "entity": { "id": "v" },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "QUICK_SEARCH_INPUT",
+     "payload": { "searchTerm": "acme" },
+     "expect": { "fired": true, "exactEmits": [{ "event": "QUICK_SEARCH_TYPED_PRESSED", "payload": { "searchTerm": "acme" } }] }
+    }
+   ]
+  },
+  {
+   "id": "control: typing hands over typed text only, not a pick or a submit",
+   "entity": { "id": "v" },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "QUICK_SEARCH_INPUT",
+     "payload": { "searchTerm": "acme" },
+     "expect": { "neverEmits": ["QUICK_SEARCH_PICK_PRESSED", "QUICK_SEARCH_SUBMIT_PRESSED"] }
+    }
+   ]
+  },
+  {
+   "id": "a picked suggestion is handed over as QUICK_SEARCH_PICK_PRESSED with value and label",
+   "entity": { "id": "v" },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "QUICK_SEARCH_PICK",
+     "payload": { "value": "/clients/c1", "label": "Acme" },
+     "expect": { "fired": true, "exactEmits": [{ "event": "QUICK_SEARCH_PICK_PRESSED", "payload": { "value": "/clients/c1", "label": "Acme" } }] }
+    }
+   ]
+  },
+  {
+   "id": "control: a pick with no value hands over an empty value",
+   "entity": { "id": "v" },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "QUICK_SEARCH_PICK",
+     "payload": {},
+     "expect": { "exactEmits": [{ "event": "QUICK_SEARCH_PICK_PRESSED", "payload": { "value": "", "label": "" } }] }
+    }
+   ]
+  },
+  {
+   "id": "enter is handed over as QUICK_SEARCH_SUBMIT_PRESSED with the text",
+   "entity": { "id": "v" },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "QUICK_SEARCH_SUBMIT",
+     "payload": { "searchTerm": "aria hotels" },
+     "expect": { "fired": true, "exactEmits": [{ "event": "QUICK_SEARCH_SUBMIT_PRESSED", "payload": { "searchTerm": "aria hotels" } }] }
+    }
+   ]
+  },
+  {
+   "id": "control: a scene hands the model nothing back",
+   "entity": { "id": "v" },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "QUICK_SEARCH_SCENE",
+     "payload": { "scene": { "enabled": true, "query": "ac", "resultsValue": "/search/ac", "suggestions": [] } },
+     "expect": { "fired": true, "neverEmits": ["QUICK_SEARCH_TYPED_PRESSED", "QUICK_SEARCH_PICK_PRESSED", "QUICK_SEARCH_SUBMIT_PRESSED"] }
+    }
+   ]
+  },
+  {
+   "id": "control: a disabled scene hands the model nothing back",
+   "entity": { "id": "v" },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "QUICK_SEARCH_SCENE",
+     "payload": { "scene": { "enabled": false, "query": "", "resultsValue": "", "suggestions": [] } },
+     "expect": { "fired": true, "neverEmits": ["QUICK_SEARCH_TYPED_PRESSED", "QUICK_SEARCH_PICK_PRESSED", "QUICK_SEARCH_SUBMIT_PRESSED"] }
+    }
+   ]
+  }
+ ]
+}

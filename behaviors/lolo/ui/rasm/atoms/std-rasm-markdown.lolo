@@ -22,10 +22,10 @@ type RasmBackdrop = { blur : number!, tint : string, saturate : number }
 type RasmLook = { fill : string, stroke : string, strokeWidth : number, corners : RasmCorners, shadow : RasmShadow, material : RasmMaterial, textColor : string, font : string, spring : RasmSpring, decor : string, backdrop : RasmBackdrop, on : string, backing : "none" | "halo" | "plate" }
 type RasmTextRun = { from : number!, to : number!, color : string?, weight : number?, italic : boolean?, family : string?, hit : string?, href : string? }
 type RasmMeasureItem = { id : string!, width : number!, height : number!, lines : number! }
-type MarkdownBlockKind = "heading" | "paragraph" | "bullet" | "numbered" | "code" | "quote" | "rule" | "action"
+type MarkdownBlockKind = "heading" | "paragraph" | "bullet" | "numbered" | "code" | "quote" | "rule" | "action" | "card" | "cardEnd"
 type MarkdownSpanKind = "plain" | "bold" | "italic" | "code" | "link"
 type MarkdownSpan = { kind : MarkdownSpanKind!, text : string!, href : string! }
-type MarkdownBlock = { kind : MarkdownBlockKind!, level : number!, depth : number!, number : number!, language : string!, spans : [MarkdownSpan]!, content : string!, labelKey : MessageKey?, labelParams : RasmTextParams?, href : string? }
+type MarkdownBlock = { kind : MarkdownBlockKind!, level : number!, depth : number!, number : number!, language : string!, spans : [MarkdownSpan]!, content : string!, labelKey : MessageKey?, labelParams : RasmTextParams?, href : string?, style : "link" | "button"?, tone : "primary" | "neutral"?, disabled : boolean? }
 type MarkdownRunSpan = { s : MarkdownSpan!, from : number!, to : number!, k : number! }
 type MarkdownPart = { nodes : [node]!, texts : [RasmText]! }
 
@@ -43,6 +43,8 @@ orbital RasmMarkdownOrbital {
     pressBlock : number @description "The block a press or hold began in, -1 when none." = -1
     anchor : number @description "The character index the press or hold began at." = 0
     armed : boolean @description "Moves extend the selection: always for a mouse press, only after a hold for a finger." = false
+    hover : string @description "The button action id the pointer is over, empty when none." = ""
+    pressed : string @description "The button action id a pointer down is held on, empty when none." = ""
     paints : number @description "Counts paints, so each paint in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
   }
 
@@ -81,7 +83,10 @@ orbital RasmMarkdownOrbital {
             (when (and (>= @at 0) (!= @hit null)) (emit MARKDOWN_LINK_PRESSED { href: @hit.href }))))
       RASM_POINTER -> ready when (and (= ?kind "up") (str/startsWith ?id (str/concat @config.id ":action:")))
         (let ((hit (array/nth @entity.blocks (default (str/to-int (str/slice ?id (str/len (str/concat @config.id ":action:")))) -1))))
-          (when (and (!= @hit null) (= @hit.kind "action") (!= @hit.href null)) (emit MARKDOWN_LINK_PRESSED { href: @hit.href })))
+          (do (when (and (!= @hit null) (= @hit.kind "action") (!= @hit.href null) (!= @hit.disabled true)) (emit MARKDOWN_LINK_PRESSED { href: @hit.href }))
+            (when (!= @entity.pressed "") (do (set @entity.pressed "")
+              (set @entity.paints (+ @entity.paints 1))
+              (emit MARKDOWN_PAINT { n: @entity.paints })))))
       RASM_POINTER -> ready when (and (str/startsWith ?id (str/concat @config.id ":b:")) (= ?kind "down"))
         (when (>= @entity.selBlock 0) (emit MARKDOWN_SELECTION_CLEARED { id: @config.id }))
         (set @entity.selBlock -1)
@@ -129,6 +134,22 @@ orbital RasmMarkdownOrbital {
         (emit MARKDOWN_SELECTION_CLEARED { id: @config.id })
         (set @entity.paints (+ @entity.paints 1))
         (emit MARKDOWN_PAINT { n: @entity.paints })
+      RASM_POINTER -> ready when (and (= ?kind "enter") (str/startsWith ?id (str/concat @config.id ":action:")) (and (= (object/get (default (array/nth @entity.blocks (default (str/to-int (str/slice ?id (str/len (str/concat @config.id ":action:")))) -1)) { kind: "" }) kind) "action") (= (object/get (default (array/nth @entity.blocks (default (str/to-int (str/slice ?id (str/len (str/concat @config.id ":action:")))) -1)) { kind: "" }) style) "button") (!= (object/get (default (array/nth @entity.blocks (default (str/to-int (str/slice ?id (str/len (str/concat @config.id ":action:")))) -1)) { kind: "" }) disabled) true)))
+        (set @entity.hover ?id)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit MARKDOWN_PAINT { n: @entity.paints })
+      RASM_POINTER -> ready when (and (= ?kind "leave") (= @entity.hover ?id))
+        (set @entity.hover "")
+        (set @entity.paints (+ @entity.paints 1))
+        (emit MARKDOWN_PAINT { n: @entity.paints })
+      RASM_POINTER -> ready when (and (= ?kind "down") (str/startsWith ?id (str/concat @config.id ":action:")) (and (= (object/get (default (array/nth @entity.blocks (default (str/to-int (str/slice ?id (str/len (str/concat @config.id ":action:")))) -1)) { kind: "" }) kind) "action") (= (object/get (default (array/nth @entity.blocks (default (str/to-int (str/slice ?id (str/len (str/concat @config.id ":action:")))) -1)) { kind: "" }) style) "button") (!= (object/get (default (array/nth @entity.blocks (default (str/to-int (str/slice ?id (str/len (str/concat @config.id ":action:")))) -1)) { kind: "" }) disabled) true)))
+        (set @entity.pressed ?id)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit MARKDOWN_PAINT { n: @entity.paints })
+      RASM_POINTER -> ready when (and (= ?kind "up") (!= @entity.pressed "") (not (or (str/startsWith ?id (str/concat @config.id ":link:")) (str/startsWith ?id (str/concat @config.id ":action:")))))
+        (set @entity.pressed "")
+        (set @entity.paints (+ @entity.paints 1))
+        (emit MARKDOWN_PAINT { n: @entity.paints })
       RASM_POINTER -> ready when (not (or (and (= ?kind "up") (str/startsWith ?id (str/concat @config.id ":link:"))) (and (= ?kind "up") (str/startsWith ?id (str/concat @config.id ":action:")))))
       RASM_ACTIVATE -> ready when (str/startsWith ?id (str/concat @config.id ":link:"))
         (let ((links (array/flatten (array/map @entity.blocks (fn b (array/filter @b.spans (fn s (= @s.kind "link")))))))
@@ -137,7 +158,7 @@ orbital RasmMarkdownOrbital {
             (when (and (>= @at 0) (!= @hit null)) (emit MARKDOWN_LINK_PRESSED { href: @hit.href }))))
       RASM_ACTIVATE -> ready when (str/startsWith ?id (str/concat @config.id ":action:"))
         (let ((hit (array/nth @entity.blocks (default (str/to-int (str/slice ?id (str/len (str/concat @config.id ":action:")))) -1))))
-          (when (and (!= @hit null) (= @hit.kind "action") (!= @hit.href null)) (emit MARKDOWN_LINK_PRESSED { href: @hit.href })))
+          (when (and (!= @hit null) (= @hit.kind "action") (!= @hit.href null) (!= @hit.disabled true)) (emit MARKDOWN_LINK_PRESSED { href: @hit.href })))
       RASM_ACTIVATE -> ready when (not (or (str/startsWith ?id (str/concat @config.id ":link:")) (str/startsWith ?id (str/concat @config.id ":action:"))))
       MARKDOWN_PAINT -> ready
         (let ((r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 }))
@@ -154,18 +175,29 @@ orbital RasmMarkdownOrbital {
                   (ll (default (object/get @entity.looks (str/concat @config.lookSet "/link/idle") null) @base))
                   (ql (default (object/get @entity.looks (str/concat @config.lookSet "/quote/idle") null) @base))
                   (rl (default (object/get @entity.looks (str/concat @config.lookSet "/rule/idle") null) @base)))
-              (let ((hs (array/map (array/range @n) (fn i (let ((b (default (array/nth @entity.blocks @i) @blank))) (let ((th (default (object/get @entity.heights (str/concat @config.id ":b:" @i) null) @config.lineH))) (if (= @b.kind "code") (+ @th (* 2 @config.codePad)) (if (= @b.kind "rule") @config.ruleH @th)))))))
+              (let ((hs (array/map (array/range @n) (fn i (let ((b (default (array/nth @entity.blocks @i) @blank))) (let ((th (default (object/get @entity.heights (str/concat @config.id ":b:" @i) null) @config.lineH))) (if (= @b.kind "code") (+ @th (* 2 @config.codePad)) (if (= @b.kind "rule") @config.ruleH (if (or (= @b.kind "card") (= @b.kind "cardEnd")) 0 (if (and (= @b.kind "action") (= @b.style "button")) (+ @th (* 2 @config.buttonPadY)) @th)))))))))
                     (lc (array/map (array/range @n) (fn i (let ((b (default (array/nth @entity.blocks @i) @blank))) (array/len (array/filter @b.spans (fn s (= @s.kind "link")))))))))
                 (let ((ys (array/map (array/range @n) (fn i (+ @r.y (array/reduce (array/filter (array/range @n) (fn q (< @q @i))) 0 (fn acc q (+ @acc (+ (default (array/nth @hs @q) 0) @config.gap))))))))
                       (bases (array/map (array/range @n) (fn i (array/reduce (array/filter (array/range @n) (fn q (< @q @i))) 0 (fn acc q (+ @acc (default (array/nth @lc @q) 0)))))))
+                      (opens (array/map (array/range @n) (fn i (let ((pre (array/map (array/filter (array/range @n) (fn q (< @q @i))) (fn q (let ((bq (default (array/nth @entity.blocks @q) @blank))) (if (= @bq.kind "card") 1 (if (= @bq.kind "cardEnd") -1 0))))))) (array/reduce @pre 0 (fn a x (+ @a @x)))))))
                       (total (if (= @n 0) 0 (- (array/reduce (array/range @n) 0 (fn acc q (+ @acc (+ (default (array/nth @hs @q) 0) @config.gap)))) @config.gap))))
                   (let ((parts : [MarkdownPart] (array/map (array/range @n) (fn i
                           (let ((b (default (array/nth @entity.blocks @i) @blank))
                                 (y (default (array/nth @ys @i) @r.y))
                                 (th (default (object/get @entity.heights (str/concat @config.id ":b:" @i) null) @config.lineH))
-                                (first (default (array/nth @bases @i) 0)))
+                                (first (default (array/nth @bases @i) 0))
+                                (op (default (array/nth @opens @i) 0))
+                                (ix (+ @r.x (* (default (array/nth @opens @i) 0) @config.cardPad)))
+                                (iw (- @r.w (* 2 (* (default (array/nth @opens @i) 0) @config.cardPad)))))
                             (let ((look (if (= @b.kind "heading") (default (object/get @entity.looks (str/concat @config.lookSet "/heading-" @b.level "/idle") null) @base) (if (= @b.kind "quote") @ql (if (= @b.kind "code") @cl (if (= @b.kind "action") @ll @bl)))))
                                   (listed (or (= @b.kind "bullet") (= @b.kind "numbered")))
+                                  (actId (str/concat @config.id ":action:" @i))
+                                  (bst (if (= @b.disabled true) "disabled" (if (= @entity.pressed @actId) "pressed" (if (= @entity.hover @actId) "hovered" "idle"))))
+                                  (bin (if (= @b.tone "neutral") "secondary" "primary"))
+                                  (btnL (default (object/get @entity.looks (str/concat "pressable/" @bin "/" @bst) null) (default (object/get @entity.looks (str/concat "pressable/" @bin "/idle") null) @bl)))
+                                  (cardL (default (object/get @entity.looks (str/concat @config.lookSet "/card/idle") null) (default (object/get @entity.looks "card/surface/idle" null) @bl)))
+                                  (endIx (array/find (array/filter (array/range @n) (fn q (> @q @i))) (fn q (let ((bq (default (array/nth @entity.blocks @q) @blank))) (and (= @bq.kind "cardEnd") (= (default (array/nth @opens @q) 0) (+ @op 1)))))))
+                                  (cardH (if (= @endIx null) (- (+ @r.y @total) @y) (- (default (array/nth @ys @endIx) @y) @y)))
                                   (txt (if (= (array/len @b.spans) 0) @b.content (str/join (array/map @b.spans (fn s @s.text)) "")))
                                   (recs : [MarkdownRunSpan] (array/map (array/range (array/len @b.spans)) (fn k
                                     (let ((s (default (array/nth @b.spans @k) @blankSpan))
@@ -179,23 +211,30 @@ orbital RasmMarkdownOrbital {
                                           (if (= @m.s.kind "code") { from: @m.from, to: @m.to, family: "mono", color: @cl.textColor }
                                             { from: @m.from, to: @m.to, color: @ll.textColor, hit: (str/concat @config.id ":link:" (+ @first @m.k)), href: @m.s.href })))))))
                                 (let ((main : [RasmText] (if (= @b.kind "code")
-                                               [{ id: (str/concat @config.id ":b:" @i), text: @b.content, runs: [], x: (+ @r.x @config.codePad), y: (+ @y @config.codePad), z: @config.z, align: (if @rtl "right" "left"), baseline: "top", width: (- @r.w (* 2 @config.codePad)), wrap: false, measure: true, hit: true, selectionStart: (if (= @entity.selBlock @i) @entity.selFrom 0), selectionEnd: (if (= @entity.selBlock @i) @entity.selTo 0), selectionColor: @sel.fill, color: @cl.textColor, font: @cl.font, spring: @cl.spring, role: "text" }]
+                                               [{ id: (str/concat @config.id ":b:" @i), text: @b.content, runs: [], x: (+ @ix @config.codePad), y: (+ @y @config.codePad), z: @config.z, align: (if @rtl "right" "left"), baseline: "top", width: (- @iw (* 2 @config.codePad)), wrap: false, measure: true, hit: true, selectionStart: (if (= @entity.selBlock @i) @entity.selFrom 0), selectionEnd: (if (= @entity.selBlock @i) @entity.selTo 0), selectionColor: @sel.fill, color: @cl.textColor, font: @cl.font, spring: @cl.spring, role: "text" }]
+                                               (if (or (= @b.kind "card") (= @b.kind "cardEnd")) []
+                                               (if (and (= @b.kind "action") (= @b.style "button"))
+                                                 [{ id: (str/concat @config.id ":b:" @i), key: @b.labelKey, params: @b.labelParams, runs: [], x: (+ @ix (/ @iw 2)), y: (+ @y (/ (+ @th (* 2 @config.buttonPadY)) 2)), z: (+ @config.z 1), align: "center", baseline: "middle", width: (math/max 0 (- @iw 16)), wrap: true, measure: true, color: (default @btnL.textColor @bl.textColor), font: (default @btnL.font @bl.font), spring: @btnL.spring, role: "text" }]
                                                (if (= @b.kind "action")
-                                                 [{ id: (str/concat @config.id ":b:" @i), key: @b.labelKey, params: @b.labelParams, runs: [], x: @r.x, y: @y, z: (+ @config.z 1), align: (if @rtl "right" "left"), baseline: "top", width: @r.w, wrap: true, measure: true, color: @look.textColor, font: @look.font, spring: @look.spring, role: "text" }]
+                                                 [{ id: (str/concat @config.id ":b:" @i), key: @b.labelKey, params: @b.labelParams, runs: [], x: @ix, y: @y, z: (+ @config.z 1), align: (if @rtl "right" "left"), baseline: "top", width: @iw, wrap: true, measure: true, color: @look.textColor, font: @look.font, spring: @look.spring, role: "text" }]
                                                (if (= @b.kind "rule") []
-                                                 [{ id: (str/concat @config.id ":b:" @i), text: @txt, runs: @runs, x: (if @rtl @r.x (+ @r.x @offs)), y: @y, z: @config.z, align: (if @rtl "right" "left"), baseline: "top", width: (- @r.w @offs), wrap: true, measure: true, hit: true, selectionStart: (if (= @entity.selBlock @i) @entity.selFrom 0), selectionEnd: (if (= @entity.selBlock @i) @entity.selTo 0), selectionColor: @sel.fill, color: @look.textColor, font: @look.font, spring: @look.spring, role: (if (= @b.kind "heading") "heading" "text"), level: (if (= @b.kind "heading") @b.level null) }]))))
+                                                 [{ id: (str/concat @config.id ":b:" @i), text: (if (= @b.labelKey null) @txt null), key: @b.labelKey, params: @b.labelParams, runs: @runs, x: (if @rtl @ix (+ @ix @offs)), y: @y, z: @config.z, align: (if @rtl "right" "left"), baseline: "top", width: (- @iw @offs), wrap: true, measure: true, hit: true, selectionStart: (if (= @entity.selBlock @i) @entity.selFrom 0), selectionEnd: (if (= @entity.selBlock @i) @entity.selTo 0), selectionColor: @sel.fill, color: @look.textColor, font: @look.font, spring: @look.spring, role: (if (= @b.kind "heading") "heading" "text"), level: (if (= @b.kind "heading") @b.level null) }]))))))
                                       (marker : [RasmText] (if @listed
-                                               [{ id: (str/concat @config.id ":m:" @i), text: (if (= @b.kind "bullet") "•" (str/concat @b.number ".")), x: (if @rtl (- (+ @r.x @r.w) (+ (* @b.depth @config.indent) @config.markerW)) (+ @r.x (* @b.depth @config.indent))), y: @y, z: @config.z, align: (if @rtl "right" "left"), baseline: "top", width: @config.markerW, wrap: false, measure: false, color: @bl.textColor, font: @bl.font, spring: @bl.spring, role: "text" }]
+                                               [{ id: (str/concat @config.id ":m:" @i), text: (if (= @b.kind "bullet") "•" (str/concat @b.number ".")), x: (if @rtl (- (+ @ix @iw) (+ (* @b.depth @config.indent) @config.markerW)) (+ @ix (* @b.depth @config.indent))), y: @y, z: @config.z, align: (if @rtl "right" "left"), baseline: "top", width: @config.markerW, wrap: false, measure: false, color: @bl.textColor, font: @bl.font, spring: @bl.spring, role: "text" }]
                                                []))
                                       (nodes : [node] (if (= @b.kind "code")
-                                               [{ type: draw-shape, id: (str/concat @config.id ":code:" @i), shape: "rect", anchor: "top-left", position: { x: @r.x, y: @y, z: @config.z }, width: @r.w, height: (+ @th (* 2 @config.codePad)), fill: @cl.fill, corners: { radius: [6, 6, 6, 6], kind: "round" }, hit: false }]
+                                               [{ type: draw-shape, id: (str/concat @config.id ":code:" @i), shape: "rect", anchor: "top-left", position: { x: @ix, y: @y, z: @config.z }, width: @iw, height: (+ @th (* 2 @config.codePad)), fill: @cl.fill, corners: { radius: [6, 6, 6, 6], kind: "round" }, hit: false }]
+                                               (if (= @b.kind "card")
+                                                 [{ type: draw-shape, id: (str/concat @config.id ":card:" @i), shape: "rect", anchor: "top-left", position: { x: @ix, y: @y, z: @config.z }, width: @iw, height: @cardH, fill: @cardL.fill, backdrop: @cardL.backdrop, stroke: @cardL.stroke, strokeWidth: @cardL.strokeWidth, corners: @cardL.corners, shadow: @cardL.shadow, material: @cardL.material, spring: @cardL.spring, hit: false }]
+                                               (if (and (= @b.kind "action") (= @b.style "button"))
+                                                 [{ type: draw-shape, id: @actId, shape: "rect", anchor: "top-left", position: { x: @ix, y: @y, z: @config.z }, width: @iw, height: (+ @th (* 2 @config.buttonPadY)), fill: @btnL.fill, stroke: @btnL.stroke, strokeWidth: @btnL.strokeWidth, corners: @btnL.corners, shadow: @btnL.shadow, backdrop: @btnL.backdrop, material: @btnL.material, spring: @btnL.spring, hit: true, semantic: { role: "button", labelledBy: (str/concat @config.id ":b:" @i), href: @b.href, focused: false, disabled: (= @b.disabled true) } }]
                                                (if (= @b.kind "action")
-                                                 [{ type: draw-shape, id: (str/concat @config.id ":action:" @i), shape: "rect", anchor: "top-left", position: { x: @r.x, y: @y, z: @config.z }, width: @r.w, height: @th, fill: "rgba(0,0,0,0)", hit: true, semantic: { role: "link", labelledBy: (str/concat @config.id ":b:" @i), href: @b.href, focused: false, disabled: false } }]
+                                                 [{ type: draw-shape, id: (str/concat @config.id ":action:" @i), shape: "rect", anchor: "top-left", position: { x: @ix, y: @y, z: @config.z }, width: @iw, height: @th, fill: "rgba(0,0,0,0)", hit: true, semantic: { role: "link", labelledBy: (str/concat @config.id ":b:" @i), href: @b.href, focused: false, disabled: false } }]
                                                (if (= @b.kind "quote")
-                                                 [{ type: draw-shape, id: (str/concat @config.id ":bar:" @i), shape: "rect", anchor: "top-left", position: { x: (if @rtl (- (+ @r.x @r.w) @config.barW) @r.x), y: @y, z: @config.z }, width: @config.barW, height: @th, fill: (default @ql.stroke @ql.textColor), hit: false }]
+                                                 [{ type: draw-shape, id: (str/concat @config.id ":bar:" @i), shape: "rect", anchor: "top-left", position: { x: (if @rtl (- (+ @ix @iw) @config.barW) @ix), y: @y, z: @config.z }, width: @config.barW, height: @th, fill: (default @ql.stroke @ql.textColor), hit: false }]
                                                  (if (= @b.kind "rule")
-                                                   [{ type: draw-shape, id: (str/concat @config.id ":rule:" @i), shape: "rect", anchor: "top-left", position: { x: @r.x, y: @y, z: @config.z }, width: @r.w, height: @config.ruleH, fill: (default @rl.fill (default @rl.stroke @rl.textColor)), hit: false }]
-                                                   []))))))
+                                                   [{ type: draw-shape, id: (str/concat @config.id ":rule:" @i), shape: "rect", anchor: "top-left", position: { x: @ix, y: @y, z: @config.z }, width: @iw, height: @config.ruleH, fill: (default @rl.fill (default @rl.stroke @rl.textColor)), hit: false }]
+                                                   []))))))))
                                   { nodes: @nodes, texts: (array/concat @main @marker) }))))))))
                     (do (emit RASM_PAINT { n: ?n, id: @config.id, z: @config.z, nodes: (array/flatten (array/map @parts (fn p @p.nodes))), texts: (array/flatten (array/map @parts (fn p @p.texts))) })
                       (emit RASM_EXTENT { n: ?n, id: @config.id, w: @r.w, h: @total }))))))))
@@ -304,6 +343,14 @@ orbital RasmMarkdownOrbital {
       codePad : number = 12
         @label "Code padding"
         @description "The px of the code backing around its text."
+        @tier "presentation"
+      cardPad : number = 16
+        @label "Card padding"
+        @description "The px a card block insets the blocks it wraps from each side; the gap above and below them is the block gap."
+        @tier "presentation"
+      buttonPadY : number = 10
+        @label "Button padding"
+        @description "The px above and below the label of a button-style action."
         @tier "presentation"
       ruleH : number = 1
         @label "Rule height"

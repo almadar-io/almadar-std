@@ -13,7 +13,7 @@
    "steps": [
     {
      "from": "open",
-     "event": "PickLoadFailed",
+     "event": "PICK_FAILED",
      "payload": {
       "error": "denied"
      },
@@ -66,8 +66,8 @@
         "type": "render-ui"
        },
        {
-        "type": "fetch",
-        "arg0": "WorkspaceMembership"
+        "type": "emit",
+        "arg0": "PICK_REQUESTED"
        }
       ]
      }
@@ -111,8 +111,8 @@
         "type": "set"
        },
        {
-        "type": "fetch",
-        "arg0": "WorkspaceMembership"
+        "type": "emit",
+        "arg0": "PICK_REQUESTED"
        }
       ]
      }
@@ -167,7 +167,7 @@
       "state": "open",
       "emits": [
        {
-        "event": "MEMBER_PICKED",
+        "event": "PERSON_PRESSED",
         "payload": {
          "channel": "leads",
          "channelName": "leads",
@@ -218,7 +218,7 @@
       "state": "open",
       "emits": [
        {
-        "event": "MEMBER_PICKED",
+        "event": "PERSON_PRESSED",
         "payload": {
          "channel": "leads",
          "channelName": "leads",
@@ -233,41 +233,255 @@
    ]
   },
   {
-   "id": "the-members-load-then-fetches-the-people-to-pick-from",
-   "defaults": ["WorkspaceShell","ChannelRail","PeopleRail","ConversationHeader","MessageFeed","MessageComposer","ThreadPanel","MembersPanel","PeoplePicker","TagSource","MemberCounter","SearchPanel"],
-   "entity": { "id": "x", "pickChannel": "c1" },
+   "id": "the-members-load-is-announced-then-the-people-to-pick-from-are-fetched",
+   "defaults": [
+    "WorkspaceShell",
+    "ChannelRail",
+    "PeopleRail",
+    "ConversationHeader",
+    "MessageFeed",
+    "MessageComposer",
+    "ThreadPanel",
+    "MembersPanel",
+    "PeoplePicker",
+    "TagSource",
+    "MemberCounter",
+    "SearchPanel"
+   ],
+   "entity": {
+    "id": "x",
+    "pickChannel": "c1"
+   },
    "steps": [
     {
-     "from": "open",
+     "from": "idle",
      "event": "PickMembersLoaded",
-     "payload": { "data": [ { "id": "c1:p1", "member": "p1" } ] },
-     "expect": { "state": "open", "entity": { "pickMemberIds": ["p1"] }, "effects": [ { "type": "set" }, { "type": "fetch", "arg0": "WorkspacePerson" } ] }
+     "payload": {
+      "data": [
+       {
+        "id": "c1:p1",
+        "member": "p1"
+       }
+      ]
+     },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       {
+        "event": "PICK_MEMBERS_FED",
+        "payload": {
+         "ids": [
+          "p1"
+         ]
+        }
+       }
+      ],
+      "effects": [
+       {
+        "type": "emit",
+        "arg0": "PICK_MEMBERS_FED"
+       },
+       {
+        "type": "fetch",
+        "arg0": "WorkspacePerson"
+       }
+      ]
+     },
+     "trait": "PeoplePickerData"
     }
    ]
   },
   {
    "id": "control-the-picker-reload-for-another-channel-fetches-nothing",
-   "defaults": ["WorkspaceShell","ChannelRail","PeopleRail","ConversationHeader","MessageFeed","MessageComposer","ThreadPanel","MembersPanel","PeoplePicker","TagSource","MemberCounter","SearchPanel"],
-   "entity": { "id": "x", "pickChannel": "c1" },
+   "defaults": [
+    "WorkspaceShell",
+    "ChannelRail",
+    "PeopleRail",
+    "ConversationHeader",
+    "MessageFeed",
+    "MessageComposer",
+    "ThreadPanel",
+    "MembersPanel",
+    "PeoplePicker",
+    "TagSource",
+    "MemberCounter",
+    "SearchPanel"
+   ],
+   "entity": {
+    "id": "x",
+    "pickChannel": "c1"
+   },
    "steps": [
     {
      "from": "open",
      "event": "REFRESH",
-     "payload": { "channel": "c2" },
-     "expect": { "state": "open", "fired": true, "neverEmits": ["MEMBER_PICKED"] }
+     "payload": {
+      "channel": "c2"
+     },
+     "expect": {
+      "state": "open",
+      "fired": true,
+      "neverEmits": [
+       "PICK_REQUESTED"
+      ]
+     }
     }
    ]
   },
   {
    "id": "a-member-added-to-this-channel-reloads-the-picker",
-   "defaults": ["WorkspaceShell","ChannelRail","PeopleRail","ConversationHeader","MessageFeed","MessageComposer","ThreadPanel","MembersPanel","PeoplePicker","TagSource","MemberCounter","SearchPanel"],
-   "entity": { "id": "x", "pickChannel": "c1" },
+   "defaults": [
+    "WorkspaceShell",
+    "ChannelRail",
+    "PeopleRail",
+    "ConversationHeader",
+    "MessageFeed",
+    "MessageComposer",
+    "ThreadPanel",
+    "MembersPanel",
+    "PeoplePicker",
+    "TagSource",
+    "MemberCounter",
+    "SearchPanel"
+   ],
+   "entity": {
+    "id": "x",
+    "pickChannel": "c1"
+   },
    "steps": [
     {
      "from": "open",
      "event": "REFRESH",
-     "payload": { "channel": "c1" },
-     "expect": { "state": "open", "effects": [ { "type": "fetch", "arg0": "WorkspaceMembership" } ] }
+     "payload": {
+      "channel": "c1"
+     },
+     "expect": {
+      "state": "open",
+      "effects": [
+       {
+        "type": "emit",
+        "arg0": "PICK_REQUESTED"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "the-fed-member-ids-are-kept-so-the-picker-leaves-them-out",
+   "entity": {
+    "id": "x"
+   },
+   "steps": [
+    {
+     "from": "open",
+     "event": "PICK_MEMBERS_FED",
+     "payload": {
+      "ids": [
+       "p1"
+      ]
+     },
+     "expect": {
+      "state": "open",
+      "entity": {
+       "pickMemberIds": [
+        "p1"
+       ]
+      }
+     },
+     "trait": "PeoplePicker"
+    }
+   ]
+  },
+  {
+   "id": "the-data-trait-reads-the-members-when-asked",
+   "entity": {
+    "id": "x"
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "PICK_REQUESTED",
+     "payload": {
+      "channel": "c1"
+     },
+     "expect": {
+      "state": "idle",
+      "effects": [
+       {
+        "type": "fetch",
+        "arg0": "WorkspaceMembership"
+       }
+      ]
+     },
+     "trait": "PeoplePickerData"
+    }
+   ]
+  },
+  {
+   "id": "the-loaded-people-are-announced-as-PICK_PEOPLE_FED",
+   "entity": {
+    "id": "x"
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "PickPeopleLoaded",
+     "payload": {
+      "data": [
+       {
+        "id": "p1",
+        "name": "Ana"
+       }
+      ]
+     },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       {
+        "event": "PICK_PEOPLE_FED",
+        "payload": {
+         "rows": [
+          {
+           "id": "p1",
+           "name": "Ana"
+          }
+         ]
+        }
+       }
+      ]
+     },
+     "trait": "PeoplePickerData"
+    }
+   ]
+  },
+  {
+   "id": "a-failed-read-is-announced-as-PICK_FAILED",
+   "entity": {
+    "id": "x"
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "PickLoadFailed",
+     "payload": {
+      "error": "denied"
+     },
+     "expect": {
+      "state": "idle",
+      "emits": [
+       {
+        "event": "PICK_FAILED",
+        "payload": {
+         "error": "denied"
+        }
+       }
+      ],
+      "neverEmits": [
+       "PICK_PEOPLE_FED"
+      ]
+     },
+     "trait": "PeoplePickerData"
     }
    ]
   }

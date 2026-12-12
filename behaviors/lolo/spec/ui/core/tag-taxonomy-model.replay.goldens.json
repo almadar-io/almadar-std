@@ -1,0 +1,155 @@
+{
+ "atom": "../ui/core/atoms/std-tag-taxonomy.lolo",
+ "trait": "TagBrowseModel",
+ "cases": [
+  {
+   "id": "loaded rows announce the browsing scene with the page count",
+   "config": { "allowEdit": true, "pageSize": 100 },
+   "entity": { "id": "", "parentId": "", "page": 1 },
+   "steps": [
+    {
+     "from": "loading",
+     "event": "TagLoaded",
+     "payload": { "data": [{ "id": "t1", "name": "News", "parentId": "" }], "totalCount": 1 },
+     "expect": {
+      "fired": true,
+      "state": "browsing",
+      "emits": [
+       { "event": "TAG_BROWSE_SCENE", "payload": { "scene": { "phase": "browsing", "rows": [{ "id": "t1", "name": "News", "parentId": "" }], "levelId": "", "drilled": false, "page": 1, "totalCount": 1, "pageCount": 1, "canCreate": true, "creating": false, "error": "" } } }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: a load failure announces the error scene and no browsing scene",
+   "config": { "allowEdit": true, "pageSize": 100 },
+   "entity": { "id": "", "parentId": "", "page": 1 },
+   "steps": [
+    {
+     "from": "loading",
+     "event": "TagLoadFailed",
+     "payload": { "error": "boom", "code": "E" },
+     "expect": {
+      "fired": true,
+      "state": "error",
+      "emits": [
+       { "event": "TAG_BROWSE_SCENE", "payload": { "scene": { "phase": "error", "rows": [], "levelId": "", "drilled": false, "page": 1, "totalCount": 0, "pageCount": 1, "canCreate": true, "creating": false, "error": "boom" } } }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "new tag opens the create scene when editing is allowed",
+   "config": { "allowEdit": true, "pageSize": 100 },
+   "entity": { "id": "", "parentId": "", "page": 1 },
+   "steps": [
+    {
+     "from": "browsing",
+     "event": "NEW_TAG",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "state": "creating",
+      "emits": [
+       { "event": "TAG_BROWSE_SCENE", "payload": { "scene": { "phase": "creating", "rows": [], "levelId": "", "drilled": false, "page": 1, "totalCount": 0, "pageCount": 1, "canCreate": true, "creating": true, "error": "" } } }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: new tag does nothing when editing is not allowed",
+   "config": { "allowEdit": false, "pageSize": 100 },
+   "entity": { "id": "", "parentId": "", "page": 1 },
+   "steps": [
+    {
+     "from": "browsing",
+     "event": "NEW_TAG",
+     "payload": {},
+     "expect": { "state": "browsing", "neverEmits": ["TAG_BROWSE_SCENE"] }
+    }
+   ]
+  },
+  {
+   "id": "cancelling the create flow reloads the open level",
+   "config": { "allowEdit": true, "pageSize": 100 },
+   "entity": { "id": "", "parentId": "", "page": 1 },
+   "steps": [
+    {
+     "from": "creating",
+     "event": "CANCEL_TAG",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "state": "loading",
+      "emits": [
+       { "event": "TAG_BROWSE_SCENE", "payload": { "scene": { "phase": "loading", "rows": [], "levelId": "", "drilled": false, "page": 1, "totalCount": 0, "pageCount": 1, "canCreate": true, "creating": false, "error": "" } } },
+       { "event": "LEVEL_RELOAD", "payload": { "tagId": "", "page": 1 } }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: cancel while browsing does nothing",
+   "config": { "allowEdit": true, "pageSize": 100 },
+   "entity": { "id": "", "parentId": "", "page": 1 },
+   "steps": [
+    {
+     "from": "browsing",
+     "event": "CANCEL_TAG",
+     "payload": {},
+     "expect": { "state": "browsing", "neverEmits": ["TAG_BROWSE_SCENE", "LEVEL_RELOAD"] }
+    }
+   ]
+  },
+  {
+   "id": "opening a row selects its tag",
+   "config": { "allowEdit": false, "pageSize": 100 },
+   "entity": { "id": "", "parentId": "", "page": 1 },
+   "steps": [
+    {
+     "from": "browsing",
+     "event": "TAG_ROW_OPENED",
+     "payload": { "id": "t1", "row": { "id": "t1", "name": "News", "parentId": "" } },
+     "expect": { "fired": true, "state": "browsing", "emits": [{ "event": "SELECT_TAG", "payload": { "tagId": "t1" } }] }
+    }
+   ]
+  },
+  {
+   "id": "selecting a tag emits TagSelected and drills in",
+   "config": { "allowEdit": false, "pageSize": 100 },
+   "entity": { "id": "", "parentId": "", "page": 1 },
+   "steps": [
+    {
+     "from": "browsing",
+     "event": "SELECT_TAG",
+     "payload": { "tagId": "t1" },
+     "expect": { "fired": true, "state": "editing", "emits": [{ "event": "TagSelected", "payload": { "tagId": "t1" } }] }
+    }
+   ]
+  },
+  {
+   "id": "control: showing the root never emits TagSelected",
+   "config": { "allowEdit": false, "pageSize": 100 },
+   "entity": { "id": "t1", "parentId": "t1", "page": 1 },
+   "steps": [
+    {
+     "from": "browsing",
+     "event": "SHOW_ROOT",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "state": "loading",
+      "neverEmits": ["TagSelected"],
+      "emits": [
+       { "event": "TAG_BROWSE_SCENE", "payload": { "scene": { "phase": "loading", "rows": [], "levelId": "", "drilled": false, "page": 1, "totalCount": 0, "pageCount": 1, "canCreate": false, "creating": false, "error": "" } } }
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}

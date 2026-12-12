@@ -1,0 +1,100 @@
+{
+ "atom": "../ui/core/atoms/std-thread.lolo",
+ "trait": "ThreadPostRasm",
+ "cases": [
+  {
+   "id": "a list scene with a placed rect paints the post card and its reply button",
+   "config": { "id": "thread" },
+   "entity": {
+    "id": "r",
+    "phase": "list",
+    "totalPages": 1,
+    "page": 1,
+    "rect": { "x": 0, "y": 0, "w": 400, "h": 400 },
+    "data": [{ "id": "c1", "authorName": "Maja", "content": "Hi", "voteCount": 2, "replyCount": 0, "threadRootId": "task-7", "authorId": "u1", "createdAt": "2026-12-12", "replies": [] }]
+   },
+   "steps": [
+    { "from": "ready", "event": "THREAD_PAINT", "payload": { "n": 1 }, "expect": { "fired": true, "emits": [{ "event": "RASM_PAINT", "payload": { "n": 1, "id": "thread", "z": 0 } }, { "event": "RASM_EXTENT", "payload": { "n": 1, "id": "thread", "w": 400 } }] } }
+   ]
+  },
+  {
+   "id": "control: an unplaced thread paints nothing",
+   "config": { "id": "thread" },
+   "entity": { "id": "r", "phase": "list" },
+   "steps": [
+    { "from": "ready", "event": "THREAD_PAINT", "payload": { "n": 1 }, "expect": { "fired": true, "exactEmits": [{ "event": "RASM_PAINT", "payload": { "n": 1, "id": "thread", "z": 0, "nodes": [], "texts": [] } }] } }
+   ]
+  },
+  {
+   "id": "a press and release on a post's reply button hands REPLY_PRESSED with the parent",
+   "config": { "id": "thread" },
+   "entity": {
+    "id": "r",
+    "phase": "list",
+    "data": [{ "id": "c1", "authorName": "Maja", "content": "Hi", "voteCount": 2, "replyCount": 0, "threadRootId": "task-7", "authorId": "u1", "createdAt": "2026-12-12", "replies": [] }]
+   },
+   "steps": [
+    { "from": "ready", "event": "RASM_POINTER", "payload": { "kind": "down", "id": "thread:reply:c1", "x": 1, "y": 1 }, "expect": { "fired": true, "neverEmits": ["REPLY_PRESSED"] } },
+    { "from": "ready", "event": "RASM_POINTER", "payload": { "kind": "up", "id": "thread:reply:c1", "x": 1, "y": 1 }, "expect": { "fired": true, "emits": [{ "event": "THREAD_ACT", "payload": { "id": "thread:reply:c1" } }] } },
+    { "from": "ready", "event": "THREAD_ACT", "payload": { "id": "thread:reply:c1" }, "expect": { "fired": true, "emits": [{ "event": "REPLY_PRESSED", "payload": { "parentId": "c1", "parentNodeId": "c1", "content": "" } }], "neverEmits": ["SELECT_PRESSED"] } }
+   ]
+  },
+  {
+   "id": "control: a release on a reply button that was never pressed hands nothing",
+   "config": { "id": "thread" },
+   "entity": {
+    "id": "r",
+    "phase": "list",
+    "data": [{ "id": "c1", "authorName": "Maja", "content": "Hi", "voteCount": 2, "replyCount": 0, "threadRootId": "task-7", "authorId": "u1", "createdAt": "2026-12-12", "replies": [] }]
+   },
+   "steps": [
+    { "from": "ready", "event": "RASM_POINTER", "payload": { "kind": "up", "id": "thread:reply:c1", "x": 1, "y": 1 }, "expect": { "neverEmits": ["THREAD_ACT", "REPLY_PRESSED", "SELECT_PRESSED"] } }
+   ]
+  },
+  {
+   "id": "pressing a post card hands SELECT_PRESSED with its row",
+   "config": { "id": "thread" },
+   "entity": {
+    "id": "r",
+    "phase": "list",
+    "data": [{ "id": "c1", "authorName": "Maja", "content": "Hi", "voteCount": 2, "replyCount": 0, "threadRootId": "task-7", "authorId": "u1", "createdAt": "2026-12-12", "replies": [] }]
+   },
+   "steps": [
+    { "from": "ready", "event": "THREAD_ACT", "payload": { "id": "thread:post:c1" }, "expect": { "fired": true, "emits": [{ "event": "SELECT_PRESSED", "payload": { "id": "c1" } }], "neverEmits": ["REPLY_PRESSED"] } }
+   ]
+  },
+  {
+   "id": "the composer's Submit and Cancel hand their presses",
+   "config": { "id": "thread" },
+   "entity": { "id": "r", "phase": "composer" },
+   "steps": [
+    { "from": "ready", "event": "THREAD_ACT", "payload": { "id": "thread:submit" }, "expect": { "fired": true, "exactEmits": [{ "event": "SUBMIT_REPLY_PRESSED", "payload": {} }] } },
+    { "from": "ready", "event": "THREAD_ACT", "payload": { "id": "thread:cancel" }, "expect": { "fired": true, "exactEmits": [{ "event": "CANCEL_REPLY_PRESSED", "payload": {} }] } }
+   ]
+  },
+  {
+   "id": "control: Submit pressed outside the composer hands nothing",
+   "config": { "id": "thread" },
+   "entity": { "id": "r", "phase": "list" },
+   "steps": [
+    { "from": "ready", "event": "THREAD_ACT", "payload": { "id": "thread:submit" }, "expect": { "neverEmits": ["SUBMIT_REPLY_PRESSED", "CANCEL_REPLY_PRESSED"] } }
+   ]
+  },
+  {
+   "id": "next on page 1 of 3 hands PAGE_PRESSED for page 2",
+   "config": { "id": "thread" },
+   "entity": { "id": "r", "phase": "list", "page": 1, "totalPages": 3 },
+   "steps": [
+    { "from": "ready", "event": "THREAD_ACT", "payload": { "id": "thread:next" }, "expect": { "fired": true, "exactEmits": [{ "event": "PAGE_PRESSED", "payload": { "page": 2 } }] } }
+   ]
+  },
+  {
+   "id": "control: previous on the first page hands nothing",
+   "config": { "id": "thread" },
+   "entity": { "id": "r", "phase": "list", "page": 1, "totalPages": 3 },
+   "steps": [
+    { "from": "ready", "event": "THREAD_ACT", "payload": { "id": "thread:prev" }, "expect": { "neverEmits": ["PAGE_PRESSED"] } }
+   ]
+  }
+ ]
+}

@@ -1,7 +1,7 @@
 app std-record-drawer [
-  version: "1.0.0",
+  version: "1.1.0",
   locales: [en, ar, sl],
-  description: "std-record-drawer — a record opened from a list in a right-hand drawer while the list stays. The drawer's title row carries two icons: expand (widens the drawer in place, again to narrow it) and open as page (closes the drawer and emits OPEN_FULL_PAGE {id} for the record's own page router; `openPage` off hides it). When the record was opened from another drawer's list (a count such as Blocked · 2), the first row is Back to that list, which emits BACK_TO_LIST so the list drawer reopens. The record itself (its actions, tabs, fields) is `contentTrait`, told which record through OPEN_RECORD. Everything opens in the drawer, cross-linked records too: PUSH {id, kind, label} adds a record on top of the shown one and Back returns to the previous record (Back to <its label>); VIEW starts a fresh trail. `kinds` maps each kind of record to the children (traits) that show it (empty: `contentTrait` shows every record). The URL carries the shown record as ?open=kind:id (replaced, never stacked). A page that lands with `open` in its INIT payload (the full page's Back to the side panel) opens the drawer on that record."
+  description: "std-record-drawer — a record opened from a list in a right-hand drawer while the list stays, split into a model and two views. RecordDrawerModel holds everything that decides (the shown trail, expand, back, open as page, the URL, the OPEN_RECORD, OPEN_FULL_PAGE, DRAWER_ACTION and BACK_TO_LIST emits) and announces DRAWER_SCENE; RecordDrawer draws the scene as a web drawer and hands presses back as *_PRESSED; RecordDrawerRasm drives the Rasm kit's overlay, title, back, expand, open-page and close atoms from the same scene (title-row actions are drawn by the web view only). The drawer's title row carries two icons: expand (widens the drawer in place, again to narrow it) and open as page (closes the drawer and emits OPEN_FULL_PAGE {id} for the record's own page router; `openPage` off hides it). When the record was opened from another drawer's list (a count such as Blocked · 2), the first row is Back to that list, which emits BACK_TO_LIST so the list drawer reopens. The record itself (its actions, tabs, fields) is `contentTrait`, told which record through OPEN_RECORD. Everything opens in the drawer, cross-linked records too: PUSH {id, kind, label} adds a record on top of the shown one and Back returns to the previous record (Back to <its label>); VIEW starts a fresh trail. `kinds` maps each kind of record to the children (traits) that show it (empty: `contentTrait` shows every record). The URL carries the shown record as ?open=kind:id (replaced, never stacked). A page that lands with `open` in its INIT payload (the full page's Back to the side panel) opens the drawer on that record."
 ]
 ;; @capabilities "record drawer, side panel, slide over, open in drawer, expand drawer, open full page, back to list, drill down drawer"
 ;; @exposure palette
@@ -9,6 +9,7 @@ orbital RecordDrawerOrbital {
   type DrawerEntry = { kind : string!, id : string!, label : string, status : string }
   type DrawerAction = { label : string!, event : string!, icon : string, variant : primary | secondary | ghost | danger, roles : [string], statuses : [string] }
   type DrawerKind = { kind : string!, children : [node], openPage : boolean, actions : [DrawerAction] }
+  type RecordDrawerScene = { open : boolean!, expanded : boolean!, recordId : string!, recordKind : string!, fromList : string!, stack : [DrawerEntry]!, openPage : boolean! }
 
   entity RecordDrawerView [runtime] {
     id : string!
@@ -19,86 +20,23 @@ orbital RecordDrawerOrbital {
     stack : [DrawerEntry] = []
   }
 
-  trait RecordDrawer -> @rebindable RecordDrawerView [client] {
+  entity RecordDrawerWebView [runtime] {
+    id : string!
+    scene : RecordDrawerScene = { open: false, expanded: false, recordId: "", recordKind: "", fromList: "", stack: [], openPage: true }
+  }
+
+  entity RecordDrawerRasmView [runtime] {
+    id : string!
+    scene : RecordDrawerScene = { open: false, expanded: false, recordId: "", recordKind: "", fromList: "", stack: [], openPage: true }
+  }
+
+  trait RecordDrawerModel -> @rebindable RecordDrawerView [client] {
+    @description "The record drawer's mechanism with no drawing: the shown trail, expand, back, open as page and the URL. Every change announces DRAWER_SCENE for the views to draw."
     config {
-      kinds : [DrawerKind] = []
-        @label "Which kinds of record does the drawer hold?"
-        @description "Each entry names a kind of record and its children, the nodes that show it (`children: [<trait.X />]`). The drawer renders the children of the shown record kind; every such trait hears OPEN_RECORD with the kind, so a host routes it to all of them. Empty: `contentTrait` shows every record."
-        @synonyms "record kinds, drawer contents, cross-linked records"
-        @tier "domain"
-      contentTrait : trait
-        @label "What does the drawer hold?"
-        @description "The trait that shows the record; it hears OPEN_RECORD with the record's id."
-        @synonyms "drawer content, record detail, body"
-        @tier "presentation"
-      title : string = ""
-        @label "Drawer title"
-        @description "Heading on the drawer's title row when the shown record has no label of its own; the label that VIEW or PUSH carries takes the title row, and empty leaves the title row to the icons."
-        @tier "presentation"
-      width : string = lg
-        @label "Drawer width"
-        @description "Width while not expanded: sm, md, lg, xl or a CSS value."
-        @tier "presentation"
       openPage : boolean = true
         @label "Does the record have its own page?"
         @description "Shows the open-as-page icon on the title row; a record with no page of its own sets this off."
         @synonyms "full page, open as page, record page"
-        @tier "presentation"
-      expandLabel : string = (i18n/t "expand")
-        @label "Expand icon label"
-        @tier "presentation"
-      collapseLabel : string = (i18n/t "collapse")
-        @label "Narrow icon label"
-        @tier "presentation"
-      openPageLabel : string = (i18n/t "openFullPage")
-        @label "Open full page icon label"
-        @tier "presentation"
-      backPrefix : string = (i18n/t "backTo")
-        @label "Back button prefix"
-        @description "Words before the list's name on the Back button: Back to Blocked."
-        @tier "presentation"
-      actions : [DrawerAction] = []
-        @label "Title-row actions for a drawer with no kinds"
-        @description "Buttons on the title row next to expand and open as page; pressing one emits DRAWER_ACTION {event, id, kind}. A drawer with `kinds` takes each kind's own `actions` instead."
-        @synonyms "header actions, title row actions, drawer buttons"
-        @tier "presentation"
-      viewerRole : string = ""
-        @label "Viewer's role"
-        @description "The role each action's `roles` is checked against; an action with no `roles` shows to everyone."
-        @tier "policy"
-      maxInlineActions : number = 2
-        @label "How many actions before collapsing?"
-        @description "More actions than this collapse into one ellipsis menu on the title row."
-        @tier "presentation"
-      moreLabel : string = (i18n/t "more")
-        @label "More actions icon label"
-        @tier "presentation"
-      actionsContent : render-ui = {
-        type: stack
-        direction: horizontal
-        gap: xs
-        justify: end
-        className: "ml-auto"
-        children: (let ((acts (array/filter (if (= (array/len @config.kinds) 0) @config.actions (array/flatten (array/map (array/filter @config.kinds (fn k (= @k.kind @entity.recordKind))) (fn k (object/get @k actions [])))))
-          (fn a (and (or (= (array/len (object/get @a roles [])) 0) (array/includes (object/get @a roles []) @config.viewerRole)) (or (= (array/len (object/get @a statuses [])) 0) (array/includes (object/get @a statuses []) (default (object/get (default (array/last @entity.stack) { kind: "", id: "", label: "", status: "" }) status) "")))))))) (array/concat (if (> (array/len @acts) @config.maxInlineActions) [{ type: menu, position: bottom-end, trigger: { type: button, variant: ghost, size: sm, icon: ellipsis, label: "", "aria-label": @config.moreLabel }, items: (array/map @acts (fn a { id: @a.event, label: @a.label, icon: (object/get @a icon ""), event: ACTION })) }] []) (if (> (array/len @acts) @config.maxInlineActions) [] (array/map @acts (fn a { type: button, variant: (object/get @a variant secondary), size: sm, icon: (object/get @a icon ""), label: @a.label, action: ACTION, actionPayload: { event: @a.event } })))))
-      }
-        @label "Title-row actions body"
-        @tier "internal"
-      bodyHeader : render-ui = {
-        type: stack
-        direction: horizontal
-        gap: sm
-        align: center
-        justify: between
-        className: "w-full"
-        children: [{ type: stack, direction: horizontal, gap: none, children: (if (or (> (array/len @entity.stack) 1) (!= @entity.fromList "")) [{ type: button, variant: ghost, size: sm, icon: arrow-left, label: (let ((bn (if (> (array/len @entity.stack) 1) (default (object/get (default (array/nth @entity.stack (- (array/len @entity.stack) 2)) { kind: "", id: "", label: "" }) label) "") @entity.fromList))) (if (= @bn "") @config.backLabel (str/concat @config.backPrefix " " @bn))), action: BACK }] []) }, @config.actionsContent]
-      }
-        @label "Body header row"
-        @description "The first row of the body: Back (when the record came from a list or another record) on the left, the record's actions on the right."
-        @tier "internal"
-      backLabel : string = (i18n/t "back")
-        @label "Back button label without a name"
-        @description "The Back button's words when the record or list it returns to has no name."
         @tier "presentation"
     }
     initial: closed
@@ -113,23 +51,7 @@ orbital RecordDrawerOrbital {
         (set @entity.expanded false)
         (emit OPEN_RECORD { id: @entity.recordId, kind: @entity.recordKind })
         (navigate (str/concat "?open=" @entity.recordKind ":" @entity.recordId) {} { replace: true })
-        (render-ui drawer {
-          type: drawer
-          isOpen: true
-          position: right
-          width: (if @entity.expanded full @config.width)
-          closeEvent: CLOSE
-          closeOnEscape: true
-          closeOnOverlayClick: true
-          title: (let ((shown (default (object/get (default (array/last @entity.stack) { kind: "", id: "", label: "" }) label) ""))) (if (= @shown "") @config.title @shown))
-          headerActions: {
-            type: stack
-            direction: horizontal
-            gap: xs
-            children: (array/concat (if (if (= (array/len @config.kinds) 0) @config.openPage (and @config.openPage (array/some (array/filter @config.kinds (fn k (= @k.kind @entity.recordKind))) (fn k (default @k.openPage true))))) [(if @entity.expanded { type: button, variant: ghost, size: sm, icon: minimize-2, label: "", "aria-label": @config.collapseLabel, title: @config.collapseLabel, action: EXPAND } { type: button, variant: ghost, size: sm, icon: maximize-2, label: "", "aria-label": @config.expandLabel, title: @config.expandLabel, action: EXPAND }), { type: button, variant: ghost, size: sm, icon: external-link, label: "", "aria-label": @config.openPageLabel, title: @config.openPageLabel, action: OPEN_PAGE }] [(if @entity.expanded { type: button, variant: ghost, size: sm, icon: minimize-2, label: "", "aria-label": @config.collapseLabel, title: @config.collapseLabel, action: EXPAND } { type: button, variant: ghost, size: sm, icon: maximize-2, label: "", "aria-label": @config.expandLabel, title: @config.expandLabel, action: EXPAND })]) [])
-          }
-          children: (if (= (array/len @config.kinds) 0) [@config.bodyHeader, { type: stack, direction: vertical, gap: none, children: [@config.contentTrait] }] [@config.bodyHeader, { type: stack, direction: vertical, gap: none, children: (array/flatten (array/map (array/filter @config.kinds (fn k (= @k.kind @entity.recordKind))) (fn k @k.children))) }])
-        })
+        (emit DRAWER_SCENE { scene: { open: true, expanded: @entity.expanded, recordId: @entity.recordId, recordKind: @entity.recordKind, fromList: @entity.fromList, stack: @entity.stack, openPage: @config.openPage } })
       VIEW -> open
         (set @entity.stack [{ kind: (default ?kind ""), id: ?id, label: (default ?label "") }])
         (set @entity.recordId ?id)
@@ -138,23 +60,7 @@ orbital RecordDrawerOrbital {
         (set @entity.expanded false)
         (emit OPEN_RECORD { id: @entity.recordId, kind: @entity.recordKind })
         (navigate (str/concat "?open=" @entity.recordKind ":" @entity.recordId) {} { replace: true })
-        (render-ui drawer {
-          type: drawer
-          isOpen: true
-          position: right
-          width: (if @entity.expanded full @config.width)
-          closeEvent: CLOSE
-          closeOnEscape: true
-          closeOnOverlayClick: true
-          title: (let ((shown (default (object/get (default (array/last @entity.stack) { kind: "", id: "", label: "" }) label) ""))) (if (= @shown "") @config.title @shown))
-          headerActions: {
-            type: stack
-            direction: horizontal
-            gap: xs
-            children: (array/concat (if (if (= (array/len @config.kinds) 0) @config.openPage (and @config.openPage (array/some (array/filter @config.kinds (fn k (= @k.kind @entity.recordKind))) (fn k (default @k.openPage true))))) [(if @entity.expanded { type: button, variant: ghost, size: sm, icon: minimize-2, label: "", "aria-label": @config.collapseLabel, title: @config.collapseLabel, action: EXPAND } { type: button, variant: ghost, size: sm, icon: maximize-2, label: "", "aria-label": @config.expandLabel, title: @config.expandLabel, action: EXPAND }), { type: button, variant: ghost, size: sm, icon: external-link, label: "", "aria-label": @config.openPageLabel, title: @config.openPageLabel, action: OPEN_PAGE }] [(if @entity.expanded { type: button, variant: ghost, size: sm, icon: minimize-2, label: "", "aria-label": @config.collapseLabel, title: @config.collapseLabel, action: EXPAND } { type: button, variant: ghost, size: sm, icon: maximize-2, label: "", "aria-label": @config.expandLabel, title: @config.expandLabel, action: EXPAND })]) [])
-          }
-          children: (if (= (array/len @config.kinds) 0) [@config.bodyHeader, { type: stack, direction: vertical, gap: none, children: [@config.contentTrait] }] [@config.bodyHeader, { type: stack, direction: vertical, gap: none, children: (array/flatten (array/map (array/filter @config.kinds (fn k (= @k.kind @entity.recordKind))) (fn k @k.children))) }])
-        })
+        (emit DRAWER_SCENE { scene: { open: true, expanded: @entity.expanded, recordId: @entity.recordId, recordKind: @entity.recordKind, fromList: @entity.fromList, stack: @entity.stack, openPage: @config.openPage } })
       PUSH -> open
         (set @entity.stack (array/append @entity.stack { kind: (default ?kind ""), id: ?id, label: (default ?label "") }))
         (set @entity.recordId ?id)
@@ -163,31 +69,15 @@ orbital RecordDrawerOrbital {
         (set @entity.expanded false)
         (emit OPEN_RECORD { id: @entity.recordId, kind: @entity.recordKind })
         (navigate (str/concat "?open=" @entity.recordKind ":" @entity.recordId) {} { replace: true })
-        (render-ui drawer {
-          type: drawer
-          isOpen: true
-          position: right
-          width: (if @entity.expanded full @config.width)
-          closeEvent: CLOSE
-          closeOnEscape: true
-          closeOnOverlayClick: true
-          title: (let ((shown (default (object/get (default (array/last @entity.stack) { kind: "", id: "", label: "" }) label) ""))) (if (= @shown "") @config.title @shown))
-          headerActions: {
-            type: stack
-            direction: horizontal
-            gap: xs
-            children: (array/concat (if (if (= (array/len @config.kinds) 0) @config.openPage (and @config.openPage (array/some (array/filter @config.kinds (fn k (= @k.kind @entity.recordKind))) (fn k (default @k.openPage true))))) [(if @entity.expanded { type: button, variant: ghost, size: sm, icon: minimize-2, label: "", "aria-label": @config.collapseLabel, title: @config.collapseLabel, action: EXPAND } { type: button, variant: ghost, size: sm, icon: maximize-2, label: "", "aria-label": @config.expandLabel, title: @config.expandLabel, action: EXPAND }), { type: button, variant: ghost, size: sm, icon: external-link, label: "", "aria-label": @config.openPageLabel, title: @config.openPageLabel, action: OPEN_PAGE }] [(if @entity.expanded { type: button, variant: ghost, size: sm, icon: minimize-2, label: "", "aria-label": @config.collapseLabel, title: @config.collapseLabel, action: EXPAND } { type: button, variant: ghost, size: sm, icon: maximize-2, label: "", "aria-label": @config.expandLabel, title: @config.expandLabel, action: EXPAND })]) [])
-          }
-          children: (if (= (array/len @config.kinds) 0) [@config.bodyHeader, { type: stack, direction: vertical, gap: none, children: [@config.contentTrait] }] [@config.bodyHeader, { type: stack, direction: vertical, gap: none, children: (array/flatten (array/map (array/filter @config.kinds (fn k (= @k.kind @entity.recordKind))) (fn k @k.children))) }])
-        })
+        (emit DRAWER_SCENE { scene: { open: true, expanded: @entity.expanded, recordId: @entity.recordId, recordKind: @entity.recordKind, fromList: @entity.fromList, stack: @entity.stack, openPage: @config.openPage } })
       CLOSE -> closed
         (set @entity.stack [])
         (navigate "?" {} { replace: true })
-        (render-ui drawer null)
+        (emit DRAWER_SCENE { scene: { open: false, expanded: false, recordId: "", recordKind: "", fromList: "", stack: [], openPage: @config.openPage } })
       CANCEL -> closed
         (set @entity.stack [])
         (navigate "?" {} { replace: true })
-        (render-ui drawer null)
+        (emit DRAWER_SCENE { scene: { open: false, expanded: false, recordId: "", recordKind: "", fromList: "", stack: [], openPage: @config.openPage } })
     }
 
     state open {
@@ -201,27 +91,11 @@ orbital RecordDrawerOrbital {
         (set @entity.expanded false)
         (emit OPEN_RECORD { id: @entity.recordId, kind: @entity.recordKind })
         (navigate (str/concat "?open=" @entity.recordKind ":" @entity.recordId) {} { replace: true })
-        (render-ui drawer {
-          type: drawer
-          isOpen: true
-          position: right
-          width: (if @entity.expanded full @config.width)
-          closeEvent: CLOSE
-          closeOnEscape: true
-          closeOnOverlayClick: true
-          title: (let ((shown (default (object/get (default (array/last @entity.stack) { kind: "", id: "", label: "" }) label) ""))) (if (= @shown "") @config.title @shown))
-          headerActions: {
-            type: stack
-            direction: horizontal
-            gap: xs
-            children: (array/concat (if (if (= (array/len @config.kinds) 0) @config.openPage (and @config.openPage (array/some (array/filter @config.kinds (fn k (= @k.kind @entity.recordKind))) (fn k (default @k.openPage true))))) [(if @entity.expanded { type: button, variant: ghost, size: sm, icon: minimize-2, label: "", "aria-label": @config.collapseLabel, title: @config.collapseLabel, action: EXPAND } { type: button, variant: ghost, size: sm, icon: maximize-2, label: "", "aria-label": @config.expandLabel, title: @config.expandLabel, action: EXPAND }), { type: button, variant: ghost, size: sm, icon: external-link, label: "", "aria-label": @config.openPageLabel, title: @config.openPageLabel, action: OPEN_PAGE }] [(if @entity.expanded { type: button, variant: ghost, size: sm, icon: minimize-2, label: "", "aria-label": @config.collapseLabel, title: @config.collapseLabel, action: EXPAND } { type: button, variant: ghost, size: sm, icon: maximize-2, label: "", "aria-label": @config.expandLabel, title: @config.expandLabel, action: EXPAND })]) [])
-          }
-          children: (if (= (array/len @config.kinds) 0) [@config.bodyHeader, { type: stack, direction: vertical, gap: none, children: [@config.contentTrait] }] [@config.bodyHeader, { type: stack, direction: vertical, gap: none, children: (array/flatten (array/map (array/filter @config.kinds (fn k (= @k.kind @entity.recordKind))) (fn k @k.children))) }])
-        })
+        (emit DRAWER_SCENE { scene: { open: true, expanded: @entity.expanded, recordId: @entity.recordId, recordKind: @entity.recordKind, fromList: @entity.fromList, stack: @entity.stack, openPage: @config.openPage } })
       INIT -> closed
         (set @entity.stack [])
         (navigate "?" {} { replace: true })
-        (render-ui drawer null)
+        (emit DRAWER_SCENE { scene: { open: false, expanded: false, recordId: "", recordKind: "", fromList: "", stack: [], openPage: @config.openPage } })
       VIEW -> open
         (set @entity.stack [{ kind: (default ?kind ""), id: ?id, label: (default ?label "") }])
         (set @entity.recordId ?id)
@@ -229,90 +103,26 @@ orbital RecordDrawerOrbital {
         (set @entity.fromList (default ?from ""))
         (emit OPEN_RECORD { id: @entity.recordId, kind: @entity.recordKind })
         (navigate (str/concat "?open=" @entity.recordKind ":" @entity.recordId) {} { replace: true })
-        (render-ui drawer {
-          type: drawer
-          isOpen: true
-          position: right
-          width: (if @entity.expanded full @config.width)
-          closeEvent: CLOSE
-          closeOnEscape: true
-          closeOnOverlayClick: true
-          title: (let ((shown (default (object/get (default (array/last @entity.stack) { kind: "", id: "", label: "" }) label) ""))) (if (= @shown "") @config.title @shown))
-          headerActions: {
-            type: stack
-            direction: horizontal
-            gap: xs
-            children: (array/concat (if (if (= (array/len @config.kinds) 0) @config.openPage (and @config.openPage (array/some (array/filter @config.kinds (fn k (= @k.kind @entity.recordKind))) (fn k (default @k.openPage true))))) [(if @entity.expanded { type: button, variant: ghost, size: sm, icon: minimize-2, label: "", "aria-label": @config.collapseLabel, title: @config.collapseLabel, action: EXPAND } { type: button, variant: ghost, size: sm, icon: maximize-2, label: "", "aria-label": @config.expandLabel, title: @config.expandLabel, action: EXPAND }), { type: button, variant: ghost, size: sm, icon: external-link, label: "", "aria-label": @config.openPageLabel, title: @config.openPageLabel, action: OPEN_PAGE }] [(if @entity.expanded { type: button, variant: ghost, size: sm, icon: minimize-2, label: "", "aria-label": @config.collapseLabel, title: @config.collapseLabel, action: EXPAND } { type: button, variant: ghost, size: sm, icon: maximize-2, label: "", "aria-label": @config.expandLabel, title: @config.expandLabel, action: EXPAND })]) [])
-          }
-          children: (if (= (array/len @config.kinds) 0) [@config.bodyHeader, { type: stack, direction: vertical, gap: none, children: [@config.contentTrait] }] [@config.bodyHeader, { type: stack, direction: vertical, gap: none, children: (array/flatten (array/map (array/filter @config.kinds (fn k (= @k.kind @entity.recordKind))) (fn k @k.children))) }])
-        })
+        (emit DRAWER_SCENE { scene: { open: true, expanded: @entity.expanded, recordId: @entity.recordId, recordKind: @entity.recordKind, fromList: @entity.fromList, stack: @entity.stack, openPage: @config.openPage } })
       PUSH -> open
         (set @entity.stack (array/append @entity.stack { kind: (default ?kind ""), id: ?id, label: (default ?label "") }))
         (set @entity.recordId ?id)
         (set @entity.recordKind (default ?kind ""))
         (emit OPEN_RECORD { id: @entity.recordId, kind: @entity.recordKind })
         (navigate (str/concat "?open=" @entity.recordKind ":" @entity.recordId) {} { replace: true })
-        (render-ui drawer {
-          type: drawer
-          isOpen: true
-          position: right
-          width: (if @entity.expanded full @config.width)
-          closeEvent: CLOSE
-          closeOnEscape: true
-          closeOnOverlayClick: true
-          title: (let ((shown (default (object/get (default (array/last @entity.stack) { kind: "", id: "", label: "" }) label) ""))) (if (= @shown "") @config.title @shown))
-          headerActions: {
-            type: stack
-            direction: horizontal
-            gap: xs
-            children: (array/concat (if (if (= (array/len @config.kinds) 0) @config.openPage (and @config.openPage (array/some (array/filter @config.kinds (fn k (= @k.kind @entity.recordKind))) (fn k (default @k.openPage true))))) [(if @entity.expanded { type: button, variant: ghost, size: sm, icon: minimize-2, label: "", "aria-label": @config.collapseLabel, title: @config.collapseLabel, action: EXPAND } { type: button, variant: ghost, size: sm, icon: maximize-2, label: "", "aria-label": @config.expandLabel, title: @config.expandLabel, action: EXPAND }), { type: button, variant: ghost, size: sm, icon: external-link, label: "", "aria-label": @config.openPageLabel, title: @config.openPageLabel, action: OPEN_PAGE }] [(if @entity.expanded { type: button, variant: ghost, size: sm, icon: minimize-2, label: "", "aria-label": @config.collapseLabel, title: @config.collapseLabel, action: EXPAND } { type: button, variant: ghost, size: sm, icon: maximize-2, label: "", "aria-label": @config.expandLabel, title: @config.expandLabel, action: EXPAND })]) [])
-          }
-          children: (if (= (array/len @config.kinds) 0) [@config.bodyHeader, { type: stack, direction: vertical, gap: none, children: [@config.contentTrait] }] [@config.bodyHeader, { type: stack, direction: vertical, gap: none, children: (array/flatten (array/map (array/filter @config.kinds (fn k (= @k.kind @entity.recordKind))) (fn k @k.children))) }])
-        })
+        (emit DRAWER_SCENE { scene: { open: true, expanded: @entity.expanded, recordId: @entity.recordId, recordKind: @entity.recordKind, fromList: @entity.fromList, stack: @entity.stack, openPage: @config.openPage } })
       EXPAND -> open
         (set @entity.expanded (not @entity.expanded))
-        (render-ui drawer {
-          type: drawer
-          isOpen: true
-          position: right
-          width: (if @entity.expanded full @config.width)
-          closeEvent: CLOSE
-          closeOnEscape: true
-          closeOnOverlayClick: true
-          title: (let ((shown (default (object/get (default (array/last @entity.stack) { kind: "", id: "", label: "" }) label) ""))) (if (= @shown "") @config.title @shown))
-          headerActions: {
-            type: stack
-            direction: horizontal
-            gap: xs
-            children: (array/concat (if (if (= (array/len @config.kinds) 0) @config.openPage (and @config.openPage (array/some (array/filter @config.kinds (fn k (= @k.kind @entity.recordKind))) (fn k (default @k.openPage true))))) [(if @entity.expanded { type: button, variant: ghost, size: sm, icon: minimize-2, label: "", "aria-label": @config.collapseLabel, title: @config.collapseLabel, action: EXPAND } { type: button, variant: ghost, size: sm, icon: maximize-2, label: "", "aria-label": @config.expandLabel, title: @config.expandLabel, action: EXPAND }), { type: button, variant: ghost, size: sm, icon: external-link, label: "", "aria-label": @config.openPageLabel, title: @config.openPageLabel, action: OPEN_PAGE }] [(if @entity.expanded { type: button, variant: ghost, size: sm, icon: minimize-2, label: "", "aria-label": @config.collapseLabel, title: @config.collapseLabel, action: EXPAND } { type: button, variant: ghost, size: sm, icon: maximize-2, label: "", "aria-label": @config.expandLabel, title: @config.expandLabel, action: EXPAND })]) [])
-          }
-          children: (if (= (array/len @config.kinds) 0) [@config.bodyHeader, { type: stack, direction: vertical, gap: none, children: [@config.contentTrait] }] [@config.bodyHeader, { type: stack, direction: vertical, gap: none, children: (array/flatten (array/map (array/filter @config.kinds (fn k (= @k.kind @entity.recordKind))) (fn k @k.children))) }])
-        })
+        (emit DRAWER_SCENE { scene: { open: true, expanded: @entity.expanded, recordId: @entity.recordId, recordKind: @entity.recordKind, fromList: @entity.fromList, stack: @entity.stack, openPage: @config.openPage } })
       LABEL -> open when (and (> (array/len @entity.stack) 0) (= (object/get (array/last @entity.stack) id) ?id) (or (= (default (object/get (array/last @entity.stack) label) "") "") (!= (default (object/get (array/last @entity.stack) status) "") (default ?status "")) ))
         (set @entity.stack (array/append (array/take @entity.stack (- (array/len @entity.stack) 1)) { kind: (object/get (array/last @entity.stack) kind), id: ?id, label: (if (= (default (object/get (array/last @entity.stack) label) "") "") ?label (object/get (array/last @entity.stack) label)), status: (default ?status "") }))
-        (render-ui drawer {
-          type: drawer
-          isOpen: true
-          position: right
-          width: (if @entity.expanded full @config.width)
-          closeEvent: CLOSE
-          closeOnEscape: true
-          closeOnOverlayClick: true
-          title: (let ((shown (default (object/get (default (array/last @entity.stack) { kind: "", id: "", label: "" }) label) ""))) (if (= @shown "") @config.title @shown))
-          headerActions: {
-            type: stack
-            direction: horizontal
-            gap: xs
-            children: (array/concat (if (if (= (array/len @config.kinds) 0) @config.openPage (and @config.openPage (array/some (array/filter @config.kinds (fn k (= @k.kind @entity.recordKind))) (fn k (default @k.openPage true))))) [(if @entity.expanded { type: button, variant: ghost, size: sm, icon: minimize-2, label: "", "aria-label": @config.collapseLabel, title: @config.collapseLabel, action: EXPAND } { type: button, variant: ghost, size: sm, icon: maximize-2, label: "", "aria-label": @config.expandLabel, title: @config.expandLabel, action: EXPAND }), { type: button, variant: ghost, size: sm, icon: external-link, label: "", "aria-label": @config.openPageLabel, title: @config.openPageLabel, action: OPEN_PAGE }] [(if @entity.expanded { type: button, variant: ghost, size: sm, icon: minimize-2, label: "", "aria-label": @config.collapseLabel, title: @config.collapseLabel, action: EXPAND } { type: button, variant: ghost, size: sm, icon: maximize-2, label: "", "aria-label": @config.expandLabel, title: @config.expandLabel, action: EXPAND })]) [])
-          }
-          children: (if (= (array/len @config.kinds) 0) [@config.bodyHeader, { type: stack, direction: vertical, gap: none, children: [@config.contentTrait] }] [@config.bodyHeader, { type: stack, direction: vertical, gap: none, children: (array/flatten (array/map (array/filter @config.kinds (fn k (= @k.kind @entity.recordKind))) (fn k @k.children))) }])
-        })
+        (emit DRAWER_SCENE { scene: { open: true, expanded: @entity.expanded, recordId: @entity.recordId, recordKind: @entity.recordKind, fromList: @entity.fromList, stack: @entity.stack, openPage: @config.openPage } })
       ACTION -> open
         (emit DRAWER_ACTION { event: (default ?event ?itemId), id: @entity.recordId, kind: @entity.recordKind })
       OPEN_PAGE -> closed when @config.openPage
         (set @entity.stack [])
         (navigate "?" {} { replace: true })
-        (render-ui drawer null)
+        (emit DRAWER_SCENE { scene: { open: false, expanded: false, recordId: "", recordKind: "", fromList: "", stack: [], openPage: @config.openPage } })
         (emit OPEN_FULL_PAGE { id: @entity.recordId, kind: @entity.recordKind })
       BACK -> open when (> (array/len @entity.stack) 1)
         (set @entity.stack (array/take @entity.stack (- (array/len @entity.stack) 1)))
@@ -320,36 +130,20 @@ orbital RecordDrawerOrbital {
         (set @entity.recordKind (object/get (array/last @entity.stack) kind))
         (emit OPEN_RECORD { id: @entity.recordId, kind: @entity.recordKind })
         (navigate (str/concat "?open=" @entity.recordKind ":" @entity.recordId) {} { replace: true })
-        (render-ui drawer {
-          type: drawer
-          isOpen: true
-          position: right
-          width: (if @entity.expanded full @config.width)
-          closeEvent: CLOSE
-          closeOnEscape: true
-          closeOnOverlayClick: true
-          title: (let ((shown (default (object/get (default (array/last @entity.stack) { kind: "", id: "", label: "" }) label) ""))) (if (= @shown "") @config.title @shown))
-          headerActions: {
-            type: stack
-            direction: horizontal
-            gap: xs
-            children: (array/concat (if (if (= (array/len @config.kinds) 0) @config.openPage (and @config.openPage (array/some (array/filter @config.kinds (fn k (= @k.kind @entity.recordKind))) (fn k (default @k.openPage true))))) [(if @entity.expanded { type: button, variant: ghost, size: sm, icon: minimize-2, label: "", "aria-label": @config.collapseLabel, title: @config.collapseLabel, action: EXPAND } { type: button, variant: ghost, size: sm, icon: maximize-2, label: "", "aria-label": @config.expandLabel, title: @config.expandLabel, action: EXPAND }), { type: button, variant: ghost, size: sm, icon: external-link, label: "", "aria-label": @config.openPageLabel, title: @config.openPageLabel, action: OPEN_PAGE }] [(if @entity.expanded { type: button, variant: ghost, size: sm, icon: minimize-2, label: "", "aria-label": @config.collapseLabel, title: @config.collapseLabel, action: EXPAND } { type: button, variant: ghost, size: sm, icon: maximize-2, label: "", "aria-label": @config.expandLabel, title: @config.expandLabel, action: EXPAND })]) [])
-          }
-          children: (if (= (array/len @config.kinds) 0) [@config.bodyHeader, { type: stack, direction: vertical, gap: none, children: [@config.contentTrait] }] [@config.bodyHeader, { type: stack, direction: vertical, gap: none, children: (array/flatten (array/map (array/filter @config.kinds (fn k (= @k.kind @entity.recordKind))) (fn k @k.children))) }])
-        })
+        (emit DRAWER_SCENE { scene: { open: true, expanded: @entity.expanded, recordId: @entity.recordId, recordKind: @entity.recordKind, fromList: @entity.fromList, stack: @entity.stack, openPage: @config.openPage } })
       BACK -> closed when (and (not (> (array/len @entity.stack) 1)) (!= @entity.fromList ""))
         (set @entity.stack [])
         (navigate "?" {} { replace: true })
-        (render-ui drawer null)
+        (emit DRAWER_SCENE { scene: { open: false, expanded: false, recordId: "", recordKind: "", fromList: "", stack: [], openPage: @config.openPage } })
         (emit BACK_TO_LIST { list: @entity.fromList })
       CLOSE -> closed
         (set @entity.stack [])
         (navigate "?" {} { replace: true })
-        (render-ui drawer null)
+        (emit DRAWER_SCENE { scene: { open: false, expanded: false, recordId: "", recordKind: "", fromList: "", stack: [], openPage: @config.openPage } })
       CANCEL -> closed
         (set @entity.stack [])
         (navigate "?" {} { replace: true })
-        (render-ui drawer null)
+        (emit DRAWER_SCENE { scene: { open: false, expanded: false, recordId: "", recordKind: "", fromList: "", stack: [], openPage: @config.openPage } })
     }
 
     emits {
@@ -381,14 +175,29 @@ orbital RecordDrawerOrbital {
         @description "Back to the list this record was opened from; route it to that list drawer's VIEW."
         @synonyms "back, return to list"
         @tier "essential"
+      DRAWER_SCENE -> external {
+        scene : RecordDrawerScene!
+      }
+        @description "The drawer as it stands: open or closed, the shown record and trail, expanded, and whether the record has its own page; the views draw it."
+        @tier "presentation"
     }
 
     listens {
+      RecordDrawer.EXPAND_PRESSED -> EXPAND
+      RecordDrawer.OPEN_PAGE_PRESSED -> OPEN_PAGE
+      RecordDrawer.BACK_PRESSED -> BACK
+      RecordDrawer.CLOSE_PRESSED -> CLOSE
+      RecordDrawer.CANCEL_PRESSED -> CANCEL
+      RecordDrawer.ACTION_PRESSED -> ACTION
+      RecordDrawerRasm.EXPAND_PRESSED -> EXPAND
+      RecordDrawerRasm.OPEN_PAGE_PRESSED -> OPEN_PAGE
+      RecordDrawerRasm.BACK_PRESSED -> BACK
+      RecordDrawerRasm.CLOSE_PRESSED -> CLOSE
+      RecordDrawerRasm.CANCEL_PRESSED -> CANCEL
       INIT {
         open : string
       }
         @description "A page mount; `open` names a record to show at once (Back to the side panel from its full page)."
-        @tier "presentation"
         @tier "presentation"
       VIEW {
         id : string!
@@ -440,5 +249,315 @@ orbital RecordDrawerOrbital {
     }
   }
 
-  page "/record-drawer" as RecordDrawerPage -> RecordDrawer
+  trait RecordDrawer -> RecordDrawerWebView [client] {
+    @description "The web view of std-record-drawer: draws the scene RecordDrawerModel announces as a right-hand drawer and hands the presses back as *_PRESSED."
+    config {
+      kinds : [DrawerKind] = []
+        @label "Which kinds of record does the drawer hold?"
+        @description "Each entry names a kind of record and its children, the nodes that show it (`children: [<trait.X />]`). The drawer renders the children of the shown record kind; every such trait hears OPEN_RECORD with the kind, so a host routes it to all of them. Empty: `contentTrait` shows every record."
+        @synonyms "record kinds, drawer contents, cross-linked records"
+        @tier "domain"
+      contentTrait : trait
+        @label "What does the drawer hold?"
+        @description "The trait that shows the record; it hears OPEN_RECORD with the record's id."
+        @synonyms "drawer content, record detail, body"
+        @tier "presentation"
+      title : string = ""
+        @label "Drawer title"
+        @description "Heading on the drawer's title row when the shown record has no label of its own; the label that VIEW or PUSH carries takes the title row, and empty leaves the title row to the icons."
+        @tier "presentation"
+      width : string = lg
+        @label "Drawer width"
+        @description "Width while not expanded: sm, md, lg, xl or a CSS value."
+        @tier "presentation"
+      expandLabel : string = (i18n/t "expand")
+        @label "Expand icon label"
+        @tier "presentation"
+      collapseLabel : string = (i18n/t "collapse")
+        @label "Narrow icon label"
+        @tier "presentation"
+      openPageLabel : string = (i18n/t "openFullPage")
+        @label "Open full page icon label"
+        @tier "presentation"
+      backPrefix : string = (i18n/t "backTo")
+        @label "Back button prefix"
+        @description "Words before the list's name on the Back button: Back to Blocked."
+        @tier "presentation"
+      actions : [DrawerAction] = []
+        @label "Title-row actions for a drawer with no kinds"
+        @description "Buttons on the title row next to expand and open as page; pressing one emits DRAWER_ACTION {event, id, kind}. A drawer with `kinds` takes each kind's own `actions` instead."
+        @synonyms "header actions, title row actions, drawer buttons"
+        @tier "presentation"
+      viewerRole : string = ""
+        @label "Viewer's role"
+        @description "The role each action's `roles` is checked against; an action with no `roles` shows to everyone."
+        @tier "policy"
+      maxInlineActions : number = 2
+        @label "How many actions before collapsing?"
+        @description "More actions than this collapse into one ellipsis menu on the title row."
+        @tier "presentation"
+      moreLabel : string = (i18n/t "more")
+        @label "More actions icon label"
+        @tier "presentation"
+      actionsContent : render-ui = {
+        type: stack
+        direction: horizontal
+        gap: xs
+        justify: end
+        className: "ml-auto"
+        children: (let ((acts (array/filter (if (= (array/len @config.kinds) 0) @config.actions (array/flatten (array/map (array/filter @config.kinds (fn k (= @k.kind @entity.scene.recordKind))) (fn k (object/get @k actions [])))))
+          (fn a (and (or (= (array/len (object/get @a roles [])) 0) (array/includes (object/get @a roles []) @config.viewerRole)) (or (= (array/len (object/get @a statuses [])) 0) (array/includes (object/get @a statuses []) (default (object/get (default (array/last @entity.scene.stack) { kind: "", id: "", label: "", status: "" }) status) "")))))))) (array/concat (if (> (array/len @acts) @config.maxInlineActions) [{ type: menu, position: bottom-end, trigger: { type: button, variant: ghost, size: sm, icon: ellipsis, label: "", "aria-label": @config.moreLabel }, items: (array/map @acts (fn a { id: @a.event, label: @a.label, icon: (object/get @a icon ""), event: ACTION })) }] []) (if (> (array/len @acts) @config.maxInlineActions) [] (array/map @acts (fn a { type: button, variant: (object/get @a variant secondary), size: sm, icon: (object/get @a icon ""), label: @a.label, action: ACTION, actionPayload: { event: @a.event } })))))
+      }
+        @label "Title-row actions body"
+        @tier "internal"
+      bodyHeader : render-ui = {
+        type: stack
+        direction: horizontal
+        gap: sm
+        align: center
+        justify: between
+        className: "w-full"
+        children: [{ type: stack, direction: horizontal, gap: none, children: (if (or (> (array/len @entity.scene.stack) 1) (!= @entity.scene.fromList "")) [{ type: button, variant: ghost, size: sm, icon: arrow-left, label: (let ((bn (if (> (array/len @entity.scene.stack) 1) (default (object/get (default (array/nth @entity.scene.stack (- (array/len @entity.scene.stack) 2)) { kind: "", id: "", label: "" }) label) "") @entity.scene.fromList))) (if (= @bn "") @config.backLabel (str/concat @config.backPrefix " " @bn))), action: BACK }] []) }, @config.actionsContent]
+      }
+        @label "Body header row"
+        @description "The first row of the body: Back (when the record came from a list or another record) on the left, the record's actions on the right."
+        @tier "internal"
+      backLabel : string = (i18n/t "back")
+        @label "Back button label without a name"
+        @description "The Back button's words when the record or list it returns to has no name."
+        @tier "presentation"
+    }
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      DRAWER_SCENE -> idle when ?scene.open
+        (set @entity.scene ?scene)
+        (render-ui drawer {
+        type: drawer
+        isOpen: true
+        position: right
+        width: (if @entity.scene.expanded full @config.width)
+        closeEvent: CLOSE
+        closeOnEscape: true
+        closeOnOverlayClick: true
+        title: (let ((shown (default (object/get (default (array/last @entity.scene.stack) { kind: "", id: "", label: "" }) label) ""))) (if (= @shown "") @config.title @shown))
+        headerActions: {
+          type: stack
+          direction: horizontal
+          gap: xs
+          children: (array/concat (if (if (= (array/len @config.kinds) 0) @entity.scene.openPage (and @entity.scene.openPage (array/some (array/filter @config.kinds (fn k (= @k.kind @entity.scene.recordKind))) (fn k (default @k.openPage true))))) [(if @entity.scene.expanded { type: button, variant: ghost, size: sm, icon: minimize-2, label: "", "aria-label": @config.collapseLabel, title: @config.collapseLabel, action: EXPAND } { type: button, variant: ghost, size: sm, icon: maximize-2, label: "", "aria-label": @config.expandLabel, title: @config.expandLabel, action: EXPAND }), { type: button, variant: ghost, size: sm, icon: external-link, label: "", "aria-label": @config.openPageLabel, title: @config.openPageLabel, action: OPEN_PAGE }] [(if @entity.scene.expanded { type: button, variant: ghost, size: sm, icon: minimize-2, label: "", "aria-label": @config.collapseLabel, title: @config.collapseLabel, action: EXPAND } { type: button, variant: ghost, size: sm, icon: maximize-2, label: "", "aria-label": @config.expandLabel, title: @config.expandLabel, action: EXPAND })]) [])
+        }
+        children: (if (= (array/len @config.kinds) 0) [@config.bodyHeader, { type: stack, direction: vertical, gap: none, children: [@config.contentTrait] }] [@config.bodyHeader, { type: stack, direction: vertical, gap: none, children: (array/flatten (array/map (array/filter @config.kinds (fn k (= @k.kind @entity.scene.recordKind))) (fn k @k.children))) }])
+        })
+      DRAWER_SCENE -> idle when (not ?scene.open)
+        (set @entity.scene ?scene)
+        (render-ui drawer null)
+      EXPAND -> idle
+        (emit EXPAND_PRESSED {})
+      OPEN_PAGE -> idle
+        (emit OPEN_PAGE_PRESSED {})
+      BACK -> idle
+        (emit BACK_PRESSED {})
+      CLOSE -> idle
+        (emit CLOSE_PRESSED {})
+      CANCEL -> idle
+        (emit CANCEL_PRESSED {})
+      ACTION -> idle
+        (emit ACTION_PRESSED { event: ?event, itemId: ?itemId })
+    }
+
+    listens {
+      RecordDrawerModel.DRAWER_SCENE -> DRAWER_SCENE
+      DRAWER_SCENE {
+        scene : RecordDrawerScene!
+      }
+        @description "The scene to draw."
+        @tier "presentation"
+      EXPAND { }
+        @description "The expand icon was pressed."
+        @tier "presentation"
+      ACTION {
+        event : string
+        itemId : string
+      }
+        @description "A title-row action was pressed: `event` from a button, `itemId` from the ellipsis menu."
+        @tier "presentation"
+      OPEN_PAGE { }
+        @description "The open-as-page icon was pressed."
+        @tier "presentation"
+      BACK { }
+        @description "The Back button was pressed."
+        @tier "presentation"
+      CLOSE { }
+        @description "The drawer was closed."
+        @tier "presentation"
+      CANCEL { }
+        @description "The drawer was dismissed."
+        @tier "presentation"
+    }
+
+    emits {
+      EXPAND_PRESSED -> external { }
+        @description "Expand was pressed; RecordDrawerModel widens or narrows."
+        @tier "presentation"
+      OPEN_PAGE_PRESSED -> external { }
+        @description "Open as page was pressed; RecordDrawerModel emits OPEN_FULL_PAGE."
+        @tier "presentation"
+      BACK_PRESSED -> external { }
+        @description "Back was pressed; RecordDrawerModel goes back."
+        @tier "presentation"
+      CLOSE_PRESSED -> external { }
+        @description "The drawer was closed; RecordDrawerModel closes."
+        @tier "presentation"
+      CANCEL_PRESSED -> external { }
+        @description "The drawer was dismissed; RecordDrawerModel closes."
+        @tier "presentation"
+      ACTION_PRESSED -> external {
+        event : string
+        itemId : string
+      }
+        @description "A title-row action was pressed; RecordDrawerModel emits DRAWER_ACTION with the shown record."
+        @tier "presentation"
+    }
+  }
+
+  trait RecordDrawerRasm -> RecordDrawerRasmView [client] {
+    @description "The Rasm view of std-record-drawer: drives the kit's overlay (opened and closed), title text, Back, expand, open-page and close buttons from the scene RecordDrawerModel announces, and hands their presses back as *_PRESSED. It paints nothing itself; the page composes the kit atoms and routes their press actions to the DRAWER_*_TAP events. Title-row actions are not driven here."
+    config {
+      overlay : string = "drawer"
+        @label "Overlay id"
+        @description "The std-rasm-overlay id that holds the drawer, placed at the end."
+        @tier "presentation"
+      titleText : string = "drawer:title"
+        @label "Title text id"
+        @description "The std-rasm-text id that shows the record's title."
+        @tier "presentation"
+      backButton : string = "drawer:back"
+        @label "Back button id"
+        @description "The std-rasm-pressable id of the Back button."
+        @tier "presentation"
+      expandButton : string = "drawer:expand"
+        @label "Expand button id"
+        @description "The std-rasm-pressable id of the expand icon."
+        @tier "presentation"
+      openPageButton : string = "drawer:open-page"
+        @label "Open page button id"
+        @description "The std-rasm-pressable id of the open-as-page icon."
+        @tier "presentation"
+      closeButton : string = "drawer:close"
+        @label "Close button id"
+        @description "The std-rasm-pressable id of the close icon."
+        @tier "presentation"
+      title : string = ""
+        @label "Drawer title"
+        @description "Heading when the shown record has no label of its own."
+        @tier "presentation"
+      backPrefix : string = "Back to"
+        @label "Back button prefix"
+        @description "Words before the list's name on the Back button: Back to Blocked; a literal, since a key cannot carry the name."
+        @tier "presentation"
+      backLabel : MessageKey = "back"
+        @label "Back button label without a name"
+        @description "The Back button's words when the record or list it returns to has no name."
+        @tier "presentation"
+      expandKey : MessageKey = "expand"
+        @label "Expand key"
+        @description "The catalog key on the expand icon while narrow."
+        @tier "presentation"
+      collapseKey : MessageKey = "collapse"
+        @label "Narrow key"
+        @description "The catalog key on the expand icon while expanded."
+        @tier "presentation"
+    }
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      DRAWER_SCENE -> idle when ?scene.open
+        (set @entity.scene ?scene)
+        (emit RASM_OVERLAY_OPEN { id: @config.overlay })
+        (emit RASM_TEXT_SET { id: @config.titleText, text: (let ((shown (default (object/get (default (array/last ?scene.stack) { kind: "", id: "", label: "" }) label) ""))) (if (= @shown "") @config.title @shown)) })
+        (when (= (if (> (array/len ?scene.stack) 1) (default (object/get (default (array/nth ?scene.stack (- (array/len ?scene.stack) 2)) { kind: "", id: "", label: "" }) label) "") ?scene.fromList) "") (emit RASM_PRESS_SET { id: @config.backButton, labelKey: @config.backLabel }))
+        (when (!= (if (> (array/len ?scene.stack) 1) (default (object/get (default (array/nth ?scene.stack (- (array/len ?scene.stack) 2)) { kind: "", id: "", label: "" }) label) "") ?scene.fromList) "") (emit RASM_PRESS_SET { id: @config.backButton, label: (str/concat @config.backPrefix " " (if (> (array/len ?scene.stack) 1) (default (object/get (default (array/nth ?scene.stack (- (array/len ?scene.stack) 2)) { kind: "", id: "", label: "" }) label) "") ?scene.fromList)) }))
+        (emit RASM_PRESS_KEY { id: @config.expandButton, key: (if ?scene.expanded @config.collapseKey @config.expandKey) })
+        (emit RASM_VISIBLE { owner: @config.overlay, shown: (array/concat [@config.closeButton] (if (or (> (array/len ?scene.stack) 1) (!= ?scene.fromList "")) [@config.backButton] []) (if ?scene.openPage [@config.openPageButton] [])), hidden: (array/concat (if (or (> (array/len ?scene.stack) 1) (!= ?scene.fromList "")) [] [@config.backButton]) (if ?scene.openPage [] [@config.openPageButton])) })
+      DRAWER_SCENE -> idle when (not ?scene.open)
+        (set @entity.scene ?scene)
+        (emit RASM_OVERLAY_CLOSE { id: @config.overlay })
+      DRAWER_BACK_TAP -> idle
+        (emit BACK_PRESSED {})
+      DRAWER_EXPAND_TAP -> idle
+        (emit EXPAND_PRESSED {})
+      DRAWER_OPEN_PAGE_TAP -> idle
+        (emit OPEN_PAGE_PRESSED {})
+      DRAWER_CLOSE_TAP -> idle
+        (emit CLOSE_PRESSED {})
+      RASM_OVERLAY_DISMISSED -> idle when (= ?id @config.overlay)
+        (emit CANCEL_PRESSED {})
+      RASM_OVERLAY_DISMISSED -> idle when (!= ?id @config.overlay)
+    }
+
+    listens {
+      RecordDrawerModel.DRAWER_SCENE -> DRAWER_SCENE
+      DRAWER_SCENE {
+        scene : RecordDrawerScene!
+      }
+        @description "The scene to drive the kit from."
+        @tier "presentation"
+      DRAWER_BACK_TAP { }
+        @description "The Back button was pressed."
+        @tier "presentation"
+      DRAWER_EXPAND_TAP { }
+        @description "The expand icon was pressed."
+        @tier "presentation"
+      DRAWER_OPEN_PAGE_TAP { }
+        @description "The open-as-page icon was pressed."
+        @tier "presentation"
+      DRAWER_CLOSE_TAP { }
+        @description "The close icon was pressed."
+        @tier "presentation"
+      RASM_OVERLAY_DISMISSED { id : string!  reason : string }
+        @description "The overlay closed itself (scrim or Escape); the drawer is dismissed when it is this drawer's overlay."
+        @tier "presentation"
+    }
+
+    emits {
+      RASM_OVERLAY_OPEN -> external { id : string! }
+        @description "Open the drawer's overlay."
+        @tier "domain"
+      RASM_OVERLAY_CLOSE -> external { id : string! }
+        @description "Close the drawer's overlay."
+        @tier "domain"
+      RASM_TEXT_SET -> external { id : string!  text : string! }
+        @description "Set the title text."
+        @tier "domain"
+      RASM_PRESS_SET -> external { id : string!  label : string  labelKey : MessageKey }
+        @description "Set the Back button's label."
+        @tier "domain"
+      RASM_PRESS_KEY -> external { id : string!  key : MessageKey! }
+        @description "Set the expand icon's catalog key."
+        @tier "domain"
+      RASM_VISIBLE -> external { owner : string!  shown : [string]!  hidden : [string]! }
+        @description "Show or hide the Back and open-page buttons inside the overlay."
+        @tier "domain"
+      EXPAND_PRESSED -> external { }
+        @description "Expand was pressed; RecordDrawerModel widens or narrows."
+        @tier "presentation"
+      OPEN_PAGE_PRESSED -> external { }
+        @description "Open as page was pressed; RecordDrawerModel emits OPEN_FULL_PAGE."
+        @tier "presentation"
+      BACK_PRESSED -> external { }
+        @description "Back was pressed; RecordDrawerModel goes back."
+        @tier "presentation"
+      CLOSE_PRESSED -> external { }
+        @description "The drawer was closed; RecordDrawerModel closes."
+        @tier "presentation"
+      CANCEL_PRESSED -> external { }
+        @description "The drawer was dismissed; RecordDrawerModel closes."
+        @tier "presentation"
+    }
+  }
+
+  page "/record-drawer" as RecordDrawerPage -> RecordDrawerModel, RecordDrawer, RecordDrawerRasm
 }

@@ -1,7 +1,7 @@
 {
   "atom": "agent/atoms/std-agent-draft.lolo",
-  "trait": "AgentDraftBar",
-  "note": "std-agent-draft AgentDraftBar draws the drafts of the targets its page shows; Save hands the draft to the app and deletes it only after the app commits; Discard deletes it.",
+  "trait": "AgentDraftBarModel",
+  "note": "std-agent-draft AgentDraftBarModel reads the drafts of the targets its page shows and announces them as AGENT_DRAFT_SCENE; Save hands the draft to the app and deletes it only after the app commits; Discard deletes it.",
   "cases": [
     {
       "id": "a-draft-of-a-shown-target-reloads",
@@ -213,6 +213,551 @@
             "emitCounts": {
               "DRAFT_ACCEPTED": 0
             }
+          }
+        }
+      ]
+    },
+    {
+      "id": "loaded-drafts-are-announced-newest-first",
+      "steps": [
+        {
+          "event": "DraftsLoaded",
+          "from": "idle",
+          "entity": {
+            "id": "b",
+            "targets": [
+              "lesson:g:c"
+            ]
+          },
+          "payload": {
+            "data": [
+              {
+                "id": "r2",
+                "ownerId": "u1",
+                "target": "lesson:g:c",
+                "kind": "lesson",
+                "title": "Tr2",
+                "value": "Old",
+                "items": [
+                  {
+                    "label": "Module 1",
+                    "refs": [
+                      "c1"
+                    ]
+                  }
+                ],
+                "createdAt": "2026-12-03T00:00:00Z"
+              },
+              {
+                "id": "r1",
+                "ownerId": "u1",
+                "target": "lesson:g:c",
+                "kind": "lesson",
+                "title": "Tr1",
+                "value": "New",
+                "items": [
+                  {
+                    "label": "Module 1",
+                    "refs": [
+                      "c1"
+                    ]
+                  }
+                ],
+                "createdAt": "2026-12-04T00:00:00Z"
+              }
+            ],
+            "totalCount": 2
+          },
+          "expect": {
+            "state": "idle",
+            "exactEmits": [
+              {
+                "event": "AGENT_DRAFT_SCENE",
+                "payload": {
+                  "scene": {
+                    "drafts": [
+                      {
+                        "id": "r1",
+                        "ownerId": "u1",
+                        "target": "lesson:g:c",
+                        "kind": "lesson",
+                        "title": "Tr1",
+                        "value": "New",
+                        "items": [
+                          {
+                            "label": "Module 1",
+                            "refs": [
+                              "c1"
+                            ]
+                          }
+                        ],
+                        "createdAt": "2026-12-04T00:00:00Z"
+                      },
+                      {
+                        "id": "r2",
+                        "ownerId": "u1",
+                        "target": "lesson:g:c",
+                        "kind": "lesson",
+                        "title": "Tr2",
+                        "value": "Old",
+                        "items": [
+                          {
+                            "label": "Module 1",
+                            "refs": [
+                              "c1"
+                            ]
+                          }
+                        ],
+                        "createdAt": "2026-12-03T00:00:00Z"
+                      }
+                    ],
+                    "pendingId": ""
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-an-over-cap-load-announces-nothing",
+      "steps": [
+        {
+          "event": "DraftsLoaded",
+          "from": "idle",
+          "entity": {
+            "id": "b",
+            "targets": [
+              "lesson:g:c"
+            ]
+          },
+          "payload": {
+            "data": [
+              {
+                "id": "r1",
+                "ownerId": "u1",
+                "target": "lesson:g:c",
+                "kind": "lesson",
+                "title": "Tr1",
+                "value": "New",
+                "items": [
+                  {
+                    "label": "Module 1",
+                    "refs": [
+                      "c1"
+                    ]
+                  }
+                ],
+                "createdAt": "2026-12-04T00:00:00Z"
+              }
+            ],
+            "totalCount": 5
+          },
+          "expect": {
+            "state": "idle",
+            "exactEmits": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "loading-no-drafts-announces-an-empty-scene",
+      "steps": [
+        {
+          "event": "DraftsLoaded",
+          "from": "idle",
+          "entity": {
+            "id": "b",
+            "targets": [
+              "lesson:g:c"
+            ],
+            "drafts": [
+              {
+                "id": "r1",
+                "ownerId": "u1",
+                "target": "lesson:g:c",
+                "kind": "lesson",
+                "title": "Tr1",
+                "value": "New",
+                "items": [
+                  {
+                    "label": "Module 1",
+                    "refs": [
+                      "c1"
+                    ]
+                  }
+                ],
+                "createdAt": "2026-12-04T00:00:00Z"
+              }
+            ]
+          },
+          "payload": {
+            "data": [],
+            "totalCount": 0
+          },
+          "expect": {
+            "state": "idle",
+            "exactEmits": [
+              {
+                "event": "AGENT_DRAFT_SCENE",
+                "payload": {
+                  "scene": {
+                    "drafts": [],
+                    "pendingId": ""
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "stating-no-targets-clears-the-scene",
+      "steps": [
+        {
+          "event": "DRAFT_TARGETS",
+          "from": "idle",
+          "entity": {
+            "id": "b",
+            "targets": [
+              "lesson:g:c"
+            ],
+            "drafts": [
+              {
+                "id": "r1",
+                "ownerId": "u1",
+                "target": "lesson:g:c",
+                "kind": "lesson",
+                "title": "Tr1",
+                "value": "New",
+                "items": [
+                  {
+                    "label": "Module 1",
+                    "refs": [
+                      "c1"
+                    ]
+                  }
+                ],
+                "createdAt": "2026-12-04T00:00:00Z"
+              }
+            ]
+          },
+          "payload": {
+            "targets": []
+          },
+          "expect": {
+            "state": "idle",
+            "exactEmits": [
+              {
+                "event": "AGENT_DRAFT_SCENE",
+                "payload": {
+                  "scene": {
+                    "drafts": [],
+                    "pendingId": ""
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-stating-targets-stores-them-and-reloads",
+      "steps": [
+        {
+          "event": "DRAFT_TARGETS",
+          "from": "idle",
+          "entity": {
+            "id": "b"
+          },
+          "payload": {
+            "targets": [
+              "lesson:g:c"
+            ]
+          },
+          "expect": {
+            "state": "idle",
+            "entity": {
+              "targets": [
+                "lesson:g:c"
+              ]
+            },
+            "emits": [
+              {
+                "event": "DraftsReload"
+              }
+            ],
+            "emitCounts": {
+              "DRAFT_ACCEPTED": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "save-announces-the-pending-id-then-hands-over-the-draft",
+      "steps": [
+        {
+          "event": "SAVE_DRAFT",
+          "from": "idle",
+          "entity": {
+            "id": "b",
+            "targets": [
+              "lesson:g:c"
+            ],
+            "drafts": [
+              {
+                "id": "r1",
+                "ownerId": "u1",
+                "target": "lesson:g:c",
+                "kind": "lesson",
+                "title": "Tr1",
+                "value": "New",
+                "items": [
+                  {
+                    "label": "Module 1",
+                    "refs": [
+                      "c1"
+                    ]
+                  }
+                ],
+                "createdAt": "2026-12-04T00:00:00Z"
+              }
+            ],
+            "pendingId": ""
+          },
+          "payload": {
+            "id": "r1"
+          },
+          "expect": {
+            "state": "idle",
+            "exactEmits": [
+              {
+                "event": "AGENT_DRAFT_SCENE",
+                "payload": {
+                  "scene": {
+                    "drafts": [
+                      {
+                        "id": "r1",
+                        "ownerId": "u1",
+                        "target": "lesson:g:c",
+                        "kind": "lesson",
+                        "title": "Tr1",
+                        "value": "New",
+                        "items": [
+                          {
+                            "label": "Module 1",
+                            "refs": [
+                              "c1"
+                            ]
+                          }
+                        ],
+                        "createdAt": "2026-12-04T00:00:00Z"
+                      }
+                    ],
+                    "pendingId": "r1"
+                  }
+                }
+              },
+              {
+                "event": "DRAFT_ACCEPTED",
+                "payload": {
+                  "id": "r1",
+                  "target": "lesson:g:c",
+                  "kind": "lesson",
+                  "value": "New",
+                  "items": [
+                    {
+                      "label": "Module 1",
+                      "refs": [
+                        "c1"
+                      ]
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-failed-commit-announces-the-scene-with-no-pending-id",
+      "steps": [
+        {
+          "event": "DRAFT_COMMIT_FAILED",
+          "from": "idle",
+          "entity": {
+            "id": "b",
+            "pendingId": "r1",
+            "drafts": [
+              {
+                "id": "r1",
+                "ownerId": "u1",
+                "target": "lesson:g:c",
+                "kind": "lesson",
+                "title": "Tr1",
+                "value": "New",
+                "items": [
+                  {
+                    "label": "Module 1",
+                    "refs": [
+                      "c1"
+                    ]
+                  }
+                ],
+                "createdAt": "2026-12-04T00:00:00Z"
+              }
+            ]
+          },
+          "payload": {
+            "id": "r1",
+            "error": "down"
+          },
+          "expect": {
+            "state": "idle",
+            "exactEmits": [
+              {
+                "event": "AGENT_DRAFT_SCENE",
+                "payload": {
+                  "scene": {
+                    "drafts": [
+                      {
+                        "id": "r1",
+                        "ownerId": "u1",
+                        "target": "lesson:g:c",
+                        "kind": "lesson",
+                        "title": "Tr1",
+                        "value": "New",
+                        "items": [
+                          {
+                            "label": "Module 1",
+                            "refs": [
+                              "c1"
+                            ]
+                          }
+                        ],
+                        "createdAt": "2026-12-04T00:00:00Z"
+                      }
+                    ],
+                    "pendingId": ""
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-failed-commit-of-another-draft-announces-nothing",
+      "steps": [
+        {
+          "event": "DRAFT_COMMIT_FAILED",
+          "from": "idle",
+          "entity": {
+            "id": "b",
+            "pendingId": "r1",
+            "drafts": [
+              {
+                "id": "r1",
+                "ownerId": "u1",
+                "target": "lesson:g:c",
+                "kind": "lesson",
+                "title": "Tr1",
+                "value": "New",
+                "items": [
+                  {
+                    "label": "Module 1",
+                    "refs": [
+                      "c1"
+                    ]
+                  }
+                ],
+                "createdAt": "2026-12-04T00:00:00Z"
+              }
+            ]
+          },
+          "payload": {
+            "id": "zz",
+            "error": "down"
+          },
+          "expect": {
+            "state": "idle",
+            "exactEmits": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-view-save-press-reaches-the-model-as-save",
+      "steps": [
+        {
+          "event": "SAVE_DRAFT",
+          "from": "idle",
+          "entity": {
+            "id": "b",
+            "drafts": [
+              {
+                "id": "r1",
+                "ownerId": "u1",
+                "target": "lesson:g:c",
+                "kind": "lesson",
+                "title": "Tr1",
+                "value": "New",
+                "items": [
+                  {
+                    "label": "Module 1",
+                    "refs": [
+                      "c1"
+                    ]
+                  }
+                ],
+                "createdAt": "2026-12-04T00:00:00Z"
+              }
+            ],
+            "pendingId": ""
+          },
+          "payload": {
+            "id": "r1"
+          },
+          "expect": {
+            "state": "idle",
+            "entity": {
+              "pendingId": "r1"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "discarding-announces-the-discard",
+      "steps": [
+        {
+          "event": "DraftDiscarded",
+          "from": "idle",
+          "entity": {
+            "id": "b"
+          },
+          "payload": {
+            "id": "r1"
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "DRAFT_DISCARDED",
+                "payload": {
+                  "id": "r1"
+                }
+              },
+              {
+                "event": "DraftsReload"
+              }
+            ]
           }
         }
       ]

@@ -1,10 +1,11 @@
 app std-step-flow [
-  version: "3.4.0",
+  version: "4.0.0",
   locales: [en, ar, sl],
-  description: "std-step-flow — generic N-step sequential decision chain (Stripe Connect / TurboTax / Vercel deploy style). `config.steps` is an array of step definitions `{ key, label, description, icon, allowedRoles?: [string] }`; the trait projects the current step into a prominent body card and a `wizard-progress` stepper bar at the top. When a step declares `allowedRoles`, only users whose `@user.role` is in that list can advance through it. One primary button ADVANCEs along the chain; at the last step the same button finalizes (label/icon/variant swap via entity binding, state routed via guard). REJECT/ESCALATE terminate. Topology = loading / running / approved / rejected / escalated / error."
+  description: "std-step-flow — generic N-step sequential decision chain (Stripe Connect / TurboTax / Vercel deploy style), split into a model and two views. `config.steps` is an array of step definitions `{ key, label, description, icon, allowedRoles?: [string] }`. StepFlowModel holds the chain (loading / running / approved / rejected / escalated / error), the role gate (when a step declares `allowedRoles`, only users whose `@user.role` is in that list can advance through it), the ADVANCE / BACK / REJECT / ESCALATE / RESTART events and the persisted step index, and announces every change as STEP_FLOW_SCENE { scene } with a `phase`. StepFlowReview draws the scene on the web: the current step in a prominent body card under a `wizard-progress` stepper bar, one primary button that ADVANCEs (and finalizes on the last step), and the REJECT / ESCALATE / RESTART outcomes. StepFlowRasm drives the Rasm kit from it (step title and description text, the primary, back, reject, escalate and restart pressables, a state block for loading, error and the three outcomes); the Rasm stepper bar is not driven because std-rasm-stepper takes its steps only from config and has no data event to move the current step. Both views hand their presses back as ADVANCE_PRESSED, BACK_PRESSED, REJECT_PRESSED, ESCALATE_PRESSED and RESTART_PRESSED."
 ]
 type ObjectSpec = { id : string, label : string, value : string }
 type StepSpec = { label : string!, key : string!, icon : string, description : string, fields : [string], allowedRoles : [string] }
+type RasmRect = { x : number!, y : number!, w : number!, h : number! }
 orbital StepFlowOrbital {
     type WizardStep = { id : string!, key : string, title : string!, label : string, description : string, icon : string, indexLabel : string, isPending : boolean, badgeVariant : string, labelColor : string }
 
@@ -15,6 +16,26 @@ orbital StepFlowOrbital {
     type StepItemsSaved = Event { row : @entity } "Fired when a decision has been persisted"
 
     type StepItemsSaveFailed = Event { error : string, code : string } "Fired when a persist intent fails"
+
+    type StepFlowSceneView = {
+      phase : "loading" | "running" | "approved" | "rejected" | "escalated" | "error"!
+      retrying : boolean!
+      errorTitle : string!
+      id : string!
+      wizardSteps : [WizardStep]!
+      currentStepIndex : number!
+      totalSteps : number!
+      currentStepLabel : string!
+      currentStepDescription : string!
+      currentStepIcon : string!
+      isFirstStep : boolean!
+      isLastStep : boolean!
+      primaryActionLabel : string!
+      primaryActionVariant : "primary" | "success"!
+      primaryActionIcon : string!
+      rejectionReason : string!
+      errorMessage : string!
+    }
 
   entity StepFlowView [runtime] {
     id : string!
@@ -35,7 +56,18 @@ orbital StepFlowOrbital {
     errorMessage : string @intrinsic = ""
   }
 
-  trait StepFlowReview -> @rebindable StepFlowView {
+  entity StepFlowReviewView [runtime] {
+    id : string!
+    scene : StepFlowSceneView = { phase: "loading", retrying: false, errorTitle: "", id: "", wizardSteps: [], currentStepIndex: 0, totalSteps: 0, currentStepLabel: "", currentStepDescription: "", currentStepIcon: user, isFirstStep: true, isLastStep: false, primaryActionLabel: "Approve & Continue", primaryActionVariant: primary, primaryActionIcon: chevron-right, rejectionReason: "", errorMessage: "" }
+  }
+
+  entity StepFlowRasmView [runtime] {
+    id : string!
+    scene : StepFlowSceneView = { phase: "loading", retrying: false, errorTitle: "", id: "", wizardSteps: [], currentStepIndex: 0, totalSteps: 0, currentStepLabel: "", currentStepDescription: "", currentStepIcon: user, isFirstStep: true, isLastStep: false, primaryActionLabel: "Approve & Continue", primaryActionVariant: primary, primaryActionIcon: chevron-right, rejectionReason: "", errorMessage: "" }
+  }
+
+  trait StepFlowModel -> @rebindable StepFlowView {
+    @description "The step-chain mechanism with no drawing: it fetches the item, walks `config.steps` (ADVANCE moves one step when the viewer's role is allowed, BACK moves one back, the last ADVANCE approves), ends the chain on REJECT or ESCALATE, restarts on RESTART, and announces every change as STEP_FLOW_SCENE, which any view (web, Rasm) draws."
     initial: loading
 
     state loading {
@@ -44,7 +76,7 @@ orbital StepFlowOrbital {
           limit: @config.maxRows
           emit: { failure: StepItemsLoadFailed, success: StepItemsLoaded }
         })
-        (render-ui main { type: skeleton, variant: card })
+        (emit STEP_FLOW_SCENE { scene: { phase: "loading", retrying: false, errorTitle: "", id: @entity.id, wizardSteps: @entity.wizardSteps, currentStepIndex: @entity.currentStepIndex, totalSteps: @entity.totalSteps, currentStepLabel: @entity.currentStepLabel, currentStepDescription: @entity.currentStepDescription, currentStepIcon: @entity.currentStepIcon, isFirstStep: @entity.isFirstStep, isLastStep: @entity.isLastStep, primaryActionLabel: @entity.primaryActionLabel, primaryActionVariant: @entity.primaryActionVariant, primaryActionIcon: @entity.primaryActionIcon, rejectionReason: @entity.rejectionReason, errorMessage: @entity.errorMessage } })
       StepItemsLoaded -> loading when (= (array/len ?data) 0)
         (emit StepItemsLoadFailed { error: "StepItems loaded no row", code: "STEP_ITEM_MISSING" })
       StepItemsLoaded -> running
@@ -71,33 +103,25 @@ orbital StepFlowOrbital {
         (set @entity.primaryActionLabel (if (= (array/len @config.steps) 1) "Finalize Approval" "Approve & Continue"))
         (set @entity.primaryActionVariant (if (= (array/len @config.steps) 1) success primary))
         (set @entity.primaryActionIcon (if (= (array/len @config.steps) 1) check-circle chevron-right))
-        (render-ui main @config.bodyContent)
+        (emit STEP_FLOW_SCENE { scene: { phase: "running", retrying: false, errorTitle: "", id: @entity.id, wizardSteps: @entity.wizardSteps, currentStepIndex: @entity.currentStepIndex, totalSteps: @entity.totalSteps, currentStepLabel: @entity.currentStepLabel, currentStepDescription: @entity.currentStepDescription, currentStepIcon: @entity.currentStepIcon, isFirstStep: @entity.isFirstStep, isLastStep: @entity.isLastStep, primaryActionLabel: @entity.primaryActionLabel, primaryActionVariant: @entity.primaryActionVariant, primaryActionIcon: @entity.primaryActionIcon, rejectionReason: @entity.rejectionReason, errorMessage: @entity.errorMessage } })
       StepItemsLoadFailed -> error
         (set @entity.errorMessage ?error)
-        (render-ui main {
-          message: @entity.errorMessage
-          title: "Failed to load"
-          type: error-state
-        })
+        (emit STEP_FLOW_SCENE { scene: { phase: "error", retrying: false, errorTitle: "Failed to load", id: @entity.id, wizardSteps: @entity.wizardSteps, currentStepIndex: @entity.currentStepIndex, totalSteps: @entity.totalSteps, currentStepLabel: @entity.currentStepLabel, currentStepDescription: @entity.currentStepDescription, currentStepIcon: @entity.currentStepIcon, isFirstStep: @entity.isFirstStep, isLastStep: @entity.isLastStep, primaryActionLabel: @entity.primaryActionLabel, primaryActionVariant: @entity.primaryActionVariant, primaryActionIcon: @entity.primaryActionIcon, rejectionReason: @entity.rejectionReason, errorMessage: @entity.errorMessage } })
       ;; StepItemsSaved is never actually fired by any current consumer (std-checkin,
       ;; std-device-fleet, std-drip-sequence, std-offer-letter, std-route-optimize,
-      ;; std-runbook) — dead-bodiless-action fix: paint the running body so state and
+      ;; std-runbook) — dead-bodiless-action fix: announce the running scene so state and
       ;; screen agree if a future caller ever does fire it.
       StepItemsSaved -> running
-        (render-ui main @config.bodyContent)
+        (emit STEP_FLOW_SCENE { scene: { phase: "running", retrying: false, errorTitle: "", id: @entity.id, wizardSteps: @entity.wizardSteps, currentStepIndex: @entity.currentStepIndex, totalSteps: @entity.totalSteps, currentStepLabel: @entity.currentStepLabel, currentStepDescription: @entity.currentStepDescription, currentStepIcon: @entity.currentStepIcon, isFirstStep: @entity.isFirstStep, isLastStep: @entity.isLastStep, primaryActionLabel: @entity.primaryActionLabel, primaryActionVariant: @entity.primaryActionVariant, primaryActionIcon: @entity.primaryActionIcon, rejectionReason: @entity.rejectionReason, errorMessage: @entity.errorMessage } })
       StepItemsSaveFailed -> error
         (set @entity.errorMessage ?error)
-        (render-ui main {
-          message: @entity.errorMessage
-          title: "Save failed"
-          type: error-state
-        })
+        (emit STEP_FLOW_SCENE { scene: { phase: "error", retrying: false, errorTitle: "Save failed", id: @entity.id, wizardSteps: @entity.wizardSteps, currentStepIndex: @entity.currentStepIndex, totalSteps: @entity.totalSteps, currentStepLabel: @entity.currentStepLabel, currentStepDescription: @entity.currentStepDescription, currentStepIcon: @entity.currentStepIcon, isFirstStep: @entity.isFirstStep, isLastStep: @entity.isLastStep, primaryActionLabel: @entity.primaryActionLabel, primaryActionVariant: @entity.primaryActionVariant, primaryActionIcon: @entity.primaryActionIcon, rejectionReason: @entity.rejectionReason, errorMessage: @entity.errorMessage } })
     }
 
     state running {
       ;; Revisit re-entry: 'running' settles here after StepItemsLoaded but had no
       ;; INIT arm, so a page revisit's re-INIT dropped and the client spun forever.
-      ;; No render — the current step body stays on screen until refetch resolves.
+      ;; No scene — the current step body stays on screen until refetch resolves.
       INIT -> loading
         (fetch StepFlowView {
           limit: @config.maxRows
@@ -127,7 +151,7 @@ orbital StepFlowOrbital {
           labelColor: (if (= @index @entity.currentStepIndex) default muted)
           title: (object/get @step label)
         })))
-        (render-ui main @config.bodyContent)
+        (emit STEP_FLOW_SCENE { scene: { phase: "running", retrying: false, errorTitle: "", id: @entity.id, wizardSteps: @entity.wizardSteps, currentStepIndex: @entity.currentStepIndex, totalSteps: @entity.totalSteps, currentStepLabel: @entity.currentStepLabel, currentStepDescription: @entity.currentStepDescription, currentStepIcon: @entity.currentStepIcon, isFirstStep: @entity.isFirstStep, isLastStep: @entity.isLastStep, primaryActionLabel: @entity.primaryActionLabel, primaryActionVariant: @entity.primaryActionVariant, primaryActionIcon: @entity.primaryActionIcon, rejectionReason: @entity.rejectionReason, errorMessage: @entity.errorMessage } })
       ADVANCE -> running when (and (not @config.checkRoles) (not @entity.isLastStep))
         (set @entity.currentStepIndex (+ @entity.currentStepIndex 1))
         (set @entity.currentStepLabel (let ((nthv (if (>= @entity.currentStepIndex 0) (array/nth @config.steps @entity.currentStepIndex) null))) (if (= @nthv null) "" (object/get @nthv label))))
@@ -150,79 +174,13 @@ orbital StepFlowOrbital {
           labelColor: (if (= @index @entity.currentStepIndex) default muted)
           title: (object/get @step label)
         })))
-        (render-ui main @config.bodyContent)
+        (emit STEP_FLOW_SCENE { scene: { phase: "running", retrying: false, errorTitle: "", id: @entity.id, wizardSteps: @entity.wizardSteps, currentStepIndex: @entity.currentStepIndex, totalSteps: @entity.totalSteps, currentStepLabel: @entity.currentStepLabel, currentStepDescription: @entity.currentStepDescription, currentStepIcon: @entity.currentStepIcon, isFirstStep: @entity.isFirstStep, isLastStep: @entity.isLastStep, primaryActionLabel: @entity.primaryActionLabel, primaryActionVariant: @entity.primaryActionVariant, primaryActionIcon: @entity.primaryActionIcon, rejectionReason: @entity.rejectionReason, errorMessage: @entity.errorMessage } })
       ADVANCE -> approved when (and @config.checkRoles @entity.isLastStep (or (let ((nthv (if (>= @entity.currentStepIndex 0) (array/nth @config.steps @entity.currentStepIndex) null))) (if (= @nthv null) false (not (object/has @nthv allowedRoles)))) (array/includes (let ((nthv (if (>= @entity.currentStepIndex 0) (array/nth @config.steps @entity.currentStepIndex) null))) (if (= @nthv null) [] (object/get @nthv allowedRoles []))) @user.role)))
         (set @entity.finalStatus approved)
-        (render-ui main {
-          align: center
-          children: [{
-            name: check-circle
-            size: xl
-            type: icon
-          }, {
-            align: center
-            content: Approved
-            type: typography
-            variant: h2
-          }, {
-            align: center
-            color: muted
-            content: @config.completedText
-            type: typography
-            variant: body
-          }, {
-            allowNavigation: false
-            currentStep: @entity.totalSteps
-            steps: (if (= (array/len @config.stepLabels) 0) @entity.wizardSteps (array/map @entity.wizardSteps (fn (step index) { id: (object/get @step id ""), title: (if (>= @index 0) (array/nth @config.stepLabels @index) null), description: (if (= (array/len @config.stepDescriptions) 0) (object/get @step description "") (if (>= @index 0) (array/nth @config.stepDescriptions @index) null)) })))
-            type: wizard-progress
-          }, {
-            action: RESTART
-            actionPayload: { id: @entity.id }
-            icon: rotate-ccw
-            label: @config.restartLabel
-            type: button
-            variant: secondary
-          }]
-          direction: vertical
-          gap: lg
-          type: stack
-        })
+        (emit STEP_FLOW_SCENE { scene: { phase: "approved", retrying: false, errorTitle: "", id: @entity.id, wizardSteps: @entity.wizardSteps, currentStepIndex: @entity.currentStepIndex, totalSteps: @entity.totalSteps, currentStepLabel: @entity.currentStepLabel, currentStepDescription: @entity.currentStepDescription, currentStepIcon: @entity.currentStepIcon, isFirstStep: @entity.isFirstStep, isLastStep: @entity.isLastStep, primaryActionLabel: @entity.primaryActionLabel, primaryActionVariant: @entity.primaryActionVariant, primaryActionIcon: @entity.primaryActionIcon, rejectionReason: @entity.rejectionReason, errorMessage: @entity.errorMessage } })
       ADVANCE -> approved when (and (not @config.checkRoles) @entity.isLastStep)
         (set @entity.finalStatus approved)
-        (render-ui main {
-          align: center
-          children: [{
-            name: check-circle
-            size: xl
-            type: icon
-          }, {
-            align: center
-            content: Approved
-            type: typography
-            variant: h2
-          }, {
-            align: center
-            color: muted
-            content: @config.completedText
-            type: typography
-            variant: body
-          }, {
-            allowNavigation: false
-            currentStep: @entity.totalSteps
-            steps: (if (= (array/len @config.stepLabels) 0) @entity.wizardSteps (array/map @entity.wizardSteps (fn (step index) { id: (object/get @step id ""), title: (if (>= @index 0) (array/nth @config.stepLabels @index) null), description: (if (= (array/len @config.stepDescriptions) 0) (object/get @step description "") (if (>= @index 0) (array/nth @config.stepDescriptions @index) null)) })))
-            type: wizard-progress
-          }, {
-            action: RESTART
-            actionPayload: { id: @entity.id }
-            icon: rotate-ccw
-            label: @config.restartLabel
-            type: button
-            variant: secondary
-          }]
-          direction: vertical
-          gap: lg
-          type: stack
-        })
+        (emit STEP_FLOW_SCENE { scene: { phase: "approved", retrying: false, errorTitle: "", id: @entity.id, wizardSteps: @entity.wizardSteps, currentStepIndex: @entity.currentStepIndex, totalSteps: @entity.totalSteps, currentStepLabel: @entity.currentStepLabel, currentStepDescription: @entity.currentStepDescription, currentStepIcon: @entity.currentStepIcon, isFirstStep: @entity.isFirstStep, isLastStep: @entity.isLastStep, primaryActionLabel: @entity.primaryActionLabel, primaryActionVariant: @entity.primaryActionVariant, primaryActionIcon: @entity.primaryActionIcon, rejectionReason: @entity.rejectionReason, errorMessage: @entity.errorMessage } })
       BACK -> running
         (set @entity.currentStepIndex (- @entity.currentStepIndex 1))
         (set @entity.currentStepLabel (let ((nthv (if (>= @entity.currentStepIndex 0) (array/nth @config.steps @entity.currentStepIndex) null))) (if (= @nthv null) "" (object/get @nthv label))))
@@ -245,82 +203,14 @@ orbital StepFlowOrbital {
           labelColor: (if (= @index @entity.currentStepIndex) default muted)
           title: (object/get @step label)
         })))
-        (render-ui main @config.bodyContent)
+        (emit STEP_FLOW_SCENE { scene: { phase: "running", retrying: false, errorTitle: "", id: @entity.id, wizardSteps: @entity.wizardSteps, currentStepIndex: @entity.currentStepIndex, totalSteps: @entity.totalSteps, currentStepLabel: @entity.currentStepLabel, currentStepDescription: @entity.currentStepDescription, currentStepIcon: @entity.currentStepIcon, isFirstStep: @entity.isFirstStep, isLastStep: @entity.isLastStep, primaryActionLabel: @entity.primaryActionLabel, primaryActionVariant: @entity.primaryActionVariant, primaryActionIcon: @entity.primaryActionIcon, rejectionReason: @entity.rejectionReason, errorMessage: @entity.errorMessage } })
       REJECT -> rejected
         (set @entity.finalStatus rejected)
         (set @entity.rejectionReason ?reason)
-        (render-ui main {
-          align: center
-          children: [{
-            name: x-circle
-            size: xl
-            type: icon
-          }, {
-            align: center
-            content: Rejected
-            type: typography
-            variant: h2
-          }, {
-            children: [{
-              children: [{
-                color: muted
-                content: Reason
-                type: typography
-                variant: caption
-              }, {
-                content: @entity.rejectionReason
-                type: typography
-                variant: body
-              }]
-              direction: vertical
-              gap: sm
-              type: stack
-            }]
-            look: @config.cardLook
-            type: card
-          }, {
-            action: RESTART
-            actionPayload: { id: @entity.id }
-            icon: rotate-ccw
-            label: @config.restartLabel
-            type: button
-            variant: secondary
-          }]
-          direction: vertical
-          gap: lg
-          type: stack
-        })
+        (emit STEP_FLOW_SCENE { scene: { phase: "rejected", retrying: false, errorTitle: "", id: @entity.id, wizardSteps: @entity.wizardSteps, currentStepIndex: @entity.currentStepIndex, totalSteps: @entity.totalSteps, currentStepLabel: @entity.currentStepLabel, currentStepDescription: @entity.currentStepDescription, currentStepIcon: @entity.currentStepIcon, isFirstStep: @entity.isFirstStep, isLastStep: @entity.isLastStep, primaryActionLabel: @entity.primaryActionLabel, primaryActionVariant: @entity.primaryActionVariant, primaryActionIcon: @entity.primaryActionIcon, rejectionReason: @entity.rejectionReason, errorMessage: @entity.errorMessage } })
       ESCALATE -> escalated
         (set @entity.finalStatus escalated)
-        (render-ui main {
-          align: center
-          children: [{
-            name: alert-triangle
-            size: xl
-            type: icon
-          }, {
-            align: center
-            content: Escalated
-            type: typography
-            variant: h2
-          }, {
-            align: center
-            color: muted
-            content: @config.escalatedText
-            type: typography
-            variant: body
-          }, {
-            action: RESTART
-            actionPayload: { id: @entity.id }
-            icon: rotate-ccw
-            label: @config.restartLabel
-            type: button
-            variant: secondary
-          }]
-          direction: vertical
-          gap: lg
-          type: stack
-        })
+        (emit STEP_FLOW_SCENE { scene: { phase: "escalated", retrying: false, errorTitle: "", id: @entity.id, wizardSteps: @entity.wizardSteps, currentStepIndex: @entity.currentStepIndex, totalSteps: @entity.totalSteps, currentStepLabel: @entity.currentStepLabel, currentStepDescription: @entity.currentStepDescription, currentStepIcon: @entity.currentStepIcon, isFirstStep: @entity.isFirstStep, isLastStep: @entity.isLastStep, primaryActionLabel: @entity.primaryActionLabel, primaryActionVariant: @entity.primaryActionVariant, primaryActionIcon: @entity.primaryActionIcon, rejectionReason: @entity.rejectionReason, errorMessage: @entity.errorMessage } })
     }
 
     state approved {
@@ -329,7 +219,7 @@ orbital StepFlowOrbital {
           limit: @config.maxRows
           emit: { failure: StepItemsLoadFailed, success: StepItemsLoaded }
         })
-        (render-ui main { type: skeleton, variant: card })
+        (emit STEP_FLOW_SCENE { scene: { phase: "loading", retrying: false, errorTitle: "", id: @entity.id, wizardSteps: @entity.wizardSteps, currentStepIndex: @entity.currentStepIndex, totalSteps: @entity.totalSteps, currentStepLabel: @entity.currentStepLabel, currentStepDescription: @entity.currentStepDescription, currentStepIcon: @entity.currentStepIcon, isFirstStep: @entity.isFirstStep, isLastStep: @entity.isLastStep, primaryActionLabel: @entity.primaryActionLabel, primaryActionVariant: @entity.primaryActionVariant, primaryActionIcon: @entity.primaryActionIcon, rejectionReason: @entity.rejectionReason, errorMessage: @entity.errorMessage } })
       RESTART -> loading
         (set @entity.finalStatus "")
         (set @entity.currentStepIndex 0)
@@ -337,7 +227,7 @@ orbital StepFlowOrbital {
           limit: @config.maxRows
           emit: { failure: StepItemsLoadFailed, success: StepItemsLoaded }
         })
-        (render-ui main { type: skeleton, variant: card })
+        (emit STEP_FLOW_SCENE { scene: { phase: "loading", retrying: false, errorTitle: "", id: @entity.id, wizardSteps: @entity.wizardSteps, currentStepIndex: @entity.currentStepIndex, totalSteps: @entity.totalSteps, currentStepLabel: @entity.currentStepLabel, currentStepDescription: @entity.currentStepDescription, currentStepIcon: @entity.currentStepIcon, isFirstStep: @entity.isFirstStep, isLastStep: @entity.isLastStep, primaryActionLabel: @entity.primaryActionLabel, primaryActionVariant: @entity.primaryActionVariant, primaryActionIcon: @entity.primaryActionIcon, rejectionReason: @entity.rejectionReason, errorMessage: @entity.errorMessage } })
     }
 
     state rejected {
@@ -346,7 +236,7 @@ orbital StepFlowOrbital {
           limit: @config.maxRows
           emit: { failure: StepItemsLoadFailed, success: StepItemsLoaded }
         })
-        (render-ui main { type: skeleton, variant: card })
+        (emit STEP_FLOW_SCENE { scene: { phase: "loading", retrying: false, errorTitle: "", id: @entity.id, wizardSteps: @entity.wizardSteps, currentStepIndex: @entity.currentStepIndex, totalSteps: @entity.totalSteps, currentStepLabel: @entity.currentStepLabel, currentStepDescription: @entity.currentStepDescription, currentStepIcon: @entity.currentStepIcon, isFirstStep: @entity.isFirstStep, isLastStep: @entity.isLastStep, primaryActionLabel: @entity.primaryActionLabel, primaryActionVariant: @entity.primaryActionVariant, primaryActionIcon: @entity.primaryActionIcon, rejectionReason: @entity.rejectionReason, errorMessage: @entity.errorMessage } })
       RESTART -> loading
         (set @entity.finalStatus "")
         (set @entity.currentStepIndex 0)
@@ -355,7 +245,7 @@ orbital StepFlowOrbital {
           limit: @config.maxRows
           emit: { failure: StepItemsLoadFailed, success: StepItemsLoaded }
         })
-        (render-ui main { type: skeleton, variant: card })
+        (emit STEP_FLOW_SCENE { scene: { phase: "loading", retrying: false, errorTitle: "", id: @entity.id, wizardSteps: @entity.wizardSteps, currentStepIndex: @entity.currentStepIndex, totalSteps: @entity.totalSteps, currentStepLabel: @entity.currentStepLabel, currentStepDescription: @entity.currentStepDescription, currentStepIcon: @entity.currentStepIcon, isFirstStep: @entity.isFirstStep, isLastStep: @entity.isLastStep, primaryActionLabel: @entity.primaryActionLabel, primaryActionVariant: @entity.primaryActionVariant, primaryActionIcon: @entity.primaryActionIcon, rejectionReason: @entity.rejectionReason, errorMessage: @entity.errorMessage } })
     }
 
     state escalated {
@@ -364,7 +254,7 @@ orbital StepFlowOrbital {
           limit: @config.maxRows
           emit: { failure: StepItemsLoadFailed, success: StepItemsLoaded }
         })
-        (render-ui main { type: skeleton, variant: card })
+        (emit STEP_FLOW_SCENE { scene: { phase: "loading", retrying: false, errorTitle: "", id: @entity.id, wizardSteps: @entity.wizardSteps, currentStepIndex: @entity.currentStepIndex, totalSteps: @entity.totalSteps, currentStepLabel: @entity.currentStepLabel, currentStepDescription: @entity.currentStepDescription, currentStepIcon: @entity.currentStepIcon, isFirstStep: @entity.isFirstStep, isLastStep: @entity.isLastStep, primaryActionLabel: @entity.primaryActionLabel, primaryActionVariant: @entity.primaryActionVariant, primaryActionIcon: @entity.primaryActionIcon, rejectionReason: @entity.rejectionReason, errorMessage: @entity.errorMessage } })
       RESTART -> loading
         (set @entity.finalStatus "")
         (set @entity.currentStepIndex 0)
@@ -372,15 +262,12 @@ orbital StepFlowOrbital {
           limit: @config.maxRows
           emit: { failure: StepItemsLoadFailed, success: StepItemsLoaded }
         })
-        (render-ui main { type: skeleton, variant: card })
+        (emit STEP_FLOW_SCENE { scene: { phase: "loading", retrying: false, errorTitle: "", id: @entity.id, wizardSteps: @entity.wizardSteps, currentStepIndex: @entity.currentStepIndex, totalSteps: @entity.totalSteps, currentStepLabel: @entity.currentStepLabel, currentStepDescription: @entity.currentStepDescription, currentStepIcon: @entity.currentStepIcon, isFirstStep: @entity.isFirstStep, isLastStep: @entity.isLastStep, primaryActionLabel: @entity.primaryActionLabel, primaryActionVariant: @entity.primaryActionVariant, primaryActionIcon: @entity.primaryActionIcon, rejectionReason: @entity.rejectionReason, errorMessage: @entity.errorMessage } })
     }
 
     state error {
       INIT -> loading
-        (render-ui main {
-          title: "Retrying…"
-          type: loading-state
-        })
+        (emit STEP_FLOW_SCENE { scene: { phase: "loading", retrying: true, errorTitle: "", id: @entity.id, wizardSteps: @entity.wizardSteps, currentStepIndex: @entity.currentStepIndex, totalSteps: @entity.totalSteps, currentStepLabel: @entity.currentStepLabel, currentStepDescription: @entity.currentStepDescription, currentStepIcon: @entity.currentStepIcon, isFirstStep: @entity.isFirstStep, isLastStep: @entity.isLastStep, primaryActionLabel: @entity.primaryActionLabel, primaryActionVariant: @entity.primaryActionVariant, primaryActionIcon: @entity.primaryActionIcon, rejectionReason: @entity.rejectionReason, errorMessage: @entity.errorMessage } })
     }
 
     emits {
@@ -430,9 +317,24 @@ orbital StepFlowOrbital {
         @description "Indicates failure to load step configuration items."
         @synonyms "load error, failed fetch, data problem"
         @tier "internal"
+      STEP_FLOW_SCENE -> external {
+        scene : StepFlowSceneView!
+      }
+        @description "The step chain changed: its phase (loading, running, approved, rejected, escalated or error), the current step and every derived value a view draws."
+        @tier "presentation"
     }
 
     listens {
+      StepFlowReview.ADVANCE_PRESSED -> ADVANCE
+      StepFlowReview.BACK_PRESSED -> BACK
+      StepFlowReview.REJECT_PRESSED -> REJECT
+      StepFlowReview.ESCALATE_PRESSED -> ESCALATE
+      StepFlowReview.RESTART_PRESSED -> RESTART
+      StepFlowRasm.ADVANCE_PRESSED -> ADVANCE
+      StepFlowRasm.BACK_PRESSED -> BACK
+      StepFlowRasm.REJECT_PRESSED -> REJECT
+      StepFlowRasm.ESCALATE_PRESSED -> ESCALATE
+      StepFlowRasm.RESTART_PRESSED -> RESTART
       ADVANCE {
         id : string
         stepKey : string
@@ -492,11 +394,390 @@ orbital StepFlowOrbital {
         @tier "internal"
     }
 
+
     config {
       checkRoles : boolean = true
         @label "Check step roles"
         @description "When true, a step's allowedRoles gate who may advance it (reads @user.role, so the flow needs a server); false lets anyone advance, for a [client] flow"
         @tier "domain"
+      steps : [StepSpec] = [{
+        description: "Initial review by direct manager"
+        icon: user
+        key: manager
+        label: "Manager Review"
+      }, {
+        description: "Department director sign-off"
+        icon: users
+        key: director
+        label: "Director Approval"
+      }, {
+        description: "Final executive approval"
+        icon: shield
+        key: executive
+        label: "Executive Sign-off"
+      }]
+        @label "Steps"
+        @description "Ordered decision steps with label, icon, and optional role gates"
+        @tier "domain"
+      maxRows : number = 500
+        @label "Most rows per load"
+        @description "Most rows one load reads."
+        @tier "policy"
+    }
+  }
+
+  trait StepFlowReview -> StepFlowReviewView [client] {
+    @description "The web view of std-step-flow: draws the scene StepFlowModel announces (a skeleton while loading, the wizard-progress bar with the step card and its Back / Reject / Escalate / continue buttons while running, and the approved, rejected, escalated and error screens) and hands each press back as ADVANCE_PRESSED, BACK_PRESSED, REJECT_PRESSED, ESCALATE_PRESSED or RESTART_PRESSED."
+    initial: loading
+
+    state loading {
+      INIT -> loading
+        (render-ui main { type: skeleton, variant: card })
+      ADVANCE -> loading
+        (emit ADVANCE_PRESSED { id: ?id, stepKey: ?stepKey })
+      BACK -> loading
+        (emit BACK_PRESSED { id: ?id })
+      REJECT -> loading
+        (emit REJECT_PRESSED { id: ?id, reason: ?reason })
+      ESCALATE -> loading
+        (emit ESCALATE_PRESSED { id: ?id, reason: ?reason })
+      RESTART -> loading
+        (emit RESTART_PRESSED { id: ?id })
+      STEP_FLOW_SCENE -> ready when (= ?scene.phase "running")
+        (set @entity.scene ?scene)
+        (render-ui main @config.bodyContent)
+      STEP_FLOW_SCENE -> ready when (= ?scene.phase "error")
+        (set @entity.scene ?scene)
+        (render-ui main {
+          message: @entity.scene.errorMessage
+          title: @entity.scene.errorTitle
+          type: error-state
+        })
+      STEP_FLOW_SCENE -> ready when (= ?scene.phase "approved")
+        (set @entity.scene ?scene)
+        (render-ui main {
+          align: center
+          children: [{
+            name: check-circle
+            size: xl
+            type: icon
+          }, {
+            align: center
+            content: Approved
+            type: typography
+            variant: h2
+          }, {
+            align: center
+            color: muted
+            content: @config.completedText
+            type: typography
+            variant: body
+          }, {
+            allowNavigation: false
+            currentStep: @entity.scene.totalSteps
+            steps: (if (= (array/len @config.stepLabels) 0) @entity.scene.wizardSteps (array/map @entity.scene.wizardSteps (fn (step index) { id: (object/get @step id ""), title: (if (>= @index 0) (array/nth @config.stepLabels @index) null), description: (if (= (array/len @config.stepDescriptions) 0) (object/get @step description "") (if (>= @index 0) (array/nth @config.stepDescriptions @index) null)) })))
+            type: wizard-progress
+          }, {
+            action: RESTART
+            actionPayload: { id: @entity.scene.id }
+            icon: rotate-ccw
+            label: @config.restartLabel
+            type: button
+            variant: secondary
+          }]
+          direction: vertical
+          gap: lg
+          type: stack
+        })
+      STEP_FLOW_SCENE -> ready when (= ?scene.phase "rejected")
+        (set @entity.scene ?scene)
+        (render-ui main {
+          align: center
+          children: [{
+            name: x-circle
+            size: xl
+            type: icon
+          }, {
+            align: center
+            content: Rejected
+            type: typography
+            variant: h2
+          }, {
+            children: [{
+              children: [{
+                color: muted
+                content: Reason
+                type: typography
+                variant: caption
+              }, {
+                content: @entity.scene.rejectionReason
+                type: typography
+                variant: body
+              }]
+              direction: vertical
+              gap: sm
+              type: stack
+            }]
+            look: @config.cardLook
+            type: card
+          }, {
+            action: RESTART
+            actionPayload: { id: @entity.scene.id }
+            icon: rotate-ccw
+            label: @config.restartLabel
+            type: button
+            variant: secondary
+          }]
+          direction: vertical
+          gap: lg
+          type: stack
+        })
+      STEP_FLOW_SCENE -> ready when (= ?scene.phase "escalated")
+        (set @entity.scene ?scene)
+        (render-ui main {
+          align: center
+          children: [{
+            name: alert-triangle
+            size: xl
+            type: icon
+          }, {
+            align: center
+            content: Escalated
+            type: typography
+            variant: h2
+          }, {
+            align: center
+            color: muted
+            content: @config.escalatedText
+            type: typography
+            variant: body
+          }, {
+            action: RESTART
+            actionPayload: { id: @entity.scene.id }
+            icon: rotate-ccw
+            label: @config.restartLabel
+            type: button
+            variant: secondary
+          }]
+          direction: vertical
+          gap: lg
+          type: stack
+        })
+    }
+
+    state ready {
+      INIT -> loading
+        (render-ui main { type: skeleton, variant: card })
+      STEP_FLOW_SCENE -> loading when (and (= ?scene.phase "loading") (not ?scene.retrying))
+        (set @entity.scene ?scene)
+        (render-ui main { type: skeleton, variant: card })
+      STEP_FLOW_SCENE -> loading when (and (= ?scene.phase "loading") ?scene.retrying)
+        (set @entity.scene ?scene)
+        (render-ui main {
+          title: "Retrying…"
+          type: loading-state
+        })
+      STEP_FLOW_SCENE -> ready when (= ?scene.phase "running")
+        (set @entity.scene ?scene)
+        (render-ui main @config.bodyContent)
+      STEP_FLOW_SCENE -> ready when (= ?scene.phase "error")
+        (set @entity.scene ?scene)
+        (render-ui main {
+          message: @entity.scene.errorMessage
+          title: @entity.scene.errorTitle
+          type: error-state
+        })
+      STEP_FLOW_SCENE -> ready when (= ?scene.phase "approved")
+        (set @entity.scene ?scene)
+        (render-ui main {
+          align: center
+          children: [{
+            name: check-circle
+            size: xl
+            type: icon
+          }, {
+            align: center
+            content: Approved
+            type: typography
+            variant: h2
+          }, {
+            align: center
+            color: muted
+            content: @config.completedText
+            type: typography
+            variant: body
+          }, {
+            allowNavigation: false
+            currentStep: @entity.scene.totalSteps
+            steps: (if (= (array/len @config.stepLabels) 0) @entity.scene.wizardSteps (array/map @entity.scene.wizardSteps (fn (step index) { id: (object/get @step id ""), title: (if (>= @index 0) (array/nth @config.stepLabels @index) null), description: (if (= (array/len @config.stepDescriptions) 0) (object/get @step description "") (if (>= @index 0) (array/nth @config.stepDescriptions @index) null)) })))
+            type: wizard-progress
+          }, {
+            action: RESTART
+            actionPayload: { id: @entity.scene.id }
+            icon: rotate-ccw
+            label: @config.restartLabel
+            type: button
+            variant: secondary
+          }]
+          direction: vertical
+          gap: lg
+          type: stack
+        })
+      STEP_FLOW_SCENE -> ready when (= ?scene.phase "rejected")
+        (set @entity.scene ?scene)
+        (render-ui main {
+          align: center
+          children: [{
+            name: x-circle
+            size: xl
+            type: icon
+          }, {
+            align: center
+            content: Rejected
+            type: typography
+            variant: h2
+          }, {
+            children: [{
+              children: [{
+                color: muted
+                content: Reason
+                type: typography
+                variant: caption
+              }, {
+                content: @entity.scene.rejectionReason
+                type: typography
+                variant: body
+              }]
+              direction: vertical
+              gap: sm
+              type: stack
+            }]
+            look: @config.cardLook
+            type: card
+          }, {
+            action: RESTART
+            actionPayload: { id: @entity.scene.id }
+            icon: rotate-ccw
+            label: @config.restartLabel
+            type: button
+            variant: secondary
+          }]
+          direction: vertical
+          gap: lg
+          type: stack
+        })
+      STEP_FLOW_SCENE -> ready when (= ?scene.phase "escalated")
+        (set @entity.scene ?scene)
+        (render-ui main {
+          align: center
+          children: [{
+            name: alert-triangle
+            size: xl
+            type: icon
+          }, {
+            align: center
+            content: Escalated
+            type: typography
+            variant: h2
+          }, {
+            align: center
+            color: muted
+            content: @config.escalatedText
+            type: typography
+            variant: body
+          }, {
+            action: RESTART
+            actionPayload: { id: @entity.scene.id }
+            icon: rotate-ccw
+            label: @config.restartLabel
+            type: button
+            variant: secondary
+          }]
+          direction: vertical
+          gap: lg
+          type: stack
+        })
+      ADVANCE -> ready
+        (emit ADVANCE_PRESSED { id: ?id, stepKey: ?stepKey })
+      BACK -> ready
+        (emit BACK_PRESSED { id: ?id })
+      REJECT -> ready
+        (emit REJECT_PRESSED { id: ?id, reason: ?reason })
+      ESCALATE -> ready
+        (emit ESCALATE_PRESSED { id: ?id, reason: ?reason })
+      RESTART -> ready
+        (emit RESTART_PRESSED { id: ?id })
+    }
+
+    listens {
+      StepFlowModel.STEP_FLOW_SCENE -> STEP_FLOW_SCENE
+      STEP_FLOW_SCENE {
+        scene : StepFlowSceneView!
+      }
+        @description "The scene to draw."
+        @tier "presentation"
+      ADVANCE {
+        id : string
+        stepKey : string
+      }
+        @description "The primary button was pressed."
+        @tier "presentation"
+      BACK {
+        id : string
+      }
+        @description "The back button was pressed."
+        @tier "presentation"
+      REJECT {
+        id : string
+        reason : string
+      }
+        @description "The reject button was pressed."
+        @tier "presentation"
+      ESCALATE {
+        id : string
+        reason : string
+      }
+        @description "The escalate button was pressed."
+        @tier "presentation"
+      RESTART {
+        id : string
+      }
+        @description "The restart button was pressed."
+        @tier "presentation"
+    }
+
+    emits {
+      ADVANCE_PRESSED -> external {
+        id : string
+        stepKey : string
+      }
+        @description "The person pressed the primary button; StepFlowModel answers ADVANCE."
+        @tier "presentation"
+      BACK_PRESSED -> external {
+        id : string
+      }
+        @description "The person pressed Back; StepFlowModel answers BACK."
+        @tier "presentation"
+      REJECT_PRESSED -> external {
+        id : string
+        reason : string
+      }
+        @description "The person pressed Reject; StepFlowModel answers REJECT."
+        @tier "presentation"
+      ESCALATE_PRESSED -> external {
+        id : string
+        reason : string
+      }
+        @description "The person pressed Escalate; StepFlowModel answers ESCALATE."
+        @tier "presentation"
+      RESTART_PRESSED -> external {
+        id : string
+      }
+        @description "The person pressed Restart; StepFlowModel answers RESTART."
+        @tier "presentation"
+    }
+
+    config {
       continueLabel : string = "Approve & Continue"
         @label "Continue label"
         @tier "presentation"
@@ -534,25 +815,6 @@ orbital StepFlowOrbital {
         @label "Step descriptions"
         @description "In step order: the description shown for each step, in place of its `steps` description (render-only, so it may be translated)"
         @tier "presentation"
-      steps : [StepSpec] = [{
-        description: "Initial review by direct manager"
-        icon: user
-        key: manager
-        label: "Manager Review"
-      }, {
-        description: "Department director sign-off"
-        icon: users
-        key: director
-        label: "Director Approval"
-      }, {
-        description: "Final executive approval"
-        icon: shield
-        key: executive
-        label: "Executive Sign-off"
-      }]
-        @label "Steps"
-        @description "Ordered decision steps with label, icon, and optional role gates"
-        @tier "domain"
       cardLook : "elevated" | "flat-bordered" | "borderless-divider" | "ticket" | "invoice" | "chip" | "tile-image-first" = elevated
         @label "Card look"
         @description "Layer 2 visual treatment for cards rendered by this atom."
@@ -570,25 +832,25 @@ orbital StepFlowOrbital {
           type: stack
         }, {
           allowNavigation: false
-          currentStep: @entity.currentStepIndex
-          steps: (if (= (array/len @config.stepLabels) 0) @entity.wizardSteps (array/map @entity.wizardSteps (fn (step index) { id: (object/get @step id ""), title: (if (>= @index 0) (array/nth @config.stepLabels @index) null), description: (if (= (array/len @config.stepDescriptions) 0) (object/get @step description "") (if (>= @index 0) (array/nth @config.stepDescriptions @index) null)) })))
+          currentStep: @entity.scene.currentStepIndex
+          steps: (if (= (array/len @config.stepLabels) 0) @entity.scene.wizardSteps (array/map @entity.scene.wizardSteps (fn (step index) { id: (object/get @step id ""), title: (if (>= @index 0) (array/nth @config.stepLabels @index) null), description: (if (= (array/len @config.stepDescriptions) 0) (object/get @step description "") (if (>= @index 0) (array/nth @config.stepDescriptions @index) null)) })))
           type: wizard-progress
         }, {
           children: [{
             children: [{
               align: center
               children: [{
-                name: @entity.currentStepIcon
+                name: @entity.scene.currentStepIcon
                 size: xl
                 type: icon
               }, {
                 children: [{
-                  content: (if (= (array/len @config.stepLabels) 0) @entity.currentStepLabel (if (>= @entity.currentStepIndex 0) (array/nth @config.stepLabels @entity.currentStepIndex) null))
+                  content: (if (= (array/len @config.stepLabels) 0) @entity.scene.currentStepLabel (if (>= @entity.scene.currentStepIndex 0) (array/nth @config.stepLabels @entity.scene.currentStepIndex) null))
                   type: typography
                   variant: h2
                 }, {
                   color: muted
-                  content: (if (= (array/len @config.stepDescriptions) 0) @entity.currentStepDescription (if (>= @entity.currentStepIndex 0) (array/nth @config.stepDescriptions @entity.currentStepIndex) null))
+                  content: (if (= (array/len @config.stepDescriptions) 0) @entity.scene.currentStepDescription (if (>= @entity.scene.currentStepIndex 0) (array/nth @config.stepDescriptions @entity.scene.currentStepIndex) null))
                   type: typography
                   variant: body
                 }]
@@ -610,31 +872,31 @@ orbital StepFlowOrbital {
           align: center
           children: [{
             action: BACK
-            actionPayload: { id: @entity.id }
-            disabled: @entity.isFirstStep
+            actionPayload: { id: @entity.scene.id }
+            disabled: @entity.scene.isFirstStep
             icon: chevron-left
             label: @config.backLabel
             type: button
             variant: ghost
           }, {
             action: REJECT
-            actionPayload: { id: @entity.id }
+            actionPayload: { id: @entity.scene.id }
             icon: x
             label: @config.rejectLabel
             type: button
             variant: ghost
           }, {
             action: ESCALATE
-            actionPayload: { id: @entity.id }
+            actionPayload: { id: @entity.scene.id }
             icon: alert-triangle
             label: @config.escalateLabel
             type: button
             variant: ghost
           }, {
             action: ADVANCE
-            actionPayload: { id: @entity.id }
-            icon: @entity.primaryActionIcon
-            label: (if (= @entity.currentStepIndex (- @entity.totalSteps 1)) @config.finishLabel @config.continueLabel)
+            actionPayload: { id: @entity.scene.id }
+            icon: @entity.scene.primaryActionIcon
+            label: (if (= @entity.scene.currentStepIndex (- @entity.scene.totalSteps 1)) @config.finishLabel @config.continueLabel)
             type: button
             variant: primary
           }]
@@ -650,12 +912,245 @@ orbital StepFlowOrbital {
         @label "Body content tree"
         @description "Render-ui SExpr rendered while the step chain is active (loading-success, running, BACK). Default is the canonical wizard-progress + step-card + action-row tree. Layer 3 variants override this with their own tree (horizontal stepper, sidebar progress, card carousel, etc.) to deliver entirely different step UX while inheriting the same trait, state machine, emits, and listens."
         @tier "internal"
-      maxRows : number = 500
-        @label "Most rows per load"
-        @description "Most rows one load reads."
-        @tier "policy"
     }
   }
 
-  page "/step-flow" as StepFlowPage -> StepFlowReview
+  ;; Kit gap: std-rasm-stepper takes its steps only from config and has no data event to move the current step, so StepFlowRasm leaves the stepper bar out.
+  trait StepFlowRasm -> StepFlowRasmView [client] {
+    @description "The Rasm view of std-step-flow: drives the kit from the scene StepFlowModel announces. A std-rasm-text for the current step's title and one for its description, std-rasm-pressable controls for the primary, back, reject, escalate and restart buttons (RASM_PRESS_SET gives each its label and whether it is disabled), and a std-rasm-state block that shows loading, the error, and the approved, rejected and escalated outcomes and is hidden while running. The stepper bar is not driven: std-rasm-stepper takes its steps only from config and has no data event to move the current step. Each press (STEP_ADVANCE_TAP, STEP_BACK_TAP, STEP_REJECT_TAP, STEP_ESCALATE_TAP, STEP_RESTART_TAP, routed by the composer from the pressables' action events) goes back to the model as ADVANCE_PRESSED, BACK_PRESSED, REJECT_PRESSED, ESCALATE_PRESSED or RESTART_PRESSED."
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      STEP_FLOW_SCENE -> ready when (and (= ?scene.phase "loading") (not ?scene.retrying))
+        (set @entity.scene ?scene)
+        (emit RASM_STATE_SET { id: @config.stateId, kind: "loading" })
+        (emit RASM_TEXT_SET { id: @config.titleId, text: "" })
+        (emit RASM_TEXT_SET { id: @config.descriptionId, text: "" })
+        (emit RASM_PRESS_SET { id: @config.primaryId, label: (if ?scene.isLastStep @config.finishLabel @config.continueLabel), disabled: true })
+        (emit RASM_PRESS_SET { id: @config.backId, labelKey: @config.backLabel, disabled: true })
+        (emit RASM_PRESS_SET { id: @config.rejectId, labelKey: @config.rejectLabel, disabled: true })
+        (emit RASM_PRESS_SET { id: @config.escalateId, labelKey: @config.escalateLabel, disabled: true })
+        (emit RASM_PRESS_SET { id: @config.restartId, labelKey: @config.restartLabel, disabled: true })
+      STEP_FLOW_SCENE -> ready when (and (= ?scene.phase "loading") ?scene.retrying)
+        (set @entity.scene ?scene)
+        (emit RASM_STATE_SET { id: @config.stateId, kind: "loading", title: "Retrying…" })
+        (emit RASM_TEXT_SET { id: @config.titleId, text: "" })
+        (emit RASM_TEXT_SET { id: @config.descriptionId, text: "" })
+        (emit RASM_PRESS_SET { id: @config.primaryId, label: (if ?scene.isLastStep @config.finishLabel @config.continueLabel), disabled: true })
+        (emit RASM_PRESS_SET { id: @config.backId, labelKey: @config.backLabel, disabled: true })
+        (emit RASM_PRESS_SET { id: @config.rejectId, labelKey: @config.rejectLabel, disabled: true })
+        (emit RASM_PRESS_SET { id: @config.escalateId, labelKey: @config.escalateLabel, disabled: true })
+        (emit RASM_PRESS_SET { id: @config.restartId, labelKey: @config.restartLabel, disabled: true })
+      STEP_FLOW_SCENE -> ready when (= ?scene.phase "running")
+        (set @entity.scene ?scene)
+        (emit RASM_STATE_SET { id: @config.stateId, kind: "hidden" })
+        (emit RASM_TEXT_SET { id: @config.titleId, text: (if (= (array/len @config.stepLabels) 0) ?scene.currentStepLabel (default (array/nth @config.stepLabels ?scene.currentStepIndex) "")) })
+        (emit RASM_TEXT_SET { id: @config.descriptionId, text: (if (= (array/len @config.stepDescriptions) 0) ?scene.currentStepDescription (default (array/nth @config.stepDescriptions ?scene.currentStepIndex) "")) })
+        (emit RASM_PRESS_SET { id: @config.primaryId, label: (if ?scene.isLastStep @config.finishLabel @config.continueLabel), disabled: false })
+        (emit RASM_PRESS_SET { id: @config.backId, labelKey: @config.backLabel, disabled: ?scene.isFirstStep })
+        (emit RASM_PRESS_SET { id: @config.rejectId, labelKey: @config.rejectLabel, disabled: false })
+        (emit RASM_PRESS_SET { id: @config.escalateId, labelKey: @config.escalateLabel, disabled: false })
+        (emit RASM_PRESS_SET { id: @config.restartId, labelKey: @config.restartLabel, disabled: true })
+      STEP_FLOW_SCENE -> ready when (= ?scene.phase "error")
+        (set @entity.scene ?scene)
+        (emit RASM_STATE_SET { id: @config.stateId, kind: "error", title: ?scene.errorTitle, body: ?scene.errorMessage })
+        (emit RASM_TEXT_SET { id: @config.titleId, text: "" })
+        (emit RASM_TEXT_SET { id: @config.descriptionId, text: "" })
+        (emit RASM_PRESS_SET { id: @config.primaryId, label: (if ?scene.isLastStep @config.finishLabel @config.continueLabel), disabled: true })
+        (emit RASM_PRESS_SET { id: @config.backId, labelKey: @config.backLabel, disabled: true })
+        (emit RASM_PRESS_SET { id: @config.rejectId, labelKey: @config.rejectLabel, disabled: true })
+        (emit RASM_PRESS_SET { id: @config.escalateId, labelKey: @config.escalateLabel, disabled: true })
+        (emit RASM_PRESS_SET { id: @config.restartId, labelKey: @config.restartLabel, disabled: true })
+      STEP_FLOW_SCENE -> ready when (= ?scene.phase "approved")
+        (set @entity.scene ?scene)
+        (emit RASM_STATE_SET { id: @config.stateId, kind: "notice", title: "Approved", body: @config.completedText })
+        (emit RASM_TEXT_SET { id: @config.titleId, text: "" })
+        (emit RASM_TEXT_SET { id: @config.descriptionId, text: "" })
+        (emit RASM_PRESS_SET { id: @config.primaryId, label: (if ?scene.isLastStep @config.finishLabel @config.continueLabel), disabled: true })
+        (emit RASM_PRESS_SET { id: @config.backId, labelKey: @config.backLabel, disabled: true })
+        (emit RASM_PRESS_SET { id: @config.rejectId, labelKey: @config.rejectLabel, disabled: true })
+        (emit RASM_PRESS_SET { id: @config.escalateId, labelKey: @config.escalateLabel, disabled: true })
+        (emit RASM_PRESS_SET { id: @config.restartId, labelKey: @config.restartLabel, disabled: false })
+      STEP_FLOW_SCENE -> ready when (= ?scene.phase "rejected")
+        (set @entity.scene ?scene)
+        (emit RASM_STATE_SET { id: @config.stateId, kind: "notice", title: "Rejected", body: ?scene.rejectionReason })
+        (emit RASM_TEXT_SET { id: @config.titleId, text: "" })
+        (emit RASM_TEXT_SET { id: @config.descriptionId, text: "" })
+        (emit RASM_PRESS_SET { id: @config.primaryId, label: (if ?scene.isLastStep @config.finishLabel @config.continueLabel), disabled: true })
+        (emit RASM_PRESS_SET { id: @config.backId, labelKey: @config.backLabel, disabled: true })
+        (emit RASM_PRESS_SET { id: @config.rejectId, labelKey: @config.rejectLabel, disabled: true })
+        (emit RASM_PRESS_SET { id: @config.escalateId, labelKey: @config.escalateLabel, disabled: true })
+        (emit RASM_PRESS_SET { id: @config.restartId, labelKey: @config.restartLabel, disabled: false })
+      STEP_FLOW_SCENE -> ready when (= ?scene.phase "escalated")
+        (set @entity.scene ?scene)
+        (emit RASM_STATE_SET { id: @config.stateId, kind: "notice", title: "Escalated", body: @config.escalatedText })
+        (emit RASM_TEXT_SET { id: @config.titleId, text: "" })
+        (emit RASM_TEXT_SET { id: @config.descriptionId, text: "" })
+        (emit RASM_PRESS_SET { id: @config.primaryId, label: (if ?scene.isLastStep @config.finishLabel @config.continueLabel), disabled: true })
+        (emit RASM_PRESS_SET { id: @config.backId, labelKey: @config.backLabel, disabled: true })
+        (emit RASM_PRESS_SET { id: @config.rejectId, labelKey: @config.rejectLabel, disabled: true })
+        (emit RASM_PRESS_SET { id: @config.escalateId, labelKey: @config.escalateLabel, disabled: true })
+        (emit RASM_PRESS_SET { id: @config.restartId, labelKey: @config.restartLabel, disabled: false })
+      STEP_ADVANCE_TAP -> ready
+        (emit ADVANCE_PRESSED { id: @entity.scene.id })
+      STEP_BACK_TAP -> ready
+        (emit BACK_PRESSED { id: @entity.scene.id })
+      STEP_REJECT_TAP -> ready
+        (emit REJECT_PRESSED { id: @entity.scene.id })
+      STEP_ESCALATE_TAP -> ready
+        (emit ESCALATE_PRESSED { id: @entity.scene.id })
+      STEP_RESTART_TAP -> ready
+        (emit RESTART_PRESSED { id: @entity.scene.id })
+    }
+
+    emits {
+      RASM_STATE_SET -> external {
+        id : string!
+        kind : "loading" | "empty" | "error" | "notice" | "hidden"
+        title : string
+        body : string
+      }
+        @description "Put the state block into loading, error, a notice for an outcome, or hidden."
+        @tier "presentation"
+      RASM_TEXT_SET -> external {
+        id : string!
+        text : string!
+      }
+        @description "Paint the current step's title and description."
+        @tier "presentation"
+      RASM_PRESS_SET -> external {
+        id : string!
+        label : string
+        labelKey : MessageKey
+        disabled : boolean
+      }
+        @description "Label and enable or disable the primary, back, reject, escalate and restart controls."
+        @tier "presentation"
+      ADVANCE_PRESSED -> external {
+        id : string
+      }
+        @description "The person pressed the primary button; StepFlowModel answers ADVANCE."
+        @tier "presentation"
+      BACK_PRESSED -> external {
+        id : string
+      }
+        @description "The person pressed Back; StepFlowModel answers BACK."
+        @tier "presentation"
+      REJECT_PRESSED -> external {
+        id : string
+      }
+        @description "The person pressed Reject; StepFlowModel answers REJECT."
+        @tier "presentation"
+      ESCALATE_PRESSED -> external {
+        id : string
+      }
+        @description "The person pressed Escalate; StepFlowModel answers ESCALATE."
+        @tier "presentation"
+      RESTART_PRESSED -> external {
+        id : string
+      }
+        @description "The person pressed Restart; StepFlowModel answers RESTART."
+        @tier "presentation"
+    }
+
+    listens {
+      StepFlowModel.STEP_FLOW_SCENE -> STEP_FLOW_SCENE
+      STEP_FLOW_SCENE {
+        scene : StepFlowSceneView!
+      }
+        @description "The scene to drive the kit from."
+        @tier "presentation"
+      STEP_ADVANCE_TAP {
+      }
+        @description "The primary pressable was tapped."
+        @tier "presentation"
+      STEP_BACK_TAP {
+      }
+        @description "The back pressable was tapped."
+        @tier "presentation"
+      STEP_REJECT_TAP {
+      }
+        @description "The reject pressable was tapped."
+        @tier "presentation"
+      STEP_ESCALATE_TAP {
+      }
+        @description "The escalate pressable was tapped."
+        @tier "presentation"
+      STEP_RESTART_TAP {
+      }
+        @description "The restart pressable was tapped."
+        @tier "presentation"
+    }
+
+    config {
+      titleId : string = "stepFlowTitle"
+        @label "Title id"
+        @description "The std-rasm-text that paints the current step's title."
+        @tier "presentation"
+      descriptionId : string = "stepFlowDescription"
+        @label "Description id"
+        @description "The std-rasm-text that paints the current step's description."
+        @tier "presentation"
+      stateId : string = "stepFlowState"
+        @label "State block id"
+        @description "The std-rasm-state block that shows loading, the error and the approved, rejected and escalated outcomes."
+        @tier "presentation"
+      primaryId : string = "stepFlowPrimary"
+        @label "Primary id"
+        @description "The std-rasm-pressable whose action is STEP_ADVANCE_TAP."
+        @tier "presentation"
+      backId : string = "stepFlowBack"
+        @label "Back id"
+        @description "The std-rasm-pressable whose action is STEP_BACK_TAP."
+        @tier "presentation"
+      rejectId : string = "stepFlowReject"
+        @label "Reject id"
+        @description "The std-rasm-pressable whose action is STEP_REJECT_TAP."
+        @tier "presentation"
+      escalateId : string = "stepFlowEscalate"
+        @label "Escalate id"
+        @description "The std-rasm-pressable whose action is STEP_ESCALATE_TAP."
+        @tier "presentation"
+      restartId : string = "stepFlowRestart"
+        @label "Restart id"
+        @description "The std-rasm-pressable whose action is STEP_RESTART_TAP."
+        @tier "presentation"
+      continueLabel : string = "Approve & Continue"
+        @label "Continue label"
+        @tier "presentation"
+      finishLabel : string = "Finalize Approval"
+        @label "Finish label"
+        @description "The primary button on the last step"
+        @tier "presentation"
+      backLabel : MessageKey = "back"
+        @label "Back label"
+        @tier "presentation"
+      rejectLabel : MessageKey = "reject"
+        @label "Reject label"
+        @tier "presentation"
+      escalateLabel : MessageKey = "escalate"
+        @label "Escalate label"
+        @tier "presentation"
+      restartLabel : MessageKey = "restartReview"
+        @label "Restart label"
+        @tier "presentation"
+      completedText : string = "All review steps completed successfully."
+        @label "Completed text"
+        @tier "presentation"
+      escalatedText : string = "This item has been escalated for further review."
+        @label "Escalated text"
+        @tier "presentation"
+      stepLabels : [string] = []
+        @label "Step labels"
+        @description "In step order: the title painted for each step, in place of its `steps` label"
+        @tier "presentation"
+      stepDescriptions : [string] = []
+        @label "Step descriptions"
+        @description "In step order: the description painted for each step, in place of its `steps` description"
+        @tier "presentation"
+    }
+  }
+
+  page "/step-flow" as StepFlowPage -> StepFlowModel, StepFlowReview, StepFlowRasm
 }

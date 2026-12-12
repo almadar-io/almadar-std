@@ -1,0 +1,234 @@
+{
+ "atom": "../ui/core/atoms/std-quick-search.lolo",
+ "trait": "QuickSearchModel",
+ "cases": [
+  {
+   "id": "a disabled box announces a disabled empty scene",
+   "config": { "enabled": false },
+   "entity": { "id": "q" },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "INIT",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "exactEmits": [
+       { "event": "QUICK_SEARCH_SCENE", "payload": { "scene": { "enabled": false, "query": "", "resultsValue": "", "suggestions": [] } } }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: an enabled box announces no disabled scene on mount",
+   "entity": { "id": "q" },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "INIT",
+     "payload": {},
+     "expect": { "fired": true, "state": "idle", "emitCounts": { "QUICK_SEARCH_PAINT": 1 } }
+    }
+   ]
+  },
+  {
+   "id": "the scene carries the typed text and its encoded results address",
+   "entity": { "id": "q", "query": " aria hotels ", "hits": [] },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "QUICK_SEARCH_PAINT",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "exactEmits": [
+       { "event": "QUICK_SEARCH_SCENE", "payload": { "scene": { "enabled": true, "query": " aria hotels ", "resultsValue": "/search/aria%20hotels", "suggestions": [] } } }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "the scene lists matching records with their badge, tone and detail line",
+   "entity": {
+    "id": "q",
+    "query": "lex",
+    "hits": [
+     { "key": "concepts", "value": "/paths/g1/concepts/x", "label": "Lexing", "description": "Concept", "detail": "Compiler Design", "tone": "primary" },
+     { "key": "paths", "value": "/paths/g2", "label": "Other", "description": "Path", "detail": "", "tone": "neutral" }
+    ]
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "QUICK_SEARCH_PAINT",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "exactEmits": [
+       { "event": "QUICK_SEARCH_SCENE", "payload": { "scene": { "enabled": true, "query": "lex", "resultsValue": "/search/lex", "suggestions": [
+        { "value": "/paths/g1/concepts/x", "label": "Lexing", "kind": "concepts", "badge": "Concept", "badgeVariant": "primary", "description": "Compiler Design" }
+       ] } } }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: the scene lists no more records than maxSuggestions",
+   "config": { "maxSuggestions": 1 },
+   "entity": {
+    "id": "q",
+    "query": "ac",
+    "hits": [
+     { "key": "clients", "value": "/clients/c1", "label": "Acme", "description": "Client", "detail": "", "tone": "neutral" },
+     { "key": "clients", "value": "/clients/c2", "label": "Acorn", "description": "Client", "detail": "", "tone": "neutral" }
+    ]
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "QUICK_SEARCH_PAINT",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "exactEmits": [
+       { "event": "QUICK_SEARCH_SCENE", "payload": { "scene": { "enabled": true, "query": "ac", "resultsValue": "/search/ac", "suggestions": [
+        { "value": "/clients/c1", "label": "Acme", "kind": "clients", "badge": "Client", "badgeVariant": "neutral", "description": "" }
+       ] } } }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: a disabled box paints no scene",
+   "config": { "enabled": false },
+   "entity": { "id": "q", "query": "ac", "hits": [] },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "QUICK_SEARCH_PAINT",
+     "payload": {},
+     "expect": { "neverEmits": ["QUICK_SEARCH_SCENE"] }
+    }
+   ]
+  },
+  {
+   "id": "rows of a kind that is already held replace that kind and keep the others",
+   "entity": {
+    "id": "q",
+    "query": "",
+    "hits": [
+     { "key": "clients", "value": "/clients/old", "label": "Old", "description": "Client", "detail": "", "tone": "neutral" },
+     { "key": "projects", "value": "/projects/p1", "label": "Site", "description": "Project", "detail": "", "tone": "neutral" }
+    ]
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "QUICK_SEARCH_ROWS",
+     "payload": { "sourceKey": "clients", "kindLabel": "Client", "hrefPrefix": "/clients/", "rows": [{ "id": "c1", "label": "Acme" }] },
+     "expect": {
+      "fired": true,
+      "entity": {
+       "hits": [
+        { "key": "projects", "value": "/projects/p1", "label": "Site", "description": "Project", "detail": "", "tone": "neutral" },
+        { "key": "clients", "value": "/clients/c1", "label": "Acme", "description": "Client", "detail": "", "tone": "neutral" }
+       ]
+      },
+      "emitCounts": { "QUICK_SEARCH_PAINT": 1 }
+     }
+    }
+   ]
+  },
+  {
+   "id": "ask each query drops rows that answer an earlier text and keeps the held ones",
+   "config": { "askEachQuery": true },
+   "entity": {
+    "id": "q",
+    "query": "acm",
+    "hits": [{ "key": "clients", "value": "/clients/c1", "label": "Acme", "description": "Client", "detail": "", "tone": "neutral" }]
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "QUICK_SEARCH_ROWS",
+     "payload": { "sourceKey": "clients", "kindLabel": "Client", "hrefPrefix": "/clients/", "rows": [{ "id": "c9", "label": "Ace" }], "searchTerm": "ac" },
+     "expect": {
+      "fired": true,
+      "entity": {
+       "hits": [{ "key": "clients", "value": "/clients/c1", "label": "Acme", "description": "Client", "detail": "", "tone": "neutral" }]
+      },
+      "neverEmits": ["QUICK_SEARCH_PAINT"]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: without ask each query rows carrying any search term are held",
+   "entity": { "id": "q", "query": "acm", "hits": [] },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "QUICK_SEARCH_ROWS",
+     "payload": { "sourceKey": "clients", "kindLabel": "Client", "hrefPrefix": "/clients/", "rows": [{ "id": "c1", "label": "Acme" }], "searchTerm": "ac" },
+     "expect": {
+      "fired": true,
+      "entity": { "hits": [{ "key": "clients", "value": "/clients/c1", "label": "Acme", "description": "Client", "detail": "", "tone": "neutral" }] },
+      "emitCounts": { "QUICK_SEARCH_PAINT": 1 }
+     }
+    }
+   ]
+  },
+  {
+   "id": "picking a suggestion opens its address",
+   "entity": { "id": "q" },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "QUICK_SEARCH_PICKED",
+     "payload": { "value": "/clients/c1", "label": "Acme" },
+     "expect": { "fired": true, "state": "idle", "effects": [{ "type": "navigate", "arg0": "@payload.value" }] }
+    }
+   ]
+  },
+  {
+   "id": "control: a pick with no address opens nothing",
+   "entity": { "id": "q" },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "QUICK_SEARCH_PICKED",
+     "payload": { "label": "Acme" },
+     "expect": { "effects": [] }
+    }
+   ]
+  },
+  {
+   "id": "enter opens the results page for the typed text",
+   "entity": { "id": "q" },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "QUICK_SEARCH_SUBMITTED",
+     "payload": { "searchTerm": "aria hotels" },
+     "expect": { "fired": true, "state": "idle", "effects": [{ "type": "navigate" }] }
+    }
+   ]
+  },
+  {
+   "id": "control: enter on blank text opens nothing",
+   "entity": { "id": "q" },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "QUICK_SEARCH_SUBMITTED",
+     "payload": { "searchTerm": "   " },
+     "expect": { "fired": false }
+    }
+   ]
+  }
+ ]
+}

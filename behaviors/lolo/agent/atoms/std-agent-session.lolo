@@ -142,6 +142,29 @@ type AgentToolLabel = { tool : string!, label : string! }
 type AgentActivity = AgentToolCallActivity | AgentToolResultActivity | AgentLlmResponseActivity
 type AgentConfirmAsk = { callId : string!, tool : string!, says : string!, arguments : string! }
 type AgentFeedEntry = AgentMessageEntry | AgentToolCallActivity | AgentToolResultActivity | AgentLlmResponseActivity | AgentErrorEntry
+type AgentConversationSceneView = {
+  view : "chat" | "chats" | "memory"!
+  entries : [AgentFeedEntry]!
+  working : boolean!
+  confirmAsk : AgentConfirmAsk?
+  draft : string!
+  draftNo : number!
+  focus : AgentFocus?
+  chatTitle : string!
+  chatSubtitle : string!
+  chatAvatar : string!
+  chatRows : [AgentChatRow]!
+  memoryRows : [AgentMemoryRow]!
+}
+type AgentRasmChatRecord = { id : string!, side : "user" | "agent"!, text : string! }
+type AgentRasmListRow = { id : string!, title : string!, titleKey : string, subtitle : string }
+type AgentChatsSceneView = {
+  status : "loading" | "list" | "failed"!
+  rows : [AgentChatRow]!
+  page : number!
+  totalPages : number!
+  error : string!
+}
 
 orbital AgentConversationOrbital {
   entity AgentConversationView [runtime] {
@@ -163,86 +186,30 @@ orbital AgentConversationOrbital {
     confirmAsk : AgentConfirmAsk? @description "A tool call the assistant waits on the person to confirm (ASSISTANT_CONFIRM_REQUESTED): shown above the chat bar with Confirm and Cancel." = null
     peopleConnection : string @description "The connection id of the people conversation shown now (CHAT_HEADER); empty for the assistant or a persona." = ""
     focusText : string @description "The focus's full text, sent with the next question as context." = ""
+    view : "chat" | "chats" | "memory" @description "Which of the three screens the scene shows: the conversation, the past-conversation list or the memory list." = "chat"
+    chatRows : [AgentChatRow] @description "The person's past conversations (CHATS_LISTED), shown while view is chats." = []
+    memoryRows : [AgentMemoryRow] @description "What the assistant remembers (MEMORIES_LISTED), shown while view is memory." = []
   }
 
-  trait AgentConversation -> @rebindable AgentConversationView [client] {
+  entity AgentConversationScreen [runtime] {
+    id : string!
+    scene : AgentConversationSceneView = { view: "chat", entries: [], working: false, confirmAsk: null, draft: "", draftNo: 0, focus: null, chatTitle: "", chatSubtitle: "", chatAvatar: "", chatRows: [], memoryRows: [] }
+  }
+
+  entity AgentConversationRasmView [runtime] {
+    id : string!
+    scene : AgentConversationSceneView = { view: "chat", entries: [], working: false, confirmAsk: null, draft: "", draftNo: 0, focus: null, chatTitle: "", chatSubtitle: "", chatAvatar: "", chatRows: [], memoryRows: [] }
+    draftSeen : number @description "The draft count the composer was last filled for." = 0
+    records : [AgentRasmChatRecord] @description "The thread as chat records." = []
+  }
+
+  trait AgentConversationModel -> @rebindable AgentConversationView [client] {
+    @description "The model of the conversation with an in-app assistant: the thread, the live steps, the draft, the focus, the confirm ask, the conversation list and the memory list, and every ask it hands to the assistant. It draws nothing: after every change it announces AGENT_SESSION_SCENE { scene }, which the web view (AgentConversation) and the Rasm view (AgentSessionRasm) draw, and it takes the views' presses (SESSION_ASK_PRESSED and the rest, named by trait) back as the inputs it always had."
     config {
-      placeholder : string = (i18n/t "askAssistant")
-        @label "Message placeholder"
-        @tier "presentation"
-      emptyTitle : string = (i18n/t "askMeToDo")
-        @label "Empty conversation title"
-        @tier "presentation"
-      toolLabels : [AgentToolLabel] = []
-        @label "Tool step labels"
-        @description "The short label each tool's steps are shown under while the assistant works, by tool address; a tool not listed shows its address."
-        @tier "presentation"
-      actions : [AgentAction] = []
-        @label "Header actions"
-        @description "The app's own buttons in the conversation's header (icon, with the label as its accessible name); pressing one emits ASSISTANT_ACTION { id } for the composing app. Empty shows none."
-        @tier "presentation"
-      links : [AgentLink] = [{ label: (i18n/t "allConversations"), href: "/agent-session/chats" }, { label: (i18n/t "storedMessages"), href: "/agent-session/messages" }]
-        @label "Links above the conversation"
-        @description "Related pages (e.g. the run history)."
-        @tier "presentation"
-      newChatLabel : string = (i18n/t "newChat")
-        @label "New conversation button"
-        @description "Starts a fresh conversation; earlier ones stay in the conversation list."
-        @tier "presentation"
-      chatsLabel : string = (i18n/t "chats")
-        @label "Past conversations button"
-        @description "Shows the person's past conversations in place of the chat; picking one reopens it."
-        @tier "presentation"
-      moreLabel : string = (i18n/t "more")
-        @label "More menu button"
-        @description "Opens the menu that holds past conversations, memory and the related links."
-        @tier "presentation"
-      confirmTitle : string = (i18n/t "confirmTitle")
-        @label "Confirm card heading"
-        @description "Heads the card that asks the person to confirm a tool call the assistant wants to make."
-        @tier "presentation"
-      confirmYesLabel : string = (i18n/t "confirmYes")
-        @label "Confirm button"
-        @description "Runs the tool call the assistant asked about."
-        @tier "presentation"
-      confirmNoLabel : string = (i18n/t "confirmNo")
-        @label "Decline button"
-        @description "Declines the tool call; the assistant is told the person chose not to."
-        @tier "presentation"
-      memoryLabel : string = (i18n/t "memory")
-        @label "Memory button"
-        @description "Shows what the assistant remembers for this person in place of the chat."
-        @tier "presentation"
-      untitledLabel : string = (i18n/t "untitled")
-        @label "Title of a conversation with no messages yet"
-        @tier "presentation"
-      chatsEmptyTitle : string = (i18n/t "noConversations")
-        @label "Empty conversation list"
-        @tier "presentation"
-      memoryEmptyTitle : string = (i18n/t "nothingRemembered")
-        @label "Empty memory list"
-        @tier "presentation"
-      backLabel : string = (i18n/t "back")
-        @label "Back to the conversation"
-        @tier "presentation"
-      entryPoints : "toolbar" | "none" = toolbar
-        @label "Where do the past-conversations, memory and link buttons show?"
-        @description "toolbar (default) shows them above the conversation beside the new-conversation button. none leaves them out, for an app that offers them from its own menu: it opens the two views by sending SHOW_CHATS and SHOW_MEMORY and places its links itself."
-        @synonyms "hide history buttons, move links to a menu, settings menu, toolbar buttons"
-        @tier "presentation"
-      aboveInput : [node] = []
-        @label "Content above the message input"
-        @description "Shown between the conversation and the message input: a question the assistant is waiting on, a notice, suggested prompts. Empty shows nothing."
-        @tier "presentation"
       pageNames : [AgentPageName] = []
         @label "Page names"
         @description "What the chat bar's page chip shows for each page the app states by path: the label of the entry whose path equals the page's stated label exactly. A page with no entry shows its stated label as is."
         @synonyms "route names, page titles, path labels, page labels"
-        @tier "presentation"
-      pageHeight : string = ""
-        @label "Height of the conversation on a full page"
-        @description "A CSS height (for example calc(100dvh - 9rem)) that makes the conversation fill a page so the message input docks at the bottom even when the conversation is empty. Empty leaves the height to the container."
-        @synonyms "full page height, dock input, composer at bottom, viewport height"
         @tier "presentation"
       assistantMention : string = "companion"
         @label "Assistant mention in a people conversation"
@@ -260,141 +227,15 @@ orbital AgentConversationOrbital {
     state idle {
       INIT -> idle when (not @config.ephemeral)
         (emit ASSISTANT_HISTORY_REQUESTED {})
-        (render-ui main {
-          children: (array/concat (array/concat [(if (or @config.ephemeral (!= @entity.chatTitle "")) { type: stack, direction: horizontal, align: center, gap: sm, className: shrink-0, children: [{ type: avatar, src: (object/get @entity chatAvatar ""), name: @entity.chatTitle, size: md, className: (if (= @entity.chatAvatar "") hidden "") }, { type: stack, direction: vertical, gap: none, children: [{ type: typography, variant: h4, content: @entity.chatTitle }, { type: typography, variant: caption, content: @entity.chatSubtitle }] }] } {
-            children: (array/concat [{
-              action: NEW_CHAT_CLICKED
-              aria-label: @config.newChatLabel
-              icon: message-square-plus
-              label: @config.newChatLabel
-              size: sm
-              type: button
-              variant: secondary
-            }] [] (array/map @config.actions (fn a { type: button, variant: ghost, size: sm, icon: @a.icon, aria-label: @a.label, action: ACTION_PICKED, actionPayload: { id: @a.id } })) (if (= @config.entryPoints none) [] [{
-              type: menu
-              position: bottom-end
-              trigger: { type: button, variant: ghost, size: sm, icon: ellipsis, aria-label: @config.moreLabel }
-              items: (array/concat [{ id: "chats", label: @config.chatsLabel, icon: history, event: OPEN_CHATS_CLICKED }, { id: "memory", label: @config.memoryLabel, icon: brain, event: OPEN_MEMORY_CLICKED }] (array/map @config.links (fn item { id: @item.href, label: @item.label, href: @item.href })))
-            }]))
-            align: center
-            className: shrink-0
-            direction: horizontal
-            gap: sm
-            justify: between
-            type: stack
-          }), {
-            activities: @entity.entries
-            toolLabels: @config.toolLabels
-            className: flex-1
-            emptyTitle: @config.emptyTitle
-            idPrefix: agent-conversation
-            rawLlmPreferenceKey: agent-conversation-raw-llm
-            type: agent-chat-feed
-            working: @entity.working
-          }] (array/concat (if (= @entity.confirmAsk null) [] [{ type: stack, direction: vertical, gap: sm, className: "shrink-0 rounded-lg border border-primary bg-surface p-3", role: "alertdialog", aria-label: @config.confirmTitle, children: [{ type: typography, variant: caption, content: @config.confirmTitle }, { type: typography, variant: body, content: (default (object/get @entity.confirmAsk says) "") }, { type: typography, variant: small, className: "font-mono break-all text-muted-foreground", content: (default (object/get @entity.confirmAsk arguments) "") }, { type: stack, direction: horizontal, gap: sm, children: [{ type: button, variant: primary, size: sm, label: @config.confirmYesLabel, action: CONFIRM_YES }, { type: button, variant: ghost, size: sm, label: @config.confirmNoLabel, action: CONFIRM_NO }] }] }]) @config.aboveInput)) [{
-            focusRequest: (if (= @entity.draft "") null { id: @entity.draftNo, text: @entity.draft })
-            placeholder: @config.placeholder
-            sendEvent: ASK
-            editFocus: @entity.focus
-            type: chat-bar
-          }])
-          className: "h-full min-h-0 flex-1"
-          style: (if (= @config.pageHeight "") {} { height: @config.pageHeight })
-          direction: vertical
-          gap: sm
-          type: stack
-        })
+        (set @entity.view "chat")
+        (emit AGENT_SESSION_SCENE { scene: @entity })
       INIT -> idle when @config.ephemeral
-        (render-ui main {
-          children: (array/concat (array/concat [(if (or @config.ephemeral (!= @entity.chatTitle "")) { type: stack, direction: horizontal, align: center, gap: sm, className: shrink-0, children: [{ type: avatar, src: (object/get @entity chatAvatar ""), name: @entity.chatTitle, size: md, className: (if (= @entity.chatAvatar "") hidden "") }, { type: stack, direction: vertical, gap: none, children: [{ type: typography, variant: h4, content: @entity.chatTitle }, { type: typography, variant: caption, content: @entity.chatSubtitle }] }] } {
-            children: (array/concat [{
-              action: NEW_CHAT_CLICKED
-              aria-label: @config.newChatLabel
-              icon: message-square-plus
-              label: @config.newChatLabel
-              size: sm
-              type: button
-              variant: secondary
-            }] [] (array/map @config.actions (fn a { type: button, variant: ghost, size: sm, icon: @a.icon, aria-label: @a.label, action: ACTION_PICKED, actionPayload: { id: @a.id } })) (if (= @config.entryPoints none) [] [{
-              type: menu
-              position: bottom-end
-              trigger: { type: button, variant: ghost, size: sm, icon: ellipsis, aria-label: @config.moreLabel }
-              items: (array/concat [{ id: "chats", label: @config.chatsLabel, icon: history, event: OPEN_CHATS_CLICKED }, { id: "memory", label: @config.memoryLabel, icon: brain, event: OPEN_MEMORY_CLICKED }] (array/map @config.links (fn item { id: @item.href, label: @item.label, href: @item.href })))
-            }]))
-            align: center
-            className: shrink-0
-            direction: horizontal
-            gap: sm
-            justify: between
-            type: stack
-          }), {
-            activities: @entity.entries
-            toolLabels: @config.toolLabels
-            className: flex-1
-            emptyTitle: @config.emptyTitle
-            idPrefix: agent-conversation
-            rawLlmPreferenceKey: agent-conversation-raw-llm
-            type: agent-chat-feed
-            working: @entity.working
-          }] (array/concat (if (= @entity.confirmAsk null) [] [{ type: stack, direction: vertical, gap: sm, className: "shrink-0 rounded-lg border border-primary bg-surface p-3", role: "alertdialog", aria-label: @config.confirmTitle, children: [{ type: typography, variant: caption, content: @config.confirmTitle }, { type: typography, variant: body, content: (default (object/get @entity.confirmAsk says) "") }, { type: typography, variant: small, className: "font-mono break-all text-muted-foreground", content: (default (object/get @entity.confirmAsk arguments) "") }, { type: stack, direction: horizontal, gap: sm, children: [{ type: button, variant: primary, size: sm, label: @config.confirmYesLabel, action: CONFIRM_YES }, { type: button, variant: ghost, size: sm, label: @config.confirmNoLabel, action: CONFIRM_NO }] }] }]) @config.aboveInput)) [{
-            focusRequest: (if (= @entity.draft "") null { id: @entity.draftNo, text: @entity.draft })
-            placeholder: @config.placeholder
-            sendEvent: ASK
-            editFocus: @entity.focus
-            type: chat-bar
-          }])
-          className: "h-full min-h-0 flex-1"
-          style: (if (= @config.pageHeight "") {} { height: @config.pageHeight })
-          direction: vertical
-          gap: sm
-          type: stack
-        })
+        (set @entity.view "chat")
+        (emit AGENT_SESSION_SCENE { scene: @entity })
       THREAD_LOADED -> idle when (not @config.ephemeral)
         (set @entity.entries (array/map (array/sort ?data createdAt asc) (fn item { type: message, role: @item.role, content: @item.content, timestamp: @item.createdAt })))
-        (render-ui main {
-          children: (array/concat (array/concat [(if (or @config.ephemeral (!= @entity.chatTitle "")) { type: stack, direction: horizontal, align: center, gap: sm, className: shrink-0, children: [{ type: avatar, src: (object/get @entity chatAvatar ""), name: @entity.chatTitle, size: md, className: (if (= @entity.chatAvatar "") hidden "") }, { type: stack, direction: vertical, gap: none, children: [{ type: typography, variant: h4, content: @entity.chatTitle }, { type: typography, variant: caption, content: @entity.chatSubtitle }] }] } {
-            children: (array/concat [{
-              action: NEW_CHAT_CLICKED
-              aria-label: @config.newChatLabel
-              icon: message-square-plus
-              label: @config.newChatLabel
-              size: sm
-              type: button
-              variant: secondary
-            }] [] (array/map @config.actions (fn a { type: button, variant: ghost, size: sm, icon: @a.icon, aria-label: @a.label, action: ACTION_PICKED, actionPayload: { id: @a.id } })) (if (= @config.entryPoints none) [] [{
-              type: menu
-              position: bottom-end
-              trigger: { type: button, variant: ghost, size: sm, icon: ellipsis, aria-label: @config.moreLabel }
-              items: (array/concat [{ id: "chats", label: @config.chatsLabel, icon: history, event: OPEN_CHATS_CLICKED }, { id: "memory", label: @config.memoryLabel, icon: brain, event: OPEN_MEMORY_CLICKED }] (array/map @config.links (fn item { id: @item.href, label: @item.label, href: @item.href })))
-            }]))
-            align: center
-            className: shrink-0
-            direction: horizontal
-            gap: sm
-            justify: between
-            type: stack
-          }), {
-            activities: @entity.entries
-            toolLabels: @config.toolLabels
-            className: flex-1
-            emptyTitle: @config.emptyTitle
-            idPrefix: agent-conversation
-            rawLlmPreferenceKey: agent-conversation-raw-llm
-            type: agent-chat-feed
-            working: @entity.working
-          }] (array/concat (if (= @entity.confirmAsk null) [] [{ type: stack, direction: vertical, gap: sm, className: "shrink-0 rounded-lg border border-primary bg-surface p-3", role: "alertdialog", aria-label: @config.confirmTitle, children: [{ type: typography, variant: caption, content: @config.confirmTitle }, { type: typography, variant: body, content: (default (object/get @entity.confirmAsk says) "") }, { type: typography, variant: small, className: "font-mono break-all text-muted-foreground", content: (default (object/get @entity.confirmAsk arguments) "") }, { type: stack, direction: horizontal, gap: sm, children: [{ type: button, variant: primary, size: sm, label: @config.confirmYesLabel, action: CONFIRM_YES }, { type: button, variant: ghost, size: sm, label: @config.confirmNoLabel, action: CONFIRM_NO }] }] }]) @config.aboveInput)) [{
-            focusRequest: (if (= @entity.draft "") null { id: @entity.draftNo, text: @entity.draft })
-            placeholder: @config.placeholder
-            sendEvent: ASK
-            editFocus: @entity.focus
-            type: chat-bar
-          }])
-          className: "h-full min-h-0 flex-1"
-          style: (if (= @config.pageHeight "") {} { height: @config.pageHeight })
-          direction: vertical
-          gap: sm
-          type: stack
-        })
+        (set @entity.view "chat")
+        (emit AGENT_SESSION_SCENE { scene: @entity })
       PAGE_CONTEXT -> idle when (!= (default ?label "") @entity.pageLabel)
         (set @entity.pageContext (default ?context ""))
         (set @entity.pageLabel (default ?label ""))
@@ -423,50 +264,8 @@ orbital AgentConversationOrbital {
         (emit ASSISTANT_PEOPLE_OPENED { connectionId: (default ?connectionId "") })
       PEOPLE_MESSAGES -> idle when (and (not @config.ephemeral) (= ?connectionId @entity.peopleConnection) (!= @entity.peopleConnection ""))
         (set @entity.entries (array/map (array/sort ?messages sentAt asc) (fn m { type: message, role: (if @m.mine user assistant), content: (if @m.mine @m.content (str/concat @m.author ": " @m.content)), timestamp: @m.sentAt })))
-        (render-ui main {
-          children: (array/concat (array/concat [(if (or @config.ephemeral (!= @entity.chatTitle "")) { type: stack, direction: horizontal, align: center, gap: sm, className: shrink-0, children: [{ type: avatar, src: (object/get @entity chatAvatar ""), name: @entity.chatTitle, size: md, className: (if (= @entity.chatAvatar "") hidden "") }, { type: stack, direction: vertical, gap: none, children: [{ type: typography, variant: h4, content: @entity.chatTitle }, { type: typography, variant: caption, content: @entity.chatSubtitle }] }] } {
-            children: (array/concat [{
-              action: NEW_CHAT_CLICKED
-              aria-label: @config.newChatLabel
-              icon: message-square-plus
-              label: @config.newChatLabel
-              size: sm
-              type: button
-              variant: secondary
-            }] [] (array/map @config.actions (fn a { type: button, variant: ghost, size: sm, icon: @a.icon, aria-label: @a.label, action: ACTION_PICKED, actionPayload: { id: @a.id } })) (if (= @config.entryPoints none) [] [{
-              type: menu
-              position: bottom-end
-              trigger: { type: button, variant: ghost, size: sm, icon: ellipsis, aria-label: @config.moreLabel }
-              items: (array/concat [{ id: "chats", label: @config.chatsLabel, icon: history, event: OPEN_CHATS_CLICKED }, { id: "memory", label: @config.memoryLabel, icon: brain, event: OPEN_MEMORY_CLICKED }] (array/map @config.links (fn item { id: @item.href, label: @item.label, href: @item.href })))
-            }]))
-            align: center
-            className: shrink-0
-            direction: horizontal
-            gap: sm
-            justify: between
-            type: stack
-          }), {
-            activities: @entity.entries
-            toolLabels: @config.toolLabels
-            className: flex-1
-            emptyTitle: @config.emptyTitle
-            idPrefix: agent-conversation
-            rawLlmPreferenceKey: agent-conversation-raw-llm
-            type: agent-chat-feed
-            working: @entity.working
-          }] (array/concat (if (= @entity.confirmAsk null) [] [{ type: stack, direction: vertical, gap: sm, className: "shrink-0 rounded-lg border border-primary bg-surface p-3", role: "alertdialog", aria-label: @config.confirmTitle, children: [{ type: typography, variant: caption, content: @config.confirmTitle }, { type: typography, variant: body, content: (default (object/get @entity.confirmAsk says) "") }, { type: typography, variant: small, className: "font-mono break-all text-muted-foreground", content: (default (object/get @entity.confirmAsk arguments) "") }, { type: stack, direction: horizontal, gap: sm, children: [{ type: button, variant: primary, size: sm, label: @config.confirmYesLabel, action: CONFIRM_YES }, { type: button, variant: ghost, size: sm, label: @config.confirmNoLabel, action: CONFIRM_NO }] }] }]) @config.aboveInput)) [{
-            focusRequest: (if (= @entity.draft "") null { id: @entity.draftNo, text: @entity.draft })
-            placeholder: @config.placeholder
-            sendEvent: ASK
-            editFocus: @entity.focus
-            type: chat-bar
-          }])
-          className: "h-full min-h-0 flex-1"
-          style: (if (= @config.pageHeight "") {} { height: @config.pageHeight })
-          direction: vertical
-          gap: sm
-          type: stack
-        })
+        (set @entity.view "chat")
+        (emit AGENT_SESSION_SCENE { scene: @entity })
       ELEMENT_SELECTED -> idle when (== ?focus null)
         (set @entity.focus null)
         (set @entity.focusText "")
@@ -479,98 +278,14 @@ orbital AgentConversationOrbital {
         (emit ASSISTANT_SEND { message: ?message, page: (if (!= @entity.peopleConnection "") (str/join (array/map (array/filter @entity.entries (fn item (= @item.type "message"))) (fn item (str/concat (object/get @item role "user") ": " (object/get @item content "")))) "\n") (if (= @entity.focusText "") @entity.pageContext (str/concat @entity.pageContext (if (= @entity.pageContext "") "" "\n\n") @entity.focusText))) })
         (set @entity.focus (if (= @entity.pageLabel "") null { level: "page", orbital: "", label: (default (array/first (array/map (array/filter @config.pageNames (fn n (= @n.path @entity.pageLabel))) (fn n @n.label))) @entity.pageLabel) }))
         (set @entity.focusText (if (= @entity.pageLabel "") "" (str/concat "The question is about what is on this page (" @entity.pageLabel "): read \"this\" and \"here\" as it.")))
-        (render-ui main {
-          children: (array/concat (array/concat [(if (or @config.ephemeral (!= @entity.chatTitle "")) { type: stack, direction: horizontal, align: center, gap: sm, className: shrink-0, children: [{ type: avatar, src: (object/get @entity chatAvatar ""), name: @entity.chatTitle, size: md, className: (if (= @entity.chatAvatar "") hidden "") }, { type: stack, direction: vertical, gap: none, children: [{ type: typography, variant: h4, content: @entity.chatTitle }, { type: typography, variant: caption, content: @entity.chatSubtitle }] }] } {
-            children: (array/concat [{
-              action: NEW_CHAT_CLICKED
-              aria-label: @config.newChatLabel
-              icon: message-square-plus
-              label: @config.newChatLabel
-              size: sm
-              type: button
-              variant: secondary
-            }] [] (array/map @config.actions (fn a { type: button, variant: ghost, size: sm, icon: @a.icon, aria-label: @a.label, action: ACTION_PICKED, actionPayload: { id: @a.id } })) (if (= @config.entryPoints none) [] [{
-              type: menu
-              position: bottom-end
-              trigger: { type: button, variant: ghost, size: sm, icon: ellipsis, aria-label: @config.moreLabel }
-              items: (array/concat [{ id: "chats", label: @config.chatsLabel, icon: history, event: OPEN_CHATS_CLICKED }, { id: "memory", label: @config.memoryLabel, icon: brain, event: OPEN_MEMORY_CLICKED }] (array/map @config.links (fn item { id: @item.href, label: @item.label, href: @item.href })))
-            }]))
-            align: center
-            className: shrink-0
-            direction: horizontal
-            gap: sm
-            justify: between
-            type: stack
-          }), {
-            activities: @entity.entries
-            toolLabels: @config.toolLabels
-            className: flex-1
-            emptyTitle: @config.emptyTitle
-            idPrefix: agent-conversation
-            rawLlmPreferenceKey: agent-conversation-raw-llm
-            type: agent-chat-feed
-            working: @entity.working
-          }] (array/concat (if (= @entity.confirmAsk null) [] [{ type: stack, direction: vertical, gap: sm, className: "shrink-0 rounded-lg border border-primary bg-surface p-3", role: "alertdialog", aria-label: @config.confirmTitle, children: [{ type: typography, variant: caption, content: @config.confirmTitle }, { type: typography, variant: body, content: (default (object/get @entity.confirmAsk says) "") }, { type: typography, variant: small, className: "font-mono break-all text-muted-foreground", content: (default (object/get @entity.confirmAsk arguments) "") }, { type: stack, direction: horizontal, gap: sm, children: [{ type: button, variant: primary, size: sm, label: @config.confirmYesLabel, action: CONFIRM_YES }, { type: button, variant: ghost, size: sm, label: @config.confirmNoLabel, action: CONFIRM_NO }] }] }]) @config.aboveInput)) [{
-            focusRequest: (if (= @entity.draft "") null { id: @entity.draftNo, text: @entity.draft })
-            placeholder: @config.placeholder
-            sendEvent: ASK
-            editFocus: @entity.focus
-            type: chat-bar
-          }])
-          className: "h-full min-h-0 flex-1"
-          style: (if (= @config.pageHeight "") {} { height: @config.pageHeight })
-          direction: vertical
-          gap: sm
-          type: stack
-        })
+        (set @entity.view "chat")
+        (emit AGENT_SESSION_SCENE { scene: @entity })
       ASK -> idle when (and (not @config.ephemeral) (not @entity.working) (not (= (default ?message "") "")) (!= @entity.peopleConnection "") (not (str/startsWith ?message (str/concat (quote "@") @config.assistantMention))))
         (set @entity.draft "")
         (set @entity.entries (array/append @entity.entries { type: message, role: user, content: ?message, timestamp: @now }))
         (emit ASSISTANT_PEOPLE_SEND { connectionId: @entity.peopleConnection, message: ?message })
-        (render-ui main {
-          children: (array/concat (array/concat [(if (or @config.ephemeral (!= @entity.chatTitle "")) { type: stack, direction: horizontal, align: center, gap: sm, className: shrink-0, children: [{ type: avatar, src: (object/get @entity chatAvatar ""), name: @entity.chatTitle, size: md, className: (if (= @entity.chatAvatar "") hidden "") }, { type: stack, direction: vertical, gap: none, children: [{ type: typography, variant: h4, content: @entity.chatTitle }, { type: typography, variant: caption, content: @entity.chatSubtitle }] }] } {
-            children: (array/concat [{
-              action: NEW_CHAT_CLICKED
-              aria-label: @config.newChatLabel
-              icon: message-square-plus
-              label: @config.newChatLabel
-              size: sm
-              type: button
-              variant: secondary
-            }] [] (array/map @config.actions (fn a { type: button, variant: ghost, size: sm, icon: @a.icon, aria-label: @a.label, action: ACTION_PICKED, actionPayload: { id: @a.id } })) (if (= @config.entryPoints none) [] [{
-              type: menu
-              position: bottom-end
-              trigger: { type: button, variant: ghost, size: sm, icon: ellipsis, aria-label: @config.moreLabel }
-              items: (array/concat [{ id: "chats", label: @config.chatsLabel, icon: history, event: OPEN_CHATS_CLICKED }, { id: "memory", label: @config.memoryLabel, icon: brain, event: OPEN_MEMORY_CLICKED }] (array/map @config.links (fn item { id: @item.href, label: @item.label, href: @item.href })))
-            }]))
-            align: center
-            className: shrink-0
-            direction: horizontal
-            gap: sm
-            justify: between
-            type: stack
-          }), {
-            activities: @entity.entries
-            toolLabels: @config.toolLabels
-            className: flex-1
-            emptyTitle: @config.emptyTitle
-            idPrefix: agent-conversation
-            rawLlmPreferenceKey: agent-conversation-raw-llm
-            type: agent-chat-feed
-            working: @entity.working
-          }] (array/concat (if (= @entity.confirmAsk null) [] [{ type: stack, direction: vertical, gap: sm, className: "shrink-0 rounded-lg border border-primary bg-surface p-3", role: "alertdialog", aria-label: @config.confirmTitle, children: [{ type: typography, variant: caption, content: @config.confirmTitle }, { type: typography, variant: body, content: (default (object/get @entity.confirmAsk says) "") }, { type: typography, variant: small, className: "font-mono break-all text-muted-foreground", content: (default (object/get @entity.confirmAsk arguments) "") }, { type: stack, direction: horizontal, gap: sm, children: [{ type: button, variant: primary, size: sm, label: @config.confirmYesLabel, action: CONFIRM_YES }, { type: button, variant: ghost, size: sm, label: @config.confirmNoLabel, action: CONFIRM_NO }] }] }]) @config.aboveInput)) [{
-            focusRequest: (if (= @entity.draft "") null { id: @entity.draftNo, text: @entity.draft })
-            placeholder: @config.placeholder
-            sendEvent: ASK
-            editFocus: @entity.focus
-            type: chat-bar
-          }])
-          className: "h-full min-h-0 flex-1"
-          style: (if (= @config.pageHeight "") {} { height: @config.pageHeight })
-          direction: vertical
-          gap: sm
-          type: stack
-        })
+        (set @entity.view "chat")
+        (emit AGENT_SESSION_SCENE { scene: @entity })
       ASK -> idle when (and @config.ephemeral (= @entity.peopleConnection "") (not @entity.working) (not (= (default ?message "") "")) (not @entity.chatHasLive))
         (set @entity.draft "")
         (set @entity.entries (array/append @entity.entries { type: message, role: user, content: ?message, timestamp: @now }))
@@ -582,50 +297,8 @@ orbital AgentConversationOrbital {
           tools: @entity.chatTools
           ephemeral: true
         })
-        (render-ui main {
-          children: (array/concat (array/concat [(if (or @config.ephemeral (!= @entity.chatTitle "")) { type: stack, direction: horizontal, align: center, gap: sm, className: shrink-0, children: [{ type: avatar, src: (object/get @entity chatAvatar ""), name: @entity.chatTitle, size: md, className: (if (= @entity.chatAvatar "") hidden "") }, { type: stack, direction: vertical, gap: none, children: [{ type: typography, variant: h4, content: @entity.chatTitle }, { type: typography, variant: caption, content: @entity.chatSubtitle }] }] } {
-            children: (array/concat [{
-              action: NEW_CHAT_CLICKED
-              aria-label: @config.newChatLabel
-              icon: message-square-plus
-              label: @config.newChatLabel
-              size: sm
-              type: button
-              variant: secondary
-            }] [] (array/map @config.actions (fn a { type: button, variant: ghost, size: sm, icon: @a.icon, aria-label: @a.label, action: ACTION_PICKED, actionPayload: { id: @a.id } })) (if (= @config.entryPoints none) [] [{
-              type: menu
-              position: bottom-end
-              trigger: { type: button, variant: ghost, size: sm, icon: ellipsis, aria-label: @config.moreLabel }
-              items: (array/concat [{ id: "chats", label: @config.chatsLabel, icon: history, event: OPEN_CHATS_CLICKED }, { id: "memory", label: @config.memoryLabel, icon: brain, event: OPEN_MEMORY_CLICKED }] (array/map @config.links (fn item { id: @item.href, label: @item.label, href: @item.href })))
-            }]))
-            align: center
-            className: shrink-0
-            direction: horizontal
-            gap: sm
-            justify: between
-            type: stack
-          }), {
-            activities: @entity.entries
-            toolLabels: @config.toolLabels
-            className: flex-1
-            emptyTitle: @config.emptyTitle
-            idPrefix: agent-conversation
-            rawLlmPreferenceKey: agent-conversation-raw-llm
-            type: agent-chat-feed
-            working: @entity.working
-          }] (array/concat (if (= @entity.confirmAsk null) [] [{ type: stack, direction: vertical, gap: sm, className: "shrink-0 rounded-lg border border-primary bg-surface p-3", role: "alertdialog", aria-label: @config.confirmTitle, children: [{ type: typography, variant: caption, content: @config.confirmTitle }, { type: typography, variant: body, content: (default (object/get @entity.confirmAsk says) "") }, { type: typography, variant: small, className: "font-mono break-all text-muted-foreground", content: (default (object/get @entity.confirmAsk arguments) "") }, { type: stack, direction: horizontal, gap: sm, children: [{ type: button, variant: primary, size: sm, label: @config.confirmYesLabel, action: CONFIRM_YES }, { type: button, variant: ghost, size: sm, label: @config.confirmNoLabel, action: CONFIRM_NO }] }] }]) @config.aboveInput)) [{
-            focusRequest: (if (= @entity.draft "") null { id: @entity.draftNo, text: @entity.draft })
-            placeholder: @config.placeholder
-            sendEvent: ASK
-            editFocus: @entity.focus
-            type: chat-bar
-          }])
-          className: "h-full min-h-0 flex-1"
-          style: (if (= @config.pageHeight "") {} { height: @config.pageHeight })
-          direction: vertical
-          gap: sm
-          type: stack
-        })
+        (set @entity.view "chat")
+        (emit AGENT_SESSION_SCENE { scene: @entity })
       ASK -> idle when (and @config.ephemeral (= @entity.peopleConnection "") (not @entity.working) (not (= (default ?message "") "")) @entity.chatHasLive)
         (set @entity.draft "")
         (set @entity.entries (array/append @entity.entries { type: message, role: user, content: ?message, timestamp: @now }))
@@ -638,50 +311,8 @@ orbital AgentConversationOrbital {
           ephemeral: true
           live: @entity.chatLive
         })
-        (render-ui main {
-          children: (array/concat (array/concat [(if (or @config.ephemeral (!= @entity.chatTitle "")) { type: stack, direction: horizontal, align: center, gap: sm, className: shrink-0, children: [{ type: avatar, src: (object/get @entity chatAvatar ""), name: @entity.chatTitle, size: md, className: (if (= @entity.chatAvatar "") hidden "") }, { type: stack, direction: vertical, gap: none, children: [{ type: typography, variant: h4, content: @entity.chatTitle }, { type: typography, variant: caption, content: @entity.chatSubtitle }] }] } {
-            children: (array/concat [{
-              action: NEW_CHAT_CLICKED
-              aria-label: @config.newChatLabel
-              icon: message-square-plus
-              label: @config.newChatLabel
-              size: sm
-              type: button
-              variant: secondary
-            }] [] (array/map @config.actions (fn a { type: button, variant: ghost, size: sm, icon: @a.icon, aria-label: @a.label, action: ACTION_PICKED, actionPayload: { id: @a.id } })) (if (= @config.entryPoints none) [] [{
-              type: menu
-              position: bottom-end
-              trigger: { type: button, variant: ghost, size: sm, icon: ellipsis, aria-label: @config.moreLabel }
-              items: (array/concat [{ id: "chats", label: @config.chatsLabel, icon: history, event: OPEN_CHATS_CLICKED }, { id: "memory", label: @config.memoryLabel, icon: brain, event: OPEN_MEMORY_CLICKED }] (array/map @config.links (fn item { id: @item.href, label: @item.label, href: @item.href })))
-            }]))
-            align: center
-            className: shrink-0
-            direction: horizontal
-            gap: sm
-            justify: between
-            type: stack
-          }), {
-            activities: @entity.entries
-            toolLabels: @config.toolLabels
-            className: flex-1
-            emptyTitle: @config.emptyTitle
-            idPrefix: agent-conversation
-            rawLlmPreferenceKey: agent-conversation-raw-llm
-            type: agent-chat-feed
-            working: @entity.working
-          }] (array/concat (if (= @entity.confirmAsk null) [] [{ type: stack, direction: vertical, gap: sm, className: "shrink-0 rounded-lg border border-primary bg-surface p-3", role: "alertdialog", aria-label: @config.confirmTitle, children: [{ type: typography, variant: caption, content: @config.confirmTitle }, { type: typography, variant: body, content: (default (object/get @entity.confirmAsk says) "") }, { type: typography, variant: small, className: "font-mono break-all text-muted-foreground", content: (default (object/get @entity.confirmAsk arguments) "") }, { type: stack, direction: horizontal, gap: sm, children: [{ type: button, variant: primary, size: sm, label: @config.confirmYesLabel, action: CONFIRM_YES }, { type: button, variant: ghost, size: sm, label: @config.confirmNoLabel, action: CONFIRM_NO }] }] }]) @config.aboveInput)) [{
-            focusRequest: (if (= @entity.draft "") null { id: @entity.draftNo, text: @entity.draft })
-            placeholder: @config.placeholder
-            sendEvent: ASK
-            editFocus: @entity.focus
-            type: chat-bar
-          }])
-          className: "h-full min-h-0 flex-1"
-          style: (if (= @config.pageHeight "") {} { height: @config.pageHeight })
-          direction: vertical
-          gap: sm
-          type: stack
-        })
+        (set @entity.view "chat")
+        (emit AGENT_SESSION_SCENE { scene: @entity })
       ASK -> idle when (and @entity.working (not (= (default ?message "") "")))
         (emit DRAFT { message: ?message })
       START_CHAT -> idle when (and @config.ephemeral (not @entity.working))
@@ -693,525 +324,57 @@ orbital AgentConversationOrbital {
         (set @entity.chatTitle (default ?title ""))
         (set @entity.chatSubtitle (default ?subtitle ""))
         (set @entity.chatAvatar (default ?avatar ""))
-        (render-ui main {
-          children: (array/concat (array/concat [(if (or @config.ephemeral (!= @entity.chatTitle "")) { type: stack, direction: horizontal, align: center, gap: sm, className: shrink-0, children: [{ type: avatar, src: (object/get @entity chatAvatar ""), name: @entity.chatTitle, size: md, className: (if (= @entity.chatAvatar "") hidden "") }, { type: stack, direction: vertical, gap: none, children: [{ type: typography, variant: h4, content: @entity.chatTitle }, { type: typography, variant: caption, content: @entity.chatSubtitle }] }] } {
-            children: (array/concat [{
-              action: NEW_CHAT_CLICKED
-              aria-label: @config.newChatLabel
-              icon: message-square-plus
-              label: @config.newChatLabel
-              size: sm
-              type: button
-              variant: secondary
-            }] [] (array/map @config.actions (fn a { type: button, variant: ghost, size: sm, icon: @a.icon, aria-label: @a.label, action: ACTION_PICKED, actionPayload: { id: @a.id } })) (if (= @config.entryPoints none) [] [{
-              type: menu
-              position: bottom-end
-              trigger: { type: button, variant: ghost, size: sm, icon: ellipsis, aria-label: @config.moreLabel }
-              items: (array/concat [{ id: "chats", label: @config.chatsLabel, icon: history, event: OPEN_CHATS_CLICKED }, { id: "memory", label: @config.memoryLabel, icon: brain, event: OPEN_MEMORY_CLICKED }] (array/map @config.links (fn item { id: @item.href, label: @item.label, href: @item.href })))
-            }]))
-            align: center
-            className: shrink-0
-            direction: horizontal
-            gap: sm
-            justify: between
-            type: stack
-          }), {
-            activities: @entity.entries
-            toolLabels: @config.toolLabels
-            className: flex-1
-            emptyTitle: @config.emptyTitle
-            idPrefix: agent-conversation
-            rawLlmPreferenceKey: agent-conversation-raw-llm
-            type: agent-chat-feed
-            working: @entity.working
-          }] (array/concat (if (= @entity.confirmAsk null) [] [{ type: stack, direction: vertical, gap: sm, className: "shrink-0 rounded-lg border border-primary bg-surface p-3", role: "alertdialog", aria-label: @config.confirmTitle, children: [{ type: typography, variant: caption, content: @config.confirmTitle }, { type: typography, variant: body, content: (default (object/get @entity.confirmAsk says) "") }, { type: typography, variant: small, className: "font-mono break-all text-muted-foreground", content: (default (object/get @entity.confirmAsk arguments) "") }, { type: stack, direction: horizontal, gap: sm, children: [{ type: button, variant: primary, size: sm, label: @config.confirmYesLabel, action: CONFIRM_YES }, { type: button, variant: ghost, size: sm, label: @config.confirmNoLabel, action: CONFIRM_NO }] }] }]) @config.aboveInput)) [{
-            focusRequest: (if (= @entity.draft "") null { id: @entity.draftNo, text: @entity.draft })
-            placeholder: @config.placeholder
-            sendEvent: ASK
-            editFocus: @entity.focus
-            type: chat-bar
-          }])
-          className: "h-full min-h-0 flex-1"
-          style: (if (= @config.pageHeight "") {} { height: @config.pageHeight })
-          direction: vertical
-          gap: sm
-          type: stack
-        })
+        (set @entity.view "chat")
+        (emit AGENT_SESSION_SCENE { scene: @entity })
       STEP -> idle when (or (not @config.ephemeral) @entity.chatLive)
         (set @entity.entries (array/append @entity.entries ?activity))
-        (render-ui main {
-          children: (array/concat (array/concat [(if (or @config.ephemeral (!= @entity.chatTitle "")) { type: stack, direction: horizontal, align: center, gap: sm, className: shrink-0, children: [{ type: avatar, src: (object/get @entity chatAvatar ""), name: @entity.chatTitle, size: md, className: (if (= @entity.chatAvatar "") hidden "") }, { type: stack, direction: vertical, gap: none, children: [{ type: typography, variant: h4, content: @entity.chatTitle }, { type: typography, variant: caption, content: @entity.chatSubtitle }] }] } {
-            children: (array/concat [{
-              action: NEW_CHAT_CLICKED
-              aria-label: @config.newChatLabel
-              icon: message-square-plus
-              label: @config.newChatLabel
-              size: sm
-              type: button
-              variant: secondary
-            }] [] (array/map @config.actions (fn a { type: button, variant: ghost, size: sm, icon: @a.icon, aria-label: @a.label, action: ACTION_PICKED, actionPayload: { id: @a.id } })) (if (= @config.entryPoints none) [] [{
-              type: menu
-              position: bottom-end
-              trigger: { type: button, variant: ghost, size: sm, icon: ellipsis, aria-label: @config.moreLabel }
-              items: (array/concat [{ id: "chats", label: @config.chatsLabel, icon: history, event: OPEN_CHATS_CLICKED }, { id: "memory", label: @config.memoryLabel, icon: brain, event: OPEN_MEMORY_CLICKED }] (array/map @config.links (fn item { id: @item.href, label: @item.label, href: @item.href })))
-            }]))
-            align: center
-            className: shrink-0
-            direction: horizontal
-            gap: sm
-            justify: between
-            type: stack
-          }), {
-            activities: @entity.entries
-            toolLabels: @config.toolLabels
-            className: flex-1
-            emptyTitle: @config.emptyTitle
-            idPrefix: agent-conversation
-            rawLlmPreferenceKey: agent-conversation-raw-llm
-            type: agent-chat-feed
-            working: @entity.working
-          }] (array/concat (if (= @entity.confirmAsk null) [] [{ type: stack, direction: vertical, gap: sm, className: "shrink-0 rounded-lg border border-primary bg-surface p-3", role: "alertdialog", aria-label: @config.confirmTitle, children: [{ type: typography, variant: caption, content: @config.confirmTitle }, { type: typography, variant: body, content: (default (object/get @entity.confirmAsk says) "") }, { type: typography, variant: small, className: "font-mono break-all text-muted-foreground", content: (default (object/get @entity.confirmAsk arguments) "") }, { type: stack, direction: horizontal, gap: sm, children: [{ type: button, variant: primary, size: sm, label: @config.confirmYesLabel, action: CONFIRM_YES }, { type: button, variant: ghost, size: sm, label: @config.confirmNoLabel, action: CONFIRM_NO }] }] }]) @config.aboveInput)) [{
-            focusRequest: (if (= @entity.draft "") null { id: @entity.draftNo, text: @entity.draft })
-            placeholder: @config.placeholder
-            sendEvent: ASK
-            editFocus: @entity.focus
-            type: chat-bar
-          }])
-          className: "h-full min-h-0 flex-1"
-          style: (if (= @config.pageHeight "") {} { height: @config.pageHeight })
-          direction: vertical
-          gap: sm
-          type: stack
-        })
+        (set @entity.view "chat")
+        (emit AGENT_SESSION_SCENE { scene: @entity })
       FILE -> idle when (or (not @config.ephemeral) @entity.chatLive)
         (set @entity.entries (array/append @entity.entries { type: "message", role: "assistant", content: (str/concat "**" ?path "**\n\n```" (default ?language "") "\n" ?content "\n```"), timestamp: @now }))
-        (render-ui main {
-          children: (array/concat (array/concat [(if (or @config.ephemeral (!= @entity.chatTitle "")) { type: stack, direction: horizontal, align: center, gap: sm, className: shrink-0, children: [{ type: avatar, src: (object/get @entity chatAvatar ""), name: @entity.chatTitle, size: md, className: (if (= @entity.chatAvatar "") hidden "") }, { type: stack, direction: vertical, gap: none, children: [{ type: typography, variant: h4, content: @entity.chatTitle }, { type: typography, variant: caption, content: @entity.chatSubtitle }] }] } {
-            children: (array/concat [{
-              action: NEW_CHAT_CLICKED
-              aria-label: @config.newChatLabel
-              icon: message-square-plus
-              label: @config.newChatLabel
-              size: sm
-              type: button
-              variant: secondary
-            }] [] (array/map @config.actions (fn a { type: button, variant: ghost, size: sm, icon: @a.icon, aria-label: @a.label, action: ACTION_PICKED, actionPayload: { id: @a.id } })) (if (= @config.entryPoints none) [] [{
-              type: menu
-              position: bottom-end
-              trigger: { type: button, variant: ghost, size: sm, icon: ellipsis, aria-label: @config.moreLabel }
-              items: (array/concat [{ id: "chats", label: @config.chatsLabel, icon: history, event: OPEN_CHATS_CLICKED }, { id: "memory", label: @config.memoryLabel, icon: brain, event: OPEN_MEMORY_CLICKED }] (array/map @config.links (fn item { id: @item.href, label: @item.label, href: @item.href })))
-            }]))
-            align: center
-            className: shrink-0
-            direction: horizontal
-            gap: sm
-            justify: between
-            type: stack
-          }), {
-            activities: @entity.entries
-            toolLabels: @config.toolLabels
-            className: flex-1
-            emptyTitle: @config.emptyTitle
-            idPrefix: agent-conversation
-            rawLlmPreferenceKey: agent-conversation-raw-llm
-            type: agent-chat-feed
-            working: @entity.working
-          }] (array/concat (if (= @entity.confirmAsk null) [] [{ type: stack, direction: vertical, gap: sm, className: "shrink-0 rounded-lg border border-primary bg-surface p-3", role: "alertdialog", aria-label: @config.confirmTitle, children: [{ type: typography, variant: caption, content: @config.confirmTitle }, { type: typography, variant: body, content: (default (object/get @entity.confirmAsk says) "") }, { type: typography, variant: small, className: "font-mono break-all text-muted-foreground", content: (default (object/get @entity.confirmAsk arguments) "") }, { type: stack, direction: horizontal, gap: sm, children: [{ type: button, variant: primary, size: sm, label: @config.confirmYesLabel, action: CONFIRM_YES }, { type: button, variant: ghost, size: sm, label: @config.confirmNoLabel, action: CONFIRM_NO }] }] }]) @config.aboveInput)) [{
-            focusRequest: (if (= @entity.draft "") null { id: @entity.draftNo, text: @entity.draft })
-            placeholder: @config.placeholder
-            sendEvent: ASK
-            editFocus: @entity.focus
-            type: chat-bar
-          }])
-          className: "h-full min-h-0 flex-1"
-          style: (if (= @config.pageHeight "") {} { height: @config.pageHeight })
-          direction: vertical
-          gap: sm
-          type: stack
-        })
+        (set @entity.view "chat")
+        (emit AGENT_SESSION_SCENE { scene: @entity })
       CONFIRM_ASKED -> idle
         (set @entity.confirmAsk { callId: ?callId, tool: ?tool, says: ?says, arguments: ?arguments })
-        (render-ui main {
-          children: (array/concat (array/concat [(if (or @config.ephemeral (!= @entity.chatTitle "")) { type: stack, direction: horizontal, align: center, gap: sm, className: shrink-0, children: [{ type: avatar, src: (object/get @entity chatAvatar ""), name: @entity.chatTitle, size: md, className: (if (= @entity.chatAvatar "") hidden "") }, { type: stack, direction: vertical, gap: none, children: [{ type: typography, variant: h4, content: @entity.chatTitle }, { type: typography, variant: caption, content: @entity.chatSubtitle }] }] } {
-            children: (array/concat [{
-              action: NEW_CHAT_CLICKED
-              aria-label: @config.newChatLabel
-              icon: message-square-plus
-              label: @config.newChatLabel
-              size: sm
-              type: button
-              variant: secondary
-            }] [] (array/map @config.actions (fn a { type: button, variant: ghost, size: sm, icon: @a.icon, aria-label: @a.label, action: ACTION_PICKED, actionPayload: { id: @a.id } })) (if (= @config.entryPoints none) [] [{
-              type: menu
-              position: bottom-end
-              trigger: { type: button, variant: ghost, size: sm, icon: ellipsis, aria-label: @config.moreLabel }
-              items: (array/concat [{ id: "chats", label: @config.chatsLabel, icon: history, event: OPEN_CHATS_CLICKED }, { id: "memory", label: @config.memoryLabel, icon: brain, event: OPEN_MEMORY_CLICKED }] (array/map @config.links (fn item { id: @item.href, label: @item.label, href: @item.href })))
-            }]))
-            align: center
-            className: shrink-0
-            direction: horizontal
-            gap: sm
-            justify: between
-            type: stack
-          }), {
-            activities: @entity.entries
-            toolLabels: @config.toolLabels
-            className: flex-1
-            emptyTitle: @config.emptyTitle
-            idPrefix: agent-conversation
-            rawLlmPreferenceKey: agent-conversation-raw-llm
-            type: agent-chat-feed
-            working: @entity.working
-          }] (array/concat (if (= @entity.confirmAsk null) [] [{ type: stack, direction: vertical, gap: sm, className: "shrink-0 rounded-lg border border-primary bg-surface p-3", role: "alertdialog", aria-label: @config.confirmTitle, children: [{ type: typography, variant: caption, content: @config.confirmTitle }, { type: typography, variant: body, content: (default (object/get @entity.confirmAsk says) "") }, { type: typography, variant: small, className: "font-mono break-all text-muted-foreground", content: (default (object/get @entity.confirmAsk arguments) "") }, { type: stack, direction: horizontal, gap: sm, children: [{ type: button, variant: primary, size: sm, label: @config.confirmYesLabel, action: CONFIRM_YES }, { type: button, variant: ghost, size: sm, label: @config.confirmNoLabel, action: CONFIRM_NO }] }] }]) @config.aboveInput)) [{
-            focusRequest: (if (= @entity.draft "") null { id: @entity.draftNo, text: @entity.draft })
-            placeholder: @config.placeholder
-            sendEvent: ASK
-            editFocus: @entity.focus
-            type: chat-bar
-          }])
-          className: "h-full min-h-0 flex-1"
-          style: (if (= @config.pageHeight "") {} { height: @config.pageHeight })
-          direction: vertical
-          gap: sm
-          type: stack
-        })
+        (set @entity.view "chat")
+        (emit AGENT_SESSION_SCENE { scene: @entity })
       CONFIRM_YES -> idle when (!= @entity.confirmAsk null)
         (emit ASSISTANT_CONFIRMED { callId: (default (object/get @entity.confirmAsk callId) "") })
         (set @entity.confirmAsk null)
-        (render-ui main {
-          children: (array/concat (array/concat [(if (or @config.ephemeral (!= @entity.chatTitle "")) { type: stack, direction: horizontal, align: center, gap: sm, className: shrink-0, children: [{ type: avatar, src: (object/get @entity chatAvatar ""), name: @entity.chatTitle, size: md, className: (if (= @entity.chatAvatar "") hidden "") }, { type: stack, direction: vertical, gap: none, children: [{ type: typography, variant: h4, content: @entity.chatTitle }, { type: typography, variant: caption, content: @entity.chatSubtitle }] }] } {
-            children: (array/concat [{
-              action: NEW_CHAT_CLICKED
-              aria-label: @config.newChatLabel
-              icon: message-square-plus
-              label: @config.newChatLabel
-              size: sm
-              type: button
-              variant: secondary
-            }] [] (array/map @config.actions (fn a { type: button, variant: ghost, size: sm, icon: @a.icon, aria-label: @a.label, action: ACTION_PICKED, actionPayload: { id: @a.id } })) (if (= @config.entryPoints none) [] [{
-              type: menu
-              position: bottom-end
-              trigger: { type: button, variant: ghost, size: sm, icon: ellipsis, aria-label: @config.moreLabel }
-              items: (array/concat [{ id: "chats", label: @config.chatsLabel, icon: history, event: OPEN_CHATS_CLICKED }, { id: "memory", label: @config.memoryLabel, icon: brain, event: OPEN_MEMORY_CLICKED }] (array/map @config.links (fn item { id: @item.href, label: @item.label, href: @item.href })))
-            }]))
-            align: center
-            className: shrink-0
-            direction: horizontal
-            gap: sm
-            justify: between
-            type: stack
-          }), {
-            activities: @entity.entries
-            toolLabels: @config.toolLabels
-            className: flex-1
-            emptyTitle: @config.emptyTitle
-            idPrefix: agent-conversation
-            rawLlmPreferenceKey: agent-conversation-raw-llm
-            type: agent-chat-feed
-            working: @entity.working
-          }] (array/concat (if (= @entity.confirmAsk null) [] [{ type: stack, direction: vertical, gap: sm, className: "shrink-0 rounded-lg border border-primary bg-surface p-3", role: "alertdialog", aria-label: @config.confirmTitle, children: [{ type: typography, variant: caption, content: @config.confirmTitle }, { type: typography, variant: body, content: (default (object/get @entity.confirmAsk says) "") }, { type: typography, variant: small, className: "font-mono break-all text-muted-foreground", content: (default (object/get @entity.confirmAsk arguments) "") }, { type: stack, direction: horizontal, gap: sm, children: [{ type: button, variant: primary, size: sm, label: @config.confirmYesLabel, action: CONFIRM_YES }, { type: button, variant: ghost, size: sm, label: @config.confirmNoLabel, action: CONFIRM_NO }] }] }]) @config.aboveInput)) [{
-            focusRequest: (if (= @entity.draft "") null { id: @entity.draftNo, text: @entity.draft })
-            placeholder: @config.placeholder
-            sendEvent: ASK
-            editFocus: @entity.focus
-            type: chat-bar
-          }])
-          className: "h-full min-h-0 flex-1"
-          style: (if (= @config.pageHeight "") {} { height: @config.pageHeight })
-          direction: vertical
-          gap: sm
-          type: stack
-        })
+        (set @entity.view "chat")
+        (emit AGENT_SESSION_SCENE { scene: @entity })
       CONFIRM_NO -> idle when (!= @entity.confirmAsk null)
         (emit ASSISTANT_DECLINED { callId: (default (object/get @entity.confirmAsk callId) "") })
         (set @entity.confirmAsk null)
-        (render-ui main {
-          children: (array/concat (array/concat [(if (or @config.ephemeral (!= @entity.chatTitle "")) { type: stack, direction: horizontal, align: center, gap: sm, className: shrink-0, children: [{ type: avatar, src: (object/get @entity chatAvatar ""), name: @entity.chatTitle, size: md, className: (if (= @entity.chatAvatar "") hidden "") }, { type: stack, direction: vertical, gap: none, children: [{ type: typography, variant: h4, content: @entity.chatTitle }, { type: typography, variant: caption, content: @entity.chatSubtitle }] }] } {
-            children: (array/concat [{
-              action: NEW_CHAT_CLICKED
-              aria-label: @config.newChatLabel
-              icon: message-square-plus
-              label: @config.newChatLabel
-              size: sm
-              type: button
-              variant: secondary
-            }] [] (array/map @config.actions (fn a { type: button, variant: ghost, size: sm, icon: @a.icon, aria-label: @a.label, action: ACTION_PICKED, actionPayload: { id: @a.id } })) (if (= @config.entryPoints none) [] [{
-              type: menu
-              position: bottom-end
-              trigger: { type: button, variant: ghost, size: sm, icon: ellipsis, aria-label: @config.moreLabel }
-              items: (array/concat [{ id: "chats", label: @config.chatsLabel, icon: history, event: OPEN_CHATS_CLICKED }, { id: "memory", label: @config.memoryLabel, icon: brain, event: OPEN_MEMORY_CLICKED }] (array/map @config.links (fn item { id: @item.href, label: @item.label, href: @item.href })))
-            }]))
-            align: center
-            className: shrink-0
-            direction: horizontal
-            gap: sm
-            justify: between
-            type: stack
-          }), {
-            activities: @entity.entries
-            toolLabels: @config.toolLabels
-            className: flex-1
-            emptyTitle: @config.emptyTitle
-            idPrefix: agent-conversation
-            rawLlmPreferenceKey: agent-conversation-raw-llm
-            type: agent-chat-feed
-            working: @entity.working
-          }] (array/concat (if (= @entity.confirmAsk null) [] [{ type: stack, direction: vertical, gap: sm, className: "shrink-0 rounded-lg border border-primary bg-surface p-3", role: "alertdialog", aria-label: @config.confirmTitle, children: [{ type: typography, variant: caption, content: @config.confirmTitle }, { type: typography, variant: body, content: (default (object/get @entity.confirmAsk says) "") }, { type: typography, variant: small, className: "font-mono break-all text-muted-foreground", content: (default (object/get @entity.confirmAsk arguments) "") }, { type: stack, direction: horizontal, gap: sm, children: [{ type: button, variant: primary, size: sm, label: @config.confirmYesLabel, action: CONFIRM_YES }, { type: button, variant: ghost, size: sm, label: @config.confirmNoLabel, action: CONFIRM_NO }] }] }]) @config.aboveInput)) [{
-            focusRequest: (if (= @entity.draft "") null { id: @entity.draftNo, text: @entity.draft })
-            placeholder: @config.placeholder
-            sendEvent: ASK
-            editFocus: @entity.focus
-            type: chat-bar
-          }])
-          className: "h-full min-h-0 flex-1"
-          style: (if (= @config.pageHeight "") {} { height: @config.pageHeight })
-          direction: vertical
-          gap: sm
-          type: stack
-        })
+        (set @entity.view "chat")
+        (emit AGENT_SESSION_SCENE { scene: @entity })
       DRAFT -> idle when (not (= (default ?message "") ""))
         (set @entity.draft ?message)
         (set @entity.draftNo (+ @entity.draftNo 1))
-        (render-ui main {
-          children: (array/concat (array/concat [(if (or @config.ephemeral (!= @entity.chatTitle "")) { type: stack, direction: horizontal, align: center, gap: sm, className: shrink-0, children: [{ type: avatar, src: (object/get @entity chatAvatar ""), name: @entity.chatTitle, size: md, className: (if (= @entity.chatAvatar "") hidden "") }, { type: stack, direction: vertical, gap: none, children: [{ type: typography, variant: h4, content: @entity.chatTitle }, { type: typography, variant: caption, content: @entity.chatSubtitle }] }] } {
-            children: (array/concat [{
-              action: NEW_CHAT_CLICKED
-              aria-label: @config.newChatLabel
-              icon: message-square-plus
-              label: @config.newChatLabel
-              size: sm
-              type: button
-              variant: secondary
-            }] [] (array/map @config.actions (fn a { type: button, variant: ghost, size: sm, icon: @a.icon, aria-label: @a.label, action: ACTION_PICKED, actionPayload: { id: @a.id } })) (if (= @config.entryPoints none) [] [{
-              type: menu
-              position: bottom-end
-              trigger: { type: button, variant: ghost, size: sm, icon: ellipsis, aria-label: @config.moreLabel }
-              items: (array/concat [{ id: "chats", label: @config.chatsLabel, icon: history, event: OPEN_CHATS_CLICKED }, { id: "memory", label: @config.memoryLabel, icon: brain, event: OPEN_MEMORY_CLICKED }] (array/map @config.links (fn item { id: @item.href, label: @item.label, href: @item.href })))
-            }]))
-            align: center
-            className: shrink-0
-            direction: horizontal
-            gap: sm
-            justify: between
-            type: stack
-          }), {
-            activities: @entity.entries
-            toolLabels: @config.toolLabels
-            className: flex-1
-            emptyTitle: @config.emptyTitle
-            idPrefix: agent-conversation
-            rawLlmPreferenceKey: agent-conversation-raw-llm
-            type: agent-chat-feed
-            working: @entity.working
-          }] (array/concat (if (= @entity.confirmAsk null) [] [{ type: stack, direction: vertical, gap: sm, className: "shrink-0 rounded-lg border border-primary bg-surface p-3", role: "alertdialog", aria-label: @config.confirmTitle, children: [{ type: typography, variant: caption, content: @config.confirmTitle }, { type: typography, variant: body, content: (default (object/get @entity.confirmAsk says) "") }, { type: typography, variant: small, className: "font-mono break-all text-muted-foreground", content: (default (object/get @entity.confirmAsk arguments) "") }, { type: stack, direction: horizontal, gap: sm, children: [{ type: button, variant: primary, size: sm, label: @config.confirmYesLabel, action: CONFIRM_YES }, { type: button, variant: ghost, size: sm, label: @config.confirmNoLabel, action: CONFIRM_NO }] }] }]) @config.aboveInput)) [{
-            focusRequest: (if (= @entity.draft "") null { id: @entity.draftNo, text: @entity.draft })
-            placeholder: @config.placeholder
-            sendEvent: ASK
-            editFocus: @entity.focus
-            type: chat-bar
-          }])
-          className: "h-full min-h-0 flex-1"
-          style: (if (= @config.pageHeight "") {} { height: @config.pageHeight })
-          direction: vertical
-          gap: sm
-          type: stack
-        })
+        (set @entity.view "chat")
+        (emit AGENT_SESSION_SCENE { scene: @entity })
       REPLIED -> idle when (= (default ?ephemeral false) @config.ephemeral)
         (set @entity.entries (array/append @entity.entries { type: message, role: assistant, content: ?reply, timestamp: @now }))
         (set @entity.working false)
-        (render-ui main {
-          children: (array/concat (array/concat [(if (or @config.ephemeral (!= @entity.chatTitle "")) { type: stack, direction: horizontal, align: center, gap: sm, className: shrink-0, children: [{ type: avatar, src: (object/get @entity chatAvatar ""), name: @entity.chatTitle, size: md, className: (if (= @entity.chatAvatar "") hidden "") }, { type: stack, direction: vertical, gap: none, children: [{ type: typography, variant: h4, content: @entity.chatTitle }, { type: typography, variant: caption, content: @entity.chatSubtitle }] }] } {
-            children: (array/concat [{
-              action: NEW_CHAT_CLICKED
-              aria-label: @config.newChatLabel
-              icon: message-square-plus
-              label: @config.newChatLabel
-              size: sm
-              type: button
-              variant: secondary
-            }] [] (array/map @config.actions (fn a { type: button, variant: ghost, size: sm, icon: @a.icon, aria-label: @a.label, action: ACTION_PICKED, actionPayload: { id: @a.id } })) (if (= @config.entryPoints none) [] [{
-              type: menu
-              position: bottom-end
-              trigger: { type: button, variant: ghost, size: sm, icon: ellipsis, aria-label: @config.moreLabel }
-              items: (array/concat [{ id: "chats", label: @config.chatsLabel, icon: history, event: OPEN_CHATS_CLICKED }, { id: "memory", label: @config.memoryLabel, icon: brain, event: OPEN_MEMORY_CLICKED }] (array/map @config.links (fn item { id: @item.href, label: @item.label, href: @item.href })))
-            }]))
-            align: center
-            className: shrink-0
-            direction: horizontal
-            gap: sm
-            justify: between
-            type: stack
-          }), {
-            activities: @entity.entries
-            toolLabels: @config.toolLabels
-            className: flex-1
-            emptyTitle: @config.emptyTitle
-            idPrefix: agent-conversation
-            rawLlmPreferenceKey: agent-conversation-raw-llm
-            type: agent-chat-feed
-            working: @entity.working
-          }] (array/concat (if (= @entity.confirmAsk null) [] [{ type: stack, direction: vertical, gap: sm, className: "shrink-0 rounded-lg border border-primary bg-surface p-3", role: "alertdialog", aria-label: @config.confirmTitle, children: [{ type: typography, variant: caption, content: @config.confirmTitle }, { type: typography, variant: body, content: (default (object/get @entity.confirmAsk says) "") }, { type: typography, variant: small, className: "font-mono break-all text-muted-foreground", content: (default (object/get @entity.confirmAsk arguments) "") }, { type: stack, direction: horizontal, gap: sm, children: [{ type: button, variant: primary, size: sm, label: @config.confirmYesLabel, action: CONFIRM_YES }, { type: button, variant: ghost, size: sm, label: @config.confirmNoLabel, action: CONFIRM_NO }] }] }]) @config.aboveInput)) [{
-            focusRequest: (if (= @entity.draft "") null { id: @entity.draftNo, text: @entity.draft })
-            placeholder: @config.placeholder
-            sendEvent: ASK
-            editFocus: @entity.focus
-            type: chat-bar
-          }])
-          className: "h-full min-h-0 flex-1"
-          style: (if (= @config.pageHeight "") {} { height: @config.pageHeight })
-          direction: vertical
-          gap: sm
-          type: stack
-        })
+        (set @entity.view "chat")
+        (emit AGENT_SESSION_SCENE { scene: @entity })
       NEW_CHAT_CLICKED -> idle when (not @entity.working)
         (set @entity.entries [])
         (emit ASSISTANT_NEW_CHAT {})
-        (render-ui main {
-          children: (array/concat (array/concat [(if (or @config.ephemeral (!= @entity.chatTitle "")) { type: stack, direction: horizontal, align: center, gap: sm, className: shrink-0, children: [{ type: avatar, src: (object/get @entity chatAvatar ""), name: @entity.chatTitle, size: md, className: (if (= @entity.chatAvatar "") hidden "") }, { type: stack, direction: vertical, gap: none, children: [{ type: typography, variant: h4, content: @entity.chatTitle }, { type: typography, variant: caption, content: @entity.chatSubtitle }] }] } {
-            children: (array/concat [{
-              action: NEW_CHAT_CLICKED
-              aria-label: @config.newChatLabel
-              icon: message-square-plus
-              label: @config.newChatLabel
-              size: sm
-              type: button
-              variant: secondary
-            }] [] (array/map @config.actions (fn a { type: button, variant: ghost, size: sm, icon: @a.icon, aria-label: @a.label, action: ACTION_PICKED, actionPayload: { id: @a.id } })) (if (= @config.entryPoints none) [] [{
-              type: menu
-              position: bottom-end
-              trigger: { type: button, variant: ghost, size: sm, icon: ellipsis, aria-label: @config.moreLabel }
-              items: (array/concat [{ id: "chats", label: @config.chatsLabel, icon: history, event: OPEN_CHATS_CLICKED }, { id: "memory", label: @config.memoryLabel, icon: brain, event: OPEN_MEMORY_CLICKED }] (array/map @config.links (fn item { id: @item.href, label: @item.label, href: @item.href })))
-            }]))
-            align: center
-            className: shrink-0
-            direction: horizontal
-            gap: sm
-            justify: between
-            type: stack
-          }), {
-            activities: @entity.entries
-            toolLabels: @config.toolLabels
-            className: flex-1
-            emptyTitle: @config.emptyTitle
-            idPrefix: agent-conversation
-            rawLlmPreferenceKey: agent-conversation-raw-llm
-            type: agent-chat-feed
-            working: @entity.working
-          }] (array/concat (if (= @entity.confirmAsk null) [] [{ type: stack, direction: vertical, gap: sm, className: "shrink-0 rounded-lg border border-primary bg-surface p-3", role: "alertdialog", aria-label: @config.confirmTitle, children: [{ type: typography, variant: caption, content: @config.confirmTitle }, { type: typography, variant: body, content: (default (object/get @entity.confirmAsk says) "") }, { type: typography, variant: small, className: "font-mono break-all text-muted-foreground", content: (default (object/get @entity.confirmAsk arguments) "") }, { type: stack, direction: horizontal, gap: sm, children: [{ type: button, variant: primary, size: sm, label: @config.confirmYesLabel, action: CONFIRM_YES }, { type: button, variant: ghost, size: sm, label: @config.confirmNoLabel, action: CONFIRM_NO }] }] }]) @config.aboveInput)) [{
-            focusRequest: (if (= @entity.draft "") null { id: @entity.draftNo, text: @entity.draft })
-            placeholder: @config.placeholder
-            sendEvent: ASK
-            editFocus: @entity.focus
-            type: chat-bar
-          }])
-          className: "h-full min-h-0 flex-1"
-          style: (if (= @config.pageHeight "") {} { height: @config.pageHeight })
-          direction: vertical
-          gap: sm
-          type: stack
-        })
+        (set @entity.view "chat")
+        (emit AGENT_SESSION_SCENE { scene: @entity })
       OPEN_CHATS_CLICKED -> idle
         (emit ASSISTANT_CHATS_REQUESTED {})
       SHOW_CHATS -> idle when (not @config.ephemeral)
         (emit ASSISTANT_CHATS_REQUESTED {})
       CHATS_LISTED -> idle when (not @config.ephemeral)
-        (render-ui main {
-          children: [{
-            children: [{
-              action: BACK_TO_CHAT
-              aria-label: @config.backLabel
-              icon: arrow-left
-              label: @config.backLabel
-              size: sm
-              type: button
-              variant: ghost
-            }, {
-              content: @config.chatsLabel
-              type: typography
-              variant: h4
-            }]
-            align: center
-            className: shrink-0
-            direction: horizontal
-            gap: sm
-            type: stack
-          }, {
-            emptyMessage: @config.chatsEmptyTitle
-            entity: ?data
-            fields: []
-            gap: none
-            itemClickEvent: CHAT_PICKED
-            renderItem: (fn item {
-              children: [{
-                className: truncate
-                content: (if (= (default @item.title "") "") @config.untitledLabel @item.title)
-                type: typography
-                variant: body
-              }, {
-                color: muted
-                content: @item.lastActiveAt
-                format: date
-                type: typography
-                variant: caption
-              }]
-              direction: vertical
-              gap: none
-              type: stack
-            })
-            type: data-list
-            variant: compact
-          }]
-          className: "h-full min-h-0 flex-1 overflow-y-auto"
-          direction: vertical
-          gap: sm
-          type: stack
-        })
+        (set @entity.chatRows (default ?data []))
+        (set @entity.view "chats")
+        (emit AGENT_SESSION_SCENE { scene: @entity })
       CHAT_PICKED -> idle when (not @entity.working)
         (emit ASSISTANT_CHAT_SELECTED { chatId: ?id })
-        (render-ui main {
-          children: (array/concat (array/concat [(if (or @config.ephemeral (!= @entity.chatTitle "")) { type: stack, direction: horizontal, align: center, gap: sm, className: shrink-0, children: [{ type: avatar, src: (object/get @entity chatAvatar ""), name: @entity.chatTitle, size: md, className: (if (= @entity.chatAvatar "") hidden "") }, { type: stack, direction: vertical, gap: none, children: [{ type: typography, variant: h4, content: @entity.chatTitle }, { type: typography, variant: caption, content: @entity.chatSubtitle }] }] } {
-            children: (array/concat [{
-              action: NEW_CHAT_CLICKED
-              aria-label: @config.newChatLabel
-              icon: message-square-plus
-              label: @config.newChatLabel
-              size: sm
-              type: button
-              variant: secondary
-            }] [] (array/map @config.actions (fn a { type: button, variant: ghost, size: sm, icon: @a.icon, aria-label: @a.label, action: ACTION_PICKED, actionPayload: { id: @a.id } })) (if (= @config.entryPoints none) [] [{
-              type: menu
-              position: bottom-end
-              trigger: { type: button, variant: ghost, size: sm, icon: ellipsis, aria-label: @config.moreLabel }
-              items: (array/concat [{ id: "chats", label: @config.chatsLabel, icon: history, event: OPEN_CHATS_CLICKED }, { id: "memory", label: @config.memoryLabel, icon: brain, event: OPEN_MEMORY_CLICKED }] (array/map @config.links (fn item { id: @item.href, label: @item.label, href: @item.href })))
-            }]))
-            align: center
-            className: shrink-0
-            direction: horizontal
-            gap: sm
-            justify: between
-            type: stack
-          }), {
-            activities: @entity.entries
-            toolLabels: @config.toolLabels
-            className: flex-1
-            emptyTitle: @config.emptyTitle
-            idPrefix: agent-conversation
-            rawLlmPreferenceKey: agent-conversation-raw-llm
-            type: agent-chat-feed
-            working: @entity.working
-          }] (array/concat (if (= @entity.confirmAsk null) [] [{ type: stack, direction: vertical, gap: sm, className: "shrink-0 rounded-lg border border-primary bg-surface p-3", role: "alertdialog", aria-label: @config.confirmTitle, children: [{ type: typography, variant: caption, content: @config.confirmTitle }, { type: typography, variant: body, content: (default (object/get @entity.confirmAsk says) "") }, { type: typography, variant: small, className: "font-mono break-all text-muted-foreground", content: (default (object/get @entity.confirmAsk arguments) "") }, { type: stack, direction: horizontal, gap: sm, children: [{ type: button, variant: primary, size: sm, label: @config.confirmYesLabel, action: CONFIRM_YES }, { type: button, variant: ghost, size: sm, label: @config.confirmNoLabel, action: CONFIRM_NO }] }] }]) @config.aboveInput)) [{
-            focusRequest: (if (= @entity.draft "") null { id: @entity.draftNo, text: @entity.draft })
-            placeholder: @config.placeholder
-            sendEvent: ASK
-            editFocus: @entity.focus
-            type: chat-bar
-          }])
-          className: "h-full min-h-0 flex-1"
-          style: (if (= @config.pageHeight "") {} { height: @config.pageHeight })
-          direction: vertical
-          gap: sm
-          type: stack
-        })
+        (set @entity.view "chat")
+        (emit AGENT_SESSION_SCENE { scene: @entity })
       OPEN_MEMORY_CLICKED -> idle
         (emit ASSISTANT_MEMORIES_REQUESTED {})
       MEMORY_PICKED -> idle
@@ -1219,147 +382,17 @@ orbital AgentConversationOrbital {
       SHOW_MEMORY -> idle when (not @config.ephemeral)
         (emit ASSISTANT_MEMORIES_REQUESTED {})
       MEMORIES_LISTED -> idle when (not @config.ephemeral)
-        (render-ui main {
-          children: [{
-            children: [{
-              action: BACK_TO_CHAT
-              aria-label: @config.backLabel
-              icon: arrow-left
-              label: @config.backLabel
-              size: sm
-              type: button
-              variant: ghost
-            }, {
-              content: @config.memoryLabel
-              type: typography
-              variant: h4
-            }]
-            align: center
-            className: shrink-0
-            direction: horizontal
-            gap: sm
-            type: stack
-          }, {
-            emptyMessage: @config.memoryEmptyTitle
-            entity: ?data
-            fields: []
-            gap: sm
-            itemClickEvent: MEMORY_PICKED
-            renderItem: (fn item {
-              children: [{
-                content: @item.content
-                type: typography
-                variant: body
-              }, {
-                color: muted
-                content: @item.createdAt
-                format: date
-                type: typography
-                variant: caption
-              }]
-              direction: vertical
-              gap: none
-              type: stack
-            })
-            type: data-list
-          }]
-          className: "h-full min-h-0 flex-1 overflow-y-auto"
-          direction: vertical
-          gap: sm
-          type: stack
-        })
+        (set @entity.memoryRows (default ?data []))
+        (set @entity.view "memory")
+        (emit AGENT_SESSION_SCENE { scene: @entity })
       BACK_TO_CHAT -> idle
-        (render-ui main {
-          children: (array/concat (array/concat [(if (or @config.ephemeral (!= @entity.chatTitle "")) { type: stack, direction: horizontal, align: center, gap: sm, className: shrink-0, children: [{ type: avatar, src: (object/get @entity chatAvatar ""), name: @entity.chatTitle, size: md, className: (if (= @entity.chatAvatar "") hidden "") }, { type: stack, direction: vertical, gap: none, children: [{ type: typography, variant: h4, content: @entity.chatTitle }, { type: typography, variant: caption, content: @entity.chatSubtitle }] }] } {
-            children: (array/concat [{
-              action: NEW_CHAT_CLICKED
-              aria-label: @config.newChatLabel
-              icon: message-square-plus
-              label: @config.newChatLabel
-              size: sm
-              type: button
-              variant: secondary
-            }] [] (array/map @config.actions (fn a { type: button, variant: ghost, size: sm, icon: @a.icon, aria-label: @a.label, action: ACTION_PICKED, actionPayload: { id: @a.id } })) (if (= @config.entryPoints none) [] [{
-              type: menu
-              position: bottom-end
-              trigger: { type: button, variant: ghost, size: sm, icon: ellipsis, aria-label: @config.moreLabel }
-              items: (array/concat [{ id: "chats", label: @config.chatsLabel, icon: history, event: OPEN_CHATS_CLICKED }, { id: "memory", label: @config.memoryLabel, icon: brain, event: OPEN_MEMORY_CLICKED }] (array/map @config.links (fn item { id: @item.href, label: @item.label, href: @item.href })))
-            }]))
-            align: center
-            className: shrink-0
-            direction: horizontal
-            gap: sm
-            justify: between
-            type: stack
-          }), {
-            activities: @entity.entries
-            toolLabels: @config.toolLabels
-            className: flex-1
-            emptyTitle: @config.emptyTitle
-            idPrefix: agent-conversation
-            rawLlmPreferenceKey: agent-conversation-raw-llm
-            type: agent-chat-feed
-            working: @entity.working
-          }] (array/concat (if (= @entity.confirmAsk null) [] [{ type: stack, direction: vertical, gap: sm, className: "shrink-0 rounded-lg border border-primary bg-surface p-3", role: "alertdialog", aria-label: @config.confirmTitle, children: [{ type: typography, variant: caption, content: @config.confirmTitle }, { type: typography, variant: body, content: (default (object/get @entity.confirmAsk says) "") }, { type: typography, variant: small, className: "font-mono break-all text-muted-foreground", content: (default (object/get @entity.confirmAsk arguments) "") }, { type: stack, direction: horizontal, gap: sm, children: [{ type: button, variant: primary, size: sm, label: @config.confirmYesLabel, action: CONFIRM_YES }, { type: button, variant: ghost, size: sm, label: @config.confirmNoLabel, action: CONFIRM_NO }] }] }]) @config.aboveInput)) [{
-            focusRequest: (if (= @entity.draft "") null { id: @entity.draftNo, text: @entity.draft })
-            placeholder: @config.placeholder
-            sendEvent: ASK
-            editFocus: @entity.focus
-            type: chat-bar
-          }])
-          className: "h-full min-h-0 flex-1"
-          style: (if (= @config.pageHeight "") {} { height: @config.pageHeight })
-          direction: vertical
-          gap: sm
-          type: stack
-        })
+        (set @entity.view "chat")
+        (emit AGENT_SESSION_SCENE { scene: @entity })
       REPLY_FAILED -> idle when (= (default ?ephemeral false) @config.ephemeral)
         (set @entity.entries (array/append @entity.entries { type: error, message: ?error, timestamp: @now }))
         (set @entity.working false)
-        (render-ui main {
-          children: (array/concat (array/concat [(if (or @config.ephemeral (!= @entity.chatTitle "")) { type: stack, direction: horizontal, align: center, gap: sm, className: shrink-0, children: [{ type: avatar, src: (object/get @entity chatAvatar ""), name: @entity.chatTitle, size: md, className: (if (= @entity.chatAvatar "") hidden "") }, { type: stack, direction: vertical, gap: none, children: [{ type: typography, variant: h4, content: @entity.chatTitle }, { type: typography, variant: caption, content: @entity.chatSubtitle }] }] } {
-            children: (array/concat [{
-              action: NEW_CHAT_CLICKED
-              aria-label: @config.newChatLabel
-              icon: message-square-plus
-              label: @config.newChatLabel
-              size: sm
-              type: button
-              variant: secondary
-            }] [] (array/map @config.actions (fn a { type: button, variant: ghost, size: sm, icon: @a.icon, aria-label: @a.label, action: ACTION_PICKED, actionPayload: { id: @a.id } })) (if (= @config.entryPoints none) [] [{
-              type: menu
-              position: bottom-end
-              trigger: { type: button, variant: ghost, size: sm, icon: ellipsis, aria-label: @config.moreLabel }
-              items: (array/concat [{ id: "chats", label: @config.chatsLabel, icon: history, event: OPEN_CHATS_CLICKED }, { id: "memory", label: @config.memoryLabel, icon: brain, event: OPEN_MEMORY_CLICKED }] (array/map @config.links (fn item { id: @item.href, label: @item.label, href: @item.href })))
-            }]))
-            align: center
-            className: shrink-0
-            direction: horizontal
-            gap: sm
-            justify: between
-            type: stack
-          }), {
-            activities: @entity.entries
-            toolLabels: @config.toolLabels
-            className: flex-1
-            emptyTitle: @config.emptyTitle
-            idPrefix: agent-conversation
-            rawLlmPreferenceKey: agent-conversation-raw-llm
-            type: agent-chat-feed
-            working: @entity.working
-          }] (array/concat (if (= @entity.confirmAsk null) [] [{ type: stack, direction: vertical, gap: sm, className: "shrink-0 rounded-lg border border-primary bg-surface p-3", role: "alertdialog", aria-label: @config.confirmTitle, children: [{ type: typography, variant: caption, content: @config.confirmTitle }, { type: typography, variant: body, content: (default (object/get @entity.confirmAsk says) "") }, { type: typography, variant: small, className: "font-mono break-all text-muted-foreground", content: (default (object/get @entity.confirmAsk arguments) "") }, { type: stack, direction: horizontal, gap: sm, children: [{ type: button, variant: primary, size: sm, label: @config.confirmYesLabel, action: CONFIRM_YES }, { type: button, variant: ghost, size: sm, label: @config.confirmNoLabel, action: CONFIRM_NO }] }] }]) @config.aboveInput)) [{
-            focusRequest: (if (= @entity.draft "") null { id: @entity.draftNo, text: @entity.draft })
-            placeholder: @config.placeholder
-            sendEvent: ASK
-            editFocus: @entity.focus
-            type: chat-bar
-          }])
-          className: "h-full min-h-0 flex-1"
-          style: (if (= @config.pageHeight "") {} { height: @config.pageHeight })
-          direction: vertical
-          gap: sm
-          type: stack
-        })
+        (set @entity.view "chat")
+        (emit AGENT_SESSION_SCENE { scene: @entity })
     }
 
     emits {
@@ -1469,9 +502,34 @@ orbital AgentConversationOrbital {
         @description "Send the typed message. Any orbital asks on the person's behalf with ASSISTANT_ASK (after ASSISTANT_CONTEXT to act on a selection at once); it shows in the conversation as if typed."
         @synonyms "send, ask, submit"
         @tier "presentation"
+      AGENT_SESSION_SCENE -> external {
+        scene : AgentConversationSceneView!
+      }
+        @description "What the conversation shows now: the whole scene, announced after every change for the web and Rasm views to draw."
+        @tier "presentation"
     }
 
     listens {
+      AgentConversation.SESSION_NEW_CHAT_PRESSED -> NEW_CHAT_CLICKED
+      AgentConversation.SESSION_OPEN_CHATS_PRESSED -> OPEN_CHATS_CLICKED
+      AgentConversation.SESSION_OPEN_MEMORY_PRESSED -> OPEN_MEMORY_CLICKED
+      AgentConversation.SESSION_CHAT_OPEN_PRESSED -> CHAT_PICKED
+      AgentConversation.SESSION_MEMORY_PRESSED -> MEMORY_PICKED
+      AgentConversation.SESSION_ASK_PRESSED -> ASK
+      AgentConversation.SESSION_ACTION_PRESSED -> ACTION_PICKED
+      AgentConversation.SESSION_ELEMENT_DISMISSED -> ELEMENT_SELECTED
+      AgentConversation.SESSION_CONFIRM_YES_PRESSED -> CONFIRM_YES
+      AgentConversation.SESSION_CONFIRM_NO_PRESSED -> CONFIRM_NO
+      AgentConversation.SESSION_BACK_PRESSED -> BACK_TO_CHAT
+      AgentSessionRasm.SESSION_NEW_CHAT_PRESSED -> NEW_CHAT_CLICKED
+      AgentSessionRasm.SESSION_OPEN_CHATS_PRESSED -> OPEN_CHATS_CLICKED
+      AgentSessionRasm.SESSION_OPEN_MEMORY_PRESSED -> OPEN_MEMORY_CLICKED
+      AgentSessionRasm.SESSION_CHAT_OPEN_PRESSED -> CHAT_PICKED
+      AgentSessionRasm.SESSION_MEMORY_PRESSED -> MEMORY_PICKED
+      AgentSessionRasm.SESSION_ASK_PRESSED -> ASK
+      AgentSessionRasm.SESSION_CONFIRM_YES_PRESSED -> CONFIRM_YES
+      AgentSessionRasm.SESSION_CONFIRM_NO_PRESSED -> CONFIRM_NO
+      AgentSessionRasm.SESSION_BACK_PRESSED -> BACK_TO_CHAT
       PAGE_CONTEXT -> input { context : string!, label : string? }
         @description "Where the person is in the app now, in a sentence or two the page states (the page, and the ids and titles of what it shows); sent with each later question so the assistant acts on what is in front of them."
         @synonyms "page context, current page, where I am"
@@ -1598,7 +656,587 @@ orbital AgentConversationOrbital {
     }
   }
 
-  page "/agent-session" as AgentSessionPage -> AgentConversation
+  trait AgentConversation -> @rebindable AgentConversationScreen [client] {
+    @description "The web view of the conversation: draws the scene AgentConversationModel announces (the header, the thread with its steps, the confirm card, the chat bar, or the past-conversation and memory lists) with the web patterns, and hands every press back to the model."
+    config {
+      placeholder : string = (i18n/t "askAssistant")
+        @label "Message placeholder"
+        @tier "presentation"
+      emptyTitle : string = (i18n/t "askMeToDo")
+        @label "Empty conversation title"
+        @tier "presentation"
+      toolLabels : [AgentToolLabel] = []
+        @label "Tool step labels"
+        @description "The short label each tool's steps are shown under while the assistant works, by tool address; a tool not listed shows its address."
+        @tier "presentation"
+      actions : [AgentAction] = []
+        @label "Header actions"
+        @description "The app's own buttons in the conversation's header (icon, with the label as its accessible name); pressing one emits ASSISTANT_ACTION { id } for the composing app. Empty shows none."
+        @tier "presentation"
+      links : [AgentLink] = [{ label: (i18n/t "allConversations"), href: "/agent-session/chats" }, { label: (i18n/t "storedMessages"), href: "/agent-session/messages" }]
+        @label "Links above the conversation"
+        @description "Related pages (e.g. the run history)."
+        @tier "presentation"
+      newChatLabel : string = (i18n/t "newChat")
+        @label "New conversation button"
+        @description "Starts a fresh conversation; earlier ones stay in the conversation list."
+        @tier "presentation"
+      chatsLabel : string = (i18n/t "chats")
+        @label "Past conversations button"
+        @description "Shows the person's past conversations in place of the chat; picking one reopens it."
+        @tier "presentation"
+      moreLabel : string = (i18n/t "more")
+        @label "More menu button"
+        @description "Opens the menu that holds past conversations, memory and the related links."
+        @tier "presentation"
+      confirmTitle : string = (i18n/t "confirmTitle")
+        @label "Confirm card heading"
+        @description "Heads the card that asks the person to confirm a tool call the assistant wants to make."
+        @tier "presentation"
+      confirmYesLabel : string = (i18n/t "confirmYes")
+        @label "Confirm button"
+        @description "Runs the tool call the assistant asked about."
+        @tier "presentation"
+      confirmNoLabel : string = (i18n/t "confirmNo")
+        @label "Decline button"
+        @description "Declines the tool call; the assistant is told the person chose not to."
+        @tier "presentation"
+      memoryLabel : string = (i18n/t "memory")
+        @label "Memory button"
+        @description "Shows what the assistant remembers for this person in place of the chat."
+        @tier "presentation"
+      untitledLabel : string = (i18n/t "untitled")
+        @label "Title of a conversation with no messages yet"
+        @tier "presentation"
+      chatsEmptyTitle : string = (i18n/t "noConversations")
+        @label "Empty conversation list"
+        @tier "presentation"
+      memoryEmptyTitle : string = (i18n/t "nothingRemembered")
+        @label "Empty memory list"
+        @tier "presentation"
+      backLabel : string = (i18n/t "back")
+        @label "Back to the conversation"
+        @tier "presentation"
+      entryPoints : "toolbar" | "none" = toolbar
+        @label "Where do the past-conversations, memory and link buttons show?"
+        @description "toolbar (default) shows them above the conversation beside the new-conversation button. none leaves them out, for an app that offers them from its own menu: it opens the two views by sending SHOW_CHATS and SHOW_MEMORY and places its links itself."
+        @synonyms "hide history buttons, move links to a menu, settings menu, toolbar buttons"
+        @tier "presentation"
+      aboveInput : [node] = []
+        @label "Content above the message input"
+        @description "Shown between the conversation and the message input: a question the assistant is waiting on, a notice, suggested prompts. Empty shows nothing."
+        @tier "presentation"
+      pageHeight : string = ""
+        @label "Height of the conversation on a full page"
+        @description "A CSS height (for example calc(100dvh - 9rem)) that makes the conversation fill a page so the message input docks at the bottom even when the conversation is empty. Empty leaves the height to the container."
+        @synonyms "full page height, dock input, composer at bottom, viewport height"
+        @tier "presentation"
+      ephemeral : boolean = false
+        @label "Ephemeral conversation?"
+        @description "A self-contained conversation: it runs under the instructions, tools, greeting and header the app starts it with (ASSISTANT_CHAT_START), is never stored among the person's conversations or remembered, shows no conversation, past-chat or memory buttons, and ignores the assistant's own replies."
+        @synonyms "private, one-off, scoped chat, own persona, not saved"
+        @tier "domain"
+    }
+    initial: idle
+
+    state idle {
+      INIT -> idle
+        (render-ui main {
+          children: (array/concat (array/concat [(if (or @config.ephemeral (!= @entity.scene.chatTitle "")) { type: stack, direction: horizontal, align: center, gap: sm, className: shrink-0, children: [{ type: avatar, src: (object/get @entity.scene chatAvatar ""), name: @entity.scene.chatTitle, size: md, className: (if (= @entity.scene.chatAvatar "") hidden "") }, { type: stack, direction: vertical, gap: none, children: [{ type: typography, variant: h4, content: @entity.scene.chatTitle }, { type: typography, variant: caption, content: @entity.scene.chatSubtitle }] }] } {
+            children: (array/concat [{
+              action: NEW_CHAT_CLICKED
+              aria-label: @config.newChatLabel
+              icon: message-square-plus
+              label: @config.newChatLabel
+              size: sm
+              type: button
+              variant: secondary
+            }] [] (array/map @config.actions (fn a { type: button, variant: ghost, size: sm, icon: @a.icon, aria-label: @a.label, action: ACTION_PICKED, actionPayload: { id: @a.id } })) (if (= @config.entryPoints none) [] [{
+              type: menu
+              position: bottom-end
+              trigger: { type: button, variant: ghost, size: sm, icon: ellipsis, aria-label: @config.moreLabel }
+              items: (array/concat [{ id: "chats", label: @config.chatsLabel, icon: history, event: OPEN_CHATS_CLICKED }, { id: "memory", label: @config.memoryLabel, icon: brain, event: OPEN_MEMORY_CLICKED }] (array/map @config.links (fn item { id: @item.href, label: @item.label, href: @item.href })))
+            }]))
+            align: center
+            className: shrink-0
+            direction: horizontal
+            gap: sm
+            justify: between
+            type: stack
+          }), {
+            activities: @entity.scene.entries
+            toolLabels: @config.toolLabels
+            className: flex-1
+            emptyTitle: @config.emptyTitle
+            idPrefix: agent-conversation
+            rawLlmPreferenceKey: agent-conversation-raw-llm
+            type: agent-chat-feed
+            working: @entity.scene.working
+          }] (array/concat (if (= @entity.scene.confirmAsk null) [] [{ type: stack, direction: vertical, gap: sm, className: "shrink-0 rounded-lg border border-primary bg-surface p-3", role: "alertdialog", aria-label: @config.confirmTitle, children: [{ type: typography, variant: caption, content: @config.confirmTitle }, { type: typography, variant: body, content: (default (object/get @entity.scene.confirmAsk says) "") }, { type: typography, variant: small, className: "font-mono break-all text-muted-foreground", content: (default (object/get @entity.scene.confirmAsk arguments) "") }, { type: stack, direction: horizontal, gap: sm, children: [{ type: button, variant: primary, size: sm, label: @config.confirmYesLabel, action: CONFIRM_YES }, { type: button, variant: ghost, size: sm, label: @config.confirmNoLabel, action: CONFIRM_NO }] }] }]) @config.aboveInput)) [{
+            focusRequest: (if (= @entity.scene.draft "") null { id: @entity.scene.draftNo, text: @entity.scene.draft })
+            placeholder: @config.placeholder
+            sendEvent: ASK
+            editFocus: @entity.scene.focus
+            type: chat-bar
+          }])
+          className: "h-full min-h-0 flex-1"
+          style: (if (= @config.pageHeight "") {} { height: @config.pageHeight })
+          direction: vertical
+          gap: sm
+          type: stack
+        })
+      AGENT_SESSION_SCENE -> idle when (= ?scene.view "chat")
+        (set @entity.scene ?scene)
+        (render-ui main {
+          children: (array/concat (array/concat [(if (or @config.ephemeral (!= @entity.scene.chatTitle "")) { type: stack, direction: horizontal, align: center, gap: sm, className: shrink-0, children: [{ type: avatar, src: (object/get @entity.scene chatAvatar ""), name: @entity.scene.chatTitle, size: md, className: (if (= @entity.scene.chatAvatar "") hidden "") }, { type: stack, direction: vertical, gap: none, children: [{ type: typography, variant: h4, content: @entity.scene.chatTitle }, { type: typography, variant: caption, content: @entity.scene.chatSubtitle }] }] } {
+            children: (array/concat [{
+              action: NEW_CHAT_CLICKED
+              aria-label: @config.newChatLabel
+              icon: message-square-plus
+              label: @config.newChatLabel
+              size: sm
+              type: button
+              variant: secondary
+            }] [] (array/map @config.actions (fn a { type: button, variant: ghost, size: sm, icon: @a.icon, aria-label: @a.label, action: ACTION_PICKED, actionPayload: { id: @a.id } })) (if (= @config.entryPoints none) [] [{
+              type: menu
+              position: bottom-end
+              trigger: { type: button, variant: ghost, size: sm, icon: ellipsis, aria-label: @config.moreLabel }
+              items: (array/concat [{ id: "chats", label: @config.chatsLabel, icon: history, event: OPEN_CHATS_CLICKED }, { id: "memory", label: @config.memoryLabel, icon: brain, event: OPEN_MEMORY_CLICKED }] (array/map @config.links (fn item { id: @item.href, label: @item.label, href: @item.href })))
+            }]))
+            align: center
+            className: shrink-0
+            direction: horizontal
+            gap: sm
+            justify: between
+            type: stack
+          }), {
+            activities: @entity.scene.entries
+            toolLabels: @config.toolLabels
+            className: flex-1
+            emptyTitle: @config.emptyTitle
+            idPrefix: agent-conversation
+            rawLlmPreferenceKey: agent-conversation-raw-llm
+            type: agent-chat-feed
+            working: @entity.scene.working
+          }] (array/concat (if (= @entity.scene.confirmAsk null) [] [{ type: stack, direction: vertical, gap: sm, className: "shrink-0 rounded-lg border border-primary bg-surface p-3", role: "alertdialog", aria-label: @config.confirmTitle, children: [{ type: typography, variant: caption, content: @config.confirmTitle }, { type: typography, variant: body, content: (default (object/get @entity.scene.confirmAsk says) "") }, { type: typography, variant: small, className: "font-mono break-all text-muted-foreground", content: (default (object/get @entity.scene.confirmAsk arguments) "") }, { type: stack, direction: horizontal, gap: sm, children: [{ type: button, variant: primary, size: sm, label: @config.confirmYesLabel, action: CONFIRM_YES }, { type: button, variant: ghost, size: sm, label: @config.confirmNoLabel, action: CONFIRM_NO }] }] }]) @config.aboveInput)) [{
+            focusRequest: (if (= @entity.scene.draft "") null { id: @entity.scene.draftNo, text: @entity.scene.draft })
+            placeholder: @config.placeholder
+            sendEvent: ASK
+            editFocus: @entity.scene.focus
+            type: chat-bar
+          }])
+          className: "h-full min-h-0 flex-1"
+          style: (if (= @config.pageHeight "") {} { height: @config.pageHeight })
+          direction: vertical
+          gap: sm
+          type: stack
+        })
+      AGENT_SESSION_SCENE -> idle when (= ?scene.view "chats")
+        (set @entity.scene ?scene)
+        (render-ui main {
+          children: [{
+            children: [{
+              action: BACK_TO_CHAT
+              aria-label: @config.backLabel
+              icon: arrow-left
+              label: @config.backLabel
+              size: sm
+              type: button
+              variant: ghost
+            }, {
+              content: @config.chatsLabel
+              type: typography
+              variant: h4
+            }]
+            align: center
+            className: shrink-0
+            direction: horizontal
+            gap: sm
+            type: stack
+          }, {
+            emptyMessage: @config.chatsEmptyTitle
+            entity: @entity.scene.chatRows
+            fields: []
+            gap: none
+            itemClickEvent: CHAT_PICKED
+            renderItem: (fn item {
+              children: [{
+                className: truncate
+                content: (if (= (default @item.title "") "") @config.untitledLabel @item.title)
+                type: typography
+                variant: body
+              }, {
+                color: muted
+                content: @item.lastActiveAt
+                format: date
+                type: typography
+                variant: caption
+              }]
+              direction: vertical
+              gap: none
+              type: stack
+            })
+            type: data-list
+            variant: compact
+          }]
+          className: "h-full min-h-0 flex-1 overflow-y-auto"
+          direction: vertical
+          gap: sm
+          type: stack
+        })
+      AGENT_SESSION_SCENE -> idle when (= ?scene.view "memory")
+        (set @entity.scene ?scene)
+        (render-ui main {
+          children: [{
+            children: [{
+              action: BACK_TO_CHAT
+              aria-label: @config.backLabel
+              icon: arrow-left
+              label: @config.backLabel
+              size: sm
+              type: button
+              variant: ghost
+            }, {
+              content: @config.memoryLabel
+              type: typography
+              variant: h4
+            }]
+            align: center
+            className: shrink-0
+            direction: horizontal
+            gap: sm
+            type: stack
+          }, {
+            emptyMessage: @config.memoryEmptyTitle
+            entity: @entity.scene.memoryRows
+            fields: []
+            gap: sm
+            itemClickEvent: MEMORY_PICKED
+            renderItem: (fn item {
+              children: [{
+                content: @item.content
+                type: typography
+                variant: body
+              }, {
+                color: muted
+                content: @item.createdAt
+                format: date
+                type: typography
+                variant: caption
+              }]
+              direction: vertical
+              gap: none
+              type: stack
+            })
+            type: data-list
+          }]
+          className: "h-full min-h-0 flex-1 overflow-y-auto"
+          direction: vertical
+          gap: sm
+          type: stack
+        })
+      NEW_CHAT_CLICKED -> idle
+        (emit SESSION_NEW_CHAT_PRESSED {  })
+      OPEN_CHATS_CLICKED -> idle
+        (emit SESSION_OPEN_CHATS_PRESSED {  })
+      OPEN_MEMORY_CLICKED -> idle
+        (emit SESSION_OPEN_MEMORY_PRESSED {  })
+      CHAT_PICKED -> idle
+        (emit SESSION_CHAT_OPEN_PRESSED { id: ?id, row: ?row })
+      MEMORY_PICKED -> idle
+        (emit SESSION_MEMORY_PRESSED { id: ?id, row: ?row })
+      ASK -> idle
+        (emit SESSION_ASK_PRESSED { message: ?message })
+      ACTION_PICKED -> idle
+        (emit SESSION_ACTION_PRESSED { id: ?id })
+      ELEMENT_SELECTED -> idle
+        (emit SESSION_ELEMENT_DISMISSED { focus: ?focus })
+      CONFIRM_YES -> idle
+        (emit SESSION_CONFIRM_YES_PRESSED {  })
+      CONFIRM_NO -> idle
+        (emit SESSION_CONFIRM_NO_PRESSED {  })
+      BACK_TO_CHAT -> idle
+        (emit SESSION_BACK_PRESSED {  })
+    }
+
+    listens {
+      AgentConversationModel.AGENT_SESSION_SCENE -> AGENT_SESSION_SCENE
+      AGENT_SESSION_SCENE {
+        scene : AgentConversationSceneView!
+      }
+        @description "The scene to draw."
+        @tier "presentation"
+      NEW_CHAT_CLICKED { }
+        @description "New conversation was pressed."
+        @tier "presentation"
+      OPEN_CHATS_CLICKED { }
+        @description "Past conversations was pressed."
+        @tier "presentation"
+      OPEN_MEMORY_CLICKED { }
+        @description "Memory was pressed."
+        @tier "presentation"
+      CHAT_PICKED {
+        id : string!
+        row : AgentChatRow
+      }
+        @description "A past conversation was picked."
+        @tier "presentation"
+      MEMORY_PICKED {
+        id : string!
+        row : AgentMemoryRow!
+      }
+        @description "A remembered note was picked."
+        @tier "presentation"
+      ASK {
+        message : string!
+      }
+        @description "The chat bar sent its text."
+        @tier "presentation"
+      ACTION_PICKED {
+        id : string!
+      }
+        @description "One of the header actions was pressed."
+        @tier "presentation"
+      ELEMENT_SELECTED {
+        focus : AgentFocus?
+      }
+        @description "The chat bar's focus was dismissed."
+        @tier "presentation"
+      CONFIRM_YES { }
+        @description "Confirm was pressed on the confirm card."
+        @tier "presentation"
+      CONFIRM_NO { }
+        @description "Cancel was pressed on the confirm card."
+        @tier "presentation"
+      BACK_TO_CHAT { }
+        @description "Back to the conversation was pressed."
+        @tier "presentation"
+    }
+
+    emits {
+      SESSION_NEW_CHAT_PRESSED -> external { }
+        @description "The person asked for a new conversation; AgentConversationModel starts it."
+        @tier "presentation"
+      SESSION_OPEN_CHATS_PRESSED -> external { }
+        @description "The person asked for past conversations."
+        @tier "presentation"
+      SESSION_OPEN_MEMORY_PRESSED -> external { }
+        @description "The person asked for what the assistant remembers."
+        @tier "presentation"
+      SESSION_CHAT_OPEN_PRESSED -> external {
+        id : string!
+        row : AgentChatRow
+      }
+        @description "The person picked a past conversation to reopen."
+        @tier "presentation"
+      SESSION_MEMORY_PRESSED -> external {
+        id : string!
+        row : AgentMemoryRow!
+      }
+        @description "The person picked a remembered note to ask about."
+        @tier "presentation"
+      SESSION_ASK_PRESSED -> external {
+        message : string!
+      }
+        @description "The person sent a message from the chat bar."
+        @tier "presentation"
+      SESSION_ACTION_PRESSED -> external {
+        id : string!
+      }
+        @description "The person pressed one of the header actions."
+        @tier "presentation"
+      SESSION_ELEMENT_DISMISSED -> external {
+        focus : AgentFocus?
+      }
+        @description "The person dismissed the chat bar's focus."
+        @tier "presentation"
+      SESSION_CONFIRM_YES_PRESSED -> external { }
+        @description "The person confirmed the tool call."
+        @tier "presentation"
+      SESSION_CONFIRM_NO_PRESSED -> external { }
+        @description "The person declined the tool call."
+        @tier "presentation"
+      SESSION_BACK_PRESSED -> external { }
+        @description "The person went back to the conversation."
+        @tier "presentation"
+    }
+  }
+
+  trait AgentSessionRasm -> AgentConversationRasmView [client] {
+    @description "The Rasm view of the conversation: turns the scene AgentConversationModel announces into what std-rasm parts paint. The thread (messages, errors, each tool step as a line under its tool label, and the confirm card's title, request and arguments as the last line) goes to the std-rasm-chat panel named by chatId (RASM_CHAT_MESSAGES, the persona's name as RASM_CHAT_TITLE); the past conversations and the remembered notes go to the std-rasm-list panels named by chatsListId and memoryListId (RASM_LIST_ROWS); a draft goes into the std-rasm-textfield named by composerId (RASM_TEXTFIELD_SET). It hands the presses back to the model: the composer's submit, a row of either list, new conversation, past conversations, memory, back, confirm and cancel."
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      AGENT_SESSION_SCENE -> ready when (and (!= ?scene.draftNo @entity.draftSeen) (!= ?scene.draft ""))
+        (set @entity.scene ?scene)
+        (set @entity.draftSeen ?scene.draftNo)
+        (set @entity.records (array/concat (let ((es ?scene.entries)) (array/map (array/range 0 (array/len @es)) (fn i (let ((e (array/nth @es @i))) { id: (str/concat "m" @i), side: (if (and (= (object/get @e type "") "message") (= (object/get @e role "assistant") "user")) "user" "agent"), text: (if (= (object/get @e type "") "message") (object/get @e content "") (if (= (object/get @e type "") "error") (object/get @e message "") (if (= (object/get @e type "") "tool_call") (str/concat (default (array/first (array/map (array/filter @config.toolLabels (fn l (= @l.tool (object/get @e tool "")))) (fn l @l.label))) (object/get @e tool "")) ": " (object/get @e argsText "")) (if (= (object/get @e type "") "tool_result") (str/concat (default (array/first (array/map (array/filter @config.toolLabels (fn l (= @l.tool (object/get @e tool "")))) (fn l @l.label))) (object/get @e tool "")) " - " (object/get @e resultText "")) (object/get @e content ""))))) })))) (if (= ?scene.confirmAsk null) [] [{ id: "confirm", side: "agent", text: (str/concat (default (object/get ?scene.confirmAsk says) "") "\n" (default (object/get ?scene.confirmAsk arguments) "")) }])))
+        (emit RASM_CHAT_MESSAGES { id: @config.chatId, messages: @entity.records })
+        (emit RASM_CHAT_TITLE { id: @config.chatId, title: ?scene.chatTitle })
+        (emit RASM_LIST_ROWS { id: @config.chatsListId, rows: (array/map ?scene.chatRows (fn r { id: @r.id, title: (default @r.title ""), titleKey: (if (= (default @r.title "") "") "untitled" ""), subtitle: (if (validate/required @r.lastActiveAt) (time/format @r.lastActiveAt "dd.MM.yyyy HH:mm" "local") "") })) })
+        (emit RASM_LIST_ROWS { id: @config.memoryListId, rows: (array/map ?scene.memoryRows (fn r { id: @r.id, title: @r.content, subtitle: (if (validate/required @r.createdAt) (time/format @r.createdAt "dd.MM.yyyy HH:mm" "local") "") })) })
+        (emit RASM_TEXTFIELD_SET { id: @config.composerId, text: ?scene.draft })
+      AGENT_SESSION_SCENE -> ready when (not (and (!= ?scene.draftNo @entity.draftSeen) (!= ?scene.draft "")))
+        (set @entity.scene ?scene)
+        (set @entity.draftSeen ?scene.draftNo)
+        (set @entity.records (array/concat (let ((es ?scene.entries)) (array/map (array/range 0 (array/len @es)) (fn i (let ((e (array/nth @es @i))) { id: (str/concat "m" @i), side: (if (and (= (object/get @e type "") "message") (= (object/get @e role "assistant") "user")) "user" "agent"), text: (if (= (object/get @e type "") "message") (object/get @e content "") (if (= (object/get @e type "") "error") (object/get @e message "") (if (= (object/get @e type "") "tool_call") (str/concat (default (array/first (array/map (array/filter @config.toolLabels (fn l (= @l.tool (object/get @e tool "")))) (fn l @l.label))) (object/get @e tool "")) ": " (object/get @e argsText "")) (if (= (object/get @e type "") "tool_result") (str/concat (default (array/first (array/map (array/filter @config.toolLabels (fn l (= @l.tool (object/get @e tool "")))) (fn l @l.label))) (object/get @e tool "")) " - " (object/get @e resultText "")) (object/get @e content ""))))) })))) (if (= ?scene.confirmAsk null) [] [{ id: "confirm", side: "agent", text: (str/concat (default (object/get ?scene.confirmAsk says) "") "\n" (default (object/get ?scene.confirmAsk arguments) "")) }])))
+        (emit RASM_CHAT_MESSAGES { id: @config.chatId, messages: @entity.records })
+        (emit RASM_CHAT_TITLE { id: @config.chatId, title: ?scene.chatTitle })
+        (emit RASM_LIST_ROWS { id: @config.chatsListId, rows: (array/map ?scene.chatRows (fn r { id: @r.id, title: (default @r.title ""), titleKey: (if (= (default @r.title "") "") "untitled" ""), subtitle: (if (validate/required @r.lastActiveAt) (time/format @r.lastActiveAt "dd.MM.yyyy HH:mm" "local") "") })) })
+        (emit RASM_LIST_ROWS { id: @config.memoryListId, rows: (array/map ?scene.memoryRows (fn r { id: @r.id, title: @r.content, subtitle: (if (validate/required @r.createdAt) (time/format @r.createdAt "dd.MM.yyyy HH:mm" "local") "") })) })
+      COMPOSER_SUBMITTED -> ready when (!= (default ?value "") "")
+        (emit SESSION_ASK_PRESSED { message: ?value })
+        (emit RASM_TEXTFIELD_SET { id: @config.composerId, text: "" })
+      CHAT_ROW_ACTION -> ready
+        (emit SESSION_CHAT_OPEN_PRESSED { id: ?id, row: (default (array/nth @entity.scene.chatRows ?index) { id: ?id }) })
+      MEMORY_ROW_ACTION -> ready
+        (emit SESSION_MEMORY_PRESSED { id: ?id, row: (default (array/nth @entity.scene.memoryRows ?index) { id: ?id, content: "" }) })
+      NEW_CHAT_TAPPED -> ready
+        (emit SESSION_NEW_CHAT_PRESSED {})
+      OPEN_CHATS_TAPPED -> ready
+        (emit SESSION_OPEN_CHATS_PRESSED {})
+      OPEN_MEMORY_TAPPED -> ready
+        (emit SESSION_OPEN_MEMORY_PRESSED {})
+      BACK_TAPPED -> ready
+        (emit SESSION_BACK_PRESSED {})
+      CONFIRM_YES_TAPPED -> ready
+        (emit SESSION_CONFIRM_YES_PRESSED {})
+      CONFIRM_NO_TAPPED -> ready
+        (emit SESSION_CONFIRM_NO_PRESSED {})
+    }
+
+    listens {
+      AgentConversationModel.AGENT_SESSION_SCENE -> AGENT_SESSION_SCENE
+      AGENT_SESSION_SCENE {
+        scene : AgentConversationSceneView!
+      }
+        @description "The scene to paint."
+        @tier "presentation"
+      COMPOSER_SUBMITTED {
+        value : string
+      }
+        @description "Enter was pressed in the composer text field (wire the field's submitted event to this)."
+        @tier "presentation"
+      CHAT_ROW_ACTION {
+        index : number!
+        id : string!
+      }
+        @description "A past conversation's row was activated in the std-rasm-list named by chatsListId (wire its action event to this)."
+        @tier "presentation"
+      MEMORY_ROW_ACTION {
+        index : number!
+        id : string!
+      }
+        @description "A remembered note's row was activated in the std-rasm-list named by memoryListId (wire its action event to this)."
+        @tier "presentation"
+      NEW_CHAT_TAPPED { }
+        @description "The new-conversation pressable was tapped."
+        @tier "presentation"
+      OPEN_CHATS_TAPPED { }
+        @description "The past-conversations pressable was tapped."
+        @tier "presentation"
+      OPEN_MEMORY_TAPPED { }
+        @description "The memory pressable was tapped."
+        @tier "presentation"
+      BACK_TAPPED { }
+        @description "The back pressable was tapped."
+        @tier "presentation"
+      CONFIRM_YES_TAPPED { }
+        @description "The confirm pressable was tapped."
+        @tier "presentation"
+      CONFIRM_NO_TAPPED { }
+        @description "The cancel pressable was tapped."
+        @tier "presentation"
+    }
+
+    emits {
+      RASM_CHAT_MESSAGES -> external {
+        id : string!
+        messages : [AgentRasmChatRecord]!
+      }
+        @description "The thread, steps and confirm card as the records a std-rasm-chat panel paints, oldest first."
+        @tier "presentation"
+      RASM_CHAT_TITLE -> external {
+        id : string!
+        title : string!
+      }
+        @description "The persona's or person's name for the panel's header; empty paints the panel's own title."
+        @tier "presentation"
+      RASM_LIST_ROWS -> external {
+        id : string!
+        rows : [AgentRasmListRow]!
+      }
+        @description "The rows of a std-rasm-list: the past conversations, or the remembered notes."
+        @tier "presentation"
+      RASM_TEXTFIELD_SET -> external {
+        id : string!
+        text : string!
+      }
+        @description "A draft into the composer text field, or the composer cleared after a send."
+        @tier "presentation"
+      SESSION_NEW_CHAT_PRESSED -> external { }
+        @description "The person asked for a new conversation."
+        @tier "presentation"
+      SESSION_OPEN_CHATS_PRESSED -> external { }
+        @description "The person asked for past conversations."
+        @tier "presentation"
+      SESSION_OPEN_MEMORY_PRESSED -> external { }
+        @description "The person asked for what the assistant remembers."
+        @tier "presentation"
+      SESSION_CHAT_OPEN_PRESSED -> external {
+        id : string!
+        row : AgentChatRow
+      }
+        @description "The person picked a past conversation to reopen."
+        @tier "presentation"
+      SESSION_MEMORY_PRESSED -> external {
+        id : string!
+        row : AgentMemoryRow!
+      }
+        @description "The person picked a remembered note to ask about."
+        @tier "presentation"
+      SESSION_ASK_PRESSED -> external {
+        message : string!
+      }
+        @description "The person sent the composer's text."
+        @tier "presentation"
+      SESSION_BACK_PRESSED -> external { }
+        @description "The person went back to the conversation."
+        @tier "presentation"
+      SESSION_CONFIRM_YES_PRESSED -> external { }
+        @description "The person confirmed the tool call."
+        @tier "presentation"
+      SESSION_CONFIRM_NO_PRESSED -> external { }
+        @description "The person declined the tool call."
+        @tier "presentation"
+    }
+
+    config {
+      chatId : string = "agent"
+        @label "Chat panel id"
+        @description "The id of the std-rasm-chat panel that paints the thread."
+        @tier "presentation"
+      composerId : string = "composer"
+        @label "Composer id"
+        @description "The id of the std-rasm-textfield the person types in."
+        @tier "presentation"
+      chatsListId : string = "chats"
+        @label "Past conversations list id"
+        @description "The id of the std-rasm-list that shows the past conversations."
+        @tier "presentation"
+      memoryListId : string = "memory"
+        @label "Memory list id"
+        @description "The id of the std-rasm-list that shows what the assistant remembers."
+        @tier "presentation"
+      toolLabels : [AgentToolLabel] = []
+        @label "Tool step labels"
+        @description "The short label each tool's steps are shown under, by tool address; a tool not listed shows its address."
+        @tier "presentation"
+    }
+  }
+
+  page "/agent-session" as AgentSessionPage -> AgentConversationModel, AgentConversation, AgentSessionRasm
 }
 
 orbital AgentSessionOrbital {
@@ -1868,6 +1506,14 @@ orbital AgentChatsOrbital {
     pendingCall : string @intrinsic @description "The tool call the person just confirmed or declined, while the conversation is read." = ""
     pendingAnswer : string @intrinsic @description "yes or no for pendingCall; empty when nothing is pending." = ""
     page : number @intrinsic @description "The page the list shows." = 1
+  }
+  entity AgentChatsScreen [runtime] {
+    id : string!
+    scene : AgentChatsSceneView = { status: "loading", rows: [], page: 1, totalPages: 1, error: "" }
+  }
+  entity AgentChatsRasmView [runtime] {
+    id : string!
+    scene : AgentChatsSceneView = { status: "loading", rows: [], page: 1, totalPages: 1, error: "" }
   }
   entity AgentChatRetentionLog [runtime] {
     id : string!
@@ -2299,18 +1945,13 @@ orbital AgentChatsOrbital {
     }
   }
 
-  trait AgentChatList -> @rebindable AgentChat {
+  trait AgentChatListModel -> @rebindable AgentChat {
+    @description "The model of the list of the person's past conversations: it fetches them page by page, most recently used first, and announces AGENT_CHATS_SCENE { scene } for the web view (AgentChatList) and the Rasm view (AgentChatListRasm) to draw. Opening one and starting a new one go out as the assistant contract's ASSISTANT_CHAT_SELECTED and ASSISTANT_NEW_CHAT."
     config {
       pageSize : number = 50
         @label "How many conversations per page?"
         @description "Conversations fetched per page request, most recently used first; the list's own pager loads later pages through REFETCH_PAGE."
         @synonyms "fetch limit, records per page, batch size, page limit"
-        @tier "presentation"
-      newChatLabel : string = (i18n/t "newChat")
-        @label "New conversation button"
-        @tier "presentation"
-      untitledLabel : string = (i18n/t "newChat")
-        @label "Name of a conversation with no messages yet"
         @tier "presentation"
     }
     initial: loading
@@ -2325,50 +1966,11 @@ orbital AgentChatsOrbital {
           offset: 0
           orderBy: "lastActiveAt:desc"
         })
-        (render-ui main { type: skeleton, variant: list, rows: 4 })
+        (emit AGENT_CHATS_SCENE { scene: { status: "loading", rows: [], page: 1, totalPages: 1, error: "" } })
       AgentChatsLoaded -> browsing
-        (render-ui main {
-          children: [{
-            action: NEW_CHAT_CLICKED
-            aria-label: @config.newChatLabel
-            className: w-full
-            icon: message-square-plus
-            label: @config.newChatLabel
-            type: button
-            variant: secondary
-          }, {
-            emptyDescription: (i18n/t "conversationsAppearHere")
-            emptyIcon: messages-square
-            emptyTitle: (i18n/t "noConversations")
-            entity: (array/sort ?data lastActiveAt desc)
-            itemClickEvent: OPEN_CHAT
-            renderItem: (fn item {
-              children: [{
-                className: truncate
-                content: (if (= (default @item.title "") "") @config.untitledLabel @item.title)
-                type: typography
-                variant: body
-              }]
-              direction: vertical
-              gap: none
-              type: stack
-            })
-            type: data-list
-            variant: compact
-          }, (if (> (math/ceil (/ ?totalCount @config.pageSize)) 1) {
-            currentPage: @entity.page
-            pageChangeEvent: REFETCH_PAGE
-            showPageSize: false
-            totalPages: (math/ceil (/ ?totalCount @config.pageSize))
-            type: pagination
-          } null)]
-          className: "h-full min-h-0 overflow-y-auto"
-          direction: vertical
-          gap: sm
-          type: stack
-        })
+        (emit AGENT_CHATS_SCENE { scene: { status: "list", rows: (array/sort ?data lastActiveAt desc), page: @entity.page, totalPages: (math/max 1 (math/ceil (/ ?totalCount @config.pageSize))), error: "" } })
       AgentChatsLoadFailed -> browsing
-        (render-ui main { message: ?error, title: (i18n/t "couldntLoadConversations"), type: alert, variant: error })
+        (emit AGENT_CHATS_SCENE { scene: { status: "failed", rows: [], page: @entity.page, totalPages: 1, error: (default ?error "") } })
     }
 
     state browsing {
@@ -2381,7 +1983,7 @@ orbital AgentChatsOrbital {
           offset: 0
           orderBy: "lastActiveAt:desc"
         })
-        (render-ui main { type: skeleton, variant: list, rows: 4 })
+        (emit AGENT_CHATS_SCENE { scene: { status: "loading", rows: [], page: 1, totalPages: 1, error: "" } })
       CHATS_CHANGED -> browsing
         (set @entity.page 1)
         (fetch AgentChat {
@@ -2392,46 +1994,7 @@ orbital AgentChatsOrbital {
           orderBy: "lastActiveAt:desc"
         })
       AgentChatsLoaded -> browsing
-        (render-ui main {
-          children: [{
-            action: NEW_CHAT_CLICKED
-            aria-label: @config.newChatLabel
-            className: w-full
-            icon: message-square-plus
-            label: @config.newChatLabel
-            type: button
-            variant: secondary
-          }, {
-            emptyDescription: (i18n/t "conversationsAppearHere")
-            emptyIcon: messages-square
-            emptyTitle: (i18n/t "noConversations")
-            entity: (array/sort ?data lastActiveAt desc)
-            itemClickEvent: OPEN_CHAT
-            renderItem: (fn item {
-              children: [{
-                className: truncate
-                content: (if (= (default @item.title "") "") @config.untitledLabel @item.title)
-                type: typography
-                variant: body
-              }]
-              direction: vertical
-              gap: none
-              type: stack
-            })
-            type: data-list
-            variant: compact
-          }, (if (> (math/ceil (/ ?totalCount @config.pageSize)) 1) {
-            currentPage: @entity.page
-            pageChangeEvent: REFETCH_PAGE
-            showPageSize: false
-            totalPages: (math/ceil (/ ?totalCount @config.pageSize))
-            type: pagination
-          } null)]
-          className: "h-full min-h-0 overflow-y-auto"
-          direction: vertical
-          gap: sm
-          type: stack
-        })
+        (emit AGENT_CHATS_SCENE { scene: { status: "list", rows: (array/sort ?data lastActiveAt desc), page: @entity.page, totalPages: (math/max 1 (math/ceil (/ ?totalCount @config.pageSize))), error: "" } })
       REFETCH_PAGE -> browsing
         (set @entity.page ?page)
         (fetch AgentChat {
@@ -2442,7 +2005,7 @@ orbital AgentChatsOrbital {
           orderBy: "lastActiveAt:desc"
         })
       AgentChatsLoadFailed -> browsing
-        (render-ui main { message: ?error, title: (i18n/t "couldntLoadConversations"), type: alert, variant: error })
+        (emit AGENT_CHATS_SCENE { scene: { status: "failed", rows: [], page: @entity.page, totalPages: 1, error: (default ?error "") } })
       OPEN_CHAT -> browsing
         (emit ASSISTANT_CHAT_SELECTED { chatId: ?id })
       NEW_CHAT_CLICKED -> browsing
@@ -2450,6 +2013,11 @@ orbital AgentChatsOrbital {
     }
 
     emits {
+      AGENT_CHATS_SCENE -> external {
+        scene : AgentChatsSceneView!
+      }
+        @description "What the conversation list shows now."
+        @tier "presentation"
       ASSISTANT_CHAT_SELECTED -> external {
         chatId : string!
       }
@@ -2474,6 +2042,12 @@ orbital AgentChatsOrbital {
     }
 
     listens {
+      AgentChatList.SESSION_CHATS_OPEN_PRESSED -> OPEN_CHAT
+      AgentChatListRasm.SESSION_CHATS_OPEN_PRESSED -> OPEN_CHAT
+      AgentChatList.SESSION_CHATS_NEW_PRESSED -> NEW_CHAT_CLICKED
+      AgentChatListRasm.SESSION_CHATS_NEW_PRESSED -> NEW_CHAT_CLICKED
+      AgentChatList.SESSION_CHATS_PAGE_PRESSED -> REFETCH_PAGE
+      AgentChatListRasm.SESSION_CHATS_PAGE_PRESSED -> REFETCH_PAGE
       *.ASSISTANT_CHATS_CHANGED -> CHATS_CHANGED
       CHATS_CHANGED {
       }
@@ -2498,6 +2072,191 @@ orbital AgentChatsOrbital {
     }
   }
 
+  trait AgentChatList -> @rebindable AgentChatsScreen {
+    @description "The web view of the list of past conversations: draws the scene AgentChatListModel announces (a skeleton while it loads, the conversations with their pager, or the failure) and hands the presses back to the model."
+    config {
+      newChatLabel : string = (i18n/t "newChat")
+        @label "New conversation button"
+        @tier "presentation"
+      untitledLabel : string = (i18n/t "newChat")
+        @label "Name of a conversation with no messages yet"
+        @tier "presentation"
+    }
+    initial: idle
+
+    state idle {
+      INIT -> idle
+        (render-ui main { type: skeleton, variant: list, rows: 4 })
+      AGENT_CHATS_SCENE -> idle when (= ?scene.status "loading")
+        (set @entity.scene ?scene)
+      AGENT_CHATS_SCENE -> idle when (= ?scene.status "list")
+        (set @entity.scene ?scene)
+        (render-ui main {
+          children: [{
+            action: NEW_CHAT_CLICKED
+            aria-label: @config.newChatLabel
+            className: w-full
+            icon: message-square-plus
+            label: @config.newChatLabel
+            type: button
+            variant: secondary
+          }, {
+            emptyDescription: (i18n/t "conversationsAppearHere")
+            emptyIcon: messages-square
+            emptyTitle: (i18n/t "noConversations")
+            entity: @entity.scene.rows
+            itemClickEvent: OPEN_CHAT
+            renderItem: (fn item {
+              children: [{
+                className: truncate
+                content: (if (= (default @item.title "") "") @config.untitledLabel @item.title)
+                type: typography
+                variant: body
+              }]
+              direction: vertical
+              gap: none
+              type: stack
+            })
+            type: data-list
+            variant: compact
+          }, (if (> @entity.scene.totalPages 1) {
+            currentPage: @entity.scene.page
+            pageChangeEvent: REFETCH_PAGE
+            showPageSize: false
+            totalPages: @entity.scene.totalPages
+            type: pagination
+          } null)]
+          className: "h-full min-h-0 overflow-y-auto"
+          direction: vertical
+          gap: sm
+          type: stack
+        })
+      AGENT_CHATS_SCENE -> idle when (= ?scene.status "failed")
+        (set @entity.scene ?scene)
+        (render-ui main { message: @entity.scene.error, title: (i18n/t "couldntLoadConversations"), type: alert, variant: error })
+      OPEN_CHAT -> idle
+        (emit SESSION_CHATS_OPEN_PRESSED { id: ?id, row: ?row })
+      NEW_CHAT_CLICKED -> idle
+        (emit SESSION_CHATS_NEW_PRESSED {})
+      REFETCH_PAGE -> idle
+        (emit SESSION_CHATS_PAGE_PRESSED { page: ?page })
+    }
+
+    listens {
+      AgentChatListModel.AGENT_CHATS_SCENE -> AGENT_CHATS_SCENE
+      AGENT_CHATS_SCENE {
+        scene : AgentChatsSceneView!
+      }
+        @description "The scene to draw."
+        @tier "presentation"
+      OPEN_CHAT {
+        id : string!
+        row : AgentChatRow
+      }
+        @description "A conversation was picked."
+        @tier "presentation"
+      NEW_CHAT_CLICKED { }
+        @description "New conversation was pressed."
+        @tier "presentation"
+      REFETCH_PAGE {
+        page : number!
+      }
+        @description "The pager asked for a page."
+        @tier "presentation"
+    }
+
+    emits {
+      SESSION_CHATS_OPEN_PRESSED -> external {
+        id : string!
+        row : AgentChatRow
+      }
+        @description "The person picked a past conversation."
+        @tier "presentation"
+      SESSION_CHATS_NEW_PRESSED -> external { }
+        @description "The person asked for a new conversation."
+        @tier "presentation"
+      SESSION_CHATS_PAGE_PRESSED -> external {
+        page : number!
+      }
+        @description "The person asked for another page of conversations."
+        @tier "presentation"
+    }
+  }
+
+  trait AgentChatListRasm -> AgentChatsRasmView [client] {
+    @description "The Rasm view of the list of past conversations: sends the scene's conversations to the std-rasm-list named by listId (RASM_LIST_ROWS, the title as the row and the last use as its second line) and hands a row, the new-conversation pressable and the previous and next page pressables back to AgentChatListModel."
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      AGENT_CHATS_SCENE -> ready
+        (set @entity.scene ?scene)
+        (emit RASM_LIST_ROWS { id: @config.listId, rows: (array/map ?scene.rows (fn r { id: @r.id, title: (default @r.title ""), titleKey: (if (= (default @r.title "") "") "untitled" ""), subtitle: (if (validate/required @r.lastActiveAt) (time/format @r.lastActiveAt "dd.MM.yyyy HH:mm" "local") "") })) })
+      ROW_ACTION -> ready
+        (emit SESSION_CHATS_OPEN_PRESSED { id: ?id, row: (default (array/nth @entity.scene.rows ?index) { id: ?id }) })
+      NEW_TAPPED -> ready
+        (emit SESSION_CHATS_NEW_PRESSED {})
+      NEXT_PAGE_TAPPED -> ready when (< @entity.scene.page @entity.scene.totalPages)
+        (emit SESSION_CHATS_PAGE_PRESSED { page: (+ @entity.scene.page 1) })
+      PREVIOUS_PAGE_TAPPED -> ready when (> @entity.scene.page 1)
+        (emit SESSION_CHATS_PAGE_PRESSED { page: (- @entity.scene.page 1) })
+    }
+
+    listens {
+      AgentChatListModel.AGENT_CHATS_SCENE -> AGENT_CHATS_SCENE
+      AGENT_CHATS_SCENE {
+        scene : AgentChatsSceneView!
+      }
+        @description "The scene to paint."
+        @tier "presentation"
+      ROW_ACTION {
+        index : number!
+        id : string!
+      }
+        @description "A conversation's row was activated in the std-rasm-list named by listId (wire its action event to this)."
+        @tier "presentation"
+      NEW_TAPPED { }
+        @description "The new-conversation pressable was tapped."
+        @tier "presentation"
+      NEXT_PAGE_TAPPED { }
+        @description "The next-page pressable was tapped; ignored on the last page."
+        @tier "presentation"
+      PREVIOUS_PAGE_TAPPED { }
+        @description "The previous-page pressable was tapped; ignored on the first page."
+        @tier "presentation"
+    }
+
+    emits {
+      RASM_LIST_ROWS -> external {
+        id : string!
+        rows : [AgentRasmListRow]!
+      }
+        @description "The past conversations as the rows of a std-rasm-list."
+        @tier "presentation"
+      SESSION_CHATS_OPEN_PRESSED -> external {
+        id : string!
+        row : AgentChatRow
+      }
+        @description "The person picked a past conversation."
+        @tier "presentation"
+      SESSION_CHATS_NEW_PRESSED -> external { }
+        @description "The person asked for a new conversation."
+        @tier "presentation"
+      SESSION_CHATS_PAGE_PRESSED -> external {
+        page : number!
+      }
+        @description "The person asked for another page of conversations."
+        @tier "presentation"
+    }
+
+    config {
+      listId : string = "chats"
+        @label "List id"
+        @description "The id of the std-rasm-list that shows the conversations."
+        @tier "presentation"
+    }
+  }
+
   trait AgentChatRetention = Lifecycle.traits.LifecycleRetention -> AgentChatRetentionLog {
     config {
       enabled: true
@@ -2507,5 +2266,5 @@ orbital AgentChatsOrbital {
     }
   }
 
-  page "/agent-session/chats" as AgentChatsPage -> AgentChatList, AgentChatKeeper, AgentChatRetention
+  page "/agent-session/chats" as AgentChatsPage -> AgentChatListModel, AgentChatList, AgentChatListRasm, AgentChatKeeper, AgentChatRetention
 }

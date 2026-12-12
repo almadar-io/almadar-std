@@ -1,0 +1,60 @@
+{
+ "atom": "../ui/core/atoms/std-event-log.lolo",
+ "trait": "EventLogRasm",
+ "cases": [
+  {
+   "id": "a viewing scene with a placed rect paints the log and reports its extent",
+   "entity": { "id": "r", "rect": { "x": 0, "y": 0, "w": 400, "h": 0 } },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "EVENT_LOG_SCENE",
+     "payload": { "scene": { "phase": "viewing", "rows": [{ "id": "e1", "title": "T", "description": "D", "date": "2026-01-01", "status": "active", "kind": "created" }], "chips": [{ "id": "", "label": "All", "icon": "list" }], "filterKind": "", "totalCount": 1, "page": 1, "pageSize": 20, "errorTitle": "", "errorMessage": "" } },
+     "expect": { "fired": true, "emits": [{ "event": "RASM_PAINT" }, { "event": "RASM_EXTENT" }] }
+    }
+   ]
+  },
+  {
+   "id": "control: an unplaced log paints nothing",
+   "entity": { "id": "r" },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "EVENT_LOG_SCENE",
+     "payload": { "scene": { "phase": "loading", "rows": [], "chips": [], "filterKind": "", "totalCount": 0, "page": 1, "pageSize": 20, "errorTitle": "", "errorMessage": "" } },
+     "expect": { "fired": true, "neverEmits": ["RASM_EXTENT"] }
+    }
+   ]
+  },
+  {
+   "id": "a press and release on a kind chip hands APPLY_FILTER_PRESSED with the chip id",
+   "entity": { "id": "r", "live": ["event-log:chip:approved"], "scene": { "phase": "viewing", "rows": [], "chips": [{ "id": "approved", "label": "Approved", "icon": "check-circle" }], "filterKind": "", "totalCount": 0, "page": 1, "pageSize": 20, "errorTitle": "", "errorMessage": "" } },
+   "steps": [
+    { "from": "ready", "event": "RASM_POINTER", "payload": { "kind": "down", "id": "event-log:chip:approved", "x": 1, "y": 1 }, "expect": { "fired": true, "neverEmits": ["APPLY_FILTER_PRESSED"] } },
+    { "from": "ready", "event": "RASM_POINTER", "payload": { "kind": "up", "id": "event-log:chip:approved", "x": 1, "y": 1 }, "expect": { "fired": true, "emits": [{ "event": "EVENT_LOG_HIT", "payload": { "id": "event-log:chip:approved" } }] } },
+    { "from": "ready", "event": "EVENT_LOG_HIT", "payload": { "id": "event-log:chip:approved" }, "expect": { "fired": true, "emits": [{ "event": "APPLY_FILTER_PRESSED", "payload": { "tabId": "approved" } }] } }
+   ]
+  },
+  {
+   "id": "control: a release on a chip that was never pressed hands nothing",
+   "entity": { "id": "r", "live": ["event-log:chip:approved"] },
+   "steps": [
+    { "from": "ready", "event": "RASM_POINTER", "payload": { "kind": "up", "id": "event-log:chip:approved", "x": 1, "y": 1 }, "expect": { "neverEmits": ["EVENT_LOG_HIT", "APPLY_FILTER_PRESSED"] } }
+   ]
+  },
+  {
+   "id": "activating Next hands REFETCH_PAGE_PRESSED with the next page",
+   "entity": { "id": "r", "live": ["event-log:next"], "scene": { "phase": "viewing", "rows": [], "chips": [], "filterKind": "", "totalCount": 50, "page": 1, "pageSize": 20, "errorTitle": "", "errorMessage": "" } },
+   "steps": [
+    { "from": "ready", "event": "EVENT_LOG_HIT", "payload": { "id": "event-log:next" }, "expect": { "fired": true, "emits": [{ "event": "REFETCH_PAGE_PRESSED", "payload": { "page": 2 } }] } }
+   ]
+  },
+  {
+   "id": "control: Previous on the first page is not live and hands nothing",
+   "entity": { "id": "r", "live": ["event-log:next"] },
+   "steps": [
+    { "from": "ready", "event": "EVENT_LOG_HIT", "payload": { "id": "event-log:prev" }, "expect": { "neverEmits": ["REFETCH_PAGE_PRESSED"] } }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,79 @@
+{
+ "atom": "net/atoms/std-rate-limiter.lolo",
+ "trait": "RateBucketRateLimiterModel",
+ "cases": [
+  {
+   "id": "an admitted request announces the open scene with the new count",
+   "config": { "enabled": true },
+   "entity": { "id": "b", "count": 0, "limit": 60, "window": 60, "resetIn": 60 },
+   "steps": [
+    {
+     "from": "open",
+     "event": "REQUEST",
+     "payload": { "requestId": 1 },
+     "expect": {
+      "fired": true,
+      "state": "open",
+      "emits": [
+       { "event": "ADMITTED", "payload": { "requestId": 1, "remaining": 59, "limit": 60, "window": 60 } },
+       { "event": "RATE_SCENE", "payload": { "scene": { "status": "open", "count": 1, "window": 60, "limit": 60, "resetIn": 60 } } }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: the request that reaches the limit announces the throttled scene",
+   "config": { "enabled": true },
+   "entity": { "id": "b", "count": 59, "limit": 60, "window": 60, "resetIn": 60 },
+   "steps": [
+    {
+     "from": "open",
+     "event": "REQUEST",
+     "payload": { "requestId": 2 },
+     "expect": {
+      "fired": true,
+      "state": "throttled",
+      "emits": [
+       { "event": "RATE_SCENE", "payload": { "scene": { "status": "throttled", "count": 60, "window": 60, "limit": 60, "resetIn": 60 } } }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "reset while throttled announces the open scene at zero",
+   "entity": { "id": "b", "count": 60, "limit": 60, "window": 60, "resetIn": 30 },
+   "steps": [
+    {
+     "from": "throttled",
+     "event": "RESET",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "state": "open",
+      "emits": [
+       { "event": "RATE_SCENE", "payload": { "scene": { "status": "open", "count": 0, "window": 60, "limit": 60, "resetIn": 60 } } }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: a refused limit announces no scene",
+   "entity": { "id": "b", "count": 0, "limit": 60, "window": 60, "resetIn": 60 },
+   "steps": [
+    {
+     "from": "open",
+     "event": "CONFIGURE",
+     "payload": { "limit": 0 },
+     "expect": {
+      "fired": true,
+      "emits": [{ "event": "CONFIGURE_REFUSED", "payload": { "limit": 0 } }],
+      "neverEmits": ["RATE_SCENE"]
+     }
+    }
+   ]
+  }
+ ]
+}

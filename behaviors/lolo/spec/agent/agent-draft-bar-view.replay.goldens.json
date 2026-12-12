@@ -1,0 +1,209 @@
+{
+  "atom": "agent/atoms/std-agent-draft.lolo",
+  "trait": "AgentDraftBar",
+  "note": "std-agent-draft AgentDraftBar draws the scene AgentDraftBarModel announces and hands Save and Discard presses back.",
+  "cases": [
+    {
+      "id": "a-scene-with-drafts-is-kept-and-drawn",
+      "steps": [
+        {
+          "from": "idle",
+          "event": "AGENT_DRAFT_SCENE",
+          "entity": {
+            "id": "v"
+          },
+          "payload": {
+            "scene": {
+              "drafts": [
+                {
+                  "id": "r1",
+                  "ownerId": "u1",
+                  "target": "lesson:g:c",
+                  "kind": "lesson",
+                  "title": "Tr1",
+                  "value": "New",
+                  "items": [
+                    {
+                      "label": "A",
+                      "refs": []
+                    }
+                  ],
+                  "createdAt": "2026-12-04T00:00:00Z"
+                }
+              ],
+              "pendingId": "r1"
+            }
+          },
+          "expect": {
+            "state": "idle",
+            "entity": {
+              "scene": {
+                "drafts": [
+                  {
+                    "id": "r1",
+                    "ownerId": "u1",
+                    "target": "lesson:g:c",
+                    "kind": "lesson",
+                    "title": "Tr1",
+                    "value": "New",
+                    "items": [
+                      {
+                        "label": "A",
+                        "refs": []
+                      }
+                    ],
+                    "createdAt": "2026-12-04T00:00:00Z"
+                  }
+                ],
+                "pendingId": "r1"
+              }
+            },
+            "exactEmits": [],
+            "effects": [
+              {
+                "type": "render-ui"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-an-empty-scene-clears-what-was-drawn",
+      "steps": [
+        {
+          "from": "idle",
+          "event": "AGENT_DRAFT_SCENE",
+          "entity": {
+            "id": "v",
+            "scene": {
+              "drafts": [
+                {
+                  "id": "r1",
+                  "ownerId": "u1",
+                  "target": "lesson:g:c",
+                  "kind": "lesson",
+                  "title": "Tr1",
+                  "value": "New",
+                  "items": [
+                    {
+                      "label": "A",
+                      "refs": []
+                    }
+                  ],
+                  "createdAt": "2026-12-04T00:00:00Z"
+                }
+              ],
+              "pendingId": ""
+            }
+          },
+          "payload": {
+            "scene": {
+              "drafts": [],
+              "pendingId": ""
+            }
+          },
+          "expect": {
+            "state": "idle",
+            "exactEmits": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "save-is-handed-to-the-model-as-save-pressed",
+      "steps": [
+        {
+          "from": "idle",
+          "event": "SAVE_DRAFT",
+          "entity": {
+            "id": "v",
+            "scene": {
+              "drafts": [
+                {
+                  "id": "r1",
+                  "ownerId": "u1",
+                  "target": "lesson:g:c",
+                  "kind": "lesson",
+                  "title": "Tr1",
+                  "value": "New",
+                  "items": [
+                    {
+                      "label": "A",
+                      "refs": []
+                    }
+                  ],
+                  "createdAt": "2026-12-04T00:00:00Z"
+                }
+              ],
+              "pendingId": ""
+            }
+          },
+          "payload": {
+            "id": "r1"
+          },
+          "expect": {
+            "state": "idle",
+            "exactEmits": [
+              {
+                "event": "SAVE_PRESSED",
+                "payload": {
+                  "id": "r1"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-discard-is-handed-over-as-discard-pressed-only",
+      "steps": [
+        {
+          "from": "idle",
+          "event": "DISCARD_DRAFT",
+          "entity": {
+            "id": "v",
+            "scene": {
+              "drafts": [
+                {
+                  "id": "r1",
+                  "ownerId": "u1",
+                  "target": "lesson:g:c",
+                  "kind": "lesson",
+                  "title": "Tr1",
+                  "value": "New",
+                  "items": [
+                    {
+                      "label": "A",
+                      "refs": []
+                    }
+                  ],
+                  "createdAt": "2026-12-04T00:00:00Z"
+                }
+              ],
+              "pendingId": ""
+            }
+          },
+          "payload": {
+            "id": "r1"
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "DISCARD_PRESSED",
+                "payload": {
+                  "id": "r1"
+                }
+              }
+            ],
+            "emitCounts": {
+              "SAVE_PRESSED": 0
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

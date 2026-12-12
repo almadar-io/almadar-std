@@ -1,0 +1,54 @@
+{
+  "atom": "../ui/core/atoms/std-tag-strip.lolo",
+  "trait": "TagStrip",
+  "cases": [
+    {
+      "id": "a typed or clicked tag is handed to the model as ADD_TAG_PRESSED",
+      "entity": { "id": "v" },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "ADD_TAG",
+          "payload": { "tag": "B" },
+          "expect": { "fired": true, "exactEmits": [{ "event": "ADD_TAG_PRESSED", "payload": { "tag": "B" } }] }
+        }
+      ]
+    },
+    {
+      "id": "a removed chip is handed to the model as REMOVE_TAG_PRESSED",
+      "entity": { "id": "v" },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "REMOVE_TAG",
+          "payload": { "tag": "B", "index": 1, "value": ["A"] },
+          "expect": { "fired": true, "exactEmits": [{ "event": "REMOVE_TAG_PRESSED", "payload": { "tag": "B", "index": 1, "value": ["A"] } }] }
+        }
+      ]
+    },
+    {
+      "id": "control: a ready scene draws and emits no press",
+      "entity": { "id": "v" },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "TAG_STRIP_SCENE",
+          "payload": { "scene": { "phase": "ready", "readOnly": false, "attached": [{ "id": "a", "name": "A" }], "available": [{ "id": "b", "name": "B" }], "error": "" } },
+          "expect": { "fired": true, "neverEmits": ["ADD_TAG_PRESSED", "REMOVE_TAG_PRESSED"] }
+        }
+      ]
+    },
+    {
+      "id": "control: an error scene draws and emits no press",
+      "entity": { "id": "v" },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "TAG_STRIP_SCENE",
+          "payload": { "scene": { "phase": "error", "readOnly": false, "attached": [], "available": [], "error": "boom" } },
+          "expect": { "fired": true, "state": "idle", "neverEmits": ["ADD_TAG_PRESSED", "REMOVE_TAG_PRESSED"] }
+        }
+      ]
+    }
+  ]
+}

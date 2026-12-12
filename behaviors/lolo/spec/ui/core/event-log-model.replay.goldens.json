@@ -1,0 +1,82 @@
+{
+ "atom": "../ui/core/atoms/std-event-log.lolo",
+ "trait": "EventLogModel",
+ "cases": [
+  {
+   "id": "a load announces a viewing scene with the sorted rows, the kind chips and the total",
+   "entity": { "id": "e", "filterKind": "", "eventLogPage": 1 },
+   "steps": [
+    {
+     "from": "loading",
+     "event": "EventLogLoaded",
+     "payload": { "data": [{ "id": "e1", "title": "T", "description": "D", "date": "2026-01-01", "kind": "created" }], "totalCount": 1 },
+     "expect": {
+      "fired": true,
+      "state": "viewing",
+      "emits": [
+       { "event": "EVENT_LOG_SCENE", "payload": { "scene": {
+         "phase": "viewing",
+         "rows": [{ "date": "2026-01-01", "description": "D", "id": "e1", "kind": "created", "status": "active", "title": "T" }],
+         "chips": [
+          { "icon": "list", "id": "", "label": "All" },
+          { "icon": "plus-circle", "id": "created", "label": "Created" },
+          { "icon": "edit-3", "id": "updated", "label": "Updated" },
+          { "icon": "check-circle", "id": "approved", "label": "Approved" },
+          { "icon": "x-circle", "id": "rejected", "label": "Rejected" }
+         ],
+         "filterKind": "",
+         "totalCount": 1,
+         "page": 1,
+         "pageSize": 20,
+         "errorTitle": "",
+         "errorMessage": ""
+        } } }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: a refresh failure while viewing notifies and announces no scene",
+   "entity": { "id": "e" },
+   "steps": [
+    {
+     "from": "viewing",
+     "event": "EventLogLoadFailed",
+     "payload": { "error": "boom" },
+     "expect": { "fired": true, "state": "viewing", "neverEmits": ["EVENT_LOG_SCENE"] }
+    }
+   ]
+  },
+  {
+   "id": "a failed load announces a failed scene with the error text",
+   "entity": { "id": "e" },
+   "steps": [
+    {
+     "from": "loading",
+     "event": "EventLogLoadFailed",
+     "payload": { "error": "boom" },
+     "expect": {
+      "fired": true,
+      "state": "error",
+      "emits": [
+       { "event": "EVENT_LOG_SCENE", "payload": { "scene": { "phase": "failed", "rows": [], "chips": [], "filterKind": "", "totalCount": 0, "page": 1, "pageSize": 20, "errorTitle": "Failed to load", "errorMessage": "boom" } } }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: a successful load announces no failed scene",
+   "entity": { "id": "e", "filterKind": "", "eventLogPage": 1 },
+   "steps": [
+    {
+     "from": "loading",
+     "event": "EventLogLoaded",
+     "payload": { "data": [], "totalCount": 0 },
+     "expect": { "fired": true, "state": "viewing" }
+    }
+   ]
+  }
+ ]
+}

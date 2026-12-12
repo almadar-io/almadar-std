@@ -1,0 +1,52 @@
+app session-two-conversations-spec [
+  version: "1.0.0",
+  description: "Two ordinary conversations on one page, each with its own model and view wired by trait name: a press in one reaches only its own model, and a scene from one model only repaints its own view."
+]
+
+orbital TwoConversationsSpec {
+  uses AgentSession from "std/behaviors/std-agent-session"
+
+  entity TwoHost [runtime] {
+    id : string!
+  }
+
+  trait ConvA = AgentSession.traits.AgentConversation {
+    listens {
+      ConvAModel.AGENT_SESSION_SCENE -> AGENT_SESSION_SCENE
+    }
+  }
+
+  trait ConvAModel = AgentSession.traits.AgentConversationModel {
+    listens {
+      ConvA.SESSION_ASK_PRESSED -> ASK
+      ConvA.SESSION_NEW_CHAT_PRESSED -> NEW_CHAT_CLICKED
+    }
+  }
+
+  trait ConvB = AgentSession.traits.AgentConversation {
+    listens {
+      ConvBModel.AGENT_SESSION_SCENE -> AGENT_SESSION_SCENE
+    }
+  }
+
+  trait ConvBModel = AgentSession.traits.AgentConversationModel {
+    listens {
+      ConvB.SESSION_ASK_PRESSED -> ASK
+      ConvB.SESSION_NEW_CHAT_PRESSED -> NEW_CHAT_CLICKED
+    }
+  }
+
+  trait TwoHostLayout -> TwoHost {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+        (render-ui main <Stack direction={vertical} gap={md}>
+          <trait.ConvA />
+          <trait.ConvB />
+        </Stack>)
+    }
+  }
+
+  page "/two" as TwoPage -> TwoHostLayout, ConvAModel, ConvA, ConvBModel, ConvB
+}

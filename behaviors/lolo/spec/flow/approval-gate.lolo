@@ -19,10 +19,12 @@ orbital ApprovalGateSpec {
     notes : string
     @invariant (or (and (!= @entity.status "approved") (!= @entity.status "denied")) (> @entity.decidedAt 0))
   }
-  expects trait ApprovalGateReview {
+  expects trait ApprovalGateModel {
     state idle { OPEN -> loading }
     state reviewing
     state denying
+  }
+  expects trait ApprovalGateReview {
     emits { APPROVE DENY }
   }
   expects page "/approvals/queue" -> ApprovalGateReview

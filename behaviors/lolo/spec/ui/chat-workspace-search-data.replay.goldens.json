@@ -1,0 +1,99 @@
+{
+  "atom": "ui/core/atoms/std-chat-workspace.lolo",
+  "trait": "SearchPanelData",
+  "note": "SearchPanelData reads the matching messages for SearchPanel and announces them as SEARCH_FED.",
+  "cases": [
+    {
+      "id": "a-search-request-reads-the-matching-messages",
+      "entity": {
+        "id": "x"
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "SEARCH_REQUESTED",
+          "payload": {
+            "value": "plan"
+          },
+          "expect": {
+            "state": "idle",
+            "effects": [
+              {
+                "type": "fetch",
+                "arg0": "WorkspaceMessage"
+              }
+            ]
+          },
+          "trait": "SearchPanelData"
+        }
+      ]
+    },
+    {
+      "id": "the-matches-are-announced-as-SEARCH_FED",
+      "entity": {
+        "id": "x"
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "SearchRowsLoaded",
+          "payload": {
+            "data": [
+              {
+                "id": "m1",
+                "content": "the plan"
+              }
+            ]
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "SEARCH_FED",
+                "payload": {
+                  "rows": [
+                    {
+                      "id": "m1",
+                      "content": "the plan"
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          "trait": "SearchPanelData"
+        }
+      ]
+    },
+    {
+      "id": "control-a-failed-search-announces-SEARCH_FAILED-not-SEARCH_FED",
+      "entity": {
+        "id": "x"
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "SearchLoadFailed",
+          "payload": {
+            "error": "denied"
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "SEARCH_FAILED",
+                "payload": {
+                  "error": "denied"
+                }
+              }
+            ],
+            "neverEmits": [
+              "SEARCH_FED"
+            ]
+          },
+          "trait": "SearchPanelData"
+        }
+      ]
+    }
+  ]
+}

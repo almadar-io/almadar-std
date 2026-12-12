@@ -1,0 +1,50 @@
+{
+ "atom": "../ui/core/atoms/std-board.lolo",
+ "trait": "BoardItemBoardRasm",
+ "cases": [
+  {
+   "id": "a-board-scene-sets-a-caption-row-and-the-cards-of-its-column",
+   "entity": { "id": "r" },
+   "steps": [
+    { "from": "shown", "event": "BOARD_SCENE",
+      "payload": { "phase": "board", "currentId": "", "errorKind": "none", "errorMessage": "",
+        "boards": [{ "key": "todo", "label": "To Do", "count": 2, "icon": "circle", "variant": "default", "items": [{ "id": "a", "title": "Card a", "description": "First" }, { "id": "b", "title": "Card b", "description": "Second" }] }] },
+      "expect": { "state": "shown", "emits": [
+        { "event": "RASM_STATE_SET", "payload": { "id": "boardState", "kind": "hidden" } },
+        { "event": "RASM_LIST_ROWS", "payload": { "id": "boardList", "rows": [
+          { "id": "col|todo", "title": "To Do (2)", "subtitle": "", "mark": "", "trailing": "", "selected": false },
+          { "id": "card|a", "title": "Card a", "subtitle": "First", "mark": "default", "trailing": "", "selected": false },
+          { "id": "card|b", "title": "Card b", "subtitle": "Second", "mark": "default", "trailing": "", "selected": false }] } },
+        { "event": "RASM_PRESS_SET", "payload": { "id": "boardAdd", "disabled": false } }] } }
+   ]
+  },
+  {
+   "id": "control-an-error-scene-shows-the-error-and-no-rows",
+   "entity": { "id": "r" },
+   "steps": [
+    { "from": "shown", "event": "BOARD_SCENE",
+      "payload": { "phase": "error", "currentId": "", "errorKind": "load", "errorMessage": "down", "boards": [] },
+      "expect": { "state": "shown", "emits": [
+        { "event": "RASM_STATE_SET", "payload": { "id": "boardState", "kind": "error", "body": "down" } },
+        { "event": "RASM_LIST_ROWS", "payload": { "id": "boardList", "rows": [] } },
+        { "event": "RASM_PRESS_SET", "payload": { "id": "boardAdd", "disabled": true } }] } }
+   ]
+  },
+  {
+   "id": "pressing-a-card-row-opens-that-card",
+   "entity": { "id": "r" },
+   "steps": [
+    { "from": "shown", "event": "BOARD_ROW_PRESSED", "payload": { "index": 1, "id": "card|a" },
+      "expect": { "fired": true, "state": "shown", "emits": [{ "event": "CARD_OPENED", "payload": { "id": "a" } }] } }
+   ]
+  },
+  {
+   "id": "control-pressing-a-caption-row-opens-nothing",
+   "entity": { "id": "r" },
+   "steps": [
+    { "from": "shown", "event": "BOARD_ROW_PRESSED", "payload": { "index": 0, "id": "col|todo" },
+      "expect": { "fired": false, "neverEmits": ["CARD_OPENED"] } }
+   ]
+  }
+ ]
+}

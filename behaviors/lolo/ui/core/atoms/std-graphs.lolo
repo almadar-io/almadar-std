@@ -1,7 +1,7 @@
 app std-graphs [
   locales: [en, ar, sl],
-  version: "2.0.0",
-  description: "std-graphs — embeddable chart atom. ITEMS_LOADED keeps the rows whose @config.filterField equals @config.filterValue (blank = all), groups them by @config.categoryField, or (timeAxis=true) by the @config.period bucket of @config.timeField (ISO text, or epoch milliseconds when @config.dateEncoding is epochMs) — rows without a time value (or, by category, without a category value) are left out unless @config.nullCategoryLabel names a bucket for them — and aggregates per bucket. Multi-series rendering via @config.series (preformatted ChartSeries shape). Histograms via chartType=histogram pass pre-binned @payload.data through unchanged. Stacked / 100% stacked bars via @config.stack. Post-process sort + limit. Clicking a data point emits UI:@config.drillEvent with { label, value, seriesLabel? }. Drop into a dashboard alongside std-stats / std-browse."
+  version: "2.1.0",
+  description: "std-graphs — embeddable chart atom, split into a model and a view. GraphItemModel holds the rows and the chart's shape: ITEMS_LOADED keeps the rows whose @config.filterField equals @config.filterValue (blank = all), groups them by @config.categoryField, or (timeAxis=true) by the @config.period bucket of @config.timeField (ISO text, or epoch milliseconds when @config.dateEncoding is epochMs) — rows without a time value (or, by category, without a category value) are left out unless @config.nullCategoryLabel names a bucket for them — and aggregates per bucket. Multi-series rendering via @config.series (preformatted ChartSeries shape). Histograms via chartType=histogram pass pre-binned @payload.data through unchanged. Stacked / 100% stacked bars via @config.stack. Post-process sort + limit. The model announces every change as GRAPH_SCENE { scene } (whether rows arrived, the chart type and look, the points, the series, stacking, time axis, height, legend and values). GraphItemGraph draws the scene as the web chart (a skeleton before any rows when there is nothing to plot) with the texts it owns: title, subtitle, the category display labels and the empty-state title, description and icon; clicking a data point emits UI:@config.drillEvent with { label, value, seriesLabel? }. Drop into a dashboard alongside std-stats / std-browse."
 ]
 orbital GraphItemOrbital {
     type GraphNumber = number
@@ -15,32 +15,44 @@ orbital GraphItemOrbital {
     chartData : [ChartPoint] @intrinsic @description "The data points used to render the chart." @synonyms "data, values, points" = []
   }
 
-  trait GraphItemGraph -> @rebindable GraphItem   [client]{
+  type GraphSceneView = {
+    loaded : boolean!
+    chartType : "bar" | "line" | "pie" | "area" | "donut" | "histogram" | "scatter"!
+    look : "bar-vertical" | "bar-horizontal" | "line" | "area" | "pie" | "donut" | "scatter" | "histogram"!
+    points : [ChartPoint]!
+    series : [SeriesSpec]!
+    stack : "none" | "stack" | "normalize"!
+    timeAxis : boolean!
+    period : "day" | "week" | "month" | "quarter" | "year"!
+    height : number!
+    showLegend : boolean!
+    showValues : boolean!
+  }
+
+  entity GraphItemView [runtime] {
+    id : string!
+    scene : GraphSceneView = { loaded: false, chartType: bar, look: "bar-vertical", points: [], series: [], stack: none, timeAxis: false, period: month, height: 280, showLegend: true, showValues: false }
+  }
+
+  trait GraphItemModel -> @rebindable GraphItem [client] {
+    @description "The chart mechanism with no drawing: it keeps the rows ITEMS_LOADED delivers, filters, groups, aggregates, sorts and limits them into points, and announces the chart as GRAPH_SCENE, which any view (web, Rasm) draws."
     initial: idle
 
     state idle {
-      INIT -> idle when (and (= (array/len @entity.chartData) 0) (= (array/len @config.series) 0))
-        (render-ui main { type: skeleton, variant: card, rows: 4 })
       INIT -> idle
-        (render-ui main {
+        (emit GRAPH_SCENE { scene: {
+          loaded: false
           chartType: @config.chartType
           look: (default @config.look (if (= @config.chartType bar) "bar-vertical" (if (= @config.chartType line) "line" (if (= @config.chartType area) "area" (if (= @config.chartType pie) "pie" (if (= @config.chartType donut) "donut" (if (= @config.chartType scatter) "scatter" "histogram")))))))
-          data: (array/map @entity.chartData (fn p { label: (object/get @config.categoryLabels @p.label @p.label), value: @p.value }))
-          drillEvent: @config.drillEvent
-          height: @config.height
+          points: @entity.chartData
           series: @config.series
-          showLegend: @config.showLegend
-          showValues: @config.showValues
           stack: @config.stack
-          subtitle: @config.subtitle
           timeAxis: @config.timeAxis
           period: @config.period
-          emptyTitle: @config.emptyTitle
-          emptyDescription: @config.emptyDescription
-          emptyIcon: @config.emptyIcon
-          title: @config.title
-          type: @config.viewPattern
-        })
+          height: @config.height
+          showLegend: @config.showLegend
+          showValues: @config.showValues
+        } })
       ITEMS_LOADED -> idle
         (let (
             (rows (if (= @config.filterField "") ?data (array/filter ?data (fn row (= (object/get @row @config.filterField) @config.filterValue)))))
@@ -55,25 +67,27 @@ orbital GraphItemOrbital {
         (set @entity.chartData (if @config.timeAxis (array/sort @entity.chartData label asc) @entity.chartData))
         (set @entity.chartData (if (!= @config.sortField none) (array/sort @entity.chartData @config.sortField @config.sortDir) @entity.chartData))
         (set @entity.chartData (if (> @config.limit 0) (array/take @entity.chartData @config.limit) @entity.chartData))
-        (render-ui main {
+        (emit GRAPH_SCENE { scene: {
+          loaded: true
           chartType: @config.chartType
           look: (default @config.look (if (= @config.chartType bar) "bar-vertical" (if (= @config.chartType line) "line" (if (= @config.chartType area) "area" (if (= @config.chartType pie) "pie" (if (= @config.chartType donut) "donut" (if (= @config.chartType scatter) "scatter" "histogram")))))))
-          data: (array/map @entity.chartData (fn p { label: (object/get @config.categoryLabels @p.label @p.label), value: @p.value }))
-          drillEvent: @config.drillEvent
-          height: @config.height
+          points: @entity.chartData
           series: @config.series
-          showLegend: @config.showLegend
-          showValues: @config.showValues
           stack: @config.stack
-          subtitle: @config.subtitle
           timeAxis: @config.timeAxis
           period: @config.period
-          emptyTitle: @config.emptyTitle
-          emptyDescription: @config.emptyDescription
-          emptyIcon: @config.emptyIcon
-          title: @config.title
-          type: @config.viewPattern
-        })
+          height: @config.height
+          showLegend: @config.showLegend
+          showValues: @config.showValues
+        } })
+    }
+
+    emits {
+      GRAPH_SCENE -> external {
+        scene : GraphSceneView!
+      }
+        @description "The chart changed: whether rows arrived, its type and look, the points, the series, stacking, time axis, height, legend and values, for a view to draw."
+        @tier "presentation"
     }
 
     listens {
@@ -150,10 +164,6 @@ orbital GraphItemOrbital {
         @label "No-category label"
         @description "Bucket name for rows whose categoryField is absent or blank; blank leaves such rows out of the chart"
         @tier "presentation"
-      categoryLabels : Map string string = {}
-        @label "Category labels"
-        @description "Display name for each category key (such as a stage key to its translated name); read only when rendering, so the names may be translated. A key without an entry shows as itself"
-        @tier "presentation"
       aggregation : "count" | "sum" | "avg" | "min" | "max" = count
         @label "Aggregation"
         @description "How values within a bucket combine into one number"
@@ -184,21 +194,6 @@ orbital GraphItemOrbital {
         @description "Keep only the first N points after sorting (0 = all)"
         @synonyms "user phrases: 'top 5' -> 5; 'top 10' -> 10; 'first 3' -> 3; 'all' / 'no limit' -> 0; 'show all' -> 0"
         @tier "presentation"
-      drillEvent : event = ""
-        @label "Drill event"
-        @description "Event emitted when a user clicks a chart point"
-        @synonyms "click-through navigation event. user phrases: 'on click navigate to X' / 'drill into X' / 'when clicked open X' -> X event name"
-        @tier "internal"
-      title : string = (i18n/t "distribution")
-        @label "Title"
-        @description "Heading shown above the chart"
-        @synonyms "the chart's header text. user phrases: 'rename to X' / 'title it X' / 'change the title to X' / 'call it X' -> X"
-        @tier "presentation"
-      subtitle : string = (i18n/t "countsPerCategory")
-        @label "Subtitle"
-        @description "Secondary line below the title"
-        @synonyms "secondary header below the title. user phrases: 'with subtitle X' / 'set subtitle to X' -> X"
-        @tier "presentation"
       height : number = 280
         @label "Chart height"
         @description "Pixel height of the rendered chart"
@@ -214,6 +209,86 @@ orbital GraphItemOrbital {
         @description "Render the numeric value on top of each data point"
         @synonyms "user phrases: 'show values' / 'show numbers on bars' / 'with data labels' / 'label the bars' -> true; 'hide values' / 'no labels' -> false"
         @tier "presentation"
+    }
+  }
+
+  trait GraphItemGraph -> GraphItemView [client] {
+    @description "The web view of std-graphs: draws the scene GraphItemModel announces as the chart pattern, or a skeleton while no rows have arrived and there is nothing to plot."
+    initial: idle
+
+    state idle {
+      INIT -> idle when (and (not @entity.scene.loaded) (= (array/len @entity.scene.points) 0) (= (array/len @entity.scene.series) 0))
+        (render-ui main { type: skeleton, variant: card, rows: 4 })
+      INIT -> idle when (not (and (not @entity.scene.loaded) (= (array/len @entity.scene.points) 0) (= (array/len @entity.scene.series) 0)))
+        (render-ui main {
+          chartType: @entity.scene.chartType
+          look: @entity.scene.look
+          data: (array/map @entity.scene.points (fn p { label: (object/get @config.categoryLabels @p.label @p.label), value: @p.value }))
+          drillEvent: @config.drillEvent
+          height: @entity.scene.height
+          series: @entity.scene.series
+          showLegend: @entity.scene.showLegend
+          showValues: @entity.scene.showValues
+          stack: @entity.scene.stack
+          subtitle: @config.subtitle
+          timeAxis: @entity.scene.timeAxis
+          period: @entity.scene.period
+          emptyTitle: @config.emptyTitle
+          emptyDescription: @config.emptyDescription
+          emptyIcon: @config.emptyIcon
+          title: @config.title
+          type: @config.viewPattern
+        })
+      GRAPH_SCENE -> idle when (and (not ?scene.loaded) (= (array/len ?scene.points) 0) (= (array/len ?scene.series) 0))
+        (set @entity.scene ?scene)
+        (render-ui main { type: skeleton, variant: card, rows: 4 })
+      GRAPH_SCENE -> idle when (not (and (not ?scene.loaded) (= (array/len ?scene.points) 0) (= (array/len ?scene.series) 0)))
+        (set @entity.scene ?scene)
+        (render-ui main {
+          chartType: @entity.scene.chartType
+          look: @entity.scene.look
+          data: (array/map @entity.scene.points (fn p { label: (object/get @config.categoryLabels @p.label @p.label), value: @p.value }))
+          drillEvent: @config.drillEvent
+          height: @entity.scene.height
+          series: @entity.scene.series
+          showLegend: @entity.scene.showLegend
+          showValues: @entity.scene.showValues
+          stack: @entity.scene.stack
+          subtitle: @config.subtitle
+          timeAxis: @entity.scene.timeAxis
+          period: @entity.scene.period
+          emptyTitle: @config.emptyTitle
+          emptyDescription: @config.emptyDescription
+          emptyIcon: @config.emptyIcon
+          title: @config.title
+          type: @config.viewPattern
+        })
+    }
+
+    listens {
+      GraphItemModel.GRAPH_SCENE -> GRAPH_SCENE
+      GRAPH_SCENE {
+        scene : GraphSceneView!
+      }
+        @description "The chart to draw."
+        @tier "presentation"
+    }
+
+    config {
+      title : string = (i18n/t "distribution")
+        @label "Title"
+        @description "Heading shown above the chart"
+        @synonyms "the chart's header text. user phrases: 'rename to X' / 'title it X' / 'change the title to X' / 'call it X' -> X"
+        @tier "presentation"
+      subtitle : string = (i18n/t "countsPerCategory")
+        @label "Subtitle"
+        @description "Secondary line below the title"
+        @synonyms "secondary header below the title. user phrases: 'with subtitle X' / 'set subtitle to X' -> X"
+        @tier "presentation"
+      categoryLabels : Map string string = {}
+        @label "Category labels"
+        @description "Display name for each category key (such as a stage key to its translated name); read only when rendering, so the names may be translated. A key without an entry shows as itself"
+        @tier "presentation"
       emptyTitle : string = ""
         @label "Empty chart title"
         @description "Title the chart shows when there is nothing to plot, naming what is missing; empty falls back to the shell default."
@@ -226,6 +301,11 @@ orbital GraphItemOrbital {
         @label "Empty chart icon"
         @description "Icon shown above the empty title."
         @tier "presentation"
+      drillEvent : event = ""
+        @label "Drill event"
+        @description "Event emitted when a user clicks a chart point"
+        @synonyms "click-through navigation event. user phrases: 'on click navigate to X' / 'drill into X' / 'when clicked open X' -> X event name"
+        @tier "internal"
       viewPattern : pattern = chart
         @label "Render pattern"
         @description "UI pattern used to draw the chart"
@@ -234,5 +314,5 @@ orbital GraphItemOrbital {
     }
   }
 
-  page "/graphitems" as GraphItemGraphPage -> GraphItemGraph
+  page "/graphitems" as GraphItemGraphPage -> GraphItemModel, GraphItemGraph
 }

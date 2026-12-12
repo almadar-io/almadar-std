@@ -8,8 +8,19 @@ type HttpHeader = { name : string!, value : string! }
 type StorageFile = { name : string, size : number, type : string, content : string }
 type StorageItem = { id : string, key : string, url : string, name : string, sizeBytes : number, mimeType : string }
 type StorageBatch = { files : [StorageFile]!, idx : number!, acl : string!, maxSize : number!, bucket : string!, items : [StorageItem]! }
+type RasmRect = { x : number!, y : number!, w : number!, h : number! }
+type RasmPlaced = { id : string!, rect : RasmRect!, rotate : number }
+type RasmCorners = { radius : [number]!, kind : "round" | "bevel" | "notch" | "scoop" }
+type RasmSpring = { stiffness : number!, damping : number! }
+type RasmTextParams = Map string string
+type RasmText = { id : string!, key : MessageKey?, text : string?, params : RasmTextParams?, x : number!, y : number!, z : number!, align : string!, baseline : string!, color : string?, font : string?, spring : RasmSpring?, width : number?, wrap : boolean?, measure : boolean?, role : string?, level : number? }
+type RasmShadow = { color : string!, blur : number!, offsetX : number, offsetY : number }
+type RasmBackdrop = { blur : number!, tint : string, saturate : number }
+type RasmLook = { fill : string, stroke : string, strokeWidth : number, corners : RasmCorners, shadow : RasmShadow, textColor : string, font : string, spring : RasmSpring, backdrop : RasmBackdrop }
 orbital UploadedImageOrbital {
   uses Storage from "std/behaviors/std-storage"
+  uses Skeleton from "std/behaviors/ui-skeleton"
+  uses Typography from "std/behaviors/ui-typography"
     type UploadBatchFile = { name : string!, size : number, type : string, content : string }
 
     type StoredImageItem = { id : string!, key : string, url : string, name : string, sizeBytes : number, mimeType : string }
@@ -36,10 +47,30 @@ orbital UploadedImageOrbital {
     parentId : string @description "Identifier of the parent resource this image belongs to." @synonyms "parent, reference, source"
     parentType : string @description "Identifies the type of the parent entity." @synonyms "parent, type, category"
     page : number @intrinsic @description "The page the list shows." = 1
+    sceneError : string @intrinsic @description "The reason the last load, upload or delete failed, as the view draws it." = ""
     uploadedAt : datetime @description "Timestamp indicating when the image was uploaded." @synonyms "date, timestamp, upload time"
   }
 
-  trait UploadedImageUpload -> UploadedImage {
+  entity UploadedImageRasmView [runtime] {
+    id : string!
+    phase : "loading" | "browsing" | "uploading" | "uploaded" | "failed" @description "The phase of the last scene." = "loading"
+    data : [UploadedImage] @description "The page of images of the last scene." = []
+    totalCount : number @description "How many images exist in all." = 0
+    totalPages : number @description "How many pages the images fill." = 1
+    page : number @description "The page the scene shows." = 1
+    error : string @description "The error of a failed scene." = ""
+    looks : Map string RasmLook @description "The announced look table." = {}
+    rect : RasmRect? @description "The rect RASM_PLACE gave the gallery, null until placed." = null
+    dir : "ltr" | "rtl" @description "The direction the surface announced; rtl mirrors the layout." = "ltr"
+    live : [string] @description "The ids of the controls a press may reach in the current scene." = []
+    pressed : string @description "The control a pointer press is on, empty for none." = ""
+    hover : string @description "The control under the pointer, empty for none." = ""
+    focus : string @description "The control assistive technology or the keyboard focused, empty for none." = ""
+    paints : number @description "Counts paints, so each paint in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
+  }
+
+  trait UploadedImageModel -> UploadedImage {
+    @description "The multi-image upload mechanism with no drawing: it loads a page of images, hands a dropped batch to storage, persists the stored addresses, deletes, pages, and announces every change as IMAGES_SCENE, which any view (web, Rasm) draws."
     initial: loading
 
     state loading {
@@ -50,50 +81,11 @@ orbital UploadedImageOrbital {
           limit: @config.pageSize
           offset: 0
         })
-        (render-ui main {
-          type: stack
-          direction: vertical
-          gap: lg
-          children: [{ type: skeleton, variant: header }, { type: skeleton, variant: grid, rows: 6 }]
-        })
+        (emit IMAGES_SCENE { phase: "loading", data: [], totalCount: 0, totalPages: 1, page: @entity.page, error: "" })
       UploadedImageLoaded -> browsing
-        (render-ui main {
-          children: [{
-            align: center
-            children: [{ name: image-plus, size: lg, type: icon }, {
-              content: @config.title
-              type: typography
-              variant: h3
-            }]
-            direction: horizontal
-            gap: sm
-            type: stack
-          }, { type: divider }, {
-            accept: @config.accept
-            action: UPLOAD
-            description: "or click to browse"
-            icon: image-plus
-            label: "Drop images here"
-            maxFiles: @config.maxImages
-            maxSize: @config.maxBytesPerImage
-            type: upload-drop-zone
-          }, { captionField: name, entity: ?data, srcField: url, type: media-gallery }, {
-            currentPage: @entity.page
-            pageChangeEvent: REFETCH_PAGE
-            showPageSize: false
-            totalPages: (math/max 1 (math/ceil (/ ?totalCount @config.pageSize)))
-            type: pagination
-          }]
-          direction: vertical
-          gap: md
-          type: stack
-        })
+        (emit IMAGES_SCENE { phase: "browsing", data: ?data, totalCount: ?totalCount, totalPages: (math/max 1 (math/ceil (/ ?totalCount @config.pageSize))), page: @entity.page, error: "" })
       UploadedImageLoadFailed -> error
-        (render-ui main {
-          message: ?error
-          type: alert
-          variant: error
-        })
+        (emit IMAGES_SCENE { phase: "failed", data: [], totalCount: 0, totalPages: 1, page: @entity.page, error: (default ?error "") })
     }
 
     state browsing {
@@ -104,12 +96,7 @@ orbital UploadedImageOrbital {
           limit: @config.pageSize
           offset: 0
         })
-        (render-ui main {
-          type: stack
-          direction: vertical
-          gap: lg
-          children: [{ type: skeleton, variant: header }, { type: skeleton, variant: grid, rows: 6 }]
-        })
+        (emit IMAGES_SCENE { phase: "loading", data: [], totalCount: 0, totalPages: 1, page: @entity.page, error: "" })
       UPLOAD -> uploading
         (emit STORAGE_UPLOAD_MANY {
           acl: "public"
@@ -117,23 +104,7 @@ orbital UploadedImageOrbital {
           files: ?files
           maxSize: @config.maxBytesPerImage
         })
-        (render-ui main {
-          align: center
-          children: [{
-            content: "Uploading images…"
-            type: typography
-            variant: h3
-          }, {
-            max: 100
-            progressType: linear
-            type: progress-bar
-            value: 0
-          }]
-          className: py-12
-          direction: vertical
-          gap: md
-          type: stack
-        })
+        (emit IMAGES_SCENE { phase: "uploading", data: [], totalCount: 0, totalPages: 1, page: @entity.page, error: "" })
       DELETE -> browsing
         (persist delete UploadedImage ?id {
           emit: { failure: UploadedImageDeleteFailed, success: UploadedImageDeleted }
@@ -145,12 +116,7 @@ orbital UploadedImageOrbital {
           limit: @config.pageSize
           offset: (* (- ?page 1) @config.pageSize)
         })
-        (render-ui main {
-          type: stack
-          direction: vertical
-          gap: lg
-          children: [{ type: skeleton, variant: header }, { type: skeleton, variant: grid, rows: 6 }]
-        })
+        (emit IMAGES_SCENE { phase: "loading", data: [], totalCount: 0, totalPages: 1, page: @entity.page, error: "" })
       UploadedImageDeleted -> loading
         (set @entity.page 1)
         (fetch UploadedImage {
@@ -159,11 +125,7 @@ orbital UploadedImageOrbital {
           offset: 0
         })
       UploadedImageDeleteFailed -> error
-        (render-ui main {
-          message: ?error
-          type: alert
-          variant: error
-        })
+        (emit IMAGES_SCENE { phase: "failed", data: [], totalCount: 0, totalPages: 1, page: @entity.page, error: (default ?error "") })
     }
 
     state uploading {
@@ -176,12 +138,7 @@ orbital UploadedImageOrbital {
           limit: @config.pageSize
           offset: 0
         })
-        (render-ui main {
-          type: stack
-          direction: vertical
-          gap: lg
-          children: [{ type: skeleton, variant: header }, { type: skeleton, variant: grid, rows: 6 }]
-        })
+        (emit IMAGES_SCENE { phase: "loading", data: [], totalCount: 0, totalPages: 1, page: @entity.page, error: "" })
       ;; The storage service owns the bytes; rows persist only the returned
       ;; addresses — ?items is shaped for this bulk create (url/name/sizeBytes/mimeType).
       UploadedImageStored -> uploading
@@ -195,29 +152,9 @@ orbital UploadedImageOrbital {
           limit: @config.pageSize
           offset: 0
         })
-        (render-ui main {
-          align: center
-          children: [{
-            color: success
-            name: check-circle
-            size: lg
-            type: icon
-          }, {
-            content: "Upload complete"
-            type: typography
-            variant: h3
-          }]
-          className: py-12
-          direction: vertical
-          gap: md
-          type: stack
-        })
+        (emit IMAGES_SCENE { phase: "uploaded", data: [], totalCount: 0, totalPages: 1, page: @entity.page, error: "" })
       UploadedImageUploadFailed -> error
-        (render-ui main {
-          message: ?error
-          type: alert
-          variant: error
-        })
+        (emit IMAGES_SCENE { phase: "failed", data: [], totalCount: 0, totalPages: 1, page: @entity.page, error: (default ?error "") })
     }
 
     state error {
@@ -228,44 +165,9 @@ orbital UploadedImageOrbital {
           limit: @config.pageSize
           offset: 0
         })
-        (render-ui main {
-          type: stack
-          direction: vertical
-          gap: lg
-          children: [{ type: skeleton, variant: header }, { type: skeleton, variant: grid, rows: 6 }]
-        })
+        (emit IMAGES_SCENE { phase: "loading", data: [], totalCount: 0, totalPages: 1, page: @entity.page, error: "" })
       UploadedImageLoaded -> browsing
-        (render-ui main {
-          children: [{
-            align: center
-            children: [{ name: image-plus, size: lg, type: icon }, {
-              content: @config.title
-              type: typography
-              variant: h3
-            }]
-            direction: horizontal
-            gap: sm
-            type: stack
-          }, { type: divider }, {
-            accept: @config.accept
-            action: UPLOAD
-            description: "or click to browse"
-            icon: image-plus
-            label: "Drop images here"
-            maxFiles: @config.maxImages
-            maxSize: @config.maxBytesPerImage
-            type: upload-drop-zone
-          }, { captionField: name, entity: ?data, srcField: url, type: media-gallery }, {
-            currentPage: @entity.page
-            pageChangeEvent: REFETCH_PAGE
-            showPageSize: false
-            totalPages: (math/max 1 (math/ceil (/ ?totalCount @config.pageSize)))
-            type: pagination
-          }]
-          direction: vertical
-          gap: md
-          type: stack
-        })
+        (emit IMAGES_SCENE { phase: "browsing", data: ?data, totalCount: ?totalCount, totalPages: (math/max 1 (math/ceil (/ ?totalCount @config.pageSize))), page: @entity.page, error: "" })
     }
 
     emits {
@@ -277,6 +179,16 @@ orbital UploadedImageOrbital {
       }
         @description "Ask the storage atom to store the batch."
         @tier "internal"
+      IMAGES_SCENE -> external {
+        phase : "loading" | "browsing" | "uploading" | "uploaded" | "failed"!
+        data : [UploadedImage]!
+        totalCount : number!
+        totalPages : number!
+        page : number!
+        error : string!
+      }
+        @description "The gallery changed: its phase, the page of images with their count, page count and page, and any error, for a view to draw."
+        @tier "presentation"
       UPLOAD {
         files : [UploadBatchFile]!
       }
@@ -324,6 +236,10 @@ orbital UploadedImageOrbital {
     }
 
     listens {
+      UploadedImageUpload.UPLOAD_PRESSED -> UPLOAD
+      UploadedImageUpload.PAGE_PRESSED -> REFETCH_PAGE
+      UploadedImageRasm.PAGE_PRESSED -> REFETCH_PAGE
+      UploadedImageRasm.DELETE_PRESSED -> DELETE
       REFETCH_PAGE {
         page : number!
       }
@@ -402,6 +318,173 @@ orbital UploadedImageOrbital {
         @description "Images fetched from the server per page request; the list's own pager loads later pages through REFETCH_PAGE."
         @synonyms "fetch limit, records per page, batch size, page limit"
         @tier "presentation"
+      maxBytesPerImage : number = 10485760
+        @label "Size limit (bytes)"
+        @description "Per-image upload size cap"
+        @tier "domain"
+      bucket : string = "images"
+        @label "Storage bucket"
+        @description "Object-storage bucket the batch uploads into"
+        @tier "domain"
+    }
+  }
+
+  trait UploadedImageHeaderSkeleton = Skeleton.traits.SkeletonRender -> UploadedImage {
+    config {
+      variant: header
+    }
+  }
+
+  trait UploadedImageGridSkeleton = Skeleton.traits.SkeletonRender -> UploadedImage {
+    config {
+      variant: grid
+      rows: 6
+    }
+  }
+
+  trait UploadedImageUploadingTitle = Typography.traits.TypographyRender -> UploadedImage {
+    config {
+      content: "Uploading images…"
+      variant: h3
+    }
+  }
+
+  trait UploadedImageUploadedTitle = Typography.traits.TypographyRender -> UploadedImage {
+    config {
+      content: "Upload complete"
+      variant: h3
+    }
+  }
+
+  trait UploadedImageUpload -> UploadedImage {
+    @description "The web view of std-image-upload-multi: draws the scene UploadedImageModel announces (skeleton, drop zone with gallery and pager, progress, completion, error) and hands the dropped files and the page change back to it."
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      IMAGES_SCENE -> idle when (== ?phase "loading")
+        (set @entity.page ?page)
+        (render-ui main {
+          type: stack
+          direction: vertical
+          gap: lg
+          children: [@trait.UploadedImageHeaderSkeleton, @trait.UploadedImageGridSkeleton]
+        })
+      IMAGES_SCENE -> idle when (== ?phase "browsing")
+        (set @entity.page ?page)
+        (render-ui main {
+          children: [{
+            align: center
+            children: [{ name: image-plus, size: lg, type: icon }, {
+              content: @config.title
+              type: typography
+              variant: h3
+            }]
+            direction: horizontal
+            gap: sm
+            type: stack
+          }, { type: divider }, {
+            accept: @config.accept
+            action: UPLOAD
+            description: "or click to browse"
+            icon: image-plus
+            label: "Drop images here"
+            maxFiles: @config.maxImages
+            maxSize: @config.maxBytesPerImage
+            type: upload-drop-zone
+          }, { captionField: name, entity: ?data, srcField: url, type: media-gallery }, {
+            currentPage: @entity.page
+            pageChangeEvent: PAGE_CLICK
+            showPageSize: false
+            totalPages: ?totalPages
+            type: pagination
+          }]
+          direction: vertical
+          gap: md
+          type: stack
+        })
+      IMAGES_SCENE -> idle when (== ?phase "uploading")
+        (set @entity.page ?page)
+        (render-ui main {
+          align: center
+          children: [@trait.UploadedImageUploadingTitle, {
+            max: 100
+            progressType: linear
+            type: progress-bar
+            value: 0
+          }]
+          className: py-12
+          direction: vertical
+          gap: md
+          type: stack
+        })
+      IMAGES_SCENE -> idle when (== ?phase "uploaded")
+        (set @entity.page ?page)
+        (render-ui main {
+          align: center
+          children: [{
+            color: success
+            name: check-circle
+            size: lg
+            type: icon
+          }, @trait.UploadedImageUploadedTitle]
+          className: py-12
+          direction: vertical
+          gap: md
+          type: stack
+        })
+      IMAGES_SCENE -> idle when (== ?phase "failed")
+        (set @entity.page ?page)
+        (set @entity.sceneError ?error)
+        (render-ui main {
+          message: @entity.sceneError
+          type: alert
+          variant: error
+        })
+      UPLOAD -> idle
+        (emit UPLOAD_PRESSED { files: ?files })
+      PAGE_CLICK -> idle
+        (emit PAGE_PRESSED { page: ?page })
+    }
+
+    listens {
+      UploadedImageModel.IMAGES_SCENE -> IMAGES_SCENE
+      IMAGES_SCENE {
+        phase : "loading" | "browsing" | "uploading" | "uploaded" | "failed"!
+        data : [UploadedImage]!
+        totalCount : number!
+        totalPages : number!
+        page : number!
+        error : string!
+      }
+        @description "The scene to draw."
+        @tier "presentation"
+      UPLOAD {
+        files : [UploadBatchFile]!
+      }
+        @description "The drop zone received a batch of files."
+        @tier "presentation"
+      PAGE_CLICK {
+        page : number!
+      }
+        @description "The pager asked for a page."
+        @tier "presentation"
+    }
+
+    emits {
+      UPLOAD_PRESSED -> external {
+        files : [UploadBatchFile]!
+      }
+        @description "The person dropped or picked files; UploadedImageModel answers UPLOAD."
+        @tier "presentation"
+      PAGE_PRESSED -> external {
+        page : number!
+      }
+        @description "The person asked for a page; UploadedImageModel answers REFETCH_PAGE."
+        @tier "presentation"
+    }
+
+    config {
       title : string = "Upload Images"
         @label "Section title"
         @description "Heading shown above the upload zone"
@@ -418,16 +501,272 @@ orbital UploadedImageOrbital {
         @label "MIME filter"
         @description "Browser accept filter for the file picker"
         @tier "domain"
-      bucket : string = "images"
-        @label "Storage bucket"
-        @description "Object-storage bucket the batch uploads into"
-        @tier "domain"
+    }
+  }
+
+  trait UploadedImageRasm -> UploadedImageRasmView [client] {
+    @description "The Rasm view of std-image-upload-multi: paints the scene UploadedImageModel announces on the Rasm canvas: the title, a grid of image tiles (the row's picture, its name and a Remove button each) and Previous and Next buttons when the images fill more than one page; a loading, uploading, completed or failed scene paints one caption. A Remove press is handed back as DELETE_PRESSED and a pager press as PAGE_PRESSED. The Rasm kit has no file picker, so a batch can only be dropped on the web view. Looks (prefix `lookSet`, default gallery): gallery/tile/idle, gallery/caption/idle and gallery/button/<idle|hovered|pressed|disabled>, each falling back to stack/card/idle or text/body/idle."
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      RASM_THEME -> ready
+        (set @entity.looks ?looks)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit IMAGES_PAINT { n: @entity.paints })
+      RASM_DIRECTION -> ready
+        (set @entity.dir ?direction)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit IMAGES_PAINT { n: @entity.paints })
+      RASM_PLACE -> ready when (array/some ?placed (fn p (= @p.id @config.id)))
+        (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) null @mine.rect)))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit IMAGES_PAINT { n: @entity.paints })
+      RASM_PLACE -> ready when (not (array/some ?placed (fn p (= @p.id @config.id))))
+      IMAGES_SCENE -> ready
+        (set @entity.phase ?phase)
+        (set @entity.data ?data)
+        (set @entity.totalCount ?totalCount)
+        (set @entity.totalPages ?totalPages)
+        (set @entity.page ?page)
+        (set @entity.error ?error)
+        (set @entity.pressed "")
+        (set @entity.live (if (= ?phase "browsing") (array/concat (array/map ?data (fn d (str/concat @config.id ":remove:" @d.id))) (array/concat (if (> ?page 1) [(str/concat @config.id ":prev")] []) (if (< ?page ?totalPages) [(str/concat @config.id ":next")] []))) []))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit IMAGES_PAINT { n: @entity.paints })
+      RASM_FOCUS -> ready
+        (set @entity.focus ?id)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit IMAGES_PAINT { n: @entity.paints })
+      RASM_POINTER -> ready when (and (= ?kind "enter") (array/includes @entity.live ?id))
+        (set @entity.hover ?id)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit IMAGES_PAINT { n: @entity.paints })
+      RASM_POINTER -> ready when (and (= ?kind "leave") (= @entity.hover ?id))
+        (set @entity.hover "")
+        (set @entity.paints (+ @entity.paints 1))
+        (emit IMAGES_PAINT { n: @entity.paints })
+      RASM_POINTER -> ready when (and (= ?kind "down") (array/includes @entity.live ?id))
+        (set @entity.pressed ?id)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit IMAGES_PAINT { n: @entity.paints })
+      RASM_POINTER -> ready when (and (= ?kind "up") (and (!= @entity.pressed "") (= ?id @entity.pressed)))
+        (let ((hit @entity.pressed) (row (array/find @entity.data (fn d (= @entity.pressed (str/concat @config.id ":remove:" @d.id))))))
+          (do
+            (set @entity.pressed "")
+            (set @entity.paints (+ @entity.paints 1))
+            (emit IMAGES_PAINT { n: @entity.paints })
+            (if (= @hit (str/concat @config.id ":prev")) (emit PAGE_PRESSED { page: (- @entity.page 1) }) null)
+            (if (= @hit (str/concat @config.id ":next")) (emit PAGE_PRESSED { page: (+ @entity.page 1) }) null)
+            (if (!= @row null) (emit DELETE_PRESSED { id: @row.id }) null)))
+      RASM_POINTER -> ready when (and (= ?kind "up") (and (!= @entity.pressed "") (!= ?id @entity.pressed)))
+        (set @entity.pressed "")
+        (set @entity.paints (+ @entity.paints 1))
+        (emit IMAGES_PAINT { n: @entity.paints })
+      RASM_ACTIVATE -> ready when (array/includes @entity.live ?id)
+        (let ((hit ?id) (row (array/find @entity.data (fn d (= ?id (str/concat @config.id ":remove:" @d.id))))))
+          (do
+            (if (= @hit (str/concat @config.id ":prev")) (emit PAGE_PRESSED { page: (- @entity.page 1) }) null)
+            (if (= @hit (str/concat @config.id ":next")) (emit PAGE_PRESSED { page: (+ @entity.page 1) }) null)
+            (if (!= @row null) (emit DELETE_PRESSED { id: @row.id }) null)))
+      RASM_ACTIVATE -> ready when (not (array/includes @entity.live ?id))
+
+      IMAGES_PAINT -> ready
+        (let (
+            (r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 }))
+            (rtl (= @entity.dir "rtl"))
+            (ph @entity.phase)
+          )
+          (if (<= @r.w 0)
+            (emit RASM_PAINT { n: ?n, id: @config.id, z: @config.z, nodes: [], texts: [] })
+            (let (
+                (base (default (object/get @entity.looks "text/body/idle" null) {}))
+                (cap (default (object/get @entity.looks (str/concat @config.lookSet "/caption/idle") null) @base))
+                (tileL (default (object/get @entity.looks (str/concat @config.lookSet "/tile/idle") null) (default (object/get @entity.looks "stack/card/idle" null) @base)))
+                (bIdle (default (object/get @entity.looks (str/concat @config.lookSet "/button/idle") null) @base))
+                (bHov (default (object/get @entity.looks (str/concat @config.lookSet "/button/hovered") null) @bIdle))
+                (bPress (default (object/get @entity.looks (str/concat @config.lookSet "/button/pressed") null) @bHov))
+                (bOff (default (object/get @entity.looks (str/concat @config.lookSet "/button/disabled") null) @bIdle))
+                (sa (if @rtl "right" "left"))
+                (gap @config.gap)
+                (tw @config.tileW)
+                (cols (math/max 1 (math/floor (/ (+ @r.w @gap) (+ @tw @gap)))))
+                (cellH (+ @tw (+ @config.capH (+ @config.btnH (+ 8 @gap)))))
+                (y0 (+ @r.y (+ @config.titleH @gap)))
+                (data @entity.data)
+                (n (array/len @data))
+                (browsing (= @ph "browsing"))
+                (nrows (math/ceil (/ @n @cols)))
+                (pagerY (+ @y0 (* @nrows @cellH)))
+                (paged (and @browsing (> @entity.totalPages 1)))
+                (prevId (str/concat @config.id ":prev"))
+                (nextId (str/concat @config.id ":next"))
+                (prevOn (array/includes @entity.live @prevId))
+                (nextOn (array/includes @entity.live @nextId))
+                (lkPrev (if (not @prevOn) @bOff (if (= @entity.pressed @prevId) @bPress (if (or (= @entity.hover @prevId) (= @entity.focus @prevId)) @bHov @bIdle))))
+                (lkNext (if (not @nextOn) @bOff (if (= @entity.pressed @nextId) @bPress (if (or (= @entity.hover @nextId) (= @entity.focus @nextId)) @bHov @bIdle))))
+                (prevX (if @rtl (- (+ @r.x @r.w) @config.btnW) @r.x))
+                (nextX (if @rtl (- (+ @r.x @r.w) (+ (* 2 @config.btnW) @gap)) (+ @r.x (+ @config.btnW @gap))))
+                (indX (if @rtl (- (+ @r.x @r.w) (* 2 (+ @config.btnW @gap))) (+ @r.x (* 2 (+ @config.btnW @gap)))))
+                (status (if (= @ph "loading") @config.loadingLabel (if (= @ph "uploading") @config.uploadingLabel (if (= @ph "uploaded") @config.uploadedLabel (if (= @ph "failed") @entity.error "")))))
+              )
+              (let (
+                  (tileNodes : [node] (if @browsing (array/flatten (array/map (array/range @n) (fn i (let (
+                      (img (array/nth @data @i))
+                      (col (math/mod @i @cols))
+                      (row (math/floor (/ @i @cols)))
+                      (tx (if @rtl (- (+ @r.x @r.w) (+ @tw (* @col (+ @tw @gap)))) (+ @r.x (* @col (+ @tw @gap)))))
+                      (ty (+ @y0 (* @row @cellH)))
+                      (rid (str/concat @config.id ":remove:" @img.id))
+                      (lk (if (= @entity.pressed @rid) @bPress (if (or (= @entity.hover @rid) (= @entity.focus @rid)) @bHov @bIdle)))
+                    )
+                    [{ type: draw-shape, id: (str/concat @config.id ":tile:" @img.id), shape: rect, anchor: "top-left", position: { x: @tx, y: @ty, z: @config.z }, width: @tw, height: (- @cellH @gap), fill: @tileL.fill, stroke: @tileL.stroke, strokeWidth: (default @tileL.strokeWidth 0), corners: @tileL.corners, shadow: @tileL.shadow, backdrop: @tileL.backdrop, spring: @tileL.spring, hit: false },
+                     { type: draw-sprite, id: (str/concat @config.id ":tile:" @img.id ":pic"), asset: { url: @img.url }, fit: "cover", anchor: "top-left", position: { x: @tx, y: @ty, z: @config.z }, width: @tw, height: @tw },
+                     { type: draw-shape, id: @rid, shape: rect, anchor: "top-left", position: { x: @tx, y: (+ @ty (+ @tw (+ @config.capH 8))), z: @config.z }, width: @tw, height: @config.btnH, fill: (default @lk.fill null), stroke: (default @lk.stroke null), strokeWidth: (default @lk.strokeWidth 0), corners: (default @lk.corners { radius: [8, 8, 8, 8], kind: "round" }), shadow: @lk.shadow, spring: @lk.spring, backdrop: @lk.backdrop, hit: true, semantic: { role: "button", labelledBy: (str/concat @rid ":label"), disabled: false, order: (+ @config.order @i), focused: (= @entity.focus @rid) } }])))) []))
+                  (pagerNodes : [node] (if @paged [{ type: draw-shape, id: @prevId, shape: rect, anchor: "top-left", position: { x: @prevX, y: @pagerY, z: @config.z }, width: @config.btnW, height: @config.btnH, fill: (default @lkPrev.fill null), stroke: (default @lkPrev.stroke null), strokeWidth: (default @lkPrev.strokeWidth 0), corners: (default @lkPrev.corners { radius: [8, 8, 8, 8], kind: "round" }), shadow: @lkPrev.shadow, spring: @lkPrev.spring, backdrop: @lkPrev.backdrop, hit: @prevOn, semantic: { role: "button", labelledBy: (str/concat @prevId ":label"), disabled: (not @prevOn), order: (+ @config.order @n), focused: (= @entity.focus @prevId) } }, { type: draw-shape, id: @nextId, shape: rect, anchor: "top-left", position: { x: @nextX, y: @pagerY, z: @config.z }, width: @config.btnW, height: @config.btnH, fill: (default @lkNext.fill null), stroke: (default @lkNext.stroke null), strokeWidth: (default @lkNext.strokeWidth 0), corners: (default @lkNext.corners { radius: [8, 8, 8, 8], kind: "round" }), shadow: @lkNext.shadow, spring: @lkNext.spring, backdrop: @lkNext.backdrop, hit: @nextOn, semantic: { role: "button", labelledBy: (str/concat @nextId ":label"), disabled: (not @nextOn), order: (+ @config.order (+ @n 1)), focused: (= @entity.focus @nextId) } }] []))
+                  (tileTexts : [RasmText] (if @browsing (array/flatten (array/map (array/range @n) (fn i (let (
+                      (img (array/nth @data @i))
+                      (col (math/mod @i @cols))
+                      (row (math/floor (/ @i @cols)))
+                      (tx (if @rtl (- (+ @r.x @r.w) (+ @tw (* @col (+ @tw @gap)))) (+ @r.x (* @col (+ @tw @gap)))))
+                      (ty (+ @y0 (* @row @cellH)))
+                      (rid (str/concat @config.id ":remove:" @img.id))
+                      (lk (if (= @entity.pressed @rid) @bPress (if (or (= @entity.hover @rid) (= @entity.focus @rid)) @bHov @bIdle)))
+                    )
+                    [{ id: (str/concat @config.id ":tile:" @img.id ":name"), text: (default @img.name ""), x: (+ @tx (/ @tw 2)), y: (+ @ty (+ @tw 4)), z: @config.z, align: "center", baseline: "top", width: @tw, wrap: false, measure: false, color: @cap.textColor, font: @cap.font, spring: @cap.spring, role: "text" },
+                     { id: (str/concat @rid ":label"), text: @config.removeLabel, x: (+ @tx (/ @tw 2)), y: (+ @ty (+ @tw (+ @config.capH (+ 8 (/ @config.btnH 2))))), z: @config.z, align: "center", baseline: "middle", wrap: false, measure: false, color: @lk.textColor, font: @lk.font, spring: @lk.spring, role: "text" }])))) []))
+                  (pagerTexts : [RasmText] (if @paged [{ id: (str/concat @prevId ":label"), text: @config.prevLabel, x: (+ @prevX (/ @config.btnW 2)), y: (+ @pagerY (/ @config.btnH 2)), z: @config.z, align: "center", baseline: "middle", wrap: false, measure: false, color: @lkPrev.textColor, font: @lkPrev.font, spring: @lkPrev.spring, role: "text" }, { id: (str/concat @nextId ":label"), text: @config.nextLabel, x: (+ @nextX (/ @config.btnW 2)), y: (+ @pagerY (/ @config.btnH 2)), z: @config.z, align: "center", baseline: "middle", wrap: false, measure: false, color: @lkNext.textColor, font: @lkNext.font, spring: @lkNext.spring, role: "text" }, { id: (str/concat @config.id ":page"), text: (str/concat "" @entity.page " / " @entity.totalPages), x: @indX, y: (+ @pagerY (/ @config.btnH 2)), z: @config.z, align: @sa, baseline: "middle", wrap: false, measure: false, color: @cap.textColor, font: @cap.font, spring: @cap.spring, role: "text" }] []))
+                  (texts : [RasmText] (array/concat [{ id: (str/concat @config.id ":title"), text: @config.title, x: (if @rtl (+ @r.x @r.w) @r.x), y: @r.y, z: @config.z, align: @sa, baseline: "top", width: @r.w, wrap: false, measure: false, color: @base.textColor, font: @base.font, spring: @base.spring, role: "heading", level: 2 }] (array/concat (if @browsing [] [{ id: (str/concat @config.id ":status"), text: @status, x: (if @rtl (+ @r.x @r.w) @r.x), y: @y0, z: @config.z, align: @sa, baseline: "top", width: @r.w, wrap: false, measure: false, color: @cap.textColor, font: @cap.font, spring: @cap.spring, role: "text" }]) (array/concat @tileTexts @pagerTexts))))
+                )
+                (do
+                  (emit RASM_PAINT { n: ?n, id: @config.id, z: @config.z, nodes: (array/concat @tileNodes @pagerNodes), texts: @texts })
+                  (emit RASM_EXTENT { n: ?n, id: @config.id, w: @r.w, h: (- (if @browsing (+ @pagerY (if @paged @config.btnH 0)) (+ @y0 @config.capH)) @r.y) }))))))
+    }
+
+    listens {
+      UploadedImageModel.IMAGES_SCENE -> IMAGES_SCENE
+      IMAGES_SCENE {
+        phase : "loading" | "browsing" | "uploading" | "uploaded" | "failed"!
+        data : [UploadedImage]!
+        totalCount : number!
+        totalPages : number!
+        page : number!
+        error : string!
+      }
+        @description "The scene to paint."
+        @tier "presentation"
+      RASM_THEME { name : string!  looks : Map string RasmLook! }
+        @description "Store the looks and repaint."
+      RASM_DIRECTION { direction : "ltr" | "rtl"! }
+        @description "The surface's reading direction: rtl mirrors the layout."
+      RASM_PLACE { placed : [RasmPlaced]!  n : number }
+        @description "Take this atom's rect when it is placed and repaint."
+      RASM_POINTER { kind : "down" | "up" | "enter" | "leave" | "move"!  id : string!  x : number!  y : number! }
+        @description "A press on a Remove or pager button released over it forwards its event."
+      RASM_FOCUS { id : string! }
+        @description "Mark the focused control and repaint."
+      RASM_ACTIVATE { id : string! }
+        @description "Assistive-technology or keyboard activation of a live button forwards its event."
+    }
+
+    emits {
+      IMAGES_PAINT -> internal {
+        n : number!
+      }
+        @description "Repaint from the stored scene, rect and looks."
+        @tier "internal"
+      RASM_PAINT -> external {
+        n : number!
+        id : string!
+        z : number!
+        nodes : [node]!
+        texts : [RasmText]!
+      }
+        @description "The title, the image tiles with their remove buttons and the pager as nodes with hit regions, and literal texts; the surface paints them."
+        @tier "primary"
+      RASM_EXTENT -> external {
+        n : number!
+        id : string!
+        w : number!
+        h : number!
+      }
+        @description "The total height of the laid-out gallery after each layout; a parent stack sizes this atom by it."
+        @tier "primary"
+      DELETE_PRESSED -> external {
+        id : string!
+      }
+        @description "The person pressed Remove on an image; UploadedImageModel answers DELETE."
+        @tier "presentation"
+      PAGE_PRESSED -> external {
+        page : number!
+      }
+        @description "The person pressed Previous or Next; UploadedImageModel answers REFETCH_PAGE."
+        @tier "presentation"
+    }
+
+    config {
+      id : string = "images"
+        @label "Id"
+        @description "The gallery's id: its RASM_PLACE key and the prefix of its control ids."
+        @tier "presentation"
+      lookSet : string = "gallery"
+        @label "Look set"
+        @description "The look prefix: <lookSet>/tile, caption and button states, each falling back to stack/card/idle or text/body/idle."
+        @tier "presentation"
+      z : number = 0
+        @label "Z"
+        @tier "presentation"
+      order : number = 0
+        @label "Focus order"
+        @description "Reading order of the first control; the others follow it."
+        @tier "presentation"
+      title : string = "Upload Images"
+        @label "Section title"
+        @description "Heading painted above the images"
+        @tier "presentation"
+      removeLabel : string = "Remove"
+        @label "Remove label"
+        @tier "presentation"
+      prevLabel : string = "Previous"
+        @label "Previous label"
+        @tier "presentation"
+      nextLabel : string = "Next"
+        @label "Next label"
+        @tier "presentation"
+      loadingLabel : string = "Loading images…"
+        @label "Loading caption"
+        @tier "presentation"
+      uploadingLabel : string = "Uploading images…"
+        @label "Uploading caption"
+        @tier "presentation"
+      uploadedLabel : string = "Upload complete"
+        @label "Uploaded caption"
+        @tier "presentation"
+      tileW : number = 140
+        @label "Tile width"
+        @description "The width in px of one image tile; the grid fits as many columns as the placed width holds."
+        @tier "presentation"
+      gap : number = 12
+        @label "Gap"
+        @tier "presentation"
+      titleH : number = 28
+        @label "Title height"
+        @tier "presentation"
+      capH : number = 20
+        @label "Caption height"
+        @tier "presentation"
+      btnW : number = 120
+        @label "Pager button width"
+        @tier "presentation"
+      btnH : number = 40
+        @label "Button height"
+        @tier "presentation"
     }
   }
 
   trait StorageClient = Storage.traits.StorageClient {
     listens {
-      UploadedImageUpload.STORAGE_UPLOAD_MANY -> STORAGE_DO_UPLOAD_MANY
+      UploadedImageModel.STORAGE_UPLOAD_MANY -> STORAGE_DO_UPLOAD_MANY
       STORAGE_UPLOAD -> input {
         bucket : string?
         key : string?
@@ -523,7 +862,7 @@ orbital UploadedImageOrbital {
   trait StorageTimeout = Storage.traits.StorageTimeout {}
   trait StorageRetry = Storage.traits.StorageRetry {}
 
-  page "/uploadedimages/upload" as UploadedImageUploadPage -> UploadedImageUpload, StorageClient
+  page "/uploadedimages/upload" as UploadedImageUploadPage -> UploadedImageModel, UploadedImageUpload, UploadedImageRasm, UploadedImageHeaderSkeleton, UploadedImageGridSkeleton, UploadedImageUploadingTitle, UploadedImageUploadedTitle, StorageClient
 
   page boot as UploadedImageStorageBoot -> StorageGate, StorageCall, StorageSigner, StorageKeyed, StorageHttp, StorageTimeout, StorageRetry
 }

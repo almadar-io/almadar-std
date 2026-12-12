@@ -6,6 +6,10 @@ app ui-calendar-grid [
 orbital CalendarGridOrbital {
     type CalendarGridLoaded = Event { data : [CalendarGridItem] } "CalendarGrid rows finished loading; payload.data holds the collection"
 
+  type CalendarGridSceneView = {
+    rows : [CalendarGridItem]!
+  }
+
   entity CalendarGridItem [runtime] {
     id : string!
     title : string = "Title"
@@ -14,94 +18,99 @@ orbital CalendarGridOrbital {
     color : string = "Color"
   }
 
-  trait CalendarGridRender -> @rebindable CalendarGridItem{
+  trait CalendarGridRenderModel -> @rebindable CalendarGridItem {
+    @description "The calendar grid's rows with no drawing: it reads them on INIT when selfFetch is on (or takes them from a composer's CalendarGridLoaded) and announces them as CALENDAR_GRID_SCENE, which the view draws."
     initial: idle
 
     state idle {
       INIT -> idle when @config.selfFetch
         (fetch CalendarGridItem { limit: @config.maxRows, emit: { failure: CalendarGridLoadFailed, success: CalendarGridLoaded } })
-        (render-ui main {
-          weekStart: @config.weekStart
-          timeSlots: @config.timeSlots
-          events: @entity
-          onSlotClick: @config.onSlotClick
-          onDayClick: @config.onDayClick
-          onEventClick: @config.onEventClick
-          className: @config.className
-          surface: @config.surface
-          longPressEvent: @config.longPressEvent
-          longPressPayload: @config.longPressPayload
-          swipeLeftEvent: @config.swipeLeftEvent
-          swipeRightEvent: @config.swipeRightEvent
-          dayWindow: @config.dayWindow
-          titleField: @config.titleField
-          startField: @config.startField
-          endField: @config.endField
-          colorField: @config.colorField
-          enter: @config.enter
-          enterDelay: @config.enterDelay
-          skeleton: @config.skeleton
-          aria-label: @config.ariaLabel
-          aria-labelledby: @config.ariaLabelledby
-          aria-describedby: @config.ariaDescribedby
-          aria-live: @config.ariaLive
-          aria-current: @config.ariaCurrent
-          aria-pressed: @config.ariaPressed
-          aria-expanded: @config.ariaExpanded
-          aria-selected: @config.ariaSelected
-          aria-hidden: @config.ariaHidden
-          aria-busy: @config.ariaBusy
-          role: @config.role
-          lang: @config.lang
-          dir: @config.dir
-          tabIndex: @config.tabIndex
-          type: calendar-grid
-        })
       INIT -> idle when (not @config.selfFetch)
-        (render-ui main {
-          weekStart: @config.weekStart
-          timeSlots: @config.timeSlots
-          events: @entity
-          onSlotClick: @config.onSlotClick
-          onDayClick: @config.onDayClick
-          onEventClick: @config.onEventClick
-          className: @config.className
-          surface: @config.surface
-          longPressEvent: @config.longPressEvent
-          longPressPayload: @config.longPressPayload
-          swipeLeftEvent: @config.swipeLeftEvent
-          swipeRightEvent: @config.swipeRightEvent
-          dayWindow: @config.dayWindow
-          titleField: @config.titleField
-          startField: @config.startField
-          endField: @config.endField
-          colorField: @config.colorField
-          enter: @config.enter
-          enterDelay: @config.enterDelay
-          skeleton: @config.skeleton
-          aria-label: @config.ariaLabel
-          aria-labelledby: @config.ariaLabelledby
-          aria-describedby: @config.ariaDescribedby
-          aria-live: @config.ariaLive
-          aria-current: @config.ariaCurrent
-          aria-pressed: @config.ariaPressed
-          aria-expanded: @config.ariaExpanded
-          aria-selected: @config.ariaSelected
-          aria-hidden: @config.ariaHidden
-          aria-busy: @config.ariaBusy
-          role: @config.role
-          lang: @config.lang
-          dir: @config.dir
-          tabIndex: @config.tabIndex
-          type: calendar-grid
-        })
       CalendarGridLoadFailed -> idle
         (notify error (str/concat "Couldn't load the calendar — " (default ?error "")))
       CalendarGridLoaded -> idle
+        (emit CALENDAR_GRID_SCENE { scene: { rows: @payload.data } })
+    }
+
+    emits {
+      CalendarGridLoadFailed {
+        error : string
+        code : string
+      }
+        @description "CalendarGrid rows could not be loaded."
+        @synonyms "error, failure, rejected"
+        @tier "internal"
+      CalendarGridLoaded
+        @description "CalendarGrid rows finished loading; payload.data holds the collection."
+        @synonyms "loaded, fetched, retrieved"
+        @tier "essential"
+      CALENDAR_GRID_SCENE -> external {
+        scene : CalendarGridSceneView!
+      }
+        @description "The rows the grid should draw."
+        @tier "presentation"
+    }
+
+    config {
+      selfFetch : boolean = true
+        @label "Fetch its own rows on mount?"
+        @description "true (default) = standalone mount self-populates on INIT. false = a composing atom owns the fetch and routes its loaded event here — suppresses the wrapper's own un-hydrated fetch so it cannot race the composer's."
+        @tier "internal"
+      maxRows : number = 500
+        @label "Most rows per load"
+        @description "Most rows one load reads."
+        @tier "policy"
+    }
+  }
+
+  trait CalendarGridRender -> @rebindable CalendarGridItem {
+    @description "The web view of the calendar grid: draws the rows CalendarGridRenderModel announces as the calendar-grid pattern."
+    initial: ready
+
+    state ready {
+      INIT -> ready
         (render-ui main {
           weekStart: @config.weekStart
           timeSlots: @config.timeSlots
-          events: @payload.data
+          events: @entity
+          onSlotClick: @config.onSlotClick
+          onDayClick: @config.onDayClick
+          onEventClick: @config.onEventClick
+          className: @config.className
+          surface: @config.surface
+          longPressEvent: @config.longPressEvent
+          longPressPayload: @config.longPressPayload
+          swipeLeftEvent: @config.swipeLeftEvent
+          swipeRightEvent: @config.swipeRightEvent
+          dayWindow: @config.dayWindow
+          titleField: @config.titleField
+          startField: @config.startField
+          endField: @config.endField
+          colorField: @config.colorField
+          enter: @config.enter
+          enterDelay: @config.enterDelay
+          skeleton: @config.skeleton
+          aria-label: @config.ariaLabel
+          aria-labelledby: @config.ariaLabelledby
+          aria-describedby: @config.ariaDescribedby
+          aria-live: @config.ariaLive
+          aria-current: @config.ariaCurrent
+          aria-pressed: @config.ariaPressed
+          aria-expanded: @config.ariaExpanded
+          aria-selected: @config.ariaSelected
+          aria-hidden: @config.ariaHidden
+          aria-busy: @config.ariaBusy
+          role: @config.role
+          lang: @config.lang
+          dir: @config.dir
+          tabIndex: @config.tabIndex
+          type: calendar-grid
+        })
+      CALENDAR_GRID_SCENE -> ready
+        (render-ui main {
+          weekStart: @config.weekStart
+          timeSlots: @config.timeSlots
+          events: ?scene.rows
           onSlotClick: @config.onSlotClick
           onDayClick: @config.onDayClick
           onEventClick: @config.onEventClick
@@ -137,6 +146,15 @@ orbital CalendarGridOrbital {
         })
     }
 
+    listens {
+      CalendarGridRenderModel.CALENDAR_GRID_SCENE -> CALENDAR_GRID_SCENE
+      CALENDAR_GRID_SCENE {
+        scene : CalendarGridSceneView!
+      }
+        @description "The scene to draw."
+        @tier "presentation"
+    }
+
     emits {
       @config.onSlotClick -> external {
         day : date
@@ -165,17 +183,6 @@ orbital CalendarGridOrbital {
         @tier "essential"
       @config.swipeRightEvent -> external { }
         @description "Event emitted on swipe right (prev week): UI:{swipeRightEvent}"
-        @tier "essential"
-      CalendarGridLoadFailed {
-        error : string
-        code : string
-      }
-        @description "CalendarGrid rows could not be loaded."
-        @synonyms "error, failure, rejected"
-        @tier "internal"
-      CalendarGridLoaded
-        @description "CalendarGrid rows finished loading; payload.data holds the collection."
-        @synonyms "loaded, fetched, retrieved"
         @tier "essential"
     }
 
@@ -322,16 +329,8 @@ orbital CalendarGridOrbital {
         @label "Tab Index"
         @description "0 puts the element in the Tab order; -1 makes it focusable only programmatically."
         @tier "presentation"
-      selfFetch : boolean = true
-        @label "Fetch its own rows on mount?"
-        @description "true (default) = standalone mount self-populates on INIT. false = a composing atom owns the fetch and routes its loaded event here — suppresses the wrapper's own un-hydrated fetch so it cannot race the composer's."
-        @tier "internal"
-      maxRows : number = 500
-        @label "Most rows per load"
-        @description "Most rows one load reads."
-        @tier "policy"
     }
   }
 
-  page "/calendar-grid" as CalendarGridPage -> CalendarGridRender
+  page "/calendar-grid" as CalendarGridPage -> CalendarGridRenderModel, CalendarGridRender
 }

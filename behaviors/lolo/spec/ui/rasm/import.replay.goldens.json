@@ -1,0 +1,54 @@
+{
+ "atom": "../ui/core/atoms/std-import.lolo",
+ "trait": "ImportMenuRasm",
+ "cases": [
+  {
+   "id": "a scene labels the trigger and fills the list",
+   "entity": { "id": "r" },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "IMPORT_SCENE",
+     "payload": { "scene": { "sources": [{ "id": "paste", "kind": "paste", "label": "Paste text" }], "picking": false } },
+     "expect": {
+      "fired": true,
+      "emits": [
+       { "event": "RASM_PRESS_SET", "payload": { "id": "importButton", "labelKey": "import" } },
+       { "event": "RASM_LIST_ROWS", "payload": { "id": "importList" } }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: pressing the trigger opens the overlay and picks nothing",
+   "entity": { "id": "r" },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "IMPORT_OPEN_PRESSED",
+     "payload": {},
+     "expect": { "fired": true, "emits": [{ "event": "RASM_OVERLAY_OPEN", "payload": { "id": "importOverlay" } }], "neverEmits": ["IMPORT_SOURCE_PRESSED"] }
+    }
+   ]
+  },
+  {
+   "id": "a pressed row hands the source back and closes the overlay",
+   "entity": { "id": "r", "scene": { "sources": [{ "id": "paste", "kind": "paste", "label": "Paste text" }], "picking": false } },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "IMPORT_ROW_PRESSED",
+     "payload": { "index": 0, "id": "paste" },
+     "expect": {
+      "fired": true,
+      "emits": [
+       { "event": "IMPORT_SOURCE_PRESSED", "payload": { "itemId": "paste", "label": "Paste text" } },
+       { "event": "RASM_OVERLAY_CLOSE", "payload": { "id": "importOverlay" } }
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}

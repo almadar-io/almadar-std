@@ -1,0 +1,71 @@
+{
+ "atom": "../ui/core/atoms/std-related.lolo",
+ "trait": "RelatedItemListModel",
+ "cases": [
+  {
+   "id": "loaded items announce a loaded scene with labelled rows and the page count",
+   "config": { "pageSize": 2, "labelField": "name" },
+   "entity": { "id": "r", "page": 1 },
+   "steps": [
+    {
+     "from": "loading",
+     "event": "RelatedItemLoaded",
+     "payload": { "data": [{ "id": "a", "name": "Alpha" }, { "id": "b", "name": "Beta" }], "totalCount": 5 },
+     "expect": {
+      "fired": true,
+      "state": "loaded",
+      "emits": [
+       { "event": "RELATED_SCENE", "payload": { "scene": { "phase": "loaded", "rows": [{ "id": "a", "name": "Alpha" }, { "id": "b", "name": "Beta" }], "page": 1, "totalPages": 3, "error": "" } } }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: a failed load announces an error scene and never a loaded one",
+   "entity": { "id": "r", "page": 1 },
+   "steps": [
+    {
+     "from": "loading",
+     "event": "RelatedItemLoadFailed",
+     "payload": { "error": "boom" },
+     "expect": {
+      "fired": true,
+      "state": "error",
+      "emits": [
+       { "event": "RELATED_SCENE", "payload": { "scene": { "phase": "error", "rows": [], "page": 1, "totalPages": 1, "error": "boom" } } }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a pressed row is recorded and announced as SELECT_RELATED",
+   "entity": { "id": "r", "page": 1 },
+   "steps": [
+    {
+     "from": "loaded",
+     "event": "ROW_PRESSED",
+     "payload": { "id": "a", "name": "Alpha" },
+     "expect": {
+      "fired": true,
+      "state": "loaded",
+      "emits": [{ "event": "SELECT_RELATED", "payload": { "id": "a", "name": "Alpha" } }]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: a row pressed while loading does not fire",
+   "entity": { "id": "r", "page": 1 },
+   "steps": [
+    {
+     "from": "loading",
+     "event": "ROW_PRESSED",
+     "payload": { "id": "a", "name": "Alpha" },
+     "expect": { "state": "loading", "neverEmits": ["SELECT_RELATED"] }
+    }
+   ]
+  }
+ ]
+}

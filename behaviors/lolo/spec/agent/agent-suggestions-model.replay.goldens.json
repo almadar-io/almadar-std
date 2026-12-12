@@ -1,0 +1,141 @@
+{
+ "atom": "agent/atoms/std-agent-suggestions.lolo",
+ "trait": "AgentSuggestionInboxModel",
+ "cases": [
+  {
+   "id": "loaded pending suggestions are announced newest first with the page count",
+   "config": { "pageSize": 2 },
+   "entity": { "id": "i", "ownerId": "u1", "page": 1, "expanded": [] },
+   "steps": [
+    {
+     "from": "open",
+     "event": "SuggestionsLoaded",
+     "payload": {
+      "totalCount": 5,
+      "data": [
+       { "id": "s1", "ownerId": "u1", "kind": "tip", "title": "Older", "body": "b1", "status": "pending", "createdAt": "2026-01-01T00:00:00Z" },
+       { "id": "s2", "ownerId": "u1", "kind": "tip", "title": "Resolved", "body": "b2", "status": "accepted", "createdAt": "2026-01-02T00:00:00Z" },
+       { "id": "s3", "ownerId": "u1", "kind": "tip", "title": "Newer", "body": "b3", "status": "pending", "createdAt": "2026-01-03T00:00:00Z" }
+      ]
+     },
+     "expect": {
+      "fired": true,
+      "state": "open",
+      "exactEmits": [
+       { "event": "SUGGESTIONS_SCENE", "payload": { "scene": { "open": true, "pages": 3, "page": 1, "expanded": [], "rows": [
+        { "id": "s3", "ownerId": "u1", "kind": "tip", "title": "Newer", "body": "b3", "status": "pending", "createdAt": "2026-01-03T00:00:00Z" },
+        { "id": "s1", "ownerId": "u1", "kind": "tip", "title": "Older", "body": "b1", "status": "pending", "createdAt": "2026-01-01T00:00:00Z" }
+       ] } } }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: nothing pending announces an open scene with no rows",
+   "config": { "pageSize": 2 },
+   "entity": { "id": "i", "ownerId": "u1", "page": 1, "expanded": [] },
+   "steps": [
+    {
+     "from": "open",
+     "event": "SuggestionsLoaded",
+     "payload": {
+      "totalCount": 1,
+      "data": [{ "id": "s2", "ownerId": "u1", "kind": "tip", "title": "Resolved", "status": "accepted", "createdAt": "2026-01-02T00:00:00Z" }]
+     },
+     "expect": {
+      "state": "open",
+      "exactEmits": [
+       { "event": "SUGGESTIONS_SCENE", "payload": { "scene": { "open": true, "rows": [], "pages": 1, "page": 1, "expanded": [] } } }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "closing hides the scene",
+   "entity": { "id": "i", "ownerId": "u1", "page": 1, "expanded": [] },
+   "steps": [
+    {
+     "from": "open",
+     "event": "CLOSE",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "state": "closed",
+      "exactEmits": [
+       { "event": "SUGGESTIONS_SCENE", "payload": { "scene": { "open": false, "rows": [], "pages": 0, "page": 1, "expanded": [] } } }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: closing a closed inbox does nothing",
+   "entity": { "id": "i", "ownerId": "u1", "page": 1, "expanded": [] },
+   "steps": [
+    {
+     "from": "closed",
+     "event": "CLOSE",
+     "payload": {},
+     "expect": { "fired": false, "state": "closed", "neverEmits": ["SUGGESTIONS_SCENE"] }
+    }
+   ]
+  },
+  {
+   "id": "an overlay that waits for OPEN announces a hidden scene on mount",
+   "config": { "showOnMount": false },
+   "entity": { "id": "i", "ownerId": "u1", "page": 1, "expanded": [] },
+   "steps": [
+    {
+     "from": "closed",
+     "event": "INIT",
+     "payload": {},
+     "expect": {
+      "state": "closed",
+      "exactEmits": [
+       { "event": "SUGGESTIONS_SCENE", "payload": { "scene": { "open": false, "rows": [], "pages": 0, "page": 1, "expanded": [] } } }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: an inbox that starts open does not hide its scene",
+   "config": { "showOnMount": true },
+   "entity": { "id": "i", "ownerId": "u1", "page": 1, "expanded": [] },
+   "steps": [
+    {
+     "from": "closed",
+     "event": "INIT",
+     "payload": {},
+     "expect": { "state": "open", "emits": [{ "event": "SuggestionsLoaded" }] }
+    }
+   ]
+  },
+  {
+   "id": "look again asks the agent",
+   "entity": { "id": "i", "ownerId": "u1", "page": 1, "expanded": [] },
+   "steps": [
+    {
+     "from": "open",
+     "event": "ANALYZE",
+     "payload": {},
+     "expect": { "fired": true, "exactEmits": [{ "event": "SUGGESTIONS_ANALYZE_REQUESTED", "payload": {} }] }
+    }
+   ]
+  },
+  {
+   "id": "control: look again does nothing while the inbox is closed",
+   "entity": { "id": "i", "ownerId": "u1", "page": 1, "expanded": [] },
+   "steps": [
+    {
+     "from": "closed",
+     "event": "ANALYZE",
+     "payload": {},
+     "expect": { "fired": false, "neverEmits": ["SUGGESTIONS_ANALYZE_REQUESTED"] }
+    }
+   ]
+  }
+ ]
+}

@@ -1,7 +1,7 @@
 app std-agent-suggestions [
   version: "1.0.0",
   locales: [en, ar, sl],
-  description: "std-agent-suggestions — an agent that proactively proposes things to the signed-in person, who accepts or dismisses each one. The agent proposes through one declared input, PROPOSE_SUGGESTION (its @description is the tool text): a kind, a title, a body that gives its reasoning, an optional action (a name the app routes) with a payload, an optional href, and a subject (what it is about). A suggestion's signature is kind:action:subject; a signature that was ever proposed to this person, accepted or dismissed included, is never stored again (SUGGESTION_DUPLICATE), and no more than `maxPending` wait at once (SUGGESTION_LIMIT_REACHED). `kinds` and `actions`, when listed, are the only values accepted (SUGGESTION_REJECTED). The agent runs on its own: any trait emitting SUGGESTIONS_TRIGGERED (or an app event routed into AgentSuggestionTrigger's TRIGGERED by re-binding that trait in the import body with `omit { AgentSuggestionTrigger }` and its own `listens`) asks for a run, and once `cooldownMinutes` have passed since this person's last run a second std-agent-tool-loop answers `prompt` with `tools` as the signed-in person — `quiet`, so it streams no live steps and toasts no failure, and its reply and failure are renamed PROACTIVE_REPLIED / PROACTIVE_FAILED so they never reach the assistant's chat. AgentSuggestionInbox lists the pending suggestions with Accept and Dismiss and an empty state that offers to look again (SUGGESTIONS_ANALYZE_REQUESTED). Accept stores accepted, emits SUGGESTION_ACCEPTED { action, payload, href, … } for the app to route (and navigates to `href` when the suggestion has one); Dismiss stores dismissed and emits SUGGESTION_DISMISSED. The inbox renders into `panelSlot`: `main` inline (the content of a std-panel-launcher), or `modal`/`drawer` opened with OPEN and closed with CLOSE (set std-app-layout's notificationClickEvent, or a topBarActions event, to SUGGESTIONS_OPEN_REQUESTED). Import the orbital once per app: `orbital Suggestions = Suggest.orbitals.AgentSuggestionsOrbital { entity MySuggestion  entities { AgentSuggestionRun: MySuggestionRun } config { … } }`, retargeting the records onto owner-scoped entities (`ownerId` a relation to your [identity] roster, with @read/@create/@update); a suggestion's proposer, inbox and trigger read only the rows whose ownerId is the signed-in person. PROPOSE_SUGGESTION's refusals (SUGGESTION_DUPLICATE, SUGGESTION_LIMIT_REACHED, SUGGESTION_REJECTED) are the agent's tool response; no trait listens to them. Suggestion kinds, actions and prompts are the app's vocabulary, declared in config.",
+  description: "std-agent-suggestions — an agent that proactively proposes things to the signed-in person, who accepts or dismisses each one. The agent proposes through one declared input, PROPOSE_SUGGESTION (its @description is the tool text): a kind, a title, a body that gives its reasoning, an optional action (a name the app routes) with a payload, an optional href, and a subject (what it is about). A suggestion's signature is kind:action:subject; a signature that was ever proposed to this person, accepted or dismissed included, is never stored again (SUGGESTION_DUPLICATE), and no more than `maxPending` wait at once (SUGGESTION_LIMIT_REACHED). `kinds` and `actions`, when listed, are the only values accepted (SUGGESTION_REJECTED). The agent runs on its own: any trait emitting SUGGESTIONS_TRIGGERED (or an app event routed into AgentSuggestionTrigger's TRIGGERED by re-binding that trait in the import body with `omit { AgentSuggestionTrigger }` and its own `listens`) asks for a run, and once `cooldownMinutes` have passed since this person's last run a second std-agent-tool-loop answers `prompt` with `tools` as the signed-in person — `quiet`, so it streams no live steps and toasts no failure, and its reply and failure are renamed PROACTIVE_REPLIED / PROACTIVE_FAILED so they never reach the assistant's chat. The inbox is split: AgentSuggestionInboxModel loads and resolves the suggestions and announces every change as SUGGESTIONS_SCENE; AgentSuggestionInbox is its web view and AgentSuggestionsRasm paints the same scene on the Rasm canvas (one page of cards with Accept and Dismiss, no pager), both handing presses back as ACCEPT_PRESSED, DISMISS_PRESSED, TOGGLE_PRESSED, ANALYZE_PRESSED, CLOSE_PRESSED and PAGE_PRESSED. The model emits SUGGESTION_ACCEPTED, SUGGESTION_DISMISSED, SUGGESTION_OPENED and SUGGESTIONS_ANALYZE_REQUESTED. The inbox lists the pending suggestions with Accept and Dismiss and an empty state that offers to look again (SUGGESTIONS_ANALYZE_REQUESTED). Accept stores accepted, emits SUGGESTION_ACCEPTED { action, payload, href, … } for the app to route (and navigates to `href` when the suggestion has one); Dismiss stores dismissed and emits SUGGESTION_DISMISSED. The inbox renders into `panelSlot`: `main` inline (the content of a std-panel-launcher), or `modal`/`drawer` opened with OPEN and closed with CLOSE (set std-app-layout's notificationClickEvent, or a topBarActions event, to SUGGESTIONS_OPEN_REQUESTED). Import the orbital once per app: `orbital Suggestions = Suggest.orbitals.AgentSuggestionsOrbital { entity MySuggestion  entities { AgentSuggestionRun: MySuggestionRun } config { … } }`, retargeting the records onto owner-scoped entities (`ownerId` a relation to your [identity] roster, with @read/@create/@update); a suggestion's proposer, inbox and trigger read only the rows whose ownerId is the signed-in person. PROPOSE_SUGGESTION's refusals (SUGGESTION_DUPLICATE, SUGGESTION_LIMIT_REACHED, SUGGESTION_REJECTED) are the agent's tool response; no trait listens to them. Suggestion kinds, actions and prompts are the app's vocabulary, declared in config.",
   net: { "api.openai.com:443": [tcp] },
 ]
 uses Lifecycle from "std/behaviors/std-lifecycle"
@@ -71,6 +71,22 @@ type SuggestionRow = {
   resolvedAt : instant
 }
 type SuggestionCrumb = { label : string!, href : string }
+type RasmRect = { x : number!, y : number!, w : number!, h : number! }
+type RasmPlaced = { id : string!, rect : RasmRect!, rotate : number }
+type RasmMaterial = { wgsl : string!, params : [number]!, live : boolean! }
+type RasmCorners = { radius : [number]!, kind : "round" | "bevel" | "notch" | "scoop" }
+type RasmSpring = { stiffness : number!, damping : number! }
+type RasmKeyframe = { at : number!, opacity : number, offsetY : number }
+type RasmAnimation = { durationMs : number!, startMs : number, loop : boolean!, keyframes : [RasmKeyframe]! }
+type RasmReveal = { startMs : number!, perGlyphMs : number!, durationMs : number! }
+type RasmHalo = { color : string!, width : number! }
+type RasmTextParams = Map string string
+type RasmText = { id : string!, key : MessageKey?, text : string?, runs : [RasmTextRun]?, params : RasmTextParams?, x : number!, y : number!, z : number!, align : string!, baseline : string!, color : string?, font : string?, spring : RasmSpring?, width : number?, wrap : boolean?, measure : boolean?, role : string?, level : number?, animation : RasmAnimation?, reveal : RasmReveal?, height : number?, fit : "none" | "shrink"?, minSize : number?, rotate : number?, vertical : boolean?, pivotX : number?, pivotY : number?, halo : RasmHalo? }
+type RasmShadow = { color : string!, blur : number!, offsetX : number, offsetY : number }
+type RasmBackdrop = { blur : number!, tint : string, saturate : number }
+type RasmLook = { fill : string, stroke : string, strokeWidth : number, corners : RasmCorners, shadow : RasmShadow, material : RasmMaterial, textColor : string, font : string, spring : RasmSpring, decor : string, backdrop : RasmBackdrop, on : string, backing : "none" | "halo" | "plate" }
+type RasmTextRun = { from : number!, to : number!, color : string?, weight : number?, italic : boolean?, family : string?, hit : string?, href : string? }
+type RasmMeasureItem = { id : string!, width : number!, height : number!, lines : number! }
 type RunRow = {
   id : string!
   ownerId : string!
@@ -239,6 +255,32 @@ orbital AgentSuggestionsOrbital {
     id : string!
   }
 
+  type SuggestionsSceneView = {
+    open : boolean!
+    rows : [SuggestionRow]!
+    pages : number!
+    page : number!
+    expanded : [string]!
+  }
+
+  entity AgentSuggestionInboxView [runtime] {
+    id : string!
+    scene : SuggestionsSceneView = { open: false, rows: [], pages: 0, page: 1, expanded: [] }
+  }
+
+  entity AgentSuggestionsRasmView [runtime] {
+    id : string!
+    scene : SuggestionsSceneView = { open: false, rows: [], pages: 0, page: 1, expanded: [] }
+    looks : Map string RasmLook @description "The announced look table." = {}
+    dir : "ltr" | "rtl" @description "The direction the surface announced; rtl mirrors the layout." = "ltr"
+    viewW : number @description "The surface width the cards are laid out in." = 720
+    viewH : number @description "The surface height the cards are laid out in." = 520
+    hover : string @description "The control id the pointer is over, empty when none." = ""
+    pressed : string @description "The control id a pointer down is held on, empty when none." = ""
+    focus : string @description "The control id with keyboard focus, empty when none." = ""
+    paints : number @description "Counts paints, so each paint in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
+  }
+
   trait AgentSuggestionProposer -> @rebindable AgentSuggestion {
     config {
       maxRows : number = 1000
@@ -395,7 +437,8 @@ orbital AgentSuggestionsOrbital {
     }
   }
 
-  trait AgentSuggestionInbox -> @rebindable AgentSuggestion {
+  trait AgentSuggestionInboxModel -> @rebindable AgentSuggestion {
+    @description "The suggestions inbox with no drawing: it loads the person's pending suggestions page by page, accepts or dismisses one, and announces every change as SUGGESTIONS_SCENE, which any view (web, Rasm) draws."
     config {
       pageSize : number = 20
         @label "How many suggestions per page?"
@@ -407,66 +450,9 @@ orbital AgentSuggestionsOrbital {
         @description "Most rows the lookup of the suggestion being accepted or dismissed may read. The lookup is by id, which matches at most one row; more means duplicate ids and the action is refused instead of acting on an arbitrary row."
         @synonyms "lookup cap, id lookup limit"
         @tier "policy"
-      heading : string = @config.title
-        @label "Inbox heading"
-        @description "Heading at the top of the inbox."
-        @synonyms "panel title, suggestions title"
-        @tier "presentation"
-      headingIcon : string = @config.icon
-        @label "Inbox icon"
-        @description "Lucide icon name shown beside the heading."
-        @synonyms "header icon"
-        @tier "presentation"
-      emptyHeading : string = @config.emptyTitle
-        @label "What shows when nothing is pending?"
-        @synonyms "empty state, no suggestions"
-        @tier "presentation"
-      emptyHint : string = @config.emptyDescription
-        @label "Hint under the empty heading"
-        @tier "presentation"
-      lookAgainLabel : string = @config.analyzeLabel
-        @label "Look-again button label"
-        @description "The empty inbox's button, which asks the agent to look again."
-        @synonyms "refresh, find suggestions, analyze"
-        @tier "presentation"
-      approveLabel : string = @config.acceptLabel
-        @label "Accept button label"
-        @synonyms "approve, yes, do it"
-        @tier "presentation"
-      declineLabel : string = @config.dismissLabel
-        @label "Dismiss button label"
-        @synonyms "reject, no thanks, hide"
-        @tier "presentation"
-      closeButtonLabel : string = @config.closeLabel
-        @label "Close button label"
-        @synonyms "back, hide"
-        @tier "presentation"
-      historyLinkLabel : string = @config.historyLabel
-        @label "Past-suggestions link label"
-        @synonyms "history, archive, earlier suggestions"
-        @tier "presentation"
-      historyLink : string = @config.historyHref
-        @label "Past-suggestions page"
-        @description "Where accepted and dismissed suggestions are listed; empty hides the link."
-        @tier "presentation"
-      inboxSlot : slot = @config.panelSlot
-        @label "Where the inbox renders"
-        @description "`main` inline; `modal` or `drawer` for an overlay opened with OPEN."
-        @tier "internal"
       showOnMount : boolean = @config.startOpen
         @label "Show the inbox as soon as it mounts?"
         @description "Off for an overlay that waits for OPEN."
-        @tier "presentation"
-      showMoreLabel : string = @config.expandLabel
-        @label "Show-more button label"
-        @synonyms "expand, read more"
-        @tier "presentation"
-      showLessLabel : string = @config.collapseLabel
-        @label "Show-less button label"
-        @synonyms "collapse, read less"
-        @tier "presentation"
-      showMoreFrom : number = @config.expandFrom
-        @label "Characters before show more appears"
         @tier "presentation"
     }
     initial: closed
@@ -482,7 +468,7 @@ orbital AgentSuggestionsOrbital {
           orderBy: "createdAt:desc"
         })
       INIT -> closed when (not @config.showOnMount)
-        (render-ui @config.inboxSlot null)
+        (emit SUGGESTIONS_SCENE { scene: { open: false, rows: [], pages: 0, page: 1, expanded: [] } })
       OPEN -> open
         (set @entity.page 1)
         (fetch AgentSuggestion {
@@ -496,7 +482,7 @@ orbital AgentSuggestionsOrbital {
 
     state open {
       INIT -> open when @config.showOnMount
-        (render-ui @config.inboxSlot null)
+        (emit SUGGESTIONS_SCENE { scene: { open: false, rows: [], pages: 0, page: 1, expanded: [] } })
         (set @entity.page 1)
         (fetch AgentSuggestion {
           filter: (and (= (object/get @entity ownerId) @user.id) (= (object/get @entity status) pending))
@@ -506,128 +492,13 @@ orbital AgentSuggestionsOrbital {
           orderBy: "createdAt:desc"
         })
       INIT -> closed when (not @config.showOnMount)
-        (render-ui @config.inboxSlot null)
+        (emit SUGGESTIONS_SCENE { scene: { open: false, rows: [], pages: 0, page: 1, expanded: [] } })
       SuggestionsLoaded -> open
-        (render-ui @config.inboxSlot {
-          children: [{
-            align: center
-            children: [{
-              align: center
-              children: [{ name: @config.headingIcon, size: lg, type: icon }, {
-                content: @config.heading
-                type: typography
-                variant: h3
-              }]
-              direction: horizontal
-              gap: sm
-              type: stack
-            }, (if (not (= @config.inboxSlot "main")) {
-              action: CLOSE
-              icon: x
-              label: @config.closeButtonLabel
-              type: button
-              variant: ghost
-            } null)]
-            direction: horizontal
-            gap: sm
-            justify: between
-            type: stack
-          }, { type: divider }, (if (= (array/len (array/sort (array/filter ?data (fn item (= @item.status "pending"))) createdAt desc)) 0) {
-            actionEvent: ANALYZE
-            actionLabel: @config.lookAgainLabel
-            description: @config.emptyHint
-            title: @config.emptyHeading
-            type: empty-state
-          } {
-            children: (array/map (array/sort (array/filter ?data (fn item (= @item.status "pending"))) createdAt desc) (fn item {
-              children: [{
-              children: [{
-                align: center
-                children: [{
-                  label: @item.kind
-                  size: sm
-                  type: badge
-                  variant: neutral
-                }]
-                direction: horizontal
-                gap: sm
-                type: stack
-              }, {
-                content: @item.title
-                type: typography
-                variant: h4
-              }, {
-              type: typography
-              variant: body
-              content: @item.body
-              overflow: (if (array/includes @entity.expanded @item.id) "wrap" "clamp-3")
-            }, (if (> (str/len (default @item.body "")) @config.showMoreFrom) {
-              action: TOGGLE_BODY
-              actionPayload: { id: @item.id }
-              label: (if (array/includes @entity.expanded @item.id) @config.showLessLabel @config.showMoreLabel)
-              size: sm
-              type: button
-              variant: ghost
-            } null), {
-                align: center
-                children: [{
-                  action: ACCEPT
-                  actionPayload: { id: @item.id }
-                  icon: check
-                  label: @config.approveLabel
-                  type: button
-                  variant: primary
-                }, {
-                  action: DISMISS
-                  actionPayload: { id: @item.id }
-                  icon: x
-                  label: @config.declineLabel
-                  type: button
-                  variant: ghost
-                }]
-                direction: horizontal
-                gap: sm
-                type: stack
-              }]
-              direction: vertical
-              gap: sm
-              type: stack
-            }]
-              type: card
-            }))
-            direction: vertical
-            gap: sm
-            type: stack
-          }), (if (> (math/ceil (/ ?totalCount @config.pageSize)) 1) {
-            currentPage: @entity.page
-            pageChangeEvent: REFETCH_PAGE
-            showPageSize: false
-            totalPages: (math/ceil (/ ?totalCount @config.pageSize))
-            type: pagination
-          } null), (if (not (= @config.historyLink "")) {
-            href: @config.historyLink
-            label: @config.historyLinkLabel
-            size: sm
-            type: button
-            variant: ghost
-          } null)]
-          className: "max-h-[60vh] overflow-y-auto"
-          direction: vertical
-          gap: md
-          type: stack
-        })
+        (emit SUGGESTIONS_SCENE { scene: { open: true, rows: (array/sort (array/filter ?data (fn item (= @item.status "pending"))) createdAt desc), pages: (math/ceil (/ ?totalCount @config.pageSize)), page: @entity.page, expanded: @entity.expanded } })
       SuggestionsLoadFailed -> open
-        (render-ui toast {
-          message: ?error
-          type: alert
-          variant: error
-        })
+        (notify error (default ?error ""))
       SuggestionResolveFailed -> open
-        (render-ui toast {
-          message: ?error
-          type: alert
-          variant: error
-        })
+        (notify error (default ?error ""))
       REFETCH_PAGE -> open
         (set @entity.page ?page)
         (fetch AgentSuggestion {
@@ -753,7 +624,7 @@ orbital AgentSuggestionsOrbital {
           orderBy: "createdAt:desc"
         })
       CLOSE -> closed
-        (render-ui @config.inboxSlot null)
+        (emit SUGGESTIONS_SCENE { scene: { open: false, rows: [], pages: 0, page: 1, expanded: [] } })
     }
 
     emits {
@@ -822,12 +693,27 @@ orbital AgentSuggestionsOrbital {
         @tier "internal"
       SuggestionDismissed -> internal
         @tier "internal"
+      SUGGESTIONS_SCENE -> external {
+        scene : SuggestionsSceneView!
+      }
+        @description "The inbox changed: whether it is open, the pending suggestions on this page (newest first), how many pages there are, the current page and the ids whose full text is shown, for a view to draw; a closed scene is drawn as nothing."
+        @tier "presentation"
     }
 
     listens {
       AgentSuggestionProposer.SUGGESTION_ADDED -> REFRESH
       AgentSuggestionRunner.SUGGESTION_RUN_DONE -> REFRESH
       AgentSuggestionRunner.SUGGESTION_RUN_FAILED -> REFRESH
+      AgentSuggestionInbox.ACCEPT_PRESSED -> ACCEPT
+      AgentSuggestionInbox.DISMISS_PRESSED -> DISMISS
+      AgentSuggestionInbox.TOGGLE_PRESSED -> TOGGLE_BODY
+      AgentSuggestionInbox.ANALYZE_PRESSED -> ANALYZE
+      AgentSuggestionInbox.CLOSE_PRESSED -> CLOSE
+      AgentSuggestionInbox.PAGE_PRESSED -> REFETCH_PAGE
+      AgentSuggestionsRasm.ACCEPT_PRESSED -> ACCEPT
+      AgentSuggestionsRasm.DISMISS_PRESSED -> DISMISS
+      AgentSuggestionsRasm.ANALYZE_PRESSED -> ANALYZE
+      AgentSuggestionsRasm.CLOSE_PRESSED -> CLOSE
       *.SUGGESTIONS_OPEN_REQUESTED -> OPEN
       OPEN {
       }
@@ -872,6 +758,596 @@ orbital AgentSuggestionsOrbital {
         id : string!
       }
         @description "Dismiss this suggestion."
+        @tier "presentation"
+    }
+  }
+
+  trait AgentSuggestionInbox -> AgentSuggestionInboxView [client] {
+    @description "The web view of the suggestions inbox: draws the scene AgentSuggestionInboxModel announces (the pending suggestions with Accept, Dismiss and show-more, the empty state, the pager and the past-suggestions link) into `inboxSlot`, and hands the person's presses back to the model."
+    config {
+      heading : string = @config.title
+        @label "Inbox heading"
+        @description "Heading at the top of the inbox."
+        @synonyms "panel title, suggestions title"
+        @tier "presentation"
+      headingIcon : string = @config.icon
+        @label "Inbox icon"
+        @description "Lucide icon name shown beside the heading."
+        @synonyms "header icon"
+        @tier "presentation"
+      emptyHeading : string = @config.emptyTitle
+        @label "What shows when nothing is pending?"
+        @synonyms "empty state, no suggestions"
+        @tier "presentation"
+      emptyHint : string = @config.emptyDescription
+        @label "Hint under the empty heading"
+        @tier "presentation"
+      lookAgainLabel : string = @config.analyzeLabel
+        @label "Look-again button label"
+        @description "The empty inbox's button, which asks the agent to look again."
+        @synonyms "refresh, find suggestions, analyze"
+        @tier "presentation"
+      approveLabel : string = @config.acceptLabel
+        @label "Accept button label"
+        @synonyms "approve, yes, do it"
+        @tier "presentation"
+      declineLabel : string = @config.dismissLabel
+        @label "Dismiss button label"
+        @synonyms "reject, no thanks, hide"
+        @tier "presentation"
+      closeButtonLabel : string = @config.closeLabel
+        @label "Close button label"
+        @synonyms "back, hide"
+        @tier "presentation"
+      historyLinkLabel : string = @config.historyLabel
+        @label "Past-suggestions link label"
+        @synonyms "history, archive, earlier suggestions"
+        @tier "presentation"
+      historyLink : string = @config.historyHref
+        @label "Past-suggestions page"
+        @description "Where accepted and dismissed suggestions are listed; empty hides the link."
+        @tier "presentation"
+      inboxSlot : slot = @config.panelSlot
+        @label "Where the inbox renders"
+        @description "`main` inline; `modal` or `drawer` for an overlay opened with OPEN."
+        @tier "internal"
+      showMoreLabel : string = @config.expandLabel
+        @label "Show-more button label"
+        @synonyms "expand, read more"
+        @tier "presentation"
+      showLessLabel : string = @config.collapseLabel
+        @label "Show-less button label"
+        @synonyms "collapse, read less"
+        @tier "presentation"
+      showMoreFrom : number = @config.expandFrom
+        @label "Characters before show more appears"
+        @tier "presentation"
+    }
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      SUGGESTIONS_SCENE -> ready when (not ?scene.open)
+        (set @entity.scene ?scene)
+        (render-ui @config.inboxSlot null)
+      SUGGESTIONS_SCENE -> ready when ?scene.open
+        (set @entity.scene ?scene)
+        (render-ui @config.inboxSlot {
+          children: [{
+            align: center
+            children: [{
+              align: center
+              children: [{ name: @config.headingIcon, size: lg, type: icon }, {
+                content: @config.heading
+                type: typography
+                variant: h3
+              }]
+              direction: horizontal
+              gap: sm
+              type: stack
+            }, (if (not (= @config.inboxSlot "main")) {
+              action: CLOSE
+              icon: x
+              label: @config.closeButtonLabel
+              type: button
+              variant: ghost
+            } null)]
+            direction: horizontal
+            gap: sm
+            justify: between
+            type: stack
+          }, { type: divider }, (if (= (array/len @entity.scene.rows) 0) {
+            actionEvent: ANALYZE
+            actionLabel: @config.lookAgainLabel
+            description: @config.emptyHint
+            title: @config.emptyHeading
+            type: empty-state
+          } {
+            children: (array/map @entity.scene.rows (fn item {
+              children: [{
+              children: [{
+                align: center
+                children: [{
+                  label: @item.kind
+                  size: sm
+                  type: badge
+                  variant: neutral
+                }]
+                direction: horizontal
+                gap: sm
+                type: stack
+              }, {
+                content: @item.title
+                type: typography
+                variant: h4
+              }, {
+              type: typography
+              variant: body
+              content: @item.body
+              overflow: (if (array/includes @entity.scene.expanded @item.id) "wrap" "clamp-3")
+            }, (if (> (str/len (default @item.body "")) @config.showMoreFrom) {
+              action: TOGGLE_BODY
+              actionPayload: { id: @item.id }
+              label: (if (array/includes @entity.scene.expanded @item.id) @config.showLessLabel @config.showMoreLabel)
+              size: sm
+              type: button
+              variant: ghost
+            } null), {
+                align: center
+                children: [{
+                  action: ACCEPT
+                  actionPayload: { id: @item.id }
+                  icon: check
+                  label: @config.approveLabel
+                  type: button
+                  variant: primary
+                }, {
+                  action: DISMISS
+                  actionPayload: { id: @item.id }
+                  icon: x
+                  label: @config.declineLabel
+                  type: button
+                  variant: ghost
+                }]
+                direction: horizontal
+                gap: sm
+                type: stack
+              }]
+              direction: vertical
+              gap: sm
+              type: stack
+            }]
+              type: card
+            }))
+            direction: vertical
+            gap: sm
+            type: stack
+          }), (if (> @entity.scene.pages 1) {
+            currentPage: @entity.scene.page
+            pageChangeEvent: REFETCH_PAGE
+            showPageSize: false
+            totalPages: @entity.scene.pages
+            type: pagination
+          } null), (if (not (= @config.historyLink "")) {
+            href: @config.historyLink
+            label: @config.historyLinkLabel
+            size: sm
+            type: button
+            variant: ghost
+          } null)]
+          className: "max-h-[60vh] overflow-y-auto"
+          direction: vertical
+          gap: md
+          type: stack
+        })
+      ACCEPT -> ready
+        (emit ACCEPT_PRESSED { id: ?id })
+      DISMISS -> ready
+        (emit DISMISS_PRESSED { id: ?id })
+      TOGGLE_BODY -> ready
+        (emit TOGGLE_PRESSED { id: ?id })
+      ANALYZE -> ready
+        (emit ANALYZE_PRESSED {})
+      CLOSE -> ready
+        (emit CLOSE_PRESSED {})
+      REFETCH_PAGE -> ready
+        (emit PAGE_PRESSED { page: ?page })
+    }
+
+    emits {
+      ACCEPT_PRESSED -> external {
+        id : string!
+      }
+        @description "The person pressed Accept on a suggestion; AgentSuggestionInboxModel accepts it."
+        @tier "presentation"
+      DISMISS_PRESSED -> external {
+        id : string!
+      }
+        @description "The person pressed Dismiss on a suggestion; AgentSuggestionInboxModel dismisses it."
+        @tier "presentation"
+      TOGGLE_PRESSED -> external {
+        id : string!
+      }
+        @description "The person pressed show more or show less on a suggestion; AgentSuggestionInboxModel toggles its full text."
+        @tier "presentation"
+      ANALYZE_PRESSED -> external {
+      }
+        @description "The person pressed the empty inbox's look-again button; AgentSuggestionInboxModel asks the agent to look again."
+        @tier "presentation"
+      CLOSE_PRESSED -> external {
+      }
+        @description "The person closed the overlay; AgentSuggestionInboxModel closes the inbox."
+        @tier "presentation"
+      PAGE_PRESSED -> external {
+        page : number!
+      }
+        @description "The person chose a page in the pager; AgentSuggestionInboxModel loads it."
+        @tier "presentation"
+    }
+
+    listens {
+      AgentSuggestionInboxModel.SUGGESTIONS_SCENE -> SUGGESTIONS_SCENE
+      SUGGESTIONS_SCENE {
+        scene : SuggestionsSceneView!
+      }
+        @description "The scene to draw."
+        @tier "presentation"
+      ACCEPT {
+        id : string!
+      }
+        @description "The Accept button of a suggestion was pressed."
+        @tier "presentation"
+      DISMISS {
+        id : string!
+      }
+        @description "The Dismiss button of a suggestion was pressed."
+        @tier "presentation"
+      TOGGLE_BODY {
+        id : string!
+      }
+        @description "The show-more or show-less button of a suggestion was pressed."
+        @tier "presentation"
+      ANALYZE {
+      }
+        @description "The look-again button was pressed."
+        @tier "presentation"
+      CLOSE {
+      }
+        @description "The overlay was closed."
+        @tier "presentation"
+      REFETCH_PAGE {
+        page : number!
+      }
+        @description "A page was chosen in the pager."
+        @tier "presentation"
+    }
+  }
+
+  trait AgentSuggestionsRasm -> AgentSuggestionsRasmView [client] {
+    @description "The Rasm view of the suggestions inbox: paints the scene AgentSuggestionInboxModel announces on the Rasm canvas. Closed it paints nothing. Open it paints a heading (a catalog key), a card per pending suggestion (its kind, title and body as literal text, the body clamped to `bodyH`) with Accept and Dismiss buttons, or, when nothing is pending, the empty heading and a look-again button; with `closable` a Close button sits in the header and Escape closes. A press on a button hands back ACCEPT_PRESSED, DISMISS_PRESSED, ANALYZE_PRESSED or CLOSE_PRESSED, and rtl mirrors the layout. It paints one page of rows and does not draw the pager, the show-more toggle or the past-suggestions link."
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      SUGGESTIONS_SCENE -> ready
+        (set @entity.scene ?scene)
+        (set @entity.pressed "")
+        (set @entity.paints (+ @entity.paints 1))
+        (emit SUGGESTIONS_RASM_PAINT { n: @entity.paints })
+      RASM_THEME -> ready
+        (set @entity.looks ?looks)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit SUGGESTIONS_RASM_PAINT { n: @entity.paints })
+      RASM_DIRECTION -> ready
+        (set @entity.dir ?direction)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit SUGGESTIONS_RASM_PAINT { n: @entity.paints })
+      RASM_RESIZE -> ready
+        (set @entity.viewW ?width)
+        (set @entity.viewH ?height)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit SUGGESTIONS_RASM_PAINT { n: @entity.paints })
+      RASM_FOCUS -> ready when (str/startsWith ?id (str/concat @config.id ":"))
+        (set @entity.focus ?id)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit SUGGESTIONS_RASM_PAINT { n: @entity.paints })
+      RASM_FOCUS -> ready when (and (not (str/startsWith ?id (str/concat @config.id ":"))) (!= @entity.focus ""))
+        (set @entity.focus "")
+        (set @entity.paints (+ @entity.paints 1))
+        (emit SUGGESTIONS_RASM_PAINT { n: @entity.paints })
+      RASM_POINTER -> ready when (and (= ?kind "enter") (str/startsWith ?id (str/concat @config.id ":")))
+        (set @entity.hover ?id)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit SUGGESTIONS_RASM_PAINT { n: @entity.paints })
+      RASM_POINTER -> ready when (and (= ?kind "leave") (= @entity.hover ?id))
+        (set @entity.hover "")
+        (set @entity.paints (+ @entity.paints 1))
+        (emit SUGGESTIONS_RASM_PAINT { n: @entity.paints })
+      RASM_POINTER -> ready when (and (= ?kind "down") (str/startsWith ?id (str/concat @config.id ":")))
+        (set @entity.pressed ?id)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit SUGGESTIONS_RASM_PAINT { n: @entity.paints })
+      RASM_POINTER -> ready when (and (= ?kind "up") @entity.scene.open (= @entity.pressed ?id) (str/startsWith ?id (str/concat @config.id ":accept:")))
+        (set @entity.pressed "")
+        (set @entity.paints (+ @entity.paints 1))
+        (emit SUGGESTIONS_RASM_PAINT { n: @entity.paints })
+        (emit ACCEPT_PRESSED { id: (let ((cid ?id)) (default (object/get (default (array/find @entity.scene.rows (fn r (= @cid (str/concat @config.id ":accept:" @r.id)))) {}) id) "")) })
+      RASM_POINTER -> ready when (and (= ?kind "up") @entity.scene.open (= @entity.pressed ?id) (str/startsWith ?id (str/concat @config.id ":dismiss:")))
+        (set @entity.pressed "")
+        (set @entity.paints (+ @entity.paints 1))
+        (emit SUGGESTIONS_RASM_PAINT { n: @entity.paints })
+        (emit DISMISS_PRESSED { id: (let ((cid ?id)) (default (object/get (default (array/find @entity.scene.rows (fn r (= @cid (str/concat @config.id ":dismiss:" @r.id)))) {}) id) "")) })
+      RASM_POINTER -> ready when (and (= ?kind "up") @entity.scene.open (= @entity.pressed ?id) (= ?id (str/concat @config.id ":analyze")))
+        (set @entity.pressed "")
+        (set @entity.paints (+ @entity.paints 1))
+        (emit SUGGESTIONS_RASM_PAINT { n: @entity.paints })
+        (emit ANALYZE_PRESSED {})
+      RASM_POINTER -> ready when (and (= ?kind "up") @entity.scene.open @config.closable (= @entity.pressed ?id) (= ?id (str/concat @config.id ":close")))
+        (set @entity.pressed "")
+        (set @entity.paints (+ @entity.paints 1))
+        (emit SUGGESTIONS_RASM_PAINT { n: @entity.paints })
+        (emit CLOSE_PRESSED {})
+      RASM_POINTER -> ready when (and (= ?kind "up") (!= @entity.pressed "") (not (and @entity.scene.open (= @entity.pressed ?id) (or (str/startsWith ?id (str/concat @config.id ":accept:")) (str/startsWith ?id (str/concat @config.id ":dismiss:")) (= ?id (str/concat @config.id ":analyze")) (and @config.closable (= ?id (str/concat @config.id ":close")))))))
+        (set @entity.pressed "")
+        (set @entity.paints (+ @entity.paints 1))
+        (emit SUGGESTIONS_RASM_PAINT { n: @entity.paints })
+      RASM_ACTIVATE -> ready when (and @entity.scene.open (str/startsWith ?id (str/concat @config.id ":accept:")))
+        (emit ACCEPT_PRESSED { id: (let ((cid ?id)) (default (object/get (default (array/find @entity.scene.rows (fn r (= @cid (str/concat @config.id ":accept:" @r.id)))) {}) id) "")) })
+      RASM_ACTIVATE -> ready when (and @entity.scene.open (str/startsWith ?id (str/concat @config.id ":dismiss:")))
+        (emit DISMISS_PRESSED { id: (let ((cid ?id)) (default (object/get (default (array/find @entity.scene.rows (fn r (= @cid (str/concat @config.id ":dismiss:" @r.id)))) {}) id) "")) })
+      RASM_ACTIVATE -> ready when (and @entity.scene.open (= ?id (str/concat @config.id ":analyze")))
+        (emit ANALYZE_PRESSED {})
+      RASM_ACTIVATE -> ready when (and @entity.scene.open @config.closable (= ?id (str/concat @config.id ":close")))
+        (emit CLOSE_PRESSED {})
+      RASM_KEYPRESS -> ready when (and @entity.scene.open @config.closable (= ?key "Escape"))
+        (emit CLOSE_PRESSED {})
+      SUGGESTIONS_RASM_PAINT -> ready when (not @entity.scene.open)
+        (emit RASM_PAINT { n: ?n, id: @config.id, z: @config.z, nodes: [], texts: [] })
+      SUGGESTIONS_RASM_PAINT -> ready when @entity.scene.open
+        (let (
+            (pid @config.id)
+            (rtl (= @entity.dir "rtl"))
+            (sc @entity.scene)
+            (lk @entity.looks)
+            (ls @config.lookSet)
+            (base (default (object/get @lk "text/body/idle" null) {}))
+            (cardL (default (object/get @lk (str/concat @ls "/card/idle") null) (default (object/get @lk "card/idle" null) @base)))
+            (titleL (default (object/get @lk (str/concat @ls "/title/idle") null) @base))
+            (bodyL (default (object/get @lk (str/concat @ls "/body/idle") null) @base))
+            (vw @entity.viewW)
+            (margin @config.margin)
+            (pad @config.pad)
+            (gap @config.gap)
+            (lh @config.lineH)
+            (bh @config.buttonH)
+            (bw @config.buttonW)
+            (cw (math/max 0 (- @vw (* 2 @margin))))
+            (cx @margin)
+            (ex (if @rtl (- (+ @cx @cw) @pad) (+ @cx @pad)))
+            (hx (if @rtl (- @vw @margin) @margin))
+            (al (if @rtl "right" "left"))
+            (tw (math/max 0 (- @cw (* 2 @pad))))
+            (y0 (+ @margin (+ @config.headerH @gap)))
+            (step (+ @config.cardH @gap))
+            (empty (= (array/len @sc.rows) 0))
+            (xid (str/concat @pid ":close"))
+            (xst (if (= @entity.pressed @xid) "pressed" (if (= @entity.hover @xid) "hovered" "idle")))
+            (xL (default (object/get @lk (str/concat @ls "/close/" @xst) null) (default (object/get @lk (str/concat @ls "/close/idle") null) (default (object/get @lk "pressable/secondary/idle" null) @cardL))))
+            (xx (if @rtl @margin (- @vw (+ @margin @bw))))
+            (nid (str/concat @pid ":analyze"))
+            (nst (if (= @entity.pressed @nid) "pressed" (if (= @entity.hover @nid) "hovered" "idle")))
+            (nL (default (object/get @lk (str/concat @ls "/analyze/" @nst) null) (default (object/get @lk (str/concat @ls "/analyze/idle") null) (default (object/get @lk "pressable/primary/idle" null) @cardL))))
+            (nx (if @rtl (- @vw (+ @margin @config.analyzeW)) @margin))
+            (ny (+ @y0 (+ @lh @gap)))
+            (headTx : [RasmText] [
+              { id: (str/concat @pid ":heading"), key: @config.titleKey, text: null, x: @hx, y: @margin, z: (+ @config.z 1), align: @al, baseline: "top", width: (math/max 0 (- @cw @bw)), wrap: false, measure: false, color: @titleL.textColor, font: @titleL.font, spring: @titleL.spring, role: "heading", level: 2 }
+            ])
+            (emptyTx : [RasmText] (if @empty [
+              { id: (str/concat @pid ":empty"), key: @config.emptyKey, text: null, x: @hx, y: @y0, z: (+ @config.z 1), align: @al, baseline: "top", width: @tw, wrap: true, measure: false, color: @bodyL.textColor, font: @bodyL.font, spring: @bodyL.spring, role: "text" },
+              { id: (str/concat @nid ":label"), key: @config.analyzeKey, text: null, x: (+ @nx (/ @config.analyzeW 2)), y: (+ @ny (/ @bh 2)), z: (+ @config.z 1), align: "center", baseline: "middle", width: (math/max 0 (- @config.analyzeW 16)), wrap: false, measure: false, color: (default @nL.textColor @base.textColor), font: (default @nL.font @base.font), spring: @nL.spring, role: "text" }
+            ] []))
+            (closeTx : [RasmText] (if @config.closable [
+              { id: (str/concat @xid ":label"), key: @config.closeKey, text: null, x: (+ @xx (/ @bw 2)), y: (+ @margin (/ @bh 2)), z: (+ @config.z 1), align: "center", baseline: "middle", width: (math/max 0 (- @bw 16)), wrap: false, measure: false, color: (default @xL.textColor @base.textColor), font: (default @xL.font @base.font), spring: @xL.spring, role: "text" }
+            ] []))
+            (rowTx : [RasmText] (array/flatten (array/map (array/range (array/len @sc.rows)) (fn i (let (
+                (r (array/nth @sc.rows @i))
+                (cy (+ @y0 (* @i @step)))
+                (ty (+ @cy @pad))
+                (by (- (+ @cy @config.cardH) (+ @pad @bh)))
+                (aid (str/concat @pid ":accept:" @r.id))
+                (did (str/concat @pid ":dismiss:" @r.id))
+                (ast (if (= @entity.pressed @aid) "pressed" (if (= @entity.hover @aid) "hovered" "idle")))
+                (dst (if (= @entity.pressed @did) "pressed" (if (= @entity.hover @did) "hovered" "idle")))
+                (aL (default (object/get @lk (str/concat @ls "/accept/" @ast) null) (default (object/get @lk (str/concat @ls "/accept/idle") null) (default (object/get @lk "pressable/primary/idle" null) @cardL))))
+                (dL (default (object/get @lk (str/concat @ls "/dismiss/" @dst) null) (default (object/get @lk (str/concat @ls "/dismiss/idle") null) (default (object/get @lk "pressable/secondary/idle" null) @cardL))))
+                (ax (if @rtl (- (+ @cx @cw) (+ @pad @bw)) (+ @cx @pad)))
+                (dx (if @rtl (- @ax (+ @gap @bw)) (+ @ax (+ @bw @gap))))
+              ) [
+                { id: (str/concat @pid ":kind:" @r.id), key: null, text: @r.kind, x: @ex, y: @ty, z: (+ @config.z 1), align: @al, baseline: "top", width: @tw, wrap: false, measure: false, color: @bodyL.textColor, font: @bodyL.font, spring: @bodyL.spring, role: "text" },
+                { id: (str/concat @pid ":title:" @r.id), key: null, text: @r.title, x: @ex, y: (+ @ty @config.kindH), z: (+ @config.z 1), align: @al, baseline: "top", width: @tw, wrap: false, measure: false, color: @titleL.textColor, font: @titleL.font, spring: @titleL.spring, role: "heading", level: 3 },
+                { id: (str/concat @pid ":body:" @r.id), key: null, text: (default @r.body ""), x: @ex, y: (+ @ty (+ @config.kindH @lh)), z: (+ @config.z 1), align: @al, baseline: "top", width: @tw, height: @config.bodyH, wrap: true, measure: false, color: @bodyL.textColor, font: @bodyL.font, spring: @bodyL.spring, role: "text" },
+                { id: (str/concat @aid ":label"), key: @config.acceptKey, text: null, x: (+ @ax (/ @bw 2)), y: (+ @by (/ @bh 2)), z: (+ @config.z 1), align: "center", baseline: "middle", width: (math/max 0 (- @bw 16)), wrap: false, measure: false, color: (default @aL.textColor @base.textColor), font: (default @aL.font @base.font), spring: @aL.spring, role: "text" },
+                { id: (str/concat @did ":label"), key: @config.dismissKey, text: null, x: (+ @dx (/ @bw 2)), y: (+ @by (/ @bh 2)), z: (+ @config.z 1), align: "center", baseline: "middle", width: (math/max 0 (- @bw 16)), wrap: false, measure: false, color: (default @dL.textColor @base.textColor), font: (default @dL.font @base.font), spring: @dL.spring, role: "text" }
+              ])))))
+            (rowNodes (array/flatten (array/map (array/range (array/len @sc.rows)) (fn i (let (
+                (r (array/nth @sc.rows @i))
+                (cy (+ @y0 (* @i @step)))
+                (by (- (+ @cy @config.cardH) (+ @pad @bh)))
+                (aid (str/concat @pid ":accept:" @r.id))
+                (did (str/concat @pid ":dismiss:" @r.id))
+                (ast (if (= @entity.pressed @aid) "pressed" (if (= @entity.hover @aid) "hovered" "idle")))
+                (dst (if (= @entity.pressed @did) "pressed" (if (= @entity.hover @did) "hovered" "idle")))
+                (aL (default (object/get @lk (str/concat @ls "/accept/" @ast) null) (default (object/get @lk (str/concat @ls "/accept/idle") null) (default (object/get @lk "pressable/primary/idle" null) @cardL))))
+                (dL (default (object/get @lk (str/concat @ls "/dismiss/" @dst) null) (default (object/get @lk (str/concat @ls "/dismiss/idle") null) (default (object/get @lk "pressable/secondary/idle" null) @cardL))))
+                (ax (if @rtl (- (+ @cx @cw) (+ @pad @bw)) (+ @cx @pad)))
+                (dx (if @rtl (- @ax (+ @gap @bw)) (+ @ax (+ @bw @gap))))
+              ) [
+                { type: draw-shape, id: (str/concat @pid ":card:" @r.id), shape: "rect", anchor: "top-left", position: { x: @cx, y: @cy, z: @config.z }, width: @cw, height: @config.cardH, fill: @cardL.fill, backdrop: @cardL.backdrop, stroke: @cardL.stroke, strokeWidth: @cardL.strokeWidth, corners: @cardL.corners, shadow: @cardL.shadow, material: @cardL.material, spring: @cardL.spring },
+                { type: draw-shape, id: @aid, shape: "rect", anchor: "top-left", position: { x: @ax, y: @by, z: @config.z }, width: @bw, height: @bh, fill: @aL.fill, stroke: @aL.stroke, strokeWidth: @aL.strokeWidth, corners: @aL.corners, shadow: @aL.shadow, backdrop: @aL.backdrop, material: @aL.material, spring: @aL.spring, hit: true, semantic: { role: "button", labelledBy: (str/concat @aid ":label"), disabled: false, order: (+ @config.order (+ 1 (* 2 @i))), focused: (= @entity.focus @aid) } },
+                { type: draw-shape, id: @did, shape: "rect", anchor: "top-left", position: { x: @dx, y: @by, z: @config.z }, width: @bw, height: @bh, fill: @dL.fill, stroke: @dL.stroke, strokeWidth: @dL.strokeWidth, corners: @dL.corners, shadow: @dL.shadow, backdrop: @dL.backdrop, material: @dL.material, spring: @dL.spring, hit: true, semantic: { role: "button", labelledBy: (str/concat @did ":label"), disabled: false, order: (+ @config.order (+ 2 (* 2 @i))), focused: (= @entity.focus @did) } }
+              ])))))
+            (emptyNodes (if @empty [
+              { type: draw-shape, id: @nid, shape: "rect", anchor: "top-left", position: { x: @nx, y: @ny, z: @config.z }, width: @config.analyzeW, height: @bh, fill: @nL.fill, stroke: @nL.stroke, strokeWidth: @nL.strokeWidth, corners: @nL.corners, shadow: @nL.shadow, backdrop: @nL.backdrop, material: @nL.material, spring: @nL.spring, hit: true, semantic: { role: "button", labelledBy: (str/concat @nid ":label"), disabled: false, order: (+ @config.order 1), focused: (= @entity.focus @nid) } }
+            ] []))
+            (closeNodes (if @config.closable [
+              { type: draw-shape, id: @xid, shape: "rect", anchor: "top-left", position: { x: @xx, y: @margin, z: @config.z }, width: @bw, height: @bh, fill: @xL.fill, stroke: @xL.stroke, strokeWidth: @xL.strokeWidth, corners: @xL.corners, shadow: @xL.shadow, backdrop: @xL.backdrop, material: @xL.material, spring: @xL.spring, hit: true, semantic: { role: "button", labelledBy: (str/concat @xid ":label"), disabled: false, order: (+ @config.order 1), focused: (= @entity.focus @xid) } }
+            ] []))
+          )
+          (emit RASM_PAINT {
+            n: ?n
+            id: @config.id
+            z: @config.z
+            nodes: (array/concat (array/concat @rowNodes @emptyNodes) @closeNodes)
+            texts: (array/concat (array/concat @headTx @emptyTx) (array/concat @closeTx @rowTx))
+          }))
+    }
+
+    emits {
+      SUGGESTIONS_RASM_PAINT -> internal {
+        n : number!
+      }
+        @description "Repaint from the stored scene, looks, surface size and pointer state."
+        @tier "internal"
+      RASM_PAINT -> external {
+        n : number!
+        id : string!
+        z : number!
+        nodes : [node]!
+        texts : [RasmText]!
+      }
+        @description "The cards, the button hit rects and the literal and keyed texts; empty while closed."
+        @tier "primary"
+      ACCEPT_PRESSED -> external {
+        id : string!
+      }
+        @description "The person pressed or activated Accept on a suggestion; AgentSuggestionInboxModel accepts it."
+        @tier "presentation"
+      DISMISS_PRESSED -> external {
+        id : string!
+      }
+        @description "The person pressed or activated Dismiss on a suggestion; AgentSuggestionInboxModel dismisses it."
+        @tier "presentation"
+      ANALYZE_PRESSED -> external {
+      }
+        @description "The person pressed the empty inbox's look-again button; AgentSuggestionInboxModel asks the agent to look again."
+        @tier "presentation"
+      CLOSE_PRESSED -> external {
+      }
+        @description "The person pressed Close or Escape; AgentSuggestionInboxModel closes the inbox."
+        @tier "presentation"
+    }
+
+    listens {
+      AgentSuggestionInboxModel.SUGGESTIONS_SCENE -> SUGGESTIONS_SCENE
+      SUGGESTIONS_SCENE {
+        scene : SuggestionsSceneView!
+      }
+        @description "The scene to paint; a closed scene paints nothing."
+        @tier "presentation"
+      RASM_THEME { name : string!  looks : Map string RasmLook! }
+        @description "Store the looks and repaint."
+      RASM_DIRECTION { direction : "ltr" | "rtl"! }
+        @description "The surface's reading direction: rtl mirrors the cards' text and buttons."
+      RASM_RESIZE { width : number!  height : number! }
+        @description "The surface size the cards are laid out in."
+      RASM_FOCUS { id : string! }
+        @description "Keyboard focus moved to this control id."
+      RASM_POINTER { kind : "down" | "up" | "enter" | "leave" | "move"!  id : string!  x : number!  y : number! }
+        @description "Enter and leave set the hovered control, down arms a control, and an up on the armed control presses it."
+      RASM_ACTIVATE { id : string! }
+        @description "A keyboard or assistive-technology activate on a button presses it."
+      RASM_KEYPRESS { target : string!  key : string!  shift : boolean!  alt : boolean!  ctrl : boolean!  meta : boolean! }
+        @description "Escape closes the inbox when `closable`."
+    }
+
+    config {
+      id : string = "suggestions"
+        @label "Id"
+        @description "The inbox's paint id and the prefix of its card and button ids."
+        @tier "presentation"
+      lookSet : string = "suggestions"
+        @label "Look set"
+        @description "The look prefix: <lookSet>/card, title, body, accept/<state>, dismiss/<state>, analyze/<state> and close/<state>, each falling back to the card, text and pressable looks."
+        @tier "presentation"
+      titleKey : MessageKey = "suggestionsTitle"
+        @label "Heading key"
+        @description "The catalog key painted as the heading."
+        @tier "presentation"
+      emptyKey : MessageKey = "noSuggestions"
+        @label "Empty key"
+        @description "The catalog key painted when nothing is pending."
+        @tier "presentation"
+      analyzeKey : MessageKey = "lookForSuggestions"
+        @label "Look-again label"
+        @description "The catalog key of the empty inbox's look-again button."
+        @tier "presentation"
+      acceptKey : MessageKey = "accept"
+        @label "Accept label"
+        @description "The catalog key of the Accept button label."
+        @tier "presentation"
+      dismissKey : MessageKey = "dismiss"
+        @label "Dismiss label"
+        @description "The catalog key of the Dismiss button label."
+        @tier "presentation"
+      closeKey : MessageKey = "close"
+        @label "Close label"
+        @description "The catalog key of the Close button label."
+        @tier "presentation"
+      closable : boolean = false
+        @label "Closable"
+        @description "Show a Close button in the header and let Escape close; on for an overlay opened with OPEN."
+        @tier "presentation"
+      z : number = 10
+        @label "Z"
+        @description "Paint order on the surface."
+        @tier "presentation"
+      order : number = 0
+        @label "Focus order"
+        @description "Reading order of the first button; the rest follow it."
+        @tier "presentation"
+      margin : number = 16
+        @label "Margin"
+        @description "Space kept between the cards and the surface edge in px."
+        @tier "presentation"
+      pad : number = 16
+        @label "Padding"
+        @description "Space between a card edge and its content in px."
+        @tier "presentation"
+      gap : number = 12
+        @label "Gap"
+        @description "The px between cards and between the two buttons of a card."
+        @tier "presentation"
+      lineH : number = 26
+        @label "Line height"
+        @description "The px one line of title takes."
+        @tier "presentation"
+      kindH : number = 20
+        @label "Kind line height"
+        @description "The px the kind line above the title takes."
+        @tier "presentation"
+      headerH : number = 40
+        @label "Header height"
+        @description "The px the heading row takes."
+        @tier "presentation"
+      cardH : number = 176
+        @label "Card height"
+        @description "The px one suggestion's card takes."
+        @tier "presentation"
+      bodyH : number = 72
+        @label "Body height"
+        @description "The px a suggestion's body is clamped to."
+        @tier "presentation"
+      buttonH : number = 40
+        @label "Button height"
+        @description "The height in px of the buttons."
+        @tier "presentation"
+      buttonW : number = 120
+        @label "Button width"
+        @description "The width in px of the Accept, Dismiss and Close buttons."
+        @tier "presentation"
+      analyzeW : number = 220
+        @label "Look-again width"
+        @description "The width in px of the empty inbox's look-again button."
         @tier "presentation"
     }
   }
@@ -1004,7 +1480,7 @@ orbital AgentSuggestionsOrbital {
 
     listens {
       AgentSuggestionTrigger.SUGGESTION_RUN_ALLOWED -> START
-      AgentSuggestionInbox.SUGGESTIONS_ANALYZE_REQUESTED -> START
+      AgentSuggestionInboxModel.SUGGESTIONS_ANALYZE_REQUESTED -> START
       AgentSuggestionLoop.PROACTIVE_REPLIED -> LOOP_REPLIED
       AgentSuggestionLoop.PROACTIVE_FAILED -> LOOP_FAILED
       START {
@@ -1123,7 +1599,7 @@ orbital AgentSuggestionsOrbital {
     }
   }
 
-  page "/agent-suggestions" as AgentSuggestionsPage -> AgentSuggestionInbox, AgentSuggestionProposer, AgentSuggestionTrigger, AgentSuggestionRunner, AgentSuggestionLoop, AgentSuggestionLlm, SuggestChatRequest, SuggestChatRequestDelay, SuggestChatRequestDeadline, SuggestChatHttp, SuggestChatHttpFrame
+  page "/agent-suggestions" as AgentSuggestionsPage -> AgentSuggestionInboxModel, AgentSuggestionInbox, AgentSuggestionsRasm, AgentSuggestionProposer, AgentSuggestionTrigger, AgentSuggestionRunner, AgentSuggestionLoop, AgentSuggestionLlm, SuggestChatRequest, SuggestChatRequestDelay, SuggestChatRequestDeadline, SuggestChatHttp, SuggestChatHttpFrame
 }
 
 ;; The suggestions and run records live outside AgentSuggestionsOrbital, so a consumer

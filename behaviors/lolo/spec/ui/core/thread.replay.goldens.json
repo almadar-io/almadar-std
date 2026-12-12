@@ -1,6 +1,6 @@
 {
   "atom": "../ui/core/atoms/std-thread.lolo",
-  "trait": "ThreadPostBrowse",
+  "trait": "ThreadPostModel",
   "cases": [
     {
       "id": "a-reply-stamps-the-task-id-when-the-thread-root-is-a-task",
@@ -219,17 +219,9 @@
                 "type": "set",
                 "arg0": "@entity.replyDraft",
                 "arg1": ""
-              },
-              {
-                "type": "render-ui",
-                "arg0": "main",
-                "arg1": {
-                  "type": "skeleton",
-                  "variant": "list",
-                  "rows": 6
-                }
               }
-            ]
+            ],
+            "emits": [{ "event": "THREAD_SCENE", "payload": { "phase": "loading" } }]
           }
         }
       ]
@@ -262,17 +254,9 @@
                 "type": "set",
                 "arg0": "@entity.replyDraft",
                 "arg1": ""
-              },
-              {
-                "type": "render-ui",
-                "arg0": "main",
-                "arg1": {
-                  "type": "skeleton",
-                  "variant": "list",
-                  "rows": 6
-                }
               }
-            ]
+            ],
+            "emits": [{ "event": "THREAD_SCENE", "payload": { "phase": "loading" } }]
           }
         }
       ]
@@ -308,6 +292,87 @@
               }
             ]
           }
+        }
+      ]
+    },
+    {
+      "id": "a loaded page that fits announces a list scene with one page",
+      "config": {},
+      "steps": [
+        {
+          "event": "ThreadPostLoaded",
+          "payload": { "data": [], "totalCount": 5 },
+          "entity": { "id": "p", "replyDraft": "", "replyParentId": "", "replyRootId": "", "lastReplyId": "", "threadPage": 1 },
+          "from": "loading",
+          "expect": {
+            "fired": true,
+            "state": "browsing",
+            "emits": [{ "event": "THREAD_SCENE", "payload": { "phase": "list", "totalCount": 5, "totalPages": 1, "page": 1 } }]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: a loaded page that overflows announces the page count",
+      "config": { "pageSize": 20 },
+      "steps": [
+        {
+          "event": "ThreadPostLoaded",
+          "payload": { "data": [], "totalCount": 45 },
+          "entity": { "id": "p", "replyDraft": "", "replyParentId": "", "replyRootId": "", "lastReplyId": "", "threadPage": 2 },
+          "from": "loading",
+          "expect": {
+            "fired": true,
+            "state": "browsing",
+            "emits": [{ "event": "THREAD_SCENE", "payload": { "phase": "list", "totalCount": 45, "totalPages": 3, "page": 2 } }]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a load failure announces a failed scene with the error",
+      "config": {},
+      "steps": [
+        {
+          "event": "ThreadPostLoadFailed",
+          "payload": { "error": "offline" },
+          "entity": { "id": "p", "replyDraft": "", "replyParentId": "", "replyRootId": "", "lastReplyId": "", "threadPage": 1 },
+          "from": "loading",
+          "expect": {
+            "fired": true,
+            "state": "error",
+            "emits": [{ "event": "THREAD_SCENE", "payload": { "phase": "failed", "error": "offline" } }]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a reply request without text announces the composer scene with the parent",
+      "config": {},
+      "steps": [
+        {
+          "event": "REPLY",
+          "payload": { "parentId": "c1" },
+          "entity": { "id": "p", "replyDraft": "", "replyParentId": "", "replyRootId": "", "lastReplyId": "", "threadPage": 1 },
+          "from": "browsing",
+          "expect": {
+            "fired": true,
+            "state": "replying",
+            "emits": [{ "event": "THREAD_SCENE", "payload": { "phase": "composer" } }]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: an inline reply with text announces no scene",
+      "config": {},
+      "steps": [
+        {
+          "event": "REPLY",
+          "payload": { "content": "hi", "parentId": "c1" },
+          "entity": { "id": "p", "replyDraft": "", "replyParentId": "", "replyRootId": "", "lastReplyId": "", "threadPage": 1 },
+          "from": "browsing",
+          "expect": { "fired": true, "state": "browsing", "neverEmits": ["THREAD_SCENE"] }
         }
       ]
     }

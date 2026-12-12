@@ -1,0 +1,360 @@
+{
+ "atom": "../ui/core/atoms/std-panel-launcher.lolo",
+ "trait": "PanelLauncherModel",
+ "cases": [
+  {
+   "id": "LAUNCHER_OPEN opens a closed panel as its button does",
+   "entity": {
+    "id": "l"
+   },
+   "steps": [
+    {
+     "from": "closed",
+     "event": "LAUNCHER_OPEN",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "state": "open",
+      "emits": [
+       {
+        "event": "PANEL_SCENE",
+        "payload": {
+         "scene": {
+          "open": true,
+          "busy": false,
+          "hint": "",
+          "heading": ""
+         }
+        }
+       }
+      ],
+      "neverEmits": [
+       "OPEN",
+       "LAUNCHER_CLOSED"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: LAUNCHER_OPEN on an open panel only takes the heading",
+   "entity": {
+    "id": "l"
+   },
+   "steps": [
+    {
+     "from": "open",
+     "event": "LAUNCHER_OPEN",
+     "payload": {
+      "heading": "peers"
+     },
+     "expect": {
+      "fired": true,
+      "state": "open",
+      "emits": [
+       {
+        "event": "PANEL_SCENE",
+        "payload": {
+         "scene": {
+          "open": true,
+          "busy": false,
+          "hint": "",
+          "heading": "peers"
+         }
+        }
+       }
+      ],
+      "neverEmits": [
+       "OPEN",
+       "LAUNCHER_CLOSED"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "OPEN from the button opens with no heading",
+   "entity": {
+    "id": "l",
+    "heading": "old"
+   },
+   "steps": [
+    {
+     "from": "closed",
+     "event": "OPEN",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "state": "open",
+      "emits": [
+       {
+        "event": "PANEL_SCENE",
+        "payload": {
+         "scene": {
+          "open": true,
+          "busy": false,
+          "hint": "",
+          "heading": ""
+         }
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: OPEN while open does nothing",
+   "entity": {
+    "id": "l"
+   },
+   "steps": [
+    {
+     "from": "open",
+     "event": "OPEN",
+     "payload": {},
+     "expect": {
+      "fired": false,
+      "state": "open",
+      "neverEmits": [
+       "PANEL_SCENE"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "CLOSE closes the panel and says so",
+   "entity": {
+    "id": "l"
+   },
+   "steps": [
+    {
+     "from": "open",
+     "event": "CLOSE",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "state": "closed",
+      "emits": [
+       {
+        "event": "LAUNCHER_CLOSED",
+        "payload": {}
+       },
+       {
+        "event": "PANEL_SCENE",
+        "payload": {
+         "scene": {
+          "open": false,
+          "busy": false,
+          "hint": "",
+          "heading": ""
+         }
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: CLOSE while closed does nothing",
+   "entity": {
+    "id": "l"
+   },
+   "steps": [
+    {
+     "from": "closed",
+     "event": "CLOSE",
+     "payload": {},
+     "expect": {
+      "fired": false,
+      "state": "closed",
+      "neverEmits": [
+       "LAUNCHER_CLOSED",
+       "PANEL_SCENE"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "LAUNCHER_CLOSE closes an open panel",
+   "entity": {
+    "id": "l"
+   },
+   "steps": [
+    {
+     "from": "open",
+     "event": "LAUNCHER_CLOSE",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "state": "closed",
+      "emits": [
+       {
+        "event": "LAUNCHER_CLOSED",
+        "payload": {}
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "LAUNCHER_HINT shows the line beside the closed button",
+   "entity": {
+    "id": "l"
+   },
+   "steps": [
+    {
+     "from": "closed",
+     "event": "LAUNCHER_HINT",
+     "payload": {
+      "hint": "Ask me"
+     },
+     "expect": {
+      "fired": true,
+      "state": "closed",
+      "emits": [
+       {
+        "event": "PANEL_SCENE",
+        "payload": {
+         "scene": {
+          "open": false,
+          "busy": false,
+          "hint": "Ask me",
+          "heading": ""
+         }
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: LAUNCHER_HINT while open announces no scene",
+   "entity": {
+    "id": "l"
+   },
+   "steps": [
+    {
+     "from": "open",
+     "event": "LAUNCHER_HINT",
+     "payload": {
+      "hint": "Ask me"
+     },
+     "expect": {
+      "fired": true,
+      "state": "open",
+      "neverEmits": [
+       "PANEL_SCENE"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "LAUNCHER_BUSY marks the closed button busy",
+   "entity": {
+    "id": "l"
+   },
+   "steps": [
+    {
+     "from": "closed",
+     "event": "LAUNCHER_BUSY",
+     "payload": {
+      "busy": true
+     },
+     "expect": {
+      "fired": true,
+      "state": "closed",
+      "emits": [
+       {
+        "event": "PANEL_SCENE",
+        "payload": {
+         "scene": {
+          "open": false,
+          "busy": true,
+          "hint": "",
+          "heading": ""
+         }
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "HINT_HUSHED clears the hint and tells the composer which line",
+   "entity": {
+    "id": "l",
+    "hint": "Ask me"
+   },
+   "steps": [
+    {
+     "from": "closed",
+     "event": "HINT_HUSHED",
+     "payload": {
+      "hint": "Ask me"
+     },
+     "expect": {
+      "fired": true,
+      "state": "closed",
+      "emits": [
+       {
+        "event": "LAUNCHER_HINT_HUSHED",
+        "payload": {
+         "hint": "Ask me"
+        }
+       },
+       {
+        "event": "PANEL_SCENE",
+        "payload": {
+         "scene": {
+          "open": false,
+          "busy": false,
+          "hint": "",
+          "heading": ""
+         }
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: INIT from open announces a closed scene",
+   "entity": {
+    "id": "l"
+   },
+   "steps": [
+    {
+     "from": "open",
+     "event": "INIT",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "state": "closed",
+      "emits": [
+       {
+        "event": "PANEL_SCENE",
+        "payload": {
+         "scene": {
+          "open": false,
+          "busy": false,
+          "hint": "",
+          "heading": ""
+         }
+        }
+       }
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}

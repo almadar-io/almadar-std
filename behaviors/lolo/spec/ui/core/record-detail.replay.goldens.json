@@ -1,13 +1,13 @@
 {
  "atom": "../ui/core/atoms/std-record-detail.lolo",
- "trait": "RecordItemDetail",
+ "trait": "RecordItemDetailModel",
  "note": "std-record-detail: the fetched row lands in loadedRow (RecordItemLoaded and RecordItemSlugLoaded), in-place edits update it, the details drawer stashes the row, and failures reach the error state.",
  "cases": [
   {
    "id": "fetched-row-moves-the-trait-to-viewing-and-stamps-the-row",
    "steps": [
     {
-     "trait": "RecordItemDetail",
+     "trait": "RecordItemDetailModel",
      "from": "loading",
      "entity": {
       "id": "r1",
@@ -47,7 +47,7 @@
    "id": "a-record-that-loaded-lets-the-title-commit-update-the-stored-row",
    "steps": [
     {
-     "trait": "RecordItemDetail",
+     "trait": "RecordItemDetailModel",
      "from": "loading",
      "entity": {
       "id": "r1",
@@ -68,7 +68,7 @@
      }
     },
     {
-     "trait": "RecordItemDetail",
+     "trait": "RecordItemDetailModel",
      "from": "viewing",
      "event": "TITLE_COMMITTED",
      "payload": {
@@ -97,7 +97,7 @@
    "id": "control-a-title-commit-with-no-stashed-row-still-fires",
    "steps": [
     {
-     "trait": "RecordItemDetail",
+     "trait": "RecordItemDetailModel",
      "from": "viewing",
      "entity": {
       "id": "r1",
@@ -119,7 +119,7 @@
    "id": "a-content-edit-autosaves-the-typed-html",
    "steps": [
     {
-     "trait": "RecordItemDetail",
+     "trait": "RecordItemDetailModel",
      "from": "editing",
      "entity": {
       "id": "r1",
@@ -150,7 +150,7 @@
    "id": "a-content-edit-after-a-load-autosaves-the-typed-html",
    "steps": [
     {
-     "trait": "RecordItemDetail",
+     "trait": "RecordItemDetailModel",
      "from": "loading",
      "entity": {
       "id": "r1",
@@ -171,7 +171,7 @@
      }
     },
     {
-     "trait": "RecordItemDetail",
+     "trait": "RecordItemDetailModel",
      "from": "viewing",
      "event": "TITLE_COMMITTED",
      "payload": {
@@ -184,7 +184,7 @@
      }
     },
     {
-     "trait": "RecordItemDetail",
+     "trait": "RecordItemDetailModel",
      "from": "editing",
      "event": "CONTENT_CHANGE",
      "payload": {
@@ -210,7 +210,7 @@
    "id": "slug-load-with-one-row-moves-to-viewing",
    "steps": [
     {
-     "trait": "RecordItemDetail",
+     "trait": "RecordItemDetailModel",
      "from": "loading",
      "entity": {
       "id": "",
@@ -245,7 +245,7 @@
    "id": "control-slug-load-with-no-row-routes-to-error",
    "steps": [
     {
-     "trait": "RecordItemDetail",
+     "trait": "RecordItemDetailModel",
      "from": "loading",
      "entity": {
       "id": "",
@@ -267,7 +267,7 @@
    "id": "control-a-failed-load-routes-to-error",
    "steps": [
     {
-     "trait": "RecordItemDetail",
+     "trait": "RecordItemDetailModel",
      "from": "loading",
      "entity": {
       "id": "r1",
@@ -280,6 +280,40 @@
      "expect": {
       "fired": true,
       "state": "error"
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-loaded-row-announces-the-viewing-scene",
+   "entity": { "id": "r1", "name": "n" },
+   "steps": [
+    {
+     "trait": "RecordItemDetailModel",
+     "from": "loading",
+     "event": "RecordItemLoaded",
+     "payload": { "data": { "id": "r1", "name": "Alpha", "content": "", "status": "active" } },
+     "expect": {
+      "fired": true,
+      "state": "viewing",
+      "emits": [{ "event": "DETAIL_SCENE", "payload": { "scene": { "phase": "viewing", "id": "r1" } } }]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-failed-load-announces-the-failed-scene-not-viewing",
+   "entity": { "id": "r1", "name": "n" },
+   "steps": [
+    {
+     "trait": "RecordItemDetailModel",
+     "from": "loading",
+     "event": "RecordItemLoadFailed",
+     "payload": { "error": "boom" },
+     "expect": {
+      "fired": true,
+      "state": "error",
+      "emits": [{ "event": "DETAIL_SCENE", "payload": { "scene": { "phase": "failed", "error": "boom" } } }]
      }
     }
    ]
@@ -375,7 +409,7 @@
    },
    "steps": [
     {
-     "trait": "RecordItemDetail",
+     "trait": "RecordItemDetailModel",
      "from": "loading",
      "entity": {
       "id": "r1",
@@ -410,7 +444,7 @@
    "id": "control-a-record-panel-leaves-the-crumb-alone",
    "steps": [
     {
-     "trait": "RecordItemDetail",
+     "trait": "RecordItemDetailModel",
      "from": "loading",
      "entity": {
       "id": "r1",
@@ -449,7 +483,7 @@
    },
    "steps": [
     {
-     "trait": "RecordItemDetail",
+     "trait": "RecordItemDetailModel",
      "from": "loading",
      "entity": { "id": "r1", "name": "n", "openTab": "budget" },
      "event": "RecordItemLoaded",
@@ -475,7 +509,7 @@
    },
    "steps": [
     {
-     "trait": "RecordItemDetail",
+     "trait": "RecordItemDetailModel",
      "from": "loading",
      "entity": { "id": "r1", "name": "n", "openTab": "budget" },
      "event": "RecordItemLoaded",
@@ -502,7 +536,7 @@
    },
    "steps": [
     {
-     "trait": "RecordItemDetail",
+     "trait": "RecordItemDetailModel",
      "from": "loading",
      "entity": { "id": "r1", "name": "n", "openTab": "" },
      "event": "RecordItemLoaded",
@@ -526,7 +560,7 @@
    },
    "steps": [
     {
-     "trait": "RecordItemDetail",
+     "trait": "RecordItemDetailModel",
      "from": "loading",
      "entity": { "id": "r1", "name": "n" },
      "event": "RecordItemLoaded",
@@ -546,7 +580,7 @@
    "config": { "namesCrumb": true },
    "steps": [
     {
-     "trait": "RecordItemDetail",
+     "trait": "RecordItemDetailModel",
      "from": "loading",
      "entity": { "id": "r1", "name": "n" },
      "event": "RecordItemLoaded",
@@ -775,7 +809,7 @@
    },
    "steps": [
     {
-     "trait": "RecordItemDetail",
+     "trait": "RecordItemDetailModel",
      "from": "loading",
      "entity": {
       "id": "r1",
@@ -815,7 +849,7 @@
    },
    "steps": [
     {
-     "trait": "RecordItemDetail",
+     "trait": "RecordItemDetailModel",
      "from": "loading",
      "entity": {
       "id": "r1",

@@ -1,0 +1,73 @@
+{
+ "atom": "../ui/core/atoms/std-gantt-schedule.lolo",
+ "trait": "TaskGanttScheduleModel",
+ "cases": [
+  {
+   "id": "loaded rows announce a chart scene",
+   "entity": { "id": "g", "rows": [], "zoom": "month" },
+   "steps": [
+    {
+     "from": "loading",
+     "event": "TaskLoaded",
+     "payload": { "data": [{ "id": "t1", "title": "A" }] },
+     "expect": {
+      "fired": true,
+      "state": "chart",
+      "emits": [
+       { "event": "GANTT_SCENE", "payload": { "scene": { "phase": "chart", "rows": [{ "id": "t1", "title": "A" }], "zoom": "month", "zoomable": false, "error": "" } } }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: a failed load announces a failed scene, not a chart",
+   "entity": { "id": "g", "rows": [], "zoom": "month" },
+   "steps": [
+    {
+     "from": "loading",
+     "event": "TaskLoadFailed",
+     "payload": { "error": "boom" },
+     "expect": {
+      "fired": true,
+      "state": "error",
+      "emits": [
+       { "event": "GANTT_SCENE", "payload": { "scene": { "phase": "failed", "rows": [], "zoom": "month", "zoomable": false, "error": "boom" } } }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "zoom with zooming on announces the new zoom",
+   "config": { "zoomable": true },
+   "entity": { "id": "g", "rows": [], "zoom": "month" },
+   "steps": [
+    {
+     "from": "chart",
+     "event": "SET_ZOOM",
+     "payload": { "zoom": "week" },
+     "expect": {
+      "fired": true,
+      "state": "chart",
+      "emits": [
+       { "event": "GANTT_SCENE", "payload": { "scene": { "phase": "chart", "rows": [], "zoom": "week", "zoomable": true, "error": "" } } }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: zoom with zooming off does not fire",
+   "entity": { "id": "g", "rows": [], "zoom": "month" },
+   "steps": [
+    {
+     "from": "chart",
+     "event": "SET_ZOOM",
+     "payload": { "zoom": "week" },
+     "expect": { "fired": false, "neverEmits": ["GANTT_SCENE"] }
+    }
+   ]
+  }
+ ]
+}

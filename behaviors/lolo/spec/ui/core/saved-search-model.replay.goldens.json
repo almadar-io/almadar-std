@@ -1,0 +1,150 @@
+{
+ "atom": "../ui/core/atoms/std-saved-search.lolo",
+ "trait": "SavedSearchModel",
+ "cases": [
+  {
+   "id": "loaded rows are announced as the browsing scene",
+   "entity": { "id": "s", "page": 1 },
+   "steps": [
+    {
+     "from": "loading",
+     "event": "SavedSearchLoaded",
+     "payload": { "data": [{ "id": "a", "name": "Flats" }], "totalCount": 1 },
+     "expect": {
+      "fired": true,
+      "state": "browsing",
+      "emits": [
+       {
+        "event": "SAVED_SEARCH_SCENE",
+        "payload": {
+         "scene": {
+          "phase": "browsing",
+          "rows": [{ "id": "a", "name": "Flats" }],
+          "totalCount": 1,
+          "page": 1,
+          "pageSize": 50,
+          "error": "",
+          "name": "",
+          "alertFrequency": "daily",
+          "alertEnabled": false
+         }
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: a failed load announces the error scene, not the browsing one",
+   "entity": { "id": "s", "page": 1 },
+   "steps": [
+    {
+     "from": "loading",
+     "event": "SavedSearchLoadFailed",
+     "payload": { "error": "offline" },
+     "expect": {
+      "fired": true,
+      "state": "error",
+      "emits": [
+       {
+        "event": "SAVED_SEARCH_SCENE",
+        "payload": {
+         "scene": {
+          "phase": "error",
+          "rows": [],
+          "totalCount": 0,
+          "page": 1,
+          "pageSize": 50,
+          "error": "offline",
+          "name": "",
+          "alertFrequency": "daily",
+          "alertEnabled": false
+         }
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "INIT announces the loading scene",
+   "entity": { "id": "s", "page": 3 },
+   "steps": [
+    {
+     "from": "loading",
+     "event": "INIT",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "state": "loading",
+      "emits": [
+       {
+        "event": "SAVED_SEARCH_LOADING",
+        "payload": {
+         "scene": {
+          "phase": "loading",
+          "rows": [],
+          "totalCount": 0,
+          "page": 1,
+          "pageSize": 50,
+          "error": "",
+          "name": "",
+          "alertFrequency": "daily",
+          "alertEnabled": false
+         }
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "EDIT announces the editing scene with the row's fields",
+   "entity": { "id": "s", "name": "Flats", "alertFrequency": "weekly", "alertEnabled": true, "page": 2 },
+   "steps": [
+    {
+     "from": "browsing",
+     "event": "EDIT",
+     "payload": { "id": "a" },
+     "expect": {
+      "fired": true,
+      "state": "editing",
+      "emits": [
+       {
+        "event": "SAVED_SEARCH_SCENE",
+        "payload": {
+         "scene": {
+          "phase": "editing",
+          "rows": [],
+          "totalCount": 0,
+          "page": 2,
+          "pageSize": 50,
+          "error": "",
+          "name": "Flats",
+          "alertFrequency": "weekly",
+          "alertEnabled": true
+         }
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: renaming in the form stays in editing and announces nothing",
+   "entity": { "id": "s", "name": "Flats", "page": 1 },
+   "steps": [
+    {
+     "from": "editing",
+     "event": "RENAME",
+     "payload": { "value": "Houses" },
+     "expect": { "fired": true, "state": "editing", "exactEmits": [] }
+    }
+   ]
+  }
+ ]
+}

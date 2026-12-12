@@ -36,11 +36,25 @@ orbital Kinds {
     }
   }
 
-  trait KindDrawer = RecordDrawer.traits.RecordDrawer -> KindRow {
+  trait KindDrawerModel = RecordDrawer.traits.RecordDrawerModel -> KindRow {
+    listens {
+      KindDrawer.EXPAND_PRESSED -> EXPAND
+      KindDrawer.OPEN_PAGE_PRESSED -> OPEN_PAGE
+      KindDrawer.BACK_PRESSED -> BACK
+      KindDrawer.CLOSE_PRESSED -> CLOSE
+      KindDrawer.CANCEL_PRESSED -> CANCEL
+      KindDrawer.ACTION_PRESSED -> ACTION
+    }
+  }
+
+  trait KindDrawer = RecordDrawer.traits.RecordDrawer {
+    listens {
+      KindDrawerModel.DRAWER_SCENE -> DRAWER_SCENE
+    }
     config {
       kinds: [{ kind: alpha, children: [<trait.AlphaBody />] }, { kind: beta, children: [<trait.BetaBody />] }, { kind: gamma, children: [<trait.BetaBody />], openPage: false }]
     }
   }
 
-  page "/kinds" as KindsPage -> KindDrawer, AlphaBody, BetaBody
+  page "/kinds" as KindsPage -> KindDrawerModel, KindDrawer, AlphaBody, BetaBody
 }

@@ -1,0 +1,49 @@
+{
+ "atom": "../ui/core/atoms/std-voter-vote.lolo",
+ "trait": "VoterVoteRasm",
+ "cases": [
+  {
+   "id": "a press and release on the up arrow of a ready stack hands VOTE_PRESSED up",
+   "entity": { "id": "r", "scene": { "phase": "ready", "direction": "none", "error": "" } },
+   "steps": [
+    { "from": "ready", "event": "RASM_POINTER", "payload": { "kind": "down", "id": "vote:up", "x": 1, "y": 1 }, "expect": { "fired": true, "neverEmits": ["VOTE_PRESSED"] } },
+    { "from": "ready", "event": "RASM_POINTER", "payload": { "kind": "up", "id": "vote:up", "x": 1, "y": 1 }, "expect": { "fired": true, "emits": [{ "event": "VOTE_PRESSED", "payload": { "next": "up" } }] } }
+   ]
+  },
+  {
+   "id": "control: a release on an arrow that was never pressed hands nothing",
+   "entity": { "id": "r", "scene": { "phase": "ready", "direction": "none", "error": "" } },
+   "steps": [
+    { "from": "ready", "event": "RASM_POINTER", "payload": { "kind": "up", "id": "vote:up", "x": 1, "y": 1 }, "expect": { "neverEmits": ["VOTE_PRESSED"] } }
+   ]
+  },
+  {
+   "id": "an activate on the down arrow of a ready stack hands VOTE_PRESSED down",
+   "entity": { "id": "r", "scene": { "phase": "ready", "direction": "up", "error": "" } },
+   "steps": [
+    { "from": "ready", "event": "RASM_ACTIVATE", "payload": { "id": "vote:down" }, "expect": { "fired": true, "emits": [{ "event": "VOTE_PRESSED", "payload": { "next": "down" } }] } }
+   ]
+  },
+  {
+   "id": "control: an activate while the stack has no target hands nothing",
+   "entity": { "id": "r", "scene": { "phase": "empty", "direction": "none", "error": "" } },
+   "steps": [
+    { "from": "ready", "event": "RASM_ACTIVATE", "payload": { "id": "vote:down" }, "expect": { "neverEmits": ["VOTE_PRESSED"] } }
+   ]
+  },
+  {
+   "id": "an unplaced stack paints nothing",
+   "entity": { "id": "r" },
+   "steps": [
+    { "from": "ready", "event": "VOTE_RASM_PAINT", "payload": { "n": 1 }, "expect": { "fired": true, "emits": [{ "event": "RASM_PAINT", "payload": { "n": 1, "id": "vote", "z": 0, "nodes": [], "texts": [] } }] } }
+   ]
+  },
+  {
+   "id": "control: a scene repaints",
+   "entity": { "id": "r" },
+   "steps": [
+    { "from": "ready", "event": "VOTE_SCENE", "payload": { "scene": { "phase": "ready", "direction": "down", "error": "" } }, "expect": { "fired": true, "emits": [{ "event": "VOTE_RASM_PAINT", "payload": { "n": 1 } }] } }
+   ]
+  }
+ ]
+}

@@ -1,12 +1,15 @@
 app std-selection-bar [
-  version: "1.0.0",
+  version: "1.1.0",
   locales: [en, ar, sl],
-  description: "std-selection-bar — a generic multi-select set plus a contextual bulk-action bar, composed by any list or map. SELECT_TOGGLE and SELECT_SET change the selected ids, SELECT_CLEAR empties them, SELECT_MODE turns select mode on or off (off clears). While anything is selected the bar shows the count, one button per configured action and a Clear button; an action whose minCount or maxCount the count falls outside renders disabled and is refused if pressed. A pressed action emits SELECTION_ACTION { action, ids, labels } where action is the configured action's event string; every change emits SELECTION_CHANGED { ids, count }. An action with run: companion is an intent for the app's companion instead: pressing it hands every selected item (the bar's kind, its id, label and ref) to the companion as ASSISTANT_CONTEXT, asks the action's prompt at once as ASSISTANT_ASK when it has one (with no prompt the person types the question), and clears the selection; the companion then acts with the same declared inputs a button would fire."
+  description: "std-selection-bar — a generic multi-select set plus a contextual bulk-action bar, composed by any list or map, split into a model and two views. SelectionBarModel holds the selection: SELECT_TOGGLE and SELECT_SET change the selected ids, SELECT_CLEAR empties them, SELECT_MODE turns select mode on or off (off clears). Its actions are the configured ones plus any a composer feeds with SELECT_ACTIONS; an action whose minCount or maxCount the count falls outside, or whose whenFacts do not hold, is not offered and is refused if pressed. The offered actions are ranked (rank, plus 10 per boostFacts fact that holds, plus how often the person used it); pinned ones always stay in the bar, the next ones fill it up to maxInline, the rest go under More; the first offered action whose suggestFacts hold is suggested with its suggestKey text. The model announces every change as SELECTION_BAR_SCENE { scene } with the count, the shown actions, the More actions and the suggestion. SelectionBar draws the scene as the web bar; SelectionBarRasm hands it to std-rasm-list rows (the shown actions, the More actions while More is open, the suggestion) and std-rasm-pressable buttons (More, Clear). A pressed action emits SELECTION_ACTION { action, ids, labels, key } where action is the configured action's event string; every change emits SELECTION_CHANGED { ids, count }. An action with run: companion is an intent for the app's companion instead: pressing it hands every selected item (the bar's kind, its id, label and ref) to the companion as ASSISTANT_CONTEXT, asks the action's prompt at once as ASSISTANT_ASK when it has one (with no prompt the person types the question), and clears the selection; the companion then acts with the same declared inputs a button would fire."
 ]
 ;; @capabilities "multi-select, bulk actions, selection bar, select mode, batch action bar"
 type SelectionAction = { event : string!, label : string, labelKey : MessageKey, icon : string!, variant : "primary" | "secondary" | "ghost" | "danger", minCount : number, maxCount : number, run : "event" | "companion", prompt : string, rank : number, whenFacts : [string], boostFacts : [string], pinned : boolean, suggestKey : MessageKey, suggestFacts : [string] }
 type SelectionUse = { event : string!, count : number! }
 type SelectionContextItem = { kind : string!, id : string!, label : string!, ref : string }
+type RasmListRow = { id : string!, title : string!, titleKey : MessageKey?, subtitle : string, subtitleKey : MessageKey?, mark : string, trailing : string, trailKey : MessageKey?, selected : boolean }
+type SelectionBarItem = { event : string!, label : string, labelKey : MessageKey?, icon : string, variant : string }
+type SelectionBarSceneView = { open : boolean!, count : number!, shown : [SelectionBarItem]!, more : [SelectionBarItem]!, tip : [SelectionBarItem]!, tipKey : MessageKey? }
 
 orbital SelectionBarOrbital {
   entity SelectionBarView [runtime] {
@@ -18,13 +21,26 @@ orbital SelectionBarOrbital {
     facts : [string] @description "What the composer says holds for the current selection (for example shares-concepts, linked), set by SELECT_FACTS." = []
     usage : [SelectionUse] @description "How often the person used each action, seeded by SELECT_USAGE and counted on each press." = []
     dismissed : [string] @description "Actions whose suggestion the person dismissed for this selection." = []
+    fed : [SelectionAction] @description "The actions a composer fed with SELECT_ACTIONS, offered beside the configured ones." = []
   }
 
-  trait SelectionBar -> @rebindable SelectionBarView [client] {
+  entity SelectionBarPaint [runtime] {
+    id : string!
+    scene : SelectionBarSceneView = { open: false, count: 0, shown: [], more: [], tip: [], tipKey: null }
+  }
+
+  entity SelectionBarRasmView [runtime] {
+    id : string!
+    scene : SelectionBarSceneView = { open: false, count: 0, shown: [], more: [], tip: [], tipKey: null }
+    moreOpen : boolean @description "The More list is open." = false
+  }
+
+  trait SelectionBarModel -> @rebindable SelectionBarView [client] {
+    @description "The selection and its ranked action bar with no drawing: it holds the selected ids, ranks the offered actions, runs a pressed action, and announces every change as SELECTION_BAR_SCENE, which any view (web, Rasm) draws."
     config {
       actions : [SelectionAction] = []
         @label "Bulk actions"
-        @description "The actions offered on a selection, labelled by labelKey translated (a message key, qualified at the call site) or else by label as given. An action shows only while the count fits minCount (default 1) and maxCount (0 means no limit) and every fact in whenFacts holds. Shown actions are ordered by rank, plus 10 for each boostFacts fact that holds, plus how often the person used it; pinned actions always stay in the bar, the next ones fill it up to maxInline, the rest go under More. The first shown action whose suggestFacts all hold is offered above the bar with its suggestKey text, Do it and Dismiss."
+        @description "The actions offered on a selection, labelled by labelKey translated (a message key, qualified at the call site) or else by label as given. An action shows only while the count fits minCount (default 1) and maxCount (0 means no limit) and every fact in whenFacts holds. Shown actions are ordered by rank, plus 10 for each boostFacts fact that holds, plus how often the person used it; pinned actions always stay in the bar, the next ones fill it up to maxInline, the rest go under More. The first shown action whose suggestFacts all hold is offered above the bar with its suggestKey text. A composer may feed more with SELECT_ACTIONS."
         @tier "domain"
       kind : string = "item"
         @label "What it selects"
@@ -38,39 +54,6 @@ orbital SelectionBarOrbital {
         @label "Actions in the bar"
         @description "How many actions show as buttons; the rest go under More."
         @tier "presentation"
-      moreLabel : string = (i18n/t "more")
-        @label "More menu label"
-        @tier "presentation"
-      doItLabel : string = (i18n/t "doIt")
-        @label "Suggestion accept label"
-        @tier "presentation"
-      dismissLabel : string = (i18n/t "dismiss")
-        @label "Suggestion dismiss label"
-        @tier "presentation"
-      slot : slot = floating
-        @label "Where the bar shows"
-        @tier "presentation"
-      countLabel : string = (i18n/t "selected")
-        @label "Count label"
-        @description "Word after the count, as in 3 selected."
-        @tier "presentation"
-      clearLabel : string = (i18n/t "clear")
-        @label "Clear button label"
-        @tier "presentation"
-      barView : render-ui = {
-        type: stack
-        direction: vertical
-        gap: xs
-        className: "fixed top-0 inset-x-0 z-50 min-h-16 px-4 py-2 bg-card border-b border-border shadow-elevation-popover overflow-x-auto"
-        children: (let ((sorted (array/sort (array/map (array/filter @config.actions (fn a (and (>= (array/len @entity.selectedIds) (default @a.minCount 1)) (or (= (default @a.maxCount 0) 0) (<= (array/len @entity.selectedIds) (default @a.maxCount 0))) (array/every (default @a.whenFacts []) (fn f (array/includes @entity.facts @f)))))) (fn a (object/merge @a { score: (+ (default @a.rank 0) (* 10 (array/len (array/filter (default @a.boostFacts []) (fn f (array/includes @entity.facts @f))))) (default (object/get (default (array/find @entity.usage (fn u (= @u.event @a.event))) { event: "", count: 0 }) count) 0)) }))) score desc)))
-          (let ((pinned (array/filter @sorted (fn a (default @a.pinned false)))) (rest (array/filter @sorted (fn a (not (default @a.pinned false))))) (tip (array/find @sorted (fn a (and (> (array/len (default @a.suggestFacts [])) 0) (array/every (default @a.suggestFacts []) (fn f (array/includes @entity.facts @f))) (not (array/includes @entity.dismissed @a.event)))))))
-            (let ((room (math/max 0 (- @config.maxInline (array/len @pinned)))))
-              (array/concat
-                (if (= @tip null) [] [{ type: stack, direction: horizontal, gap: sm, align: center, className: "w-full", children: [{ type: icon, name: sparkles, size: sm, color: primary }, { type: typography, variant: body, className: "flex-1 min-w-0", overflow: wrap, content: (if (= (default @tip.suggestKey "") "") "" (i18n/t @tip.suggestKey)) }, { type: button, variant: primary, size: sm, label: @config.doItLabel, action: SELECTION_ACTION_PRESSED, actionPayload: { action: @tip.event } }, { type: button, variant: ghost, size: sm, label: @config.dismissLabel, action: SELECTION_SUGGESTION_DISMISS, actionPayload: { action: @tip.event } }] }])
-                [{ type: stack, direction: horizontal, gap: sm, align: center, className: "w-full", children: (array/concat [{ type: typography, variant: body, className: "whitespace-nowrap", content: (str/concat (array/len @entity.selectedIds) " " @config.countLabel) }] (array/concat (array/map (array/concat @pinned (array/take @rest @room)) (fn a { type: button, variant: @a.variant, icon: @a.icon, label: (if (= (default @a.labelKey "") "") (default @a.label "") (i18n/t @a.labelKey)), action: SELECTION_ACTION_PRESSED, actionPayload: { action: @a.event } })) (array/concat (if (> (array/len (array/drop @rest @room)) 0) [{ type: menu, position: bottom-end, trigger: { type: button, variant: ghost, size: sm, icon: ellipsis, label: @config.moreLabel }, items: (array/map (array/drop @rest @room) (fn a { id: @a.event, label: (if (= (default @a.labelKey "") "") (default @a.label "") (i18n/t @a.labelKey)), icon: @a.icon, event: SELECTION_ACTION_PRESSED })) }] []) [{ type: button, variant: ghost, icon: x, label: @config.clearLabel, action: SELECT_CLEAR }]))) }]))))
-      }
-        @label "Bar view"
-        @tier "internal"
     }
     initial: ready
 
@@ -80,7 +63,12 @@ orbital SelectionBarOrbital {
         (set @entity.labels [])
         (set @entity.refs [])
         (set @entity.mode false)
-        (render-ui @config.slot null)
+        (emit SELECTION_BAR_REFRESH {})
+      SELECTION_BAR_REFRESH -> ready
+        (let ((sorted (array/sort (array/map (array/filter (array/concat @config.actions @entity.fed) (fn a (and (>= (array/len @entity.selectedIds) (default @a.minCount 1)) (or (= (default @a.maxCount 0) 0) (<= (array/len @entity.selectedIds) (default @a.maxCount 0))) (array/every (default @a.whenFacts []) (fn f (array/includes @entity.facts @f)))))) (fn a (object/merge @a { score: (+ (default @a.rank 0) (* 10 (array/len (array/filter (default @a.boostFacts []) (fn f (array/includes @entity.facts @f))))) (default (object/get (default (array/find @entity.usage (fn u (= @u.event @a.event))) { event: "", count: 0 }) count) 0)) }))) score desc)))
+          (let ((pinned (array/filter @sorted (fn a (default @a.pinned false)))) (rest (array/filter @sorted (fn a (not (default @a.pinned false))))) (tip (array/find @sorted (fn a (and (> (array/len (default @a.suggestFacts [])) 0) (array/every (default @a.suggestFacts []) (fn f (array/includes @entity.facts @f))) (not (array/includes @entity.dismissed @a.event)))))))
+            (let ((room (math/max 0 (- @config.maxInline (array/len @pinned)))))
+              (emit SELECTION_BAR_SCENE { scene: { open: (> (array/len @entity.selectedIds) 0), count: (array/len @entity.selectedIds), shown: (array/map (array/concat @pinned (array/take @rest @room)) (fn a { event: @a.event, label: (default @a.label ""), labelKey: (default @a.labelKey null), icon: (default @a.icon ""), variant: (default @a.variant "secondary") })), more: (array/map (array/drop @rest @room) (fn a { event: @a.event, label: (default @a.label ""), labelKey: (default @a.labelKey null), icon: (default @a.icon ""), variant: (default @a.variant "secondary") })), tip: (if (= @tip null) [] [{ event: @tip.event, label: (default @tip.label ""), labelKey: (default @tip.labelKey null), icon: (default @tip.icon ""), variant: (default @tip.variant "secondary") }]), tipKey: (if (= @tip null) null (default @tip.suggestKey null)) } }))))
       SELECT_MODE -> ready when ?on
         (set @entity.mode true)
       SELECT_MODE -> ready when (not ?on)
@@ -89,38 +77,38 @@ orbital SelectionBarOrbital {
         (set @entity.labels [])
         (set @entity.refs [])
         (set @entity.dismissed [])
-        (render-ui @config.slot null)
+        (emit SELECTION_BAR_REFRESH {})
         (emit SELECTION_CHANGED { ids: [], count: 0 })
       SELECT_TOGGLE -> ready when (array/includes @entity.selectedIds ?id)
         (set @entity.labels (array/concat (array/take @entity.labels (array/indexOf @entity.selectedIds ?id)) (array/drop @entity.labels (+ (array/indexOf @entity.selectedIds ?id) 1))))
         (set @entity.refs (array/concat (array/take @entity.refs (array/indexOf @entity.selectedIds ?id)) (array/drop @entity.refs (+ (array/indexOf @entity.selectedIds ?id) 1))))
         (set @entity.selectedIds (array/filter @entity.selectedIds (fn i (!= @i ?id))))
-        (if (> (array/len @entity.selectedIds) 0) (render-ui @config.slot @config.barView) (render-ui @config.slot null))
+        (emit SELECTION_BAR_REFRESH {})
         (emit SELECTION_CHANGED { ids: @entity.selectedIds, count: (array/len @entity.selectedIds) })
       SELECT_TOGGLE -> ready when (not (array/includes @entity.selectedIds ?id))
         (set @entity.selectedIds (array/append @entity.selectedIds ?id))
         (set @entity.labels (array/append @entity.labels (default ?label ?id)))
         (set @entity.refs (array/append @entity.refs (default ?ref "")))
-        (render-ui @config.slot @config.barView)
+        (emit SELECTION_BAR_REFRESH {})
         (emit SELECTION_CHANGED { ids: @entity.selectedIds, count: (array/len @entity.selectedIds) })
       SELECT_SET -> ready
         (set @entity.selectedIds (array/unique ?ids))
         (set @entity.labels (default ?labels (array/unique ?ids)))
         (set @entity.refs (default ?refs (array/map (array/unique ?ids) (fn i ""))))
-        (if (> (array/len @entity.selectedIds) 0) (render-ui @config.slot @config.barView) (render-ui @config.slot null))
+        (emit SELECTION_BAR_REFRESH {})
         (emit SELECTION_CHANGED { ids: @entity.selectedIds, count: (array/len @entity.selectedIds) })
       SELECT_CLEAR -> ready
         (set @entity.selectedIds [])
         (set @entity.labels [])
         (set @entity.refs [])
         (set @entity.dismissed [])
-        (render-ui @config.slot null)
+        (emit SELECTION_BAR_REFRESH {})
         (emit SELECTION_CHANGED { ids: [], count: 0 })
-      SELECTION_ACTION_PRESSED -> ready when (array/some @config.actions (fn a (and (= @a.event (default ?action ?itemId)) (and (>= (array/len @entity.selectedIds) (default @a.minCount 1)) (or (= (default @a.maxCount 0) 0) (<= (array/len @entity.selectedIds) (default @a.maxCount 0))) (array/every (default @a.whenFacts []) (fn f (array/includes @entity.facts @f)))) (!= (default @a.run "event") "companion"))))
+      SELECTION_ACTION_PRESSED -> ready when (array/some (array/concat @config.actions @entity.fed) (fn a (and (= @a.event (default ?action ?itemId)) (and (>= (array/len @entity.selectedIds) (default @a.minCount 1)) (or (= (default @a.maxCount 0) 0) (<= (array/len @entity.selectedIds) (default @a.maxCount 0))) (array/every (default @a.whenFacts []) (fn f (array/includes @entity.facts @f)))) (!= (default @a.run "event") "companion"))))
         (set @entity.usage (array/concat (array/filter @entity.usage (fn u (!= @u.event (default ?action ?itemId)))) [{ event: (default ?action ?itemId), count: (+ 1 (default (object/get (default (array/find @entity.usage (fn u (= @u.event (default ?action ?itemId)))) { event: "", count: 0 }) count) 0)) }]))
         (emit SELECTION_ACTION { action: (default ?action ?itemId), ids: @entity.selectedIds, labels: @entity.labels, key: @config.key })
-      SELECTION_ACTION_PRESSED -> ready when (array/some @config.actions (fn a (and (= @a.event (default ?action ?itemId)) (and (>= (array/len @entity.selectedIds) (default @a.minCount 1)) (or (= (default @a.maxCount 0) 0) (<= (array/len @entity.selectedIds) (default @a.maxCount 0))) (array/every (default @a.whenFacts []) (fn f (array/includes @entity.facts @f)))) (= (default @a.run "event") "companion"))))
-        (let ((a (default (array/find @config.actions (fn x (= @x.event (default ?action ?itemId)))) { event: "", label: "", icon: "", prompt: "" })) (items (array/map (array/range 0 (array/len @entity.selectedIds) 1) (fn i { kind: @config.kind, id: (default (array/nth @entity.selectedIds @i) ""), label: (default (array/nth @entity.labels @i) ""), ref: (default (array/nth @entity.refs @i) "") })))) (do
+      SELECTION_ACTION_PRESSED -> ready when (array/some (array/concat @config.actions @entity.fed) (fn a (and (= @a.event (default ?action ?itemId)) (and (>= (array/len @entity.selectedIds) (default @a.minCount 1)) (or (= (default @a.maxCount 0) 0) (<= (array/len @entity.selectedIds) (default @a.maxCount 0))) (array/every (default @a.whenFacts []) (fn f (array/includes @entity.facts @f)))) (= (default @a.run "event") "companion"))))
+        (let ((a (default (array/find (array/concat @config.actions @entity.fed) (fn x (= @x.event (default ?action ?itemId)))) { event: "", label: "", icon: "", prompt: "" })) (items (array/map (array/range 0 (array/len @entity.selectedIds) 1) (fn i { kind: @config.kind, id: (default (array/nth @entity.selectedIds @i) ""), label: (default (array/nth @entity.labels @i) ""), ref: (default (array/nth @entity.refs @i) "") })))) (do
           (emit ASSISTANT_CONTEXT { items: @items, prompt: (default @a.prompt "") })
           (emit ASSISTANT_OPEN {})
           (when (!= (default @a.prompt "") "") (emit ASSISTANT_ASK { message: @a.prompt }))))
@@ -128,21 +116,28 @@ orbital SelectionBarOrbital {
         (set @entity.labels [])
         (set @entity.refs [])
         (set @entity.dismissed [])
-        (render-ui @config.slot null)
+        (emit SELECTION_BAR_REFRESH {})
         (emit SELECTION_CHANGED { ids: [], count: 0 })
-      SELECT_FACTS -> ready when (> (array/len @entity.selectedIds) 0)
+      SELECT_FACTS -> ready
         (set @entity.facts ?facts)
-        (render-ui @config.slot @config.barView)
-      SELECT_FACTS -> ready when (= (array/len @entity.selectedIds) 0)
-        (set @entity.facts ?facts)
+        (emit SELECTION_BAR_REFRESH {})
+      SELECT_ACTIONS -> ready
+        (set @entity.fed ?actions)
+        (emit SELECTION_BAR_REFRESH {})
       SELECT_USAGE -> ready
         (set @entity.usage ?usage)
       SELECTION_SUGGESTION_DISMISS -> ready
         (set @entity.dismissed (array/append @entity.dismissed ?action))
-        (render-ui @config.slot @config.barView)
+        (emit SELECTION_BAR_REFRESH {})
     }
 
     emits {
+      SELECTION_BAR_REFRESH -> internal { }
+        @description "Rank the offered actions again and announce the scene."
+        @tier "internal"
+      SELECTION_BAR_SCENE -> external { scene : SelectionBarSceneView! }
+        @description "The bar changed: the count, the shown actions, the More actions and the suggestion, for a view to draw; a scene with open false is drawn as nothing."
+        @tier "presentation"
       SELECTION_ACTION -> external {
         action : string!
         ids : [string]!
@@ -174,6 +169,12 @@ orbital SelectionBarOrbital {
     }
 
     listens {
+      SelectionBar.ACTION_PICKED -> SELECTION_ACTION_PRESSED
+      SelectionBar.CLEAR_PICKED -> SELECT_CLEAR
+      SelectionBar.DISMISS_PICKED -> SELECTION_SUGGESTION_DISMISS
+      SelectionBarRasm.ACTION_PICKED -> SELECTION_ACTION_PRESSED
+      SelectionBarRasm.CLEAR_PICKED -> SELECT_CLEAR
+      SelectionBarRasm.DISMISS_PICKED -> SELECTION_SUGGESTION_DISMISS
       SELECT_TOGGLE {
         id : string!
         label : string
@@ -201,6 +202,8 @@ orbital SelectionBarOrbital {
       SELECT_FACTS { facts : [string]! }
         @description "What holds for the current selection, as the composer knows it; actions show and rank by these facts."
         @synonyms "selection context, relevance"
+      SELECT_ACTIONS { actions : [SelectionAction]! }
+        @description "The actions a composer offers on this bar beside the configured ones, replacing any fed before."
       SELECT_USAGE { usage : [SelectionUse]! }
         @description "How often the person has used each action before, so the ones they use rank first."
       SELECTION_SUGGESTION_DISMISS { action : string! }
@@ -208,5 +211,205 @@ orbital SelectionBarOrbital {
     }
   }
 
-  page "/selection-bar" as SelectionBarPage -> SelectionBar
+  trait SelectionBar -> SelectionBarPaint [client] {
+    @description "The web view of std-selection-bar: draws the scene SelectionBarModel announces as the bar (count, shown action buttons, a More menu, Clear and the suggestion) and hands the person's presses back to it."
+    config {
+      moreLabel : string = (i18n/t "more")
+        @label "More menu label"
+        @tier "presentation"
+      doItLabel : string = (i18n/t "doIt")
+        @label "Suggestion accept label"
+        @tier "presentation"
+      dismissLabel : string = (i18n/t "dismiss")
+        @label "Suggestion dismiss label"
+        @tier "presentation"
+      slot : slot = floating
+        @label "Where the bar shows"
+        @tier "presentation"
+      countLabel : string = (i18n/t "selected")
+        @label "Count label"
+        @description "Word after the count, as in 3 selected."
+        @tier "presentation"
+      clearLabel : string = (i18n/t "clear")
+        @label "Clear button label"
+        @tier "presentation"
+    }
+    initial: ready
+
+    state ready {
+      INIT -> ready
+        (render-ui @config.slot null)
+      SELECTION_BAR_SCENE -> ready when ?scene.open
+        (set @entity.scene ?scene)
+        (render-ui @config.slot {
+          type: stack
+          direction: vertical
+          gap: xs
+          className: "fixed top-0 inset-x-0 z-50 min-h-16 px-4 py-2 bg-card border-b border-border shadow-elevation-popover overflow-x-auto"
+          children: (array/concat
+            (array/map @entity.scene.tip (fn t { type: stack, direction: horizontal, gap: sm, align: center, className: "w-full", children: [{ type: icon, name: sparkles, size: sm, color: primary }, { type: typography, variant: body, className: "flex-1 min-w-0", overflow: wrap, content: (if (= @entity.scene.tipKey null) "" (i18n/t @entity.scene.tipKey)) }, { type: button, variant: primary, size: sm, label: @config.doItLabel, action: SELECTION_BAR_ACTION, actionPayload: { action: @t.event } }, { type: button, variant: ghost, size: sm, label: @config.dismissLabel, action: SELECTION_BAR_DISMISS, actionPayload: { action: @t.event } }] }))
+            [{ type: stack, direction: horizontal, gap: sm, align: center, className: "w-full", children: (array/concat [{ type: typography, variant: body, className: "whitespace-nowrap", content: (str/concat @entity.scene.count " " @config.countLabel) }] (array/concat (array/map @entity.scene.shown (fn a { type: button, variant: @a.variant, icon: @a.icon, label: (if (= (default @a.labelKey null) null) (default @a.label "") (i18n/t @a.labelKey)), action: SELECTION_BAR_ACTION, actionPayload: { action: @a.event } })) (array/concat (if (> (array/len @entity.scene.more) 0) [{ type: menu, position: bottom-end, trigger: { type: button, variant: ghost, size: sm, icon: ellipsis, label: @config.moreLabel }, items: (array/map @entity.scene.more (fn a { id: @a.event, label: (if (= (default @a.labelKey null) null) (default @a.label "") (i18n/t @a.labelKey)), icon: @a.icon, event: SELECTION_BAR_ACTION })) }] []) [{ type: button, variant: ghost, icon: x, label: @config.clearLabel, action: SELECTION_BAR_CLEAR }]))) }])
+        })
+      SELECTION_BAR_SCENE -> ready when (not ?scene.open)
+        (set @entity.scene ?scene)
+        (render-ui @config.slot null)
+      SELECTION_BAR_ACTION -> ready
+        (emit ACTION_PICKED { action: (default ?action ?itemId) })
+      SELECTION_BAR_DISMISS -> ready
+        (emit DISMISS_PICKED { action: ?action })
+      SELECTION_BAR_CLEAR -> ready
+        (emit CLEAR_PICKED {})
+    }
+
+    emits {
+      ACTION_PICKED -> external { action : string! }
+        @description "The person pressed an action; SelectionBarModel runs it."
+        @tier "presentation"
+      CLEAR_PICKED -> external { }
+        @description "The person pressed Clear; SelectionBarModel empties the selection."
+        @tier "presentation"
+      DISMISS_PICKED -> external { action : string! }
+        @description "The person dismissed the suggestion; SelectionBarModel remembers it for this selection."
+        @tier "presentation"
+    }
+
+    listens {
+      SelectionBarModel.SELECTION_BAR_SCENE -> SELECTION_BAR_SCENE
+      SELECTION_BAR_SCENE { scene : SelectionBarSceneView! }
+        @description "The scene to draw."
+        @tier "presentation"
+      SELECTION_BAR_ACTION {
+        action : string
+        itemId : string
+      }
+        @description "An action button or More item was pressed."
+        @tier "presentation"
+      SELECTION_BAR_DISMISS { action : string! }
+        @description "The suggestion's Dismiss was pressed."
+        @tier "presentation"
+      SELECTION_BAR_CLEAR { }
+        @description "Clear was pressed."
+        @tier "presentation"
+    }
+  }
+
+  trait SelectionBarRasm -> SelectionBarRasmView [client] {
+    @description "The Rasm view of std-selection-bar: hands the scene SelectionBarModel announces to std-rasm-list rows and std-rasm-pressable buttons. The bar list holds the count row then one row per shown action (the row id is the action's event); the More button is disabled while there are no More actions and opens or closes the More list; Clear empties the selection; the tip list holds the suggestion as one row, pressing it does it and its trailing text dismisses it. A pressed row hands ACTION_PICKED back, Clear CLEAR_PICKED, the suggestion's dismiss DISMISS_PICKED. A closed scene shows no rows."
+    config {
+      listId : string = "selection-bar"
+        @label "Bar list id"
+        @description "The id of the std-rasm-list that shows the count and the shown actions."
+        @tier "presentation"
+      moreListId : string = "selection-bar-more"
+        @label "More list id"
+        @description "The id of the std-rasm-list that shows the More actions while More is open."
+        @tier "presentation"
+      tipListId : string = "selection-bar-tip"
+        @label "Suggestion list id"
+        @description "The id of the std-rasm-list that shows the suggestion."
+        @tier "presentation"
+      moreButtonId : string = "selection-bar-more-button"
+        @label "More button id"
+        @description "The id of the std-rasm-pressable that opens and closes the More list."
+        @tier "presentation"
+      countKey : MessageKey = "selected"
+        @label "Count label key"
+        @description "The catalog key of the word after the count, as in 3 selected, painted as the count row's second line."
+        @tier "presentation"
+      dismissKey : MessageKey = "dismiss"
+        @label "Suggestion dismiss key"
+        @description "The catalog key of the trailing text of the suggestion row."
+        @tier "presentation"
+    }
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      SELECTION_BAR_SCENE -> ready
+        (set @entity.scene ?scene)
+        (if (= (array/len ?scene.more) 0) (set @entity.moreOpen false) (set @entity.moreOpen @entity.moreOpen))
+        (emit SELECTION_BAR_ROWS {})
+      SELECTION_BAR_MORE_PRESSED -> ready
+        (set @entity.moreOpen (not @entity.moreOpen))
+        (emit SELECTION_BAR_ROWS {})
+      SELECTION_BAR_ROWS -> ready
+        (emit RASM_LIST_ROWS { id: @config.listId, rows: (if @entity.scene.open (array/concat [{ id: "|count", title: (str/concat @entity.scene.count), subtitleKey: @config.countKey }] (array/map @entity.scene.shown (fn a { id: @a.event, title: (default @a.label ""), titleKey: (default @a.labelKey null) }))) []) })
+        (emit RASM_LIST_ROWS { id: @config.moreListId, rows: (if (and @entity.scene.open @entity.moreOpen) (array/map @entity.scene.more (fn a { id: @a.event, title: (default @a.label ""), titleKey: (default @a.labelKey null) })) []) })
+        (emit RASM_LIST_ROWS { id: @config.tipListId, rows: (if @entity.scene.open (array/map @entity.scene.tip (fn t { id: @t.event, title: "", titleKey: @entity.scene.tipKey, trailKey: @config.dismissKey })) []) })
+        (emit RASM_PRESS_SET { id: @config.moreButtonId, disabled: (= (array/len @entity.scene.more) 0), selected: @entity.moreOpen })
+      SELECTION_BAR_LIST_ACTION -> ready when (!= ?id "|count")
+        (emit ACTION_PICKED { action: ?id })
+      SELECTION_BAR_MORE_ACTION -> ready
+        (set @entity.moreOpen false)
+        (emit SELECTION_BAR_ROWS {})
+        (emit ACTION_PICKED { action: ?id })
+      SELECTION_BAR_TIP_ACTION -> ready
+        (emit ACTION_PICKED { action: ?id })
+      SELECTION_BAR_TIP_DISMISS -> ready
+        (emit DISMISS_PICKED { action: ?id })
+      SELECTION_BAR_CLEAR_PRESSED -> ready
+        (emit CLEAR_PICKED {})
+    }
+
+    emits {
+      SELECTION_BAR_ROWS -> internal { }
+        @description "Hand the stored scene to the lists and the More button."
+        @tier "internal"
+      RASM_LIST_ROWS -> external {
+        id : string!
+        rows : [RasmListRow]!
+      }
+        @description "The rows of one of the bar's lists."
+        @tier "domain"
+      RASM_PRESS_SET -> external {
+        id : string!
+        disabled : boolean
+        selected : boolean
+      }
+        @description "The More button's disabled and open state."
+        @tier "domain"
+      ACTION_PICKED -> external { action : string! }
+        @description "The person pressed an action; SelectionBarModel runs it."
+        @tier "presentation"
+      CLEAR_PICKED -> external { }
+        @description "The person pressed Clear; SelectionBarModel empties the selection."
+        @tier "presentation"
+      DISMISS_PICKED -> external { action : string! }
+        @description "The person dismissed the suggestion; SelectionBarModel remembers it for this selection."
+        @tier "presentation"
+    }
+
+    listens {
+      SelectionBarModel.SELECTION_BAR_SCENE -> SELECTION_BAR_SCENE
+      *.SELECTION_BAR_LIST_ACTION -> SELECTION_BAR_LIST_ACTION
+      *.SELECTION_BAR_MORE_ACTION -> SELECTION_BAR_MORE_ACTION
+      *.SELECTION_BAR_TIP_ACTION -> SELECTION_BAR_TIP_ACTION
+      *.SELECTION_BAR_TIP_DISMISS -> SELECTION_BAR_TIP_DISMISS
+      *.SELECTION_BAR_MORE_PRESSED -> SELECTION_BAR_MORE_PRESSED
+      *.SELECTION_BAR_CLEAR_PRESSED -> SELECTION_BAR_CLEAR_PRESSED
+      SELECTION_BAR_SCENE { scene : SelectionBarSceneView! }
+        @description "The scene to hand to the lists."
+        @tier "presentation"
+      SELECTION_BAR_LIST_ACTION { index : number!  id : string! }
+        @description "A row of the bar list was pressed."
+        @tier "presentation"
+      SELECTION_BAR_MORE_ACTION { index : number!  id : string! }
+        @description "A row of the More list was pressed."
+        @tier "presentation"
+      SELECTION_BAR_TIP_ACTION { index : number!  id : string! }
+        @description "The suggestion row was pressed."
+        @tier "presentation"
+      SELECTION_BAR_TIP_DISMISS { index : number!  id : string! }
+        @description "The suggestion's dismiss text was pressed."
+        @tier "presentation"
+      SELECTION_BAR_MORE_PRESSED { }
+        @description "The More button was pressed."
+        @tier "presentation"
+      SELECTION_BAR_CLEAR_PRESSED { }
+        @description "The Clear button was pressed."
+        @tier "presentation"
+    }
+  }
+
+  page "/selection-bar" as SelectionBarPage -> SelectionBarModel, SelectionBar, SelectionBarRasm
 }

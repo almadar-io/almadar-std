@@ -1,0 +1,136 @@
+{
+ "atom": "../ui/core/atoms/std-rating-review.lolo",
+ "trait": "RatingReviewBoard",
+ "cases": [
+  {
+   "id": "a sort tab press is handed to the model as CHANGE_SORT_PRESSED",
+   "entity": { "id": "v" },
+   "steps": [
+    {
+     "trait": "RatingReviewBoard",
+     "from": "ready",
+     "event": "CHANGE_SORT",
+     "payload": { "tabId": "lowest" },
+     "expect": {
+      "fired": true,
+      "exactEmits": [{ "event": "CHANGE_SORT_PRESSED", "payload": { "tabId": "lowest" } }]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: a helpful press is handed over as MARK_HELPFUL_PRESSED only",
+   "entity": { "id": "v" },
+   "steps": [
+    {
+     "trait": "RatingReviewBoard",
+     "from": "ready",
+     "event": "MARK_HELPFUL",
+     "payload": { "id": "r-1" },
+     "expect": {
+      "fired": true,
+      "exactEmits": [{ "event": "MARK_HELPFUL_PRESSED", "payload": { "id": "r-1" } }]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a star rating is handed over as RATE_DRAFT_PRESSED",
+   "entity": { "id": "v" },
+   "steps": [
+    {
+     "trait": "RatingReviewBoard",
+     "from": "ready",
+     "event": "RATE_DRAFT",
+     "payload": { "value": 4 },
+     "expect": {
+      "fired": true,
+      "exactEmits": [{ "event": "RATE_DRAFT_PRESSED", "payload": { "value": 4 } }]
+     }
+    }
+   ]
+  },
+  {
+   "id": "the submit carries the form comment as SUBMIT_REVIEW_PRESSED",
+   "entity": { "id": "v", "draftComment": "typed" },
+   "steps": [
+    {
+     "trait": "RatingReviewBoard",
+     "from": "ready",
+     "event": "SUBMIT_REVIEW",
+     "payload": { "data": { "id": "v", "draftComment": "Lovely stay" } },
+     "expect": {
+      "fired": true,
+      "exactEmits": [{ "event": "SUBMIT_REVIEW_PRESSED", "payload": { "comment": "Lovely stay" } }]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: the write press is handed over as WRITE_REVIEW_PRESSED, not a submit",
+   "entity": { "id": "v" },
+   "steps": [
+    {
+     "trait": "RatingReviewBoard",
+     "from": "ready",
+     "event": "WRITE_REVIEW",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "exactEmits": [{ "event": "WRITE_REVIEW_PRESSED", "payload": {} }]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a scene draws the board and keeps it",
+   "entity": { "id": "v" },
+   "steps": [
+    {
+     "trait": "RatingReviewBoard",
+     "from": "ready",
+     "event": "REVIEW_SCENE",
+     "payload": { "scene": { "phase": "viewing", "reviews": [], "totalReviews": 0, "averageRating": 0, "starDistribution": [], "currentSort": "recent", "draftRating": 0, "draftComment": "", "errorMessage": "", "errorKind": "none" } },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "effects": [{ "type": "set" }, { "type": "set" }, { "type": "render-ui" }]
+     }
+    }
+   ]
+  },
+  {
+   "id": "submit view: the rating is handed over as RATE_DRAFT_PRESSED",
+   "entity": { "id": "v" },
+   "steps": [
+    {
+     "trait": "RatingReviewSubmit",
+     "from": "ready",
+     "event": "RATE_DRAFT",
+     "payload": { "value": 5 },
+     "expect": {
+      "fired": true,
+      "emits": [{ "event": "RATE_DRAFT_PRESSED", "payload": { "value": 5 } }]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: submit view cancel is handed over as CANCEL_REVIEW_PRESSED only",
+   "entity": { "id": "v" },
+   "steps": [
+    {
+     "trait": "RatingReviewSubmit",
+     "from": "ready",
+     "event": "CANCEL_REVIEW",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "emits": [{ "event": "CANCEL_REVIEW_PRESSED", "payload": {} }],
+      "neverEmits": ["RATE_DRAFT_PRESSED"]
+     }
+    }
+   ]
+  }
+ ]
+}

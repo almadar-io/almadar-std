@@ -392,30 +392,23 @@ orbital PermissionMatrixOrbital {
   ;; Create modal: configured via `config`, no effects overrides (std-list
   ;; idiom). SAVE is renamed GRANT_CREATED so the persistor distinguishes
   ;; Create-SAVE from Edit-SAVE without source-scoped listens.
-  trait PermissionGrantCreate = Modal.traits.ModalRecordModal -> PermissionGrant {
+  trait PermissionGrantCreateModel = Modal.traits.ModalRecordModel -> PermissionGrant {
     events {
       OPEN: NEW
       SAVE: GRANT_CREATED
     }
 
     config {
-      icon: plus-circle
-      title: (i18n/t "createGrant")
-      fields: (workspaceId role module canView canCreate canEdit canApprove canReadFinance canSeeOthersHours canSeeMargins)
       mode: create
     }
 
     listens {
       PermissionMatrixAdmin.NEW -> NEW
+      PermissionGrantCreate.SAVE_PRESSED -> SUBMIT
+      PermissionGrantCreate.CLOSE_PRESSED -> CLOSE
       NEW
         @description "Opens the create-grant form."
         @synonyms "add grant, new permission, create grant"
-        @tier "domain"
-      SAVE {
-        data : @entity!
-      }
-        @description "The create-grant form committed; data carries the new grant's fields."
-        @synonyms "submit grant, confirm create, persist"
         @tier "domain"
       ModalRecordLoadFailed {
         error : string
@@ -427,35 +420,40 @@ orbital PermissionMatrixOrbital {
     }
   }
 
+  trait PermissionGrantCreate = Modal.traits.ModalRecordModal -> PermissionGrant {
+    config {
+      icon: plus-circle
+      title: (i18n/t "createGrant")
+      fields: (workspaceId role module canView canCreate canEdit canApprove canReadFinance canSeeOthersHours canSeeMargins)
+    }
+
+    listens {
+      PermissionGrantCreateModel.MODAL_SCENE -> MODAL_SCENE
+    }
+  }
+
   ;; Edit modal: configured via `config`, no effects overrides. SAVE is
   ;; renamed GRANT_UPDATED.
-  trait PermissionGrantEdit = Modal.traits.ModalRecordModal -> PermissionGrant {
+  trait PermissionGrantEditModel = Modal.traits.ModalRecordModel -> PermissionGrant {
     events {
       OPEN: EDIT
       SAVE: GRANT_UPDATED
     }
 
     config {
-      icon: pencil
-      title: (i18n/t "editGrant")
-      fields: (workspaceId role module canView canCreate canEdit canApprove canReadFinance canSeeOthersHours canSeeMargins)
       mode: edit
     }
 
     listens {
       PermissionMatrixAdmin.EDIT -> EDIT
+      PermissionGrantEdit.SAVE_PRESSED -> SUBMIT
+      PermissionGrantEdit.CLOSE_PRESSED -> CLOSE
       EDIT {
         id : string
         row : PermissionGrant
       }
         @description "Opens the edit form for a grant row; the grid supplies the row."
         @synonyms "modify grant, change permission, update grant"
-        @tier "domain"
-      SAVE {
-        data : @entity!
-      }
-        @description "The edit-grant form committed; data carries the grant id + updated fields."
-        @synonyms "submit edit, confirm update, persist"
         @tier "domain"
       ModalRecordLoadFailed {
         error : string
@@ -464,6 +462,18 @@ orbital PermissionMatrixOrbital {
         @description "Indicates a failure to load a record into a modal window."
         @synonyms "error, failure, problem, unsuccessful"
         @tier "internal"
+    }
+  }
+
+  trait PermissionGrantEdit = Modal.traits.ModalRecordModal -> PermissionGrant {
+    config {
+      icon: pencil
+      title: (i18n/t "editGrant")
+      fields: (workspaceId role module canView canCreate canEdit canApprove canReadFinance canSeeOthersHours canSeeMargins)
+    }
+
+    listens {
+      PermissionGrantEditModel.MODAL_SCENE -> MODAL_SCENE
     }
   }
 
@@ -547,8 +557,8 @@ orbital PermissionMatrixOrbital {
         @description "Indicates a request to delete a grant row."
         @synonyms "remove, discard, erase"
         @tier "domain"
-      PermissionGrantCreate.GRANT_CREATED -> DO_CREATE
-      PermissionGrantEdit.GRANT_UPDATED -> DO_UPDATE
+      PermissionGrantCreateModel.GRANT_CREATED -> DO_CREATE
+      PermissionGrantEditModel.GRANT_UPDATED -> DO_UPDATE
       PermissionMatrixAdmin.DELETE -> DO_DELETE
     }
 
@@ -809,5 +819,5 @@ orbital PermissionMatrixOrbital {
     }
   }
 
-  page "/admin/permissions" as PermissionMatrixPage -> PermissionMatrixAdmin, PermissionGrantCreate, PermissionGrantEdit, PermissionGrantPersistor, PermissionGrantQuery, PermissionHolderSync
+  page "/admin/permissions" as PermissionMatrixPage -> PermissionMatrixAdmin, PermissionGrantCreateModel, PermissionGrantCreate, PermissionGrantEditModel, PermissionGrantEdit, PermissionGrantPersistor, PermissionGrantQuery, PermissionHolderSync
 }

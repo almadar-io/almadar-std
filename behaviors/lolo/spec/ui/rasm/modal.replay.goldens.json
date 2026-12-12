@@ -1,0 +1,47 @@
+{
+ "atom": "../ui/core/atoms/std-modal.lolo",
+ "trait": "ModalRecordRasm",
+ "cases": [
+  {
+   "id": "an open scene traps the focus on cancel",
+   "entity": { "id": "r" },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "MODAL_SCENE",
+     "payload": { "open": true, "row": { "id": "r1", "name": "Draft" }, "error": "", "mode": "create" },
+     "expect": {
+      "fired": true,
+      "emits": [{ "event": "RASM_FOCUS_TRAP", "payload": { "owner": "modal", "order": ["modal:cancel"] } }]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: a closed scene releases the trap and traps nothing",
+   "entity": { "id": "r" },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "MODAL_SCENE",
+     "payload": { "open": false, "error": "", "mode": "create" },
+     "expect": { "fired": true, "neverEmits": ["RASM_FOCUS_TRAP"], "emits": [{ "event": "RASM_FOCUS_RELEASE", "payload": { "owner": "modal" } }] }
+    }
+   ]
+  },
+  {
+   "id": "escape while open hands CLOSE_PRESSED",
+   "entity": { "id": "r", "open": true },
+   "steps": [
+    { "from": "ready", "event": "RASM_KEYPRESS", "payload": { "target": "", "key": "Escape", "shift": false, "alt": false, "ctrl": false, "meta": false }, "expect": { "fired": true, "exactEmits": [{ "event": "CLOSE_PRESSED", "payload": {} }] } }
+   ]
+  },
+  {
+   "id": "control: escape while closed hands nothing",
+   "entity": { "id": "r" },
+   "steps": [
+    { "from": "ready", "event": "RASM_KEYPRESS", "payload": { "target": "", "key": "Escape", "shift": false, "alt": false, "ctrl": false, "meta": false }, "expect": { "neverEmits": ["CLOSE_PRESSED"] } }
+   ]
+  }
+ ]
+}

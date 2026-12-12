@@ -1,6 +1,6 @@
 app std-tree [
-  version: "1.0.0",
-  description: "std-tree — generic hierarchical node browser. Fetches a flat TreeNode collection and renders it through file-tree's flat `items` mode (parentId-nested at render time by the component, not the .lolo); OPEN_NODE is the external handoff for a selected node's id. Rebindable: pass `fields` at the call site to retarget it at any parent-pointer entity (categories, org units, comment threads). Search/filter are wired (REFETCH_QUERY/REFETCH_FILTER re-fetch the flat node set server-side). `look: rail` renders the compact sidebar-navigation form (slim caption, nav-styled rows) for mounting in an app layout's sidebarTrait; SET_CURRENT marks the open record so the row highlights and its ancestors auto-expand; `childAction: true` renders a hover plus-affordance per row emitting CHILD_REQUESTED { parentId } for the host's create-draft writer; pagination is deliberately NOT offered — a hierarchy is not a paged list, and paging a flat node set would sever children from parents that fell on another page."
+  version: "1.1.0",
+  description: "std-tree — generic hierarchical node browser, split into a model and a web view. TreeBrowseModel fetches a flat TreeNode collection, keeps the open node, and announces every change as TREE_SCENE { scene } with the nodes mapped to id, label, parentId and icon; TreeBrowse draws the scene through file-tree's flat `items` mode (parentId-nested at render time by the component, not the .lolo) and hands its presses back as NODE_PRESSED, CHILD_PRESSED, QUERY_CHANGED, FILTER_CHANGED and RETRY_PRESSED. NODE_OPENED is the external handoff for a selected node's id. Rebindable: pass `fields` at the call site to retarget the model at any parent-pointer entity (categories, org units, comment threads). Search/filter are wired (REFETCH_QUERY/REFETCH_FILTER re-fetch the flat node set server-side). `look: rail` renders the compact sidebar-navigation form (slim caption, nav-styled rows) for mounting in an app layout's sidebarTrait; SET_CURRENT marks the open record so the row highlights and its ancestors auto-expand; `childAction: true` renders a hover plus-affordance per row emitting CHILD_REQUESTED { parentId } for the host's create-draft writer; pagination is deliberately NOT offered — a hierarchy is not a paged list, and paging a flat node set would sever children from parents that fell on another page."
 ]
 type FilterSpec = { field : string!, label : string, options : [string], primary : boolean }
 orbital TreeNodeOrbital {
@@ -18,7 +18,23 @@ orbital TreeNodeOrbital {
     createdAt : string
   }
 
-  trait TreeBrowse -> @rebindable TreeNode {
+  type TreeItemView = { id : string!, label : string!, parentId : string!, icon : string! }
+
+  type TreeSceneView = {
+    phase : "ready" | "failed"!
+    items : [TreeItemView]!
+    count : number!
+    selectedId : string!
+    error : string!
+  }
+
+  entity TreeView [runtime] {
+    id : string!
+    scene : TreeSceneView = { phase: "ready", items: [], count: 0, selectedId: "", error: "" }
+  }
+
+  trait TreeBrowseModel -> @rebindable TreeNode {
+    @description "The tree mechanism with no drawing: it fetches the flat node set, keeps the open node, re-fetches on search, filter and the open record changing, hands a picked node and a child request on as NODE_OPENED and CHILD_REQUESTED, and announces every load as TREE_SCENE, which any view draws."
     initial: loading
 
     state loading {
@@ -34,119 +50,23 @@ orbital TreeNodeOrbital {
           emit: { failure: TreeNodeLoadFailed, success: TreeNodeLoaded }
           limit: @config.maxRows
         })
-        (render-ui main {
-          type: stack
-          direction: vertical
-          gap: lg
-          children: [{ type: skeleton, variant: header }, { type: skeleton, variant: list, rows: 6 }]
-        })
       TreeNodeLoaded -> loading when (> ?totalCount (array/len ?data))
         (emit TreeNodeLoadFailed { error: (str/concat "TreeNode has " ?totalCount " rows, over the maxRows cap of " @config.maxRows), code: "TREE_OVER_CAP" })
       TreeNodeLoaded -> browsing
-        (render-ui main {
-          children: [(if (= @config.look "rail") {
-            className: "px-2 pb-1 uppercase tracking-wide"
-            color: muted
-            content: @config.title
-            type: typography
-            variant: caption
-          } {
-            align: center
-            children: [{ name: list-tree, size: lg, type: icon }, {
-              content: @config.title
-              type: typography
-              variant: h3
-            }, {
-              label: (array/len ?data)
-              size: sm
-              type: badge
-              variant: neutral
-            }]
-            direction: horizontal
-            gap: sm
-            type: stack
-          }), (if (= @config.look "rail") {
-            children: []
-            gap: none
-            type: stack
-          } { type: divider }), (if @config.bodySearch {
-            children: [{
-              className: "w-full max-w-md"
-              clearable: true
-              event: REFETCH_QUERY
-              placeholder: @config.searchPlaceholder
-              aria-label: @config.searchPlaceholder
-              type: search-input
-            }]
-            direction: horizontal
-            gap: sm
-            type: stack
-          } {
-            children: []
-            gap: none
-            type: stack
-          }), (if (> (array/len @config.filters) 0) {
-            children: [{
-              entity: TreeNode
-              event: REFETCH_FILTER
-              filters: @config.filters
-              look: @config.filterBarLook
-              type: filter-group
-            }]
-            direction: horizontal
-            gap: sm
-            type: stack
-          } {
-            children: []
-            gap: none
-            type: stack
-          }), {
-            items: (array/map ?data (fn row {
-              icon: (if (validate/required @config.iconField) (default (object/get @row @config.iconField) "") "")
-              id: @row.id
-              label: (default (object/get @row @config.labelField) "")
-              parentId: (default (object/get @row @config.parentField) "")
-            }))
-            look: (if (= @config.look "rail") nav files)
-            nodeActionIcon: plus
-            nodeActionLabel: @config.childActionLabel
-            onNodeAction: (if @config.childAction ADD_CHILD null)
-            onNodeSelect: OPEN_NODE
-            selectedId: (default (object/get @entity id) "")
-            type: file-tree
-          }]
-          direction: vertical
-          gap: (if (= @config.look "rail") none md)
-          type: stack
-        })
+        (emit TREE_SCENE { scene: {
+          phase: "ready"
+          items: (array/map ?data (fn row {
+            icon: (if (validate/required @config.iconField) (default (object/get @row @config.iconField) "") "")
+            id: @row.id
+            label: (default (object/get @row @config.labelField) "")
+            parentId: (default (object/get @row @config.parentField) "")
+          }))
+          count: (array/len ?data)
+          selectedId: (default (object/get @entity id) "")
+          error: ""
+        } })
       TreeNodeLoadFailed -> error
-        (render-ui main {
-          align: center
-          children: [{
-            color: error
-            name: alert-triangle
-            type: icon
-          }, {
-            content: "Failed to load tree"
-            type: typography
-            variant: body
-          }, {
-            color: muted
-            content: ?error
-            type: typography
-            variant: caption
-          }, {
-            action: RETRY
-            icon: rotate-ccw
-            label: Retry
-            type: button
-            variant: ghost
-          }]
-          className: py-8
-          direction: vertical
-          gap: sm
-          type: stack
-        })
+        (emit TREE_SCENE { scene: { phase: "failed", items: [], count: 0, selectedId: "", error: (default ?error "") } })
     }
 
     state browsing {
@@ -156,16 +76,10 @@ orbital TreeNodeOrbital {
           emit: { failure: TreeNodeLoadFailed, success: TreeNodeLoaded }
           limit: @config.maxRows
         })
-        (render-ui main {
-          type: stack
-          direction: vertical
-          gap: lg
-          children: [{ type: skeleton, variant: header }, { type: skeleton, variant: list, rows: 6 }]
-        })
       ;; REFETCH_* stays in `browsing` and DOES NOT replace the tree with a
       ;; spinner — search-as-you-type would otherwise unmount file-tree every
       ;; keystroke and flicker. The fetch fires in the background; when
-      ;; TreeNodeLoaded arrives (handler below) React reconciles the tree in
+      ;; TreeNodeLoaded arrives (handler below) the view reconciles the tree in
       ;; place. No REFETCH_PAGE: a hierarchy is not a paged list — paging the
       ;; flat node set would sever children from parents on another page.
       REFETCH_QUERY -> browsing
@@ -182,6 +96,7 @@ orbital TreeNodeOrbital {
         })
       OPEN_NODE -> browsing
         (set @entity.id ?id)
+        (emit NODE_OPENED { id: ?id })
       ;; The open record changed (routed from the host document's load
       ;; events): remember it and re-fetch so the re-render highlights the
       ;; row and unfolds its ancestors.
@@ -196,110 +111,20 @@ orbital TreeNodeOrbital {
       TreeNodeLoaded -> browsing when (> ?totalCount (array/len ?data))
         (emit TreeNodeLoadFailed { error: (str/concat "TreeNode has " ?totalCount " rows, over the maxRows cap of " @config.maxRows), code: "TREE_OVER_CAP" })
       TreeNodeLoaded -> browsing
-        (render-ui main {
-          children: [(if (= @config.look "rail") {
-            className: "px-2 pb-1 uppercase tracking-wide"
-            color: muted
-            content: @config.title
-            type: typography
-            variant: caption
-          } {
-            align: center
-            children: [{ name: list-tree, size: lg, type: icon }, {
-              content: @config.title
-              type: typography
-              variant: h3
-            }, {
-              label: (array/len ?data)
-              size: sm
-              type: badge
-              variant: neutral
-            }]
-            direction: horizontal
-            gap: sm
-            type: stack
-          }), (if (= @config.look "rail") {
-            children: []
-            gap: none
-            type: stack
-          } { type: divider }), (if @config.bodySearch {
-            children: [{
-              className: "w-full max-w-md"
-              clearable: true
-              event: REFETCH_QUERY
-              placeholder: @config.searchPlaceholder
-              aria-label: @config.searchPlaceholder
-              type: search-input
-            }]
-            direction: horizontal
-            gap: sm
-            type: stack
-          } {
-            children: []
-            gap: none
-            type: stack
-          }), (if (> (array/len @config.filters) 0) {
-            children: [{
-              entity: TreeNode
-              event: REFETCH_FILTER
-              filters: @config.filters
-              look: @config.filterBarLook
-              type: filter-group
-            }]
-            direction: horizontal
-            gap: sm
-            type: stack
-          } {
-            children: []
-            gap: none
-            type: stack
-          }), {
-            items: (array/map ?data (fn row {
-              icon: (if (validate/required @config.iconField) (default (object/get @row @config.iconField) "") "")
-              id: @row.id
-              label: (default (object/get @row @config.labelField) "")
-              parentId: (default (object/get @row @config.parentField) "")
-            }))
-            look: (if (= @config.look "rail") nav files)
-            nodeActionIcon: plus
-            nodeActionLabel: @config.childActionLabel
-            onNodeAction: (if @config.childAction ADD_CHILD null)
-            onNodeSelect: OPEN_NODE
-            selectedId: (default (object/get @entity id) "")
-            type: file-tree
-          }]
-          direction: vertical
-          gap: (if (= @config.look "rail") none md)
-          type: stack
-        })
+        (emit TREE_SCENE { scene: {
+          phase: "ready"
+          items: (array/map ?data (fn row {
+            icon: (if (validate/required @config.iconField) (default (object/get @row @config.iconField) "") "")
+            id: @row.id
+            label: (default (object/get @row @config.labelField) "")
+            parentId: (default (object/get @row @config.parentField) "")
+          }))
+          count: (array/len ?data)
+          selectedId: (default (object/get @entity id) "")
+          error: ""
+        } })
       TreeNodeLoadFailed -> error
-        (render-ui main {
-          align: center
-          children: [{
-            color: error
-            name: alert-triangle
-            type: icon
-          }, {
-            content: "Failed to load tree"
-            type: typography
-            variant: body
-          }, {
-            color: muted
-            content: ?error
-            type: typography
-            variant: caption
-          }, {
-            action: RETRY
-            icon: rotate-ccw
-            label: Retry
-            type: button
-            variant: ghost
-          }]
-          className: py-8
-          direction: vertical
-          gap: sm
-          type: stack
-        })
+        (emit TREE_SCENE { scene: { phase: "failed", items: [], count: 0, selectedId: "", error: (default ?error "") } })
     }
 
     state error {
@@ -309,12 +134,6 @@ orbital TreeNodeOrbital {
           emit: { failure: TreeNodeLoadFailed, success: TreeNodeLoaded }
           limit: @config.maxRows
         })
-        (render-ui main {
-          type: stack
-          direction: vertical
-          gap: lg
-          children: [{ type: skeleton, variant: header }, { type: skeleton, variant: list, rows: 6 }]
-        })
       ;; the error screen's Retry button: INIT is lifecycle-only and the bus never
       ;; delivers it, so the affordance must target a first-class user event
       RETRY -> loading
@@ -323,16 +142,10 @@ orbital TreeNodeOrbital {
           emit: { failure: TreeNodeLoadFailed, success: TreeNodeLoaded }
           limit: @config.maxRows
         })
-        (render-ui main {
-          type: stack
-          direction: vertical
-          gap: lg
-          children: [{ type: skeleton, variant: header }, { type: skeleton, variant: list, rows: 6 }]
-        })
     }
 
     emits {
-      OPEN_NODE {
+      NODE_OPENED -> external {
         id : string!
       }
         @description "Signals a tree node has been selected for external handoff."
@@ -344,6 +157,11 @@ orbital TreeNodeOrbital {
         @description "Create a new record under this node — the host routes it into its create-draft writer with parentId stamped."
         @synonyms "new subpage, add child page, create under"
         @tier "domain"
+      TREE_SCENE -> external {
+        scene : TreeSceneView!
+      }
+        @description "The tree changed: the nodes as id, label, parentId and icon, their count, the open node's id, or the failure, for a view to draw."
+        @tier "presentation"
       TreeNodeLoaded {
         data : [TreeNode]!
         totalCount : number!
@@ -361,6 +179,11 @@ orbital TreeNodeOrbital {
     }
 
     listens {
+      TreeBrowse.NODE_PRESSED -> OPEN_NODE
+      TreeBrowse.CHILD_PRESSED -> ADD_CHILD
+      TreeBrowse.QUERY_CHANGED -> REFETCH_QUERY
+      TreeBrowse.FILTER_CHANGED -> REFETCH_FILTER
+      TreeBrowse.RETRY_PRESSED -> RETRY
       SET_CURRENT {
         id : string!
       }
@@ -394,6 +217,10 @@ orbital TreeNodeOrbital {
         @description "A tree node was selected for external handoff."
         @synonyms "select, choose, open, activate"
         @tier "domain"
+      RETRY
+        @description "The load failed and the person asked to try again."
+        @synonyms "try again, reload"
+        @tier "presentation"
       TreeNodeLoaded {
         data : [TreeNode]!
         totalCount : number!
@@ -416,10 +243,6 @@ orbital TreeNodeOrbital {
         @description "Most nodes one tree load may read. The tree is nested whole from the flat node set, so a page of it would sever children from parents; 2000 nodes is a large hierarchy, and a store holding more is refused through the load-failed alert rather than drawn from a partial set."
         @synonyms "row cap, read limit"
         @tier "policy"
-      title : string = Tree
-        @label "Section title"
-        @description "Heading shown above the tree"
-        @tier "presentation"
       initialFilterField : field @entity
         @label "Which field does the first load filter on?"
         @description "Name the field the initial load filters on, paired with initialFilterValue; blank loads every node. REFETCH_FILTER then supplies later selections."
@@ -443,6 +266,324 @@ orbital TreeNodeOrbital {
         @label "Icon column"
         @description "Entity field holding each node's icon name; point it at a nonexistent field (or empty) to suppress per-node icons."
         @synonyms "glyph field, icon column"
+        @tier "presentation"
+    }
+  }
+
+  trait TreeBrowse -> TreeView [client] {
+    @description "The web view of std-tree: paints a skeleton until the first scene, then draws the scene TreeBrowseModel announces as a file-tree with its heading, optional search box and filter bar, or as a failure with a Retry, and hands every press back to the model."
+    initial: ready
+
+    state ready {
+      INIT -> ready
+        (render-ui main {
+          type: stack
+          direction: vertical
+          gap: lg
+          children: [{ type: skeleton, variant: header }, { type: skeleton, variant: list, rows: 6 }]
+        })
+      TREE_SCENE -> ready when (= ?scene.phase "ready")
+        (set @entity.scene ?scene)
+        (render-ui main {
+          children: [(if (= @config.look "rail") {
+            className: "px-2 pb-1 uppercase tracking-wide"
+            color: muted
+            content: @config.title
+            type: typography
+            variant: caption
+          } {
+            align: center
+            children: [{ name: list-tree, size: lg, type: icon }, {
+              content: @config.title
+              type: typography
+              variant: h3
+            }, {
+              label: @entity.scene.count
+              size: sm
+              type: badge
+              variant: neutral
+            }]
+            direction: horizontal
+            gap: sm
+            type: stack
+          }), (if (= @config.look "rail") {
+            children: []
+            gap: none
+            type: stack
+          } { type: divider }), (if @config.bodySearch {
+            children: [{
+              className: "w-full max-w-md"
+              clearable: true
+              event: QUERY_CLICK
+              placeholder: @config.searchPlaceholder
+              aria-label: @config.searchPlaceholder
+              type: search-input
+            }]
+            direction: horizontal
+            gap: sm
+            type: stack
+          } {
+            children: []
+            gap: none
+            type: stack
+          }), (if (> (array/len @config.filters) 0) {
+            children: [{
+              entity: TreeNode
+              event: FILTER_CLICK
+              filters: @config.filters
+              look: @config.filterBarLook
+              type: filter-group
+            }]
+            direction: horizontal
+            gap: sm
+            type: stack
+          } {
+            children: []
+            gap: none
+            type: stack
+          }), {
+            items: @entity.scene.items
+            look: (if (= @config.look "rail") nav files)
+            nodeActionIcon: plus
+            nodeActionLabel: @config.childActionLabel
+            onNodeAction: (if @config.childAction CHILD_CLICK null)
+            onNodeSelect: NODE_CLICK
+            selectedId: @entity.scene.selectedId
+            type: file-tree
+          }]
+          direction: vertical
+          gap: (if (= @config.look "rail") none md)
+          type: stack
+        })
+      TREE_SCENE -> ready when (= ?scene.phase "failed")
+        (set @entity.scene ?scene)
+        (render-ui main {
+          align: center
+          children: [{
+            color: error
+            name: alert-triangle
+            type: icon
+          }, {
+            content: "Failed to load tree"
+            type: typography
+            variant: body
+          }, {
+            color: muted
+            content: @entity.scene.error
+            type: typography
+            variant: caption
+          }, {
+            action: RETRY_CLICK
+            icon: rotate-ccw
+            label: Retry
+            type: button
+            variant: ghost
+          }]
+          className: py-8
+          direction: vertical
+          gap: sm
+          type: stack
+        })
+      NODE_CLICK -> ready
+        (emit NODE_PRESSED { id: ?id })
+      CHILD_CLICK -> ready
+        (emit CHILD_PRESSED { id: ?id })
+      QUERY_CLICK -> ready
+        (emit QUERY_CHANGED { searchTerm: ?searchTerm })
+      FILTER_CLICK -> ready
+        (emit FILTER_CHANGED { entity: ?entity, field: ?field, value: ?value, query: ?query })
+      RETRY_CLICK -> retrying
+        (render-ui main {
+          type: stack
+          direction: vertical
+          gap: lg
+          children: [{ type: skeleton, variant: header }, { type: skeleton, variant: list, rows: 6 }]
+        })
+        (emit RETRY_PRESSED {})
+    }
+
+    state retrying {
+      INIT -> ready
+        (render-ui main {
+          type: stack
+          direction: vertical
+          gap: lg
+          children: [{ type: skeleton, variant: header }, { type: skeleton, variant: list, rows: 6 }]
+        })
+      TREE_SCENE -> ready when (= ?scene.phase "ready")
+        (set @entity.scene ?scene)
+        (render-ui main {
+          children: [(if (= @config.look "rail") {
+            className: "px-2 pb-1 uppercase tracking-wide"
+            color: muted
+            content: @config.title
+            type: typography
+            variant: caption
+          } {
+            align: center
+            children: [{ name: list-tree, size: lg, type: icon }, {
+              content: @config.title
+              type: typography
+              variant: h3
+            }, {
+              label: @entity.scene.count
+              size: sm
+              type: badge
+              variant: neutral
+            }]
+            direction: horizontal
+            gap: sm
+            type: stack
+          }), (if (= @config.look "rail") {
+            children: []
+            gap: none
+            type: stack
+          } { type: divider }), (if @config.bodySearch {
+            children: [{
+              className: "w-full max-w-md"
+              clearable: true
+              event: QUERY_CLICK
+              placeholder: @config.searchPlaceholder
+              aria-label: @config.searchPlaceholder
+              type: search-input
+            }]
+            direction: horizontal
+            gap: sm
+            type: stack
+          } {
+            children: []
+            gap: none
+            type: stack
+          }), (if (> (array/len @config.filters) 0) {
+            children: [{
+              entity: TreeNode
+              event: FILTER_CLICK
+              filters: @config.filters
+              look: @config.filterBarLook
+              type: filter-group
+            }]
+            direction: horizontal
+            gap: sm
+            type: stack
+          } {
+            children: []
+            gap: none
+            type: stack
+          }), {
+            items: @entity.scene.items
+            look: (if (= @config.look "rail") nav files)
+            nodeActionIcon: plus
+            nodeActionLabel: @config.childActionLabel
+            onNodeAction: (if @config.childAction CHILD_CLICK null)
+            onNodeSelect: NODE_CLICK
+            selectedId: @entity.scene.selectedId
+            type: file-tree
+          }]
+          direction: vertical
+          gap: (if (= @config.look "rail") none md)
+          type: stack
+        })
+      TREE_SCENE -> ready when (= ?scene.phase "failed")
+        (set @entity.scene ?scene)
+        (render-ui main {
+          align: center
+          children: [{
+            color: error
+            name: alert-triangle
+            type: icon
+          }, {
+            content: "Failed to load tree"
+            type: typography
+            variant: body
+          }, {
+            color: muted
+            content: @entity.scene.error
+            type: typography
+            variant: caption
+          }, {
+            action: RETRY_CLICK
+            icon: rotate-ccw
+            label: Retry
+            type: button
+            variant: ghost
+          }]
+          className: py-8
+          direction: vertical
+          gap: sm
+          type: stack
+        })
+    }
+
+    emits {
+      NODE_PRESSED -> external {
+        id : string!
+      }
+        @description "The person picked a node; TreeBrowseModel answers OPEN_NODE."
+        @tier "presentation"
+      CHILD_PRESSED -> external {
+        id : string!
+      }
+        @description "The person pressed a row's + affordance; TreeBrowseModel answers ADD_CHILD."
+        @tier "presentation"
+      QUERY_CHANGED -> external {
+        searchTerm : string!
+      }
+        @description "The person changed the search text; TreeBrowseModel answers REFETCH_QUERY."
+        @tier "presentation"
+      FILTER_CHANGED -> external {
+        entity : string!
+        field : string!
+        value : string!
+        query : string
+      }
+        @description "The person changed a filter; TreeBrowseModel answers REFETCH_FILTER."
+        @tier "presentation"
+      RETRY_PRESSED -> external {
+      }
+        @description "The person pressed Retry; TreeBrowseModel answers RETRY."
+        @tier "presentation"
+    }
+
+    listens {
+      TreeBrowseModel.TREE_SCENE -> TREE_SCENE
+      TREE_SCENE {
+        scene : TreeSceneView!
+      }
+        @description "The scene to draw."
+        @tier "presentation"
+      NODE_CLICK {
+        id : string!
+      }
+        @description "A tree row was picked."
+        @tier "presentation"
+      CHILD_CLICK {
+        id : string!
+      }
+        @description "A row's + affordance was pressed."
+        @tier "presentation"
+      QUERY_CLICK {
+        searchTerm : string!
+      }
+        @description "The search text changed."
+        @tier "presentation"
+      FILTER_CLICK {
+        entity : string!
+        field : string!
+        value : string!
+        query : string
+      }
+        @description "A filter selection changed."
+        @tier "presentation"
+      RETRY_CLICK {
+      }
+        @description "The Retry button was pressed."
+        @tier "presentation"
+    }
+
+    config {
+      title : string = Tree
+        @label "Section title"
+        @description "Heading shown above the tree"
         @tier "presentation"
       look : "full" | "rail" = full
         @label "Tree look"
@@ -470,7 +611,7 @@ orbital TreeNodeOrbital {
         @tier "presentation"
       filters : [FilterSpec] = []
         @label "Which filters should appear above the tree?"
-        @description "Dropdown filter facets by field, rendered as an embedded filter bar above the tree; each selection fires REFETCH_FILTER on this trait, re-fetching the flat node set. Empty (the default) = no filter bar, which is the right setting whenever the page already composes std-filter beside this tree and routes `XFilter.FILTER -> REFETCH_FILTER` — that is the wired owner and remains the primary path."
+        @description "Dropdown filter facets by field, rendered as an embedded filter bar above the tree; each selection hands FILTER_CHANGED to the model, re-fetching the flat node set. Empty (the default) = no filter bar, which is the right setting whenever the page already composes std-filter beside this tree and routes `XFilter.FILTER -> REFETCH_FILTER` on the model — that is the wired owner and remains the primary path."
         @synonyms "filter bar, faceted filters, field filters, dropdowns"
         @tier "presentation"
       filterBarLook : "toolbar" | "chips" | "pills" | "popover-trigger" | "inline-column-header" = toolbar
@@ -481,5 +622,5 @@ orbital TreeNodeOrbital {
     }
   }
 
-  page "/tree" as TreePage -> TreeBrowse
+  page "/tree" as TreePage -> TreeBrowseModel, TreeBrowse
 }

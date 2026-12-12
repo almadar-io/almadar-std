@@ -1,7 +1,7 @@
 app std-form-advanced [
-  version: "1.2.0",
+  version: "1.3.0",
   locales: [en, ar, sl],
-  description: "std-form-advanced — full-typed form-section primitive. Hosts the `editing` state with a configurable `fields` array (each entry mirrors @almadar/ui's `form-section` field schema: `{ name, label, type?, values?, relation?, required? }`). Agents drive shape by overriding `config.fields` per-call-site."
+  description: "std-form-advanced — full-typed form-section primitive split into a model and a web view. FormEntryModel holds the `editing` and `submitted` states, the fetches, the create persist and the emits, takes a configurable `fields` array (each entry mirrors @almadar/ui's `form-section` field schema: `{ name, label, type?, values?, relation?, required? }`) and announces every change as FORM_ENTRY_SCENE { scene } with a `phase` of editing or submitted. FormEntryFormAdvanced draws the scene as the web form and hands its submit, cancel and new-entry presses back as SUBMIT_PRESSED, CANCEL_PRESSED and RESET_PRESSED. There is no Rasm view: the form's fields are a dynamic list and the Rasm kit has no data-driven form atom (kit gap; std-rasm-textfield is one fixed field per id). Agents drive shape by overriding `config.fields` on the view per call site; the model keeps only maxRows."
 ]
 type FieldSpec = { name : string!, label : string, variant : string, icon : string, format : string, key : string, header : string }
 orbital FormEntryOrbital {
@@ -27,7 +27,17 @@ orbital FormEntryOrbital {
     categoryId : string @description "Identifies the related category record." @synonyms "category, type, group" = ""
   }
 
-  trait FormEntryFormAdvanced -> @rebindable FormEntry {
+  type FormEntrySceneView = {
+    phase : "editing" | "submitted"!
+  }
+
+  entity FormEntryFormView [runtime] {
+    id : string!
+    scene : FormEntrySceneView = { phase: "editing" }
+  }
+
+  trait FormEntryModel -> @rebindable FormEntry {
+    @description "The form mechanism with no drawing: it reads the rows, takes SUBMIT to create the entry, RESET to start another, CANCEL to start over, and announces every change as FORM_ENTRY_SCENE, which any view draws."
     initial: editing
 
     state editing {
@@ -40,86 +50,18 @@ orbital FormEntryOrbital {
           limit: @config.maxRows
           emit: { failure: FormEntryLoadFailed, success: FormEntryLoaded }
         })
-        (render-ui main {
-          children: [{
-            align: center
-            children: [{ name: @config.icon, size: xl, type: icon }, {
-              content: @config.title
-              type: typography
-              variant: h2
-            }]
-            direction: horizontal
-            gap: sm
-            type: stack
-          }, { type: divider }, {
-            cancelEvent: CANCEL
-            cancelLabel: @config.cancelLabel
-            fields: @config.fields
-            mode: create
-            showCancel: @config.showCancel
-            submitEvent: SUBMIT
-            submitLabel: @config.submitLabel
-            type: form-section
-          }]
-          direction: vertical
-          gap: lg
-          type: stack
-        })
+        (emit FORM_ENTRY_SCENE { scene: { phase: "editing" } })
       CANCEL -> editing
         (fetch FormEntry {
           limit: @config.maxRows
           emit: { failure: FormEntryLoadFailed, success: FormEntryLoaded }
         })
-        (render-ui main {
-          children: [{
-            align: center
-            children: [{ name: @config.icon, size: xl, type: icon }, {
-              content: @config.title
-              type: typography
-              variant: h2
-            }]
-            direction: horizontal
-            gap: sm
-            type: stack
-          }, { type: divider }, {
-            cancelEvent: CANCEL
-            cancelLabel: @config.cancelLabel
-            fields: @config.fields
-            mode: create
-            showCancel: @config.showCancel
-            submitEvent: SUBMIT
-            submitLabel: @config.submitLabel
-            type: form-section
-          }]
-          direction: vertical
-          gap: lg
-          type: stack
-        })
+        (emit FORM_ENTRY_SCENE { scene: { phase: "editing" } })
       SUBMIT -> submitted
         (persist create FormEntry ?data {
           emit: { failure: FormEntrySaveFailed, success: FormEntrySaved }
         })
-        (render-ui main {
-          align: center
-          children: [{ name: check-circle, size: xl, type: icon }, {
-            content: @config.successTitle
-            type: typography
-            variant: h2
-          }, {
-            message: @config.successMessage
-            type: alert
-            variant: success
-          }, {
-            action: RESET
-            icon: plus
-            label: @config.newEntryLabel
-            type: button
-            variant: primary
-          }]
-          direction: vertical
-          gap: lg
-          type: stack
-        })
+        (emit FORM_ENTRY_SCENE { scene: { phase: "submitted" } })
       ;; FormEntryLoaded/FormEntryLoadFailed arrive from RESET's re-fetch (landed
       ;; here) — the arm that emitted them already repainted, so absorb / notify.
       FormEntryLoaded -> editing
@@ -137,31 +79,7 @@ orbital FormEntryOrbital {
           limit: @config.maxRows
           emit: { failure: FormEntryLoadFailed, success: FormEntryLoaded }
         })
-        (render-ui main {
-          children: [{
-            align: center
-            children: [{ name: @config.icon, size: xl, type: icon }, {
-              content: @config.title
-              type: typography
-              variant: h2
-            }]
-            direction: horizontal
-            gap: sm
-            type: stack
-          }, { type: divider }, {
-            cancelEvent: CANCEL
-            cancelLabel: @config.cancelLabel
-            fields: @config.fields
-            mode: create
-            showCancel: @config.showCancel
-            submitEvent: SUBMIT
-            submitLabel: @config.submitLabel
-            type: form-section
-          }]
-          direction: vertical
-          gap: lg
-          type: stack
-        })
+        (emit FORM_ENTRY_SCENE { scene: { phase: "editing" } })
       RESET -> editing
         (fetch FormEntry {
           limit: @config.maxRows
@@ -171,33 +89,9 @@ orbital FormEntryOrbital {
           limit: @config.maxRows
           emit: { failure: FormEntryLoadFailed, success: FormEntryLoaded }
         })
-        (render-ui main {
-          children: [{
-            align: center
-            children: [{ name: @config.icon, size: xl, type: icon }, {
-              content: @config.title
-              type: typography
-              variant: h2
-            }]
-            direction: horizontal
-            gap: sm
-            type: stack
-          }, { type: divider }, {
-            cancelEvent: CANCEL
-            cancelLabel: @config.cancelLabel
-            fields: @config.fields
-            mode: create
-            showCancel: @config.showCancel
-            submitEvent: SUBMIT
-            submitLabel: @config.submitLabel
-            type: form-section
-          }]
-          direction: vertical
-          gap: lg
-          type: stack
-        })
+        (emit FORM_ENTRY_SCENE { scene: { phase: "editing" } })
       ;; FormEntrySaved/FormEntrySaveFailed arrive from SUBMIT's persist call —
-      ;; the success screen is already painted eagerly, so absorb / notify.
+      ;; the success screen is already announced eagerly, so absorb / notify.
       FormEntrySaved -> submitted
       FormEntrySaveFailed -> submitted
         (notify error (i18n/t "saveFailed"))
@@ -220,9 +114,17 @@ orbital FormEntryOrbital {
         @description "Indicates a failure to save form entry data."
         @synonyms "error, failure, rejected, invalid"
         @tier "domain"
+      FORM_ENTRY_SCENE -> external {
+        scene : FormEntrySceneView!
+      }
+        @description "The form changed: its phase (editing or submitted) and every label, icon and field a view draws."
+        @tier "presentation"
     }
 
     listens {
+      FormEntryFormAdvanced.SUBMIT_PRESSED -> SUBMIT
+      FormEntryFormAdvanced.CANCEL_PRESSED -> CANCEL
+      FormEntryFormAdvanced.RESET_PRESSED -> RESET
       SUBMIT {
         data : @entity!
       }
@@ -232,6 +134,10 @@ orbital FormEntryOrbital {
       CANCEL
         @description "Indicates the form's entries have been discarded and it should be reset."
         @synonyms "cancel, discard, clear, start over"
+        @tier "domain"
+      RESET
+        @description "Indicates the person asked to start another entry after a submit."
+        @synonyms "new entry, again, start over"
         @tier "domain"
       FormEntryLoadFailed {
         error : string
@@ -246,6 +152,116 @@ orbital FormEntryOrbital {
         @description "Indicates a failure to save form entry data."
         @synonyms "error, failure, rejected, invalid"
         @tier "domain"
+    }
+
+    config {
+      maxRows : number = 500
+        @label "Most rows per load"
+        @description "Most rows one load reads."
+        @tier "policy"
+    }
+  }
+
+  trait FormEntryFormAdvanced -> FormEntryFormView [client] {
+    @description "The web view of std-form-advanced: draws the scene FormEntryModel announces (its phase) as the form section or the submitted confirmation, and hands the person's submit, cancel and new-entry presses back to it."
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      FORM_ENTRY_SCENE -> idle when (== ?scene.phase "editing")
+        (set @entity.scene ?scene)
+        (render-ui main {
+          children: [{
+            align: center
+            children: [{ name: @config.icon, size: xl, type: icon }, {
+              content: @config.title
+              type: typography
+              variant: h2
+            }]
+            direction: horizontal
+            gap: sm
+            type: stack
+          }, { type: divider }, {
+            cancelEvent: CANCEL
+            cancelLabel: @config.cancelLabel
+            fields: @config.fields
+            mode: create
+            showCancel: @config.showCancel
+            submitEvent: SUBMIT
+            submitLabel: @config.submitLabel
+            type: form-section
+          }]
+          direction: vertical
+          gap: lg
+          type: stack
+        })
+      FORM_ENTRY_SCENE -> idle when (== ?scene.phase "submitted")
+        (set @entity.scene ?scene)
+        (render-ui main {
+          align: center
+          children: [{ name: check-circle, size: xl, type: icon }, {
+            content: @config.successTitle
+            type: typography
+            variant: h2
+          }, {
+            message: @config.successMessage
+            type: alert
+            variant: success
+          }, {
+            action: RESET
+            icon: plus
+            label: @config.newEntryLabel
+            type: button
+            variant: primary
+          }]
+          direction: vertical
+          gap: lg
+          type: stack
+        })
+      SUBMIT -> idle
+        (emit SUBMIT_PRESSED { data: ?data })
+      CANCEL -> idle
+        (emit CANCEL_PRESSED {})
+      RESET -> idle
+        (emit RESET_PRESSED {})
+    }
+
+    listens {
+      FormEntryModel.FORM_ENTRY_SCENE -> FORM_ENTRY_SCENE
+      FORM_ENTRY_SCENE {
+        scene : FormEntrySceneView!
+      }
+        @description "The scene to draw."
+        @tier "presentation"
+      SUBMIT {
+        data : FormEntry!
+      }
+        @description "The form was submitted."
+        @tier "presentation"
+      CANCEL {
+      }
+        @description "The cancel button was pressed."
+        @tier "presentation"
+      RESET {
+      }
+        @description "The new-entry button was pressed."
+        @tier "presentation"
+    }
+
+    emits {
+      SUBMIT_PRESSED -> external {
+        data : FormEntry!
+      }
+        @description "The person submitted the form; FormEntryModel answers SUBMIT."
+        @tier "presentation"
+      CANCEL_PRESSED -> external {
+      }
+        @description "The person pressed Cancel; FormEntryModel answers CANCEL."
+        @tier "presentation"
+      RESET_PRESSED -> external {
+      }
+        @description "The person pressed the new-entry button; FormEntryModel answers RESET."
+        @tier "presentation"
     }
 
     config {
@@ -316,12 +332,8 @@ orbital FormEntryOrbital {
         @label "New entry button"
         @description "Label on the button that starts another entry after a submit"
         @tier "presentation"
-      maxRows : number = 500
-        @label "Most rows per load"
-        @description "Most rows one load reads."
-        @tier "policy"
     }
   }
 
-  page "/formentrys/form" as FormEntryFormPage -> FormEntryFormAdvanced
+  page "/formentrys/form" as FormEntryFormPage -> FormEntryModel, FormEntryFormAdvanced
 }

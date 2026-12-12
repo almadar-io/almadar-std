@@ -1,0 +1,39 @@
+{
+ "atom": "../ui/core/atoms/std-stats.lolo",
+ "trait": "StatsItemRasm",
+ "cases": [
+  {
+   "id": "a placed scene with one card paints it and reports its extent",
+   "config": { "id": "stats" },
+   "entity": { "id": "r", "cards": [{ "label": "Rows", "position": 0, "value": 2, "format": "number", "caption": "", "trend": null }], "rect": { "x": 0, "y": 0, "w": 400, "h": 300 } },
+   "steps": [
+    { "from": "ready", "event": "STATS_RASM_PAINT", "payload": { "n": 1 }, "expect": { "fired": true, "emits": [{ "event": "RASM_PAINT", "payload": { "n": 1, "id": "stats", "z": 0 } }, { "event": "RASM_EXTENT", "payload": { "n": 1, "id": "stats", "w": 400, "h": 120 } }] } }
+   ]
+  },
+  {
+   "id": "control: no placed rect paints empty",
+   "config": { "id": "stats" },
+   "entity": { "id": "r", "cards": [{ "label": "Rows", "position": 0, "value": 2, "format": "number", "caption": "", "trend": null }] },
+   "steps": [
+    { "from": "ready", "event": "STATS_RASM_PAINT", "payload": { "n": 1 }, "expect": { "fired": true, "neverEmits": ["RASM_EXTENT"], "exactEmits": [{ "event": "RASM_PAINT", "payload": { "n": 1, "id": "stats", "z": 0, "nodes": [], "texts": [] } }] } }
+   ]
+  },
+  {
+   "id": "control: a placed rect with no cards paints empty",
+   "config": { "id": "stats" },
+   "entity": { "id": "r", "cards": [], "rect": { "x": 0, "y": 0, "w": 400, "h": 300 } },
+   "steps": [
+    { "from": "ready", "event": "STATS_RASM_PAINT", "payload": { "n": 1 }, "expect": { "fired": true, "exactEmits": [{ "event": "RASM_PAINT", "payload": { "n": 1, "id": "stats", "z": 0, "nodes": [], "texts": [] } }] } }
+   ]
+  },
+  {
+   "id": "an announced scene is stored and repainted",
+   "config": { "id": "stats" },
+   "entity": { "id": "r", "cards": [], "rect": { "x": 0, "y": 0, "w": 400, "h": 300 } },
+   "steps": [
+    { "from": "ready", "event": "STATS_SCENE", "payload": { "cards": [{ "label": "Rows", "position": 0, "value": 2 }] }, "expect": { "fired": true } },
+    { "from": "ready", "event": "STATS_RASM_PAINT", "payload": { "n": 2 }, "expect": { "fired": true, "emits": [{ "event": "RASM_EXTENT", "payload": { "id": "stats", "h": 120 } }] } }
+   ]
+  }
+ ]
+}

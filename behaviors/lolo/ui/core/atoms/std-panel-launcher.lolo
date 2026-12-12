@@ -1,12 +1,36 @@
 app std-panel-launcher [
-  version: "1.0.0",
+  version: "1.1.0",
   locales: [en, ar, sl],
-  description: "std-panel-launcher — a floating button on the page that opens a side panel holding one trait (an assistant, a help panel, a cart). Closed: the button floats bottom-right. Open: the panel shows `contentTrait` under `title` and the button steps aside; the panel's close button (or Escape on small screens) brings the button back. The panel slot defaults to `dock`, which pushes the page aside on wide screens and becomes a side sheet below 1024px. List the trait on every page that should carry the button — it never injects itself."
+  description: "std-panel-launcher as a Function: a floating button that opens a side panel holding one trait (an assistant, a help panel, a cart), split into a model and two views. PanelLauncherModel holds whether the panel is open, the busy flag, the hint and the heading an opener chose (OPEN, CLOSE, LAUNCHER_OPEN, LAUNCHER_CLOSE, LAUNCHER_HINT, LAUNCHER_BUSY, HINT_HUSHED) and announces every change as PANEL_SCENE { scene }. PanelLauncher draws the scene on the web: closed, the button floats bottom-right; open, the panel shows `contentTrait` under the heading (a `headings` row, else `title`) and the button steps aside; the panel slot defaults to `dock`, which pushes the page aside on wide screens and becomes a side sheet below 1024px. PanelLauncherRasm paints the same scene on the Rasm canvas as a pill button at the inline end of the bottom edge (with the hint bubble above it) and, open, opens a std-rasm-overlay sheet whose content rect it fills with the heading, a close button and the rect it places for `contentId`; the overlay owns the scrim, the sheet and Escape. Both views hand their presses back as OPEN_PRESSED, CLOSE_PRESSED and HINT_HUSHED_PRESSED. List the trait on every page that should carry the button — it never injects itself."
 ]
-;; @capabilities "floating action button, launcher, side panel, docked panel, chat launcher, help panel, assistant button"
+;; @capabilities "floating action button, launcher, side panel, docked panel, chat launcher, help panel, assistant button, sheet launcher, drawer launcher"
+type RasmRect = { x : number!, y : number!, w : number!, h : number! }
+type RasmPlaced = { id : string!, rect : RasmRect!, rotate : number, origin : string }
+type RasmMaterial = { wgsl : string!, params : [number]!, live : boolean! }
+type RasmCorners = { radius : [number]!, kind : "round" | "bevel" | "notch" | "scoop" }
+type RasmSpring = { stiffness : number!, damping : number! }
+type RasmKeyframe = { at : number!, opacity : number, offsetY : number }
+type RasmAnimation = { durationMs : number!, startMs : number, loop : boolean!, keyframes : [RasmKeyframe]! }
+type RasmReveal = { startMs : number!, perGlyphMs : number!, durationMs : number! }
+type RasmHalo = { color : string!, width : number! }
+type RasmTextParams = Map string string
+type RasmText = { id : string!, key : MessageKey?, text : string?, runs : [RasmTextRun]?, params : RasmTextParams?, x : number!, y : number!, z : number!, align : string!, baseline : string!, color : string?, font : string?, spring : RasmSpring?, width : number?, wrap : boolean?, measure : boolean?, role : string?, level : number?, animation : RasmAnimation?, reveal : RasmReveal?, height : number?, fit : "none" | "shrink"?, minSize : number?, rotate : number?, vertical : boolean?, pivotX : number?, pivotY : number?, halo : RasmHalo? }
+type RasmShadow = { color : string!, blur : number!, offsetX : number, offsetY : number }
+type RasmBackdrop = { blur : number!, tint : string, saturate : number }
+type RasmLook = { fill : string, stroke : string, strokeWidth : number, corners : RasmCorners, shadow : RasmShadow, material : RasmMaterial, textColor : string, font : string, spring : RasmSpring, decor : string, backdrop : RasmBackdrop, on : string, backing : "none" | "halo" | "plate" }
+type RasmTextRun = { from : number!, to : number!, color : string?, weight : number?, italic : boolean?, family : string?, hit : string?, href : string? }
+type RasmMeasureItem = { id : string!, width : number!, height : number!, lines : number! }
+
 type PanelHeading = { key : string!, title : string! }
 
 orbital PanelLauncherOrbital {
+  type PanelLauncherSceneView = {
+    open : boolean!
+    busy : boolean!
+    hint : string!
+    heading : string!
+  }
+
   entity PanelLauncherView [runtime] {
     id : string!
     busy : boolean @description "The panel's content is working; the button shows busyImage." = false
@@ -14,7 +38,112 @@ orbital PanelLauncherOrbital {
     heading : string @description "The heading key LAUNCHER_OPEN gave the open panel; one not in `headings` shows `title`." = ""
   }
 
-  trait PanelLauncher -> @rebindable PanelLauncherView [client] {
+  entity PanelLauncherWebView [runtime] {
+    id : string!
+    scene : PanelLauncherSceneView = { open: false, busy: false, hint: "", heading: "" }
+  }
+
+  entity PanelLauncherRasmView [runtime] {
+    id : string!
+    scene : PanelLauncherSceneView = { open: false, busy: false, hint: "", heading: "" }
+    looks : Map string RasmLook @description "The announced look table." = {}
+    dir : "ltr" | "rtl" @description "The direction the surface announced; rtl mirrors the layout." = "ltr"
+    viewW : number @description "The surface width the button and the sheet header are placed in." = 720
+    viewH : number @description "The surface height the button sits at the bottom of." = 520
+    body : RasmRect @description "The sheet's content rect the overlay placed for `bodyId`." = { x: 0, y: 0, w: 0, h: 0 }
+    hasBody : boolean @description "True once the overlay placed the sheet's content rect." = false
+    hover : string @description "The control id the pointer is over, empty when none." = ""
+    pressed : string @description "The control id a pointer down is held on, empty when none." = ""
+    focus : string @description "The control id with keyboard focus, empty when none." = ""
+    paints : number @description "Counts paints, so each paint in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
+  }
+
+  trait PanelLauncherModel -> @rebindable PanelLauncherView [client] {
+    @description "The launcher mechanism with no drawing: it takes OPEN and CLOSE (the button, the panel's close, or LAUNCHER_OPEN and LAUNCHER_CLOSE from elsewhere), keeps the busy flag, the hint and the heading, emits LAUNCHER_CLOSED when the panel closes and LAUNCHER_HINT_HUSHED when the bubble is dismissed, and announces every change as PANEL_SCENE, which any view (web, Rasm) draws."
+    initial: closed
+
+    state closed {
+      INIT -> closed
+        (emit PANEL_SCENE { scene: { open: false, busy: @entity.busy, hint: @entity.hint, heading: @entity.heading } })
+      LAUNCHER_HINT -> closed
+        (set @entity.hint ?hint)
+        (emit PANEL_SCENE { scene: { open: false, busy: @entity.busy, hint: @entity.hint, heading: @entity.heading } })
+      LAUNCHER_BUSY -> closed
+        (set @entity.busy ?busy)
+        (emit PANEL_SCENE { scene: { open: false, busy: @entity.busy, hint: @entity.hint, heading: @entity.heading } })
+      HINT_HUSHED -> closed
+        (set @entity.hint "")
+        (emit LAUNCHER_HINT_HUSHED { hint: ?hint })
+        (emit PANEL_SCENE { scene: { open: false, busy: @entity.busy, hint: @entity.hint, heading: @entity.heading } })
+      LAUNCHER_OPEN -> open
+        (set @entity.heading (default ?heading ""))
+        (emit PANEL_SCENE { scene: { open: true, busy: @entity.busy, hint: @entity.hint, heading: @entity.heading } })
+      OPEN -> open
+        (set @entity.heading "")
+        (emit PANEL_SCENE { scene: { open: true, busy: @entity.busy, hint: @entity.hint, heading: @entity.heading } })
+    }
+
+    state open {
+      LAUNCHER_OPEN -> open
+        (set @entity.heading (default ?heading ""))
+        (emit PANEL_SCENE { scene: { open: true, busy: @entity.busy, hint: @entity.hint, heading: @entity.heading } })
+      LAUNCHER_HINT -> open
+        (set @entity.hint ?hint)
+      LAUNCHER_BUSY -> open
+        (set @entity.busy ?busy)
+      INIT -> closed
+        (emit PANEL_SCENE { scene: { open: false, busy: @entity.busy, hint: @entity.hint, heading: @entity.heading } })
+      CLOSE -> closed
+        (emit LAUNCHER_CLOSED)
+        (emit PANEL_SCENE { scene: { open: false, busy: @entity.busy, hint: @entity.hint, heading: @entity.heading } })
+      LAUNCHER_CLOSE -> closed
+        (emit LAUNCHER_CLOSED)
+        (emit PANEL_SCENE { scene: { open: false, busy: @entity.busy, hint: @entity.hint, heading: @entity.heading } })
+    }
+
+    emits {
+      PANEL_SCENE -> external { scene : PanelLauncherSceneView! }
+        @description "The launcher changed: whether the panel is open, the busy flag, the hint line and the heading key, for a view to draw."
+        @tier "presentation"
+      LAUNCHER_HINT_HUSHED -> external { hint : string! }
+        @description "Tell the composer which line was dismissed, so it stops offering it."
+        @tier "presentation"
+      LAUNCHER_CLOSED -> external
+        @description "The panel closed (its close button, Escape or LAUNCHER_CLOSE), so the content can reset."
+        @tier "presentation"
+    }
+
+    listens {
+      PanelLauncher.OPEN_PRESSED -> OPEN
+      PanelLauncher.CLOSE_PRESSED -> CLOSE
+      PanelLauncher.HINT_HUSHED_PRESSED -> HINT_HUSHED
+      PanelLauncherRasm.OPEN_PRESSED -> OPEN
+      PanelLauncherRasm.CLOSE_PRESSED -> CLOSE
+      PanelLauncherRasm.HINT_HUSHED_PRESSED -> HINT_HUSHED
+      OPEN
+        @description "Open the panel."
+        @synonyms "show, launch, expand"
+        @tier "presentation"
+      CLOSE
+        @description "Close the panel."
+        @synonyms "hide, dismiss, collapse"
+        @tier "presentation"
+      HINT_HUSHED { hint : string! }
+        @description "The speech bubble beside the button was dismissed."
+        @tier "presentation"
+      LAUNCHER_OPEN { heading : string }
+        @description "Open the panel, as if its button was clicked, headed by the `headings` row whose key is `heading` (else `title`); open already, it only takes the new heading."
+      LAUNCHER_CLOSE { }
+        @description "Close the panel from elsewhere (the content finished); nothing happens when it is closed already."
+      LAUNCHER_HINT { hint : string! }
+        @description "Show this line in a speech bubble beside the closed button; empty hides it."
+      LAUNCHER_BUSY { busy : boolean! }
+        @description "The panel's content started or stopped working; the button swaps to busyImage."
+    }
+  }
+
+  trait PanelLauncher -> PanelLauncherWebView [client] {
+    @description "The web view of std-panel-launcher: draws the scene PanelLauncherModel announces, a floating button while closed and the panel slot holding the content trait while open, and hands the button, the close and the hint dismissal back to it."
     config {
       contentTrait : trait
         @label "What does the panel hold?"
@@ -64,8 +193,8 @@ orbital PanelLauncherOrbital {
       buttonView : render-ui = {
         action: OPEN
         icon: @config.icon
-        image: (if (and @entity.busy (!= @config.busyImage "")) @config.busyImage @config.image)
-        hint: @entity.hint
+        image: (if (and @entity.scene.busy (!= @config.busyImage "")) @config.busyImage @config.image)
+        hint: @entity.scene.hint
         hintAction: HINT_HUSHED
         label: @config.label
         type: floating-action-button
@@ -76,7 +205,7 @@ orbital PanelLauncherOrbital {
         children: [{
           align: center
           children: [{
-            content: (object/get (default (array/find @config.headings (fn h (= (object/get @h key) @entity.heading))) { key: "", title: @config.title }) title)
+            content: (object/get (default (array/find @config.headings (fn h (= (object/get @h key) @entity.scene.heading))) { key: "", title: @config.title }) title)
             type: typography
             variant: h4
           }, {
@@ -89,7 +218,7 @@ orbital PanelLauncherOrbital {
           direction: horizontal
           justify: between
           type: stack
-        }, (if (= @entity.heading "") @config.contentTrait @config.headingTrait)]
+        }, (if (= @entity.scene.heading "") @config.contentTrait @config.headingTrait)]
         direction: vertical
         gap: md
         className: "h-full min-h-0 p-4"
@@ -98,83 +227,385 @@ orbital PanelLauncherOrbital {
         @label "Panel view"
         @tier "internal"
     }
-    initial: closed
+    initial: ready
 
-    state closed {
-      INIT -> closed
+    state ready {
+      INIT -> ready
         (when @config.button (render-ui floating @config.buttonView))
-      LAUNCHER_HINT -> closed
-        (set @entity.hint ?hint)
-        (when @config.button (render-ui floating @config.buttonView))
-      LAUNCHER_BUSY -> closed
-        (set @entity.busy ?busy)
-        (when @config.button (render-ui floating @config.buttonView))
-      HINT_HUSHED -> closed
-        (set @entity.hint "")
-        (emit LAUNCHER_HINT_HUSHED { hint: ?hint })
-        (when @config.button (render-ui floating @config.buttonView))
-      LAUNCHER_OPEN -> open
-        (set @entity.heading (default ?heading ""))
+      PANEL_SCENE -> ready when ?scene.open
+        (set @entity.scene ?scene)
         (render-ui floating null)
         (render-ui @config.panelSlot @config.panelView)
-      OPEN -> open
-        (set @entity.heading "")
-        (render-ui floating null)
-        (render-ui @config.panelSlot @config.panelView)
-    }
-
-    state open {
-      LAUNCHER_OPEN -> open
-        (set @entity.heading (default ?heading ""))
-        (render-ui @config.panelSlot @config.panelView)
-      LAUNCHER_HINT -> open
-        (set @entity.hint ?hint)
-      LAUNCHER_BUSY -> open
-        (set @entity.busy ?busy)
-      INIT -> closed
+      PANEL_SCENE -> ready when (not ?scene.open)
+        (set @entity.scene ?scene)
         (render-ui @config.panelSlot null)
         (when @config.button (render-ui floating @config.buttonView))
-      CLOSE -> closed
-        (render-ui @config.panelSlot null)
-        (when @config.button (render-ui floating @config.buttonView))
-        (emit LAUNCHER_CLOSED)
-      LAUNCHER_CLOSE -> closed
-        (render-ui @config.panelSlot null)
-        (when @config.button (render-ui floating @config.buttonView))
-        (emit LAUNCHER_CLOSED)
+      OPEN -> ready
+        (emit OPEN_PRESSED {})
+      CLOSE -> ready
+        (emit CLOSE_PRESSED {})
+      HINT_HUSHED -> ready
+        (emit HINT_HUSHED_PRESSED { hint: ?hint })
     }
 
     emits {
-      OPEN
-        @description "Open the panel."
-        @synonyms "show, launch, expand"
+      OPEN_PRESSED -> external { }
+        @description "The person pressed the floating button; PanelLauncherModel opens."
         @tier "presentation"
-      CLOSE
-        @description "Close the panel."
-        @synonyms "hide, dismiss, collapse"
+      CLOSE_PRESSED -> external { }
+        @description "The person pressed the panel's close button or dismissed the panel; PanelLauncherModel closes."
         @tier "presentation"
-      HINT_HUSHED { hint : string! }
-        @description "The speech bubble beside the button was dismissed."
-        @tier "presentation"
-      LAUNCHER_HINT_HUSHED -> external { hint : string! }
-        @description "Tell the composer which line was dismissed, so it stops offering it."
-        @tier "presentation"
-      LAUNCHER_CLOSED -> external
-        @description "The panel closed (its close button, Escape or LAUNCHER_CLOSE), so the content can reset."
+      HINT_HUSHED_PRESSED -> external { hint : string! }
+        @description "The person dismissed the speech bubble; PanelLauncherModel clears the hint."
         @tier "presentation"
     }
 
     listens {
-      LAUNCHER_OPEN { heading : string }
-        @description "Open the panel, as if its button was clicked, headed by the `headings` row whose key is `heading` (else `title`); open already, it only takes the new heading."
-      LAUNCHER_CLOSE { }
-        @description "Close the panel from elsewhere (the content finished); nothing happens when it is closed already."
-      LAUNCHER_HINT { hint : string! }
-        @description "Show this line in a speech bubble beside the closed button; empty hides it."
-      LAUNCHER_BUSY { busy : boolean! }
-        @description "The panel's content started or stopped working; the button swaps to busyImage."
+      PanelLauncherModel.PANEL_SCENE -> PANEL_SCENE
+      PANEL_SCENE { scene : PanelLauncherSceneView! }
+        @description "The scene to draw."
+        @tier "presentation"
+      OPEN { }
+        @description "The floating button was pressed."
+        @tier "presentation"
+      CLOSE { }
+        @description "The panel's close button was pressed or the panel was dismissed."
+        @tier "presentation"
+      HINT_HUSHED { hint : string! }
+        @description "The speech bubble was dismissed."
+        @tier "presentation"
     }
   }
 
-  page "/panel-launcher" as PanelLauncherPage -> PanelLauncher
+  trait PanelLauncherRasm -> PanelLauncherRasmView [client] {
+    @description "The Rasm view of std-panel-launcher: paints the scene PanelLauncherModel announces on the Rasm canvas, built on std-rasm-overlay. Closed it paints a pill button (the catalog key `labelKey`, a button hit rect) at the inline end of the bottom edge, mirrored in rtl, and a speech bubble above it when the scene carries a hint (literal text, a press dismisses it); `button: false` paints neither. Open it sends RASM_OVERLAY_OPEN for `overlayId` and, once that overlay places its content rect under `bodyId`, paints the heading (the `headings` row for the scene's heading key, else the catalog key `titleKey`) and a close button (catalog key `closeKey`, Close role) in a header row and places `contentId` in the rect below it; RASM_OVERLAY_DISMISSED for the overlay (its scrim or Escape) is CLOSE_PRESSED, and a closed scene sends RASM_OVERLAY_CLOSE. Mount a RasmOverlay with the same `id` as `overlayId`, `content` equal to `bodyId`, `placement` end (a side sheet) or bottom, `trap` holding `<id>:close`, and `contents` naming the content's paint ids. Looks (prefix `lookSet`, default launcher): launcher/button/<idle|hovered|pressed|busy>, launcher/hint/idle, launcher/heading/idle and launcher/close/<idle|hovered|pressed>, each falling back to pressable/primary/idle, overlay/dialog/idle, text/body/idle and pressable/secondary/idle."
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      PANEL_SCENE -> ready when ?scene.open
+        (set @entity.scene ?scene)
+        (set @entity.pressed "")
+        (set @entity.hover "")
+        (set @entity.paints (+ @entity.paints 1))
+        (emit RASM_OVERLAY_OPEN { id: @config.overlayId })
+        (emit LAUNCHER_RASM_PAINT { n: @entity.paints })
+      PANEL_SCENE -> ready when (not ?scene.open)
+        (set @entity.scene ?scene)
+        (set @entity.pressed "")
+        (set @entity.hasBody false)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit RASM_OVERLAY_CLOSE { id: @config.overlayId })
+        (emit LAUNCHER_RASM_PAINT { n: @entity.paints })
+      RASM_THEME -> ready
+        (set @entity.looks ?looks)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit LAUNCHER_RASM_PAINT { n: @entity.paints })
+      RASM_DIRECTION -> ready
+        (set @entity.dir ?direction)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit LAUNCHER_RASM_PAINT { n: @entity.paints })
+      RASM_RESIZE -> ready
+        (set @entity.viewW ?width)
+        (set @entity.viewH ?height)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit LAUNCHER_RASM_PAINT { n: @entity.paints })
+      RASM_PLACE -> ready when (array/some ?placed (fn p (= @p.id @config.bodyId)))
+        (set @entity.body (let ((mine (default (array/find ?placed (fn p (= @p.id @config.bodyId))) { id: "", rect: { x: 0, y: 0, w: 0, h: 0 } }))) @mine.rect))
+        (set @entity.hasBody true)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit LAUNCHER_RASM_PLACED { n: @entity.paints })
+        (emit LAUNCHER_RASM_PAINT { n: @entity.paints })
+      LAUNCHER_RASM_PLACED -> ready when (and @entity.scene.open @entity.hasBody)
+        (emit RASM_PLACE { n: ?n, placed: [{ id: @config.contentId, origin: "", rect: { x: @entity.body.x, y: (+ @entity.body.y (+ @config.headerH @config.gap)), w: @entity.body.w, h: (math/max 0 (- @entity.body.h (+ @config.headerH @config.gap))) } }] })
+      RASM_OVERLAY_DISMISSED -> ready when (and (= ?id @config.overlayId) @entity.scene.open)
+        (emit CLOSE_PRESSED {})
+      RASM_FOCUS -> ready when (str/startsWith ?id (str/concat @config.id ":"))
+        (set @entity.focus ?id)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit LAUNCHER_RASM_PAINT { n: @entity.paints })
+      RASM_FOCUS -> ready when (and (not (str/startsWith ?id (str/concat @config.id ":"))) (!= @entity.focus ""))
+        (set @entity.focus "")
+        (set @entity.paints (+ @entity.paints 1))
+        (emit LAUNCHER_RASM_PAINT { n: @entity.paints })
+      RASM_POINTER -> ready when (and (= ?kind "enter") (str/startsWith ?id (str/concat @config.id ":")))
+        (set @entity.hover ?id)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit LAUNCHER_RASM_PAINT { n: @entity.paints })
+      RASM_POINTER -> ready when (and (= ?kind "leave") (= @entity.hover ?id))
+        (set @entity.hover "")
+        (set @entity.paints (+ @entity.paints 1))
+        (emit LAUNCHER_RASM_PAINT { n: @entity.paints })
+      RASM_POINTER -> ready when (and (= ?kind "down") (str/startsWith ?id (str/concat @config.id ":")))
+        (set @entity.pressed ?id)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit LAUNCHER_RASM_PAINT { n: @entity.paints })
+      RASM_POINTER -> ready when (and (= ?kind "up") (not @entity.scene.open) (= @entity.pressed ?id) (= ?id (str/concat @config.id ":open")))
+        (set @entity.pressed "")
+        (set @entity.paints (+ @entity.paints 1))
+        (emit LAUNCHER_RASM_PAINT { n: @entity.paints })
+        (emit OPEN_PRESSED {})
+      RASM_POINTER -> ready when (and (= ?kind "up") (not @entity.scene.open) (= @entity.pressed ?id) (= ?id (str/concat @config.id ":hint")))
+        (set @entity.pressed "")
+        (set @entity.paints (+ @entity.paints 1))
+        (emit LAUNCHER_RASM_PAINT { n: @entity.paints })
+        (emit HINT_HUSHED_PRESSED { hint: @entity.scene.hint })
+      RASM_POINTER -> ready when (and (= ?kind "up") @entity.scene.open (= @entity.pressed ?id) (= ?id (str/concat @config.id ":close")))
+        (set @entity.pressed "")
+        (set @entity.paints (+ @entity.paints 1))
+        (emit LAUNCHER_RASM_PAINT { n: @entity.paints })
+        (emit CLOSE_PRESSED {})
+      RASM_POINTER -> ready when (and (= ?kind "up") (!= @entity.pressed "") (not (and (= @entity.pressed ?id) (or (and (not @entity.scene.open) (or (= ?id (str/concat @config.id ":open")) (= ?id (str/concat @config.id ":hint")))) (and @entity.scene.open (= ?id (str/concat @config.id ":close")))))))
+        (set @entity.pressed "")
+        (set @entity.paints (+ @entity.paints 1))
+        (emit LAUNCHER_RASM_PAINT { n: @entity.paints })
+      RASM_ACTIVATE -> ready when (and (not @entity.scene.open) (= ?id (str/concat @config.id ":open")))
+        (emit OPEN_PRESSED {})
+      RASM_ACTIVATE -> ready when (and (not @entity.scene.open) (= ?id (str/concat @config.id ":hint")))
+        (emit HINT_HUSHED_PRESSED { hint: @entity.scene.hint })
+      RASM_ACTIVATE -> ready when (and @entity.scene.open (= ?id (str/concat @config.id ":close")))
+        (emit CLOSE_PRESSED {})
+      LAUNCHER_RASM_PAINT -> ready when (and @entity.scene.open (not @entity.hasBody))
+        (emit RASM_PAINT { n: ?n, id: @config.id, z: @config.z, nodes: [], texts: [] })
+      LAUNCHER_RASM_PAINT -> ready when (and (not @entity.scene.open) (not @config.button))
+        (emit RASM_PAINT { n: ?n, id: @config.id, z: @config.z, nodes: [], texts: [] })
+      LAUNCHER_RASM_PAINT -> ready when (and (not @entity.scene.open) @config.button)
+        (let (
+            (pid @config.id)
+            (rtl (= @entity.dir "rtl"))
+            (sc @entity.scene)
+            (lk @entity.looks)
+            (ls @config.lookSet)
+            (base (default (object/get @lk "text/body/idle" null) {}))
+            (bid (str/concat @pid ":open"))
+            (hid (str/concat @pid ":hint"))
+            (bst (if (= @entity.pressed @bid) "pressed" (if (= @entity.hover @bid) "hovered" (if @sc.busy "busy" "idle"))))
+            (bL (default (object/get @lk (str/concat @ls "/button/" @bst) null) (default (object/get @lk (str/concat @ls "/button/idle") null) (default (object/get @lk "pressable/primary/idle" null) @base))))
+            (hL (default (object/get @lk (str/concat @ls "/hint/idle") null) (default (object/get @lk "overlay/dialog/idle" null) @base)))
+            (hintL (default (object/get @lk (str/concat @ls "/hint/idle") null) @base))
+            (hasHint (!= @sc.hint ""))
+            (bw @config.buttonW)
+            (bh @config.buttonH)
+            (bx (if @rtl @config.margin (- @entity.viewW (+ @bw @config.margin))))
+            (by (- @entity.viewH (+ @bh @config.margin)))
+            (hw (math/min @config.hintW (math/max 0 (- @entity.viewW (* 2 @config.margin)))))
+            (hh @config.hintH)
+            (hx (if @rtl @config.margin (- @entity.viewW (+ @hw @config.margin))))
+            (hy (- @by (+ @hh @config.gap)))
+            (al (if @rtl "right" "left"))
+            (hint : [RasmText] (if @hasHint [{ id: (str/concat @hid ":label"), key: null, text: @sc.hint, x: (if @rtl (- (+ @hx @hw) @config.gap) (+ @hx @config.gap)), y: (+ @hy (/ @hh 2)), z: (+ @config.z 1), align: @al, baseline: "middle", width: (math/max 0 (- @hw (* 2 @config.gap))), wrap: false, measure: false, color: @hintL.textColor, font: @hintL.font, spring: @hintL.spring, role: "text" }] []))
+            (tx : [RasmText] (array/concat [
+              { id: (str/concat @bid ":label"), key: @config.labelKey, text: null, x: (+ @bx (/ @bw 2)), y: (+ @by (/ @bh 2)), z: (+ @config.z 1), align: "center", baseline: "middle", width: (math/max 0 (- @bw 24)), wrap: false, measure: false, color: (default @bL.textColor @base.textColor), font: (default @bL.font @base.font), spring: @bL.spring, role: "text" }
+            ] @hint))
+          )
+          (emit RASM_PAINT {
+            n: ?n
+            id: @config.id
+            z: @config.z
+            nodes: (array/concat [
+              { type: draw-shape, id: @bid, shape: "rect", anchor: "top-left", position: { x: @bx, y: @by, z: @config.z }, width: @bw, height: @bh, fill: @bL.fill, stroke: @bL.stroke, strokeWidth: @bL.strokeWidth, corners: (default @bL.corners { radius: [(/ @bh 2)], kind: "round" }), shadow: @bL.shadow, backdrop: @bL.backdrop, material: @bL.material, spring: @bL.spring, hit: true, semantic: { role: "button", labelledBy: (str/concat @bid ":label"), disabled: false, order: @config.order, focused: (= @entity.focus @bid) } }
+            ] (if @hasHint [
+              { type: draw-shape, id: @hid, shape: "rect", anchor: "top-left", position: { x: @hx, y: @hy, z: @config.z }, width: @hw, height: @hh, fill: @hL.fill, stroke: @hL.stroke, strokeWidth: @hL.strokeWidth, corners: @hL.corners, shadow: @hL.shadow, backdrop: @hL.backdrop, material: @hL.material, spring: @hL.spring, hit: true, semantic: { role: "button", labelledBy: (str/concat @hid ":label"), disabled: false, order: (+ @config.order 1), focused: (= @entity.focus @hid) } }
+            ] []))
+            texts: @tx
+          }))
+      LAUNCHER_RASM_PAINT -> ready when (and @entity.scene.open @entity.hasBody)
+        (let (
+            (pid @config.id)
+            (rtl (= @entity.dir "rtl"))
+            (sc @entity.scene)
+            (lk @entity.looks)
+            (ls @config.lookSet)
+            (base (default (object/get @lk "text/body/idle" null) {}))
+            (headL (default (object/get @lk (str/concat @ls "/heading/idle") null) @base))
+            (xid (str/concat @pid ":close"))
+            (xst (if (= @entity.pressed @xid) "pressed" (if (= @entity.hover @xid) "hovered" "idle")))
+            (xL (default (object/get @lk (str/concat @ls "/close/" @xst) null) (default (object/get @lk (str/concat @ls "/close/idle") null) (default (object/get @lk "pressable/secondary/idle" null) @base))))
+            (row (default (array/find @config.headings (fn h (= (object/get @h key) @sc.heading))) null))
+            (b @entity.body)
+            (cw @config.closeW)
+            (hh @config.headerH)
+            (cx (if @rtl @b.x (- (+ @b.x @b.w) @cw)))
+            (hx (if @rtl (- (+ @b.x @b.w) 0) @b.x))
+            (hwid (math/max 0 (- @b.w (+ @cw @config.gap))))
+            (hxs (if @rtl (+ @b.x @b.w) @b.x))
+            (tx : [RasmText] [
+              { id: (str/concat @pid ":heading"), key: (if (= @row null) @config.titleKey null), text: (if (= @row null) null (object/get @row title)), x: @hxs, y: (+ @b.y (/ @hh 2)), z: (+ @config.z 1), align: (if @rtl "right" "left"), baseline: "middle", width: @hwid, wrap: false, measure: false, color: @headL.textColor, font: @headL.font, spring: @headL.spring, role: "heading", level: 2 },
+              { id: (str/concat @xid ":label"), key: @config.closeKey, text: null, x: (+ @cx (/ @cw 2)), y: (+ @b.y (/ @hh 2)), z: (+ @config.z 1), align: "center", baseline: "middle", width: (math/max 0 (- @cw 16)), wrap: false, measure: false, color: (default @xL.textColor @base.textColor), font: (default @xL.font @base.font), spring: @xL.spring, role: "text" }
+            ])
+          )
+          (emit RASM_PAINT {
+            n: ?n
+            id: @config.id
+            z: @config.z
+            nodes: [
+              { type: draw-shape, id: @xid, shape: "rect", anchor: "top-left", position: { x: @cx, y: (+ @b.y (/ (- @hh @config.closeH) 2)), z: @config.z }, width: @cw, height: @config.closeH, fill: @xL.fill, stroke: @xL.stroke, strokeWidth: @xL.strokeWidth, corners: @xL.corners, shadow: @xL.shadow, backdrop: @xL.backdrop, material: @xL.material, spring: @xL.spring, hit: true, semantic: { role: "button", labelledBy: (str/concat @xid ":label"), disabled: false, order: (+ @config.order 1), focused: (= @entity.focus @xid) } }
+            ]
+            texts: @tx
+          }))
+    }
+
+    emits {
+      LAUNCHER_RASM_PAINT -> internal {
+        n : number!
+      }
+        @description "Repaint from the stored scene, looks, surface size, sheet rect and pointer state."
+        @tier "internal"
+      LAUNCHER_RASM_PLACED -> internal {
+        n : number!
+      }
+        @description "The overlay placed the sheet's content rect: place the content below the header."
+        @tier "internal"
+      RASM_PAINT -> external {
+        n : number!
+        id : string!
+        z : number!
+        nodes : [node]!
+        texts : [RasmText]!
+      }
+        @description "Closed: the pill button and the hint bubble. Open: the heading and the close button inside the sheet. Empty when closed with no button, or open before the overlay placed its rect."
+        @tier "primary"
+      RASM_PLACE -> external {
+        n : number!
+        placed : [RasmPlaced]!
+      }
+        @description "The content's rect: the sheet's content rect below the header row."
+        @tier "primary"
+      RASM_OVERLAY_OPEN -> external {
+        id : string!
+      }
+        @description "Open the overlay that holds the sheet."
+        @tier "domain"
+      RASM_OVERLAY_CLOSE -> external {
+        id : string!
+      }
+        @description "Close the overlay that holds the sheet."
+        @tier "domain"
+      OPEN_PRESSED -> external {
+      }
+        @description "The person pressed or activated the button; PanelLauncherModel opens."
+        @tier "presentation"
+      CLOSE_PRESSED -> external {
+      }
+        @description "The person pressed or activated Close, or the overlay was dismissed by its scrim or Escape; PanelLauncherModel closes."
+        @tier "presentation"
+      HINT_HUSHED_PRESSED -> external {
+        hint : string!
+      }
+        @description "The person pressed or activated the hint bubble; PanelLauncherModel clears the hint."
+        @tier "presentation"
+    }
+
+    listens {
+      PanelLauncherModel.PANEL_SCENE -> PANEL_SCENE
+      PANEL_SCENE { scene : PanelLauncherSceneView! }
+        @description "The scene to paint."
+        @tier "presentation"
+      RASM_THEME { name : string!  looks : Map string RasmLook! }
+        @description "Store the looks and repaint."
+      RASM_DIRECTION { direction : "ltr" | "rtl"! }
+        @description "The surface's reading direction: rtl puts the button and the close at the left and right-aligns the heading."
+      RASM_RESIZE { width : number!  height : number! }
+        @description "The surface size the button sits at the bottom edge of."
+      RASM_PLACE { placed : [RasmPlaced]!  n : number }
+        @description "The overlay's answer for `bodyId`: the sheet's content rect the header and the content fill."
+      RASM_OVERLAY_DISMISSED { id : string!  reason : "scrim" | "escape"! }
+        @description "The overlay closed itself through its scrim or Escape; the launcher hands CLOSE_PRESSED."
+      RASM_FOCUS { id : string! }
+        @description "Keyboard focus moved to this control id."
+      RASM_POINTER { kind : "down" | "up" | "enter" | "leave" | "move"!  id : string!  x : number!  y : number! }
+        @description "Enter and leave set the hovered control, down arms a control, and an up on the armed control presses it."
+      RASM_ACTIVATE { id : string! }
+        @description "A keyboard or assistive-technology activate on the button, the hint or Close presses it."
+    }
+
+    config {
+      id : string = "launcher"
+        @label "Id"
+        @description "The launcher's paint id and the prefix of its button, hint and close ids."
+        @tier "presentation"
+      overlayId : string = "launcher-sheet"
+        @label "Overlay id"
+        @description "The id of the RasmOverlay that holds the open sheet; the launcher opens and closes it and hears its dismissals."
+        @tier "presentation"
+      bodyId : string = "launcher-body"
+        @label "Body id"
+        @description "The id the overlay's `content` knob names: the rect the overlay places inside the sheet."
+        @tier "presentation"
+      contentId : string = "launcher-content"
+        @label "Content id"
+        @description "The id the launcher places the panel's own paints at, inside the sheet's rect below the header."
+        @tier "presentation"
+      lookSet : string = "launcher"
+        @label "Look set"
+        @description "The look prefix: <lookSet>/button/<state>, hint, heading and close/<state>, each falling back to the pressable, overlay and text looks."
+        @tier "presentation"
+      titleKey : MessageKey = "panel"
+        @label "Title key"
+        @description "The catalog key painted as the heading when the scene's heading names no `headings` row."
+        @tier "presentation"
+      headings : [PanelHeading] = []
+        @label "Headings by opener"
+        @description "The heading each LAUNCHER_OPEN { heading } shows, as literal text; no match paints the title key."
+        @tier "presentation"
+      labelKey : MessageKey = "openPanel"
+        @label "Button label key"
+        @description "The catalog key painted on the pill button and read to assistive technology."
+        @tier "presentation"
+      closeKey : MessageKey = "closePanel"
+        @label "Close label key"
+        @description "The catalog key of the close button label."
+        @tier "presentation"
+      button : boolean = true
+        @label "Show the button?"
+        @description "Off: no button or hint is painted; the sheet opens only on LAUNCHER_OPEN."
+        @tier "presentation"
+      z : number = 101
+        @label "Z"
+        @description "Paint order on the surface; it must exceed the overlay's z so the header paints above the sheet."
+        @tier "presentation"
+      order : number = 0
+        @label "Focus order"
+        @description "Reading order of the button; the hint and the close follow it."
+        @tier "presentation"
+      buttonW : number = 168
+        @label "Button width"
+        @description "Pill button width in px."
+        @tier "presentation"
+      buttonH : number = 48
+        @label "Button height"
+        @description "Pill button height in px."
+        @tier "presentation"
+      margin : number = 24
+        @label "Margin"
+        @description "Space between the button and the surface edges in px."
+        @tier "presentation"
+      hintW : number = 240
+        @label "Hint width"
+        @description "Speech bubble width in px, capped to the surface less the margins."
+        @tier "presentation"
+      hintH : number = 40
+        @label "Hint height"
+        @description "Speech bubble height in px."
+        @tier "presentation"
+      headerH : number = 48
+        @label "Header height"
+        @description "The px the heading and close row takes at the top of the sheet's rect."
+        @tier "presentation"
+      closeW : number = 104
+        @label "Close width"
+        @description "Close button width in px."
+        @tier "presentation"
+      closeH : number = 36
+        @label "Close height"
+        @description "Close button height in px."
+        @tier "presentation"
+      gap : number = 12
+        @label "Gap"
+        @description "The px between the header and the content, the heading and the close, and the bubble and the button."
+        @tier "presentation"
+    }
+  }
+
+  page "/panel-launcher" as PanelLauncherPage -> PanelLauncherModel, PanelLauncher, PanelLauncherRasm
 }

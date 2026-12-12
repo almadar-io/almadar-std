@@ -1,0 +1,197 @@
+{
+  "atom": "../ui/core/atoms/std-voter-vote.lolo",
+  "trait": "VoterVote",
+  "cases": [
+    {
+      "id": "an empty scene draws the disabled vote stack",
+      "entity": {
+        "id": "v"
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "VOTE_SCENE",
+          "payload": {
+            "scene": {
+              "phase": "empty",
+              "direction": "none",
+              "error": ""
+            }
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "effects": [
+              {
+                "type": "render-ui"
+              }
+            ],
+            "entity": {
+              "scene": {
+                "phase": "empty",
+                "direction": "none",
+                "error": ""
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a loading scene draws the skeleton",
+      "entity": {
+        "id": "v"
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "VOTE_SCENE",
+          "payload": {
+            "scene": {
+              "phase": "loading",
+              "direction": "none",
+              "error": ""
+            }
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "effects": [
+              {
+                "type": "render-ui"
+              }
+            ],
+            "entity": {
+              "scene": {
+                "phase": "loading",
+                "direction": "none",
+                "error": ""
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a ready scene draws the stack with the voter's direction",
+      "entity": {
+        "id": "v"
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "VOTE_SCENE",
+          "payload": {
+            "scene": {
+              "phase": "ready",
+              "direction": "up",
+              "error": ""
+            }
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "effects": [
+              {
+                "type": "render-ui"
+              }
+            ],
+            "entity": {
+              "scene": {
+                "phase": "ready",
+                "direction": "up",
+                "error": ""
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "an error scene draws the alert with the error",
+      "entity": {
+        "id": "v"
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "VOTE_SCENE",
+          "payload": {
+            "scene": {
+              "phase": "error",
+              "direction": "none",
+              "error": "refused"
+            }
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "effects": [
+              {
+                "type": "render-ui"
+              }
+            ],
+            "entity": {
+              "scene": {
+                "phase": "error",
+                "direction": "none",
+                "error": "refused"
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a vote press is handed to the model as VOTE_PRESSED with the direction",
+      "entity": {
+        "id": "v"
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "VOTE",
+          "payload": {
+            "next": "down"
+          },
+          "expect": {
+            "fired": true,
+            "exactEmits": [
+              {
+                "event": "VOTE_PRESSED",
+                "payload": {
+                  "next": "down"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: a scene alone hands nothing back",
+      "entity": {
+        "id": "v"
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "VOTE_SCENE",
+          "payload": {
+            "scene": {
+              "phase": "ready",
+              "direction": "none",
+              "error": ""
+            }
+          },
+          "expect": {
+            "fired": true,
+            "emitCounts": {
+              "VOTE_PRESSED": 0
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

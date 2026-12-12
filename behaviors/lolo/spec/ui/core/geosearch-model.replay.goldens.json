@@ -1,0 +1,37 @@
+{
+ "atom": "../ui/core/atoms/std-geosearch.lolo",
+ "trait": "GeoSearchResultModel",
+ "cases": [
+  {
+   "id": "a radius change emits the search and the scene with the radius",
+   "entity": { "id": "g", "searchTerm": "cafe", "centerLat": 1, "centerLng": 2, "radiusKm": 10 },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "GEO_RADIUS",
+     "payload": { "value": 25 },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "emits": [
+       { "event": "GEO_SEARCH", "payload": { "searchTerm": "cafe", "lat": 1, "lng": 2, "radiusKm": 25 } },
+       { "event": "GEO_SCENE", "payload": { "scene": { "searchTerm": "cafe", "centerLat": 1, "centerLng": 2, "radiusKm": 25 } } }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: an unrelated event emits no search or scene",
+   "entity": { "id": "g" },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "GEO_UNRELATED",
+     "payload": {},
+     "expect": { "neverEmits": ["GEO_SEARCH", "GEO_SCENE"] }
+    }
+   ]
+  }
+ ]
+}

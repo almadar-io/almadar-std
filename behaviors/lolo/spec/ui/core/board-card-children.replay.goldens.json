@@ -1,99 +1,17 @@
 {
  "atom": "../ui/core/atoms/std-board.lolo",
- "trait": "BoardItemBoard",
- "note": "cardChildGroups puts an expandable section of child rows on each card. The goldens runner does not expand a data-grid's per-card renderItem, so the card's own section is probed with orb evaluate instead (see the report).",
+ "trait": "BoardItemBoardModel",
+ "note": "cardChildGroups and the card rows are drawn by the web view (board-card-children-view); the model announces the board scene.",
  "cases": [
   {
-   "id": "child-groups-leave-the-board-rendering-with-a-card-per-row",
-   "config": {
-    "boardLook": "kanban-classic",
-    "cardChildGroups": [
-     {
-      "label": "Subtasks",
-      "rows": [
-       {
-        "id": "s1",
-        "title": "Draft",
-        "detail": "Ann"
-       }
-      ]
-     }
-    ]
-   },
-   "entity": {
-    "id": "b"
-   },
+   "id": "a-loaded-board-announces-the-board-scene-with-its-card",
+   "entity": { "id": "b" },
    "steps": [
     {
      "from": "loading",
      "event": "BoardItemsLoaded",
-     "payload": {
-      "data": [
-       {
-        "id": "c1",
-        "title": "T",
-        "stage": "todo",
-        "position": 0
-       }
-      ],
-      "totalCount": 1
-     },
-     "expect": {
-      "state": "viewing_board",
-      "rendered": [
-       {
-        "slot": "main",
-        "props": {
-         "children.2.type": "stack"
-        }
-       }
-      ]
-     },
-     "options": {
-      "render": true,
-      "renderProps": true
-     }
-    }
-   ]
-  },
-  {
-   "id": "control-no-child-groups-renders-the-same-board",
-   "config": {
-    "boardLook": "kanban-classic"
-   },
-   "entity": {
-    "id": "b"
-   },
-   "steps": [
-    {
-     "from": "loading",
-     "event": "BoardItemsLoaded",
-     "payload": {
-      "data": [
-       {
-        "id": "c1",
-        "title": "T",
-        "stage": "todo",
-        "position": 0
-       }
-      ],
-      "totalCount": 1
-     },
-     "expect": {
-      "state": "viewing_board",
-      "rendered": [
-       {
-        "slot": "main",
-        "props": {
-         "children.2.type": "stack"
-        }
-       }
-      ]
-     },
-     "options": {
-      "render": true,
-      "renderProps": true
-     }
+     "payload": { "data": [{ "id": "c1", "title": "T", "stage": "todo", "position": 0 }], "totalCount": 1 },
+     "expect": { "state": "viewing_board", "emits": [{ "event": "BOARD_SCENE", "payload": { "phase": "board" } }] }
     }
    ]
   }

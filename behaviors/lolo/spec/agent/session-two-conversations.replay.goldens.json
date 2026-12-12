@@ -1,0 +1,95 @@
+{
+  "atom": "spec/agent/session-two-conversations.lolo",
+  "trait": "ConvA",
+  "note": "Two ordinary conversations on one page, wired by trait name (no wildcard): each view hands its press out under its own trait name, and each model listens to its own view only (spec/agent/session-two-conversations.lolo validates 0/0 with ConvAModel hearing ConvA only and ConvBModel hearing ConvB only).",
+  "cases": [
+    {
+      "id": "A hands its ask out",
+      "config": {},
+      "defaults": [],
+      "steps": [
+        {
+          "trait": "ConvA",
+          "event": "ASK",
+          "from": "idle",
+          "entity": {
+            "id": "x"
+          },
+          "payload": {
+            "message": "hello"
+          },
+          "expect": {
+            "fired": true,
+            "exactEmits": [
+              {
+                "event": "SESSION_ASK_PRESSED",
+                "payload": {
+                  "message": "hello"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: B hands its ask out the same way",
+      "config": {},
+      "defaults": [],
+      "steps": [
+        {
+          "trait": "ConvB",
+          "event": "ASK",
+          "from": "idle",
+          "entity": {
+            "id": "x"
+          },
+          "payload": {
+            "message": "world"
+          },
+          "expect": {
+            "fired": true,
+            "exactEmits": [
+              {
+                "event": "SESSION_ASK_PRESSED",
+                "payload": {
+                  "message": "world"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: a model takes the ask it is handed",
+      "config": {},
+      "defaults": [],
+      "steps": [
+        {
+          "trait": "ConvAModel",
+          "event": "ASK",
+          "from": "idle",
+          "entity": {
+            "id": "a"
+          },
+          "payload": {
+            "message": "hello"
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "emits": [
+              {
+                "event": "ASSISTANT_SEND",
+                "payload": {
+                  "message": "hello"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

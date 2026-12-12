@@ -1,0 +1,57 @@
+app std-rasm-board-cast [
+  version: "0.1.0",
+  description: "std-rasm-board-cast — a game's own subjects for a std-rasm-board, stated once: the `cast` knob lists shader kinds (a snake's head and body, a bird, a wide paddle) in the same shape a terrain kit's kinds have, and RASM_BOOT, then every RASM_BOARD_TERRAIN, sends them as RASM_BOARD_CAST {id, terrain, cast}. Every std-rasm-board-art kit the game composes listens and adds them to its own kinds, so the subject keeps its shape on every terrain and takes each terrain's style through the kit's `style` part."
+]
+;; @capabilities "game cast, game subjects, shader sprites, board pieces"
+
+type RasmArtKind = { kind : string!, parts : [string]!, shade : string! }
+
+orbital RasmBoardCastOrbital {
+  entity RasmBoardCastRun [runtime] {
+    id : string!
+    sent : number @description "Counts the casts sent." = 0
+  }
+
+  trait RasmBoardCast -> RasmBoardCastRun [client] {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      RASM_BOOT -> ready
+        (set @entity.sent (+ @entity.sent 1))
+        (emit RASM_BOARD_CAST { id: @config.id, terrain: @config.terrain, cast: @config.cast })
+      RASM_BOARD_TERRAIN -> ready when (= ?id @config.id)
+        (set @entity.sent (+ @entity.sent 1))
+        (emit RASM_BOARD_CAST { id: @config.id, terrain: ?terrain, cast: @config.cast })
+      RASM_BOARD_TERRAIN -> ready when (!= ?id @config.id)
+    }
+
+    emits {
+      RASM_BOARD_CAST -> external { id : string!  terrain : string!  cast : [RasmArtKind]! }
+        @description "The game's own subjects: route it to every std-rasm-board-art kit the game composes."
+        @tier "primary"
+    }
+
+    listens {
+      RASM_BOOT { }
+        @description "Send the cast for the opening `terrain`."
+      RASM_BOARD_TERRAIN { id : string!  terrain : string! }
+        @description "The board changed terrain: send the cast again for that terrain."
+    }
+
+    config {
+      id : string = "board"
+        @label "Board id"
+        @description "The std-rasm-board this cast is for."
+        @tier "domain"
+      terrain : string = "grass"
+        @label "Opening terrain"
+        @description "The terrain the game opens on: the cast is first sent for it."
+        @tier "domain"
+      cast : [RasmArtKind] = []
+        @label "Cast"
+        @description "The game's own subjects: each a kind name, the library parts it composes and its `shade` source."
+        @tier "domain"
+    }
+  }
+}

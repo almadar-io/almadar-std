@@ -12,7 +12,8 @@ type RasmSpring = { stiffness : number!, damping : number! }
 type RasmKeyframe = { at : number!, opacity : number, offsetY : number }
 type RasmAnimation = { durationMs : number!, startMs : number, loop : boolean!, keyframes : [RasmKeyframe]! }
 type RasmMeasureItem = { id : string!, width : number!, height : number!, lines : number! }
-type RasmText = { id : string!, key : MessageKey?, text : string?, x : number!, y : number!, z : number!, align : string!, baseline : string!, color : string?, font : string?, spring : RasmSpring?, width : number?, wrap : boolean?, measure : boolean?, role : string?, level : number?, animation : RasmAnimation? }
+type RasmTextParams = Map string string
+type RasmText = { id : string!, key : MessageKey?, text : string?, params : RasmTextParams?, x : number!, y : number!, z : number!, align : string!, baseline : string!, color : string?, font : string?, spring : RasmSpring?, width : number?, wrap : boolean?, measure : boolean?, role : string?, level : number?, animation : RasmAnimation? }
 type RasmShadow = { color : string!, blur : number!, offsetX : number, offsetY : number }
 type RasmBackdrop = { blur : number!, tint : string, saturate : number }
 type RasmLook = { fill : string, stroke : string, strokeWidth : number, corners : RasmCorners, shadow : RasmShadow, material : RasmMaterial, textColor : string, font : string, spring : RasmSpring, decor : string, backdrop : RasmBackdrop }
@@ -31,6 +32,10 @@ orbital RasmStateOrbital {
     kind : string @description "What the block shows now: loading, empty, error, notice or hidden; set from the knob at INIT and by RASM_STATE_SET." = ""
     title : string @description "The literal title RASM_STATE_SET gave, empty while the kind's catalog key shows." = ""
     body : string @description "The literal body RASM_STATE_SET gave, empty while the kind's catalog key shows." = ""
+    titleKey : MessageKey? @description "The catalog key RASM_STATE_SET gave the title in place of the kind's own key, null while the kind's key shows." = null
+    titleParams : RasmTextParams @description "The placeholder values of that title key." = {}
+    bodyKey : MessageKey? @description "The catalog key RASM_STATE_SET gave the body in place of the kind's own key, null while the kind's key shows." = null
+    bodyParams : RasmTextParams @description "The placeholder values of that body key." = {}
     action : string @description "The literal action label RASM_STATE_SET gave, empty while the actionKey knob (or no button) shows." = ""
     focused : boolean @description "True while RASM_FOCUS names the action button." = false
     titleH : number @description "The height RASM_MEASURED gave the title, 0 before it." = 0
@@ -69,12 +74,20 @@ orbital RasmStateOrbital {
         (set @entity.kind ?kind)
         (set @entity.title (default ?title ""))
         (set @entity.body (default ?body ""))
+        (set @entity.titleKey (default ?titleKey null))
+        (set @entity.titleParams (default ?titleParams {}))
+        (set @entity.bodyKey (default ?bodyKey null))
+        (set @entity.bodyParams (default ?bodyParams {}))
         (set @entity.action (default ?action ""))
         (set @entity.paints (+ @entity.paints 1))
         (emit STATE_PAINT { n: @entity.paints })
       RASM_STATE_SET -> ready when (and (= ?id @config.id) (= (default ?kind "") ""))
         (set @entity.title (default ?title ""))
         (set @entity.body (default ?body ""))
+        (set @entity.titleKey (default ?titleKey null))
+        (set @entity.titleParams (default ?titleParams {}))
+        (set @entity.bodyKey (default ?bodyKey null))
+        (set @entity.bodyParams (default ?bodyParams {}))
         (set @entity.action (default ?action ""))
         (set @entity.paints (+ @entity.paints 1))
         (emit STATE_PAINT { n: @entity.paints })
@@ -122,8 +135,8 @@ orbital RasmStateOrbital {
                   (tl (default (object/get @entity.looks "state/title/idle" null) {}))
                   (bl (default (object/get @entity.looks "state/body/idle" null) {}))
                   (ac (default (object/get @entity.looks (if @entity.focused "state/action/focused" "state/action/idle") null) {}))
-                  (tk : MessageKey (if (= @k "empty") @config.emptyTitle (if (= @k "error") @config.errorTitle @config.noticeTitle)))
-                  (bk : MessageKey (if (= @k "empty") @config.emptyBody (if (= @k "error") @config.errorBody @config.noticeBody)))
+                  (tk : MessageKey (if (!= @entity.titleKey null) @entity.titleKey (if (= @k "empty") @config.emptyTitle (if (= @k "error") @config.errorTitle @config.noticeTitle))))
+                  (bk : MessageKey (if (!= @entity.bodyKey null) @entity.bodyKey (if (= @k "empty") @config.emptyBody (if (= @k "error") @config.errorBody @config.noticeBody))))
                   (ty (+ (+ (+ @r.y @padY) @ms) @gap)))
               (let ((by (+ (+ @ty @entity.titleH) @config.textGap)))
                 (let ((tx (if @st (if @rtl (- (+ @r.x @r.w) @pad) (+ @r.x @pad)) (+ @r.x (/ @r.w 2))))
@@ -137,7 +150,7 @@ orbital RasmStateOrbital {
                       (let (                                                        (btn : [node] (if @hasAct [{ type: draw-shape, id: (str/concat @config.id ":action"), shape: rect, anchor: "top-left", position: { x: @bx, y: @ay, z: (+ @z 1) }, width: @bw, height: @config.actionH, fill: (default @ac.fill "primary"), stroke: (if @entity.focused (default @ac.stroke "foreground") (default @ac.stroke null)), strokeWidth: (if @entity.focused (default @ac.strokeWidth 3) (default @ac.strokeWidth null)), corners: (default @ac.corners { radius: [10, 10, 10, 10], kind: "round" }), animation: @anim, hit: true, semantic: { role: "button", labelledBy: (str/concat @config.id ":action:label"), disabled: false, order: 0, focused: @entity.focused } }] [])))
                         (do
                           (emit RASM_EXTENT { n: ?n, id: @config.id, w: @r.w, h: @h })
-                          (emit RASM_PAINT { n: ?n, id: @config.id, z: @z, texts: (array/concat [{ id: (str/concat @config.id ":title"), key: (if @tlit null @tk), text: (if @tlit @entity.title null), x: @tx, y: @ty, z: @z, align: @ta, baseline: "top", color: (default @tl.textColor "foreground"), font: (default @tl.font "700 18px display"), width: @iw, wrap: true, measure: true, role: "heading", level: 2, animation: @anim }, { id: (str/concat @config.id ":body"), key: (if @blit null @bk), text: (if @blit @entity.body null), x: @tx, y: @by, z: @z, align: @ta, baseline: "top", color: (default @bl.textColor "muted-foreground"), font: (default @bl.font "400 15px body"), width: @iw, wrap: true, measure: true, animation: @anim }] (if @hasAct [{ id: (str/concat @config.id ":action:label"), key: (if @alit null @config.actionKey), text: (if @alit @entity.action null), x: (+ @bx (/ @bw 2)), y: (+ @ay (/ @config.actionH 2)), z: (+ @z 2), align: "center", baseline: "middle", color: (default @ac.textColor "primary-foreground"), font: (default @ac.font "600 15px body"), wrap: false, measure: true, animation: @anim }] [])), nodes: (array/concat [{ type: draw-shape, id: @config.id, shape: rect, anchor: "top-left", position: { x: @r.x, y: @r.y, z: @z }, width: @r.w, height: @h, fill: "rgba(0,0,0,0)", hit: false, semantic: { role: (if (= @k "error") "alert" "status"), labelledBy: (str/concat @config.id ":title") } }] @markNodes @btn) }))))))))))
+                          (emit RASM_PAINT { n: ?n, id: @config.id, z: @z, texts: (array/concat [{ id: (str/concat @config.id ":title"), key: (if @tlit null @tk), text: (if @tlit @entity.title null), params: @entity.titleParams, x: @tx, y: @ty, z: @z, align: @ta, baseline: "top", color: (default @tl.textColor "foreground"), font: (default @tl.font "700 18px display"), width: @iw, wrap: true, measure: true, role: "heading", level: 2, animation: @anim }, { id: (str/concat @config.id ":body"), key: (if @blit null @bk), text: (if @blit @entity.body null), params: @entity.bodyParams, x: @tx, y: @by, z: @z, align: @ta, baseline: "top", color: (default @bl.textColor "muted-foreground"), font: (default @bl.font "400 15px body"), width: @iw, wrap: true, measure: true, animation: @anim }] (if @hasAct [{ id: (str/concat @config.id ":action:label"), key: (if @alit null @config.actionKey), text: (if @alit @entity.action null), x: (+ @bx (/ @bw 2)), y: (+ @ay (/ @config.actionH 2)), z: (+ @z 2), align: "center", baseline: "middle", color: (default @ac.textColor "primary-foreground"), font: (default @ac.font "600 15px body"), wrap: false, measure: true, animation: @anim }] [])), nodes: (array/concat [{ type: draw-shape, id: @config.id, shape: rect, anchor: "top-left", position: { x: @r.x, y: @r.y, z: @z }, width: @r.w, height: @h, fill: "rgba(0,0,0,0)", hit: false, semantic: { role: (if (= @k "error") "alert" "status"), labelledBy: (str/concat @config.id ":title") } }] @markNodes @btn) }))))))))))
     }
 
     emits {
@@ -177,8 +190,8 @@ orbital RasmStateOrbital {
         @description "Take this block's rect when it is placed and repaint."
       RASM_ENTER { order : [string]!  staggerMs : number!  entries : [RasmEntryItem] }
         @description "Play the entry choreography when this block's id is in the order."
-      RASM_STATE_SET { id : string!  kind : "loading" | "empty" | "error" | "notice" | "hidden"  title : string  body : string  action : string }
-        @description "Show this kind, with this literal title, body and action label, when the id is this block's, and repaint. A kind it leaves out keeps the current one; a title, body or action it leaves out brings back the kind's catalog key (no action label, no button unless actionShown)."
+      RASM_STATE_SET { id : string!  kind : "loading" | "empty" | "error" | "notice" | "hidden"  title : string  body : string  action : string  titleKey : MessageKey  titleParams : RasmTextParams  bodyKey : MessageKey  bodyParams : RasmTextParams }
+        @description "Show this kind, with this literal title, body and action label, when the id is this block's, and repaint. A kind it leaves out keeps the current one; a title, body or action it leaves out brings back the kind's catalog key (no action label, no button unless actionShown). titleKey and bodyKey name another catalog key for the title or body, with titleParams and bodyParams filling its placeholders (a key it leaves out brings back the kind's own)."
       RASM_FOCUS { id : string! }
         @description "Focus moved; the action button is focused when the id is its own, any other id clears it."
       RASM_ACTIVATE { id : string! }

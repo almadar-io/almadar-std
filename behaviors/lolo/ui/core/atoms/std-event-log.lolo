@@ -1,12 +1,13 @@
 app std-event-log [
-  version: "2.1.0",
+  version: "2.2.0",
   locales: [en, ar, sl],
-  description: "std-event-log — generic chronological event feed (Stripe activity log / GitHub PR timeline / Linear event feed style). Renders a vertical `timeline` with type-coded dots, a single horizontal chip-bar of kind filters (All + per-kind), reverse-chronological sort, and an inline form for logging events that weren't auto-captured. `config.kindOptions` maps each kind → status/icon/label so consuming molecules/organisms get type-coded visuals without re-implementing topology. Topology = loading / viewing / backfilling / error."
+  description: "std-event-log — generic chronological event feed (Stripe activity log / GitHub PR timeline / Linear event feed style), split into a model and two views. EventLogModel holds the fetches, kind filter, search, paging and the backfill save, and announces every change as EVENT_LOG_SCENE; EventLogTimeline draws it on the web as a vertical `timeline` with type-coded dots, a chip-bar of kind filters and an inline form for logging events that weren't auto-captured; EventLogRasm paints the same scene on the Rasm canvas. `config.kindOptions` maps each kind → status/icon/label so consuming molecules/organisms get type-coded visuals without re-implementing topology. Topology = loading / viewing / backfilling / error."
 ]
 type ObjectSpec = { id : string, label : string, value : string }
 type FilterSpec = { field : string!, label : string, options : [string], primary : boolean }
 type EventLogRelatedRow = { id : string! }
 orbital EventLogOrbital {
+  uses Skeleton from "std/behaviors/ui-skeleton"
     type EventLogEntry = { id : string!, title : string!, description : string, date : string, status : "complete" | "active" | "pending" | "error", kind : "created" | "updated" | "approved" | "rejected" }
 
     type KindOption = { key : string!, label : string!, icon : string, status : "complete" | "active" | "pending" | "error" }
@@ -23,6 +24,31 @@ orbital EventLogOrbital {
 
     type EventLogSaveFailed = Event { error : string, code : string } "Fired when persist fails"
 
+    type EventLogSceneView = {
+      phase : "loading" | "viewing" | "backfilling" | "failed"
+      rows : [EventLogEntry]!
+      chips : [FilterChip]!
+      filterKind : string!
+      totalCount : number!
+      page : number!
+      pageSize : number!
+      errorTitle : string!
+      errorMessage : string!
+    }
+
+    type EventLogRowsAcc = { i : number!, y : number!, nodes : [node]!, texts : [RasmText]! }
+
+    type RasmRect = { x : number!, y : number!, w : number!, h : number! }
+    type RasmPlaced = { id : string!, rect : RasmRect!, rotate : number }
+    type RasmCorners = { radius : [number]!, kind : "round" | "bevel" | "notch" | "scoop" }
+    type RasmSpring = { stiffness : number!, damping : number! }
+    type RasmTextParams = Map string string
+    type RasmText = { id : string!, key : MessageKey?, text : string?, params : RasmTextParams?, x : number!, y : number!, z : number!, align : string!, baseline : string!, color : string?, font : string?, spring : RasmSpring?, width : number?, wrap : boolean?, measure : boolean?, role : string?, level : number? }
+    type RasmShadow = { color : string!, blur : number!, offsetX : number, offsetY : number }
+    type RasmBackdrop = { blur : number!, tint : string, saturate : number }
+    type RasmLook = { fill : string, stroke : string, strokeWidth : number, corners : RasmCorners, shadow : RasmShadow, textColor : string, font : string, spring : RasmSpring, backdrop : RasmBackdrop }
+    type RasmMeasureItem = { id : string!, width : number!, height : number!, lines : number! }
+
   entity EventLogView [runtime] {
     id : string!
     title : string @description "The descriptive name or heading for the event log." @synonyms "heading, label, name" = ""
@@ -38,6 +64,7 @@ orbital EventLogOrbital {
     backfillDate : date @description "The date and time when the event was manually added." @synonyms "timestamp, entered date, manual date"
     backfillKind : string @description "Specifies the category or type of the manually added event." @synonyms "event type, category, kind" = ""
     errorMessage : string @description "A human-readable message indicating an error condition." @synonyms "error, error message, problem, issue" = ""
+    errorTitle : string @intrinsic @description "The heading of the error the view draws." = ""
     eventLogPage : number @intrinsic @description "The page the log shows." = 1
     eventLogTotalCount : number @intrinsic @description "Entries the log's filter matches, across every page." = 0
     eventLogSearchTerm : string @intrinsic @description "The search query the log applies to every page." = ""
@@ -45,7 +72,22 @@ orbital EventLogOrbital {
     eventLogFilterValue : string @intrinsic @description "The value the log's extra filter matches; empty means no extra filter." = ""
   }
 
-  trait EventLogTimeline -> @rebindable EventLogView {
+  entity EventLogRasmRun [runtime] {
+    id : string!
+    scene : EventLogSceneView = { phase: "loading", rows: [], chips: [], filterKind: "", totalCount: 0, page: 1, pageSize: 20, errorTitle: "", errorMessage: "" }
+    looks : Map string RasmLook @description "The announced look table." = {}
+    rect : RasmRect? @description "The rect RASM_PLACE gave the log, null until placed." = null
+    dir : "ltr" | "rtl" @description "The direction the surface announced; rtl mirrors the layout to the right edge." = "ltr"
+    heights : Map string number @description "Measured text heights by text id." = {}
+    live : [string] @description "The ids of the controls a press may reach in the current scene." = []
+    pressed : string @description "The control a pointer press is on, empty for none." = ""
+    hover : string @description "The control under the pointer, empty for none." = ""
+    focus : string @description "The control assistive technology or the keyboard focused, empty for none." = ""
+    paints : number @description "Counts paints, so each paint in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
+  }
+
+  trait EventLogModel -> @rebindable EventLogView {
+    @description "The event-feed mechanism with no drawing: it reads one page of entries, narrows it by kind tab, search and filter, pages, saves backfilled events, and announces every change as EVENT_LOG_SCENE, which any view (web, Rasm) draws."
     initial: loading
 
     state loading {
@@ -61,12 +103,7 @@ orbital EventLogOrbital {
           offset: 0
           orderBy: (str/concat @config.dateField ":desc")
         })
-        (render-ui main {
-          type: stack
-          direction: vertical
-          gap: lg
-          children: [{ type: skeleton, variant: header }, { type: skeleton, variant: list, rows: 6 }]
-        })
+        (emit EVENT_LOG_SCENE { scene: { phase: "loading", rows: [], chips: [], filterKind: "", totalCount: 0, page: 1, pageSize: @config.pageSize, errorTitle: "", errorMessage: "" } })
       EventLogLoaded -> viewing
         (set @entity.eventLogTotalCount ?totalCount)
         (set @entity.filterChips (array/prepend (array/map @config.kindOptions (fn k {
@@ -94,91 +131,10 @@ orbital EventLogOrbital {
           status: (object/get (default (array/find @config.kindOptions (fn k (= (object/get @k key) (object/get @row kind "")))) {}) status pending)
           title: (object/get @row title "")
         })) date desc))
-        (render-ui main {
-          children: [{
-            align: center
-            children: [{ name: history, size: lg, type: icon }, {
-              content: @config.title
-              type: typography
-              variant: h3
-            }, {
-              action: OPEN_BACKFILL
-              icon: plus
-              label: (i18n/t "logEvent")
-              type: button
-              variant: primary
-            }]
-            direction: horizontal
-            gap: sm
-            type: stack
-          }, (if @config.bodySearch {
-            children: [{
-              className: "w-full max-w-md"
-              clearable: true
-              event: REFETCH_QUERY
-              placeholder: @config.searchPlaceholder
-              aria-label: @config.searchPlaceholder
-              type: search-input
-            }]
-            direction: horizontal
-            gap: sm
-            type: stack
-          } {
-            children: []
-            gap: none
-            type: stack
-          }), (if (> (array/len @config.filters) 0) {
-            children: [{
-              entity: EventLogView
-              event: REFETCH_FILTER
-              filters: @config.filters
-              look: @config.filterBarLook
-              type: filter-group
-            }]
-            direction: horizontal
-            gap: sm
-            type: stack
-          } {
-            children: []
-            gap: none
-            type: stack
-          }), {
-            activeTab: @entity.filterKind
-            tabChangeEvent: APPLY_FILTER
-            tabs: (array/map @entity.filterChips (fn (chip index) { id: (object/get @chip id ""), icon: (object/get @chip icon list), label: (if (= @index 0) @config.allLabel (if (= (array/len @config.kindLabels) 0) (object/get @chip label "") (let ((nxi (- @index 1))) (if (>= @nxi 0) (array/nth @config.kindLabels @nxi) null)))) }))
-            type: tabs
-          }, {
-            color: muted
-            content: (str/concat ?totalCount " entries")
-            type: typography
-            variant: caption
-          }, {
-            entity: @entity.entries
-            fields: (title description date status)
-            titleField: @config.titleField
-            descriptionField: @config.descriptionField
-            dateField: @config.dateField
-            statusField: @config.statusField
-            look: @config.timelineLook
-            type: timeline
-          }, {
-            currentPage: @entity.eventLogPage
-            pageChangeEvent: REFETCH_PAGE
-            showPageSize: false
-            totalPages: (math/max 1 (math/ceil (/ ?totalCount @config.pageSize)))
-            type: pagination
-          }]
-          direction: vertical
-          gap: md
-          type: stack
-        })
+        (emit EVENT_LOG_SCENE { scene: { phase: "viewing", rows: @entity.entries, chips: @entity.filterChips, filterKind: @entity.filterKind, totalCount: ?totalCount, page: @entity.eventLogPage, pageSize: @config.pageSize, errorTitle: "", errorMessage: "" } })
       EventLogLoadFailed -> error
         (set @entity.errorMessage ?error)
-        (render-ui main {
-          message: @entity.errorMessage
-          title: "Failed to load"
-          type: error-state
-        })
+        (emit EVENT_LOG_SCENE { scene: { phase: "failed", rows: [], chips: [], filterKind: "", totalCount: 0, page: 1, pageSize: @config.pageSize, errorTitle: "Failed to load", errorMessage: @entity.errorMessage } })
       EventLogSaved -> loading
         (set @entity.eventLogPage 1)
         (set @entity.eventLogSearchTerm "")
@@ -191,23 +147,14 @@ orbital EventLogOrbital {
           offset: 0
           orderBy: (str/concat @config.dateField ":desc")
         })
-        (render-ui main {
-          type: stack
-          direction: vertical
-          gap: lg
-          children: [{ type: skeleton, variant: header }, { type: skeleton, variant: list, rows: 6 }]
-        })
+        (emit EVENT_LOG_SCENE { scene: { phase: "loading", rows: [], chips: [], filterKind: "", totalCount: 0, page: 1, pageSize: @config.pageSize, errorTitle: "", errorMessage: "" } })
       EventLogSaveFailed -> error
         (set @entity.errorMessage ?error)
-        (render-ui main {
-          message: @entity.errorMessage
-          title: "Save failed"
-          type: error-state
-        })
+        (emit EVENT_LOG_SCENE { scene: { phase: "failed", rows: [], chips: [], filterKind: "", totalCount: 0, page: 1, pageSize: @config.pageSize, errorTitle: "Save failed", errorMessage: @entity.errorMessage } })
     }
 
     state viewing {
-      ;; revisit re-entry: re-fetch in place, no render — keeps the rendered
+      ;; revisit re-entry: re-fetch in place, no scene — keeps the drawn
       ;; timeline on screen instead of flashing the loading skeleton over it.
       INIT -> loading
         (set @entity.eventLogPage 1)
@@ -243,8 +190,8 @@ orbital EventLogOrbital {
       ;; REFETCH_* stays in `viewing` and DOES NOT replace the timeline with a
       ;; skeleton — same reasoning as std-browse's REFETCH_* arms: a skeleton
       ;; on refetch unmounts the timeline and flickers every keystroke. The
-      ;; fetch fires in the background; the EventLogLoaded arm below re-renders
-      ;; in place once it lands. Each refetch also honours the current kind
+      ;; fetch fires in the background; the EventLogLoaded arm below announces
+      ;; the new scene once it lands. Each refetch also honours the current kind
       ;; tab (@entity.filterKind) so search/generic-filter compound with it
       ;; instead of resetting it.
       REFETCH_QUERY -> viewing when (or (= @config.searchRelation null) (= ?searchTerm ""))
@@ -343,122 +290,13 @@ orbital EventLogOrbital {
           status: (object/get (default (array/find @config.kindOptions (fn k (= (object/get @k key) (object/get @row kind "")))) {}) status pending)
           title: (object/get @row title "")
         })) date desc))
-        (render-ui main {
-          children: [{
-            align: center
-            children: [{ name: history, size: lg, type: icon }, {
-              content: @config.title
-              type: typography
-              variant: h3
-            }, {
-              action: OPEN_BACKFILL
-              icon: plus
-              label: (i18n/t "logEvent")
-              type: button
-              variant: primary
-            }]
-            direction: horizontal
-            gap: sm
-            type: stack
-          }, (if @config.bodySearch {
-            children: [{
-              className: "w-full max-w-md"
-              clearable: true
-              event: REFETCH_QUERY
-              placeholder: @config.searchPlaceholder
-              aria-label: @config.searchPlaceholder
-              type: search-input
-            }]
-            direction: horizontal
-            gap: sm
-            type: stack
-          } {
-            children: []
-            gap: none
-            type: stack
-          }), (if (> (array/len @config.filters) 0) {
-            children: [{
-              entity: EventLogView
-              event: REFETCH_FILTER
-              filters: @config.filters
-              look: @config.filterBarLook
-              type: filter-group
-            }]
-            direction: horizontal
-            gap: sm
-            type: stack
-          } {
-            children: []
-            gap: none
-            type: stack
-          }), {
-            activeTab: @entity.filterKind
-            tabChangeEvent: APPLY_FILTER
-            tabs: (array/map @entity.filterChips (fn (chip index) { id: (object/get @chip id ""), icon: (object/get @chip icon list), label: (if (= @index 0) @config.allLabel (if (= (array/len @config.kindLabels) 0) (object/get @chip label "") (let ((nxi (- @index 1))) (if (>= @nxi 0) (array/nth @config.kindLabels @nxi) null)))) }))
-            type: tabs
-          }, {
-            color: muted
-            content: (str/concat ?totalCount " entries")
-            type: typography
-            variant: caption
-          }, {
-            entity: @entity.entries
-            fields: (title description date status)
-            titleField: @config.titleField
-            descriptionField: @config.descriptionField
-            dateField: @config.dateField
-            statusField: @config.statusField
-            look: @config.timelineLook
-            type: timeline
-          }, {
-            currentPage: @entity.eventLogPage
-            pageChangeEvent: REFETCH_PAGE
-            showPageSize: false
-            totalPages: (math/max 1 (math/ceil (/ ?totalCount @config.pageSize)))
-            type: pagination
-          }]
-          direction: vertical
-          gap: md
-          type: stack
-        })
+        (emit EVENT_LOG_SCENE { scene: { phase: "viewing", rows: @entity.entries, chips: @entity.filterChips, filterKind: @entity.filterKind, totalCount: ?totalCount, page: @entity.eventLogPage, pageSize: @config.pageSize, errorTitle: "", errorMessage: "" } })
       OPEN_BACKFILL -> backfilling
         (set @entity.backfillTitle "")
         (set @entity.backfillDescription "")
         (set @entity.backfillDate "")
         (set @entity.backfillKind "")
-        (render-ui main {
-          children: [{
-            align: center
-            children: [{
-              action: CANCEL_BACKFILL
-              icon: arrow-left
-              label: (i18n/t "back")
-              type: button
-              variant: ghost
-            }, { name: plus-circle, size: lg, type: icon }, {
-              content: "Log event"
-              type: typography
-              variant: h3
-            }]
-            direction: horizontal
-            gap: sm
-            type: stack
-          }, { type: divider }, {
-            children: [{
-              cancelEvent: CANCEL_BACKFILL
-              entity: @entity
-              fields: @config.formFields
-              mode: create
-              submitEvent: SAVE_BACKFILL
-              type: form-section
-            }]
-            look: @config.cardLook
-            type: card
-          }]
-          direction: vertical
-          gap: md
-          type: stack
-        })
+        (emit EVENT_LOG_SCENE { scene: { phase: "backfilling", rows: @entity.entries, chips: @entity.filterChips, filterKind: @entity.filterKind, totalCount: @entity.eventLogTotalCount, page: @entity.eventLogPage, pageSize: @config.pageSize, errorTitle: "", errorMessage: "" } })
     }
 
     state backfilling {
@@ -474,105 +312,18 @@ orbital EventLogOrbital {
           offset: 0
           orderBy: (str/concat @config.dateField ":desc")
         })
-        (render-ui main {
-          type: stack
-          direction: vertical
-          gap: lg
-          children: [{ type: skeleton, variant: header }, { type: skeleton, variant: list, rows: 6 }]
-        })
+        (emit EVENT_LOG_SCENE { scene: { phase: "loading", rows: [], chips: [], filterKind: "", totalCount: 0, page: 1, pageSize: @config.pageSize, errorTitle: "", errorMessage: "" } })
       SAVE_BACKFILL -> loading
         (persist create EventLogView ?data {
           emit: { failure: EventLogSaveFailed, success: EventLogSaved }
         })
       CANCEL_BACKFILL -> viewing
-        (render-ui main {
-          children: [{
-            align: center
-            children: [{ name: history, size: lg, type: icon }, {
-              content: @config.title
-              type: typography
-              variant: h3
-            }, {
-              action: OPEN_BACKFILL
-              icon: plus
-              label: (i18n/t "logEvent")
-              type: button
-              variant: primary
-            }]
-            direction: horizontal
-            gap: sm
-            type: stack
-          }, (if @config.bodySearch {
-            children: [{
-              className: "w-full max-w-md"
-              clearable: true
-              event: REFETCH_QUERY
-              placeholder: @config.searchPlaceholder
-              aria-label: @config.searchPlaceholder
-              type: search-input
-            }]
-            direction: horizontal
-            gap: sm
-            type: stack
-          } {
-            children: []
-            gap: none
-            type: stack
-          }), (if (> (array/len @config.filters) 0) {
-            children: [{
-              entity: EventLogView
-              event: REFETCH_FILTER
-              filters: @config.filters
-              look: @config.filterBarLook
-              type: filter-group
-            }]
-            direction: horizontal
-            gap: sm
-            type: stack
-          } {
-            children: []
-            gap: none
-            type: stack
-          }), {
-            activeTab: @entity.filterKind
-            tabChangeEvent: APPLY_FILTER
-            tabs: (array/map @entity.filterChips (fn (chip index) { id: (object/get @chip id ""), icon: (object/get @chip icon list), label: (if (= @index 0) @config.allLabel (if (= (array/len @config.kindLabels) 0) (object/get @chip label "") (let ((nxi (- @index 1))) (if (>= @nxi 0) (array/nth @config.kindLabels @nxi) null)))) }))
-            type: tabs
-          }, {
-            color: muted
-            content: (str/concat @entity.eventLogTotalCount " entries")
-            type: typography
-            variant: caption
-          }, {
-            entity: @entity.entries
-            fields: (title description date status)
-            titleField: @config.titleField
-            descriptionField: @config.descriptionField
-            dateField: @config.dateField
-            statusField: @config.statusField
-            look: @config.timelineLook
-            type: timeline
-          }, {
-            currentPage: @entity.eventLogPage
-            pageChangeEvent: REFETCH_PAGE
-            showPageSize: false
-            totalPages: (math/max 1 (math/ceil (/ @entity.eventLogTotalCount @config.pageSize)))
-            type: pagination
-          }]
-          direction: vertical
-          gap: md
-          type: stack
-        })
+        (emit EVENT_LOG_SCENE { scene: { phase: "viewing", rows: @entity.entries, chips: @entity.filterChips, filterKind: @entity.filterKind, totalCount: @entity.eventLogTotalCount, page: @entity.eventLogPage, pageSize: @config.pageSize, errorTitle: "", errorMessage: "" } })
     }
 
     state error {
       INIT -> loading
-        (render-ui main {
-          type: stack
-          direction: vertical
-          gap: lg
-          children: [{ type: skeleton, variant: header }, { type: skeleton, variant: list, rows: 6 }]
-        })
+        (emit EVENT_LOG_SCENE { scene: { phase: "loading", rows: [], chips: [], filterKind: "", totalCount: 0, page: 1, pageSize: @config.pageSize, errorTitle: "", errorMessage: "" } })
     }
 
     emits {
@@ -580,26 +331,6 @@ orbital EventLogOrbital {
         @description "Signals that the related rows matching the search query have loaded."
         @synonyms "related loaded, relation matched"
         @tier "internal"
-      APPLY_FILTER {
-        tabId : string
-      }
-        @description "Signals a filter has been applied to the event log."
-        @synonyms "filter, refine, narrow, update"
-        @tier "presentation"
-      OPEN_BACKFILL
-        @description "Initiates a backfill operation to retrieve historical events."
-        @synonyms "refresh, retrieve, load history"
-        @tier "internal"
-      SAVE_BACKFILL {
-        data : @entity!
-      }
-        @description "Indicates successful completion of backfill data saving."
-        @synonyms "saved, persisted, committed"
-        @tier "presentation"
-      CANCEL_BACKFILL
-        @description "Aborts the backfill process."
-        @synonyms "abort, stop, dismiss, undo"
-        @tier "presentation"
       EventLogLoaded {
         data : [ObjectSpec]!
         totalCount : number!
@@ -625,9 +356,24 @@ orbital EventLogOrbital {
         @description "Indicates that saving an event failed."
         @synonyms "error, failure, failed, problem"
         @tier "internal"
+      EVENT_LOG_SCENE -> external {
+        scene : EventLogSceneView!
+      }
+        @description "The log changed: its phase (loading, viewing, backfilling, failed), the entries, the kind chips and active kind, the total and the page, and the error text, for a view to draw."
+        @tier "presentation"
     }
 
     listens {
+      EventLogTimeline.OPEN_BACKFILL_PRESSED -> OPEN_BACKFILL
+      EventLogTimeline.CANCEL_BACKFILL_PRESSED -> CANCEL_BACKFILL
+      EventLogTimeline.SAVE_BACKFILL_PRESSED -> SAVE_BACKFILL
+      EventLogTimeline.APPLY_FILTER_PRESSED -> APPLY_FILTER
+      EventLogTimeline.REFETCH_QUERY_PRESSED -> REFETCH_QUERY
+      EventLogTimeline.REFETCH_FILTER_PRESSED -> REFETCH_FILTER
+      EventLogTimeline.REFETCH_PAGE_PRESSED -> REFETCH_PAGE
+      EventLogRasm.APPLY_FILTER_PRESSED -> APPLY_FILTER
+      EventLogRasm.REFETCH_PAGE_PRESSED -> REFETCH_PAGE
+      EventLogRasm.CANCEL_BACKFILL_PRESSED -> CANCEL_BACKFILL
       APPLY_FILTER {
         tabId : string
       }
@@ -697,10 +443,6 @@ orbital EventLogOrbital {
     }
 
     config {
-      title : string = Activity
-        @label "Section title"
-        @description "Heading shown above the activity timeline"
-        @tier "presentation"
       searchField : field @entity string = title
         @label "Which column does the search box match against?"
         @description "Name the field on this entity the search box's str/includes filter matches against. Declared, never inferred: an entity with no `title` column must set this to a real field or the search box can never match an entry."
@@ -728,14 +470,6 @@ orbital EventLogOrbital {
         @description "Name the field on this entity the kind filter compares against (the values of kindOptions). An entity whose kind lives under another column (e.g. status) sets it here, or the kind filter can never match an entry."
         @synonyms "kind column, type field, category column, filter by kind"
         @tier "policy"
-      kindLabels : [string] = []
-        @label "Kind labels"
-        @description "In kindOptions order: the label shown on each kind's filter chip, in place of its kindOptions label (render-only, so it may be translated)"
-        @tier "presentation"
-      allLabel : string = "All"
-        @label "All label"
-        @description "Label of the chip that shows every kind"
-        @tier "presentation"
       kindOptions : [KindOption] = [{
         icon: plus-circle
         key: created
@@ -760,6 +494,279 @@ orbital EventLogOrbital {
         @label "Event kinds"
         @description "Maps each event kind to its label, icon, and status color"
         @tier "presentation"
+      dateField : field @entity = date
+        @label "Date field"
+        @description "Entity field holding each event's date; the read is ordered by it, newest first."
+        @tier "presentation"
+      pageSize : number = 20
+        @label "How many entries per page?"
+        @description "Entries shown per page, newest first. Every load, search and filter refetch reads the first page; the view renders its own page bar."
+        @synonyms "fetch limit, records per page, page limit"
+        @tier "presentation"
+    }
+  }
+
+  trait EventLogHeaderSkeleton = Skeleton.traits.SkeletonRender -> EventLogView {
+    config {
+      variant: header
+    }
+  }
+
+  trait EventLogListSkeleton = Skeleton.traits.SkeletonRender -> EventLogView {
+    config {
+      variant: list
+      rows: 6
+    }
+  }
+
+  trait EventLogTimeline -> @rebindable EventLogView {
+    @description "The web view of std-event-log: draws the scene EventLogModel announces as a titled timeline with kind tabs and a page bar, a skeleton while loading, the log-an-event form, or an error state, and hands every press back to the model."
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      EVENT_LOG_SCENE -> idle when (= ?scene.phase "loading")
+        (render-ui main {
+          type: stack
+          direction: vertical
+          gap: lg
+          children: [@trait.EventLogHeaderSkeleton, @trait.EventLogListSkeleton]
+        })
+      EVENT_LOG_SCENE -> idle when (= ?scene.phase "viewing")
+        (set @entity.entries ?scene.rows)
+        (set @entity.filterChips ?scene.chips)
+        (set @entity.filterKind ?scene.filterKind)
+        (set @entity.eventLogPage ?scene.page)
+        (set @entity.eventLogTotalCount ?scene.totalCount)
+        (render-ui main {
+          children: [{
+            align: center
+            children: [{ name: history, size: lg, type: icon }, {
+              content: @config.title
+              type: typography
+              variant: h3
+            }, {
+              action: OPEN_BACKFILL_CLICK
+              icon: plus
+              label: (i18n/t "logEvent")
+              type: button
+              variant: primary
+            }]
+            direction: horizontal
+            gap: sm
+            type: stack
+          }, (if @config.bodySearch {
+            children: [{
+              className: "w-full max-w-md"
+              clearable: true
+              event: REFETCH_QUERY_CLICK
+              placeholder: @config.searchPlaceholder
+              aria-label: @config.searchPlaceholder
+              type: search-input
+            }]
+            direction: horizontal
+            gap: sm
+            type: stack
+          } {
+            children: []
+            gap: none
+            type: stack
+          }), (if (> (array/len @config.filters) 0) {
+            children: [{
+              entity: EventLogView
+              event: REFETCH_FILTER_CLICK
+              filters: @config.filters
+              look: @config.filterBarLook
+              type: filter-group
+            }]
+            direction: horizontal
+            gap: sm
+            type: stack
+          } {
+            children: []
+            gap: none
+            type: stack
+          }), {
+            activeTab: @entity.filterKind
+            tabChangeEvent: APPLY_FILTER_CLICK
+            tabs: (array/map ?scene.chips (fn (chip index) { id: (object/get @chip id ""), icon: (object/get @chip icon list), label: (if (= @index 0) @config.allLabel (if (= (array/len @config.kindLabels) 0) (object/get @chip label "") (let ((nxi (- @index 1))) (if (>= @nxi 0) (array/nth @config.kindLabels @nxi) null)))) }))
+            type: tabs
+          }, {
+            color: muted
+            content: (str/concat ?scene.totalCount " entries")
+            type: typography
+            variant: caption
+          }, {
+            entity: ?scene.rows
+            fields: (title description date status)
+            titleField: @config.titleField
+            descriptionField: @config.descriptionField
+            dateField: @config.dateField
+            statusField: @config.statusField
+            look: @config.timelineLook
+            type: timeline
+          }, {
+            currentPage: @entity.eventLogPage
+            pageChangeEvent: REFETCH_PAGE_CLICK
+            showPageSize: false
+            totalPages: (math/max 1 (math/ceil (default (/ @entity.eventLogTotalCount ?scene.pageSize) 1)))
+            type: pagination
+          }]
+          direction: vertical
+          gap: md
+          type: stack
+        })
+      EVENT_LOG_SCENE -> idle when (= ?scene.phase "backfilling")
+        (render-ui main {
+          children: [{
+            align: center
+            children: [{
+              action: CANCEL_BACKFILL_CLICK
+              icon: arrow-left
+              label: (i18n/t "back")
+              type: button
+              variant: ghost
+            }, { name: plus-circle, size: lg, type: icon }, {
+              content: "Log event"
+              type: typography
+              variant: h3
+            }]
+            direction: horizontal
+            gap: sm
+            type: stack
+          }, { type: divider }, {
+            children: [{
+              cancelEvent: CANCEL_BACKFILL_CLICK
+              entity: @entity
+              fields: @config.formFields
+              mode: create
+              submitEvent: SAVE_BACKFILL_CLICK
+              type: form-section
+            }]
+            look: @config.cardLook
+            type: card
+          }]
+          direction: vertical
+          gap: md
+          type: stack
+        })
+      EVENT_LOG_SCENE -> idle when (= ?scene.phase "failed")
+        (set @entity.errorMessage ?scene.errorMessage)
+        (set @entity.errorTitle ?scene.errorTitle)
+        (render-ui main {
+          message: @entity.errorMessage
+          title: @entity.errorTitle
+          type: error-state
+        })
+      OPEN_BACKFILL_CLICK -> idle
+        (emit OPEN_BACKFILL_PRESSED {})
+      CANCEL_BACKFILL_CLICK -> idle
+        (emit CANCEL_BACKFILL_PRESSED {})
+      SAVE_BACKFILL_CLICK -> idle
+        (emit SAVE_BACKFILL_PRESSED { data: ?data })
+      APPLY_FILTER_CLICK -> idle
+        (emit APPLY_FILTER_PRESSED { tabId: ?tabId })
+      REFETCH_QUERY_CLICK -> idle
+        (emit REFETCH_QUERY_PRESSED { searchTerm: ?searchTerm })
+      REFETCH_FILTER_CLICK -> idle
+        (emit REFETCH_FILTER_PRESSED { entity: ?entity, field: ?field, value: ?value, query: ?query })
+      REFETCH_PAGE_CLICK -> idle
+        (emit REFETCH_PAGE_PRESSED { page: ?page })
+    }
+
+    listens {
+      EventLogModel.EVENT_LOG_SCENE -> EVENT_LOG_SCENE
+      EVENT_LOG_SCENE {
+        scene : EventLogSceneView!
+      }
+        @description "The scene to draw."
+        @tier "presentation"
+      OPEN_BACKFILL_CLICK {
+      }
+        @description "The log-an-event button was pressed."
+        @tier "presentation"
+      CANCEL_BACKFILL_CLICK {
+      }
+        @description "The back button or the form's cancel was pressed."
+        @tier "presentation"
+      SAVE_BACKFILL_CLICK {
+        data : @entity!
+      }
+        @description "The log-an-event form was submitted."
+        @tier "presentation"
+      APPLY_FILTER_CLICK {
+        tabId : string
+      }
+        @description "A kind tab was chosen."
+        @tier "presentation"
+      REFETCH_QUERY_CLICK {
+        searchTerm : string!
+      }
+        @description "The log's search box changed."
+        @tier "presentation"
+      REFETCH_FILTER_CLICK {
+        entity : string!
+        field : string!
+        value : string!
+        query : string
+      }
+        @description "The embedded filter bar changed."
+        @tier "presentation"
+      REFETCH_PAGE_CLICK {
+        page : number!
+      }
+        @description "A page was chosen in the page bar."
+        @tier "presentation"
+    }
+
+    emits {
+      OPEN_BACKFILL_PRESSED -> external {
+      }
+        @description "The person asked to log an event; EventLogModel opens the backfill."
+        @tier "presentation"
+      CANCEL_BACKFILL_PRESSED -> external {
+      }
+        @description "The person left the log-an-event form; EventLogModel returns to the feed."
+        @tier "presentation"
+      SAVE_BACKFILL_PRESSED -> external {
+        data : @entity!
+      }
+        @description "The person submitted the log-an-event form; EventLogModel saves it."
+        @tier "presentation"
+      APPLY_FILTER_PRESSED -> external {
+        tabId : string
+      }
+        @description "The person chose a kind tab; EventLogModel narrows the feed."
+        @tier "presentation"
+      REFETCH_QUERY_PRESSED -> external {
+        searchTerm : string!
+      }
+        @description "The person searched the feed; EventLogModel refetches."
+        @tier "presentation"
+      REFETCH_FILTER_PRESSED -> external {
+        entity : string!
+        field : string!
+        value : string!
+        query : string
+      }
+        @description "The person changed the filter bar; EventLogModel refetches."
+        @tier "presentation"
+      REFETCH_PAGE_PRESSED -> external {
+        page : number!
+      }
+        @description "The person chose a page; EventLogModel refetches it."
+        @tier "presentation"
+    }
+
+    config {
+      title : string = Activity
+        @label "Section title"
+        @description "Heading shown above the activity timeline"
+        @tier "presentation"
+      dateField : field @entity = date
+        @label "Date field"
+        @description "Entity field holding each event's date."
+        @tier "presentation"
       formFields : [field @entity] = (backfillTitle backfillDescription backfillKind backfillDate)
         @label "Backfill fields"
         @description "Inputs shown in the form for manually logging missed events"
@@ -776,10 +783,6 @@ orbital EventLogOrbital {
         @label "Description field"
         @description "Entity field holding each event's description."
         @tier "presentation"
-      dateField : field @entity = date
-        @label "Date field"
-        @description "Entity field holding each event's date."
-        @tier "presentation"
       statusField : field @entity string
         @label "Status field"
         @description "Entity field holding each event's status (complete | active | pending | error). Unset = events carry no status."
@@ -787,6 +790,14 @@ orbital EventLogOrbital {
       timelineLook : "vertical-compact" | "vertical-spacious" | "horizontal" | "swimlane" = vertical-spacious
         @label "Timeline look"
         @description "Layer 2 visual treatment for the timeline."
+        @tier "presentation"
+      kindLabels : [string] = []
+        @label "Kind labels"
+        @description "In kindOptions order: the label shown on each kind's filter chip, in place of its kindOptions label (render-only, so it may be translated)"
+        @tier "presentation"
+      allLabel : string = "All"
+        @label "All label"
+        @description "Label of the chip that shows every kind"
         @tier "presentation"
       bodySearch : boolean = false
         @label "Show the log's own search box?"
@@ -800,7 +811,7 @@ orbital EventLogOrbital {
         @tier "presentation"
       filters : [FilterSpec] = []
         @label "Which filters should appear above the feed?"
-        @description "Dropdown filter facets by field, rendered as an embedded filter bar above the timeline; each selection fires REFETCH_FILTER on this trait, ANDed with the current kind tab. Empty (the default) = no filter bar — the right setting whenever the page already composes std-filter beside this atom and routes XFilter.FILTER -> REFETCH_FILTER, or relies solely on the built-in kind-filter chips (driven by kindOptions, which this knob does not duplicate or replace). Use this knob only for an extra facet beyond kind (e.g. actor, priority)."
+        @description "Dropdown filter facets by field, rendered as an embedded filter bar above the timeline; each selection fires REFETCH_FILTER on the model, ANDed with the current kind tab. Empty (the default) = no filter bar — the right setting whenever the page already composes std-filter beside this atom and routes XFilter.FILTER -> REFETCH_FILTER, or relies solely on the built-in kind-filter chips (driven by kindOptions, which this knob does not duplicate or replace). Use this knob only for an extra facet beyond kind (e.g. actor, priority)."
         @synonyms "filter bar, faceted filters, field filters, dropdowns"
         @tier "presentation"
       filterBarLook : "toolbar" | "chips" | "pills" | "popover-trigger" | "inline-column-header" = toolbar
@@ -808,13 +819,338 @@ orbital EventLogOrbital {
         @description "Visual treatment for the embedded filter bar, mirroring std-filter's own enum. Only applies when `filters` is non-empty."
         @synonyms "filter bar style, facet style, chips, pills"
         @tier "presentation"
-      pageSize : number = 20
-        @label "How many entries per page?"
-        @description "Entries shown per page, newest first. Every load, search and filter refetch reads the first page; the log renders its own page bar."
-        @synonyms "fetch limit, records per page, page limit"
+    }
+  }
+
+  trait EventLogRasm -> EventLogRasmRun [client] {
+    @description "The Rasm view of std-event-log: paints the scene EventLogModel announces on the Rasm canvas as a heading, kind chips, an entry count, a vertical timeline of cards (time caption, title, description, a status dot on a rail) and Previous and Next page buttons; loading, back-from-the-form and failure scenes paint a caption, a Back button or the error text. It hands chip and page presses back to the model as the same APPLY_FILTER_PRESSED and REFETCH_PAGE_PRESSED the web view sends."
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      RASM_THEME -> ready
+        (set @entity.looks ?looks)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit EVENT_LOG_PAINT { n: @entity.paints })
+      RASM_DIRECTION -> ready
+        (set @entity.dir ?direction)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit EVENT_LOG_PAINT { n: @entity.paints })
+      RASM_PLACE -> ready when (array/some ?placed (fn p (= @p.id @config.id)))
+        (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) null @mine.rect)))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit EVENT_LOG_PAINT { n: @entity.paints })
+      RASM_PLACE -> ready when (not (array/some ?placed (fn p (= @p.id @config.id))))
+      RASM_MEASURED -> ready when (array/some ?items (fn it (and (str/startsWith @it.id (str/concat @config.id ":")) (!= (object/get @entity.heights @it.id -1) @it.height))))
+        (set @entity.heights (array/reduce ?items @entity.heights (fn acc it (if (str/startsWith @it.id (str/concat @config.id ":")) (object/set @acc @it.id @it.height) @acc))))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit EVENT_LOG_PAINT { n: @entity.paints })
+      RASM_MEASURED -> ready when (not (array/some ?items (fn it (and (str/startsWith @it.id (str/concat @config.id ":")) (!= (object/get @entity.heights @it.id -1) @it.height)))))
+      EVENT_LOG_SCENE -> ready
+        (set @entity.scene ?scene)
+        (set @entity.pressed "")
+        (set @entity.live (array/concat (if (= ?scene.phase "viewing") (array/concat (array/map ?scene.chips (fn c (str/concat @config.id ":chip:" @c.id))) (array/concat (if (> ?scene.page 1) [(str/concat @config.id ":prev")] []) (if (< ?scene.page (math/max 1 (math/ceil (default (/ ?scene.totalCount ?scene.pageSize) 1)))) [(str/concat @config.id ":next")] []))) []) (if (= ?scene.phase "backfilling") [(str/concat @config.id ":back")] [])))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit EVENT_LOG_PAINT { n: @entity.paints })
+      RASM_FOCUS -> ready
+        (set @entity.focus ?id)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit EVENT_LOG_PAINT { n: @entity.paints })
+      RASM_POINTER -> ready when (and (= ?kind "enter") (array/includes @entity.live ?id))
+        (set @entity.hover ?id)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit EVENT_LOG_PAINT { n: @entity.paints })
+      RASM_POINTER -> ready when (and (= ?kind "leave") (= @entity.hover ?id))
+        (set @entity.hover "")
+        (set @entity.paints (+ @entity.paints 1))
+        (emit EVENT_LOG_PAINT { n: @entity.paints })
+      RASM_POINTER -> ready when (and (= ?kind "down") (array/includes @entity.live ?id))
+        (set @entity.pressed ?id)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit EVENT_LOG_PAINT { n: @entity.paints })
+      RASM_POINTER -> ready when (and (= ?kind "up") (and (!= @entity.pressed "") (= ?id @entity.pressed)))
+        (set @entity.pressed "")
+        (set @entity.paints (+ @entity.paints 1))
+        (emit EVENT_LOG_PAINT { n: @entity.paints })
+        (emit EVENT_LOG_HIT { id: ?id })
+      RASM_POINTER -> ready when (and (= ?kind "up") (and (!= @entity.pressed "") (!= ?id @entity.pressed)))
+        (set @entity.pressed "")
+        (set @entity.paints (+ @entity.paints 1))
+        (emit EVENT_LOG_PAINT { n: @entity.paints })
+      RASM_ACTIVATE -> ready when (array/includes @entity.live ?id)
+        (emit EVENT_LOG_HIT { id: ?id })
+      RASM_ACTIVATE -> ready when (not (array/includes @entity.live ?id))
+      EVENT_LOG_HIT -> ready when (and (str/startsWith ?id (str/concat @config.id ":chip:")) (array/includes @entity.live ?id))
+        (let (
+            (hit ?id)
+            (chip (array/find @entity.scene.chips (fn k (= (str/concat @config.id ":chip:" @k.id) @hit))))
+          )
+          (emit APPLY_FILTER_PRESSED { tabId: @chip.id }))
+      EVENT_LOG_HIT -> ready when (and (= ?id (str/concat @config.id ":prev")) (array/includes @entity.live ?id))
+        (emit REFETCH_PAGE_PRESSED { page: (- @entity.scene.page 1) })
+      EVENT_LOG_HIT -> ready when (and (= ?id (str/concat @config.id ":next")) (array/includes @entity.live ?id))
+        (emit REFETCH_PAGE_PRESSED { page: (+ @entity.scene.page 1) })
+      EVENT_LOG_HIT -> ready when (and (= ?id (str/concat @config.id ":back")) (array/includes @entity.live ?id))
+        (emit CANCEL_BACKFILL_PRESSED {})
+
+      EVENT_LOG_PAINT -> ready
+        (let (
+            (r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 }))
+            (sc @entity.scene)
+            (rtl (= @entity.dir "rtl"))
+          )
+          (if (<= @r.w 0)
+            (emit RASM_PAINT { n: ?n, id: @config.id, z: @config.z, nodes: [], texts: [] })
+            (let (
+                (base (default (object/get @entity.looks "text/body/idle" null) {}))
+                (cap (default (object/get @entity.looks (str/concat @config.lookSet "/caption/idle") null) @base))
+                (pan (default (object/get @entity.looks (str/concat @config.lookSet "/panel/idle") null) (default (object/get @entity.looks "stack/card/idle" null) @base)))
+                (trk (default (object/get @entity.looks (str/concat @config.lookSet "/chart/idle") null) @base))
+                (fil (default (object/get @entity.looks (str/concat @config.lookSet "/chart/selected") null) @trk))
+                (bIdle (default (object/get @entity.looks (str/concat @config.lookSet "/button/idle") null) @base))
+                (bHov (default (object/get @entity.looks (str/concat @config.lookSet "/button/hovered") null) @bIdle))
+                (bPress (default (object/get @entity.looks (str/concat @config.lookSet "/button/pressed") null) @bHov))
+                (bOff (default (object/get @entity.looks (str/concat @config.lookSet "/button/disabled") null) @bIdle))
+                (bSel (default (object/get @entity.looks (str/concat @config.lookSet "/button/selected") null) @bIdle))
+                (sa (if @rtl "right" "left"))
+                (ex (if @rtl (+ @r.x @r.w) @r.x))
+                (totalPages (math/max 1 (math/ceil (default (/ @sc.totalCount @sc.pageSize) 1))))
+                (nChips (array/len @sc.chips))
+                (cols (math/max 1 (math/floor (/ (+ @r.w @config.gap) (+ @config.chipW @config.gap)))))
+                (chipRows (math/ceil (default (/ @nChips @cols) 0)))
+                (chipsH (if (= @nChips 0) 0 (- (* @chipRows (+ @config.chipH @config.gap)) @config.gap)))
+                (yChips (+ @r.y (+ @config.titleH @config.gap)))
+                (yCount (+ @yChips (+ @chipsH (if (= @nChips 0) 0 @config.gap))))
+                (yRows0 (+ @yCount (+ @config.capH @config.gap)))
+                (cardX (if @rtl @r.x (+ @r.x @config.gutter)))
+                (cardW (- @r.w @config.gutter))
+                (innerW (math/max 0 (- @cardW (* 2 @config.pad))))
+                (textX (if @rtl (- (+ @cardX @cardW) @config.pad) (+ @cardX @config.pad)))
+                (dotX (if @rtl (- (+ @r.x @r.w) (/ @config.gutter 2)) (+ @r.x (/ @config.gutter 2))))
+                (nRows (array/len @sc.rows))
+                (acc : EventLogRowsAcc (array/reduce @sc.rows { i: 0, y: @yRows0, nodes: [], texts: [] } (fn acc row
+                  (let (
+                      (i @acc.i)
+                      (rowY @acc.y)
+                      (th (default (object/get @entity.heights (str/concat @config.id ":title:" (str/concat "" @i)) null) @config.lineH))
+                      (dh (if (= @row.description "") 0 (default (object/get @entity.heights (str/concat @config.id ":desc:" (str/concat "" @i)) null) @config.lineH)))
+                      (cardH (+ (* 2 @config.pad) (+ @config.capH (+ 4 (+ @th (if (> @dh 0) (+ 4 @dh) 0))))))
+                      (dot (default (object/get @entity.looks (str/concat @config.lookSet "/dot/" (default @row.status "created")) null) @fil))
+                      (more (< (+ @i 1) @nRows))
+                    )
+                    {
+                      i: (+ @i 1)
+                      y: (+ @rowY (+ @cardH @config.gap))
+                      nodes: (array/concat @acc.nodes (array/concat [{ type: draw-shape, id: (str/concat @config.id ":card:" (str/concat "" @i)), shape: rect, anchor: "top-left", position: { x: @cardX, y: @rowY, z: @config.z }, width: @cardW, height: @cardH, fill: @pan.fill, stroke: @pan.stroke, strokeWidth: (default @pan.strokeWidth 0), corners: (default @pan.corners { radius: [10, 10, 10, 10], kind: "round" }), shadow: @pan.shadow, backdrop: @pan.backdrop, spring: @pan.spring, hit: false }, { type: draw-shape, id: (str/concat @config.id ":dot:" (str/concat "" @i)), shape: ellipse, anchor: center, position: { x: @dotX, y: (+ @rowY @config.pad), z: @config.z }, radiusX: @config.dotR, radiusY: @config.dotR, fill: @dot.fill, stroke: @dot.stroke, strokeWidth: (default @dot.strokeWidth 0), shadow: @dot.shadow, spring: @dot.spring, hit: false }] (if @more [{ type: draw-shape, id: (str/concat @config.id ":rail:" (str/concat "" @i)), shape: rect, anchor: "top-left", position: { x: (- @dotX 1), y: (+ @rowY (+ @config.pad @config.dotR)), z: @config.z }, width: 2, height: (- (+ @cardH @config.gap) (+ @config.pad @config.dotR)), fill: @trk.fill, corners: @trk.corners, spring: @trk.spring, hit: false }] [])))
+                      texts: (array/concat @acc.texts (array/concat [{ id: (str/concat @config.id ":date:" (str/concat "" @i)), text: @row.date, x: @textX, y: (+ @rowY @config.pad), z: @config.z, align: @sa, baseline: "top", width: @innerW, wrap: false, measure: false, color: @cap.textColor, font: @cap.font, spring: @cap.spring, role: "text" }, { id: (str/concat @config.id ":title:" (str/concat "" @i)), text: @row.title, x: @textX, y: (+ @rowY (+ @config.pad (+ @config.capH 4))), z: @config.z, align: @sa, baseline: "top", width: @innerW, wrap: true, measure: true, color: @base.textColor, font: @base.font, spring: @base.spring, role: "text" }] (if (= @row.description "") [] [{ id: (str/concat @config.id ":desc:" (str/concat "" @i)), text: @row.description, x: @textX, y: (+ @rowY (+ @config.pad (+ @config.capH (+ 4 (+ @th 4))))), z: @config.z, align: @sa, baseline: "top", width: @innerW, wrap: true, measure: true, color: @cap.textColor, font: @cap.font, spring: @cap.spring, role: "text" }])))
+                    }))))
+                (yP @acc.y)
+                (prevId (str/concat @config.id ":prev"))
+                (nextId (str/concat @config.id ":next"))
+                (backId (str/concat @config.id ":back"))
+                (lkprev (if (not (array/includes @entity.live @prevId)) @bOff (if (= @entity.pressed @prevId) @bPress (if (or (= @entity.hover @prevId) (= @entity.focus @prevId)) @bHov @bIdle))))
+                (lknext (if (not (array/includes @entity.live @nextId)) @bOff (if (= @entity.pressed @nextId) @bPress (if (or (= @entity.hover @nextId) (= @entity.focus @nextId)) @bHov @bIdle))))
+                (lkback (if (= @entity.pressed @backId) @bPress (if (or (= @entity.hover @backId) (= @entity.focus @backId)) @bHov @bIdle)))
+                (x0 (if @rtl (- (+ @r.x @r.w) @config.btnW) @r.x))
+                (x1 (if @rtl (- (+ @r.x @r.w) (+ @config.btnW (+ @config.btnW @config.gap))) (+ @r.x (+ @config.btnW @config.gap))))
+                (x2 (if @rtl (- (+ @r.x @r.w) (+ @config.btnW (* 2 (+ @config.btnW @config.gap)))) (+ @r.x (* 2 (+ @config.btnW @config.gap)))))
+                (yB1 (+ @r.y (+ @config.titleH @config.gap)))
+                (nh (default (object/get @entity.heights (str/concat @config.id ":note") null) @config.lineH))
+                (yBtn (+ @yB1 (+ @nh @config.gap)))
+                (eh (default (object/get @entity.heights (str/concat @config.id ":error") null) @config.lineH))
+              )
+              (let (
+                  (nodes : [node] (if (= @sc.phase "viewing")
+                    (array/concat (array/map @sc.chips (fn (chip index)
+                      (let (
+                          (cid (str/concat @config.id ":chip:" @chip.id))
+                          (rowIdx (math/floor (/ @index @cols)))
+                          (colIdx (- @index (* @cols @rowIdx)))
+                          (lk (if (= @chip.id @sc.filterKind) @bSel (if (= @entity.pressed @cid) @bPress (if (or (= @entity.hover @cid) (= @entity.focus @cid)) @bHov @bIdle))))
+                        )
+                        { type: draw-shape, id: @cid, shape: rect, anchor: "top-left", position: { x: (if @rtl (- (+ @r.x @r.w) (+ @config.chipW (* @colIdx (+ @config.chipW @config.gap)))) (+ @r.x (* @colIdx (+ @config.chipW @config.gap)))), y: (+ @yChips (* @rowIdx (+ @config.chipH @config.gap))), z: @config.z }, width: @config.chipW, height: @config.chipH, fill: (default @lk.fill null), stroke: (default @lk.stroke null), strokeWidth: (default @lk.strokeWidth 0), corners: (default @lk.corners { radius: [8, 8, 8, 8], kind: "round" }), shadow: @lk.shadow, spring: @lk.spring, backdrop: @lk.backdrop, hit: (array/includes @entity.live @cid), semantic: { role: "button", labelledBy: (str/concat @cid ":label"), disabled: (not (array/includes @entity.live @cid)), order: @index, focused: (= @entity.focus @cid) } }))) (array/concat @acc.nodes (if (> @totalPages 1) [{ type: draw-shape, id: @prevId, shape: rect, anchor: "top-left", position: { x: @x0, y: @yP, z: @config.z }, width: @config.btnW, height: @config.btnH, fill: (default @lkprev.fill null), stroke: (default @lkprev.stroke null), strokeWidth: (default @lkprev.strokeWidth 0), corners: (default @lkprev.corners { radius: [8, 8, 8, 8], kind: "round" }), shadow: @lkprev.shadow, spring: @lkprev.spring, backdrop: @lkprev.backdrop, hit: (array/includes @entity.live @prevId), semantic: { role: "button", labelledBy: (str/concat @prevId ":label"), disabled: (not (array/includes @entity.live @prevId)), order: 0, focused: (= @entity.focus @prevId) } }, { type: draw-shape, id: @nextId, shape: rect, anchor: "top-left", position: { x: @x1, y: @yP, z: @config.z }, width: @config.btnW, height: @config.btnH, fill: (default @lknext.fill null), stroke: (default @lknext.stroke null), strokeWidth: (default @lknext.strokeWidth 0), corners: (default @lknext.corners { radius: [8, 8, 8, 8], kind: "round" }), shadow: @lknext.shadow, spring: @lknext.spring, backdrop: @lknext.backdrop, hit: (array/includes @entity.live @nextId), semantic: { role: "button", labelledBy: (str/concat @nextId ":label"), disabled: (not (array/includes @entity.live @nextId)), order: 1, focused: (= @entity.focus @nextId) } }] [])))
+                    (if (= @sc.phase "backfilling") [{ type: draw-shape, id: @backId, shape: rect, anchor: "top-left", position: { x: @x0, y: @yBtn, z: @config.z }, width: @config.btnW, height: @config.btnH, fill: (default @lkback.fill null), stroke: (default @lkback.stroke null), strokeWidth: (default @lkback.strokeWidth 0), corners: (default @lkback.corners { radius: [8, 8, 8, 8], kind: "round" }), shadow: @lkback.shadow, spring: @lkback.spring, backdrop: @lkback.backdrop, hit: (array/includes @entity.live @backId), semantic: { role: "button", labelledBy: (str/concat @backId ":label"), disabled: (not (array/includes @entity.live @backId)), order: 0, focused: (= @entity.focus @backId) } }] [])))
+                  (texts : [RasmText] (if (= @sc.phase "viewing")
+                    (array/concat [{ id: (str/concat @config.id ":title"), text: @config.title, x: @ex, y: @r.y, z: @config.z, align: @sa, baseline: "top", width: @r.w, wrap: false, measure: false, color: @base.textColor, font: @base.font, spring: @base.spring, role: "heading", level: 2 }, { id: (str/concat @config.id ":count"), text: (str/concat "" @sc.totalCount @config.countSuffix), x: @ex, y: @yCount, z: @config.z, align: @sa, baseline: "top", width: @r.w, wrap: false, measure: false, color: @cap.textColor, font: @cap.font, spring: @cap.spring, role: "text" }] (array/concat (array/map @sc.chips (fn (chip index)
+                      (let (
+                          (cid (str/concat @config.id ":chip:" @chip.id))
+                          (rowIdx (math/floor (/ @index @cols)))
+                          (colIdx (- @index (* @cols @rowIdx)))
+                          (lk (if (= @chip.id @sc.filterKind) @bSel (if (= @entity.pressed @cid) @bPress (if (or (= @entity.hover @cid) (= @entity.focus @cid)) @bHov @bIdle))))
+                        )
+                        { id: (str/concat @cid ":label"), text: (if (= @index 0) @config.allLabel (if (= (array/len @config.kindLabels) 0) @chip.label (let ((nxi (- @index 1))) (if (>= @nxi 0) (array/nth @config.kindLabels @nxi) @chip.label)))), x: (+ (if @rtl (- (+ @r.x @r.w) (+ @config.chipW (* @colIdx (+ @config.chipW @config.gap)))) (+ @r.x (* @colIdx (+ @config.chipW @config.gap)))) (/ @config.chipW 2)), y: (+ (+ @yChips (* @rowIdx (+ @config.chipH @config.gap))) (/ @config.chipH 2)), z: @config.z, align: "center", baseline: "middle", wrap: false, measure: false, color: @lk.textColor, font: @lk.font, spring: @lk.spring, role: "text" }))) (array/concat @acc.texts (if (> @totalPages 1) [{ id: (str/concat @prevId ":label"), text: @config.prevLabel, x: (+ @x0 (/ @config.btnW 2)), y: (+ @yP (/ @config.btnH 2)), z: @config.z, align: "center", baseline: "middle", wrap: false, measure: false, color: @lkprev.textColor, font: @lkprev.font, spring: @lkprev.spring, role: "text" }, { id: (str/concat @nextId ":label"), text: @config.nextLabel, x: (+ @x1 (/ @config.btnW 2)), y: (+ @yP (/ @config.btnH 2)), z: @config.z, align: "center", baseline: "middle", wrap: false, measure: false, color: @lknext.textColor, font: @lknext.font, spring: @lknext.spring, role: "text" }, { id: (str/concat @config.id ":page"), text: (str/concat @config.pageLabel " " (str/concat "" @sc.page) " / " (str/concat "" @totalPages)), x: (if @rtl (- @x2 0) @x2), y: (+ @yP (/ @config.btnH 2)), z: @config.z, align: @sa, baseline: "middle", wrap: false, measure: false, color: @cap.textColor, font: @cap.font, spring: @cap.spring, role: "text" }] []))))
+                    (if (= @sc.phase "backfilling")
+                      [{ id: (str/concat @config.id ":title"), text: @config.backfillTitle, x: @ex, y: @r.y, z: @config.z, align: @sa, baseline: "top", width: @r.w, wrap: false, measure: false, color: @base.textColor, font: @base.font, spring: @base.spring, role: "heading", level: 2 }, { id: (str/concat @config.id ":note"), text: @config.backfillNote, x: @ex, y: @yB1, z: @config.z, align: @sa, baseline: "top", width: @r.w, wrap: true, measure: true, color: @cap.textColor, font: @cap.font, spring: @cap.spring, role: "text" }, { id: (str/concat @backId ":label"), text: @config.backLabel, x: (+ @x0 (/ @config.btnW 2)), y: (+ @yBtn (/ @config.btnH 2)), z: @config.z, align: "center", baseline: "middle", wrap: false, measure: false, color: @lkback.textColor, font: @lkback.font, spring: @lkback.spring, role: "text" }]
+                      (if (= @sc.phase "failed")
+                        [{ id: (str/concat @config.id ":title"), text: @sc.errorTitle, x: @ex, y: @r.y, z: @config.z, align: @sa, baseline: "top", width: @r.w, wrap: false, measure: false, color: @base.textColor, font: @base.font, spring: @base.spring, role: "heading", level: 2 }, { id: (str/concat @config.id ":error"), text: @sc.errorMessage, x: @ex, y: @yB1, z: @config.z, align: @sa, baseline: "top", width: @r.w, wrap: true, measure: true, color: @cap.textColor, font: @cap.font, spring: @cap.spring, role: "text" }]
+                        [{ id: (str/concat @config.id ":loading"), text: @config.loadingLabel, x: @ex, y: @r.y, z: @config.z, align: @sa, baseline: "top", width: @r.w, wrap: false, measure: false, color: @cap.textColor, font: @cap.font, spring: @cap.spring, role: "text" }]))))
+                  (h (if (= @sc.phase "viewing") (- (if (> @totalPages 1) (+ @yP @config.btnH) (- @yP @config.gap)) @r.y) (if (= @sc.phase "backfilling") (- (+ @yBtn @config.btnH) @r.y) (if (= @sc.phase "failed") (+ @config.titleH (+ @config.gap @eh)) @config.capH))))
+                )
+                (do
+                  (emit RASM_PAINT { n: ?n, id: @config.id, z: @config.z, nodes: @nodes, texts: @texts })
+                  (emit RASM_EXTENT { n: ?n, id: @config.id, w: @r.w, h: @h }))))))
+    }
+
+    listens {
+      EventLogModel.EVENT_LOG_SCENE -> EVENT_LOG_SCENE
+      EVENT_LOG_SCENE {
+        scene : EventLogSceneView!
+      }
+        @description "The scene to paint."
+        @tier "presentation"
+      EVENT_LOG_HIT {
+        id : string!
+      }
+        @description "A control was pressed and released, or activated; routes to the model."
+        @tier "internal"
+      RASM_THEME { name : string!  looks : Map string RasmLook! }
+        @description "Store the looks and repaint."
+      RASM_DIRECTION { direction : "ltr" | "rtl"! }
+        @description "The surface's reading direction: rtl mirrors the layout."
+      RASM_PLACE { placed : [RasmPlaced]!  n : number }
+        @description "Take this atom's rect when it is placed and repaint."
+      RASM_MEASURED { items : [RasmMeasureItem]! }
+        @description "Store the measured heights of the entry titles, descriptions and the notes, and lay out again."
+      RASM_POINTER { kind : "down" | "up" | "enter" | "leave" | "move"!  id : string!  x : number!  y : number! }
+        @description "A press on a chip or page button released over it forwards its event."
+      RASM_FOCUS { id : string! }
+        @description "Mark the focused control and repaint."
+      RASM_ACTIVATE { id : string! }
+        @description "Assistive-technology or keyboard activation of a live control forwards its event."
+    }
+
+    emits {
+      EVENT_LOG_PAINT -> internal {
+        n : number!
+      }
+        @description "Repaint from the stored scene, rect, looks and measured heights."
+        @tier "internal"
+      EVENT_LOG_HIT -> internal {
+        id : string!
+      }
+        @description "A live control was pressed and released, or activated."
+        @tier "internal"
+      RASM_PAINT -> external {
+        n : number!
+        id : string!
+        z : number!
+        nodes : [node]!
+        texts : [RasmText]!
+      }
+        @description "The log as card, dot, rail, chip and button nodes with hit regions, and literal text entries; the surface paints them."
+        @tier "primary"
+      RASM_EXTENT -> external {
+        n : number!
+        id : string!
+        w : number!
+        h : number!
+      }
+        @description "The total height of the laid-out log after each layout; a parent stack sizes this atom by it."
+        @tier "primary"
+      APPLY_FILTER_PRESSED -> external {
+        tabId : string
+      }
+        @description "The person chose a kind chip; EventLogModel narrows the feed."
+        @tier "presentation"
+      REFETCH_PAGE_PRESSED -> external {
+        page : number!
+      }
+        @description "The person pressed Previous or Next; EventLogModel refetches that page."
+        @tier "presentation"
+      CANCEL_BACKFILL_PRESSED -> external {
+      }
+        @description "The person pressed Back while the log-an-event form was open; EventLogModel returns to the feed."
+        @tier "presentation"
+    }
+
+    config {
+      id : string = "event-log"
+        @label "Id"
+        @description "The log's id: its RASM_PLACE key, measure ids and control ids."
+        @tier "presentation"
+      lookSet : string = "event-log"
+        @label "Look set"
+        @description "The look prefix: <lookSet>/button, panel, chart, caption and dot states, each falling back to text/body/idle or stack/card/idle."
+        @tier "presentation"
+      z : number = 0
+        @label "Z"
+        @tier "presentation"
+      title : string = Activity
+        @label "Section title"
+        @description "Heading painted above the timeline"
+        @tier "presentation"
+      allLabel : string = "All"
+        @label "All label"
+        @description "Label of the chip that shows every kind"
+        @tier "presentation"
+      kindLabels : [string] = []
+        @label "Kind labels"
+        @description "In kindOptions order: the label painted on each kind's chip, in place of its kindOptions label"
+        @tier "presentation"
+      countSuffix : string = " entries"
+        @label "Count suffix"
+        @description "Text after the entry count"
+        @tier "presentation"
+      prevLabel : string = "Previous"
+        @label "Previous label"
+        @tier "presentation"
+      nextLabel : string = "Next"
+        @label "Next label"
+        @tier "presentation"
+      pageLabel : string = "Page"
+        @label "Page label"
+        @tier "presentation"
+      backLabel : string = "Back"
+        @label "Back label"
+        @tier "presentation"
+      backfillTitle : string = "Log event"
+        @label "Log event title"
+        @description "Heading painted while the log-an-event form is open in the web view"
+        @tier "presentation"
+      backfillNote : string = "The log-an-event form is open in the web view."
+        @label "Log event note"
+        @description "Text painted while the log-an-event form is open; the form has no Rasm field kit yet"
+        @tier "presentation"
+      loadingLabel : string = "Loading…"
+        @label "Loading label"
+        @tier "presentation"
+      pad : number = 12
+        @label "Card padding"
+        @tier "presentation"
+      gap : number = 12
+        @label "Gap"
+        @tier "presentation"
+      gutter : number = 28
+        @label "Rail gutter"
+        @description "The width at the start edge kept for the dot and the rail"
+        @tier "presentation"
+      dotR : number = 6
+        @label "Dot radius"
+        @tier "presentation"
+      titleH : number = 28
+        @label "Title height"
+        @tier "presentation"
+      capH : number = 20
+        @label "Caption height"
+        @tier "presentation"
+      chipW : number = 96
+        @label "Chip width"
+        @tier "presentation"
+      chipH : number = 32
+        @label "Chip height"
+        @tier "presentation"
+      btnW : number = 120
+        @label "Button width"
+        @tier "presentation"
+      btnH : number = 36
+        @label "Button height"
+        @tier "presentation"
+      lineH : number = 24
+        @label "Line height"
+        @description "The height in px a wrapping text takes until the canvas has measured it."
         @tier "presentation"
     }
   }
 
-  page "/event-log" as EventLogPage -> EventLogTimeline
+  page "/event-log" as EventLogPage -> EventLogModel, EventLogTimeline, EventLogRasm, EventLogHeaderSkeleton, EventLogListSkeleton
 }

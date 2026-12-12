@@ -378,8 +378,8 @@ orbital NotificationPreferencesOrbital {
         @description "Update persist requested; the modal's SAVE payload carries the full form row."
         @synonyms "modified, changed, refreshed"
         @tier "internal"
-      PreferenceCreate.PREFERENCE_CREATED -> DO_CREATE
-      PreferenceEdit.PREFERENCE_UPDATED -> DO_UPDATE
+      PreferenceCreateModel.PREFERENCE_CREATED -> DO_CREATE
+      PreferenceEditModel.PREFERENCE_UPDATED -> DO_UPDATE
       DELETE {
         id : string!
         row : NotificationPreference
@@ -504,33 +504,26 @@ orbital NotificationPreferencesOrbital {
   ;; Create-SAVE from Edit-SAVE without source-scoped listens. Form field
   ;; types/options/required-ness are entity-schema-driven (channel/mode render
   ;; as selects from the entity enums).
-  trait PreferenceCreate = Modal.traits.ModalRecordModal -> NotificationPreference {
+  trait PreferenceCreateModel = Modal.traits.ModalRecordModel -> NotificationPreference {
     events {
       OPEN: CREATE
       SAVE: PREFERENCE_CREATED
     }
 
     config {
-      icon: plus-circle
-      title: (i18n/t "newNotificationPreference")
-      fields: (personId eventKey channel mode quietHours)
       mode: create
     }
 
     listens {
       PreferencesManage.CREATE -> CREATE
+      PreferenceCreate.SAVE_PRESSED -> SUBMIT
+      PreferenceCreate.CLOSE_PRESSED -> CLOSE
       CREATE {
         id : string
         row : NotificationPreference
       }
         @description "Opens the blank preference modal."
         @synonyms "add, new, insert"
-        @tier "domain"
-      SAVE {
-        data : @entity!
-      }
-        @description "The preference form was submitted; the payload carries the full row."
-        @synonyms "persist, store, commit"
         @tier "domain"
       ModalRecordLoadFailed {
         error : string
@@ -542,36 +535,41 @@ orbital NotificationPreferencesOrbital {
     }
   }
 
+  trait PreferenceCreate = Modal.traits.ModalRecordModal -> NotificationPreference {
+    config {
+      icon: plus-circle
+      title: (i18n/t "newNotificationPreference")
+      fields: (personId eventKey channel mode quietHours)
+    }
+
+    listens {
+      PreferenceCreateModel.MODAL_SCENE -> MODAL_SCENE
+    }
+  }
+
   ;; Edit modal: same composition, mode edit — OPEN pre-fills from the grid
   ;; row payload and the row id rides into the SAVE payload so the update
   ;; persist finds the right row.
-  trait PreferenceEdit = Modal.traits.ModalRecordModal -> NotificationPreference {
+  trait PreferenceEditModel = Modal.traits.ModalRecordModel -> NotificationPreference {
     events {
       OPEN: EDIT
       SAVE: PREFERENCE_UPDATED
     }
 
     config {
-      icon: pencil
-      title: (i18n/t "editNotificationPreference")
-      fields: (personId eventKey channel mode quietHours)
       mode: edit
     }
 
     listens {
       PreferencesManage.EDIT -> EDIT
+      PreferenceEdit.SAVE_PRESSED -> SUBMIT
+      PreferenceEdit.CLOSE_PRESSED -> CLOSE
       EDIT {
         id : string
         row : NotificationPreference
       }
         @description "Opens a preference row in the edit modal."
         @synonyms "modify, update, change"
-        @tier "domain"
-      SAVE {
-        data : @entity!
-      }
-        @description "The preference form was submitted; the payload carries the full row."
-        @synonyms "persist, store, commit, update"
         @tier "domain"
       ModalRecordLoadFailed {
         error : string
@@ -580,6 +578,18 @@ orbital NotificationPreferencesOrbital {
         @description "Indicates failure to load a record for a modal."
         @synonyms "error, failure, problem, unsuccessful"
         @tier "internal"
+    }
+  }
+
+  trait PreferenceEdit = Modal.traits.ModalRecordModal -> NotificationPreference {
+    config {
+      icon: pencil
+      title: (i18n/t "editNotificationPreference")
+      fields: (personId eventKey channel mode quietHours)
+    }
+
+    listens {
+      PreferenceEditModel.MODAL_SCENE -> MODAL_SCENE
     }
   }
 
@@ -1069,5 +1079,5 @@ orbital NotificationPreferencesOrbital {
   }
 
   page "/notification-settings" as NotificationSettingsPage -> NotificationSettings, DeliveryGate
-  page "/notification-preferences" as NotificationPreferencesPage -> PreferencesManage, PreferenceCreate, PreferenceEdit, PreferenceGate
+  page "/notification-preferences" as NotificationPreferencesPage -> PreferencesManage, PreferenceCreateModel, PreferenceCreate, PreferenceEditModel, PreferenceEdit, PreferenceGate
 }

@@ -1,0 +1,72 @@
+{
+ "atom": "../ui/core/atoms/std-selection-bar.lolo",
+ "trait": "SelectionBarRasm",
+ "cases": [
+  {
+   "id": "an open scene hands the count row, the shown actions and the suggestion to the lists",
+   "entity": { "id": "r" },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "SELECTION_BAR_SCENE",
+     "payload": { "scene": { "open": true, "count": 2, "shown": [{ "event": "ASK", "label": "", "labelKey": "organize.pathAsk", "icon": "sparkles", "variant": "primary" }], "more": [{ "event": "CHECK", "label": "Check", "icon": "shield-check", "variant": "secondary" }], "tip": [{ "event": "MERGE", "label": "Merge", "icon": "merge", "variant": "secondary" }], "tipKey": "organize.pathMergeTip" } },
+     "expect": {
+      "fired": true,
+      "emits": [
+       { "event": "RASM_LIST_ROWS", "payload": { "id": "selection-bar", "rows": [{ "id": "|count", "title": "2", "subtitleKey": "std-selection-bar:selected" }, { "id": "ASK", "title": "", "titleKey": "organize.pathAsk" }] } },
+       { "event": "RASM_LIST_ROWS", "payload": { "id": "selection-bar-more", "rows": [] } },
+       { "event": "RASM_LIST_ROWS", "payload": { "id": "selection-bar-tip", "rows": [{ "id": "MERGE", "title": "", "titleKey": "organize.pathMergeTip", "trailKey": "std-selection-bar:dismiss" }] } },
+       { "event": "RASM_PRESS_SET", "payload": { "id": "selection-bar-more-button", "disabled": false, "selected": false } }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "More open hands the More actions to the More list",
+   "entity": { "id": "r", "moreOpen": false, "scene": { "open": true, "count": 2, "shown": [], "more": [{ "event": "CHECK", "label": "Check", "icon": "shield-check", "variant": "secondary" }], "tip": [], "tipKey": null } },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "SELECTION_BAR_MORE_PRESSED",
+     "payload": {},
+     "expect": { "fired": true, "emits": [{ "event": "RASM_LIST_ROWS", "payload": { "id": "selection-bar-more", "rows": [{ "id": "CHECK", "title": "Check" }] } }] }
+    }
+   ]
+  },
+  {
+   "id": "control: a closed scene empties every list",
+   "entity": { "id": "r" },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "SELECTION_BAR_SCENE",
+     "payload": { "scene": { "open": false, "count": 0, "shown": [], "more": [], "tip": [], "tipKey": null } },
+     "expect": {
+      "fired": true,
+      "emits": [
+       { "event": "RASM_LIST_ROWS", "payload": { "id": "selection-bar", "rows": [] } },
+       { "event": "RASM_LIST_ROWS", "payload": { "id": "selection-bar-tip", "rows": [] } },
+       { "event": "RASM_PRESS_SET", "payload": { "id": "selection-bar-more-button", "disabled": true, "selected": false } }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a row press is handed to the model; the count row is not",
+   "entity": { "id": "r" },
+   "steps": [
+    { "from": "ready", "event": "SELECTION_BAR_LIST_ACTION", "payload": { "index": 1, "id": "ASK" }, "expect": { "fired": true, "emits": [{ "event": "ACTION_PICKED", "payload": { "action": "ASK" } }] } },
+    { "from": "ready", "event": "SELECTION_BAR_LIST_ACTION", "payload": { "index": 0, "id": "|count" }, "expect": { "fired": false } }
+   ]
+  },
+  {
+   "id": "control: the suggestion's dismiss is handed over as DISMISS_PICKED",
+   "entity": { "id": "r" },
+   "steps": [
+    { "from": "ready", "event": "SELECTION_BAR_TIP_DISMISS", "payload": { "index": 0, "id": "MERGE" }, "expect": { "fired": true, "emits": [{ "event": "DISMISS_PICKED", "payload": { "action": "MERGE" } }], "neverEmits": ["ACTION_PICKED"] } }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,139 @@
+{
+  "atom": "../ui/core/atoms/std-version-history.lolo",
+  "trait": "RevisionModel",
+  "cases": [
+    {
+      "id": "init announces the loading scene",
+      "config": { "scopeField": "documentId" },
+      "entity": { "id": "h" },
+      "steps": [
+        { "from": "loading", "event": "INIT", "payload": {}, "expect": { "fired": true, "state": "loading", "emits": [{ "event": "REVISION_SCENE", "payload": { "scene": { "phase": "loading" } } }] } }
+      ]
+    },
+    {
+      "id": "control: a failed load announces the failed scene, not browsing",
+      "config": { "scopeField": "documentId" },
+      "entity": { "id": "h" },
+      "steps": [
+        { "from": "loading", "event": "RevisionLoadFailed", "payload": { "error": "boom", "code": "X" }, "expect": { "fired": true, "state": "error", "emits": [{ "event": "REVISION_SCENE", "payload": { "scene": { "phase": "failed", "error": "boom" } } }] } }
+      ]
+    },
+    {
+      "id": "retry from the failed scene refetches and announces loading",
+      "config": { "scopeField": "documentId" },
+      "entity": { "id": "h", "scopeKey": "" },
+      "steps": [
+        { "from": "error", "event": "REFETCH_PAGE", "payload": { "page": 1 }, "expect": { "fired": true, "state": "loading", "emits": [{ "event": "REVISION_SCENE", "payload": { "scene": { "phase": "loading" } } }] } }
+      ]
+    },
+    {
+      "id": "control: retry while browsing stays a page refetch with no loading scene",
+      "config": { "scopeField": "documentId" },
+      "entity": { "id": "h", "scopeKey": "" },
+      "steps": [
+        { "from": "browsing", "event": "REFETCH_PAGE", "payload": { "page": 2 }, "expect": { "fired": true, "state": "loading", "neverEmits": ["REVISION_SCENE"] } }
+      ]
+    },
+    {
+      "id": "loaded revisions announce the browsing scene with rows, count and pages",
+      "config": { "scopeField": "documentId", "pageSize": 2 },
+      "entity": { "id": "h", "page": 1 },
+      "steps": [
+        {
+          "from": "loading",
+          "event": "RevisionLoaded",
+          "payload": { "data": [{ "id": "r1", "documentId": "d", "documentType": "t", "versionNumber": 1, "authorId": "a", "createdAt": "t1" }], "totalCount": 3 },
+          "expect": { "fired": true, "state": "browsing", "emits": [{ "event": "REVISION_SCENE", "payload": { "scene": { "phase": "browsing", "totalCount": 3, "totalPages": 2, "page": 1 } } }] }
+        }
+      ]
+    },
+    {
+      "id": "opening a loaded revision announces the single scene",
+      "config": { "scopeField": "documentId" },
+      "entity": { "id": "h", "revisions": [{ "id": "r1", "documentId": "d", "documentType": "t", "versionNumber": 1, "authorId": "a", "createdAt": "t1" }] },
+      "steps": [
+        { "from": "browsing", "event": "OPEN_REVISION", "payload": { "id": "r1" }, "expect": { "fired": true, "state": "viewing_single", "emits": [{ "event": "REVISION_SCENE", "payload": { "scene": { "phase": "single", "opened": { "id": "r1", "versionNumber": 1 } } } }] } }
+      ]
+    },
+    {
+      "id": "control: opening an id that is not loaded announces no scene",
+      "config": { "scopeField": "documentId" },
+      "entity": { "id": "h", "revisions": [] },
+      "steps": [
+        { "from": "browsing", "event": "OPEN_REVISION", "payload": { "id": "gone" }, "expect": { "fired": true, "state": "browsing", "neverEmits": ["REVISION_SCENE"] } }
+      ]
+    },
+    {
+      "id": "compare announces the diff against the newest revision",
+      "config": { "scopeField": "documentId" },
+      "entity": {
+        "id": "r1",
+        "revisions": [
+          { "id": "r2", "documentId": "d", "documentType": "t", "versionNumber": 2, "authorId": "a", "authorName": "Nina", "content": "two", "createdAt": "t2" },
+          { "id": "r1", "documentId": "d", "documentType": "t", "versionNumber": 1, "authorId": "a", "authorName": "Luka", "content": "one", "createdAt": "t1" }
+        ]
+      },
+      "steps": [
+        {
+          "from": "viewing_single",
+          "event": "COMPARE",
+          "payload": { "id": "r1" },
+          "expect": {
+            "fired": true,
+            "state": "comparing",
+            "emits": [{
+              "event": "REVISION_SCENE",
+              "payload": {
+                "scene": {
+                  "phase": "comparing",
+                  "afterId": "r2",
+                  "beforeId": "r1",
+                  "diff": [
+                    { "id": "r2", "label": "v2", "author": "Nina", "timestamp": "t2", "content": "two" },
+                    { "id": "r1", "label": "v1", "author": "Luka", "timestamp": "t1", "content": "one" }
+                  ]
+                }
+              }
+            }]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: closing the single view reloads and is not a rollback",
+      "config": { "scopeField": "documentId" },
+      "entity": { "id": "r1" },
+      "steps": [
+        { "from": "viewing_single", "event": "CLOSE_VIEW", "payload": {}, "expect": { "fired": true, "state": "loading", "neverEmits": ["RevisionRolledBack"], "emits": [{ "event": "REVISION_SCENE", "payload": { "scene": { "phase": "loading" } } }] } }
+      ]
+    },
+    {
+      "id": "rollback hands the row to the consumer and announces rolling back",
+      "config": { "scopeField": "documentId" },
+      "entity": { "id": "r1" },
+      "steps": [
+        {
+          "from": "viewing_single",
+          "event": "ROLLBACK",
+          "payload": { "row": { "id": "r1", "documentId": "d", "documentType": "t", "versionNumber": 1, "authorId": "a", "createdAt": "t1" } },
+          "expect": {
+            "fired": true,
+            "state": "loading",
+            "emits": [
+              { "event": "RevisionRolledBack", "payload": { "row": { "id": "r1", "documentId": "d" } } },
+              { "event": "REVISION_SCENE", "payload": { "scene": { "phase": "rollingBack" } } }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: showing a document's history announces loading and no rollback",
+      "config": { "scopeField": "documentId" },
+      "entity": { "id": "h" },
+      "steps": [
+        { "from": "browsing", "event": "SHOW_HISTORY", "payload": { "key": "d" }, "expect": { "fired": true, "state": "loading", "neverEmits": ["RevisionRolledBack"], "entity": { "scopeKey": "d" }, "emits": [{ "event": "REVISION_SCENE", "payload": { "scene": { "phase": "loading" } } }] } }
+      ]
+    }
+  ]
+}

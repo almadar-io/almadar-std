@@ -1,0 +1,997 @@
+{
+  "atom": "agent/atoms/std-agent-draft.lolo",
+  "trait": "AgentDraftRasm",
+  "note": "std-agent-draft AgentDraftRasm feeds the drafts to the markdown document one draft at a time, each in its own card with a keyed caption and Discard and Save buttons, and hands the button presses back with the draft id.",
+  "cases": [
+    {
+      "id": "a-scene-starts-the-parse-and-places-the-document",
+      "steps": [
+        {
+          "from": "ready",
+          "event": "AGENT_DRAFT_SCENE",
+          "entity": {
+            "id": "v"
+          },
+          "payload": {
+            "scene": {
+              "drafts": [
+                {
+                  "id": "r1",
+                  "ownerId": "u1",
+                  "target": "lesson:g:c",
+                  "kind": "lesson",
+                  "title": "Tr1",
+                  "value": "**New** text",
+                  "items": [
+                    {
+                      "label": "A",
+                      "refs": []
+                    }
+                  ],
+                  "createdAt": "2026-12-04T00:00:00Z"
+                },
+                {
+                  "id": "r2",
+                  "ownerId": "u1",
+                  "target": "lesson:g:c",
+                  "kind": "lesson",
+                  "title": "Tr2",
+                  "value": "plain",
+                  "items": [],
+                  "createdAt": "2026-12-04T00:00:00Z"
+                }
+              ],
+              "pendingId": ""
+            }
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "docGen": 1,
+              "docNext": 0
+            },
+            "emits": [
+              {
+                "event": "AGENT_DRAFT_PARSE_AT",
+                "payload": {
+                  "index": 0
+                }
+              }
+            ],
+            "emitCounts": {
+              "RASM_PLACE": 1
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-an-empty-scene-clears-the-document",
+      "steps": [
+        {
+          "from": "ready",
+          "event": "AGENT_DRAFT_SCENE",
+          "entity": {
+            "id": "v",
+            "docGen": 2
+          },
+          "payload": {
+            "scene": {
+              "drafts": [],
+              "pendingId": ""
+            }
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "docGen": 3
+            },
+            "emits": [
+              {
+                "event": "RASM_MARKDOWN",
+                "payload": {
+                  "id": "agent-draft-doc",
+                  "blocks": []
+                }
+              }
+            ],
+            "emitCounts": {
+              "AGENT_DRAFT_PARSE_AT": 0,
+              "RASM_PLACE": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "parsing-a-draft-sends-its-text",
+      "steps": [
+        {
+          "from": "ready",
+          "event": "AGENT_DRAFT_PARSE_AT",
+          "entity": {
+            "id": "v",
+            "docGen": 1,
+            "scene": {
+              "drafts": [
+                {
+                  "id": "r1",
+                  "ownerId": "u1",
+                  "target": "lesson:g:c",
+                  "kind": "lesson",
+                  "title": "Tr1",
+                  "value": "**New** text",
+                  "items": [
+                    {
+                      "label": "A",
+                      "refs": []
+                    }
+                  ],
+                  "createdAt": "2026-12-04T00:00:00Z"
+                },
+                {
+                  "id": "r2",
+                  "ownerId": "u1",
+                  "target": "lesson:g:c",
+                  "kind": "lesson",
+                  "title": "Tr2",
+                  "value": "plain",
+                  "items": [],
+                  "createdAt": "2026-12-04T00:00:00Z"
+                }
+              ],
+              "pendingId": ""
+            }
+          },
+          "payload": {
+            "index": 1
+          },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "MARKDOWN_PARSE",
+                "payload": {
+                  "key": "agent-draft-doc:1-1",
+                  "text": "plain"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-formatted-draft-is-a-card-with-caption-title-text-entries-and-two-buttons",
+      "steps": [
+        {
+          "from": "ready",
+          "event": "DRAFT_BLOCKS",
+          "entity": {
+            "id": "v",
+            "docGen": 1,
+            "docNext": 0,
+            "scene": {
+              "drafts": [
+                {
+                  "id": "r1",
+                  "ownerId": "u1",
+                  "target": "lesson:g:c",
+                  "kind": "lesson",
+                  "title": "Tr1",
+                  "value": "**New** text",
+                  "items": [
+                    {
+                      "label": "A",
+                      "refs": []
+                    }
+                  ],
+                  "createdAt": "2026-12-04T00:00:00Z"
+                },
+                {
+                  "id": "r2",
+                  "ownerId": "u1",
+                  "target": "lesson:g:c",
+                  "kind": "lesson",
+                  "title": "Tr2",
+                  "value": "plain",
+                  "items": [],
+                  "createdAt": "2026-12-04T00:00:00Z"
+                }
+              ],
+              "pendingId": ""
+            }
+          },
+          "payload": {
+            "key": "agent-draft-doc:1-0",
+            "blocks": [
+              {
+                "kind": "paragraph",
+                "level": 0,
+                "depth": 0,
+                "number": 0,
+                "language": "",
+                "spans": [
+                  {
+                    "kind": "bold",
+                    "text": "New",
+                    "href": ""
+                  },
+                  {
+                    "kind": "plain",
+                    "text": " text",
+                    "href": ""
+                  }
+                ],
+                "content": "New text"
+              }
+            ]
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "docNext": 1
+            },
+            "emits": [
+              {
+                "event": "RASM_MARKDOWN",
+                "payload": {
+                  "id": "agent-draft-doc",
+                  "blocks": [
+                    {
+                      "kind": "card",
+                      "level": 0,
+                      "depth": 0,
+                      "number": 0,
+                      "language": "",
+                      "spans": [],
+                      "content": ""
+                    },
+                    {
+                      "kind": "paragraph",
+                      "level": 0,
+                      "depth": 0,
+                      "number": 0,
+                      "language": "",
+                      "spans": [],
+                      "content": "",
+                      "labelKey": "std-agent-draft:draftFromAssistant"
+                    },
+                    {
+                      "kind": "heading",
+                      "level": 4,
+                      "depth": 0,
+                      "number": 0,
+                      "language": "",
+                      "spans": [
+                        {
+                          "kind": "plain",
+                          "text": "Tr1",
+                          "href": ""
+                        }
+                      ],
+                      "content": "Tr1"
+                    },
+                    {
+                      "kind": "paragraph",
+                      "level": 0,
+                      "depth": 0,
+                      "number": 0,
+                      "language": "",
+                      "spans": [
+                        {
+                          "kind": "bold",
+                          "text": "New",
+                          "href": ""
+                        },
+                        {
+                          "kind": "plain",
+                          "text": " text",
+                          "href": ""
+                        }
+                      ],
+                      "content": "New text"
+                    },
+                    {
+                      "kind": "bullet",
+                      "level": 0,
+                      "depth": 0,
+                      "number": 0,
+                      "language": "",
+                      "spans": [
+                        {
+                          "kind": "plain",
+                          "text": "A",
+                          "href": ""
+                        }
+                      ],
+                      "content": "A"
+                    },
+                    {
+                      "kind": "action",
+                      "level": 0,
+                      "depth": 0,
+                      "number": 0,
+                      "language": "",
+                      "spans": [],
+                      "content": "",
+                      "labelKey": "std-agent-draft:discard",
+                      "href": "agent-draft:discard:r1",
+                      "style": "button",
+                      "tone": "neutral",
+                      "disabled": false
+                    },
+                    {
+                      "kind": "action",
+                      "level": 0,
+                      "depth": 0,
+                      "number": 0,
+                      "language": "",
+                      "spans": [],
+                      "content": "",
+                      "labelKey": "std-agent-draft:save",
+                      "href": "agent-draft:save:r1",
+                      "style": "button",
+                      "tone": "primary",
+                      "disabled": false
+                    },
+                    {
+                      "kind": "cardEnd",
+                      "level": 0,
+                      "depth": 0,
+                      "number": 0,
+                      "language": "",
+                      "spans": [],
+                      "content": ""
+                    }
+                  ]
+                }
+              },
+              {
+                "event": "AGENT_DRAFT_PARSE_AT",
+                "payload": {
+                  "index": 1
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-plain-text-draft-is-one-plain-paragraph-in-a-second-card",
+      "steps": [
+        {
+          "from": "ready",
+          "event": "DRAFT_BLOCKS",
+          "entity": {
+            "id": "v",
+            "docGen": 1,
+            "docNext": 1,
+            "docBlocks": [
+              {
+                "kind": "heading",
+                "level": 4,
+                "depth": 0,
+                "number": 0,
+                "language": "",
+                "spans": [
+                  {
+                    "kind": "plain",
+                    "text": "Tr1",
+                    "href": ""
+                  }
+                ],
+                "content": "Tr1"
+              }
+            ],
+            "scene": {
+              "drafts": [
+                {
+                  "id": "r1",
+                  "ownerId": "u1",
+                  "target": "lesson:g:c",
+                  "kind": "lesson",
+                  "title": "Tr1",
+                  "value": "**New** text",
+                  "items": [
+                    {
+                      "label": "A",
+                      "refs": []
+                    }
+                  ],
+                  "createdAt": "2026-12-04T00:00:00Z"
+                },
+                {
+                  "id": "r2",
+                  "ownerId": "u1",
+                  "target": "lesson:g:c",
+                  "kind": "lesson",
+                  "title": "Tr2",
+                  "value": "plain",
+                  "items": [],
+                  "createdAt": "2026-12-04T00:00:00Z"
+                }
+              ],
+              "pendingId": ""
+            }
+          },
+          "payload": {
+            "key": "agent-draft-doc:1-1",
+            "blocks": [
+              {
+                "kind": "paragraph",
+                "level": 0,
+                "depth": 0,
+                "number": 0,
+                "language": "",
+                "spans": [
+                  {
+                    "kind": "plain",
+                    "text": "plain",
+                    "href": ""
+                  }
+                ],
+                "content": "plain"
+              }
+            ]
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "docNext": 2
+            },
+            "emits": [
+              {
+                "event": "RASM_MARKDOWN",
+                "payload": {
+                  "id": "agent-draft-doc",
+                  "blocks": [
+                    {
+                      "kind": "heading",
+                      "level": 4,
+                      "depth": 0,
+                      "number": 0,
+                      "language": "",
+                      "spans": [
+                        {
+                          "kind": "plain",
+                          "text": "Tr1",
+                          "href": ""
+                        }
+                      ],
+                      "content": "Tr1"
+                    },
+                    {
+                      "kind": "card",
+                      "level": 0,
+                      "depth": 0,
+                      "number": 0,
+                      "language": "",
+                      "spans": [],
+                      "content": ""
+                    },
+                    {
+                      "kind": "paragraph",
+                      "level": 0,
+                      "depth": 0,
+                      "number": 0,
+                      "language": "",
+                      "spans": [],
+                      "content": "",
+                      "labelKey": "std-agent-draft:draftFromAssistant"
+                    },
+                    {
+                      "kind": "heading",
+                      "level": 4,
+                      "depth": 0,
+                      "number": 0,
+                      "language": "",
+                      "spans": [
+                        {
+                          "kind": "plain",
+                          "text": "Tr2",
+                          "href": ""
+                        }
+                      ],
+                      "content": "Tr2"
+                    },
+                    {
+                      "kind": "paragraph",
+                      "level": 0,
+                      "depth": 0,
+                      "number": 0,
+                      "language": "",
+                      "spans": [
+                        {
+                          "kind": "plain",
+                          "text": "plain",
+                          "href": ""
+                        }
+                      ],
+                      "content": "plain"
+                    },
+                    {
+                      "kind": "action",
+                      "level": 0,
+                      "depth": 0,
+                      "number": 0,
+                      "language": "",
+                      "spans": [],
+                      "content": "",
+                      "labelKey": "std-agent-draft:discard",
+                      "href": "agent-draft:discard:r2",
+                      "style": "button",
+                      "tone": "neutral",
+                      "disabled": false
+                    },
+                    {
+                      "kind": "action",
+                      "level": 0,
+                      "depth": 0,
+                      "number": 0,
+                      "language": "",
+                      "spans": [],
+                      "content": "",
+                      "labelKey": "std-agent-draft:save",
+                      "href": "agent-draft:save:r2",
+                      "style": "button",
+                      "tone": "primary",
+                      "disabled": false
+                    },
+                    {
+                      "kind": "cardEnd",
+                      "level": 0,
+                      "depth": 0,
+                      "number": 0,
+                      "language": "",
+                      "spans": [],
+                      "content": ""
+                    }
+                  ]
+                }
+              }
+            ],
+            "emitCounts": {
+              "AGENT_DRAFT_PARSE_AT": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "while-a-save-is-in-flight-both-buttons-are-disabled-not-removed",
+      "steps": [
+        {
+          "from": "ready",
+          "event": "DRAFT_BLOCKS",
+          "entity": {
+            "id": "v",
+            "docGen": 1,
+            "docNext": 0,
+            "scene": {
+              "drafts": [
+                {
+                  "id": "r2",
+                  "ownerId": "u1",
+                  "target": "lesson:g:c",
+                  "kind": "lesson",
+                  "title": "Tr2",
+                  "value": "plain",
+                  "items": [],
+                  "createdAt": "2026-12-04T00:00:00Z"
+                }
+              ],
+              "pendingId": "r2"
+            }
+          },
+          "payload": {
+            "key": "agent-draft-doc:1-0",
+            "blocks": [
+              {
+                "kind": "paragraph",
+                "level": 0,
+                "depth": 0,
+                "number": 0,
+                "language": "",
+                "spans": [
+                  {
+                    "kind": "plain",
+                    "text": "plain",
+                    "href": ""
+                  }
+                ],
+                "content": "plain"
+              }
+            ]
+          },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "RASM_MARKDOWN",
+                "payload": {
+                  "id": "agent-draft-doc",
+                  "blocks": [
+                    {
+                      "kind": "card",
+                      "level": 0,
+                      "depth": 0,
+                      "number": 0,
+                      "language": "",
+                      "spans": [],
+                      "content": ""
+                    },
+                    {
+                      "kind": "paragraph",
+                      "level": 0,
+                      "depth": 0,
+                      "number": 0,
+                      "language": "",
+                      "spans": [],
+                      "content": "",
+                      "labelKey": "std-agent-draft:draftFromAssistant"
+                    },
+                    {
+                      "kind": "heading",
+                      "level": 4,
+                      "depth": 0,
+                      "number": 0,
+                      "language": "",
+                      "spans": [
+                        {
+                          "kind": "plain",
+                          "text": "Tr2",
+                          "href": ""
+                        }
+                      ],
+                      "content": "Tr2"
+                    },
+                    {
+                      "kind": "paragraph",
+                      "level": 0,
+                      "depth": 0,
+                      "number": 0,
+                      "language": "",
+                      "spans": [
+                        {
+                          "kind": "plain",
+                          "text": "plain",
+                          "href": ""
+                        }
+                      ],
+                      "content": "plain"
+                    },
+                    {
+                      "kind": "action",
+                      "level": 0,
+                      "depth": 0,
+                      "number": 0,
+                      "language": "",
+                      "spans": [],
+                      "content": "",
+                      "labelKey": "std-agent-draft:discard",
+                      "href": "agent-draft:discard:r2",
+                      "style": "button",
+                      "tone": "neutral",
+                      "disabled": true
+                    },
+                    {
+                      "kind": "action",
+                      "level": 0,
+                      "depth": 0,
+                      "number": 0,
+                      "language": "",
+                      "spans": [],
+                      "content": "",
+                      "labelKey": "std-agent-draft:save",
+                      "href": "agent-draft:save:r2",
+                      "style": "button",
+                      "tone": "primary",
+                      "disabled": true
+                    },
+                    {
+                      "kind": "cardEnd",
+                      "level": 0,
+                      "depth": 0,
+                      "number": 0,
+                      "language": "",
+                      "spans": [],
+                      "content": ""
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-an-answer-for-an-older-scene-is-ignored",
+      "steps": [
+        {
+          "from": "ready",
+          "event": "DRAFT_BLOCKS",
+          "entity": {
+            "id": "v",
+            "docGen": 2,
+            "docNext": 0,
+            "scene": {
+              "drafts": [
+                {
+                  "id": "r2",
+                  "ownerId": "u1",
+                  "target": "lesson:g:c",
+                  "kind": "lesson",
+                  "title": "Tr2",
+                  "value": "plain",
+                  "items": [],
+                  "createdAt": "2026-12-04T00:00:00Z"
+                }
+              ],
+              "pendingId": ""
+            }
+          },
+          "payload": {
+            "key": "agent-draft-doc:1-0",
+            "blocks": [
+              {
+                "kind": "paragraph",
+                "level": 0,
+                "depth": 0,
+                "number": 0,
+                "language": "",
+                "spans": [
+                  {
+                    "kind": "plain",
+                    "text": "plain",
+                    "href": ""
+                  }
+                ],
+                "content": "plain"
+              }
+            ]
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "docNext": 0
+            },
+            "emitCounts": {
+              "RASM_MARKDOWN": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "pressing-the-save-button-hands-the-draft-id-back",
+      "steps": [
+        {
+          "from": "ready",
+          "event": "DRAFT_LINK",
+          "entity": {
+            "id": "v",
+            "scene": {
+              "drafts": [
+                {
+                  "id": "r1",
+                  "ownerId": "u1",
+                  "target": "lesson:g:c",
+                  "kind": "lesson",
+                  "title": "Tr1",
+                  "value": "**New** text",
+                  "items": [
+                    {
+                      "label": "A",
+                      "refs": []
+                    }
+                  ],
+                  "createdAt": "2026-12-04T00:00:00Z"
+                },
+                {
+                  "id": "r2",
+                  "ownerId": "u1",
+                  "target": "lesson:g:c",
+                  "kind": "lesson",
+                  "title": "Tr2",
+                  "value": "plain",
+                  "items": [],
+                  "createdAt": "2026-12-04T00:00:00Z"
+                }
+              ],
+              "pendingId": ""
+            }
+          },
+          "payload": {
+            "href": "agent-draft:save:r2"
+          },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "SAVE_PRESSED",
+                "payload": {
+                  "id": "r2"
+                }
+              }
+            ],
+            "emitCounts": {
+              "DISCARD_PRESSED": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "pressing-the-discard-button-hands-the-draft-id-back",
+      "steps": [
+        {
+          "from": "ready",
+          "event": "DRAFT_LINK",
+          "entity": {
+            "id": "v",
+            "scene": {
+              "drafts": [
+                {
+                  "id": "r1",
+                  "ownerId": "u1",
+                  "target": "lesson:g:c",
+                  "kind": "lesson",
+                  "title": "Tr1",
+                  "value": "**New** text",
+                  "items": [
+                    {
+                      "label": "A",
+                      "refs": []
+                    }
+                  ],
+                  "createdAt": "2026-12-04T00:00:00Z"
+                },
+                {
+                  "id": "r2",
+                  "ownerId": "u1",
+                  "target": "lesson:g:c",
+                  "kind": "lesson",
+                  "title": "Tr2",
+                  "value": "plain",
+                  "items": [],
+                  "createdAt": "2026-12-04T00:00:00Z"
+                }
+              ],
+              "pendingId": ""
+            }
+          },
+          "payload": {
+            "href": "agent-draft:discard:r1"
+          },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "DISCARD_PRESSED",
+                "payload": {
+                  "id": "r1"
+                }
+              }
+            ],
+            "emitCounts": {
+              "SAVE_PRESSED": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-press-while-a-save-is-in-flight-does-nothing",
+      "steps": [
+        {
+          "from": "ready",
+          "event": "DRAFT_LINK",
+          "entity": {
+            "id": "v",
+            "scene": {
+              "drafts": [
+                {
+                  "id": "r1",
+                  "ownerId": "u1",
+                  "target": "lesson:g:c",
+                  "kind": "lesson",
+                  "title": "Tr1",
+                  "value": "**New** text",
+                  "items": [
+                    {
+                      "label": "A",
+                      "refs": []
+                    }
+                  ],
+                  "createdAt": "2026-12-04T00:00:00Z"
+                }
+              ],
+              "pendingId": "r1"
+            }
+          },
+          "payload": {
+            "href": "agent-draft:save:r1"
+          },
+          "expect": {
+            "state": "ready",
+            "emitCounts": {
+              "SAVE_PRESSED": 0,
+              "DISCARD_PRESSED": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-link-inside-the-text-is-not-a-draft-action",
+      "steps": [
+        {
+          "from": "ready",
+          "event": "DRAFT_LINK",
+          "entity": {
+            "id": "v",
+            "scene": {
+              "drafts": [
+                {
+                  "id": "r1",
+                  "ownerId": "u1",
+                  "target": "lesson:g:c",
+                  "kind": "lesson",
+                  "title": "Tr1",
+                  "value": "**New** text",
+                  "items": [
+                    {
+                      "label": "A",
+                      "refs": []
+                    }
+                  ],
+                  "createdAt": "2026-12-04T00:00:00Z"
+                }
+              ],
+              "pendingId": ""
+            }
+          },
+          "payload": {
+            "href": "https://example.com"
+          },
+          "expect": {
+            "state": "ready",
+            "emitCounts": {
+              "SAVE_PRESSED": 0,
+              "DISCARD_PRESSED": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-resize-places-the-document-again",
+      "steps": [
+        {
+          "from": "ready",
+          "event": "RASM_RESIZE",
+          "entity": {
+            "id": "v"
+          },
+          "payload": {
+            "width": 500,
+            "height": 400
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "viewW": 500,
+              "viewH": 400
+            },
+            "emitCounts": {
+              "RASM_PLACE": 1
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

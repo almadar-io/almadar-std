@@ -1,0 +1,56 @@
+{
+ "atom": "net/atoms/std-rate-limiter.lolo",
+ "trait": "RateBucketRateLimiterRasm",
+ "cases": [
+  {
+   "id": "a throttled scene shows the alert and disables Request",
+   "entity": { "id": "r" },
+   "steps": [
+    {
+     "from": "shown",
+     "event": "RATE_SCENE",
+     "payload": { "scene": { "status": "throttled", "count": 60, "window": 60, "limit": 60, "resetIn": 30 } },
+     "expect": {
+      "fired": true,
+      "emits": [
+       { "event": "RASM_STATE_SET", "payload": { "id": "rateAlert", "kind": "error", "title": "", "body": "Rate limit exceeded", "action": "" } },
+       { "event": "RASM_PRESS_SET", "payload": { "id": "rateRequest", "disabled": true } }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: an open scene hides the alert and enables Request",
+   "entity": { "id": "r" },
+   "steps": [
+    {
+     "from": "shown",
+     "event": "RATE_SCENE",
+     "payload": { "scene": { "status": "open", "count": 1, "window": 60, "limit": 60, "resetIn": 60 } },
+     "expect": {
+      "fired": true,
+      "emits": [
+       { "event": "RASM_STATE_SET", "payload": { "id": "rateAlert", "kind": "hidden", "title": "", "body": "", "action": "" } },
+       { "event": "RASM_PRESS_SET", "payload": { "id": "rateRequest", "disabled": false } }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "the Request pressable hands REQUEST_PRESSED while open",
+   "entity": { "id": "r", "scene": { "status": "open", "count": 1, "window": 60, "limit": 60, "resetIn": 60 } },
+   "steps": [
+    { "from": "shown", "event": "RATE_REQUEST_PRESS", "payload": {}, "expect": { "fired": true, "emits": [{ "event": "REQUEST_PRESSED", "payload": {} }] } }
+   ]
+  },
+  {
+   "id": "control: the Request pressable hands nothing while throttled",
+   "entity": { "id": "r", "scene": { "status": "throttled", "count": 60, "window": 60, "limit": 60, "resetIn": 30 } },
+   "steps": [
+    { "from": "shown", "event": "RATE_REQUEST_PRESS", "payload": {}, "expect": { "neverEmits": ["REQUEST_PRESSED"] } }
+   ]
+  }
+ ]
+}

@@ -1,6 +1,6 @@
 app std-geosearch [
-  version: "1.0.0",
-  description: "std-geosearch — location-aware search variant: search-input + map-view + range-slider for radius. Owns a GeoSearchResult runtime entity; GEO_SEARCH persists @payload.searchTerm/lat/lng/radiusKm so cross-trait listeners can route them into geo-aware data atoms."
+  version: "1.1.0",
+  description: "std-geosearch — location-aware search variant split into a model and views. GeoSearchResultModel owns the GeoSearchResult runtime entity (term, center, radius) and the GEO_SEARCH emit that cross-trait listeners route into geo-aware data atoms, and announces every change as GEO_SCENE { scene }. GeoSearchResultSearch draws the scene as search-input + map-view + range-slider; GeoSearchRasm drives the Rasm text field and range slider (the Rasm kit has no map atom, so the map is not drawn on Rasm). Both views hand input back as GEO_TERM_PRESSED and GEO_RADIUS_PRESSED."
 ]
 orbital GeoSearchResultOrbital {
   uses UiSearchInput from "std/behaviors/ui-search-input"
@@ -19,7 +19,25 @@ orbital GeoSearchResultOrbital {
     boundsWest : number @description "Western boundary coordinate of the search area." @synonyms "west, longitude, x"
   }
 
-  trait GeoSearchResultSearch -> GeoSearchResult [client] {
+  type GeoSearchSceneView = {
+    searchTerm : string!
+    centerLat : number!
+    centerLng : number!
+    radiusKm : number!
+  }
+
+  entity GeoSearchView [runtime] {
+    id : string!
+    scene : GeoSearchSceneView = { searchTerm: "", centerLat: 0, centerLng: 0, radiusKm: 10 }
+  }
+
+  entity GeoSearchRasmView [runtime] {
+    id : string!
+    scene : GeoSearchSceneView = { searchTerm: "", centerLat: 0, centerLng: 0, radiusKm: 10 }
+  }
+
+  trait GeoSearchResultModel -> GeoSearchResult {
+    @description "The location search mechanism with no drawing: it holds the term, center and radius, emits GEO_SEARCH on every change of term or radius, and announces every change as GEO_SCENE, which any view draws."
     initial: idle
 
     state idle {
@@ -28,90 +46,15 @@ orbital GeoSearchResultOrbital {
         (set @entity.searchTerm "")
         (set @entity.centerLat @config.defaultCenterLat)
         (set @entity.centerLng @config.defaultCenterLng)
-        (render-ui main {
-          children: [{
-            event: GEO_TERM
-            placeholder: @config.placeholder
-            aria-label: @config.placeholder
-            type: search-input
-          }, {
-            centerLat: @entity.centerLat
-            centerLng: @entity.centerLng
-            height: "240px"
-            markers: []
-            type: map-view
-            zoom: 12
-          }, {
-            action: GEO_RADIUS
-            max: 100
-            min: 1
-            showTooltip: true
-            step: 1
-            type: range-slider
-            value: @entity.radiusKm
-          }]
-          direction: vertical
-          gap: md
-          type: stack
-        })
+        (emit GEO_SCENE { scene: { searchTerm: "", centerLat: @config.defaultCenterLat, centerLng: @config.defaultCenterLng, radiusKm: @config.defaultRadiusKm } })
       GEO_TERM -> idle
         (set @entity.searchTerm ?searchTerm)
         (emit GEO_SEARCH { searchTerm: @entity.searchTerm, lat: @entity.centerLat, lng: @entity.centerLng, radiusKm: @entity.radiusKm })
-        (render-ui main {
-          children: [{
-            event: GEO_TERM
-            placeholder: @config.placeholder
-            aria-label: @config.placeholder
-            type: search-input
-          }, {
-            centerLat: @entity.centerLat
-            centerLng: @entity.centerLng
-            height: "240px"
-            markers: []
-            type: map-view
-            zoom: 12
-          }, {
-            action: GEO_RADIUS
-            max: 100
-            min: 1
-            showTooltip: true
-            step: 1
-            type: range-slider
-            value: @entity.radiusKm
-          }]
-          direction: vertical
-          gap: md
-          type: stack
-        })
+        (emit GEO_SCENE { scene: { searchTerm: @entity.searchTerm, centerLat: @entity.centerLat, centerLng: @entity.centerLng, radiusKm: @entity.radiusKm } })
       GEO_RADIUS -> idle
         (set @entity.radiusKm ?value)
         (emit GEO_SEARCH { searchTerm: @entity.searchTerm, lat: @entity.centerLat, lng: @entity.centerLng, radiusKm: @entity.radiusKm })
-        (render-ui main {
-          children: [{
-            event: GEO_TERM
-            placeholder: @config.placeholder
-            aria-label: @config.placeholder
-            type: search-input
-          }, {
-            centerLat: @entity.centerLat
-            centerLng: @entity.centerLng
-            height: "240px"
-            markers: []
-            type: map-view
-            zoom: 12
-          }, {
-            action: GEO_RADIUS
-            max: 100
-            min: 1
-            showTooltip: true
-            step: 1
-            type: range-slider
-            value: @entity.radiusKm
-          }]
-          direction: vertical
-          gap: md
-          type: stack
-        })
+        (emit GEO_SCENE { scene: { searchTerm: @entity.searchTerm, centerLat: @entity.centerLat, centerLng: @entity.centerLng, radiusKm: @entity.radiusKm } })
     }
 
     emits {
@@ -124,9 +67,18 @@ orbital GeoSearchResultOrbital {
         @description "A search request: the term, the center and the radius the person has set."
         @synonyms "search, locate, find, query"
         @tier "domain"
+      GEO_SCENE -> external {
+        scene : GeoSearchSceneView!
+      }
+        @description "The search changed: its term, center and radius, for a view to draw."
+        @tier "presentation"
     }
 
     listens {
+      GeoSearchResultSearch.GEO_TERM_PRESSED -> GEO_TERM
+      GeoSearchResultSearch.GEO_RADIUS_PRESSED -> GEO_RADIUS
+      GeoSearchRasm.GEO_TERM_PRESSED -> GEO_TERM
+      GeoSearchRasm.GEO_RADIUS_PRESSED -> GEO_RADIUS
       GEO_TERM {
         searchTerm : string!
       }
@@ -140,24 +92,147 @@ orbital GeoSearchResultOrbital {
     }
 
     config {
+      defaultRadiusKm : number = 10
+        @label "Default radius (km)"
+        @description "Initial search radius around the chosen center"
+        @tier "domain"
+      defaultCenterLat : number = 0
+        @label "Default center latitude"
+        @description "Latitude the map and the search start centered on"
+        @tier "domain"
+      defaultCenterLng : number = 0
+        @label "Default center longitude"
+        @description "Longitude the map and the search start centered on"
+        @tier "domain"
+    }
+  }
+
+  trait GeoSearchResultSearch -> GeoSearchView [client] {
+    @description "The web view of std-geosearch: draws the scene GeoSearchResultModel announces as a search input, a map and a radius slider, and hands the person's input back to it."
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      GEO_SCENE -> idle
+        (set @entity.scene ?scene)
+        (render-ui main {
+          children: [{
+            event: GEO_TERM_INPUT
+            placeholder: @config.placeholder
+            aria-label: @config.placeholder
+            type: search-input
+          }, {
+            centerLat: @entity.scene.centerLat
+            centerLng: @entity.scene.centerLng
+            height: "240px"
+            markers: []
+            type: map-view
+            zoom: 12
+          }, {
+            action: GEO_RADIUS_INPUT
+            max: 100
+            min: 1
+            showTooltip: true
+            step: 1
+            type: range-slider
+            value: @entity.scene.radiusKm
+          }]
+          direction: vertical
+          gap: md
+          type: stack
+        })
+      GEO_TERM_INPUT -> idle
+        (emit GEO_TERM_PRESSED { searchTerm: ?searchTerm })
+      GEO_RADIUS_INPUT -> idle
+        (emit GEO_RADIUS_PRESSED { value: ?value })
+    }
+
+    listens {
+      GeoSearchResultModel.GEO_SCENE -> GEO_SCENE
+      GEO_SCENE {
+        scene : GeoSearchSceneView!
+      }
+        @description "The scene to draw."
+        @tier "presentation"
+      GEO_TERM_INPUT {
+        searchTerm : string!
+      }
+        @description "The person entered a search term."
+        @tier "presentation"
+      GEO_RADIUS_INPUT {
+        value : number!
+      }
+        @description "The person moved the radius slider."
+        @tier "presentation"
+    }
+
+    emits {
+      GEO_TERM_PRESSED -> external {
+        searchTerm : string!
+      }
+        @description "The person entered a search term; GeoSearchResultModel answers GEO_TERM."
+        @tier "presentation"
+      GEO_RADIUS_PRESSED -> external {
+        value : number!
+      }
+        @description "The person moved the radius slider; GeoSearchResultModel answers GEO_RADIUS."
+        @tier "presentation"
+    }
+
+    config {
       placeholder : string = "Search nearby…"
         @label "Search placeholder"
         @description "Hint text in the location search input"
         @tier "presentation"
-      defaultRadiusKm : number = 10
-        @label "Default radius (km)"
-        @description "Initial search radius around the chosen center"
+    }
+  }
+
+  trait GeoSearchRasm -> GeoSearchRasmView [client] {
+    @description "The Rasm view of std-geosearch: a driver that stores the scene GeoSearchResultModel announces and relays the Rasm text field's GEO_TERM_CHANGED and the Rasm range's GEO_RADIUS_CHANGED as GEO_TERM_PRESSED and GEO_RADIUS_PRESSED. It paints nothing itself. The map is not drawn on Rasm: the Rasm kit has no map atom (recorded gap)."
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      GEO_SCENE -> ready
+        (set @entity.scene ?scene)
+      GEO_TERM_CHANGED -> ready
+        (emit GEO_TERM_PRESSED { searchTerm: ?value })
+      GEO_RADIUS_CHANGED -> ready
+        (emit GEO_RADIUS_PRESSED { value: ?value })
+    }
+
+    listens {
+      GeoSearchResultModel.GEO_SCENE -> GEO_SCENE
+      GEO_SCENE {
+        scene : GeoSearchSceneView!
+      }
+        @description "The scene to store."
         @tier "presentation"
-      defaultCenterLat : number = 0
-        @label "Default center latitude"
-        @description "Latitude the map and the search start centered on"
+      GEO_TERM_CHANGED {
+        value : string!
+      }
+        @description "The Rasm text field's changed event, routed here by the composer."
         @tier "presentation"
-      defaultCenterLng : number = 0
-        @label "Default center longitude"
-        @description "Longitude the map and the search start centered on"
+      GEO_RADIUS_CHANGED {
+        value : number!
+      }
+        @description "The Rasm range's changed event, routed here by the composer."
+        @tier "presentation"
+    }
+
+    emits {
+      GEO_TERM_PRESSED -> external {
+        searchTerm : string!
+      }
+        @description "The person entered a search term; GeoSearchResultModel answers GEO_TERM."
+        @tier "presentation"
+      GEO_RADIUS_PRESSED -> external {
+        value : number!
+      }
+        @description "The person moved the radius slider; GeoSearchResultModel answers GEO_RADIUS."
         @tier "presentation"
     }
   }
 
-  page "/geosearchresults/search" as GeoSearchResultSearchPage -> GeoSearchResultSearch
+  page "/geosearchresults/search" as GeoSearchResultSearchPage -> GeoSearchResultModel, GeoSearchResultSearch, GeoSearchRasm
 }

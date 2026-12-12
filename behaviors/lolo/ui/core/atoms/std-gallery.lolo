@@ -1,10 +1,11 @@
 app std-gallery [
-  version: "1.0.0",
+  version: "1.1.0",
   locales: [en, ar, sl],
-  description: "std-gallery — image gallery primitive. Browses GalleryItems in a media-gallery grid; opens a lightbox modal for full-size viewing."
+  description: "std-gallery as a Function: an image gallery split into a model and two views. GalleryItemModel loads the GalleryItems, applies the search, filter and page, answers an item pick and a close, and announces every change as GALLERY_SCENE { scene }. GalleryItemGallery draws the scene as the web media-gallery grid with its search box, filter bar, pager and lightbox modal; GalleryItemRasm drives the Rasm deck of cards, state block and previous and next buttons from it. The web view hands the person's inputs back as REFETCH_QUERY_PRESSED, REFETCH_FILTER_PRESSED, REFETCH_PAGE_PRESSED, VIEW_PRESSED and CLOSE_PRESSED; the Rasm view hands back the search and page inputs."
 ]
 type FilterSpec = { field : string!, label : string, options : [string], primary : boolean }
 type GalleryItemRelatedRow = { id : string! }
+type DeckCard = { title : string!, body : string, badge : string, image : string }
 orbital GalleryItemOrbital {
   uses Spinner from "std/behaviors/ui-spinner"
   uses Typography from "std/behaviors/ui-typography"
@@ -32,6 +33,32 @@ orbital GalleryItemOrbital {
     gallerySearchTerm : string @intrinsic @description "The search query the paged gallery applies." = ""
     galleryFilterField : string @intrinsic @description "The field the paged gallery's active filter matches." = ""
     galleryFilterValue : string @intrinsic @description "The value the paged gallery's active filter matches; empty means no filter." = ""
+  }
+
+  type GalleryItemSceneView = {
+    phase : "loading" | "reloading" | "retrying" | "gallery" | "paged" | "viewing" | "failed"!
+    rows : [GalleryItem]!
+    page : number!
+    totalPages : number!
+    totalCount : number!
+    searchTerm : string
+    filterField : string
+    filterValue : string
+    error : string!
+    nameField : string
+    imageField : string
+    viewAlt : string
+    viewSrc : string
+  }
+
+  entity GalleryItemGalleryView [runtime] {
+    id : string!
+    scene : GalleryItemSceneView = { phase: "loading", rows: [], page: 1, totalPages: 1, totalCount: 0, searchTerm: "", filterField: "", filterValue: "", error: "", nameField: "", imageField: "", viewAlt: "", viewSrc: "" }
+  }
+
+  entity GalleryItemRasmView [runtime] {
+    id : string!
+    scene : GalleryItemSceneView = { phase: "loading", rows: [], page: 1, totalPages: 1, totalCount: 0, searchTerm: "", filterField: "", filterValue: "", error: "", nameField: "", imageField: "", viewAlt: "", viewSrc: "" }
   }
 
   trait LoadingSpinner = Spinner.traits.SpinnerRender -> GalleryItem {
@@ -83,7 +110,8 @@ orbital GalleryItemOrbital {
     }
   }
 
-  trait GalleryItemGallery -> @rebindable GalleryItem {
+  trait GalleryItemModel -> @rebindable GalleryItem {
+    @description "The gallery mechanism with no drawing: it loads the GalleryItems, applies the search, filter and page by fetching, answers an item pick with a lightbox scene and a close with a reload, and announces every change as GALLERY_SCENE, which any view (web, Rasm) draws."
     initial: loading
 
     state loading {
@@ -92,14 +120,7 @@ orbital GalleryItemOrbital {
           emit: { failure: GalleryItemLoadFailed, success: GalleryItemLoaded }
           limit: @config.maxRows
         })
-        (render-ui main {
-          align: center
-          children: [@trait.LoadingSpinner, @trait.LoadingCaption]
-          className: py-12
-          direction: vertical
-          gap: md
-          type: stack
-        })
+        (emit GALLERY_SCENE { scene: { phase: "loading", rows: [], page: @entity.galleryPage, totalPages: 1, totalCount: @entity.galleryTotalCount, searchTerm: @entity.gallerySearchTerm, filterField: @entity.galleryFilterField, filterValue: @entity.galleryFilterValue, error: "", nameField: @config.nameField, imageField: @config.imageField, viewAlt: "", viewSrc: "" } })
       GalleryItemLoaded -> loading when (> ?totalCount (array/len ?data))
         (emit GalleryItemLoadFailed { error: (str/concat "GalleryItem has " ?totalCount " images, over the maxRows cap of " @config.maxRows), code: "GALLERY_OVER_CAP" })
       GalleryItemLoaded -> browsing
@@ -107,58 +128,9 @@ orbital GalleryItemOrbital {
         (set @entity.gallerySearchTerm "")
         (set @entity.galleryFilterField "")
         (set @entity.galleryFilterValue "")
-        (render-ui main {
-          children: [{
-            align: center
-            children: [@trait.GalleryIcon, {
-              content: @config.title
-              type: typography
-              variant: h3
-            }]
-            direction: horizontal
-            gap: sm
-            type: stack
-          }, @trait.TitleDivider, (if @config.bodySearch {
-            children: [{
-              className: "w-full max-w-md"
-              clearable: true
-              event: REFETCH_QUERY
-              placeholder: @config.searchPlaceholder
-              aria-label: @config.searchPlaceholder
-              type: search-input
-            }]
-            direction: horizontal
-            gap: sm
-            type: stack
-          } {
-            children: []
-            gap: none
-            type: stack
-          }), (if (> (array/len @config.filters) 0) {
-            children: [{
-              entity: GalleryItem
-              event: REFETCH_FILTER
-              filters: @config.filters
-              look: @config.filterBarLook
-              type: filter-group
-            }]
-            direction: horizontal
-            gap: sm
-            type: stack
-          } {
-            children: []
-            gap: none
-            type: stack
-          }), { captionField: @config.nameField, entity: ?data, pageSize: 0, srcField: @config.imageField, type: media-gallery }]
-          direction: vertical
-          gap: md
-          type: stack
-        })
+        (emit GALLERY_SCENE { scene: { phase: "gallery", rows: ?data, page: 1, totalPages: 1, totalCount: ?totalCount, searchTerm: "", filterField: "", filterValue: "", error: "", nameField: @config.nameField, imageField: @config.imageField, viewAlt: "", viewSrc: "" } })
       GalleryItemLoadFailed -> error
-        (render-ui main {
-          children: [@trait.ErrorAlert]
-          type: box
-        })
+        (emit GALLERY_SCENE { scene: { phase: "failed", rows: [], page: @entity.galleryPage, totalPages: 1, totalCount: @entity.galleryTotalCount, searchTerm: @entity.gallerySearchTerm, filterField: @entity.galleryFilterField, filterValue: @entity.galleryFilterValue, error: (default ?error ""), nameField: @config.nameField, imageField: @config.imageField, viewAlt: "", viewSrc: "" } })
     }
 
     state browsing {
@@ -240,107 +212,25 @@ orbital GalleryItemOrbital {
         (notify error (if (validate/required ?error) (str/concat (i18n/t "couldntRefresh") " — " ?error) (i18n/t "couldntRefresh")))
       GalleryItemPageLoaded -> browsing
         (set @entity.galleryTotalCount ?totalCount)
-        (render-ui main {
-          children: [{
-            align: center
-            children: [@trait.GalleryIcon, {
-              content: @config.title
-              type: typography
-              variant: h3
-            }]
-            direction: horizontal
-            gap: sm
-            type: stack
-          }, @trait.TitleDivider, (if @config.bodySearch {
-            children: [{
-              className: "w-full max-w-md"
-              clearable: true
-              event: REFETCH_QUERY
-              placeholder: @config.searchPlaceholder
-              aria-label: @config.searchPlaceholder
-              type: search-input
-            }]
-            direction: horizontal
-            gap: sm
-            type: stack
-          } {
-            children: []
-            gap: none
-            type: stack
-          }), (if (> (array/len @config.filters) 0) {
-            children: [{
-              entity: GalleryItem
-              event: REFETCH_FILTER
-              filters: @config.filters
-              look: @config.filterBarLook
-              type: filter-group
-            }]
-            direction: horizontal
-            gap: sm
-            type: stack
-          } {
-            children: []
-            gap: none
-            type: stack
-          }), { captionField: @config.nameField, entity: ?data, pageSize: 0, srcField: @config.imageField, type: media-gallery }, {
-            currentPage: @entity.galleryPage
-            pageChangeEvent: REFETCH_PAGE
-            showPageSize: false
-            totalPages: (math/max 1 (math/ceil (/ ?totalCount @config.pageSize)))
-            type: pagination
-          }]
-          direction: vertical
-          gap: md
-          type: stack
-        })
+        (emit GALLERY_SCENE { scene: { phase: "paged", rows: (default ?data []), page: @entity.galleryPage, totalPages: (math/max 1 (math/ceil (/ ?totalCount @config.pageSize))), totalCount: ?totalCount, searchTerm: @entity.gallerySearchTerm, filterField: @entity.galleryFilterField, filterValue: @entity.galleryFilterValue, error: "", nameField: @config.nameField, imageField: @config.imageField, viewAlt: "", viewSrc: "" } })
       VIEW -> viewing
         (set @entity.id ?id)
-        (render-ui modal {
-          children: [{
-            closeAction: CLOSE
-            currentIndex: 0
-            images: [{
-              alt: (object/get ?row @config.nameField)
-              caption: (object/get ?row @config.nameField)
-              src: (object/get ?row @config.imageField)
-            }]
-            isOpen: true
-            showCounter: true
-            type: lightbox
-          }]
-          type: box
-        })
+        (emit GALLERY_SCENE { scene: { phase: "viewing", rows: [], page: @entity.galleryPage, totalPages: 1, totalCount: @entity.galleryTotalCount, searchTerm: @entity.gallerySearchTerm, filterField: @entity.galleryFilterField, filterValue: @entity.galleryFilterValue, error: "", nameField: @config.nameField, imageField: @config.imageField, viewAlt: (object/get ?row @config.nameField), viewSrc: (object/get ?row @config.imageField) } })
     }
 
     state viewing {
       INIT -> loading
-        (render-ui modal null)
         (fetch GalleryItem {
           emit: { failure: GalleryItemLoadFailed, success: GalleryItemLoaded }
           limit: @config.maxRows
         })
-        (render-ui main {
-          align: center
-          children: [@trait.ReloadSpinner, @trait.ReloadCaption]
-          className: py-12
-          direction: vertical
-          gap: md
-          type: stack
-        })
+        (emit GALLERY_SCENE { scene: { phase: "reloading", rows: [], page: @entity.galleryPage, totalPages: 1, totalCount: @entity.galleryTotalCount, searchTerm: @entity.gallerySearchTerm, filterField: @entity.galleryFilterField, filterValue: @entity.galleryFilterValue, error: "", nameField: @config.nameField, imageField: @config.imageField, viewAlt: "", viewSrc: "" } })
       CLOSE -> loading
-        (render-ui modal null)
         (fetch GalleryItem {
           emit: { failure: GalleryItemLoadFailed, success: GalleryItemLoaded }
           limit: @config.maxRows
         })
-        (render-ui main {
-          align: center
-          children: [@trait.ReloadSpinner, @trait.ReloadCaption]
-          className: py-12
-          direction: vertical
-          gap: md
-          type: stack
-        })
+        (emit GALLERY_SCENE { scene: { phase: "reloading", rows: [], page: @entity.galleryPage, totalPages: 1, totalCount: @entity.galleryTotalCount, searchTerm: @entity.gallerySearchTerm, filterField: @entity.galleryFilterField, filterValue: @entity.galleryFilterValue, error: "", nameField: @config.nameField, imageField: @config.imageField, viewAlt: "", viewSrc: "" } })
     }
 
     state error {
@@ -349,14 +239,7 @@ orbital GalleryItemOrbital {
           emit: { failure: GalleryItemLoadFailed, success: GalleryItemLoaded }
           limit: @config.maxRows
         })
-        (render-ui main {
-          align: center
-          children: [@trait.RetrySpinner]
-          className: py-12
-          direction: vertical
-          gap: md
-          type: stack
-        })
+        (emit GALLERY_SCENE { scene: { phase: "retrying", rows: [], page: @entity.galleryPage, totalPages: 1, totalCount: @entity.galleryTotalCount, searchTerm: @entity.gallerySearchTerm, filterField: @entity.galleryFilterField, filterValue: @entity.galleryFilterValue, error: "", nameField: @config.nameField, imageField: @config.imageField, viewAlt: "", viewSrc: "" } })
     }
 
     emits {
@@ -392,9 +275,21 @@ orbital GalleryItemOrbital {
         @description "Indicates a GalleryItem failed to load."
         @synonyms "error, failure, problem, load error"
         @tier "internal"
+      GALLERY_SCENE -> external {
+        scene : GalleryItemSceneView!
+      }
+        @description "The gallery changed: its phase, the rows, page, totals, search term, filter, error and the lightbox's picture, for a view to draw."
+        @tier "presentation"
     }
 
     listens {
+      GalleryItemGallery.REFETCH_QUERY_PRESSED -> REFETCH_QUERY
+      GalleryItemGallery.REFETCH_FILTER_PRESSED -> REFETCH_FILTER
+      GalleryItemGallery.REFETCH_PAGE_PRESSED -> REFETCH_PAGE
+      GalleryItemGallery.VIEW_PRESSED -> VIEW
+      GalleryItemGallery.CLOSE_PRESSED -> CLOSE
+      GalleryItemRasm.REFETCH_QUERY_PRESSED -> REFETCH_QUERY
+      GalleryItemRasm.REFETCH_PAGE_PRESSED -> REFETCH_PAGE
       REFETCH_QUERY {
         searchTerm : string!
       }
@@ -451,18 +346,14 @@ orbital GalleryItemOrbital {
     }
 
     config {
-      title : string = (i18n/t "gallery")
-        @label "Section title"
-        @description "Heading shown above the image gallery"
-        @tier "presentation"
       nameField : field @entity string = name
         @label "Name field"
-        @description "Entity field providing the lightbox alt text and caption for the selected item"
+        @description "Entity field providing the lightbox alt text and caption for the selected item, and the grid's caption field"
         @synonyms "title field, label field"
         @tier "presentation"
       imageField : field @entity string = imageUrl
         @label "Image field"
-        @description "Entity field holding the image URL shown in the lightbox for the selected item"
+        @description "Entity field holding the image URL shown in the grid and the lightbox for the selected item"
         @synonyms "image url field, thumbnail field, src field"
         @tier "presentation"
       searchField : field @entity string = name
@@ -487,6 +378,267 @@ orbital GalleryItemOrbital {
         @label "Related search field"
         @description "Field of the related entity matched against the query when searchRelation is set."
         @tier "presentation"
+      maxRows : number = 500
+        @label "Gallery image cap"
+        @description "Most images one whole-gallery load may return. The grid shows every image, so a partial read would hide images; a gallery holding more is refused through GalleryItemLoadFailed instead of showing part of it. Search, filter and REFETCH_PAGE reads use pageSize."
+        @synonyms "gallery limit, image cap, max images"
+        @tier "policy"
+      pageSize : number = 20
+        @label "How many images to fetch per page?"
+        @description "Images per page for search, filter and page-change reads, which render their own page bar. The first load reads the whole gallery up to maxRows."
+        @synonyms "fetch limit, records per page, batch size, page limit"
+        @tier "presentation"
+    }
+  }
+
+  trait GalleryItemGallery -> GalleryItemGalleryView [client] {
+    @description "The web view of std-gallery: draws the scene GalleryItemModel announces as the title, search box, filter bar, media-gallery grid and pager, the lightbox modal while an item is open, and the loading and error blocks, and hands the person's inputs back to the model."
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      GALLERY_SCENE -> idle when (= ?scene.phase "loading")
+        (set @entity.scene ?scene)
+        (render-ui main {
+          align: center
+          children: [@trait.LoadingSpinner, @trait.LoadingCaption]
+          className: py-12
+          direction: vertical
+          gap: md
+          type: stack
+        })
+      GALLERY_SCENE -> idle when (= ?scene.phase "reloading")
+        (set @entity.scene ?scene)
+        (render-ui modal null)
+        (render-ui main {
+          align: center
+          children: [@trait.ReloadSpinner, @trait.ReloadCaption]
+          className: py-12
+          direction: vertical
+          gap: md
+          type: stack
+        })
+      GALLERY_SCENE -> idle when (= ?scene.phase "retrying")
+        (set @entity.scene ?scene)
+        (render-ui main {
+          align: center
+          children: [@trait.RetrySpinner]
+          className: py-12
+          direction: vertical
+          gap: md
+          type: stack
+        })
+      GALLERY_SCENE -> idle when (= ?scene.phase "failed")
+        (set @entity.scene ?scene)
+        (render-ui main {
+          children: [@trait.ErrorAlert]
+          type: box
+        })
+      GALLERY_SCENE -> idle when (= ?scene.phase "gallery")
+        (set @entity.scene ?scene)
+        (render-ui main {
+          children: [{
+            align: center
+            children: [@trait.GalleryIcon, {
+              content: @config.title
+              type: typography
+              variant: h3
+            }]
+            direction: horizontal
+            gap: sm
+            type: stack
+          }, @trait.TitleDivider, (if @config.bodySearch {
+            children: [{
+              className: "w-full max-w-md"
+              clearable: true
+              event: REFETCH_QUERY
+              placeholder: @config.searchPlaceholder
+              aria-label: @config.searchPlaceholder
+              type: search-input
+            }]
+            direction: horizontal
+            gap: sm
+            type: stack
+          } {
+            children: []
+            gap: none
+            type: stack
+          }), (if (> (array/len @config.filters) 0) {
+            children: [{
+              entity: GalleryItem
+              event: REFETCH_FILTER
+              filters: @config.filters
+              look: @config.filterBarLook
+              type: filter-group
+            }]
+            direction: horizontal
+            gap: sm
+            type: stack
+          } {
+            children: []
+            gap: none
+            type: stack
+          }), { captionField: @entity.scene.nameField, entity: @entity.scene.rows, pageSize: 0, srcField: @entity.scene.imageField, type: media-gallery }]
+          direction: vertical
+          gap: md
+          type: stack
+        })
+      GALLERY_SCENE -> idle when (= ?scene.phase "paged")
+        (set @entity.scene ?scene)
+        (render-ui main {
+          children: [{
+            align: center
+            children: [@trait.GalleryIcon, {
+              content: @config.title
+              type: typography
+              variant: h3
+            }]
+            direction: horizontal
+            gap: sm
+            type: stack
+          }, @trait.TitleDivider, (if @config.bodySearch {
+            children: [{
+              className: "w-full max-w-md"
+              clearable: true
+              event: REFETCH_QUERY
+              placeholder: @config.searchPlaceholder
+              aria-label: @config.searchPlaceholder
+              type: search-input
+            }]
+            direction: horizontal
+            gap: sm
+            type: stack
+          } {
+            children: []
+            gap: none
+            type: stack
+          }), (if (> (array/len @config.filters) 0) {
+            children: [{
+              entity: GalleryItem
+              event: REFETCH_FILTER
+              filters: @config.filters
+              look: @config.filterBarLook
+              type: filter-group
+            }]
+            direction: horizontal
+            gap: sm
+            type: stack
+          } {
+            children: []
+            gap: none
+            type: stack
+          }), { captionField: @entity.scene.nameField, entity: @entity.scene.rows, pageSize: 0, srcField: @entity.scene.imageField, type: media-gallery }, {
+            currentPage: @entity.scene.page
+            pageChangeEvent: REFETCH_PAGE
+            showPageSize: false
+            totalPages: @entity.scene.totalPages
+            type: pagination
+          }]
+          direction: vertical
+          gap: md
+          type: stack
+        })
+      GALLERY_SCENE -> idle when (= ?scene.phase "viewing")
+        (set @entity.scene ?scene)
+        (render-ui modal {
+          children: [{
+            closeAction: CLOSE
+            currentIndex: 0
+            images: [{
+              alt: @entity.scene.viewAlt
+              caption: @entity.scene.viewAlt
+              src: @entity.scene.viewSrc
+            }]
+            isOpen: true
+            showCounter: true
+            type: lightbox
+          }]
+          type: box
+        })
+      REFETCH_QUERY -> idle
+        (emit REFETCH_QUERY_PRESSED { searchTerm: ?searchTerm })
+      REFETCH_FILTER -> idle
+        (emit REFETCH_FILTER_PRESSED { entity: ?entity, field: ?field, value: ?value, query: ?query })
+      REFETCH_PAGE -> idle
+        (emit REFETCH_PAGE_PRESSED { page: ?page })
+      VIEW -> idle
+        (emit VIEW_PRESSED { id: ?id, row: ?row })
+      CLOSE -> idle
+        (emit CLOSE_PRESSED {})
+    }
+
+    listens {
+      GalleryItemModel.GALLERY_SCENE -> GALLERY_SCENE
+      GALLERY_SCENE {
+        scene : GalleryItemSceneView!
+      }
+        @description "The scene to draw."
+        @tier "presentation"
+      REFETCH_QUERY {
+        searchTerm : string!
+      }
+        @description "The search box changed."
+        @tier "presentation"
+      REFETCH_FILTER {
+        entity : string!
+        field : string!
+        value : string!
+        query : string
+      }
+        @description "A filter was picked."
+        @tier "presentation"
+      REFETCH_PAGE {
+        page : number!
+      }
+        @description "A page was picked."
+        @tier "presentation"
+      VIEW {
+        id : string!
+        row : GalleryItem!
+      }
+        @description "An image was clicked."
+        @tier "presentation"
+      CLOSE
+        @description "The lightbox was dismissed."
+        @tier "presentation"
+    }
+
+    emits {
+      REFETCH_QUERY_PRESSED -> external {
+        searchTerm : string!
+      }
+        @description "The person changed the search box; GalleryItemModel answers REFETCH_QUERY."
+        @tier "presentation"
+      REFETCH_FILTER_PRESSED -> external {
+        entity : string!
+        field : string!
+        value : string!
+        query : string
+      }
+        @description "The person picked a filter; GalleryItemModel answers REFETCH_FILTER."
+        @tier "presentation"
+      REFETCH_PAGE_PRESSED -> external {
+        page : number!
+      }
+        @description "The person picked a page; GalleryItemModel answers REFETCH_PAGE."
+        @tier "presentation"
+      VIEW_PRESSED -> external {
+        id : string!
+        row : GalleryItem!
+      }
+        @description "The person clicked an image; GalleryItemModel answers VIEW."
+        @tier "presentation"
+      CLOSE_PRESSED -> external {
+      }
+        @description "The person dismissed the lightbox; GalleryItemModel answers CLOSE."
+        @tier "presentation"
+    }
+
+    config {
+      title : string = (i18n/t "gallery")
+        @label "Section title"
+        @description "Heading shown above the image gallery"
+        @tier "presentation"
       bodySearch : boolean = false
         @label "Show the gallery's own search box?"
         @description "Embeds a search box above the gallery grid. Set false (the default) when the page already provides a search affordance (a toolbar Search molecule), so the surface shows one search box instead of two."
@@ -507,18 +659,105 @@ orbital GalleryItemOrbital {
         @description "Visual treatment for the embedded filter bar, mirroring std-filter's own enum. Only applies when `filters` is non-empty."
         @synonyms "filter bar style, facet style, chips, pills"
         @tier "presentation"
-      maxRows : number = 500
-        @label "Gallery image cap"
-        @description "Most images one whole-gallery load may return. The grid shows every image, so a partial read would hide images; a gallery holding more is refused through GalleryItemLoadFailed instead of showing part of it. Search, filter and REFETCH_PAGE reads use pageSize."
-        @synonyms "gallery limit, image cap, max images"
-        @tier "policy"
-      pageSize : number = 20
-        @label "How many images to fetch per page?"
-        @description "Images per page for search, filter and page-change reads, which render their own page bar. The first load reads the whole gallery up to maxRows."
-        @synonyms "fetch limit, records per page, batch size, page limit"
+    }
+  }
+
+  trait GalleryItemRasm -> GalleryItemRasmView [client] {
+    @description "The Rasm view of std-gallery: it drives a std-rasm-deck of cards (title, body and picture read from GalleryItem's own name, description and imageUrl; a consumer that rebinds the entity with differently named fields, such as std-cms MediaAsset.url, gets no picture on Rasm because a field named by config has no typed read), a std-rasm-state block for loading, error and empty, and two std-rasm-pressable buttons (previous and next page) by id from the scene GalleryItemModel announces, and hands the search and page taps back as REFETCH_QUERY_PRESSED and REFETCH_PAGE_PRESSED. A card tap opens nothing on Rasm: a view bound to its own entity cannot type a GalleryItem row in an emit. It paints nothing itself. While an item is open (the viewing scene) it leaves the cards as they are."
+    initial: shown
+
+    state shown {
+      INIT -> shown
+      GALLERY_SCENE -> shown when (!= ?scene.phase "viewing")
+        (set @entity.scene ?scene)
+        (emit RASM_STATE_SET { id: @config.stateId, kind: (if (or (= ?scene.phase "loading") (= ?scene.phase "reloading") (= ?scene.phase "retrying")) "loading" (if (= ?scene.phase "failed") "error" (if (= (array/len ?scene.rows) 0) "empty" "hidden"))), title: "", body: (if (= ?scene.phase "failed") (default ?scene.error "") ""), action: "" })
+        (emit RASM_CARDS { id: @config.deckId, cards: (if (or (= ?scene.phase "gallery") (= ?scene.phase "paged")) (array/map ?scene.rows (fn r { title: @r.name, body: (default @r.description ""), badge: "", image: (default @r.imageUrl "") })) []) })
+        (emit RASM_PRESS_SET { id: @config.prevId, disabled: (or (!= ?scene.phase "paged") (<= ?scene.page 1)) })
+        (emit RASM_PRESS_SET { id: @config.nextId, disabled: (or (!= ?scene.phase "paged") (>= ?scene.page ?scene.totalPages)) })
+      GALLERY_SCENE -> shown when (= ?scene.phase "viewing")
+      GALLERY_SEARCH_CHANGED -> shown
+        (emit REFETCH_QUERY_PRESSED { searchTerm: ?value })
+      GALLERY_PREV_TAP -> shown when (and (= @entity.scene.phase "paged") (> @entity.scene.page 1))
+        (emit REFETCH_PAGE_PRESSED { page: (- @entity.scene.page 1) })
+      GALLERY_PREV_TAP -> shown when (not (and (= @entity.scene.phase "paged") (> @entity.scene.page 1)))
+      GALLERY_NEXT_TAP -> shown when (and (= @entity.scene.phase "paged") (< @entity.scene.page @entity.scene.totalPages))
+        (emit REFETCH_PAGE_PRESSED { page: (+ @entity.scene.page 1) })
+      GALLERY_NEXT_TAP -> shown when (not (and (= @entity.scene.phase "paged") (< @entity.scene.page @entity.scene.totalPages)))
+    }
+
+    listens {
+      GalleryItemModel.GALLERY_SCENE -> GALLERY_SCENE
+      GALLERY_SCENE {
+        scene : GalleryItemSceneView!
+      }
+        @description "The scene to drive the kit atoms from."
+        @tier "presentation"
+      GALLERY_SEARCH_CHANGED {
+        value : string!
+      }
+        @description "The search field's text changed; the composing Rasm page routes the std-rasm-textfield's change to this event."
+        @tier "presentation"
+      GALLERY_PREV_TAP
+        @description "The previous-page button was pressed; the composing Rasm page routes the std-rasm-pressable's action to this event."
+        @tier "presentation"
+      GALLERY_NEXT_TAP
+        @description "The next-page button was pressed; the composing Rasm page routes the std-rasm-pressable's action to this event."
+        @tier "presentation"
+    }
+
+    emits {
+      RASM_STATE_SET -> external {
+        id : string!
+        kind : "loading" | "empty" | "error" | "notice" | "hidden"
+        title : string
+        body : string
+        action : string
+      }
+        @description "Sets the state block to loading, empty, error (with the error as its body) or hidden."
+        @tier "presentation"
+      RASM_CARDS -> external {
+        id : string!
+        cards : [DeckCard]!
+      }
+        @description "Sets the deck's cards from the rows; empty unless the scene is the gallery or a page of it."
+        @tier "presentation"
+      RASM_PRESS_SET -> external {
+        id : string!
+        disabled : boolean
+      }
+        @description "Disables the previous and next buttons when there is no page that way."
+        @tier "presentation"
+      REFETCH_QUERY_PRESSED -> external {
+        searchTerm : string!
+      }
+        @description "The person changed the search text; GalleryItemModel answers REFETCH_QUERY."
+        @tier "presentation"
+      REFETCH_PAGE_PRESSED -> external {
+        page : number!
+      }
+        @description "The person asked for another page; GalleryItemModel fetches it."
+        @tier "presentation"
+    }
+
+    config {
+      deckId : string = "galleryDeck"
+        @label "Deck id"
+        @description "The id of the std-rasm-deck that paints the cards."
+        @tier "presentation"
+      stateId : string = "galleryState"
+        @label "State id"
+        @description "The id of the std-rasm-state block for loading, empty and error."
+        @tier "presentation"
+      prevId : string = "galleryPrev"
+        @label "Previous id"
+        @description "The id of the previous-page std-rasm-pressable."
+        @tier "presentation"
+      nextId : string = "galleryNext"
+        @label "Next id"
+        @description "The id of the next-page std-rasm-pressable."
         @tier "presentation"
     }
   }
 
-  page "/galleryitems/gallery" as GalleryItemGalleryPage -> GalleryItemGallery, LoadingSpinner, LoadingCaption, GalleryIcon, TitleDivider, ErrorAlert, ReloadSpinner, ReloadCaption, RetrySpinner
+  page "/galleryitems/gallery" as GalleryItemGalleryPage -> GalleryItemModel, GalleryItemGallery, GalleryItemRasm, LoadingSpinner, LoadingCaption, GalleryIcon, TitleDivider, ErrorAlert, ReloadSpinner, ReloadCaption, RetrySpinner
 }

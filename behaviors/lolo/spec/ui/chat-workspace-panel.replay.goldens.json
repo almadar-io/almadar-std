@@ -22,14 +22,11 @@
             },
             "emits": [
               {
-                "event": "SEND_MESSAGE",
+                "event": "REPLY_PRESSED",
                 "payload": {
-                  "data": {
-                    "content": "agreed",
-                    "channel": "design",
-                    "threadRootId": "m1",
-                    "isReply": true
-                  }
+                  "content": "agreed",
+                  "channel": "design",
+                  "threadRootId": "m1"
                 }
               }
             ]
@@ -64,7 +61,7 @@
           "expect": {
             "state": "thread",
             "neverEmits": [
-              "SEND_MESSAGE"
+              "REPLY_PRESSED"
             ]
           }
         }
@@ -99,8 +96,8 @@
             "state": "thread",
             "effects": [
               {
-                "type": "fetch",
-                "arg0": "WorkspaceMessage"
+                "type": "emit",
+                "arg0": "THREAD_REQUESTED"
               }
             ]
           }
@@ -172,7 +169,7 @@
             "state": "open",
             "emits": [
               {
-                "event": "MEMBER_PICKED",
+                "event": "PERSON_PRESSED",
                 "payload": {
                   "channel": "design",
                   "channelName": "design",
@@ -195,6 +192,168 @@
         "ThreadPanel",
         "MembersPanel",
         "PeoplePicker"
+      ]
+    },
+    {
+      "id": "the-data-trait-announces-the-reply-as-SEND_MESSAGE",
+      "entity": {
+        "id": "x"
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "REPLY_PRESSED",
+          "payload": {
+            "content": "agreed",
+            "channel": "design",
+            "threadRootId": "m1"
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "SEND_MESSAGE",
+                "payload": {
+                  "data": {
+                    "content": "agreed",
+                    "channel": "design",
+                    "threadRootId": "m1",
+                    "isReply": true
+                  }
+                }
+              }
+            ]
+          },
+          "trait": "ThreadPanelData"
+        }
+      ]
+    },
+    {
+      "id": "control-a-thread-request-sends-no-message",
+      "entity": {
+        "id": "x"
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "THREAD_REQUESTED",
+          "payload": {
+            "id": "m1"
+          },
+          "expect": {
+            "state": "idle",
+            "effects": [
+              {
+                "type": "fetch",
+                "arg0": "WorkspaceMessage"
+              }
+            ],
+            "neverEmits": [
+              "SEND_MESSAGE"
+            ]
+          },
+          "trait": "ThreadPanelData"
+        }
+      ]
+    },
+    {
+      "id": "the-data-trait-reads-the-pinned-messages",
+      "entity": {
+        "id": "x"
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "PINNED_REQUESTED",
+          "payload": {
+            "channel": "design"
+          },
+          "expect": {
+            "state": "idle",
+            "effects": [
+              {
+                "type": "fetch",
+                "arg0": "WorkspaceMessage"
+              }
+            ]
+          },
+          "trait": "ThreadPanelData"
+        }
+      ]
+    },
+    {
+      "id": "the-loaded-thread-is-announced-as-THREAD_FED",
+      "entity": {
+        "id": "x"
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "ThreadRowsLoaded",
+          "payload": {
+            "data": [
+              {
+                "id": "m1",
+                "content": "hi"
+              }
+            ]
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "THREAD_FED",
+                "payload": {
+                  "rows": [
+                    {
+                      "id": "m1",
+                      "content": "hi"
+                    }
+                  ]
+                }
+              }
+            ],
+            "neverEmits": [
+              "PINNED_FED"
+            ]
+          },
+          "trait": "ThreadPanelData"
+        }
+      ]
+    },
+    {
+      "id": "the-people-picker-data-announces-MEMBER_PICKED",
+      "entity": {
+        "id": "x"
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "PERSON_PRESSED",
+          "payload": {
+            "channel": "design",
+            "channelName": "design",
+            "id": "u3",
+            "name": "Cene",
+            "isPrivate": false
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "MEMBER_PICKED",
+                "payload": {
+                  "channel": "design",
+                  "channelName": "design",
+                  "id": "u3",
+                  "name": "Cene",
+                  "isPrivate": false
+                }
+              }
+            ]
+          },
+          "trait": "PeoplePickerData"
+        }
       ]
     }
   ]

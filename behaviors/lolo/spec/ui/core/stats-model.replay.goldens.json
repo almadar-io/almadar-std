@@ -1,0 +1,71 @@
+{
+ "atom": "../ui/core/atoms/std-stats.lolo",
+ "trait": "StatsItemModel",
+ "cases": [
+  {
+   "id": "a count metric over two rows announces a card whose value is 2",
+   "config": { "metrics": [{ "aggregation": "count", "label": "Rows" }] },
+   "entity": { "id": "s", "cards": [] },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "ITEMS_LOADED",
+     "payload": { "data": [{ "id": "a", "label": "a", "value": 5 }, { "id": "b", "label": "b", "value": 2 }], "totalCount": 2 },
+     "expect": { "fired": true, "state": "idle", "emits": [{ "event": "STATS_SCENE", "payload": { "cards": [{ "caption": "", "clickEvent": "", "format": "number", "icon": "", "label": "Rows", "position": 0, "max": 0, "prefix": "", "sparklineData": [], "suffix": "", "target": 0, "trend": null, "trendFormat": "absolute", "trendPolarity": "higher-is-better", "value": 2, "variant": "default" }] } }] }
+    }
+   ]
+  },
+  {
+   "id": "control: a where that matches no row announces a card whose value is 0",
+   "config": { "metrics": [{ "aggregation": "count", "label": "Rows", "where": [{ "field": "value", "op": "=", "value": 99 }] }] },
+   "entity": { "id": "s", "cards": [] },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "ITEMS_LOADED",
+     "payload": { "data": [{ "id": "a", "label": "a", "value": 5 }, { "id": "b", "label": "b", "value": 2 }], "totalCount": 2 },
+     "expect": { "fired": true, "state": "idle", "emits": [{ "event": "STATS_SCENE", "payload": { "cards": [{ "caption": "", "clickEvent": "", "format": "number", "icon": "", "label": "Rows", "position": 0, "max": 0, "prefix": "", "sparklineData": [], "suffix": "", "target": 0, "trend": null, "trendFormat": "absolute", "trendPolarity": "higher-is-better", "value": 0, "variant": "default" }] } }] }
+    }
+   ]
+  },
+  {
+   "id": "a sum metric announces the column total",
+   "config": { "metrics": [{ "aggregation": "sum", "field": "value", "label": "Total" }] },
+   "entity": { "id": "s", "cards": [] },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "ITEMS_LOADED",
+     "payload": { "data": [{ "id": "a", "label": "a", "value": 5 }, { "id": "b", "label": "b", "value": 2 }], "totalCount": 2 },
+     "expect": { "fired": true, "state": "idle", "emits": [{ "event": "STATS_SCENE", "payload": { "cards": [{ "caption": "", "clickEvent": "", "format": "number", "icon": "", "label": "Total", "position": 0, "max": 0, "prefix": "", "sparklineData": [], "suffix": "", "target": 0, "trend": null, "trendFormat": "absolute", "trendPolarity": "higher-is-better", "value": 7, "variant": "default" }] } }] }
+    }
+   ]
+  },
+  {
+   "id": "control: the same rows through a count announce 2, not the sum",
+   "config": { "metrics": [{ "aggregation": "count", "label": "Total" }] },
+   "entity": { "id": "s", "cards": [] },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "ITEMS_LOADED",
+     "payload": { "data": [{ "id": "a", "label": "a", "value": 5 }, { "id": "b", "label": "b", "value": 2 }], "totalCount": 2 },
+     "expect": { "fired": true, "state": "idle", "emits": [{ "event": "STATS_SCENE", "payload": { "cards": [{ "caption": "", "clickEvent": "", "format": "number", "icon": "", "label": "Total", "position": 0, "max": 0, "prefix": "", "sparklineData": [], "suffix": "", "target": 0, "trend": null, "trendFormat": "absolute", "trendPolarity": "higher-is-better", "value": 2, "variant": "default" }] } }] }
+    }
+   ]
+  },
+  {
+   "id": "INIT announces the seeded cards before any data arrives",
+   "config": { "metrics": [{ "aggregation": "count", "label": "Rows", "value": 4 }] },
+   "entity": { "id": "s", "cards": [] },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "INIT",
+     "payload": {},
+     "expect": { "fired": true, "state": "idle", "emits": [{ "event": "STATS_SCENE", "payload": { "cards": [{ "caption": "", "clickEvent": "", "format": "number", "icon": "", "label": "Rows", "position": 0, "max": 0, "prefix": "", "sparklineData": [], "suffix": "", "target": 0, "trend": null, "trendFormat": "absolute", "trendPolarity": "higher-is-better", "value": 4, "variant": "default" }] } }] }
+    }
+   ]
+  }
+ ]
+}

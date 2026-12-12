@@ -1,7 +1,7 @@
 app std-tag-strip [
-  version: "1.0.0",
+  version: "1.1.0",
   locales: [en, ar, sl],
-  description: "std-tag-strip — inline tag editing ON the document surface: the record's tags render as removable chips with a type-to-add input (a typed name that matches an existing tag attaches it; an unknown name is created in the shared taxonomy first), plus one-click chips for every existing tag not yet attached. Emits TAGS_CHANGED { id, tagIds } — the host organism routes it into its persistor's update; the document's refetch re-scopes the strip. Binds any record carrying a tagIds relation array; the tag store is the shared `tags` collection (std-tag-taxonomy's)."
+  description: "std-tag-strip as a Function: inline tag editing ON the document surface, split into a model and two views. TagStripModel holds the tag logic: the shared `tags` collection is read, a typed name that matches an existing tag attaches it, an unknown name is created in the shared taxonomy first, a removed chip resolves the remaining names, and TAGS_CHANGED { id, tagIds } is emitted for the host organism to route into its persistor's update; every change is announced as TAG_STRIP_SCENE { scene } (the attached tags, the tags still available, a busy or error phase, the read-only flag). TagStrip draws the scene as the web tag input with its one-click chips for every unattached tag; TagStripRasm hands the scene to the Rasm kit (an attached-tag list whose trailing mark removes, a text field whose Enter adds, a suggestion list whose row adds, a state block for busy and error) by the ids it is configured with. Both views hand their presses back as ADD_TAG_PRESSED and REMOVE_TAG_PRESSED. Binds any record carrying a tagIds relation array; the tag store is the shared `tags` collection (std-tag-taxonomy's)."
 ]
 ;; @capabilities "inline tags, tag chips on a document, add tag from taxonomy, create tag by typing, remove tag chip, tag editing in place"
 orbital TagStripOrbital {
@@ -17,6 +17,18 @@ orbital TagStripOrbital {
 
     type TagStripLoadFailed = Event { error : string, code : string } "The tag store fetch or create failed"
 
+    type TagStripRow = { id : string!, name : string! }
+
+    type TagStripSceneView = {
+      phase : "ready" | "busy" | "error"!
+      readOnly : boolean!
+      attached : [TagStripRow]!
+      available : [TagStripRow]!
+      error : string
+    }
+
+    type TagStripListRow = { id : string!, title : string!, subtitle : string, mark : string, trailing : string, selected : boolean }
+
   entity StripTag [persistent: tags] {
     @create none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no creator of its own."
     @read none "This program declares no identity entity, so it has no signed-in viewer to scope reads to: every visitor may read these rows."
@@ -31,7 +43,18 @@ orbital TagStripOrbital {
     pendingNames : [string] @intrinsic @description "The chip names remaining after a remove, held across the resolve fetch." @synonyms "remaining tags, kept names" = []
   }
 
-  trait TagStrip -> @rebindable StripTag {
+  entity TagStripView [runtime] {
+    id : string!
+    scene : TagStripSceneView = { phase: "ready", readOnly: false, attached: [], available: [], error: "" }
+  }
+
+  entity TagStripRasmView [runtime] {
+    id : string!
+    scene : TagStripSceneView = { phase: "ready", readOnly: false, attached: [], available: [], error: "" }
+  }
+
+  trait TagStripModel -> @rebindable StripTag {
+    @description "The tag-strip mechanism with no drawing: it scopes to a record (SHOW_TAG_STRIP), reads the shared tag store, resolves a typed or clicked name to an existing tag or creates it, resolves the remaining names after a remove, emits TAGS_CHANGED { id, tagIds } for the host to persist, and announces every change as TAG_STRIP_SCENE, which any view (web, Rasm) draws."
     initial: idle
 
     state idle {
@@ -69,45 +92,17 @@ orbital TagStripOrbital {
       TagStripOptions -> loading when (> ?totalCount (array/len ?data))
         (emit TagStripLoadFailed { error: (str/concat "StripTag has " ?totalCount " tags, over the maxRows cap of " @config.maxRows), code: "TAG_STORE_OVER_CAP" })
       TagStripOptions -> ready
-        (render-ui main {
-          children: [(if (or @config.readOnly (= @config.title "")) null {
-            color: muted
-            content: @config.title
-            type: typography
-            variant: caption
-          }), (if @config.readOnly null {
-            addEvent: ADD_TAG
-            helperText: @config.helperText
-            placeholder: @config.placeholder
-            removeEvent: REMOVE_TAG
-            type: tag-input
-            value: (array/map (array/filter ?data (fn t (array/includes @entity.docTagIds (object/get @t id)))) (fn t (object/get @t name)))
-            variant: secondary
-          }), (if (or @config.readOnly (= (array/len (array/filter ?data (fn t (if (array/includes @entity.docTagIds (object/get @t id)) false true)))) 0)) null {
-            children: (array/map (array/filter ?data (fn t (if (array/includes @entity.docTagIds (object/get @t id)) false true))) (fn t {
-              action: ADD_TAG
-              actionPayload: { tag: @t.name }
-              icon: tag
-              label: @t.name
-              size: sm
-              type: button
-              variant: ghost
-            }))
-            className: flex-wrap
-            direction: horizontal
-            gap: xs
-            type: stack
-          })]
-          direction: vertical
-          gap: xs
-          type: stack
+        (emit TAG_STRIP_SCENE {
+          scene: {
+            phase: "ready"
+            readOnly: @config.readOnly
+            attached: (array/map (array/filter ?data (fn t (array/includes @entity.docTagIds (object/get @t id)))) (fn t { id: (object/get @t id), name: (object/get @t name) }))
+            available: (array/map (array/filter ?data (fn t (if (array/includes @entity.docTagIds (object/get @t id)) false true))) (fn t { id: (object/get @t id), name: (object/get @t name) }))
+            error: ""
+          }
         })
       TagStripLoadFailed -> idle
-        (render-ui main {
-          message: ?error
-          type: alert
-          variant: error
-        })
+        (emit TAG_STRIP_SCENE { scene: { phase: "error", readOnly: @config.readOnly, attached: [], available: [], error: (default ?error "") } })
     }
 
     state ready {
@@ -129,26 +124,14 @@ orbital TagStripOrbital {
           emit: { failure: TagStripLoadFailed, success: TagStripAddOptions }
           limit: @config.maxRows
         })
-        (render-ui main {
-          align: center
-          children: [{ size: sm, type: spinner }]
-          direction: horizontal
-          gap: xs
-          type: stack
-        })
+        (emit TAG_STRIP_SCENE { scene: { phase: "busy", readOnly: @config.readOnly, attached: [], available: [], error: "" } })
       REMOVE_TAG -> removing
         (set @entity.pendingNames ?value)
         (fetch StripTag {
           emit: { failure: TagStripLoadFailed, success: TagStripRemoveOptions }
           limit: @config.maxRows
         })
-        (render-ui main {
-          align: center
-          children: [{ size: sm, type: spinner }]
-          direction: horizontal
-          gap: xs
-          type: stack
-        })
+        (emit TAG_STRIP_SCENE { scene: { phase: "busy", readOnly: @config.readOnly, attached: [], available: [], error: "" } })
       TagStripTagCreated -> ready
     }
 
@@ -179,11 +162,7 @@ orbital TagStripOrbital {
           emit: { failure: TagStripLoadFailed, success: TagStripTagCreated }
         })
       TagStripLoadFailed -> idle
-        (render-ui main {
-          message: ?error
-          type: alert
-          variant: error
-        })
+        (emit TAG_STRIP_SCENE { scene: { phase: "error", readOnly: @config.readOnly, attached: [], available: [], error: (default ?error "") } })
     }
 
     state creating {
@@ -205,11 +184,7 @@ orbital TagStripOrbital {
           tagIds: (array/append @entity.docTagIds ?id)
         })
       TagStripLoadFailed -> idle
-        (render-ui main {
-          message: ?error
-          type: alert
-          variant: error
-        })
+        (emit TAG_STRIP_SCENE { scene: { phase: "error", readOnly: @config.readOnly, attached: [], available: [], error: (default ?error "") } })
     }
 
     state removing {
@@ -235,11 +210,7 @@ orbital TagStripOrbital {
           tagIds: (array/map (array/filter ?data (fn t (array/includes @entity.pendingNames (object/get @t name)))) (fn t (object/get @t id)))
         })
       TagStripLoadFailed -> idle
-        (render-ui main {
-          message: ?error
-          type: alert
-          variant: error
-        })
+        (emit TAG_STRIP_SCENE { scene: { phase: "error", readOnly: @config.readOnly, attached: [], available: [], error: (default ?error "") } })
     }
 
     emits {
@@ -250,20 +221,10 @@ orbital TagStripOrbital {
         @description "The record's tag set changed (chip added or removed); the host routes this into its persistor's update so the write and the refetch stay the organism's."
         @synonyms "tags updated, tag set changed, retagged"
         @tier "domain"
-      ADD_TAG {
-        tag : string!
-        value : [string]
+      TAG_STRIP_SCENE -> external {
+        scene : TagStripSceneView!
       }
-        @description "A tag name was typed into the strip or an existing tag's suggestion chip was clicked."
-        @synonyms "attach tag, add label"
-        @tier "presentation"
-      REMOVE_TAG {
-        tag : string
-        index : number
-        value : [string]
-      }
-        @description "A chip's remove affordance was clicked; value carries the names that remain."
-        @synonyms "detach tag, remove label"
+        @description "The strip changed: the attached tags, the tags still available to attach, whether it is read-only, and whether it is ready, busy resolving an add or remove, or failed with a message, for a view to draw."
         @tier "presentation"
       TagStripOptions {
         data : [StripTag]!
@@ -295,6 +256,10 @@ orbital TagStripOrbital {
     }
 
     listens {
+      TagStrip.ADD_TAG_PRESSED -> ADD_TAG
+      TagStrip.REMOVE_TAG_PRESSED -> REMOVE_TAG
+      TagStripRasm.ADD_TAG_PRESSED -> ADD_TAG
+      TagStripRasm.REMOVE_TAG_PRESSED -> REMOVE_TAG
       SHOW_TAG_STRIP {
         id : string!
         tagIds : [string | TagRef]!
@@ -347,24 +312,186 @@ orbital TagStripOrbital {
     }
 
     config {
-      title : string = (i18n/t "tags")
-        @label "Strip caption"
-        @description "Small caption above the chips; empty hides it"
-        @tier "presentation"
       readOnly : boolean = false
         @label "Read-only?"
         @description "When true the strip renders nothing — no add input, no remove, no suggestion chips. Hosts pass a role condition here so read-only viewers rely on the record's read-only rails (which keep showing the tags) instead of an editing surface."
         @synonyms "read only tags, viewer mode, no tag editing, hide tag input"
         @tier "policy"
-      placeholder : string = (i18n/t "addTag")
-        @label "Input placeholder"
-        @description "Placeholder in the type-to-add input"
-        @tier "presentation"
       maxRows : number = 500
         @label "Tag store cap"
         @description "Most tags one read of the shared tag store may return. The strip lists every unattached tag as a suggestion chip and resolves typed and kept names against the whole taxonomy, so a partial read would misresolve names; 500 is far above a hand-curated taxonomy. A store holding more is refused with the strip's load error instead of showing a partial list."
         @synonyms "tag limit, taxonomy cap, max tags"
         @tier "policy"
+    }
+  }
+
+  trait TagStrip -> TagStripView [client] {
+    @description "The web view of std-tag-strip: draws the scene TagStripModel announces as a caption, a removable-chip tag input with type-to-add, and one-click chips for every unattached tag, a spinner while an add or remove resolves, or the failure message; hands the person's add and remove back to it."
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      TAG_STRIP_SCENE -> idle when (== ?scene.phase "ready")
+        (set @entity.scene ?scene)
+        (render-ui main {
+          children: [(if (or @entity.scene.readOnly (= @config.title "")) null {
+            color: muted
+            content: @config.title
+            type: typography
+            variant: caption
+          }), (if @entity.scene.readOnly null {
+            addEvent: ADD_TAG
+            helperText: @config.helperText
+            placeholder: @config.placeholder
+            removeEvent: REMOVE_TAG
+            type: tag-input
+            value: (array/map @entity.scene.attached (fn t (object/get @t name)))
+            variant: secondary
+          }), (if (or @entity.scene.readOnly (= (array/len @entity.scene.available) 0)) null {
+            children: (array/map @entity.scene.available (fn t {
+              action: ADD_TAG
+              actionPayload: { tag: @t.name }
+              icon: tag
+              label: @t.name
+              size: sm
+              type: button
+              variant: ghost
+            }))
+            className: flex-wrap
+            direction: horizontal
+            gap: xs
+            type: stack
+          })]
+          direction: vertical
+          gap: xs
+          type: stack
+        })
+      TAG_STRIP_SCENE -> busy when (== ?scene.phase "busy")
+        (set @entity.scene ?scene)
+      TAG_STRIP_SCENE -> idle when (== ?scene.phase "error")
+        (set @entity.scene ?scene)
+        (render-ui main {
+          message: (default ?scene.error "")
+          type: alert
+          variant: error
+        })
+      ADD_TAG -> busy
+        (render-ui main {
+          align: center
+          children: [{ size: sm, type: spinner }]
+          direction: horizontal
+          gap: xs
+          type: stack
+        })
+        (emit ADD_TAG_PRESSED { tag: ?tag, value: ?value })
+      REMOVE_TAG -> busy
+        (render-ui main {
+          align: center
+          children: [{ size: sm, type: spinner }]
+          direction: horizontal
+          gap: xs
+          type: stack
+        })
+        (emit REMOVE_TAG_PRESSED { tag: ?tag, index: ?index, value: ?value })
+    }
+
+    state busy {
+      INIT -> busy
+      TAG_STRIP_SCENE -> idle when (== ?scene.phase "ready")
+        (set @entity.scene ?scene)
+        (render-ui main {
+          children: [(if (or @entity.scene.readOnly (= @config.title "")) null {
+            color: muted
+            content: @config.title
+            type: typography
+            variant: caption
+          }), (if @entity.scene.readOnly null {
+            addEvent: ADD_TAG
+            helperText: @config.helperText
+            placeholder: @config.placeholder
+            removeEvent: REMOVE_TAG
+            type: tag-input
+            value: (array/map @entity.scene.attached (fn t (object/get @t name)))
+            variant: secondary
+          }), (if (or @entity.scene.readOnly (= (array/len @entity.scene.available) 0)) null {
+            children: (array/map @entity.scene.available (fn t {
+              action: ADD_TAG
+              actionPayload: { tag: @t.name }
+              icon: tag
+              label: @t.name
+              size: sm
+              type: button
+              variant: ghost
+            }))
+            className: flex-wrap
+            direction: horizontal
+            gap: xs
+            type: stack
+          })]
+          direction: vertical
+          gap: xs
+          type: stack
+        })
+      TAG_STRIP_SCENE -> busy when (== ?scene.phase "busy")
+        (set @entity.scene ?scene)
+      TAG_STRIP_SCENE -> idle when (== ?scene.phase "error")
+        (set @entity.scene ?scene)
+        (render-ui main {
+          message: (default ?scene.error "")
+          type: alert
+          variant: error
+        })
+    }
+
+    listens {
+      TagStripModel.TAG_STRIP_SCENE -> TAG_STRIP_SCENE
+      TAG_STRIP_SCENE {
+        scene : TagStripSceneView!
+      }
+        @description "The scene to draw."
+        @tier "presentation"
+      ADD_TAG {
+        tag : string!
+        value : [string]
+      }
+        @description "A name was typed into the input or an unattached tag's chip was clicked."
+        @tier "presentation"
+      REMOVE_TAG {
+        tag : string
+        index : number
+        value : [string]
+      }
+        @description "A chip's remove affordance was clicked; value carries the names that remain."
+        @tier "presentation"
+    }
+
+    emits {
+      ADD_TAG_PRESSED -> external {
+        tag : string!
+        value : [string]
+      }
+        @description "A tag name was typed into the strip or an existing tag's suggestion chip was clicked; TagStripModel resolves it."
+        @synonyms "attach tag, add label"
+        @tier "presentation"
+      REMOVE_TAG_PRESSED -> external {
+        tag : string
+        index : number
+        value : [string]
+      }
+        @description "A chip's remove affordance was clicked; value carries the names that remain. TagStripModel resolves them."
+        @synonyms "detach tag, remove label"
+        @tier "presentation"
+    }
+
+    config {
+      title : string = (i18n/t "tags")
+        @label "Strip caption"
+        @description "Small caption above the chips; empty hides it"
+        @tier "presentation"
+      placeholder : string = (i18n/t "addTag")
+        @label "Input placeholder"
+        @description "Placeholder in the type-to-add input"
+        @tier "presentation"
       helperText : string = ""
         @label "Helper text"
         @description "Optional helper line under the input"
@@ -372,5 +499,130 @@ orbital TagStripOrbital {
     }
   }
 
-  page "/tagstrip/demo" as TagStripDemoPage -> TagStrip
+  trait TagStripRasm -> TagStripRasmView [client] {
+    @description "The Rasm view of std-tag-strip: hands the scene TagStripModel announces to the Rasm kit by the ids it is configured with. The attached tags go to a std-rasm-list (chipListId) with a trailing remove mark whose release is a remove; the unattached tags go to a second std-rasm-list (suggestListId) whose row release is an add; a std-rasm-textfield (addFieldId) submits a typed name as an add and is cleared; a std-rasm-state (stateId) shows loading while an add or remove resolves and the failure message when the store fails; a read-only scene hides all three. The kit atoms' action events come back as TAG_CHIP_TRAIL, TAG_SUGGEST_PRESSED and TAG_ADD_SUBMITTED."
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      TAG_STRIP_SCENE -> ready when (== ?scene.phase "ready")
+        (set @entity.scene ?scene)
+        (emit RASM_STATE_SET { id: @config.stateId, kind: "hidden" })
+        (emit RASM_VISIBLE { owner: @config.id, shown: (if ?scene.readOnly [] [@config.chipListId, @config.addFieldId, @config.suggestListId]), hidden: (if ?scene.readOnly [@config.chipListId, @config.addFieldId, @config.suggestListId] []) })
+        (emit RASM_LIST_ROWS { id: @config.chipListId, rows: (if ?scene.readOnly [] (array/map ?scene.attached (fn t { id: @t.id, title: @t.name, subtitle: "", mark: "", trailing: @config.removeMark, selected: false }))) })
+        (emit RASM_LIST_ROWS { id: @config.suggestListId, rows: (if ?scene.readOnly [] (array/map ?scene.available (fn t { id: @t.id, title: @t.name, subtitle: "", mark: "", trailing: "", selected: false }))) })
+      TAG_STRIP_SCENE -> ready when (== ?scene.phase "busy")
+        (set @entity.scene ?scene)
+        (emit RASM_STATE_SET { id: @config.stateId, kind: "loading" })
+      TAG_STRIP_SCENE -> ready when (== ?scene.phase "error")
+        (set @entity.scene ?scene)
+        (emit RASM_STATE_SET { id: @config.stateId, kind: "error", body: (default ?scene.error "") })
+      TAG_CHIP_TRAIL -> ready
+        (let ((row (default (array/find @entity.scene.attached (fn r (= @r.id ?id))) { id: "", name: "" })))
+          (when (!= @row.id "") (emit REMOVE_TAG_PRESSED { tag: @row.name, index: ?index, value: (array/map (array/filter @entity.scene.attached (fn r (!= @r.id ?id))) (fn r @r.name)) })))
+      TAG_SUGGEST_PRESSED -> ready
+        (let ((row (default (array/find @entity.scene.available (fn r (= @r.id ?id))) { id: "", name: "" })))
+          (when (!= @row.id "") (emit ADD_TAG_PRESSED { tag: @row.name })))
+      TAG_ADD_SUBMITTED -> ready when (!= ?value "")
+        (emit ADD_TAG_PRESSED { tag: ?value })
+        (emit RASM_TEXTFIELD_SET { id: @config.addFieldId, text: "" })
+    }
+
+    listens {
+      TagStripModel.TAG_STRIP_SCENE -> TAG_STRIP_SCENE
+      TAG_STRIP_SCENE {
+        scene : TagStripSceneView!
+      }
+        @description "The scene to hand to the kit."
+        @tier "presentation"
+      TAG_CHIP_TRAIL {
+        index : number!
+        id : string!
+      }
+        @description "The remove mark on an attached tag's row was released."
+        @tier "presentation"
+      TAG_SUGGEST_PRESSED {
+        index : number!
+        id : string!
+      }
+        @description "An unattached tag's row was pressed."
+        @tier "presentation"
+      TAG_ADD_SUBMITTED {
+        value : string!
+      }
+        @description "The add field was submitted with a typed name."
+        @tier "presentation"
+    }
+
+    emits {
+      ADD_TAG_PRESSED -> external {
+        tag : string!
+        value : [string]
+      }
+        @description "A tag name was typed and submitted or an unattached tag's row was pressed; TagStripModel resolves it."
+        @tier "presentation"
+      REMOVE_TAG_PRESSED -> external {
+        tag : string
+        index : number
+        value : [string]
+      }
+        @description "An attached tag's remove mark was released; value carries the names that remain. TagStripModel resolves them."
+        @tier "presentation"
+      RASM_STATE_SET -> external {
+        id : string!
+        kind : "loading" | "empty" | "error" | "notice" | "hidden"
+        body : string
+      }
+        @description "Put the state block into loading, failed or hidden."
+        @tier "presentation"
+      RASM_VISIBLE -> external {
+        owner : string!
+        shown : [string]!
+        hidden : [string]!
+      }
+        @description "Show the lists and the add field, or hide them for a read-only strip."
+        @tier "presentation"
+      RASM_LIST_ROWS -> external {
+        id : string!
+        rows : [TagStripListRow]!
+      }
+        @description "Set a list's rows: the attached tags with a remove mark, or the unattached tags."
+        @tier "presentation"
+      RASM_TEXTFIELD_SET -> external {
+        id : string!
+        text : string!
+      }
+        @description "Clear the add field once its name was handed over."
+        @tier "presentation"
+    }
+
+    config {
+      id : string = "tagStrip"
+        @label "Strip id"
+        @description "The owner id the visibility of the strip's kit atoms is announced under."
+        @tier "presentation"
+      chipListId : string = "tagChips"
+        @label "Attached list id"
+        @description "The id of the std-rasm-list showing the attached tags; its trailAction event is wired to TAG_CHIP_TRAIL."
+        @tier "presentation"
+      suggestListId : string = "tagSuggestions"
+        @label "Suggestion list id"
+        @description "The id of the std-rasm-list showing the unattached tags; its action event is wired to TAG_SUGGEST_PRESSED."
+        @tier "presentation"
+      addFieldId : string = "tagAdd"
+        @label "Add field id"
+        @description "The id of the std-rasm-textfield a name is typed into; its submitted event is wired to TAG_ADD_SUBMITTED."
+        @tier "presentation"
+      stateId : string = "tagState"
+        @label "State block id"
+        @description "The id of the std-rasm-state that shows loading and the failure message."
+        @tier "presentation"
+      removeMark : string = "×"
+        @label "Remove mark"
+        @description "The trailing text on an attached tag's row that removes it."
+        @tier "presentation"
+    }
+  }
+
+  page "/tagstrip/demo" as TagStripDemoPage -> TagStripModel, TagStrip, TagStripRasm
 }

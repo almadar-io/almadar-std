@@ -1,9 +1,25 @@
 app std-thread [
-  version: "1.3.0",
+  version: "1.4.0",
   locales: [en, ar, sl],
-  description: "std-thread — forum-style nested replies with collapse. Owns ThreadPost (persistent). INIT fetches, scoped by @config.threadRootId when set (blank = every root, the default). The list holds top-level posts, each with its replies nested (one level). REPLY persists a child post under @payload.parentId in the same thread root, stamped with the real @user identity, and adds it to the parent's replies and replyCount. A consumer that mounts this as page comments forwards its own document-opened signal to SET_THREAD_ROOT { rootId }, which stamps @entity.replyRootId (scratch — the persisted threadRootId column is written only by the reply persist create) and refetches filtered by the payload; a plain INIT re-entry now also falls back through @entity.replyRootId before @config.threadRootId, so it stays scoped to the last SET_THREAD_ROOT instead of re-widening — only the after-create/after-select refetches still scope directly off their own event payload. Layer 3 variants override `bodyContent` to deliver chat-bubble, email-threaded, or linear-comments UX while inheriting the same trait, state machine, emits, and listens. A non-empty sectionTitle switches the default bodyContent into titled-comments mode: header + post list + a standalone composer button (without it an empty thread has no REPLY emitter at all — the affordance only existed per-row)."
+  description: "std-thread — forum-style nested replies with collapse, split into a model and two views. Owns ThreadPost (persistent). ThreadPostModel holds the fetch, persist and notify state machine and announces every change as THREAD_SCENE { phase, data, totalCount, totalPages, page, draft, parentId, error, focusedRow }; ThreadPostBrowse draws the scene as the web list, composer, skeleton and alert, and ThreadPostRasm paints it on the Rasm canvas (the post cards with their author, content, votes and a Reply button, each reply indented, a previous and next pager, the composer heading with the draft and Submit and Cancel). Both views hand their presses back as SELECT_PRESSED, REPLY_PRESSED, EDIT_REPLY_PRESSED, SUBMIT_REPLY_PRESSED, CANCEL_REPLY_PRESSED and PAGE_PRESSED. INIT fetches, scoped by @config.threadRootId when set (blank = every root, the default). The list holds top-level posts, each with its replies nested (one level). REPLY persists a child post under @payload.parentId in the same thread root, stamped with the real @user identity, and adds it to the parent's replies and replyCount. A consumer that mounts this as page comments forwards its own document-opened signal to SET_THREAD_ROOT { rootId } on the model, which stamps @entity.replyRootId (scratch — the persisted threadRootId column is written only by the reply persist create) and refetches filtered by the payload; a plain INIT re-entry now also falls back through @entity.replyRootId before @config.threadRootId, so it stays scoped to the last SET_THREAD_ROOT instead of re-widening — only the after-create/after-select refetches still scope directly off their own event payload. Layer 3 variants override the web view's `bodyContent` to deliver chat-bubble, email-threaded, or linear-comments UX while inheriting the same traits, state machine, emits, and listens. A non-empty sectionTitle switches the default bodyContent into titled-comments mode: header + post list + a standalone composer button (without it an empty thread has no REPLY emitter at all — the affordance only existed per-row)."
 ]
 type ItemAction = { label : string!, event : event, navigatesTo : string | SExpr, variant : primary | secondary | ghost | danger, icon : string, roles : [string], when : SExpr }
+type RasmRect = { x : number!, y : number!, w : number!, h : number! }
+type RasmPlaced = { id : string!, rect : RasmRect!, rotate : number }
+type RasmMaterial = { wgsl : string!, params : [number]!, live : boolean! }
+type RasmCorners = { radius : [number]!, kind : "round" | "bevel" | "notch" | "scoop" }
+type RasmSpring = { stiffness : number!, damping : number! }
+type RasmKeyframe = { at : number!, opacity : number, offsetY : number }
+type RasmAnimation = { durationMs : number!, startMs : number, loop : boolean!, keyframes : [RasmKeyframe]! }
+type RasmReveal = { startMs : number!, perGlyphMs : number!, durationMs : number! }
+type RasmHalo = { color : string!, width : number! }
+type RasmTextParams = Map string string
+type RasmText = { id : string!, key : MessageKey?, text : string?, runs : [RasmTextRun]?, params : RasmTextParams?, x : number!, y : number!, z : number!, align : string!, baseline : string!, color : string?, font : string?, spring : RasmSpring?, width : number?, wrap : boolean?, measure : boolean?, role : string?, level : number?, animation : RasmAnimation?, reveal : RasmReveal?, height : number?, fit : "none" | "shrink"?, minSize : number?, rotate : number?, vertical : boolean?, pivotX : number?, pivotY : number?, halo : RasmHalo? }
+type RasmShadow = { color : string!, blur : number!, offsetX : number, offsetY : number }
+type RasmBackdrop = { blur : number!, tint : string, saturate : number }
+type RasmLook = { fill : string, stroke : string, strokeWidth : number, corners : RasmCorners, shadow : RasmShadow, material : RasmMaterial, textColor : string, font : string, spring : RasmSpring, decor : string, backdrop : RasmBackdrop, on : string, backing : "none" | "halo" | "plate" }
+type RasmTextRun = { from : number!, to : number!, color : string?, weight : number?, italic : boolean?, family : string?, hit : string?, href : string? }
+type RasmMeasureItem = { id : string!, width : number!, height : number!, lines : number! }
 orbital ThreadPostOrbital {
   uses RoleGate from "std/behaviors/std-role-gate"
 
@@ -30,8 +46,6 @@ orbital ThreadPostOrbital {
     type ThreadPostCreateFailed = Event { error : string, code : string } "Fired when a new thread-post fails to persist"
 
     type ReplyParentLoaded = Event { data : ThreadPost! } "Fired when the post a new reply answers has loaded"
-
-    type ReplyParentLoadFailed = Event { error : string } "Fired when the post a new reply answers cannot be loaded"
 
     type ReplyParentUpdated = Event ThreadPost "Fired after a new reply is added to its parent post's replies"
 
@@ -64,7 +78,28 @@ orbital ThreadPostOrbital {
     threadPage : number @intrinsic @description "The page the list shows." = 1
   }
 
-  trait ThreadPostBrowse -> @rebindable ThreadPost {
+  entity ThreadPostRasmView [runtime] {
+    id : string!
+    phase : "loading" | "list" | "composer" | "failed" @description "Which scene the model announced last." = "loading"
+    data : [ThreadPost] @description "The top-level posts of the page, each with its replies." = []
+    totalCount : number @description "How many top-level posts the thread holds." = 0
+    totalPages : number @description "How many pages the thread spans." = 0
+    page : number @description "The page the list shows." = 1
+    draft : string @description "The reply text being composed." = ""
+    parentId : string @description "The post the composed reply answers." = ""
+    error : string @description "The failure text of a failed scene." = ""
+    looks : Map string RasmLook @description "The announced look table." = {}
+    rect : RasmRect? @description "The rect RASM_PLACE gave the thread, null until placed." = null
+    dir : "ltr" | "rtl" @description "The direction the surface announced; rtl mirrors the layout to the right edge." = "ltr"
+    heights : Map string number @description "Measured text heights by text id." = {}
+    hover : string @description "The control id the pointer is over, empty when none." = ""
+    pressed : string @description "The control id a pointer down is held on, empty when none." = ""
+    focus : string @description "The control id with keyboard focus, empty when none." = ""
+    paints : number @description "Counts paints, so each paint in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
+  }
+
+  trait ThreadPostModel -> @rebindable ThreadPost {
+    @description "The thread mechanism with no drawing: it fetches the top-level posts with their replies, persists a reply under its parent, keeps the page, the draft and the focused row, and announces every change as THREAD_SCENE, which any view (web, Rasm) draws."
     initial: loading
 
     state loading {
@@ -77,22 +112,13 @@ orbital ThreadPostOrbital {
           limit: @config.pageSize
           offset: 0
         })
-        (render-ui main { type: skeleton, variant: list, rows: 6 })
+        (emit THREAD_SCENE { phase: "loading", data: [], totalCount: 0, totalPages: 0, page: @entity.threadPage, draft: @entity.replyDraft, parentId: @entity.replyParentId, error: "", focusedRow: @entity.focusedRow })
       ThreadPostLoaded -> browsing when (> ?totalCount @config.pageSize)
-        (render-ui main <Stack direction={vertical} gap={md}>
-          {@config.bodyContent}
-          <Pagination currentPage={@entity.threadPage} totalPages={(math/ceil (/ ?totalCount @config.pageSize))} pageChangeEvent={REFETCH_PAGE} showPageSize={false} />
-        </Stack>)
+        (emit THREAD_SCENE { phase: "list", data: ?data, totalCount: ?totalCount, totalPages: (math/ceil (/ ?totalCount @config.pageSize)), page: @entity.threadPage, draft: @entity.replyDraft, parentId: @entity.replyParentId, error: "", focusedRow: @entity.focusedRow })
       ThreadPostLoaded -> browsing when (<= ?totalCount @config.pageSize)
-        (render-ui main <Stack direction={vertical} gap={md}>
-          {@config.bodyContent}
-        </Stack>)
+        (emit THREAD_SCENE { phase: "list", data: ?data, totalCount: ?totalCount, totalPages: (math/ceil (/ ?totalCount @config.pageSize)), page: @entity.threadPage, draft: @entity.replyDraft, parentId: @entity.replyParentId, error: "", focusedRow: @entity.focusedRow })
       ThreadPostLoadFailed -> error
-        (render-ui main {
-          message: ?error
-          type: alert
-          variant: error
-        })
+        (emit THREAD_SCENE { phase: "failed", data: [], totalCount: 0, totalPages: 0, page: @entity.threadPage, draft: @entity.replyDraft, parentId: @entity.replyParentId, error: (default ?error ""), focusedRow: @entity.focusedRow })
       SET_THREAD_ROOT -> loading
         (set @entity.replyRootId ?rootId)
         (set @entity.threadPage 1)
@@ -103,7 +129,7 @@ orbital ThreadPostOrbital {
           limit: @config.pageSize
           offset: 0
         })
-        (render-ui main { type: skeleton, variant: list, rows: 6 })
+        (emit THREAD_SCENE { phase: "loading", data: [], totalCount: 0, totalPages: 0, page: @entity.threadPage, draft: @entity.replyDraft, parentId: @entity.replyParentId, error: "", focusedRow: @entity.focusedRow })
     }
 
     state browsing {
@@ -125,16 +151,11 @@ orbital ThreadPostOrbital {
           limit: @config.pageSize
           offset: 0
         })
-        (render-ui main { type: skeleton, variant: list, rows: 6 })
+        (emit THREAD_SCENE { phase: "loading", data: [], totalCount: 0, totalPages: 0, page: @entity.threadPage, draft: @entity.replyDraft, parentId: @entity.replyParentId, error: "", focusedRow: @entity.focusedRow })
       ThreadPostLoaded -> browsing when (> ?totalCount @config.pageSize)
-        (render-ui main <Stack direction={vertical} gap={md}>
-          {@config.bodyContent}
-          <Pagination currentPage={@entity.threadPage} totalPages={(math/ceil (/ ?totalCount @config.pageSize))} pageChangeEvent={REFETCH_PAGE} showPageSize={false} />
-        </Stack>)
+        (emit THREAD_SCENE { phase: "list", data: ?data, totalCount: ?totalCount, totalPages: (math/ceil (/ ?totalCount @config.pageSize)), page: @entity.threadPage, draft: @entity.replyDraft, parentId: @entity.replyParentId, error: "", focusedRow: @entity.focusedRow })
       ThreadPostLoaded -> browsing when (<= ?totalCount @config.pageSize)
-        (render-ui main <Stack direction={vertical} gap={md}>
-          {@config.bodyContent}
-        </Stack>)
+        (emit THREAD_SCENE { phase: "list", data: ?data, totalCount: ?totalCount, totalPages: (math/ceil (/ ?totalCount @config.pageSize)), page: @entity.threadPage, draft: @entity.replyDraft, parentId: @entity.replyParentId, error: "", focusedRow: @entity.focusedRow })
       ;; Inline reply: when the event already carries the composed text (e.g.
       ;; reply-tree's inline composer), persist directly and stay in `browsing`
       ;; so the box stays inline instead of swapping to a full composer view.
@@ -154,38 +175,7 @@ orbital ThreadPostOrbital {
       ;; Reply with no text yet (e.g. an email "Reply" button) opens the composer.
       REPLY -> replying when (= (default ?content "") "")
         (set @entity.replyParentId (default ?parentNodeId ?parentId))
-        (render-ui main {
-          children: [{
-            content: (i18n/t "writeReply")
-            type: typography
-            variant: h4
-          }, {
-            aria-label: (i18n/t "yourReplyLabel")
-            onChange: EDIT_REPLY
-            placeholder: (i18n/t "yourReply")
-            type: textarea
-            value: @entity.replyDraft
-          }, {
-            children: [{
-              action: SUBMIT_REPLY
-              icon: send
-              label: (i18n/t "submit")
-              type: button
-              variant: primary
-            }, {
-              action: CANCEL_REPLY
-              label: (i18n/t "cancel")
-              type: button
-              variant: secondary
-            }]
-            direction: horizontal
-            gap: sm
-            type: stack
-          }]
-          direction: vertical
-          gap: md
-          type: stack
-        })
+        (emit THREAD_SCENE { phase: "composer", data: [], totalCount: 0, totalPages: 0, page: @entity.threadPage, draft: @entity.replyDraft, parentId: @entity.replyParentId, error: "", focusedRow: @entity.focusedRow })
       ;; Scoped to the row just created, not @config.threadRootId — a runtime-
       ;; scoped consumer (SET_THREAD_ROOT-driven, e.g. std-wiki's WikiComments)
       ;; never sets config.threadRootId, so that filter was permanently blank/
@@ -213,7 +203,7 @@ orbital ThreadPostOrbital {
           limit: @config.pageSize
           offset: 0
         })
-        (render-ui main { type: skeleton, variant: list, rows: 6 })
+        (emit THREAD_SCENE { phase: "loading", data: [], totalCount: 0, totalPages: 0, page: @entity.threadPage, draft: @entity.replyDraft, parentId: @entity.replyParentId, error: "", focusedRow: @entity.focusedRow })
       ReplyParentLoaded -> browsing
         (persist update ThreadPost {
           id: ?data.id
@@ -283,23 +273,15 @@ orbital ThreadPostOrbital {
           limit: @config.pageSize
           offset: 0
         })
-        (render-ui main { type: skeleton, variant: list, rows: 6 })
+        (emit THREAD_SCENE { phase: "loading", data: [], totalCount: 0, totalPages: 0, page: @entity.threadPage, draft: @entity.replyDraft, parentId: @entity.replyParentId, error: "", focusedRow: @entity.focusedRow })
       ;; replying.SUBMIT_REPLY -> browsing lands here before the persist
       ;; resolves; a failure must be caught here too, not just replying's twin arm.
       ThreadPostCreateFailed -> browsing
-        (render-ui main {
-          message: ?error
-          type: alert
-          variant: error
-        })
+        (emit THREAD_SCENE { phase: "failed", data: [], totalCount: 0, totalPages: 0, page: @entity.threadPage, draft: @entity.replyDraft, parentId: @entity.replyParentId, error: (default ?error ""), focusedRow: @entity.focusedRow })
       ;; replying.ThreadPostCreated -> browsing fires this same refetch; a
       ;; failure must be caught here too, not just loading's twin arm.
       ThreadPostLoadFailed -> error
-        (render-ui main {
-          message: ?error
-          type: alert
-          variant: error
-        })
+        (emit THREAD_SCENE { phase: "failed", data: [], totalCount: 0, totalPages: 0, page: @entity.threadPage, draft: @entity.replyDraft, parentId: @entity.replyParentId, error: (default ?error ""), focusedRow: @entity.focusedRow })
       SET_THREAD_ROOT -> loading
         (set @entity.replyRootId ?rootId)
         (set @entity.threadPage 1)
@@ -310,7 +292,7 @@ orbital ThreadPostOrbital {
           limit: @config.pageSize
           offset: 0
         })
-        (render-ui main { type: skeleton, variant: list, rows: 6 })
+        (emit THREAD_SCENE { phase: "loading", data: [], totalCount: 0, totalPages: 0, page: @entity.threadPage, draft: @entity.replyDraft, parentId: @entity.replyParentId, error: "", focusedRow: @entity.focusedRow })
     }
 
     state replying {
@@ -323,7 +305,7 @@ orbital ThreadPostOrbital {
           limit: @config.pageSize
           offset: 0
         })
-        (render-ui main { type: skeleton, variant: list, rows: 6 })
+        (emit THREAD_SCENE { phase: "loading", data: [], totalCount: 0, totalPages: 0, page: @entity.threadPage, draft: @entity.replyDraft, parentId: @entity.replyParentId, error: "", focusedRow: @entity.focusedRow })
       EDIT_REPLY -> replying
         (set @entity.replyDraft ?value)
       SUBMIT_REPLY -> browsing when (not (= (default @entity.replyDraft "") ""))
@@ -350,7 +332,7 @@ orbital ThreadPostOrbital {
           limit: @config.pageSize
           offset: 0
         })
-        (render-ui main { type: skeleton, variant: list, rows: 6 })
+        (emit THREAD_SCENE { phase: "loading", data: [], totalCount: 0, totalPages: 0, page: @entity.threadPage, draft: @entity.replyDraft, parentId: @entity.replyParentId, error: "", focusedRow: @entity.focusedRow })
       ;; Scoped to the row just created (?threadRootId, flat) — see the twin
       ;; arm in `browsing` for why.
       ThreadPostCreated -> browsing when (not (= (default ?parentId "") ""))
@@ -372,13 +354,9 @@ orbital ThreadPostOrbital {
           limit: @config.pageSize
           offset: 0
         })
-        (render-ui main { type: skeleton, variant: list, rows: 6 })
+        (emit THREAD_SCENE { phase: "loading", data: [], totalCount: 0, totalPages: 0, page: @entity.threadPage, draft: @entity.replyDraft, parentId: @entity.replyParentId, error: "", focusedRow: @entity.focusedRow })
       ThreadPostCreateFailed -> replying
-        (render-ui main {
-          message: ?error
-          type: alert
-          variant: error
-        })
+        (emit THREAD_SCENE { phase: "failed", data: [], totalCount: 0, totalPages: 0, page: @entity.threadPage, draft: @entity.replyDraft, parentId: @entity.replyParentId, error: (default ?error ""), focusedRow: @entity.focusedRow })
       SET_THREAD_ROOT -> loading
         (set @entity.replyRootId ?rootId)
         (set @entity.threadPage 1)
@@ -389,7 +367,7 @@ orbital ThreadPostOrbital {
           limit: @config.pageSize
           offset: 0
         })
-        (render-ui main { type: skeleton, variant: list, rows: 6 })
+        (emit THREAD_SCENE { phase: "loading", data: [], totalCount: 0, totalPages: 0, page: @entity.threadPage, draft: @entity.replyDraft, parentId: @entity.replyParentId, error: "", focusedRow: @entity.focusedRow })
     }
 
     state error {
@@ -402,7 +380,7 @@ orbital ThreadPostOrbital {
           limit: @config.pageSize
           offset: 0
         })
-        (render-ui main { type: skeleton, variant: list, rows: 6 })
+        (emit THREAD_SCENE { phase: "loading", data: [], totalCount: 0, totalPages: 0, page: @entity.threadPage, draft: @entity.replyDraft, parentId: @entity.replyParentId, error: "", focusedRow: @entity.focusedRow })
       SET_THREAD_ROOT -> loading
         (set @entity.replyRootId ?rootId)
         (set @entity.threadPage 1)
@@ -413,38 +391,22 @@ orbital ThreadPostOrbital {
           limit: @config.pageSize
           offset: 0
         })
-        (render-ui main { type: skeleton, variant: list, rows: 6 })
+        (emit THREAD_SCENE { phase: "loading", data: [], totalCount: 0, totalPages: 0, page: @entity.threadPage, draft: @entity.replyDraft, parentId: @entity.replyParentId, error: "", focusedRow: @entity.focusedRow })
     }
 
     emits {
-      SELECT -> external {
-        id : string
-        row : ThreadPostRow!
+      THREAD_SCENE -> external {
+        phase : "loading" | "list" | "composer" | "failed"!
+        data : [ThreadPost]!
+        totalCount : number!
+        totalPages : number!
+        page : number!
+        draft : string!
+        parentId : string!
+        error : string!
+        focusedRow : ThreadPostRow?
       }
-        @description "Indicates a post or reply has been chosen for interaction."
-        @synonyms "choose, highlight, focus, activate"
-        @tier "domain"
-      REPLY {
-        parentId : string
-        parentNodeId : string
-        content : string
-      }
-        @description "Indicates a new reply has been created and added to the thread."
-        @synonyms "add, post, respond, submit"
-        @tier "domain"
-      EDIT_REPLY {
-        value : string!
-      }
-        @description "Indicates a reply has been modified."
-        @synonyms "update, change, modify"
-        @tier "presentation"
-      SUBMIT_REPLY
-        @description "Signals the composed draft should be persisted as a new post — the draft is read from the entity frame (@entity.content), so bare buttons can emit it."
-        @synonyms "post, send, add, publish"
-        @tier "domain"
-      CANCEL_REPLY
-        @description "Indicates a reply creation was aborted by the user."
-        @synonyms "abort, dismiss, undo, cancel"
+        @description "The thread changed: the phase (loading, list, composer or failed), the page's posts with their replies, the counts, the page, the reply draft and the post it answers, the failure text and the focused row, for a view to draw."
         @tier "presentation"
       ThreadPostLoaded {
         data : [ThreadPost]!
@@ -484,6 +446,17 @@ orbital ThreadPostOrbital {
     }
 
     listens {
+      ThreadPostBrowse.SELECT_PRESSED -> SELECT
+      ThreadPostBrowse.REPLY_PRESSED -> REPLY
+      ThreadPostBrowse.EDIT_REPLY_PRESSED -> EDIT_REPLY
+      ThreadPostBrowse.SUBMIT_REPLY_PRESSED -> SUBMIT_REPLY
+      ThreadPostBrowse.CANCEL_REPLY_PRESSED -> CANCEL_REPLY
+      ThreadPostBrowse.PAGE_PRESSED -> REFETCH_PAGE
+      ThreadPostRasm.SELECT_PRESSED -> SELECT
+      ThreadPostRasm.REPLY_PRESSED -> REPLY
+      ThreadPostRasm.SUBMIT_REPLY_PRESSED -> SUBMIT_REPLY
+      ThreadPostRasm.CANCEL_REPLY_PRESSED -> CANCEL_REPLY
+      ThreadPostRasm.PAGE_PRESSED -> REFETCH_PAGE
       REFETCH_PAGE {
         page : number!
       }
@@ -583,6 +556,182 @@ orbital ThreadPostOrbital {
         @description "When on, every post created in this thread also stores its thread root as the task it comments on, so a search hit on the post can open that task."
         @synonyms "task comments, comment on task, task thread"
         @tier "domain"
+    }
+  }
+
+  trait ThreadPostBrowse -> @rebindable ThreadPost {
+    @description "The web view of std-thread: draws the scene ThreadPostModel announces as a skeleton, the post list with its pager, the reply composer or an error alert, and hands the person's presses back to the model."
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      THREAD_SCENE -> idle when (= ?phase "loading")
+        (set @entity.threadPage ?page)
+        (set @entity.replyDraft ?draft)
+        (set @entity.replyParentId ?parentId)
+        (if (!= ?focusedRow null) (set @entity.focusedRow ?focusedRow) null)
+        (render-ui main { type: skeleton, variant: list, rows: 6 })
+      THREAD_SCENE -> idle when (and (= ?phase "list") (> ?totalPages 1))
+        (set @entity.threadPage ?page)
+        (set @entity.replyDraft ?draft)
+        (set @entity.replyParentId ?parentId)
+        (if (!= ?focusedRow null) (set @entity.focusedRow ?focusedRow) null)
+        (render-ui main <Stack direction={vertical} gap={md}>
+          {@config.bodyContent}
+          <Pagination currentPage={@entity.threadPage} totalPages={?totalPages} pageChangeEvent={PAGE_CLICK} showPageSize={false} />
+        </Stack>)
+      THREAD_SCENE -> idle when (and (= ?phase "list") (<= ?totalPages 1))
+        (set @entity.threadPage ?page)
+        (set @entity.replyDraft ?draft)
+        (set @entity.replyParentId ?parentId)
+        (if (!= ?focusedRow null) (set @entity.focusedRow ?focusedRow) null)
+        (render-ui main <Stack direction={vertical} gap={md}>
+          {@config.bodyContent}
+        </Stack>)
+      THREAD_SCENE -> idle when (= ?phase "composer")
+        (set @entity.threadPage ?page)
+        (set @entity.replyDraft ?draft)
+        (set @entity.replyParentId ?parentId)
+        (if (!= ?focusedRow null) (set @entity.focusedRow ?focusedRow) null)
+        (render-ui main {
+          children: [{
+            content: (i18n/t "writeReply")
+            type: typography
+            variant: h4
+          }, {
+            aria-label: (i18n/t "yourReplyLabel")
+            onChange: EDIT_REPLY
+            placeholder: (i18n/t "yourReply")
+            type: textarea
+            value: @entity.replyDraft
+          }, {
+            children: [{
+              action: SUBMIT_REPLY
+              icon: send
+              label: (i18n/t "submit")
+              type: button
+              variant: primary
+            }, {
+              action: CANCEL_REPLY
+              label: (i18n/t "cancel")
+              type: button
+              variant: secondary
+            }]
+            direction: horizontal
+            gap: sm
+            type: stack
+          }]
+          direction: vertical
+          gap: md
+          type: stack
+        })
+      THREAD_SCENE -> idle when (= ?phase "failed")
+        (render-ui main {
+          message: ?error
+          type: alert
+          variant: error
+        })
+      SELECT -> idle
+        (emit SELECT_PRESSED { id: ?id, row: ?row })
+      REPLY -> idle
+        (emit REPLY_PRESSED { parentId: ?parentId, parentNodeId: ?parentNodeId, content: ?content })
+      EDIT_REPLY -> idle
+        (set @entity.replyDraft ?value)
+        (emit EDIT_REPLY_PRESSED { value: ?value })
+      SUBMIT_REPLY -> idle
+        (emit SUBMIT_REPLY_PRESSED {})
+      CANCEL_REPLY -> idle
+        (emit CANCEL_REPLY_PRESSED {})
+      PAGE_CLICK -> idle
+        (emit PAGE_PRESSED { page: ?page })
+    }
+
+    listens {
+      ThreadPostModel.THREAD_SCENE -> THREAD_SCENE
+      THREAD_SCENE {
+        phase : "loading" | "list" | "composer" | "failed"!
+        data : [ThreadPost]!
+        totalCount : number!
+        totalPages : number!
+        page : number!
+        draft : string!
+        parentId : string!
+        error : string!
+        focusedRow : ThreadPostRow?
+      }
+        @description "The scene to draw."
+        @tier "presentation"
+      SELECT {
+        id : string
+        row : ThreadPostRow!
+      }
+        @description "A post or reply has been chosen for interaction."
+        @synonyms "choose, highlight, focus, activate"
+        @tier "domain"
+      REPLY {
+        parentId : string
+        parentNodeId : string
+        content : string
+      }
+        @description "A reply was asked for, or composed inline."
+        @synonyms "new reply, post added, response received"
+        @tier "domain"
+      EDIT_REPLY {
+        value : string!
+      }
+        @description "The reply text changed."
+        @synonyms "update, change, revise"
+        @tier "presentation"
+      SUBMIT_REPLY
+        @description "The composed reply was submitted — the draft is read from the entity frame, no payload required."
+        @synonyms "post, send, add, submit"
+        @tier "domain"
+      CANCEL_REPLY
+        @description "The composed reply was abandoned."
+        @synonyms "abort, dismiss, undo, close"
+        @tier "domain"
+      PAGE_CLICK {
+        page : number!
+      }
+        @description "A page was chosen on the pager."
+        @tier "presentation"
+    }
+
+    emits {
+      SELECT_PRESSED -> external {
+        id : string
+        row : ThreadPostRow!
+      }
+        @description "The person chose a post; ThreadPostModel answers SELECT."
+        @tier "presentation"
+      REPLY_PRESSED -> external {
+        parentId : string
+        parentNodeId : string
+        content : string
+      }
+        @description "The person asked to reply, or sent an inline reply; ThreadPostModel answers REPLY."
+        @tier "presentation"
+      EDIT_REPLY_PRESSED -> external {
+        value : string!
+      }
+        @description "The person edited the reply text; ThreadPostModel answers EDIT_REPLY."
+        @tier "presentation"
+      SUBMIT_REPLY_PRESSED -> external {
+      }
+        @description "The person submitted the reply; ThreadPostModel answers SUBMIT_REPLY."
+        @tier "presentation"
+      CANCEL_REPLY_PRESSED -> external {
+      }
+        @description "The person cancelled the reply; ThreadPostModel answers CANCEL_REPLY."
+        @tier "presentation"
+      PAGE_PRESSED -> external {
+        page : number!
+      }
+        @description "The person chose a page; ThreadPostModel answers REFETCH_PAGE."
+        @tier "presentation"
+    }
+
+    config {
       tableLook : "dense" | "spacious" | "striped" | "borderless" | "card-rows" = dense
         @label "Table look"
         @description "Layer 2 visual treatment for the data table rendered by this atom."
@@ -688,5 +837,362 @@ orbital ThreadPostOrbital {
     }
   }
 
-  page "/threadposts" as ThreadPostBrowsePage -> ThreadPostBrowse
+  trait ThreadPostRasm -> ThreadPostRasmView [client] {
+    @description "The Rasm view of std-thread: paints the scene ThreadPostModel announces in the rect RASM_PLACE gives it. A list paints each top-level post as a card (author, content, vote count, a Reply button) with its replies indented as smaller cards below it, then a previous and next pager when there is more than one page; pressing a card hands SELECT_PRESSED, Reply hands REPLY_PRESSED, the pager hands PAGE_PRESSED. Loading paints a caption, a failure paints its text, and the composer paints the heading, the draft read-only and Submit and Cancel (SUBMIT_REPLY_PRESSED, CANCEL_REPLY_PRESSED). RASM_EXTENT reports the laid-out height; rtl mirrors the cards, the indent and the buttons. Looks (prefix `lookSet`, default thread): thread/post/<idle|hovered>, thread/author/idle, thread/caption/idle and thread/button/<idle|hovered|pressed|disabled>, each falling back to stack/card/idle or text/body/idle."
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      THREAD_SCENE -> ready
+        (set @entity.phase ?phase)
+        (set @entity.data ?data)
+        (set @entity.totalCount ?totalCount)
+        (set @entity.totalPages ?totalPages)
+        (set @entity.page ?page)
+        (set @entity.draft ?draft)
+        (set @entity.parentId ?parentId)
+        (set @entity.error ?error)
+        (set @entity.pressed "")
+        (set @entity.paints (+ @entity.paints 1))
+        (emit THREAD_PAINT { n: @entity.paints })
+      RASM_THEME -> ready
+        (set @entity.looks ?looks)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit THREAD_PAINT { n: @entity.paints })
+      RASM_DIRECTION -> ready
+        (set @entity.dir ?direction)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit THREAD_PAINT { n: @entity.paints })
+      RASM_PLACE -> ready when (array/some ?placed (fn p (= @p.id @config.id)))
+        (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) null @mine.rect)))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit THREAD_PAINT { n: @entity.paints })
+      RASM_PLACE -> ready when (not (array/some ?placed (fn p (= @p.id @config.id))))
+      RASM_MEASURED -> ready when (array/some ?items (fn it (and (str/startsWith @it.id (str/concat @config.id ":")) (!= (object/get @entity.heights @it.id -1) @it.height))))
+        (set @entity.heights (array/reduce ?items @entity.heights (fn acc it (if (str/startsWith @it.id (str/concat @config.id ":")) (object/set @acc @it.id @it.height) @acc))))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit THREAD_PAINT { n: @entity.paints })
+      RASM_MEASURED -> ready when (not (array/some ?items (fn it (and (str/startsWith @it.id (str/concat @config.id ":")) (!= (object/get @entity.heights @it.id -1) @it.height)))))
+      RASM_FOCUS -> ready
+        (set @entity.focus ?id)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit THREAD_PAINT { n: @entity.paints })
+      RASM_POINTER -> ready when (and (= ?kind "enter") (str/startsWith ?id (str/concat @config.id ":")))
+        (set @entity.hover ?id)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit THREAD_PAINT { n: @entity.paints })
+      RASM_POINTER -> ready when (and (= ?kind "leave") (= @entity.hover ?id))
+        (set @entity.hover "")
+        (set @entity.paints (+ @entity.paints 1))
+        (emit THREAD_PAINT { n: @entity.paints })
+      RASM_POINTER -> ready when (and (= ?kind "down") (str/startsWith ?id (str/concat @config.id ":")))
+        (set @entity.pressed ?id)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit THREAD_PAINT { n: @entity.paints })
+      RASM_POINTER -> ready when (and (= ?kind "up") (!= @entity.pressed "") (= @entity.pressed ?id))
+        (set @entity.pressed "")
+        (set @entity.paints (+ @entity.paints 1))
+        (emit THREAD_PAINT { n: @entity.paints })
+        (emit THREAD_ACT { id: ?id })
+      RASM_POINTER -> ready when (and (= ?kind "up") (!= @entity.pressed "") (!= @entity.pressed ?id))
+        (set @entity.pressed "")
+        (set @entity.paints (+ @entity.paints 1))
+        (emit THREAD_PAINT { n: @entity.paints })
+      RASM_ACTIVATE -> ready when (str/startsWith ?id (str/concat @config.id ":"))
+        (emit THREAD_ACT { id: ?id })
+      RASM_ACTIVATE -> ready when (not (str/startsWith ?id (str/concat @config.id ":")))
+      THREAD_ACT -> ready
+        (let (
+            (hit ?id)
+            (all (array/flatten (array/map @entity.data (fn p (array/concat [@p] (default @p.replies []))))))
+            (rep (array/find @all (fn p (= (str/concat @config.id ":reply:" @p.id) @hit))))
+            (sel (array/find @all (fn p (= (str/concat @config.id ":post:" @p.id) @hit))))
+          )
+          (do
+            (if (and (= @entity.phase "list") (!= @rep null)) (emit REPLY_PRESSED { parentId: @rep.id, parentNodeId: @rep.id, content: "" }) null)
+            (if (and (= @entity.phase "list") (!= @sel null)) (emit SELECT_PRESSED { id: @sel.id, row: { id: @sel.id, parentId: @sel.parentId, threadRootId: (default @sel.threadRootId ""), authorId: (default @sel.authorId ""), authorName: (default @sel.authorName ""), content: (default @sel.content ""), createdAt: (default @sel.createdAt ""), voteCount: (default @sel.voteCount 0), replyCount: (default @sel.replyCount 0) } }) null)
+            (if (and (= @entity.phase "list") (and (= @hit (str/concat @config.id ":prev")) (> @entity.page 1))) (emit PAGE_PRESSED { page: (- @entity.page 1) }) null)
+            (if (and (= @entity.phase "list") (and (= @hit (str/concat @config.id ":next")) (< @entity.page @entity.totalPages))) (emit PAGE_PRESSED { page: (+ @entity.page 1) }) null)
+            (if (and (= @entity.phase "composer") (= @hit (str/concat @config.id ":submit"))) (emit SUBMIT_REPLY_PRESSED {}) null)
+            (if (and (= @entity.phase "composer") (= @hit (str/concat @config.id ":cancel"))) (emit CANCEL_REPLY_PRESSED {}) null)))
+      THREAD_PAINT -> ready
+        (let (
+            (r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 }))
+            (rtl (= @entity.dir "rtl"))
+            (pid @config.id)
+            (lk @entity.looks)
+            (ls @config.lookSet)
+            (base (default (object/get @lk "text/body/idle" null) {}))
+            (cap (default (object/get @lk (str/concat @ls "/caption/idle") null) @base))
+            (head (default (object/get @lk (str/concat @ls "/author/idle") null) @base))
+            (cardIdle (default (object/get @lk (str/concat @ls "/post/idle") null) (default (object/get @lk "stack/card/idle" null) @base)))
+            (cardHov (default (object/get @lk (str/concat @ls "/post/hovered") null) @cardIdle))
+            (bIdle (default (object/get @lk (str/concat @ls "/button/idle") null) @base))
+            (bHov (default (object/get @lk (str/concat @ls "/button/hovered") null) @bIdle))
+            (bPress (default (object/get @lk (str/concat @ls "/button/pressed") null) @bHov))
+            (bOff (default (object/get @lk (str/concat @ls "/button/disabled") null) @bIdle))
+            (al (if @rtl "right" "left"))
+            (ex (if @rtl (+ @r.x @r.w) @r.x))
+          )
+          (if (<= @r.w 0)
+            (emit RASM_PAINT { n: ?n, id: @config.id, z: @config.z, nodes: [], texts: [] })
+            (if (= @entity.phase "loading")
+              (do
+                (let ((tx : [RasmText] [{ id: (str/concat @pid ":loading"), key: @config.loadingKey, text: null, x: @ex, y: @r.y, z: @config.z, align: @al, baseline: "top", wrap: false, measure: false, color: @cap.textColor, font: @cap.font, spring: @cap.spring, role: "text" }])) (emit RASM_PAINT { n: ?n, id: @config.id, z: @config.z, nodes: [], texts: @tx }))
+                (emit RASM_EXTENT { n: ?n, id: @config.id, w: @r.w, h: @config.lineH }))
+              (if (= @entity.phase "failed")
+                (let ((eh (default (object/get @entity.heights (str/concat @pid ":error") null) @config.lineH)))
+                  (do
+                    (let ((tx : [RasmText] [{ id: (str/concat @pid ":error"), text: @entity.error, x: @ex, y: @r.y, z: @config.z, align: @al, baseline: "top", width: @r.w, wrap: true, measure: true, color: @base.textColor, font: @base.font, spring: @base.spring, role: "text" }])) (emit RASM_PAINT { n: ?n, id: @config.id, z: @config.z, nodes: [], texts: @tx }))
+                    (emit RASM_EXTENT { n: ?n, id: @config.id, w: @r.w, h: @eh })))
+                (if (= @entity.phase "composer")
+                  (let (
+                      (dh (default (object/get @entity.heights (str/concat @pid ":draft") null) @config.lineH))
+                      (yDraft (+ @r.y (+ @config.lineH @config.gap)))
+                      (yBtn (+ @yDraft (+ @dh @config.gap)))
+                      (sx (if @rtl (- (+ @r.x @r.w) @config.btnW) @r.x))
+                      (cx (if @rtl (- (+ @r.x @r.w) (+ @config.btnW (+ @config.gap @config.btnW))) (+ @r.x (+ @config.btnW @config.gap))))
+                      (sid (str/concat @pid ":submit"))
+                      (kid (str/concat @pid ":cancel"))
+                      (sL (if (= @entity.pressed @sid) @bPress (if (or (= @entity.hover @sid) (= @entity.focus @sid)) @bHov @bIdle)))
+                      (kL (if (= @entity.pressed @kid) @bPress (if (or (= @entity.hover @kid) (= @entity.focus @kid)) @bHov @bIdle)))
+                    )
+                    (let ((tx : [RasmText] [
+                          { id: (str/concat @pid ":heading"), key: @config.writeKey, text: null, x: @ex, y: @r.y, z: @config.z, align: @al, baseline: "top", width: @r.w, wrap: false, measure: false, color: @head.textColor, font: @head.font, spring: @head.spring, role: "heading", level: 4 },
+                          { id: (str/concat @pid ":draft"), key: (if (= @entity.draft "") @config.draftKey null), text: (if (= @entity.draft "") null @entity.draft), x: @ex, y: @yDraft, z: @config.z, align: @al, baseline: "top", width: @r.w, wrap: true, measure: true, color: @base.textColor, font: @base.font, spring: @base.spring, role: "text" },
+                          { id: (str/concat @sid ":label"), key: @config.submitKey, text: null, x: (+ @sx (/ @config.btnW 2)), y: (+ @yBtn (/ @config.btnH 2)), z: @config.z, align: "center", baseline: "middle", wrap: false, measure: false, color: @sL.textColor, font: @sL.font, spring: @sL.spring, role: "text" },
+                          { id: (str/concat @kid ":label"), key: @config.cancelKey, text: null, x: (+ @cx (/ @config.btnW 2)), y: (+ @yBtn (/ @config.btnH 2)), z: @config.z, align: "center", baseline: "middle", wrap: false, measure: false, color: @kL.textColor, font: @kL.font, spring: @kL.spring, role: "text" }
+                    ])) (do
+                      (emit RASM_PAINT {
+                        n: ?n
+                        id: @config.id
+                        z: @config.z
+                        nodes: [
+                          { type: draw-shape, id: @sid, shape: rect, anchor: "top-left", position: { x: @sx, y: @yBtn, z: @config.z }, width: @config.btnW, height: @config.btnH, fill: (default @sL.fill null), stroke: (default @sL.stroke null), strokeWidth: (default @sL.strokeWidth 0), corners: (default @sL.corners { radius: [8, 8, 8, 8], kind: "round" }), shadow: @sL.shadow, spring: @sL.spring, backdrop: @sL.backdrop, hit: true, semantic: { role: "button", labelledBy: (str/concat @sid ":label"), disabled: false, order: 0, focused: (= @entity.focus @sid) } },
+                          { type: draw-shape, id: @kid, shape: rect, anchor: "top-left", position: { x: @cx, y: @yBtn, z: @config.z }, width: @config.btnW, height: @config.btnH, fill: (default @kL.fill null), stroke: (default @kL.stroke null), strokeWidth: (default @kL.strokeWidth 0), corners: (default @kL.corners { radius: [8, 8, 8, 8], kind: "round" }), shadow: @kL.shadow, spring: @kL.spring, backdrop: @kL.backdrop, hit: true, semantic: { role: "button", labelledBy: (str/concat @kid ":label"), disabled: false, order: 1, focused: (= @entity.focus @kid) } }
+                        ]
+                        texts: @tx
+                      })
+                      (emit RASM_EXTENT { n: ?n, id: @config.id, w: @r.w, h: (- (+ @yBtn @config.btnH) @r.y) }))))
+                  (let (
+                      (flat (array/flatten (array/map @entity.data (fn p (array/concat [{ post: @p, depth: 0 }] (array/map (default @p.replies []) (fn q { post: @q, depth: 1 })))))))
+                      (acc (array/reduce @flat { rows: [], y: @r.y } (fn a it (let (
+                          (ch (default (object/get @entity.heights (str/concat @pid ":c:" @it.post.id) null) @config.lineH))
+                          (h (+ (* 2 @config.pad) (+ @config.lineH (+ @ch (+ @config.capH (+ @config.gap @config.btnH))))))
+                        )
+                        (object/set (object/set @a "rows" (array/append @a.rows { post: @it.post, depth: @it.depth, y: @a.y, h: @h })) "y" (+ @a.y (+ @h @config.gap)))))))
+                      (rows @acc.rows)
+                      (yEnd @acc.y)
+                      (paged (> @entity.totalPages 1))
+                      (prevId (str/concat @pid ":prev"))
+                      (nextId (str/concat @pid ":next"))
+                      (canPrev (> @entity.page 1))
+                      (canNext (< @entity.page @entity.totalPages))
+                      (px (if @rtl (- (+ @r.x @r.w) @config.btnW) @r.x))
+                      (nx (if @rtl (- (+ @r.x @r.w) (+ @config.btnW (+ @config.gap @config.btnW))) (+ @r.x (+ @config.btnW @config.gap))))
+                      (pL (if (not @canPrev) @bOff (if (= @entity.pressed @prevId) @bPress (if (or (= @entity.hover @prevId) (= @entity.focus @prevId)) @bHov @bIdle))))
+                      (nL (if (not @canNext) @bOff (if (= @entity.pressed @nextId) @bPress (if (or (= @entity.hover @nextId) (= @entity.focus @nextId)) @bHov @bIdle))))
+                      (rowNodes : [node] (array/flatten (array/map @rows (fn row (let (
+                          (ind (* @row.depth @config.indent))
+                          (cx (if @rtl @r.x (+ @r.x @ind)))
+                          (cw (- @r.w @ind))
+                          (qid @row.post.id)
+                          (cardId (str/concat @pid ":post:" @qid))
+                          (rid (str/concat @pid ":reply:" @qid))
+                          (cL (if (= @entity.hover @cardId) @cardHov @cardIdle))
+                          (rL (if (= @entity.pressed @rid) @bPress (if (or (= @entity.hover @rid) (= @entity.focus @rid)) @bHov @bIdle)))
+                          (rx (if @rtl (- (+ @cx @cw) (+ @config.pad @config.btnW)) (+ @cx @config.pad)))
+                          (ry (- (+ @row.y @row.h) (+ @config.pad @config.btnH)))
+                        )
+                        [{ type: draw-shape, id: @cardId, shape: rect, anchor: "top-left", position: { x: @cx, y: @row.y, z: @config.z }, width: @cw, height: @row.h, fill: (default @cL.fill null), stroke: (default @cL.stroke null), strokeWidth: (default @cL.strokeWidth 0), corners: (default @cL.corners { radius: [10, 10, 10, 10], kind: "round" }), shadow: @cL.shadow, spring: @cL.spring, backdrop: @cL.backdrop, hit: true, semantic: { role: "button", labelledBy: (str/concat @cardId ":name"), disabled: false, order: 0, focused: (= @entity.focus @cardId) } },
+                         { type: draw-shape, id: @rid, shape: rect, anchor: "top-left", position: { x: @rx, y: @ry, z: (+ @config.z 1) }, width: @config.btnW, height: @config.btnH, fill: (default @rL.fill null), stroke: (default @rL.stroke null), strokeWidth: (default @rL.strokeWidth 0), corners: (default @rL.corners { radius: [8, 8, 8, 8], kind: "round" }), shadow: @rL.shadow, spring: @rL.spring, backdrop: @rL.backdrop, hit: true, semantic: { role: "button", labelledBy: (str/concat @rid ":label"), disabled: false, order: 0, focused: (= @entity.focus @rid) } }])))))
+                      (rowTexts : [RasmText] (array/flatten (array/map @rows (fn row (let (
+                          (ind (* @row.depth @config.indent))
+                          (cx (if @rtl @r.x (+ @r.x @ind)))
+                          (cw (- @r.w @ind))
+                          (qid @row.post.id)
+                          (rid (str/concat @pid ":reply:" @qid))
+                          (tx (if @rtl (- (+ @cx @cw) @config.pad) (+ @cx @config.pad)))
+                          (tw (- @cw (* 2 @config.pad)))
+                          (ch (default (object/get @entity.heights (str/concat @pid ":c:" @qid) null) @config.lineH))
+                          (rL (if (= @entity.pressed @rid) @bPress (if (or (= @entity.hover @rid) (= @entity.focus @rid)) @bHov @bIdle)))
+                          (rx (if @rtl (- (+ @cx @cw) (+ @config.pad @config.btnW)) (+ @cx @config.pad)))
+                          (ry (- (+ @row.y @row.h) (+ @config.pad @config.btnH)))
+                        )
+                        [{ id: (str/concat @pid ":post:" @qid ":name"), text: (default @row.post.authorName ""), x: @tx, y: (+ @row.y @config.pad), z: (+ @config.z 1), align: @al, baseline: "top", width: @tw, wrap: false, measure: false, color: @head.textColor, font: @head.font, spring: @head.spring, role: "heading", level: 4 },
+                         { id: (str/concat @pid ":c:" @qid), text: (default @row.post.content ""), x: @tx, y: (+ @row.y (+ @config.pad @config.lineH)), z: (+ @config.z 1), align: @al, baseline: "top", width: @tw, wrap: true, measure: true, color: @base.textColor, font: @base.font, spring: @base.spring, role: "text" },
+                         { id: (str/concat @pid ":v:" @qid), text: (str/concat "" (default @row.post.voteCount 0)), x: @tx, y: (+ @row.y (+ @config.pad (+ @config.lineH (+ @ch @config.gap)))), z: (+ @config.z 1), align: @al, baseline: "top", wrap: false, measure: false, color: @cap.textColor, font: @cap.font, spring: @cap.spring, role: "text" },
+                         { id: (str/concat @rid ":label"), key: @config.replyKey, text: null, x: (+ @rx (/ @config.btnW 2)), y: (+ @ry (/ @config.btnH 2)), z: (+ @config.z 2), align: "center", baseline: "middle", wrap: false, measure: false, color: @rL.textColor, font: @rL.font, spring: @rL.spring, role: "text" }])))))
+                      (pagerNodes : [node] (if @paged [{ type: draw-shape, id: @prevId, shape: rect, anchor: "top-left", position: { x: @px, y: @yEnd, z: @config.z }, width: @config.btnW, height: @config.btnH, fill: (default @pL.fill null), stroke: (default @pL.stroke null), strokeWidth: (default @pL.strokeWidth 0), corners: (default @pL.corners { radius: [8, 8, 8, 8], kind: "round" }), shadow: @pL.shadow, spring: @pL.spring, backdrop: @pL.backdrop, hit: @canPrev, semantic: { role: "button", labelledBy: (str/concat @prevId ":label"), disabled: (not @canPrev), order: 0, focused: (= @entity.focus @prevId) } }, { type: draw-shape, id: @nextId, shape: rect, anchor: "top-left", position: { x: @nx, y: @yEnd, z: @config.z }, width: @config.btnW, height: @config.btnH, fill: (default @nL.fill null), stroke: (default @nL.stroke null), strokeWidth: (default @nL.strokeWidth 0), corners: (default @nL.corners { radius: [8, 8, 8, 8], kind: "round" }), shadow: @nL.shadow, spring: @nL.spring, backdrop: @nL.backdrop, hit: @canNext, semantic: { role: "button", labelledBy: (str/concat @nextId ":label"), disabled: (not @canNext), order: 1, focused: (= @entity.focus @nextId) } }] []))
+                      (pagerTexts : [RasmText] (if @paged [{ id: (str/concat @prevId ":label"), key: @config.prevKey, text: null, x: (+ @px (/ @config.btnW 2)), y: (+ @yEnd (/ @config.btnH 2)), z: (+ @config.z 1), align: "center", baseline: "middle", wrap: false, measure: false, color: @pL.textColor, font: @pL.font, spring: @pL.spring, role: "text" }, { id: (str/concat @nextId ":label"), key: @config.nextKey, text: null, x: (+ @nx (/ @config.btnW 2)), y: (+ @yEnd (/ @config.btnH 2)), z: (+ @config.z 1), align: "center", baseline: "middle", wrap: false, measure: false, color: @nL.textColor, font: @nL.font, spring: @nL.spring, role: "text" }, { id: (str/concat @pid ":pages"), text: (str/concat "" @entity.page " / " @entity.totalPages), x: (if @rtl (+ @r.x (+ @config.btnW (+ @config.gap (+ @config.btnW @config.gap)))) (+ @r.x (+ @config.btnW (+ @config.gap (+ @config.btnW @config.gap))))), y: (+ @yEnd (/ @config.btnH 2)), z: (+ @config.z 1), align: @al, baseline: "middle", wrap: false, measure: false, color: @cap.textColor, font: @cap.font, spring: @cap.spring, role: "text" }] []))
+                    )
+                    (do
+                      (emit RASM_PAINT { n: ?n, id: @config.id, z: @config.z, nodes: (array/concat @rowNodes @pagerNodes), texts: (array/concat @rowTexts @pagerTexts) })
+                      (emit RASM_EXTENT { n: ?n, id: @config.id, w: @r.w, h: (- (+ @yEnd (if @paged @config.btnH 0)) @r.y) }))))))))
+    }
+
+    listens {
+      ThreadPostModel.THREAD_SCENE -> THREAD_SCENE
+      THREAD_SCENE {
+        phase : "loading" | "list" | "composer" | "failed"!
+        data : [ThreadPost]!
+        totalCount : number!
+        totalPages : number!
+        page : number!
+        draft : string!
+        parentId : string!
+        error : string!
+        focusedRow : ThreadPostRow?
+      }
+        @description "The scene to paint."
+        @tier "presentation"
+      RASM_THEME { name : string!  looks : Map string RasmLook! }
+        @description "Store the looks and repaint."
+      RASM_DIRECTION { direction : "ltr" | "rtl"! }
+        @description "The surface's reading direction: rtl mirrors the cards, the indent and the buttons."
+      RASM_PLACE { placed : [RasmPlaced]!  n : number }
+        @description "Take this atom's rect when it is placed and repaint."
+      RASM_MEASURED { items : [RasmMeasureItem]! }
+        @description "Store the measured heights of the post contents, the draft and the failure text and lay out again."
+      RASM_FOCUS { id : string! }
+        @description "Mark the focused control and repaint."
+      RASM_POINTER { kind : "down" | "up" | "enter" | "leave" | "move"!  id : string!  x : number!  y : number! }
+        @description "Enter and leave set the hovered control, down arms a control, and an up on the armed control presses it."
+      RASM_ACTIVATE { id : string! }
+        @description "A keyboard or assistive-technology activate on a control presses it."
+    }
+
+    emits {
+      THREAD_PAINT -> internal {
+        n : number!
+      }
+        @description "Repaint from the stored scene, rect, looks and measured heights."
+        @tier "internal"
+      THREAD_ACT -> internal {
+        id : string!
+      }
+        @description "A control was pressed or activated: answer it with the matching press event."
+        @tier "internal"
+      RASM_PAINT -> external {
+        n : number!
+        id : string!
+        z : number!
+        nodes : [node]!
+        texts : [RasmText]!
+      }
+        @description "The post cards with their hit rects, the pager and composer buttons, and the literal and keyed texts."
+        @tier "primary"
+      RASM_EXTENT -> external {
+        n : number!
+        id : string!
+        w : number!
+        h : number!
+      }
+        @description "The total height of the laid-out thread after each layout; a parent stack sizes this atom by it."
+        @tier "primary"
+      SELECT_PRESSED -> external {
+        id : string
+        row : ThreadPostRow!
+      }
+        @description "The person pressed a post card; ThreadPostModel answers SELECT."
+        @tier "presentation"
+      REPLY_PRESSED -> external {
+        parentId : string
+        parentNodeId : string
+        content : string
+      }
+        @description "The person pressed a post's Reply button; ThreadPostModel opens the composer."
+        @tier "presentation"
+      SUBMIT_REPLY_PRESSED -> external {
+      }
+        @description "The person pressed Submit on the composer; ThreadPostModel answers SUBMIT_REPLY."
+        @tier "presentation"
+      CANCEL_REPLY_PRESSED -> external {
+      }
+        @description "The person pressed Cancel on the composer; ThreadPostModel answers CANCEL_REPLY."
+        @tier "presentation"
+      PAGE_PRESSED -> external {
+        page : number!
+      }
+        @description "The person pressed Previous or Next; ThreadPostModel answers REFETCH_PAGE."
+        @tier "presentation"
+    }
+
+    config {
+      id : string = "thread"
+        @label "Id"
+        @description "The thread's paint id: its RASM_PLACE key, measure ids and control id prefix."
+        @tier "presentation"
+      lookSet : string = "thread"
+        @label "Look set"
+        @description "The look prefix: <lookSet>/post, author, caption and button states, each falling back to stack/card/idle or text/body/idle."
+        @tier "presentation"
+      z : number = 0
+        @label "Z"
+        @description "Paint order on the surface."
+        @tier "presentation"
+      loadingKey : MessageKey = "loading"
+        @label "Loading key"
+        @description "The catalog key painted while the thread loads."
+        @tier "presentation"
+      writeKey : MessageKey = "writeReply"
+        @label "Composer heading key"
+        @description "The catalog key of the composer heading."
+        @tier "presentation"
+      draftKey : MessageKey = "yourReply"
+        @label "Draft placeholder key"
+        @description "The catalog key painted while the draft is empty."
+        @tier "presentation"
+      submitKey : MessageKey = "submit"
+        @label "Submit key"
+        @description "The catalog key of the composer Submit button."
+        @tier "presentation"
+      cancelKey : MessageKey = "cancel"
+        @label "Cancel key"
+        @description "The catalog key of the composer Cancel button."
+        @tier "presentation"
+      replyKey : MessageKey = "reply"
+        @label "Reply key"
+        @description "The catalog key of each post's Reply button."
+        @tier "presentation"
+      prevKey : MessageKey = "previous"
+        @label "Previous key"
+        @description "The catalog key of the pager's previous button."
+        @tier "presentation"
+      nextKey : MessageKey = "next"
+        @label "Next key"
+        @description "The catalog key of the pager's next button."
+        @tier "presentation"
+      indent : number = 24
+        @label "Reply indent"
+        @description "How far in px a reply card is indented from its post."
+        @tier "presentation"
+      pad : number = 12
+        @label "Padding"
+        @description "Space between a card edge and its content in px."
+        @tier "presentation"
+      gap : number = 8
+        @label "Gap"
+        @description "The px between cards, texts and buttons."
+        @tier "presentation"
+      lineH : number = 24
+        @label "Line height"
+        @description "The px one line takes, and a wrapping text takes until the canvas has measured it."
+        @tier "presentation"
+      capH : number = 20
+        @label "Caption height"
+        @description "The px the vote caption takes."
+        @tier "presentation"
+      btnW : number = 120
+        @label "Button width"
+        @description "The width in px of the Reply, pager and composer buttons."
+        @tier "presentation"
+      btnH : number = 40
+        @label "Button height"
+        @description "The height in px of the Reply, pager and composer buttons."
+        @tier "presentation"
+    }
+  }
+
+  page "/threadposts" as ThreadPostBrowsePage -> ThreadPostModel, ThreadPostBrowse, ThreadPostRasm
 }

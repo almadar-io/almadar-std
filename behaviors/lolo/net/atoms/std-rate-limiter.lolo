@@ -1,7 +1,7 @@
 app std-rate-limiter [
-  version: "1.0.0",
+  version: "1.1.0",
   locales: [en, ar, sl],
-  description: "std-rate-limiter as a Function"
+  description: "std-rate-limiter as a Function: a fixed-window rate limiter split into a model and two views. RateBucketRateLimiterModel counts requests against the bucket, answers each with ADMITTED or THROTTLED, refuses a non-positive limit, reopens the window on its tick, and announces every change as RATE_SCENE { scene }. RateBucketRateLimiter draws the scene as the web card (title, status dot, requests and window stats, meter, progress bar, Request and Reset buttons); RateBucketRateLimiterRasm drives the Rasm kit atoms by id (status text, count text, window text, meter, throttled alert, Request pressable). Both views hand their presses back as REQUEST_PRESSED and RESET_PRESSED."
 ]
 uses Spec from "almadar-std/rate-limiter"
 
@@ -17,6 +17,8 @@ orbital RateBucketOrbital {
     uses Divider from "std/behaviors/ui-divider"
     uses SimpleGrid from "std/behaviors/ui-simple-grid"
 
+  type RateBucketScene = { status : "open" | "throttled"!, count : number!, window : number!, limit : number!, resetIn : number! }
+
   entity RateBucket [runtime] {
     id : string
     name : string @description "A user-defined identifier for the rate limiting bucket." @synonyms "label, identifier, alias"
@@ -31,20 +33,30 @@ orbital RateBucketOrbital {
     @invariant (and (> @entity.limit 0) (>= @entity.resetIn 0) (<= @entity.resetIn @entity.window))
   }
 
-  trait ShieldIcon = Icon.traits.IconRender -> RateBucket [client] {
+  entity RateBucketView [runtime] {
+    id : string!
+    scene : RateBucketScene = { status: "open", count: 0, window: 0, limit: 60, resetIn: 0 }
+  }
+
+  entity RateBucketRasmView [runtime] {
+    id : string!
+    scene : RateBucketScene = { status: "open", count: 0, window: 0, limit: 60, resetIn: 0 }
+  }
+
+  trait ShieldIcon = Icon.traits.IconRender -> RateBucketView [client] {
     config {
       name: shield
     }
   }
 
-  trait RateBucketTitle = Typography.traits.TypographyRender -> RateBucket [client] {
+  trait RateBucketTitle = Typography.traits.TypographyRender -> RateBucketView [client] {
     config {
       content: (i18n/t "title")
       variant: h2
     }
   }
 
-  trait OpenStatusDot = StatusDot.traits.StatusDotRender -> RateBucket {
+  trait OpenStatusDot = StatusDot.traits.StatusDotRender -> RateBucketView {
     config {
       label: (i18n/t "open")
       pulse: false
@@ -52,7 +64,7 @@ orbital RateBucketOrbital {
     }
   }
 
-  trait ThrottledStatusDot = StatusDot.traits.StatusDotRender -> RateBucket {
+  trait ThrottledStatusDot = StatusDot.traits.StatusDotRender -> RateBucketView {
     config {
       label: (i18n/t "throttled")
       pulse: true
@@ -60,46 +72,46 @@ orbital RateBucketOrbital {
     }
   }
 
-  trait RateLimitAlert = Alert.traits.AlertRender -> RateBucket [client] {
+  trait RateLimitAlert = Alert.traits.AlertRender -> RateBucketView [client] {
     config {
       message: (i18n/t "rateLimitExceeded")
       variant: error
     }
   }
 
-  trait RequestsStat = StatDisplay.traits.StatDisplayRender -> RateBucket [client] {
+  trait RequestsStat = StatDisplay.traits.StatDisplayRender -> RateBucketView [client] {
     config {
       label: (i18n/t "requests")
       look: @config.statLook
-      value: @entity.count
+      value: @entity.scene.count
     }
   }
 
-  trait WindowStat = StatDisplay.traits.StatDisplayRender -> RateBucket [client] {
+  trait WindowStat = StatDisplay.traits.StatDisplayRender -> RateBucketView [client] {
     config {
       label: (i18n/t "window")
       look: @config.statLook
-      value: @entity.window
+      value: @entity.scene.window
     }
   }
 
-  trait CountMeter = Meter.traits.MeterRender -> RateBucket [client] {
+  trait CountMeter = Meter.traits.MeterRender -> RateBucketView [client] {
     config {
-      max: @entity.limit
+      max: @entity.scene.limit
       min: 0
-      value: @entity.count
+      value: @entity.scene.count
     }
   }
 
-  trait CountProgressBar = ProgressBar.traits.ProgressBarRender -> RateBucket {
+  trait CountProgressBar = ProgressBar.traits.ProgressBarRender -> RateBucketView {
     config {
-      max: @entity.limit
+      max: @entity.scene.limit
       showPercentage: true
-      value: @entity.count
+      value: @entity.scene.count
     }
   }
 
-  trait RequestButton = Button.traits.ButtonRender -> RateBucket {
+  trait RequestButton = Button.traits.ButtonRender -> RateBucketView {
     config {
       action: REQUEST
       icon: send
@@ -108,7 +120,7 @@ orbital RateBucketOrbital {
     }
   }
 
-  trait ResetButton = Button.traits.ButtonRender -> RateBucket {
+  trait ResetButton = Button.traits.ButtonRender -> RateBucketView {
     config {
       action: RESET
       icon: rotate-ccw
@@ -117,7 +129,7 @@ orbital RateBucketOrbital {
     }
   }
 
-  trait ResetPrimaryButton = Button.traits.ButtonRender -> RateBucket {
+  trait ResetPrimaryButton = Button.traits.ButtonRender -> RateBucketView {
     config {
       action: RESET
       icon: rotate-ccw
@@ -126,18 +138,18 @@ orbital RateBucketOrbital {
     }
   }
 
-  trait RateBucketDivider = Divider.traits.DividerRender -> RateBucket [client] {
+  trait RateBucketDivider = Divider.traits.DividerRender -> RateBucketView [client] {
     config {}
   }
 
-  trait StatsGrid = SimpleGrid.traits.SimpleGridRender -> RateBucket {
+  trait StatsGrid = SimpleGrid.traits.SimpleGridRender -> RateBucketView {
     config {
       children: [@trait.RequestsStat, @trait.WindowStat]
       cols: 2
     }
   }
 
-  trait RateBucketRateLimiter -> RateBucket [client] {
+  trait RateBucketRateLimiterModel -> RateBucket [client] {
     initial: open
 
     state open {
@@ -147,119 +159,23 @@ orbital RateBucketOrbital {
         (set @entity.resetIn @config.windowSeconds)
         (set @entity.limit @config.requestsPerMinute)
         (set @entity.limiterStatus open)
-        (render-ui main {
-          children: [{
-            align: center
-            children: [{
-              align: center
-              children: [@trait.ShieldIcon, @trait.RateBucketTitle]
-              direction: horizontal
-              gap: md
-              type: stack
-            }, @trait.OpenStatusDot]
-            direction: horizontal
-            gap: md
-            justify: between
-            type: stack
-          }, @trait.RateBucketDivider, @trait.StatsGrid, @trait.CountMeter, @trait.CountProgressBar, {
-            children: [@trait.RequestButton, @trait.ResetButton]
-            direction: horizontal
-            gap: sm
-            justify: center
-            type: stack
-          }]
-          direction: vertical
-          gap: lg
-          type: stack
-        })
+        (emit RATE_SCENE { scene: { status: "open", count: @entity.count, window: @entity.window, limit: @entity.limit, resetIn: @entity.resetIn } })
       REQUEST -> throttled when (and @config.enabled (>= (+ @entity.count 1) @entity.limit))
         (set @entity.count (+ @entity.count 1))
         (set @entity.limiterStatus throttled)
         (emit ADMITTED { requestId: @payload.requestId, remaining: (- @entity.limit @entity.count), resetIn: @entity.resetIn, limit: @entity.limit, window: @entity.window })
-        (render-ui main {
-          children: [{
-            align: center
-            children: [{
-              align: center
-              children: [@trait.ShieldIcon, @trait.RateBucketTitle]
-              direction: horizontal
-              gap: md
-              type: stack
-            }, @trait.ThrottledStatusDot]
-            direction: horizontal
-            gap: md
-            justify: between
-            type: stack
-          }, @trait.RateBucketDivider, @trait.RateLimitAlert, @trait.StatsGrid, @trait.CountMeter, {
-            children: [@trait.ResetPrimaryButton]
-            direction: horizontal
-            gap: sm
-            justify: center
-            type: stack
-          }]
-          direction: vertical
-          gap: lg
-          type: stack
-        })
+        (emit RATE_SCENE { scene: { status: "throttled", count: @entity.count, window: @entity.window, limit: @entity.limit, resetIn: @entity.resetIn } })
       REQUEST -> open when (and @config.enabled (< (+ @entity.count 1) @entity.limit))
         (set @entity.count (+ @entity.count 1))
         (emit ADMITTED { requestId: @payload.requestId, remaining: (- @entity.limit @entity.count), resetIn: @entity.resetIn, limit: @entity.limit, window: @entity.window })
-        (render-ui main {
-          children: [{
-            align: center
-            children: [{
-              align: center
-              children: [@trait.ShieldIcon, @trait.RateBucketTitle]
-              direction: horizontal
-              gap: md
-              type: stack
-            }, @trait.OpenStatusDot]
-            direction: horizontal
-            gap: md
-            justify: between
-            type: stack
-          }, @trait.RateBucketDivider, @trait.StatsGrid, @trait.CountMeter, @trait.CountProgressBar, {
-            children: [@trait.RequestButton, @trait.ResetButton]
-            direction: horizontal
-            gap: sm
-            justify: center
-            type: stack
-          }]
-          direction: vertical
-          gap: lg
-          type: stack
-        })
+        (emit RATE_SCENE { scene: { status: "open", count: @entity.count, window: @entity.window, limit: @entity.limit, resetIn: @entity.resetIn } })
       REQUEST -> open when (not @config.enabled)
         (emit ADMITTED { requestId: @payload.requestId, remaining: @entity.limit, resetIn: @entity.resetIn, limit: @entity.limit, window: @entity.window })
       RESET -> open
         (set @entity.count 0)
         (set @entity.resetIn @entity.window)
         (set @entity.limiterStatus open)
-        (render-ui main {
-          children: [{
-            align: center
-            children: [{
-              align: center
-              children: [@trait.ShieldIcon, @trait.RateBucketTitle]
-              direction: horizontal
-              gap: md
-              type: stack
-            }, @trait.OpenStatusDot]
-            direction: horizontal
-            gap: md
-            justify: between
-            type: stack
-          }, @trait.RateBucketDivider, @trait.StatsGrid, @trait.CountMeter, @trait.CountProgressBar, {
-            children: [@trait.RequestButton, @trait.ResetButton]
-            direction: horizontal
-            gap: sm
-            justify: center
-            type: stack
-          }]
-          direction: vertical
-          gap: lg
-          type: stack
-        })
+        (emit RATE_SCENE { scene: { status: "open", count: @entity.count, window: @entity.window, limit: @entity.limit, resetIn: @entity.resetIn } })
       WINDOW_ELAPSED -> open
         (set @entity.count 0)
         (set @entity.resetIn @entity.window)
@@ -287,89 +203,19 @@ orbital RateBucketOrbital {
         (set @entity.limiterStatus open)
         (set @entity.count 0)
         (set @entity.resetIn @entity.window)
-        (render-ui main {
-          children: [{
-            align: center
-            children: [{
-              align: center
-              children: [@trait.ShieldIcon, @trait.RateBucketTitle]
-              direction: horizontal
-              gap: md
-              type: stack
-            }, @trait.OpenStatusDot]
-            direction: horizontal
-            gap: md
-            justify: between
-            type: stack
-          }, @trait.RateBucketDivider, @trait.StatsGrid, @trait.CountMeter, @trait.CountProgressBar, {
-            children: [@trait.RequestButton, @trait.ResetButton]
-            direction: horizontal
-            gap: sm
-            justify: center
-            type: stack
-          }]
-          direction: vertical
-          gap: lg
-          type: stack
-        })
+        (emit RATE_SCENE { scene: { status: "open", count: @entity.count, window: @entity.window, limit: @entity.limit, resetIn: @entity.resetIn } })
       RESET -> open
         (set @entity.limiterStatus open)
         (set @entity.count 0)
         (set @entity.resetIn @entity.window)
-        (render-ui main {
-          children: [{
-            align: center
-            children: [{
-              align: center
-              children: [@trait.ShieldIcon, @trait.RateBucketTitle]
-              direction: horizontal
-              gap: md
-              type: stack
-            }, @trait.OpenStatusDot]
-            direction: horizontal
-            gap: md
-            justify: between
-            type: stack
-          }, @trait.RateBucketDivider, @trait.StatsGrid, @trait.CountMeter, @trait.CountProgressBar, {
-            children: [@trait.RequestButton, @trait.ResetButton]
-            direction: horizontal
-            gap: sm
-            justify: center
-            type: stack
-          }]
-          direction: vertical
-          gap: lg
-          type: stack
-        })
+        (emit RATE_SCENE { scene: { status: "open", count: @entity.count, window: @entity.window, limit: @entity.limit, resetIn: @entity.resetIn } })
       INIT -> throttled
-        (render-ui main {
-          children: [{
-            align: center
-            children: [{
-              align: center
-              children: [@trait.ShieldIcon, @trait.RateBucketTitle]
-              direction: horizontal
-              gap: md
-              type: stack
-            }, @trait.ThrottledStatusDot]
-            direction: horizontal
-            gap: md
-            justify: between
-            type: stack
-          }, @trait.RateBucketDivider, @trait.RateLimitAlert, @trait.StatsGrid, @trait.CountMeter, {
-            children: [@trait.ResetPrimaryButton]
-            direction: horizontal
-            gap: sm
-            justify: center
-            type: stack
-          }]
-          direction: vertical
-          gap: lg
-          type: stack
-        })
+        (emit RATE_SCENE { scene: { status: "throttled", count: @entity.count, window: @entity.window, limit: @entity.limit, resetIn: @entity.resetIn } })
     }
 
     listens {
+      RateBucketRateLimiter.RESET_PRESSED -> RESET
+      RateBucketRateLimiterRasm.RESET_PRESSED -> RESET
       REQUEST {
         requestId : number!
       }
@@ -379,6 +225,9 @@ orbital RateBucketOrbital {
         limit : number!
       }
         @description "Sets this bucket's limit (requests per window), e.g. from the host row's own rate limit."
+      RESET {
+      }
+        @description "Reopens the bucket: the count starts over and the window resets."
     }
 
     ticks {
@@ -414,6 +263,11 @@ orbital RateBucketOrbital {
       WINDOW_ELAPSED -> internal {
       }
         @description "One rate-limit window (a minute) has elapsed; the request count starts over."
+      RATE_SCENE -> external {
+        scene : RateBucketScene!
+      }
+        @description "The bucket's state after every change, for any view (web, Rasm) to draw."
+        @tier "presentation"
     }
 
     config {
@@ -432,6 +286,102 @@ orbital RateBucketOrbital {
         @description "Length of one rate-limit window in seconds; the bucket counts down resetIn from it and reopens when it reaches zero."
         @synonyms "window, period, reset interval, rate limit window"
         @tier "domain"
+    }
+  }
+
+  trait RateBucketRateLimiter -> RateBucketView [client] {
+    @description "The web view of std-rate-limiter: draws the scene RateBucketRateLimiterModel announces as a card and hands the Request and Reset presses back to it."
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      RATE_SCENE -> idle when (= ?scene.status "open")
+        (set @entity.scene ?scene)
+        (render-ui main {
+          children: [{
+            align: center
+            children: [{
+              align: center
+              children: [@trait.ShieldIcon, @trait.RateBucketTitle]
+              direction: horizontal
+              gap: md
+              type: stack
+            }, @trait.OpenStatusDot]
+            direction: horizontal
+            gap: md
+            justify: between
+            type: stack
+          }, @trait.RateBucketDivider, @trait.StatsGrid, @trait.CountMeter, @trait.CountProgressBar, {
+            children: [@trait.RequestButton, @trait.ResetButton]
+            direction: horizontal
+            gap: sm
+            justify: center
+            type: stack
+          }]
+          direction: vertical
+          gap: lg
+          type: stack
+        })
+      RATE_SCENE -> idle when (= ?scene.status "throttled")
+        (set @entity.scene ?scene)
+        (render-ui main {
+          children: [{
+            align: center
+            children: [{
+              align: center
+              children: [@trait.ShieldIcon, @trait.RateBucketTitle]
+              direction: horizontal
+              gap: md
+              type: stack
+            }, @trait.ThrottledStatusDot]
+            direction: horizontal
+            gap: md
+            justify: between
+            type: stack
+          }, @trait.RateBucketDivider, @trait.RateLimitAlert, @trait.StatsGrid, @trait.CountMeter, {
+            children: [@trait.ResetPrimaryButton]
+            direction: horizontal
+            gap: sm
+            justify: center
+            type: stack
+          }]
+          direction: vertical
+          gap: lg
+          type: stack
+        })
+      REQUEST -> idle
+        (emit REQUEST_PRESSED {})
+      RESET -> idle
+        (emit RESET_PRESSED {})
+    }
+
+    listens {
+      RateBucketRateLimiterModel.RATE_SCENE -> RATE_SCENE
+      RATE_SCENE {
+        scene : RateBucketScene!
+      }
+        @description "The scene to draw."
+        @tier "presentation"
+      REQUEST {
+      }
+        @description "The Request button was pressed."
+      RESET {
+      }
+        @description "A Reset button was pressed."
+    }
+
+    emits {
+      REQUEST_PRESSED -> external {
+      }
+        @description "The person pressed Request."
+        @tier "presentation"
+      RESET_PRESSED -> external {
+      }
+        @description "The person pressed Reset."
+        @tier "presentation"
+    }
+
+    config {
       statLook : "elevated" | "flat" | "progress-backed" | "gauge" | "sparkline" = elevated
         @label "Stat display look"
         @description "Layer 2 visual treatment for stat / KPI cards."
@@ -439,5 +389,119 @@ orbital RateBucketOrbital {
     }
   }
 
-  page "/ratebuckets/rate-limiter" as RateBucketRateLimiterPage -> RateBucketRateLimiter
+  trait RateBucketRateLimiterRasm -> RateBucketRasmView [client] {
+    @description "The Rasm view of std-rate-limiter: drives the Rasm kit atoms placed by the page (status text, count text, window text, meter, throttled alert, Request pressable) from the scene RateBucketRateLimiterModel announces, and hands the presses back."
+    initial: shown
+
+    state shown {
+      INIT -> shown
+      RATE_SCENE -> shown
+        (set @entity.scene ?scene)
+        (emit RASM_TEXT_SET { id: @config.statusId, text: (if (= ?scene.status "throttled") @config.throttledText @config.openText) })
+        (emit RASM_TEXT_SET { id: @config.countId, text: (str/concat ?scene.count " / " ?scene.limit) })
+        (emit RASM_TEXT_SET { id: @config.windowId, text: (str/concat ?scene.window "s") })
+        (emit RASM_PROGRESS_SET { id: @config.meterId, value: ?scene.count, max: ?scene.limit })
+        (emit RASM_STATE_SET { id: @config.alertId, kind: (if (= ?scene.status "throttled") "error" "hidden"), title: "", body: (if (= ?scene.status "throttled") @config.alertText ""), action: "" })
+        (emit RASM_PRESS_SET { id: @config.requestId, disabled: (= ?scene.status "throttled") })
+      RATE_REQUEST_PRESS -> shown when (= @entity.scene.status "open")
+        (emit REQUEST_PRESSED {})
+      RATE_RESET_PRESS -> shown
+        (emit RESET_PRESSED {})
+    }
+
+    listens {
+      RateBucketRateLimiterModel.RATE_SCENE -> RATE_SCENE
+      RATE_SCENE {
+        scene : RateBucketScene!
+      }
+        @description "The scene to paint."
+        @tier "presentation"
+      RATE_REQUEST_PRESS {
+      }
+        @description "The page routes the Request pressable's action here."
+      RATE_RESET_PRESS {
+      }
+        @description "The page routes the Reset pressable's action here."
+    }
+
+    emits {
+      RASM_TEXT_SET -> external {
+        id : string!
+        text : string!
+      }
+        @description "Sets a Rasm text atom's content."
+        @tier "presentation"
+      RASM_PROGRESS_SET -> external {
+        id : string!
+        value : number!
+        max : number!
+      }
+        @description "Sets a Rasm progress atom's value and maximum."
+        @tier "presentation"
+      RASM_STATE_SET -> external {
+        id : string!
+        kind : "loading" | "empty" | "error" | "notice" | "hidden"
+        title : string
+        body : string
+        action : string
+      }
+        @description "Sets a Rasm state block's kind and text."
+        @tier "presentation"
+      RASM_PRESS_SET -> external {
+        id : string!
+        disabled : boolean
+      }
+        @description "Sets a Rasm pressable's disabled state."
+        @tier "presentation"
+      REQUEST_PRESSED -> external {
+      }
+        @description "The person pressed Request."
+        @tier "presentation"
+      RESET_PRESSED -> external {
+      }
+        @description "The person pressed Reset."
+        @tier "presentation"
+    }
+
+    config {
+      statusId : string = "rateStatus"
+        @label "Status text id"
+        @description "Id of the Rasm text atom that shows Open or Throttled."
+        @tier "presentation"
+      countId : string = "rateCount"
+        @label "Count text id"
+        @description "Id of the Rasm text atom that shows the requests used out of the limit."
+        @tier "presentation"
+      windowId : string = "rateWindow"
+        @label "Window text id"
+        @description "Id of the Rasm text atom that shows the window length."
+        @tier "presentation"
+      meterId : string = "rateMeter"
+        @label "Meter id"
+        @description "Id of the Rasm progress atom that shows the requests used."
+        @tier "presentation"
+      alertId : string = "rateAlert"
+        @label "Alert id"
+        @description "Id of the Rasm state block that shows the throttled alert."
+        @tier "presentation"
+      requestId : string = "rateRequest"
+        @label "Request pressable id"
+        @description "Id of the Rasm pressable for Request; it is disabled while throttled."
+        @tier "presentation"
+      openText : string = "Open"
+        @label "Open text"
+        @description "Status text while the bucket admits requests."
+        @tier "presentation"
+      throttledText : string = "Throttled"
+        @label "Throttled text"
+        @description "Status text while the bucket throttles."
+        @tier "presentation"
+      alertText : string = "Rate limit exceeded"
+        @label "Alert text"
+        @description "Body of the throttled alert."
+        @tier "presentation"
+    }
+  }
+
+  page "/ratebuckets/rate-limiter" as RateBucketRateLimiterPage -> RateBucketRateLimiterModel, RateBucketRateLimiter, RateBucketRateLimiterRasm
 }

@@ -1,6 +1,6 @@
 {
  "atom": "../ui/core/atoms/std-modal.lolo",
- "trait": "ModalRecordModal",
+ "trait": "ModalRecordModel",
  "note": "With awaitSave the form stays open until the save is confirmed, and a refusal comes back into the same form.",
  "cases": [
   {
@@ -18,7 +18,7 @@
      "entity": {
       "id": ""
      },
-     "event": "SAVE",
+     "event": "SUBMIT",
      "payload": {
       "data": {
        "id": "r1",
@@ -31,7 +31,9 @@
       "entity": {
        "saveError": "",
        "saveInFlight": true
-      }
+      },
+      "emits": [{ "event": "SAVE", "payload": { "data": { "id": "r1", "name": "Draft" } } }],
+      "neverEmits": ["MODAL_SCENE"]
      }
     }
    ]
@@ -51,7 +53,7 @@
      "entity": {
       "id": ""
      },
-     "event": "SAVE",
+     "event": "SUBMIT",
      "payload": {
       "data": {
        "id": "r1",
@@ -60,7 +62,11 @@
      },
      "expect": {
       "fired": true,
-      "state": "closed"
+      "state": "closed",
+      "emits": [
+       { "event": "MODAL_SCENE", "payload": { "open": false, "error": "", "mode": "create" } },
+       { "event": "SAVE", "payload": { "data": { "id": "r1", "name": "Draft" } } }
+      ]
      }
     }
    ]
@@ -196,17 +202,7 @@
      "expect": {
       "fired": true,
       "state": "closed",
-      "effects": [
-       {
-        "type": "set"
-       },
-       {
-        "type": "render-ui"
-       },
-       {
-        "type": "render-ui"
-       }
-      ]
+      "emits": [{ "event": "MODAL_SCENE", "payload": { "open": false, "error": "", "mode": "edit" } }]
      }
     }
    ]
@@ -234,17 +230,8 @@
      "expect": {
       "fired": true,
       "state": "open",
-      "effects": [
-       {
-        "type": "set"
-       },
-       {
-        "type": "set"
-       },
-       {
-        "type": "render-ui"
-       }
-      ]
+      "emits": [{ "event": "MODAL_SCENE", "payload": { "open": true, "error": "no", "mode": "edit" } }],
+      "neverEmits": ["SAVE", "CLOSE"]
      }
     }
    ]

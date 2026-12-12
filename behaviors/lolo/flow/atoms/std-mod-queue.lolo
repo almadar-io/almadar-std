@@ -1,6 +1,6 @@
 app std-mod-queue [
   version: "1.0.0",
-  description: "std-mod-queue — moderation queue for content review. Owns a ModQueueItem entity (one row per flagged target) and a single review trait that loads pending items, renders them in a data-grid with Approve / Reject / Escalate actions, and persists the reviewer's verdict back to the row."
+  description: "std-mod-queue — moderation queue for content review, split into a model and a web view. Owns a ModQueueItem entity (one row per flagged target). ModQueueItemModel loads pending items, auto-escalates, persists the reviewer verdict back to the row and announces every change as MOD_QUEUE_SCENE { scene }; ModQueueItemReview draws that scene as the data-grid with Approve / Reject / Escalate actions and hands the presses back to the model."
 ]
 type ItemAction = { label : string!, event : event, navigatesTo : string | SExpr, variant : primary | secondary | ghost | danger, icon : string, roles : [string], when : SExpr }
 orbital ModQueueItemOrbital {
@@ -36,19 +36,25 @@ orbital ModQueueItemOrbital {
     notes : string @description "Free-text comments or observations related to the item." @synonyms "comment, remark, observation, details"
     page : number @intrinsic @description "The page the list shows." = 1
     seedRow : ModQueueItem @intrinsic @description "The row an edit-mode modal pre-fills from when its payload carries no row (a scalar-only action event still opens a fully seeded form)."
+
+    type ModQueueSceneView = { phase : "closed" | "loading" | "reopening" | "reviewing" | "failed"!, rows : [ModQueueItem]!, totalCount : number!, page : number!, error : string! }
+
+  entity ModQueueView [runtime] {
+    id : string!
+    scene : ModQueueSceneView = { phase: "closed", rows: [], totalCount: 0, page: 1, error: "" }
   }
 
-  trait LoadingSpinner = Spinner.traits.SpinnerRender -> ModQueueItem {
+  trait LoadingSpinner = Spinner.traits.SpinnerRender -> ModQueueView {
     config {}
   }
 
-  trait ErrorSpinner = Spinner.traits.SpinnerRender -> ModQueueItem {
+  trait ErrorSpinner = Spinner.traits.SpinnerRender -> ModQueueView {
     config {
       size: sm
     }
   }
 
-  trait LoadingText = Typography.traits.TypographyRender -> ModQueueItem {
+  trait LoadingText = Typography.traits.TypographyRender -> ModQueueView {
     config {
       color: muted
       content: "Loading moderation queue…"
@@ -56,20 +62,20 @@ orbital ModQueueItemOrbital {
     }
   }
 
-  trait ShieldAlertIcon = Icon.traits.IconRender -> ModQueueItem {
+  trait ShieldAlertIcon = Icon.traits.IconRender -> ModQueueView {
     config {
       name: shield-alert
     }
   }
 
-  trait ModQueueTitle = Typography.traits.TypographyRender -> ModQueueItem {
+  trait ModQueueTitle = Typography.traits.TypographyRender -> ModQueueView {
     config {
       content: @config.title
       variant: h3
     }
   }
 
-  trait CloseButton = Button.traits.ButtonRender -> ModQueueItem [server] {
+  trait CloseButton = Button.traits.ButtonRender -> ModQueueView [server] {
     config {
       action: CLOSE
       icon: x
@@ -78,18 +84,19 @@ orbital ModQueueItemOrbital {
     }
   }
 
-  trait ModQueueDivider = Divider.traits.DividerRender -> ModQueueItem {
+  trait ModQueueDivider = Divider.traits.DividerRender -> ModQueueView {
     config {}
   }
 
-  trait ErrorAlert = Alert.traits.AlertRender -> ModQueueItem {
+  trait ErrorAlert = Alert.traits.AlertRender -> ModQueueView {
     config {
-      message: ?error
+      message: @entity.scene.error
       variant: error
     }
   }
 
-  trait ModQueueItemReview -> ModQueueItem {
+  trait ModQueueItemModel -> ModQueueItem {
+    @description "The moderation-queue mechanism with no drawing: it loads pending items, auto-escalates those over the threshold, persists each Approve / Reject / Escalate verdict onto the row, and announces every change as MOD_QUEUE_SCENE, which the web view draws."
     initial: idle
 
     state idle {
@@ -109,19 +116,12 @@ orbital ModQueueItemOrbital {
           limit: @config.batchSize
           emit: { failure: ModQueueItemLoadFailed, success: ModQueueEscalationScanned }
         })
-        (render-ui @config.reviewSlot {
-          align: center
-          children: [@trait.LoadingSpinner, @trait.LoadingText]
-          className: py-12
-          direction: vertical
-          gap: md
-          type: stack
-        })
+        (emit MOD_QUEUE_SCENE { scene: { phase: "loading", rows: [], totalCount: 0, page: @entity.page, error: "" } })
     }
 
     state loading {
       INIT -> idle
-        (render-ui @config.reviewSlot null)
+        (emit MOD_QUEUE_SCENE { scene: { phase: "closed", rows: [], totalCount: 0, page: 1, error: "" } })
         (set @entity.page 1)
         (fetch ModQueueItem {
           emit: { failure: ModQueueItemLoadFailed, success: ModQueueItemLoaded }
@@ -147,68 +147,13 @@ orbital ModQueueItemOrbital {
           emit: { failure: ModQueueItemLoadFailed, success: ModQueueEscalationScanned }
         })
       ModQueueItemReviewFailed -> error
-        (render-ui @config.reviewSlot {
-          children: [@trait.ErrorAlert]
-          type: stack
-        })
+        (emit MOD_QUEUE_SCENE { scene: { phase: "failed", rows: [], totalCount: 0, page: @entity.page, error: (if (validate/required ?error) ?error "") } })
       ModQueueItemLoaded -> reviewing
-        (render-ui @config.reviewSlot {
-          children: [{
-            align: center
-            children: [{
-              align: center
-              children: [@trait.ShieldAlertIcon, @trait.ModQueueTitle]
-              direction: horizontal
-              gap: sm
-              type: stack
-            }, @trait.CloseButton]
-            direction: horizontal
-            gap: sm
-            justify: between
-            type: stack
-          }, @trait.ModQueueDivider, {
-            cols: 1
-            entity: ?data
-            fields: [{
-              label: Type
-              name: targetType
-              variant: badge
-            }, {
-              label: Reason
-              name: reason
-              variant: caption
-            }, {
-              label: Flags
-              name: flagCount
-              variant: caption
-            }, {
-              label: Status
-              name: status
-              variant: badge
-            }]
-            gap: sm
-            itemActions: (array/filter @config.itemActions (fn action (or (= (array/len (object/get @action roles [])) 0) (array/includes (object/get @action roles []) @config.viewerRole))))
-            look: @config.tableLook
-            itemClickEvent: @config.rowOpenEvent
-            type: data-grid
-          }, {
-            currentPage: @entity.page
-            pageChangeEvent: REFETCH_PAGE
-            showPageSize: false
-            totalPages: (math/max 1 (math/ceil (/ ?totalCount @config.pageSize)))
-            type: pagination
-          }]
-          direction: vertical
-          gap: md
-          type: stack
-        })
+        (emit MOD_QUEUE_SCENE { scene: { phase: "reviewing", rows: ?data, totalCount: ?totalCount, page: @entity.page, error: "" } })
       ModQueueItemLoadFailed -> error
-        (render-ui @config.reviewSlot {
-          children: [@trait.ErrorAlert]
-          type: stack
-        })
+        (emit MOD_QUEUE_SCENE { scene: { phase: "failed", rows: [], totalCount: 0, page: @entity.page, error: (if (validate/required ?error) ?error "") } })
       CLOSE -> idle
-        (render-ui @config.reviewSlot null)
+        (emit MOD_QUEUE_SCENE { scene: { phase: "closed", rows: [], totalCount: 0, page: 1, error: "" } })
         (set @entity.page 1)
         (fetch ModQueueItem {
           emit: { failure: ModQueueItemLoadFailed, success: ModQueueItemLoaded }
@@ -219,7 +164,7 @@ orbital ModQueueItemOrbital {
 
     state reviewing {
       INIT -> idle
-        (render-ui @config.reviewSlot null)
+        (emit MOD_QUEUE_SCENE { scene: { phase: "closed", rows: [], totalCount: 0, page: 1, error: "" } })
         (set @entity.page 1)
         (fetch ModQueueItem {
           emit: { failure: ModQueueItemLoadFailed, success: ModQueueItemLoaded }
@@ -252,12 +197,9 @@ orbital ModQueueItemOrbital {
           offset: (* (- ?page 1) @config.pageSize)
         })
       ModQueueItemReviewFailed -> reviewing
-        (render-ui @config.reviewSlot {
-          children: [@trait.ErrorAlert]
-          type: stack
-        })
+        (emit MOD_QUEUE_SCENE { scene: { phase: "failed", rows: [], totalCount: 0, page: @entity.page, error: (if (validate/required ?error) ?error "") } })
       CLOSE -> idle
-        (render-ui @config.reviewSlot null)
+        (emit MOD_QUEUE_SCENE { scene: { phase: "closed", rows: [], totalCount: 0, page: 1, error: "" } })
         (set @entity.page 1)
         (fetch ModQueueItem {
           emit: { failure: ModQueueItemLoadFailed, success: ModQueueItemLoaded }
@@ -268,7 +210,7 @@ orbital ModQueueItemOrbital {
 
     state error {
       INIT -> idle
-        (render-ui @config.reviewSlot null)
+        (emit MOD_QUEUE_SCENE { scene: { phase: "closed", rows: [], totalCount: 0, page: 1, error: "" } })
         (set @entity.page 1)
         (fetch ModQueueItem {
           emit: { failure: ModQueueItemLoadFailed, success: ModQueueItemLoaded }
@@ -281,12 +223,9 @@ orbital ModQueueItemOrbital {
           limit: @config.batchSize
           emit: { failure: ModQueueItemLoadFailed, success: ModQueueEscalationScanned }
         })
-        (render-ui @config.reviewSlot {
-          children: [@trait.ErrorSpinner]
-          type: stack
-        })
+        (emit MOD_QUEUE_SCENE { scene: { phase: "reopening", rows: [], totalCount: 0, page: @entity.page, error: "" } })
       CLOSE -> idle
-        (render-ui @config.reviewSlot null)
+        (emit MOD_QUEUE_SCENE { scene: { phase: "closed", rows: [], totalCount: 0, page: 1, error: "" } })
         (set @entity.page 1)
         (fetch ModQueueItem {
           emit: { failure: ModQueueItemLoadFailed, success: ModQueueItemLoaded }
@@ -296,37 +235,6 @@ orbital ModQueueItemOrbital {
     }
 
     emits {
-      @config.rowOpenEvent -> external {
-        id : string!
-        row : ModQueueItem!
-      }
-        @description "A flagged item row was clicked."
-        @tier "presentation"
-      APPROVE {
-        id : string!
-        row : ModQueueItem
-      }
-        @description "Signals that a moderation item has been approved."
-        @synonyms "accept, confirm, pass"
-        @tier "domain"
-      REJECT {
-        id : string!
-        row : ModQueueItem
-      }
-        @description "Signals that a moderation item has been rejected."
-        @synonyms "deny, dismiss, decline"
-        @tier "domain"
-      ESCALATE {
-        id : string!
-        row : ModQueueItem
-      }
-        @description "Signals a flagged item requires further review."
-        @synonyms "flag, defer, elevate"
-        @tier "presentation"
-      CLOSE
-        @description "Dismisses the moderation queue overlay."
-        @synonyms "dismiss, hide, cancel, done"
-        @tier "domain"
       ModQueueItemLoaded {
         data : [ModQueueItem]!
         totalCount : number!
@@ -358,9 +266,19 @@ orbital ModQueueItemOrbital {
         @description "Indicates a failure to load or process a moderation queue item."
         @synonyms "error, failure, problem, issue"
         @tier "internal"
+      MOD_QUEUE_SCENE -> external {
+        scene : ModQueueSceneView!
+      }
+        @description "The moderation queue changed: its phase (closed, loading, reopening, reviewing, failed), the page of rows, the total count, the page number and the error, for a view to draw; a closed scene is drawn as nothing."
+        @tier "presentation"
     }
 
     listens {
+      ModQueueItemReview.APPROVE -> APPROVE
+      ModQueueItemReview.REJECT -> REJECT
+      ModQueueItemReview.ESCALATE -> ESCALATE
+      ModQueueItemReview.CLOSE -> CLOSE
+      ModQueueItemReview.REFETCH_PAGE -> REFETCH_PAGE
       REFETCH_PAGE {
         page : number!
       }
@@ -430,19 +348,11 @@ orbital ModQueueItemOrbital {
     }
 
     config {
-      rowOpenEvent : event = MOD_QUEUE_ITEM_OPENED
-        @label "On row click"
-        @description "Event a row click emits ({ id, row }); the host routes it to open the flagged item. Never empty: every row opens."
-        @tier "presentation"
       enabled : boolean = false
         @label "Enable moderation queue"
         @description "Send submissions to a review queue before they go live. Off by default."
         @synonyms "enable, turn on, enforce, require, activate, apply, switch on, moderation, moderation queue, content review queue, flag for review, content moderation, review flagged content, abuse review, spam queue, report queue"
         @tier "policy"
-      title : string = "Moderation Queue"
-        @label "Section title"
-        @description "Heading shown above the moderation queue"
-        @tier "presentation"
       pageSize : number = 50
         @label "How many items to fetch per page?"
         @description "Moderation items fetched from the server per page request; the list's own pager loads later pages through REFETCH_PAGE."
@@ -457,6 +367,161 @@ orbital ModQueueItemOrbital {
         @label "Auto-escalate at"
         @description "Flag count after which an item is auto-escalated to senior review"
         @tier "policy"
+    }
+  }
+
+  trait ModQueueItemReview -> ModQueueView [client] {
+    @description "The web view of std-mod-queue: draws the scene ModQueueItemModel announces as the review data-grid (or its spinner and alert) in the review slot and hands the Approve / Reject / Escalate / Close / page presses back to the model."
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      CLOSE -> idle
+      MOD_QUEUE_SCENE -> idle when (= ?scene.phase "closed")
+        (set @entity.scene ?scene)
+        (render-ui @config.reviewSlot null)
+      MOD_QUEUE_SCENE -> idle when (= ?scene.phase "loading")
+        (set @entity.scene ?scene)
+        (render-ui @config.reviewSlot {
+          align: center
+          children: [@trait.LoadingSpinner, @trait.LoadingText]
+          className: py-12
+          direction: vertical
+          gap: md
+          type: stack
+        })
+      MOD_QUEUE_SCENE -> idle when (= ?scene.phase "reopening")
+        (set @entity.scene ?scene)
+        (render-ui @config.reviewSlot {
+          children: [@trait.ErrorSpinner]
+          type: stack
+        })
+      MOD_QUEUE_SCENE -> idle when (= ?scene.phase "failed")
+        (set @entity.scene ?scene)
+        (render-ui @config.reviewSlot {
+          children: [@trait.ErrorAlert]
+          type: stack
+        })
+      MOD_QUEUE_SCENE -> idle when (= ?scene.phase "reviewing")
+        (set @entity.scene ?scene)
+        (render-ui @config.reviewSlot {
+          children: [{
+            align: center
+            children: [{
+              align: center
+              children: [@trait.ShieldAlertIcon, @trait.ModQueueTitle]
+              direction: horizontal
+              gap: sm
+              type: stack
+            }, @trait.CloseButton]
+            direction: horizontal
+            gap: sm
+            justify: between
+            type: stack
+          }, @trait.ModQueueDivider, {
+            cols: 1
+            entity: @entity.scene.rows
+            fields: [{
+              label: Type
+              name: targetType
+              variant: badge
+            }, {
+              label: Reason
+              name: reason
+              variant: caption
+            }, {
+              label: Flags
+              name: flagCount
+              variant: caption
+            }, {
+              label: Status
+              name: status
+              variant: badge
+            }]
+            gap: sm
+            itemActions: (array/filter @config.itemActions (fn action (or (= (array/len (object/get @action roles [])) 0) (array/includes (object/get @action roles []) @config.viewerRole))))
+            look: @config.tableLook
+            itemClickEvent: @config.rowOpenEvent
+            type: data-grid
+          }, {
+            currentPage: @entity.scene.page
+            pageChangeEvent: REFETCH_PAGE
+            showPageSize: false
+            totalPages: (math/max 1 (math/ceil (/ @entity.scene.totalCount @config.pageSize)))
+            type: pagination
+          }]
+          direction: vertical
+          gap: md
+          type: stack
+        })
+    }
+
+    emits {
+      @config.rowOpenEvent -> external {
+        id : string!
+        row : ModQueueItem!
+      }
+        @description "A flagged item row was clicked."
+        @tier "presentation"
+      APPROVE {
+        id : string!
+        row : ModQueueItem
+      }
+        @description "Signals that a moderation item has been approved."
+        @synonyms "accept, confirm, pass"
+        @tier "domain"
+      REJECT {
+        id : string!
+        row : ModQueueItem
+      }
+        @description "Signals that a moderation item has been rejected."
+        @synonyms "deny, dismiss, decline"
+        @tier "domain"
+      ESCALATE {
+        id : string!
+        row : ModQueueItem
+      }
+        @description "Signals a flagged item requires further review."
+        @synonyms "flag, defer, elevate"
+        @tier "presentation"
+      CLOSE
+        @description "Dismisses the moderation queue overlay."
+        @synonyms "dismiss, hide, cancel, done"
+        @tier "domain"
+      REFETCH_PAGE {
+        page : number!
+      }
+        @description "Triggers a moderation queue page refresh."
+        @synonyms "reload, refresh, update, paginate"
+        @tier "domain"
+    }
+
+    listens {
+      ModQueueItemModel.MOD_QUEUE_SCENE -> MOD_QUEUE_SCENE
+      MOD_QUEUE_SCENE {
+        scene : ModQueueSceneView!
+      }
+        @description "The scene to draw."
+        @tier "presentation"
+      CLOSE
+        @description "The shell dismissed the overlay."
+        @tier "presentation"
+    }
+
+    config {
+      rowOpenEvent : event = MOD_QUEUE_ITEM_OPENED
+        @label "On row click"
+        @description "Event a row click emits ({ id, row }); the host routes it to open the flagged item. Never empty: every row opens."
+        @tier "presentation"
+      title : string = "Moderation Queue"
+        @label "Section title"
+        @description "Heading shown above the moderation queue"
+        @tier "presentation"
+      pageSize : number = 50
+        @label "How many items to fetch per page?"
+        @description "Moderation items fetched from the server per page request; the list's own pager loads later pages through REFETCH_PAGE."
+        @synonyms "fetch limit, records per page, batch size, page limit"
+        @tier "presentation"
       tableLook : "dense" | "spacious" | "striped" | "borderless" | "card-rows" = dense
         @label "Table look"
         @description "Layer 2 visual treatment for the data table rendered by this atom."
@@ -491,5 +556,5 @@ orbital ModQueueItemOrbital {
     }
   }
 
-  page "/modqueueitems/review" as ModQueueItemReviewPage -> ModQueueItemReview
+  page "/modqueueitems/review" as ModQueueItemReviewPage -> ModQueueItemModel, ModQueueItemReview
 }

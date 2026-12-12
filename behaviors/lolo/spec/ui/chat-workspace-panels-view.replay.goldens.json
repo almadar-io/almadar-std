@@ -1,0 +1,270 @@
+{
+  "atom": "ui/core/atoms/std-chat-workspace.lolo",
+  "trait": "ThreadPanel",
+  "note": "The side panels and the channel browser hold no domain write: a press is handed to the matching Data trait as an event.",
+  "cases": [
+    {
+      "id": "a-join-row-is-handed-over-as-JOIN_PRESSED",
+      "entity": {
+        "id": "x"
+      },
+      "steps": [
+        {
+          "from": "listing",
+          "event": "JOIN_ROW",
+          "payload": {
+            "id": "c1",
+            "row": {
+              "id": "c1",
+              "name": "design"
+            }
+          },
+          "expect": {
+            "state": "listing",
+            "emits": [
+              {
+                "event": "JOIN_PRESSED",
+                "payload": {
+                  "channel": "c1",
+                  "channelName": "design"
+                }
+              }
+            ]
+          },
+          "trait": "ChannelBrowser"
+        }
+      ]
+    },
+    {
+      "id": "control-closing-the-channel-list-hands-over-no-join",
+      "entity": {
+        "id": "x"
+      },
+      "steps": [
+        {
+          "from": "listing",
+          "event": "BROWSE_CLOSE",
+          "payload": {},
+          "expect": {
+            "state": "closed",
+            "neverEmits": [
+              "JOIN_PRESSED"
+            ]
+          },
+          "trait": "ChannelBrowser"
+        }
+      ]
+    },
+    {
+      "id": "a-reply-is-handed-over-as-REPLY_PRESSED",
+      "entity": {
+        "id": "x",
+        "activeChannel": "design",
+        "threadRoot": "m1",
+        "threadDraft": "agreed"
+      },
+      "steps": [
+        {
+          "from": "thread",
+          "event": "REPLY_SEND",
+          "payload": {},
+          "expect": {
+            "state": "thread",
+            "emits": [
+              {
+                "event": "REPLY_PRESSED",
+                "payload": {
+                  "content": "agreed",
+                  "channel": "design",
+                  "threadRootId": "m1"
+                }
+              }
+            ]
+          },
+          "trait": "ThreadPanel"
+        }
+      ]
+    },
+    {
+      "id": "control-a-blank-reply-is-not-handed-over",
+      "entity": {
+        "id": "x",
+        "activeChannel": "design",
+        "threadRoot": "m1",
+        "threadDraft": ""
+      },
+      "steps": [
+        {
+          "from": "thread",
+          "event": "REPLY_SEND",
+          "payload": {},
+          "expect": {
+            "state": "thread",
+            "neverEmits": [
+              "REPLY_PRESSED"
+            ]
+          },
+          "trait": "ThreadPanel"
+        }
+      ]
+    },
+    {
+      "id": "a-remove-is-handed-over-as-MEMBER_REMOVE_PRESSED",
+      "entity": {
+        "id": "x",
+        "panelChannel": "design"
+      },
+      "steps": [
+        {
+          "from": "open",
+          "event": "MEMBER_REMOVE",
+          "payload": {
+            "id": "design:u3",
+            "row": {
+              "id": "design:u3",
+              "member": "u3"
+            }
+          },
+          "expect": {
+            "state": "open",
+            "emits": [
+              {
+                "event": "MEMBER_REMOVE_PRESSED",
+                "payload": {
+                  "id": "design:u3",
+                  "channel": "design",
+                  "member": "u3"
+                }
+              }
+            ]
+          },
+          "trait": "MembersPanel"
+        }
+      ]
+    },
+    {
+      "id": "control-closing-the-members-hands-over-no-removal",
+      "entity": {
+        "id": "x"
+      },
+      "steps": [
+        {
+          "from": "open",
+          "event": "HIDE",
+          "payload": {},
+          "expect": {
+            "state": "closed",
+            "neverEmits": [
+              "MEMBER_REMOVE_PRESSED"
+            ]
+          },
+          "trait": "MembersPanel"
+        }
+      ]
+    },
+    {
+      "id": "a-search-is-handed-over-as-SEARCH_REQUESTED",
+      "entity": {
+        "id": "x"
+      },
+      "steps": [
+        {
+          "from": "open",
+          "event": "SEARCH_RUN",
+          "payload": {
+            "value": "plan"
+          },
+          "expect": {
+            "state": "open",
+            "emits": [
+              {
+                "event": "SEARCH_REQUESTED",
+                "payload": {
+                  "value": "plan"
+                }
+              }
+            ]
+          },
+          "trait": "SearchPanel"
+        }
+      ]
+    },
+    {
+      "id": "control-a-blank-search-is-not-handed-over",
+      "entity": {
+        "id": "x"
+      },
+      "steps": [
+        {
+          "from": "open",
+          "event": "SEARCH_RUN",
+          "payload": {
+            "value": "  "
+          },
+          "expect": {
+            "state": "open",
+            "neverEmits": [
+              "SEARCH_REQUESTED"
+            ]
+          },
+          "trait": "SearchPanel"
+        }
+      ]
+    },
+    {
+      "id": "a-person-is-handed-over-as-PERSON_PRESSED",
+      "entity": {
+        "id": "x",
+        "pickChannel": "c1",
+        "pickName": "general"
+      },
+      "steps": [
+        {
+          "from": "open",
+          "event": "PERSON_ADD",
+          "payload": {
+            "id": "p3",
+            "row": {
+              "id": "p3",
+              "name": "Cene"
+            }
+          },
+          "expect": {
+            "state": "open",
+            "emits": [
+              {
+                "event": "PERSON_PRESSED",
+                "payload": {
+                  "channel": "c1",
+                  "id": "p3",
+                  "name": "Cene"
+                }
+              }
+            ]
+          },
+          "trait": "PeoplePicker"
+        }
+      ]
+    },
+    {
+      "id": "control-closing-the-picker-hands-over-no-person",
+      "entity": {
+        "id": "x"
+      },
+      "steps": [
+        {
+          "from": "open",
+          "event": "HIDE",
+          "payload": {},
+          "expect": {
+            "state": "closed",
+            "neverEmits": [
+              "PERSON_PRESSED"
+            ]
+          },
+          "trait": "PeoplePicker"
+        }
+      ]
+    }
+  ]
+}

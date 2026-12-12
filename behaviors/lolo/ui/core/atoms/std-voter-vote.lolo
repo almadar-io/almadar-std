@@ -1,10 +1,25 @@
 app std-voter-vote [
-  version: "1.0.0",
-  description: "std-voter-vote — an up/down vote stack that stores one row per voter and target. The row id is the voter's id, a colon, then the target id, so a voter holds at most one vote per target. SET_VOTE_TARGET names the target and reads this voter's own row by id: a stored row shows its direction, and no row yet shows the neutral stack. VOTE toggles (clicking the active direction clears it to none) and writes with an update; when the update answers not-found the first vote creates the row, and any other failure shows the error and writes nothing. VoteCasted -> external fires after either write so sibling traits can react. Voters who are not signed in all share the id prefix `anonymous`, so they share one row per target; compose it behind sign-in when each visitor needs a vote of their own. For a vote kept on the voted item itself, use std-vote."
+  version: "1.1.0",
+  description: "std-voter-vote — an up/down vote stack that stores one row per voter and target, split into a model and two views. VoterVoteModel holds the mechanism and announces every change as VOTE_SCENE { scene }; VoterVote draws the scene as the web vote stack and VoterVoteRasm paints it on the Rasm canvas as an up button, the label and a down button in its placed rect; both hand the press back as VOTE_PRESSED. The row id is the voter's id, a colon, then the target id, so a voter holds at most one vote per target. SET_VOTE_TARGET names the target and reads this voter's own row by id: a stored row shows its direction, and no row yet shows the neutral stack. VOTE toggles (clicking the active direction clears it to none) and writes with an update; when the update answers not-found the first vote creates the row, and any other failure shows the error and writes nothing. VoteCasted -> external fires after either write so sibling traits can react. Voters who are not signed in all share the id prefix `anonymous`, so they share one row per target; compose it behind sign-in when each visitor needs a vote of their own. For a vote kept on the voted item itself, use std-vote."
 ]
 ;; @capabilities "one vote per voter and target, upvote, downvote, clear a vote, change a vote, per-user voting"
 ;; @synonyms "upvote, downvote, vote, voting, thumbs up, thumbs down, my vote"
 ;; @exposure both
+type RasmRect = { x : number!, y : number!, w : number!, h : number! }
+type RasmPlaced = { id : string!, rect : RasmRect!, rotate : number }
+type RasmMaterial = { wgsl : string!, params : [number]!, live : boolean! }
+type RasmCorners = { radius : [number]!, kind : "round" | "bevel" | "notch" | "scoop" }
+type RasmSpring = { stiffness : number!, damping : number! }
+type RasmKeyframe = { at : number!, opacity : number, offsetY : number }
+type RasmAnimation = { durationMs : number!, startMs : number, loop : boolean!, keyframes : [RasmKeyframe]! }
+type RasmReveal = { startMs : number!, perGlyphMs : number!, durationMs : number! }
+type RasmHalo = { color : string!, width : number! }
+type RasmTextParams = Map string string
+type RasmText = { id : string!, key : MessageKey?, text : string?, runs : [RasmTextRun]?, params : RasmTextParams?, x : number!, y : number!, z : number!, align : string!, baseline : string!, color : string?, font : string?, spring : RasmSpring?, width : number?, wrap : boolean?, measure : boolean?, role : string?, level : number?, animation : RasmAnimation?, reveal : RasmReveal?, height : number?, fit : "none" | "shrink"?, minSize : number?, rotate : number?, vertical : boolean?, pivotX : number?, pivotY : number?, halo : RasmHalo? }
+type RasmShadow = { color : string!, blur : number!, offsetX : number, offsetY : number }
+type RasmBackdrop = { blur : number!, tint : string, saturate : number }
+type RasmLook = { fill : string, stroke : string, strokeWidth : number, corners : RasmCorners, shadow : RasmShadow, material : RasmMaterial, textColor : string, font : string, spring : RasmSpring, decor : string, backdrop : RasmBackdrop, on : string, backing : "none" | "halo" | "plate" }
+type RasmTextRun = { from : number!, to : number!, color : string?, weight : number?, italic : boolean?, family : string?, hit : string?, href : string? }
 orbital VoterVoteOrbital {
     type VoterVoteLoaded = Event { data : VoterVoteRow! } "Fired when this voter's row for the target is read"
 
@@ -25,78 +40,67 @@ orbital VoterVoteOrbital {
     direction : "up" | "down" | "none" @description "Indicates the vote's direction." @synonyms "vote, sentiment, choice" = none
   }
 
-  trait VoterVote -> VoterVoteRow {
+  type VoterVoteSceneView = { phase : "empty" | "loading" | "ready" | "error"!, direction : "up" | "down" | "none"!, error : string! }
+
+  entity VoterVoteView [runtime] {
+    id : string!
+    scene : VoterVoteSceneView = { phase: "empty", direction: "none", error: "" }
+  }
+
+  entity VoterVoteRasmView [runtime] {
+    id : string!
+    scene : VoterVoteSceneView = { phase: "empty", direction: "none", error: "" }
+    looks : Map string RasmLook @description "The announced look table." = {}
+    dir : "ltr" | "rtl" @description "The direction the surface announced; rtl right-aligns the label." = "ltr"
+    rect : RasmRect @description "The rect RASM_PLACE gave the stack." = { x: 0, y: 0, w: 0, h: 0 }
+    hasRect : boolean @description "Whether the stack has been placed; unplaced it paints nothing." = false
+    hover : string @description "The control id the pointer is over, empty when none." = ""
+    pressed : string @description "The control id a pointer down is held on, empty when none." = ""
+    focus : string @description "The control id with keyboard focus, empty when none." = ""
+    paints : number @description "Counts paints, so each paint in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
+  }
+
+  trait VoterVoteModel -> VoterVoteRow {
+    @description "The vote mechanism with no drawing: it reads this voter's row for the target, writes updates and first-vote creates, and announces every change as VOTE_SCENE, which any view draws."
     initial: loading
 
     state loading {
       INIT -> idle when (= (default @entity.targetId "") "")
         (set @entity.direction none)
-        (render-ui main {
-          count: 0
-          disabled: true
-          label: @config.label
-          type: vote-stack
-          userVote: none
-          variant: vertical
-        })
+        (emit VOTE_SCENE { scene: { phase: "empty", direction: "none", error: "" } })
       INIT -> loading when (!= (default @entity.targetId "") "")
         (fetch VoterVoteRow {
           emit: { failure: VoterVoteLoadFailed, success: VoterVoteLoaded }
           id: (str/concat @user.id ":" @entity.targetId)
         })
-        (render-ui main { type: skeleton, variant: card })
+        (emit VOTE_SCENE { scene: { phase: "loading", direction: "none", error: "" } })
       SET_VOTE_TARGET -> loading
         (set @entity.targetId ?targetId)
         (fetch VoterVoteRow {
           emit: { failure: VoterVoteLoadFailed, success: VoterVoteLoaded }
           id: (str/concat @user.id ":" ?targetId)
         })
-        (render-ui main { type: skeleton, variant: card })
+        (emit VOTE_SCENE { scene: { phase: "loading", direction: "none", error: "" } })
       VoterVoteLoaded -> idle
         (set @entity.direction ?data.direction)
-        (render-ui main {
-          count: 0
-          label: @config.label
-          onVote: VOTE
-          type: vote-stack
-          userVote: @entity.direction
-          variant: vertical
-        })
+        (emit VOTE_SCENE { scene: { phase: "ready", direction: @entity.direction, error: "" } })
       VoterVoteLoadFailed -> idle when (= ?code "not-found")
         (set @entity.direction none)
-        (render-ui main {
-          count: 0
-          label: @config.label
-          onVote: VOTE
-          type: vote-stack
-          userVote: none
-          variant: vertical
-        })
+        (emit VOTE_SCENE { scene: { phase: "ready", direction: "none", error: "" } })
       VoterVoteLoadFailed -> error when (!= ?code "not-found")
-        (render-ui main {
-          message: ?error
-          type: alert
-          variant: error
-        })
+        (emit VOTE_SCENE { scene: { phase: "error", direction: "none", error: ?error } })
     }
 
     state idle {
       INIT -> idle when (= (default @entity.targetId "") "")
         (set @entity.direction none)
-        (render-ui main {
-          count: 0
-          disabled: true
-          label: @config.label
-          type: vote-stack
-          userVote: none
-          variant: vertical
-        })
+        (emit VOTE_SCENE { scene: { phase: "empty", direction: "none", error: "" } })
       INIT -> loading when (!= (default @entity.targetId "") "")
         (fetch VoterVoteRow {
           emit: { failure: VoterVoteLoadFailed, success: VoterVoteLoaded }
           id: (str/concat @user.id ":" @entity.targetId)
         })
-        (render-ui main { type: skeleton, variant: card })
+        (emit VOTE_SCENE { scene: { phase: "loading", direction: "none", error: "" } })
       SET_VOTE_TARGET -> loading
         (set @entity.targetId ?targetId)
         (fetch VoterVoteRow {
@@ -113,71 +117,42 @@ orbital VoterVoteOrbital {
     state voting {
       INIT -> idle when (= (default @entity.targetId "") "")
         (set @entity.direction none)
-        (render-ui main {
-          count: 0
-          disabled: true
-          label: @config.label
-          type: vote-stack
-          userVote: none
-          variant: vertical
-        })
+        (emit VOTE_SCENE { scene: { phase: "empty", direction: "none", error: "" } })
       INIT -> loading when (!= (default @entity.targetId "") "")
         (fetch VoterVoteRow {
           emit: { failure: VoterVoteLoadFailed, success: VoterVoteLoaded }
           id: (str/concat @user.id ":" @entity.targetId)
         })
-        (render-ui main { type: skeleton, variant: card })
+        (emit VOTE_SCENE { scene: { phase: "loading", direction: "none", error: "" } })
       VoteCasted -> idle
-        (render-ui main {
-          count: 0
-          label: @config.label
-          onVote: VOTE
-          type: vote-stack
-          userVote: @entity.direction
-          variant: vertical
-        })
+        (emit VOTE_SCENE { scene: { phase: "ready", direction: @entity.direction, error: "" } })
       VoterVoteRowMissed -> voting when (= ?code "not-found")
         (persist create VoterVoteRow { id: (str/concat @user.id ":" @entity.targetId), targetId: @entity.targetId, voterId: @user.id, direction: @entity.direction } {
           emit: { failure: VoteCastFailed, success: VoteCasted }
         })
       VoterVoteRowMissed -> error when (!= ?code "not-found")
-        (render-ui main {
-          message: ?error
-          type: alert
-          variant: error
-        })
+        (emit VOTE_SCENE { scene: { phase: "error", direction: "none", error: ?error } })
       VoteCastFailed -> error
-        (render-ui main {
-          message: ?error
-          type: alert
-          variant: error
-        })
+        (emit VOTE_SCENE { scene: { phase: "error", direction: "none", error: ?error } })
     }
 
     state error {
       INIT -> idle when (= (default @entity.targetId "") "")
         (set @entity.direction none)
-        (render-ui main {
-          count: 0
-          disabled: true
-          label: @config.label
-          type: vote-stack
-          userVote: none
-          variant: vertical
-        })
+        (emit VOTE_SCENE { scene: { phase: "empty", direction: "none", error: "" } })
       INIT -> loading when (!= (default @entity.targetId "") "")
         (fetch VoterVoteRow {
           emit: { failure: VoterVoteLoadFailed, success: VoterVoteLoaded }
           id: (str/concat @user.id ":" @entity.targetId)
         })
-        (render-ui main { type: skeleton, variant: card })
+        (emit VOTE_SCENE { scene: { phase: "loading", direction: "none", error: "" } })
       SET_VOTE_TARGET -> loading
         (set @entity.targetId ?targetId)
         (fetch VoterVoteRow {
           emit: { failure: VoterVoteLoadFailed, success: VoterVoteLoaded }
           id: (str/concat @user.id ":" ?targetId)
         })
-        (render-ui main { type: skeleton, variant: card })
+        (emit VOTE_SCENE { scene: { phase: "loading", direction: "none", error: "" } })
     }
 
     emits {
@@ -218,9 +193,16 @@ orbital VoterVoteOrbital {
         @description "Creating the voter's first vote row failed."
         @synonyms "failed, rejected, error"
         @tier "presentation"
+      VOTE_SCENE -> external {
+        scene : VoterVoteSceneView!
+      }
+        @description "The vote changed: whether it is empty, loading, ready with the voter's direction, or failed with its error, for a view to draw."
+        @tier "presentation"
     }
 
     listens {
+      VoterVote.VOTE_PRESSED -> VOTE
+      VoterVoteRasm.VOTE_PRESSED -> VOTE
       VOTE {
         next : "up" | "down" | "none"
       }
@@ -265,6 +247,94 @@ orbital VoterVoteOrbital {
         @synonyms "error, rejected, failed, invalid"
         @tier "internal"
     }
+  }
+
+  trait VoterVote -> VoterVoteView [client] {
+    @description "The web view of std-voter-vote: draws the scene VoterVoteModel announces as the vote stack, a skeleton while loading or an alert on failure, and hands the voter's press back as VOTE_PRESSED."
+    initial: idle
+
+    state idle {
+      INIT -> idle when (= @entity.scene.phase "empty")
+        (render-ui main {
+          count: 0
+          disabled: true
+          label: @config.label
+          type: vote-stack
+          userVote: none
+          variant: vertical
+        })
+      INIT -> idle when (= @entity.scene.phase "loading")
+        (render-ui main { type: skeleton, variant: card })
+      INIT -> idle when (= @entity.scene.phase "ready")
+        (render-ui main {
+          count: 0
+          label: @config.label
+          onVote: VOTE
+          type: vote-stack
+          userVote: @entity.scene.direction
+          variant: vertical
+        })
+      INIT -> idle when (= @entity.scene.phase "error")
+        (render-ui main {
+          message: @entity.scene.error
+          type: alert
+          variant: error
+        })
+      VOTE_SCENE -> idle when (= ?scene.phase "empty")
+        (set @entity.scene ?scene)
+        (render-ui main {
+          count: 0
+          disabled: true
+          label: @config.label
+          type: vote-stack
+          userVote: none
+          variant: vertical
+        })
+      VOTE_SCENE -> idle when (= ?scene.phase "loading")
+        (set @entity.scene ?scene)
+        (render-ui main { type: skeleton, variant: card })
+      VOTE_SCENE -> idle when (= ?scene.phase "ready")
+        (set @entity.scene ?scene)
+        (render-ui main {
+          count: 0
+          label: @config.label
+          onVote: VOTE
+          type: vote-stack
+          userVote: @entity.scene.direction
+          variant: vertical
+        })
+      VOTE_SCENE -> idle when (= ?scene.phase "error")
+        (set @entity.scene ?scene)
+        (render-ui main {
+          message: @entity.scene.error
+          type: alert
+          variant: error
+        })
+      VOTE -> idle
+        (emit VOTE_PRESSED { next: ?next })
+    }
+
+    listens {
+      VoterVoteModel.VOTE_SCENE -> VOTE_SCENE
+      VOTE_SCENE {
+        scene : VoterVoteSceneView!
+      }
+        @description "The scene to draw."
+        @tier "presentation"
+      VOTE {
+        next : "up" | "down" | "none"
+      }
+        @description "The voter pressed an arrow on the stack."
+        @tier "presentation"
+    }
+
+    emits {
+      VOTE_PRESSED -> external {
+        next : "up" | "down" | "none"
+      }
+        @description "The voter pressed an arrow; VoterVoteModel answers VOTE."
+        @tier "presentation"
+    }
 
     config {
       label : string = "Vote"
@@ -275,5 +345,177 @@ orbital VoterVoteOrbital {
     }
   }
 
-  page "/votes/mine" as VoterVotePage -> VoterVote
+  trait VoterVoteRasm -> VoterVoteRasmView [client] {
+    @description "The Rasm view of std-voter-vote: paints the scene VoterVoteModel announces in the rect RASM_PLACE gives it, as a vertical stack of an up button, the label (the error text on failure) and a down button. The buttons press only while the scene is ready; the stored direction wears the active look. A release on an armed button, or RASM_ACTIVATE for it, hands the press back as VOTE_PRESSED { next }, and VoterVoteModel toggles. Looks (prefix `lookSet`, default vote): vote/up/<idle|hovered|pressed|active|disabled>, vote/down/<same> and vote/label/idle, falling back to vote/<up|down>/idle, then pressable/primary/idle for the active button and pressable/secondary/idle for the others, and text/body/idle for the label."
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      VOTE_SCENE -> ready
+        (set @entity.scene ?scene)
+        (set @entity.pressed "")
+        (set @entity.paints (+ @entity.paints 1))
+        (emit VOTE_RASM_PAINT { n: @entity.paints })
+      RASM_THEME -> ready
+        (set @entity.looks ?looks)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit VOTE_RASM_PAINT { n: @entity.paints })
+      RASM_DIRECTION -> ready
+        (set @entity.dir ?direction)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit VOTE_RASM_PAINT { n: @entity.paints })
+      RASM_PLACE -> ready when (array/some ?placed (fn p (= @p.id @config.id)))
+        (set @entity.rect (let ((mine (default (array/find ?placed (fn p (= @p.id @config.id))) { id: "", rect: { x: 0, y: 0, w: 0, h: 0 } }))) @mine.rect))
+        (set @entity.hasRect true)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit VOTE_RASM_PAINT { n: @entity.paints })
+      RASM_FOCUS -> ready when (str/startsWith ?id (str/concat @config.id ":"))
+        (set @entity.focus ?id)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit VOTE_RASM_PAINT { n: @entity.paints })
+      RASM_FOCUS -> ready when (and (not (str/startsWith ?id (str/concat @config.id ":"))) (!= @entity.focus ""))
+        (set @entity.focus "")
+        (set @entity.paints (+ @entity.paints 1))
+        (emit VOTE_RASM_PAINT { n: @entity.paints })
+      RASM_POINTER -> ready when (and (= ?kind "enter") (str/startsWith ?id (str/concat @config.id ":")))
+        (set @entity.hover ?id)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit VOTE_RASM_PAINT { n: @entity.paints })
+      RASM_POINTER -> ready when (and (= ?kind "leave") (= @entity.hover ?id))
+        (set @entity.hover "")
+        (set @entity.paints (+ @entity.paints 1))
+        (emit VOTE_RASM_PAINT { n: @entity.paints })
+      RASM_POINTER -> ready when (and (= ?kind "down") (= @entity.scene.phase "ready") (or (= ?id (str/concat @config.id ":up")) (= ?id (str/concat @config.id ":down"))))
+        (set @entity.pressed ?id)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit VOTE_RASM_PAINT { n: @entity.paints })
+      RASM_POINTER -> ready when (and (= ?kind "up") (= @entity.scene.phase "ready") (= @entity.pressed ?id) (= ?id (str/concat @config.id ":up")))
+        (set @entity.pressed "")
+        (set @entity.paints (+ @entity.paints 1))
+        (emit VOTE_RASM_PAINT { n: @entity.paints })
+        (emit VOTE_PRESSED { next: "up" })
+      RASM_POINTER -> ready when (and (= ?kind "up") (= @entity.scene.phase "ready") (= @entity.pressed ?id) (= ?id (str/concat @config.id ":down")))
+        (set @entity.pressed "")
+        (set @entity.paints (+ @entity.paints 1))
+        (emit VOTE_RASM_PAINT { n: @entity.paints })
+        (emit VOTE_PRESSED { next: "down" })
+      RASM_POINTER -> ready when (and (= ?kind "up") (!= @entity.pressed "") (not (and (= @entity.scene.phase "ready") (= @entity.pressed ?id) (or (= ?id (str/concat @config.id ":up")) (= ?id (str/concat @config.id ":down"))))))
+        (set @entity.pressed "")
+        (set @entity.paints (+ @entity.paints 1))
+        (emit VOTE_RASM_PAINT { n: @entity.paints })
+      RASM_ACTIVATE -> ready when (and (= @entity.scene.phase "ready") (= ?id (str/concat @config.id ":up")))
+        (emit VOTE_PRESSED { next: "up" })
+      RASM_ACTIVATE -> ready when (and (= @entity.scene.phase "ready") (= ?id (str/concat @config.id ":down")))
+        (emit VOTE_PRESSED { next: "down" })
+      VOTE_RASM_PAINT -> ready when (not @entity.hasRect)
+        (emit RASM_PAINT { n: ?n, id: @config.id, z: @config.z, nodes: [], texts: [] })
+      VOTE_RASM_PAINT -> ready when @entity.hasRect
+        (let (
+            (pid @config.id)
+            (sc @entity.scene)
+            (lk @entity.looks)
+            (ls @config.lookSet)
+            (live (= @sc.phase "ready"))
+            (base (default (object/get @lk "text/body/idle" null) {}))
+            (labelL (default (object/get @lk (str/concat @ls "/label/idle") null) @base))
+            (uid (str/concat @pid ":up"))
+            (did (str/concat @pid ":down"))
+            (ust (if (not @live) "disabled" (if (= @entity.pressed @uid) "pressed" (if (= @entity.hover @uid) "hovered" (if (= @sc.direction "up") "active" "idle")))))
+            (dst (if (not @live) "disabled" (if (= @entity.pressed @did) "pressed" (if (= @entity.hover @did) "hovered" (if (= @sc.direction "down") "active" "idle")))))
+            (uL (default (object/get @lk (str/concat @ls "/up/" @ust) null) (default (object/get @lk (str/concat @ls "/up/idle") null) (default (object/get @lk (if (= @sc.direction "up") "pressable/primary/idle" "pressable/secondary/idle") null) @base))))
+            (dL (default (object/get @lk (str/concat @ls "/down/" @dst) null) (default (object/get @lk (str/concat @ls "/down/idle") null) (default (object/get @lk (if (= @sc.direction "down") "pressable/primary/idle" "pressable/secondary/idle") null) @base))))
+            (r @entity.rect)
+            (bh @config.buttonH)
+            (downY (- (+ @r.y @r.h) @bh))
+            (midY (+ @r.y (/ @r.h 2)))
+            (tx : [RasmText] [
+              { id: (str/concat @uid ":label"), key: null, text: "▲", x: (+ @r.x (/ @r.w 2)), y: (+ @r.y (/ @bh 2)), z: (+ @config.z 1), align: "center", baseline: "middle", width: @r.w, wrap: false, measure: false, color: (default @uL.textColor @base.textColor), font: (default @uL.font @base.font), spring: @uL.spring, role: "text" },
+              { id: (str/concat @pid ":label"), key: null, text: (if (= @sc.phase "error") @sc.error @config.label), x: (if (= @entity.dir "rtl") (+ @r.x @r.w) (+ @r.x (/ @r.w 2))), y: @midY, z: (+ @config.z 1), align: (if (= @entity.dir "rtl") "right" "center"), baseline: "middle", width: @r.w, wrap: true, measure: false, color: @labelL.textColor, font: @labelL.font, spring: @labelL.spring, role: (if (= @sc.phase "error") "alert" "text") },
+              { id: (str/concat @did ":label"), key: null, text: "▼", x: (+ @r.x (/ @r.w 2)), y: (+ @downY (/ @bh 2)), z: (+ @config.z 1), align: "center", baseline: "middle", width: @r.w, wrap: false, measure: false, color: (default @dL.textColor @base.textColor), font: (default @dL.font @base.font), spring: @dL.spring, role: "text" }
+            ])
+          )
+          (emit RASM_PAINT {
+            n: ?n
+            id: @config.id
+            z: @config.z
+            nodes: [
+              { type: draw-shape, id: @uid, shape: "rect", anchor: "top-left", position: { x: @r.x, y: @r.y, z: @config.z }, width: @r.w, height: @bh, fill: @uL.fill, stroke: @uL.stroke, strokeWidth: @uL.strokeWidth, corners: @uL.corners, shadow: @uL.shadow, backdrop: @uL.backdrop, material: @uL.material, spring: @uL.spring, hit: true, semantic: { role: "button", label: (str/concat @config.label " up"), disabled: (not @live), order: @config.order, focused: (= @entity.focus @uid) } },
+              { type: draw-shape, id: @did, shape: "rect", anchor: "top-left", position: { x: @r.x, y: @downY, z: @config.z }, width: @r.w, height: @bh, fill: @dL.fill, stroke: @dL.stroke, strokeWidth: @dL.strokeWidth, corners: @dL.corners, shadow: @dL.shadow, backdrop: @dL.backdrop, material: @dL.material, spring: @dL.spring, hit: true, semantic: { role: "button", label: (str/concat @config.label " down"), disabled: (not @live), order: (+ @config.order 1), focused: (= @entity.focus @did) } }
+            ]
+            texts: @tx
+          }))
+    }
+
+    emits {
+      VOTE_RASM_PAINT -> internal {
+        n : number!
+      }
+        @description "Repaint from the stored scene, looks, rect and pointer state."
+        @tier "internal"
+      RASM_PAINT -> external {
+        n : number!
+        id : string!
+        z : number!
+        nodes : [node]!
+        texts : [RasmText]!
+      }
+        @description "The two button hit rects, their arrows and the label; empty until placed."
+        @tier "primary"
+      VOTE_PRESSED -> external {
+        next : "up" | "down" | "none"
+      }
+        @description "The voter pressed or activated an arrow; VoterVoteModel answers VOTE."
+        @tier "presentation"
+    }
+
+    listens {
+      VoterVoteModel.VOTE_SCENE -> VOTE_SCENE
+      VOTE_SCENE {
+        scene : VoterVoteSceneView!
+      }
+        @description "The scene to paint."
+        @tier "presentation"
+      RASM_THEME { name : string!  looks : Map string RasmLook! }
+        @description "Store the looks and repaint."
+      RASM_DIRECTION { direction : "ltr" | "rtl"! }
+        @description "The surface's reading direction: rtl right-aligns the label."
+      RASM_PLACE { placed : [RasmPlaced]!  n : number }
+        @description "Placed rects; the stack takes the entry whose id is its own."
+      RASM_FOCUS { id : string! }
+        @description "Keyboard focus moved to this control id."
+      RASM_POINTER { kind : "down" | "up" | "enter" | "leave" | "move"!  id : string!  x : number!  y : number! }
+        @description "Enter and leave set the hovered button, down arms a button while ready, and an up on the armed button presses it."
+      RASM_ACTIVATE { id : string! }
+        @description "A keyboard or assistive-technology activate on an arrow presses it while ready."
+    }
+
+    config {
+      id : string = "vote"
+        @label "Id"
+        @description "The stack's paint id, the id it is placed by, and the prefix of its button ids."
+        @tier "presentation"
+      lookSet : string = "vote"
+        @label "Look set"
+        @description "The look prefix: <lookSet>/up/<state>, <lookSet>/down/<state> and <lookSet>/label/idle, falling back to the pressable and text looks."
+        @tier "presentation"
+      label : string = "Vote"
+        @label "Stack label"
+        @description "The literal label painted between the arrows and the buttons' accessible name."
+        @tier "presentation"
+      z : number = 0
+        @label "Z"
+        @description "Paint order on the surface."
+        @tier "presentation"
+      order : number = 0
+        @label "Focus order"
+        @description "Reading order of the up button; the down button follows it."
+        @tier "presentation"
+      buttonH : number = 36
+        @label "Button height"
+        @description "The height in px of each arrow button; the label takes the room between them."
+        @tier "presentation"
+    }
+  }
+
+  page "/votes/mine" as VoterVotePage -> VoterVoteModel, VoterVote, VoterVoteRasm
 }

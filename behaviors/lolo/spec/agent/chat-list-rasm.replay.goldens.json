@@ -1,0 +1,257 @@
+{
+  "atom": "agent/atoms/std-agent-session.lolo",
+  "trait": "AgentChatListRasm",
+  "cases": [
+    {
+      "id": "the conversations go to the list, an untitled one under its catalog key",
+      "config": {},
+      "steps": [
+        {
+          "trait": "AgentChatListRasm",
+          "event": "AGENT_CHATS_SCENE",
+          "from": "ready",
+          "entity": {
+            "id": "r"
+          },
+          "payload": {
+            "scene": {
+              "status": "list",
+              "rows": [
+                {
+                  "id": "c1",
+                  "title": "Plan"
+                },
+                {
+                  "id": "c2"
+                }
+              ],
+              "page": 1,
+              "totalPages": 1,
+              "error": ""
+            }
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "RASM_LIST_ROWS",
+                "payload": {
+                  "id": "chats",
+                  "rows": [
+                    {
+                      "id": "c1",
+                      "title": "Plan",
+                      "titleKey": "",
+                      "subtitle": ""
+                    },
+                    {
+                      "id": "c2",
+                      "title": "",
+                      "titleKey": "untitled",
+                      "subtitle": ""
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a row is handed to the model with its row",
+      "config": {},
+      "steps": [
+        {
+          "trait": "AgentChatListRasm",
+          "event": "AGENT_CHATS_SCENE",
+          "from": "ready",
+          "entity": {
+            "id": "r"
+          },
+          "payload": {
+            "scene": {
+              "status": "list",
+              "rows": [
+                {
+                  "id": "c1",
+                  "title": "Plan"
+                }
+              ],
+              "page": 1,
+              "totalPages": 1,
+              "error": ""
+            }
+          },
+          "expect": {
+            "fired": true
+          }
+        },
+        {
+          "trait": "AgentChatListRasm",
+          "event": "ROW_ACTION",
+          "from": "ready",
+          "payload": {
+            "index": 0,
+            "id": "c1"
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "SESSION_CHATS_OPEN_PRESSED",
+                "payload": {
+                  "id": "c1",
+                  "row": {
+                    "id": "c1",
+                    "title": "Plan"
+                  }
+                }
+              }
+            ],
+            "neverEmits": [
+              "SESSION_CHATS_NEW_PRESSED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "next page asks for the following page",
+      "config": {},
+      "steps": [
+        {
+          "trait": "AgentChatListRasm",
+          "event": "NEXT_PAGE_TAPPED",
+          "from": "ready",
+          "entity": {
+            "id": "r",
+            "scene": {
+              "status": "list",
+              "rows": [],
+              "page": 1,
+              "totalPages": 3,
+              "error": ""
+            }
+          },
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "SESSION_CHATS_PAGE_PRESSED",
+                "payload": {
+                  "page": 2
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: next page on the last page does nothing",
+      "config": {},
+      "steps": [
+        {
+          "trait": "AgentChatListRasm",
+          "event": "NEXT_PAGE_TAPPED",
+          "from": "ready",
+          "entity": {
+            "id": "r",
+            "scene": {
+              "status": "list",
+              "rows": [],
+              "page": 3,
+              "totalPages": 3,
+              "error": ""
+            }
+          },
+          "payload": {},
+          "expect": {
+            "fired": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "previous page asks for the page before, and not on the first",
+      "config": {},
+      "steps": [
+        {
+          "trait": "AgentChatListRasm",
+          "event": "PREVIOUS_PAGE_TAPPED",
+          "from": "ready",
+          "entity": {
+            "id": "r",
+            "scene": {
+              "status": "list",
+              "rows": [],
+              "page": 2,
+              "totalPages": 3,
+              "error": ""
+            }
+          },
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "SESSION_CHATS_PAGE_PRESSED",
+                "payload": {
+                  "page": 1
+                }
+              }
+            ]
+          }
+        },
+        {
+          "trait": "AgentChatListRasm",
+          "event": "PREVIOUS_PAGE_TAPPED",
+          "from": "ready",
+          "entity": {
+            "id": "r",
+            "scene": {
+              "status": "list",
+              "rows": [],
+              "page": 1,
+              "totalPages": 3,
+              "error": ""
+            }
+          },
+          "payload": {},
+          "expect": {
+            "fired": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "new conversation is handed over",
+      "config": {},
+      "steps": [
+        {
+          "trait": "AgentChatListRasm",
+          "event": "NEW_TAPPED",
+          "from": "ready",
+          "entity": {
+            "id": "r"
+          },
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "SESSION_CHATS_NEW_PRESSED",
+                "payload": {}
+              }
+            ],
+            "neverEmits": [
+              "SESSION_CHATS_OPEN_PRESSED"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

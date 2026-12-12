@@ -1,6 +1,6 @@
 {
   "atom": "store/atoms/std-file-upload.lolo",
-  "trait": "FileUpload",
+  "trait": "FileUploadModel",
   "note": "A consumer receives the stored result: when storage answers the chosen file's key, address, name, size and type come out as FILE_UPLOADED; a failure gives none.",
   "cases": [
     {
@@ -32,6 +32,14 @@
             "emits": [
               {
                 "event": "STORAGE_UPLOAD"
+              },
+              {
+                "event": "FILE_UPLOAD_SCENE",
+                "payload": {
+                  "scene": {
+                    "phase": "uploading"
+                  }
+                }
               }
             ]
           }
@@ -209,12 +217,9 @@
       ]
     },
     {
-      "id": "headless-draws-nothing-on-init-and-still-uploads",
+      "id": "init-announces-the-form-phase",
       "entity": {
         "id": "x"
-      },
-      "config": {
-        "headless": true
       },
       "steps": [
         {
@@ -223,34 +228,62 @@
           "payload": {},
           "expect": {
             "state": "ready",
-            "rendered": []
-          },
-          "options": {
-            "render": true
+            "emits": [
+              {
+                "event": "FILE_UPLOAD_SCENE",
+                "payload": {
+                  "scene": {
+                    "phase": "form"
+                  }
+                }
+              }
+            ]
           }
         }
       ]
     },
     {
-      "id": "control-default-draws-the-form-on-init",
+      "id": "control-an-empty-choice-announces-no-scene",
       "entity": {
         "id": "x"
       },
       "steps": [
         {
           "from": "ready",
-          "event": "INIT",
-          "payload": {},
+          "event": "UPLOAD",
+          "payload": {
+            "files": []
+          },
           "expect": {
             "state": "ready",
-            "rendered": [
-              {
-                "slot": "main"
-              }
+            "neverEmits": [
+              "FILE_UPLOAD_SCENE",
+              "STORAGE_UPLOAD"
             ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-stored-file-announces-no-scene",
+      "entity": {
+        "id": "x",
+        "fileName": "a",
+        "fileType": "t",
+        "fileSize": 1
+      },
+      "steps": [
+        {
+          "from": "uploading",
+          "event": "FILE_STORED",
+          "payload": {
+            "key": "k"
           },
-          "options": {
-            "render": true
+          "expect": {
+            "state": "ready",
+            "neverEmits": [
+              "FILE_UPLOAD_SCENE"
+            ]
           }
         }
       ]

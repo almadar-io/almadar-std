@@ -1,0 +1,72 @@
+{
+ "atom": "../ui/core/atoms/std-related.lolo",
+ "trait": "RelatedItemListRasm",
+ "cases": [
+  {
+   "id": "a loaded scene drives the list, hides the state block and disables previous only",
+   "entity": { "id": "v" },
+   "steps": [
+    {
+     "from": "shown",
+     "event": "RELATED_SCENE",
+     "payload": { "scene": { "phase": "loaded", "rows": [{ "id": "a", "name": "Alpha" }, { "id": "b", "name": "Beta" }], "page": 1, "totalPages": 3, "error": "" } },
+     "expect": {
+      "fired": true,
+      "state": "shown",
+      "emits": [
+       { "event": "RASM_STATE_SET", "payload": { "id": "relatedState", "kind": "hidden", "title": "", "body": "", "action": "" } },
+       { "event": "RASM_LIST_ROWS", "payload": { "id": "relatedList", "rows": [{ "id": "a", "title": "Alpha", "subtitle": "", "mark": "", "trailing": "", "selected": false }, { "id": "b", "title": "Beta", "subtitle": "", "mark": "", "trailing": "", "selected": false }] } },
+       { "event": "RASM_PRESS_SET", "payload": { "id": "relatedPrev", "disabled": true } },
+       { "event": "RASM_PRESS_SET", "payload": { "id": "relatedNext", "disabled": false } }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: an error scene shows the error and clears the rows",
+   "entity": { "id": "v" },
+   "steps": [
+    {
+     "from": "shown",
+     "event": "RELATED_SCENE",
+     "payload": { "scene": { "phase": "error", "rows": [], "page": 1, "totalPages": 1, "error": "boom" } },
+     "expect": {
+      "fired": true,
+      "emits": [
+       { "event": "RASM_STATE_SET", "payload": { "id": "relatedState", "kind": "error", "title": "", "body": "boom", "action": "Retry" } },
+       { "event": "RASM_LIST_ROWS", "payload": { "id": "relatedList", "rows": [] } }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "next on page 1 of 3 asks for page 2",
+   "entity": { "id": "v", "scene": { "phase": "loaded", "rows": [], "page": 1, "totalPages": 3, "error": "" } },
+   "steps": [
+    {
+     "from": "shown",
+     "event": "RELATED_NEXT",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "exactEmits": [{ "event": "PAGE_PRESSED", "payload": { "page": 2 } }]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: next on the last page does not ask for a page",
+   "entity": { "id": "v", "scene": { "phase": "loaded", "rows": [], "page": 3, "totalPages": 3, "error": "" } },
+   "steps": [
+    {
+     "from": "shown",
+     "event": "RELATED_NEXT",
+     "payload": {},
+     "expect": { "neverEmits": ["PAGE_PRESSED"] }
+    }
+   ]
+  }
+ ]
+}

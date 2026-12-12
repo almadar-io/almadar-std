@@ -1,0 +1,58 @@
+{
+  "atom": "../ui/core/atoms/std-import.lolo",
+  "trait": "ImportMenuModel",
+  "cases": [
+    {
+      "id": "init announces the sources as IMPORT_SCENE",
+      "steps": [
+        {
+          "trait": "ImportMenuModel",
+          "from": "idle",
+          "event": "INIT",
+          "entity": { "id": "e", "pendingSource": {}, "pendingFiles": [] },
+          "payload": {},
+          "expect": { "fired": true, "emits": [{ "event": "IMPORT_SCENE", "payload": {} }] }
+        }
+      ]
+    },
+    {
+      "id": "control-picking-announces-picking-scene-and-no-request",
+      "steps": [
+        {
+          "trait": "ImportMenuModel",
+          "from": "idle",
+          "event": "IMPORT_SOURCE_CHOSEN",
+          "entity": { "id": "e", "pendingSource": {}, "pendingFiles": [] },
+          "payload": { "itemId": "markdown", "label": "Markdown files" },
+          "expect": { "fired": true, "state": "picking", "emits": [{ "event": "IMPORT_SCENE", "payload": { "scene": { "sources": [{ "event": "IMPORT_SOURCE_PICKED", "id": "paste", "kind": "paste", "label": "Paste text" }, { "event": "IMPORT_SOURCE_PICKED", "id": "markdown", "kind": "file", "label": "Markdown files" }], "picking": true } } }], "neverEmits": ["IMPORT_REQUESTED"] }
+        }
+      ]
+    },
+    {
+      "id": "paste-source-emits-import-requested",
+      "steps": [
+        {
+          "trait": "ImportMenuModel",
+          "from": "idle",
+          "event": "IMPORT_SOURCE_CHOSEN",
+          "entity": { "id": "e", "pendingSource": {}, "pendingFiles": [] },
+          "payload": { "itemId": "paste", "label": "Paste text" },
+          "expect": { "fired": true, "state": "idle", "emits": [{ "event": "IMPORT_REQUESTED", "payload": {} }] }
+        }
+      ]
+    },
+    {
+      "id": "control-unknown-source-fails",
+      "steps": [
+        {
+          "trait": "ImportMenuModel",
+          "from": "idle",
+          "event": "IMPORT_SOURCE_CHOSEN",
+          "entity": { "id": "e", "pendingSource": {}, "pendingFiles": [] },
+          "payload": { "itemId": "nope", "label": "Nope" },
+          "expect": { "fired": true, "emits": [{ "event": "IMPORT_FAILED", "payload": {} }] }
+        }
+      ]
+    }
+  ]
+}

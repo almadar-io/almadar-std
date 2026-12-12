@@ -265,7 +265,7 @@ orbital ChatWorkspaceOrbital {
         @synonyms "back"
         @tier "presentation"
       ChannelRail.CHANNEL_PICKED -> CONVERSATION_OPEN
-      ChannelBrowser.CHANNEL_JOIN -> CONVERSATION_OPEN
+      ChannelBrowserData.CHANNEL_JOIN -> CONVERSATION_OPEN
         with { channel: ?channel, name: ?channelName, isDirect: false }
       ConversationHeader.HEADER_BACK -> CONVERSATION_CLOSE
     }
@@ -510,32 +510,28 @@ orbital ChatWorkspaceOrbital {
         (render-ui main { type: stack, direction: vertical, gap: none, children: [{ type: button, variant: ghost, size: sm, icon: chevron-right, label: @config.browseLabel, action: BROWSE_OPEN, className: "px-3 w-full justify-start" }] })
       BROWSE_OPEN -> listing
         (render-ui main { type: stack, direction: vertical, gap: none, children: [{ type: button, variant: ghost, size: sm, icon: chevron-down, label: @config.browseLabel, action: BROWSE_CLOSE, className: "px-3 w-full justify-start" }, { type: skeleton, spec: list, rows: 4 }] })
-        (fetch WorkspaceChannel {
-          limit: @config.maxRows
-          emit: { failure: BrowseLoadFailed, success: BrowseChannelsLoaded }
-          filter: (and (= (object/get @entity isPrivate) false) (= (object/get @entity archived) false))
-        })
+        (emit BROWSE_REQUESTED { })
       BROWSE_CLOSE -> closed
         (render-ui main { type: stack, direction: vertical, gap: none, children: [{ type: button, variant: ghost, size: sm, icon: chevron-right, label: @config.browseLabel, action: BROWSE_OPEN, className: "px-3 w-full justify-start" }] })
       JOINED -> closed
         (set @entity.joinedIds ?channels)
-      BrowseChannelsLoaded -> closed
-        (set @entity.publicRows ?data)
+      BROWSE_FED -> closed
+        (set @entity.publicRows ?rows)
     }
 
     state listing {
       INIT -> listing
       BROWSE_CLOSE -> closed
         (render-ui main { type: stack, direction: vertical, gap: none, children: [{ type: button, variant: ghost, size: sm, icon: chevron-right, label: @config.browseLabel, action: BROWSE_OPEN, className: "px-3 w-full justify-start" }] })
-      BrowseChannelsLoaded -> listing
-        (set @entity.publicRows ?data)
+      BROWSE_FED -> listing
+        (set @entity.publicRows ?rows)
         (render-ui main { type: stack, direction: vertical, gap: none, children: [{ type: button, variant: ghost, size: sm, icon: chevron-down, label: @config.browseLabel, action: BROWSE_CLOSE, className: "px-3 w-full justify-start" }, {
           type: data-list
           variant: compact
           look: borderless
           pageSize: 0
           gap: none
-          entity: (array/map (array/filter ?data (fn c (not (array/includes @entity.joinedIds @c.id)))) (fn c (object/merge @c { label: (str/concat "# " @c.name) })))
+          entity: (array/map (array/filter ?rows (fn c (not (array/includes @entity.joinedIds @c.id)))) (fn c (object/merge @c { label: (str/concat "# " @c.name) })))
           fields: [{ name: label, variant: h4 }, { name: description, variant: caption }]
           itemClickEvent: JOIN_ROW
           sortBy: name
@@ -558,29 +554,34 @@ orbital ChatWorkspaceOrbital {
           emptyMessage: ""
         }] })
       JOIN_ROW -> listing
-        (emit CHANNEL_JOIN { channel: ?row.id, channelName: ?row.name, id: @user.id, name: (default @user.name "") })
-      BrowseLoadFailed -> listing
+        (emit JOIN_PRESSED { channel: ?row.id, channelName: ?row.name })
+      BROWSE_FAILED -> listing
         (notify error (if (validate/required ?error) (str/concat (i18n/t "couldntLoadChannelsToJoin") " — " ?error) (i18n/t "couldntLoadChannelsToJoin")))
     }
 
     emits {
-      CHANNEL_JOIN -> external {
+      BROWSE_REQUESTED -> external { }
+        @description "The list of public channels was opened: ChannelBrowserData reads it."
+        @tier "presentation"
+      JOIN_PRESSED -> external {
         channel : string!
         channelName : string
-        id : string!
-        name : string
       }
-        @description "The viewer joins a public channel: add their membership (MemberAdder's ADD_MEMBER takes this shape) and open it."
-        @synonyms "join channel, browse channels"
-        @tier "domain"
-      BrowseLoadFailed -> internal {
-        error : string
-        code : string
-      }
-        @tier "internal"
+        @description "A public channel row was pressed; ChannelBrowserData announces CHANNEL_JOIN."
+        @tier "presentation"
     }
 
     listens {
+      BROWSE_FED {
+        rows : [WorkspaceChannel]!
+      }
+        @tier "presentation"
+      BROWSE_FAILED {
+        error : string
+      }
+        @tier "presentation"
+      ChannelBrowserData.BROWSE_FED -> BROWSE_FED
+      ChannelBrowserData.BROWSE_FAILED -> BROWSE_FAILED
       JOIN_ROW {
         id : string!
         row : WorkspaceChannel!
@@ -601,12 +602,73 @@ orbital ChatWorkspaceOrbital {
     }
 
     config {
-      maxRows : number = 200
-        @label "Most channels listed"
-        @tier "policy"
       browseLabel : string = (i18n/t "browseChannels")
         @label "Label of the collapsible list of public channels"
         @tier "presentation"
+    }
+  }
+
+  trait ChannelBrowserData -> @rebindable WorkspaceChannel {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      BROWSE_REQUESTED -> idle
+        (fetch WorkspaceChannel {
+          limit: @config.maxRows
+          emit: { failure: BrowseLoadFailed, success: BrowseChannelsLoaded }
+          filter: (and (= (object/get @entity isPrivate) false) (= (object/get @entity archived) false))
+        })
+      BrowseChannelsLoaded -> idle
+        (emit BROWSE_FED { rows: ?data })
+      BrowseLoadFailed -> idle
+        (emit BROWSE_FAILED { error: (default ?error "") })
+      JOIN_PRESSED -> idle
+        (emit CHANNEL_JOIN { channel: ?channel, channelName: (default ?channelName ""), id: @user.id, name: (default @user.name "") })
+    }
+
+    emits {
+      BROWSE_FED -> external {
+        rows : [WorkspaceChannel]!
+      }
+        @description "The public channels, for ChannelBrowser."
+        @tier "presentation"
+      BROWSE_FAILED -> external {
+        error : string
+      }
+        @tier "presentation"
+      CHANNEL_JOIN -> external {
+        channel : string!
+        channelName : string
+        id : string!
+        name : string
+      }
+        @description "The viewer joins a public channel: add their membership (MemberAdder's ADD_MEMBER takes this shape) and open it."
+        @synonyms "join channel, browse channels"
+        @tier "domain"
+      BrowseLoadFailed -> internal {
+        error : string
+        code : string
+      }
+        @tier "internal"
+    }
+
+    listens {
+      BROWSE_REQUESTED { }
+        @tier "presentation"
+      JOIN_PRESSED {
+        channel : string!
+        channelName : string
+      }
+        @tier "presentation"
+      ChannelBrowser.BROWSE_REQUESTED -> BROWSE_REQUESTED
+      ChannelBrowser.JOIN_PRESSED -> JOIN_PRESSED
+    }
+
+    config {
+      maxRows : number = 200
+        @label "Most channels listed"
+        @tier "policy"
     }
   }
 
@@ -1556,24 +1618,16 @@ orbital ChatWorkspaceOrbital {
         (render-ui main { type: stack, direction: vertical, gap: none, className: "w-full max-w-sm shrink-0 min-h-0 bg-card border-s border-border p-4", children: [{ type: skeleton, spec: list, rows: 4 }] })
         (set @entity.threadRoot ?id)
         (set @entity.threadDraft "")
-        (fetch WorkspaceMessage {
-          limit: @config.maxRows
-          emit: { failure: PanelLoadFailed, success: ThreadRowsLoaded }
-          filter: (or (= (object/get @entity id) ?id) (= (object/get @entity threadRootId) ?id))
-        })
+        (emit THREAD_REQUESTED { id: ?id })
       PINNED_SHOW -> pinned
         (render-ui main { type: stack, direction: vertical, gap: none, className: "w-full max-w-sm shrink-0 min-h-0 bg-card border-s border-border p-4", children: [{ type: skeleton, spec: list, rows: 4 }] })
-        (fetch WorkspaceMessage {
-          limit: @config.maxRows
-          emit: { failure: PanelLoadFailed, success: PinnedRowsLoaded }
-          filter: (and (= (object/get @entity channel) ?channel) (= (object/get @entity pinned) true))
-        })
+        (emit PINNED_REQUESTED { channel: ?channel })
       PANEL_CLOSE -> closed
     }
 
     state thread {
       INIT -> thread
-      ThreadRowsLoaded -> thread
+      THREAD_FED -> thread
         (render-ui main {
           type: stack
           direction: vertical
@@ -1594,7 +1648,7 @@ orbital ChatWorkspaceOrbital {
             children: [{
               type: data-list
               variant: feed
-              entity: ?data
+              entity: ?rows
               pageSize: 0
               sortBy: timestamp
               sortDirection: asc
@@ -1617,38 +1671,22 @@ orbital ChatWorkspaceOrbital {
         (set @entity.threadDraft ?value)
       REPLY_QUOTE -> thread
         (set @entity.threadDraft (str/concat "> " (default ?row.content "") " "))
-        (fetch WorkspaceMessage {
-          limit: @config.maxRows
-          emit: { failure: PanelLoadFailed, success: ThreadRowsLoaded }
-          filter: (or (= (object/get @entity id) @entity.threadRoot) (= (object/get @entity threadRootId) @entity.threadRoot))
-        })
+        (emit THREAD_REQUESTED { id: @entity.threadRoot })
       REPLY_SEND -> thread when (and (validate/required @entity.threadRoot) (!= (str/trim (default @entity.threadDraft "")) ""))
-        (emit SEND_MESSAGE { data: { content: @entity.threadDraft, channel: @entity.activeChannel, threadRootId: @entity.threadRoot, isReply: true } })
+        (emit REPLY_PRESSED { content: @entity.threadDraft, channel: @entity.activeChannel, threadRootId: @entity.threadRoot })
         (set @entity.threadDraft "")
       REPLY_SEND -> thread when (not (and (validate/required @entity.threadRoot) (!= (str/trim (default @entity.threadDraft "")) "")))
       REFRESH -> thread when (and (validate/required (default ?threadRootId "")) (= ?threadRootId @entity.threadRoot))
-        (fetch WorkspaceMessage {
-          limit: @config.maxRows
-          emit: { failure: PanelLoadFailed, success: ThreadRowsLoaded }
-          filter: (or (= (object/get @entity id) ?threadRootId) (= (object/get @entity threadRootId) ?threadRootId))
-        })
+        (emit THREAD_REQUESTED { id: ?threadRootId })
       REFRESH -> thread when (not (and (validate/required (default ?threadRootId "")) (= ?threadRootId @entity.threadRoot)))
       THREAD_SHOW -> thread
         (render-ui main { type: stack, direction: vertical, gap: none, className: "w-full max-w-sm shrink-0 min-h-0 bg-card border-s border-border p-4", children: [{ type: skeleton, spec: list, rows: 4 }] })
         (set @entity.threadRoot ?id)
         (set @entity.threadDraft "")
-        (fetch WorkspaceMessage {
-          limit: @config.maxRows
-          emit: { failure: PanelLoadFailed, success: ThreadRowsLoaded }
-          filter: (or (= (object/get @entity id) ?id) (= (object/get @entity threadRootId) ?id))
-        })
+        (emit THREAD_REQUESTED { id: ?id })
       PINNED_SHOW -> pinned
         (render-ui main { type: stack, direction: vertical, gap: none, className: "w-full max-w-sm shrink-0 min-h-0 bg-card border-s border-border p-4", children: [{ type: skeleton, spec: list, rows: 4 }] })
-        (fetch WorkspaceMessage {
-          limit: @config.maxRows
-          emit: { failure: PanelLoadFailed, success: PinnedRowsLoaded }
-          filter: (and (= (object/get @entity channel) ?channel) (= (object/get @entity pinned) true))
-        })
+        (emit PINNED_REQUESTED { channel: ?channel })
       PANEL_CLOSE -> closed
         (set @entity.threadRoot "")
         (render-ui main null)
@@ -1656,13 +1694,13 @@ orbital ChatWorkspaceOrbital {
         (set @entity.activeChannel ?channel)
         (set @entity.threadRoot "")
         (render-ui main null)
-      PanelLoadFailed -> thread
+      PANEL_FAILED -> thread
         (notify error (if (validate/required ?error) (str/concat (i18n/t "couldntLoadThread") " — " ?error) (i18n/t "couldntLoadThread")))
     }
 
     state pinned {
       INIT -> pinned
-      PinnedRowsLoaded -> pinned
+      PINNED_FED -> pinned
         (render-ui main {
           type: stack
           direction: vertical
@@ -1683,7 +1721,7 @@ orbital ChatWorkspaceOrbital {
             children: [{
               type: data-list
               variant: feed
-              entity: ?data
+              entity: ?rows
               pageSize: 0
               sortBy: timestamp
               sortDirection: asc
@@ -1701,45 +1739,58 @@ orbital ChatWorkspaceOrbital {
         (render-ui main { type: stack, direction: vertical, gap: none, className: "w-full max-w-sm shrink-0 min-h-0 bg-card border-s border-border p-4", children: [{ type: skeleton, spec: list, rows: 4 }] })
         (set @entity.threadRoot ?id)
         (set @entity.threadDraft "")
-        (fetch WorkspaceMessage {
-          limit: @config.maxRows
-          emit: { failure: PanelLoadFailed, success: ThreadRowsLoaded }
-          filter: (or (= (object/get @entity id) ?id) (= (object/get @entity threadRootId) ?id))
-        })
+        (emit THREAD_REQUESTED { id: ?id })
       PINNED_SHOW -> pinned
         (render-ui main { type: stack, direction: vertical, gap: none, className: "w-full max-w-sm shrink-0 min-h-0 bg-card border-s border-border p-4", children: [{ type: skeleton, spec: list, rows: 4 }] })
-        (fetch WorkspaceMessage {
-          limit: @config.maxRows
-          emit: { failure: PanelLoadFailed, success: PinnedRowsLoaded }
-          filter: (and (= (object/get @entity channel) ?channel) (= (object/get @entity pinned) true))
-        })
+        (emit PINNED_REQUESTED { channel: ?channel })
       SWITCHED -> closed
         (set @entity.activeChannel ?channel)
         (render-ui main null)
       PANEL_CLOSE -> closed
         (render-ui main null)
-      PanelLoadFailed -> pinned
+      PANEL_FAILED -> pinned
         (notify error (if (validate/required ?error) (str/concat (i18n/t "couldntLoadPinned") " — " ?error) (i18n/t "couldntLoadPinned")))
     }
 
     emits {
-      SEND_MESSAGE -> external {
-        data : { content : string!, channel : string!, threadRootId : string, isReply : boolean }!
-      }
-        @description "A thread reply is ready to save."
-        @synonyms "reply, send reply"
-        @tier "domain"
       PANEL_CLOSE -> external { }
         @description "The side panel was closed."
         @tier "presentation"
-      PanelLoadFailed -> internal {
-        error : string
-        code : string
+      THREAD_REQUESTED -> external {
+        id : string!
       }
-        @tier "internal"
+        @description "A thread was opened or needs fresh rows: ThreadPanelData reads the root and its replies."
+        @tier "presentation"
+      PINNED_REQUESTED -> external {
+        channel : string!
+      }
+        @description "The pinned messages were opened: ThreadPanelData reads them."
+        @tier "presentation"
+      REPLY_PRESSED -> external {
+        content : string!
+        channel : string!
+        threadRootId : string
+      }
+        @description "A thread reply was sent; ThreadPanelData announces SEND_MESSAGE."
+        @tier "presentation"
     }
 
     listens {
+      THREAD_FED {
+        rows : [WorkspaceMessage]!
+      }
+        @tier "presentation"
+      PINNED_FED {
+        rows : [WorkspaceMessage]!
+      }
+        @tier "presentation"
+      PANEL_FAILED {
+        error : string
+      }
+        @tier "presentation"
+      ThreadPanelData.THREAD_FED -> THREAD_FED
+      ThreadPanelData.PINNED_FED -> PINNED_FED
+      ThreadPanelData.PANEL_FAILED -> PANEL_FAILED
       THREAD_SHOW {
         id : string!
         row : WorkspaceMessage
@@ -1796,6 +1847,85 @@ orbital ChatWorkspaceOrbital {
         @tier "presentation"
       sendLabel : string = (i18n/t "send")
         @tier "presentation"
+    }
+  }
+
+  trait ThreadPanelData -> @rebindable WorkspaceMessage {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      THREAD_REQUESTED -> idle
+        (fetch WorkspaceMessage {
+          limit: @config.maxRows
+          emit: { failure: PanelLoadFailed, success: ThreadRowsLoaded }
+          filter: (or (= (object/get @entity id) ?id) (= (object/get @entity threadRootId) ?id))
+        })
+      PINNED_REQUESTED -> idle
+        (fetch WorkspaceMessage {
+          limit: @config.maxRows
+          emit: { failure: PanelLoadFailed, success: PinnedRowsLoaded }
+          filter: (and (= (object/get @entity channel) ?channel) (= (object/get @entity pinned) true))
+        })
+      ThreadRowsLoaded -> idle
+        (emit THREAD_FED { rows: ?data })
+      PinnedRowsLoaded -> idle
+        (emit PINNED_FED { rows: ?data })
+      PanelLoadFailed -> idle
+        (emit PANEL_FAILED { error: (default ?error "") })
+      REPLY_PRESSED -> idle
+        (emit SEND_MESSAGE { data: { content: ?content, channel: ?channel, threadRootId: ?threadRootId, isReply: true } })
+    }
+
+    emits {
+      THREAD_FED -> external {
+        rows : [WorkspaceMessage]!
+      }
+        @description "The open thread's root and replies, for ThreadPanel."
+        @tier "presentation"
+      PINNED_FED -> external {
+        rows : [WorkspaceMessage]!
+      }
+        @description "The conversation's pinned messages, for ThreadPanel."
+        @tier "presentation"
+      PANEL_FAILED -> external {
+        error : string
+      }
+        @tier "presentation"
+      SEND_MESSAGE -> external {
+        data : { content : string!, channel : string!, threadRootId : string, isReply : boolean }!
+      }
+        @description "A thread reply is ready to save."
+        @synonyms "reply, send reply"
+        @tier "domain"
+      PanelLoadFailed -> internal {
+        error : string
+        code : string
+      }
+        @tier "internal"
+    }
+
+    listens {
+      THREAD_REQUESTED {
+        id : string!
+      }
+        @tier "presentation"
+      PINNED_REQUESTED {
+        channel : string!
+      }
+        @tier "presentation"
+      REPLY_PRESSED {
+        content : string!
+        channel : string!
+        threadRootId : string
+      }
+        @tier "presentation"
+      ThreadPanel.THREAD_REQUESTED -> THREAD_REQUESTED
+      ThreadPanel.PINNED_REQUESTED -> PINNED_REQUESTED
+      ThreadPanel.REPLY_PRESSED -> REPLY_PRESSED
+    }
+
+    config {
       maxRows : number = 500
         @tier "policy"
     }
@@ -1812,17 +1942,13 @@ orbital ChatWorkspaceOrbital {
         (set @entity.panelChannel ?channel)
         (set @entity.panelName (default ?name ""))
         (set @entity.panelPrivate (default ?isPrivate false))
-        (fetch WorkspaceMembership {
-          limit: @config.maxRows
-          emit: { failure: MembersLoadFailed, success: PanelMembersLoaded }
-          filter: (= (object/get @entity channel) ?channel)
-        })
+        (emit MEMBERS_REQUESTED { channel: ?channel })
       HIDE -> closed
     }
 
     state open {
       INIT -> open
-      PanelMembersLoaded -> open
+      MEMBERS_FED -> open
         (render-ui main {
           type: stack
           direction: vertical
@@ -1845,7 +1971,7 @@ orbital ChatWorkspaceOrbital {
               variant: compact
               look: borderless
               pageSize: 0
-              entity: (array/reduce ?data [] (fn acc row (if (array/some @acc (fn x (= @x.member @row.member))) @acc (array/append @acc @row))))
+              entity: (array/reduce ?rows [] (fn acc row (if (array/some @acc (fn x (= @x.member @row.member))) @acc (array/append @acc @row))))
               sortBy: memberName
               fields: [{ name: memberName, variant: avatar }, { name: memberName, variant: h4 }]
               itemClickEvent: MEMBER_ROW
@@ -1859,27 +1985,19 @@ orbital ChatWorkspaceOrbital {
       MEMBER_ROW -> open
         (emit MEMBER_OPENED { id: (default ?row.member ""), name: (default ?row.memberName "") })
       MEMBER_REMOVE -> open
-        (emit MEMBER_REMOVE_REQUESTED { id: ?row.id, channel: @entity.panelChannel, member: (default ?row.member "") })
+        (emit MEMBER_REMOVE_PRESSED { id: ?row.id, channel: @entity.panelChannel, member: (default ?row.member "") })
       REFRESH -> open when (or (= (default ?channel "") "") (= (default ?channel "") @entity.panelChannel))
-        (fetch WorkspaceMembership {
-          limit: @config.maxRows
-          emit: { failure: MembersLoadFailed, success: PanelMembersLoaded }
-          filter: (= (object/get @entity channel) @entity.panelChannel)
-        })
+        (emit MEMBERS_REQUESTED { channel: @entity.panelChannel })
       REFRESH -> open when (and (!= (default ?channel "") "") (!= (default ?channel "") @entity.panelChannel))
       MEMBERS_SHOW -> open
         (render-ui main { type: stack, direction: vertical, gap: none, className: "w-full max-w-sm shrink-0 min-h-0 bg-card border-s border-border p-4", children: [{ type: skeleton, spec: list, rows: 4 }] })
         (set @entity.panelChannel ?channel)
         (set @entity.panelName (default ?name ""))
         (set @entity.panelPrivate (default ?isPrivate false))
-        (fetch WorkspaceMembership {
-          limit: @config.maxRows
-          emit: { failure: MembersLoadFailed, success: PanelMembersLoaded }
-          filter: (= (object/get @entity channel) ?channel)
-        })
+        (emit MEMBERS_REQUESTED { channel: ?channel })
       HIDE -> closed
         (render-ui main null)
-      MembersLoadFailed -> open
+      MEMBERS_FAILED -> open
         (notify error (if (validate/required ?error) (str/concat (i18n/t "couldntLoadMembers") " — " ?error) (i18n/t "couldntLoadMembers")))
     }
 
@@ -1899,22 +2017,31 @@ orbital ChatWorkspaceOrbital {
         @description "A member was clicked; open the direct message with them."
         @synonyms "message member"
         @tier "presentation"
-      MEMBER_REMOVE_REQUESTED -> external {
+      MEMBERS_REQUESTED -> external {
+        channel : string!
+      }
+        @description "The panel opened or needs fresh rows: MembersPanelData reads the members."
+        @tier "presentation"
+      MEMBER_REMOVE_PRESSED -> external {
         id : string!
         channel : string
         member : string
       }
-        @description "The viewer asked to remove a member from the open conversation, or to leave it."
-        @synonyms "remove member, leave, kick"
-        @tier "domain"
-      MembersLoadFailed -> internal {
-        error : string
-        code : string
-      }
-        @tier "internal"
+        @description "A remove or leave action was pressed; MembersPanelData announces MEMBER_REMOVE_REQUESTED."
+        @tier "presentation"
     }
 
     listens {
+      MEMBERS_FED {
+        rows : [WorkspaceMembership]!
+      }
+        @tier "presentation"
+      MEMBERS_FAILED {
+        error : string
+      }
+        @tier "presentation"
+      MembersPanelData.MEMBERS_FED -> MEMBERS_FED
+      MembersPanelData.MEMBERS_FAILED -> MEMBERS_FAILED
       MEMBERS_SHOW {
         channel : string!
         name : string
@@ -1963,6 +2090,69 @@ orbital ChatWorkspaceOrbital {
         @tier "presentation"
       closeLabel : string = (i18n/t "close")
         @tier "presentation"
+    }
+  }
+
+  trait MembersPanelData -> @rebindable WorkspaceMembership {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      MEMBERS_REQUESTED -> idle
+        (fetch WorkspaceMembership {
+          limit: @config.maxRows
+          emit: { failure: MembersLoadFailed, success: PanelMembersLoaded }
+          filter: (= (object/get @entity channel) ?channel)
+        })
+      PanelMembersLoaded -> idle
+        (emit MEMBERS_FED { rows: ?data })
+      MembersLoadFailed -> idle
+        (emit MEMBERS_FAILED { error: (default ?error "") })
+      MEMBER_REMOVE_PRESSED -> idle
+        (emit MEMBER_REMOVE_REQUESTED { id: ?id, channel: (default ?channel ""), member: (default ?member "") })
+    }
+
+    emits {
+      MEMBERS_FED -> external {
+        rows : [WorkspaceMembership]!
+      }
+        @description "The conversation's members, for MembersPanel."
+        @tier "presentation"
+      MEMBERS_FAILED -> external {
+        error : string
+      }
+        @tier "presentation"
+      MEMBER_REMOVE_REQUESTED -> external {
+        id : string!
+        channel : string
+        member : string
+      }
+        @description "The viewer asked to remove a member from the open conversation, or to leave it."
+        @synonyms "remove member, leave, kick"
+        @tier "domain"
+      MembersLoadFailed -> internal {
+        error : string
+        code : string
+      }
+        @tier "internal"
+    }
+
+    listens {
+      MEMBERS_REQUESTED {
+        channel : string!
+      }
+        @tier "presentation"
+      MEMBER_REMOVE_PRESSED {
+        id : string!
+        channel : string
+        member : string
+      }
+        @tier "presentation"
+      MembersPanel.MEMBERS_REQUESTED -> MEMBERS_REQUESTED
+      MembersPanel.MEMBER_REMOVE_PRESSED -> MEMBER_REMOVE_PRESSED
+    }
+
+    config {
       maxRows : number = 500
         @tier "policy"
     }
@@ -2067,13 +2257,9 @@ orbital ChatWorkspaceOrbital {
         (set @entity.searchQuery (default ?value ""))
       SEARCH_RUN -> open when (!= (str/trim (default ?value "")) "")
         (set @entity.searchQuery ?value)
-        (fetch WorkspaceMessage {
-          limit: @config.maxResults
-          emit: { failure: SearchLoadFailed, success: SearchRowsLoaded }
-          filter: (str/includes (str/lower (default (object/get @entity content) "")) (str/lower (str/trim (default ?value ""))))
-        })
+        (emit SEARCH_REQUESTED { value: ?value })
       SEARCH_RUN -> open when (= (str/trim (default ?value "")) "")
-      SearchRowsLoaded -> open
+      SEARCH_FED -> open
         (render-ui main {
           type: stack
           direction: vertical
@@ -2100,7 +2286,7 @@ orbital ChatWorkspaceOrbital {
             children: [{
               type: data-list
               variant: feed
-              entity: ?data
+              entity: ?rows
               pageSize: 0
               sortBy: timestamp
               sortDirection: desc
@@ -2122,7 +2308,7 @@ orbital ChatWorkspaceOrbital {
       SWITCHED -> open
       HIDE -> closed
         (render-ui main null)
-      SearchLoadFailed -> open
+      SEARCH_FAILED -> open
         (notify error (if (validate/required ?error) (str/concat (i18n/t "couldntSearchMessages") " — " ?error) (i18n/t "couldntSearchMessages")))
     }
 
@@ -2134,14 +2320,24 @@ orbital ChatWorkspaceOrbital {
         @description "A search result was picked; open that message in its conversation."
         @synonyms "open search result, jump to message"
         @tier "presentation"
-      SearchLoadFailed -> internal {
-        error : string
-        code : string
+      SEARCH_REQUESTED -> external {
+        value : string
       }
-        @tier "internal"
+        @description "A search was run: SearchPanelData reads the matching messages."
+        @tier "presentation"
     }
 
     listens {
+      SEARCH_FED {
+        rows : [WorkspaceMessage]!
+      }
+        @tier "presentation"
+      SEARCH_FAILED {
+        error : string
+      }
+        @tier "presentation"
+      SearchPanelData.SEARCH_FED -> SEARCH_FED
+      SearchPanelData.SEARCH_FAILED -> SEARCH_FAILED
       SEARCH_SHOW { }
         @tier "presentation"
       SEARCH_CLOSE { }
@@ -2187,6 +2383,52 @@ orbital ChatWorkspaceOrbital {
         @tier "presentation"
       closeLabel : string = (i18n/t "close")
         @tier "presentation"
+    }
+  }
+
+  trait SearchPanelData -> @rebindable WorkspaceMessage {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      SEARCH_REQUESTED -> idle
+        (fetch WorkspaceMessage {
+          limit: @config.maxResults
+          emit: { failure: SearchLoadFailed, success: SearchRowsLoaded }
+          filter: (str/includes (str/lower (default (object/get @entity content) "")) (str/lower (str/trim (default ?value ""))))
+        })
+      SearchRowsLoaded -> idle
+        (emit SEARCH_FED { rows: ?data })
+      SearchLoadFailed -> idle
+        (emit SEARCH_FAILED { error: (default ?error "") })
+    }
+
+    emits {
+      SEARCH_FED -> external {
+        rows : [WorkspaceMessage]!
+      }
+        @description "The messages that match the search, for SearchPanel."
+        @tier "presentation"
+      SEARCH_FAILED -> external {
+        error : string
+      }
+        @tier "presentation"
+      SearchLoadFailed -> internal {
+        error : string
+        code : string
+      }
+        @tier "internal"
+    }
+
+    listens {
+      SEARCH_REQUESTED {
+        value : string
+      }
+        @tier "presentation"
+      SearchPanel.SEARCH_REQUESTED -> SEARCH_REQUESTED
+    }
+
+    config {
       maxResults : number = 100
         @tier "policy"
     }
@@ -2203,30 +2445,18 @@ orbital ChatWorkspaceOrbital {
         (set @entity.pickChannel ?channel)
         (set @entity.pickName (default ?name ""))
         (set @entity.pickPrivate (default ?isPrivate false))
-        (fetch WorkspaceMembership {
-          limit: @config.maxRows
-          emit: { failure: PickLoadFailed, success: PickMembersLoaded }
-          filter: (= (object/get @entity channel) ?channel)
-        })
+        (emit PICK_REQUESTED { channel: ?channel })
       HIDE -> closed
     }
 
     state open {
       INIT -> open
-      PickMembersLoaded -> open
-        (set @entity.pickMemberIds (array/map ?data (fn m (default @m.member ""))))
-        (fetch WorkspacePerson {
-          limit: @config.maxRows
-          emit: { failure: PickLoadFailed, success: PickPeopleLoaded }
-        })
+      PICK_MEMBERS_FED -> open
+        (set @entity.pickMemberIds ?ids)
       REFRESH -> open when (= (default ?channel "") @entity.pickChannel)
-        (fetch WorkspaceMembership {
-          limit: @config.maxRows
-          emit: { failure: PickLoadFailed, success: PickMembersLoaded }
-          filter: (= (object/get @entity channel) @entity.pickChannel)
-        })
+        (emit PICK_REQUESTED { channel: @entity.pickChannel })
       REFRESH -> open when (!= (default ?channel "") @entity.pickChannel)
-      PickPeopleLoaded -> open
+      PICK_PEOPLE_FED -> open
         (render-ui main {
           type: stack
           direction: vertical
@@ -2244,14 +2474,14 @@ orbital ChatWorkspaceOrbital {
             variant: compact
             look: borderless
             pageSize: 0
-            entity: (array/filter ?data (fn person (and (!= @person.id @user.id) (not (array/includes @entity.pickMemberIds @person.id)))))
+            entity: (array/filter ?rows (fn person (and (!= @person.id @user.id) (not (array/includes @entity.pickMemberIds @person.id)))))
             sortBy: name
             fields: [{ name: name, variant: avatar }, { name: name, variant: h4 }]
             itemClickEvent: PERSON_ADD
           }]
         })
       PERSON_ADD -> open
-        (emit MEMBER_PICKED { channel: @entity.pickChannel, channelName: @entity.pickName, id: ?row.id, name: ?row.name, isPrivate: @entity.pickPrivate })
+        (emit PERSON_PRESSED { channel: @entity.pickChannel, channelName: @entity.pickName, id: ?row.id, name: ?row.name, isPrivate: @entity.pickPrivate })
       HIDE -> closed
         (render-ui main null)
       PICK -> open
@@ -2259,12 +2489,8 @@ orbital ChatWorkspaceOrbital {
         (set @entity.pickChannel ?channel)
         (set @entity.pickName (default ?name ""))
         (set @entity.pickPrivate (default ?isPrivate false))
-        (fetch WorkspaceMembership {
-          limit: @config.maxRows
-          emit: { failure: PickLoadFailed, success: PickMembersLoaded }
-          filter: (= (object/get @entity channel) ?channel)
-        })
-      PickLoadFailed -> open
+        (emit PICK_REQUESTED { channel: ?channel })
+      PICK_FAILED -> open
         (render-ui main {
           type: stack
           direction: vertical
@@ -2275,28 +2501,38 @@ orbital ChatWorkspaceOrbital {
     }
 
     emits {
-      MEMBER_PICKED -> external {
+      PICK_REQUESTED -> external {
+        channel : string!
+      }
+        @description "The panel opened or needs fresh rows: PeoplePickerData reads who belongs and who can be added."
+        @tier "presentation"
+      PERSON_PRESSED -> external {
         channel : string!
         channelName : string
         id : string!
         name : string
         isPrivate : boolean
       }
-        @description "A person was picked to add to the open conversation."
-        @synonyms "add people, add member"
-        @tier "domain"
-      PickLoadFailed -> internal {
-        error : string
-        code : string
-      }
-        @tier "internal"
-      PickMembersLoaded -> internal {
-        data : [WorkspaceMembership]!
-      }
-        @tier "internal"
+        @description "A person row was pressed; PeoplePickerData announces MEMBER_PICKED."
+        @tier "presentation"
     }
 
     listens {
+      PICK_MEMBERS_FED {
+        ids : [string]!
+      }
+        @tier "presentation"
+      PICK_PEOPLE_FED {
+        rows : [WorkspacePerson]!
+      }
+        @tier "presentation"
+      PICK_FAILED {
+        error : string
+      }
+        @tier "presentation"
+      PeoplePickerData.PICK_MEMBERS_FED -> PICK_MEMBERS_FED
+      PeoplePickerData.PICK_PEOPLE_FED -> PICK_PEOPLE_FED
+      PeoplePickerData.PICK_FAILED -> PICK_FAILED
       PICK {
         channel : string!
         name : string
@@ -2331,10 +2567,92 @@ orbital ChatWorkspaceOrbital {
         @tier "presentation"
       retryLabel : string = (i18n/t "tryAgain")
         @tier "presentation"
+    }
+  }
+
+  trait PeoplePickerData -> @rebindable WorkspacePerson {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      PICK_REQUESTED -> idle
+        (fetch WorkspaceMembership {
+          limit: @config.maxRows
+          emit: { failure: PickLoadFailed, success: PickMembersLoaded }
+          filter: (= (object/get @entity channel) ?channel)
+        })
+      PickMembersLoaded -> idle
+        (emit PICK_MEMBERS_FED { ids: (array/map ?data (fn m (default @m.member ""))) })
+        (fetch WorkspacePerson {
+          limit: @config.maxRows
+          emit: { failure: PickLoadFailed, success: PickPeopleLoaded }
+        })
+      PickPeopleLoaded -> idle
+        (emit PICK_PEOPLE_FED { rows: ?data })
+      PickLoadFailed -> idle
+        (emit PICK_FAILED { error: (default ?error "") })
+      PERSON_PRESSED -> idle
+        (emit MEMBER_PICKED { channel: ?channel, channelName: (default ?channelName ""), id: ?id, name: (default ?name ""), isPrivate: (default ?isPrivate false) })
+    }
+
+    emits {
+      PICK_MEMBERS_FED -> external {
+        ids : [string]!
+      }
+        @description "The ids of the people who already belong to the conversation, for PeoplePicker."
+        @tier "presentation"
+      PICK_PEOPLE_FED -> external {
+        rows : [WorkspacePerson]!
+      }
+        @description "The roster to add from, for PeoplePicker."
+        @tier "presentation"
+      PICK_FAILED -> external {
+        error : string
+      }
+        @tier "presentation"
+      MEMBER_PICKED -> external {
+        channel : string!
+        channelName : string
+        id : string!
+        name : string
+        isPrivate : boolean
+      }
+        @description "A person was picked to add to the open conversation."
+        @synonyms "add people, add member"
+        @tier "domain"
+      PickLoadFailed -> internal {
+        error : string
+        code : string
+      }
+        @tier "internal"
+      PickMembersLoaded -> internal {
+        data : [WorkspaceMembership]!
+      }
+        @tier "internal"
+    }
+
+    listens {
+      PICK_REQUESTED {
+        channel : string!
+      }
+        @tier "presentation"
+      PERSON_PRESSED {
+        channel : string!
+        channelName : string
+        id : string!
+        name : string
+        isPrivate : boolean
+      }
+        @tier "presentation"
+      PeoplePicker.PICK_REQUESTED -> PICK_REQUESTED
+      PeoplePicker.PERSON_PRESSED -> PERSON_PRESSED
+    }
+
+    config {
       maxRows : number = 500
         @tier "policy"
     }
   }
 
-  page "/chat-workspace" as ChatWorkspacePage -> WorkspaceShell, ChannelRail, ChannelBrowser, PeopleRail, ConversationHeader, MessageFeed, MessageComposer, ThreadPanel, MembersPanel, PeoplePicker, TagSource, MemberCounter, SearchPanel, ChannelRailData, ChannelRailCache, PeopleRailData, PeopleRailCache, ConversationHeaderData, ConversationHeaderCache, MessageFeedData, MessageFeedCache
+  page "/chat-workspace" as ChatWorkspacePage -> WorkspaceShell, ChannelRail, ChannelBrowser, PeopleRail, ConversationHeader, MessageFeed, MessageComposer, ThreadPanel, MembersPanel, PeoplePicker, TagSource, MemberCounter, SearchPanel, ChannelBrowserData, ThreadPanelData, MembersPanelData, SearchPanelData, PeoplePickerData, ChannelRailData, ChannelRailCache, PeopleRailData, PeopleRailCache, ConversationHeaderData, ConversationHeaderCache, MessageFeedData, MessageFeedCache
 }

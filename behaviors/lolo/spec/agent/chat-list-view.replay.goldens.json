@@ -1,0 +1,172 @@
+{
+  "atom": "agent/atoms/std-agent-session.lolo",
+  "trait": "AgentChatList",
+  "cases": [
+    {
+      "id": "the list scene draws the conversations and the new button",
+      "config": {},
+      "steps": [
+        {
+          "trait": "AgentChatList",
+          "event": "AGENT_CHATS_SCENE",
+          "from": "idle",
+          "entity": {
+            "id": "v"
+          },
+          "payload": {
+            "scene": {
+              "status": "list",
+              "rows": [
+                {
+                  "id": "c2",
+                  "ownerId": "u1",
+                  "title": "New",
+                  "lastActiveAt": "2026-12-12T10:00:00.000Z"
+                }
+              ],
+              "page": 1,
+              "totalPages": 1,
+              "error": ""
+            }
+          },
+          "expect": {
+            "fired": true,
+            "rendered": [
+              {
+                "slot": "main",
+                "props": {
+                  "children.0.action": "NEW_CHAT_CLICKED",
+                  "children.1.type": "data-list",
+                  "children.1.itemClickEvent": "OPEN_CHAT"
+                }
+              }
+            ]
+          },
+          "options": {
+            "render": true,
+            "renderProps": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: the failed scene draws the alert, not the list",
+      "config": {},
+      "steps": [
+        {
+          "trait": "AgentChatList",
+          "event": "AGENT_CHATS_SCENE",
+          "from": "idle",
+          "entity": {
+            "id": "v"
+          },
+          "payload": {
+            "scene": {
+              "status": "failed",
+              "rows": [],
+              "page": 1,
+              "totalPages": 1,
+              "error": "down"
+            }
+          },
+          "expect": {
+            "fired": true,
+            "rendered": [
+              {
+                "slot": "main",
+                "props": {
+                  "type": "alert",
+                  "message": "down"
+                }
+              }
+            ]
+          },
+          "options": {
+            "render": true,
+            "renderProps": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "a pick is handed to the model",
+      "config": {},
+      "steps": [
+        {
+          "trait": "AgentChatList",
+          "event": "OPEN_CHAT",
+          "from": "idle",
+          "entity": {
+            "id": "v"
+          },
+          "payload": {
+            "id": "c2"
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "SESSION_CHATS_OPEN_PRESSED",
+                "payload": {
+                  "id": "c2"
+                }
+              }
+            ],
+            "neverEmits": [
+              "SESSION_CHATS_NEW_PRESSED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: new and the pager are handed over as their own presses",
+      "config": {},
+      "steps": [
+        {
+          "trait": "AgentChatList",
+          "event": "NEW_CHAT_CLICKED",
+          "from": "idle",
+          "entity": {
+            "id": "v"
+          },
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "SESSION_CHATS_NEW_PRESSED",
+                "payload": {}
+              }
+            ],
+            "neverEmits": [
+              "SESSION_CHATS_OPEN_PRESSED"
+            ]
+          }
+        },
+        {
+          "trait": "AgentChatList",
+          "event": "REFETCH_PAGE",
+          "from": "idle",
+          "payload": {
+            "page": 2
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "SESSION_CHATS_PAGE_PRESSED",
+                "payload": {
+                  "page": 2
+                }
+              }
+            ],
+            "neverEmits": [
+              "SESSION_CHATS_NEW_PRESSED"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

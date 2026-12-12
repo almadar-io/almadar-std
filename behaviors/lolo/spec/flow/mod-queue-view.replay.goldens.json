@@ -1,0 +1,32 @@
+{
+ "atom": "flow/atoms/std-mod-queue.lolo",
+ "trait": "ModQueueItemReview",
+ "cases": [
+  {
+   "id": "a reviewing scene draws the grid into the review slot",
+   "entity": { "id": "v" },
+   "steps": [
+    { "from": "idle", "event": "MOD_QUEUE_SCENE", "payload": { "scene": { "phase": "reviewing", "rows": [{ "id": "m1", "targetId": "t1", "targetType": "post", "reason": "spam", "flagCount": 2, "status": "pending" }], "totalCount": 1, "page": 1, "error": "" } },
+      "options": { "render": true, "renderProps": true },
+      "expect": { "fired": true, "state": "idle", "rendered": [{ "slot": "modal", "props": { "children.2.type": "data-grid" } }] } }
+   ]
+  },
+  {
+   "id": "control: a loading scene draws the spinner stack, not the grid",
+   "entity": { "id": "v" },
+   "steps": [
+    { "from": "idle", "event": "MOD_QUEUE_SCENE", "payload": { "scene": { "phase": "loading", "rows": [], "totalCount": 0, "page": 1, "error": "" } },
+      "options": { "render": true, "renderProps": true },
+      "expect": { "fired": true, "rendered": [{ "slot": "modal", "props": { "className": "py-12" } }] } }
+   ]
+  },
+  {
+   "id": "a closed scene is accepted and draws nothing",
+   "entity": { "id": "v" },
+   "steps": [
+    { "from": "idle", "event": "MOD_QUEUE_SCENE", "payload": { "scene": { "phase": "closed", "rows": [], "totalCount": 0, "page": 1, "error": "" } },
+      "expect": { "fired": true, "state": "idle" } }
+   ]
+  }
+ ]
+}

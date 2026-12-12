@@ -1,0 +1,833 @@
+{
+ "atom": "agent/atoms/std-agent-proposal.lolo",
+ "trait": "AgentProposalRasm",
+ "cases": [
+  {
+   "id": "a review scene traps focus on approve, revise, discard",
+   "entity": {
+    "id": "r"
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "AGENT_PROPOSAL_SCENE",
+     "payload": {
+      "scene": {
+       "phase": "review",
+       "input": "",
+       "summary": "Two new lessons",
+       "items": [
+        {
+         "title": "Limits",
+         "level": "1"
+        }
+       ],
+       "feedback": "",
+       "error": ""
+      }
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "RASM_FOCUS_TRAP",
+        "payload": {
+         "owner": "proposal",
+         "order": [
+          "proposal:approve",
+          "proposal:revise",
+          "proposal:discard"
+         ]
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: a failed scene traps retry and discard only",
+   "entity": {
+    "id": "r"
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "AGENT_PROPOSAL_SCENE",
+     "payload": {
+      "scene": {
+       "phase": "failed",
+       "input": "",
+       "summary": "",
+       "items": [],
+       "feedback": "",
+       "error": "x"
+      }
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "RASM_FOCUS_TRAP",
+        "payload": {
+         "owner": "proposal",
+         "order": [
+          "proposal:retry",
+          "proposal:discard"
+         ]
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: a closed scene releases the trap and traps nothing",
+   "entity": {
+    "id": "r"
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "AGENT_PROPOSAL_SCENE",
+     "payload": {
+      "scene": {
+       "phase": "closed",
+       "input": "",
+       "summary": "",
+       "items": [],
+       "feedback": "",
+       "error": ""
+      }
+     },
+     "expect": {
+      "fired": true,
+      "neverEmits": [
+       "RASM_FOCUS_TRAP"
+      ],
+      "emits": [
+       {
+        "event": "RASM_FOCUS_RELEASE",
+        "payload": {
+         "owner": "proposal"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a release on approve emits the internal act with its name",
+   "entity": {
+    "id": "r",
+    "scene": {
+     "phase": "review",
+     "input": "",
+     "summary": "Two new lessons",
+     "items": [
+      {
+       "title": "Limits",
+       "level": "1"
+      }
+     ],
+     "feedback": "",
+     "error": ""
+    }
+   },
+   "steps": [
+    {
+     "event": "RASM_POINTER",
+     "from": "ready",
+     "payload": {
+      "kind": "down",
+      "id": "proposal:approve",
+      "x": 1,
+      "y": 1
+     },
+     "expect": {
+      "fired": true
+     }
+    },
+    {
+     "event": "RASM_POINTER",
+     "from": "ready",
+     "payload": {
+      "kind": "up",
+      "id": "proposal:approve",
+      "x": 1,
+      "y": 1
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "PROPOSAL_ACT",
+        "payload": {
+         "name": "approve"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: a release on a button that was never pressed acts on nothing",
+   "entity": {
+    "id": "r",
+    "scene": {
+     "phase": "review",
+     "input": "",
+     "summary": "Two new lessons",
+     "items": [
+      {
+       "title": "Limits",
+       "level": "1"
+      }
+     ],
+     "feedback": "",
+     "error": ""
+    }
+   },
+   "steps": [
+    {
+     "event": "RASM_POINTER",
+     "from": "ready",
+     "payload": {
+      "kind": "up",
+      "id": "proposal:approve",
+      "x": 1,
+      "y": 1
+     },
+     "expect": {
+      "neverEmits": [
+       "PROPOSAL_ACT"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "act approve in review hands APPROVE_PRESSED",
+   "entity": {
+    "id": "r",
+    "scene": {
+     "phase": "review",
+     "input": "",
+     "summary": "Two new lessons",
+     "items": [
+      {
+       "title": "Limits",
+       "level": "1"
+      }
+     ],
+     "feedback": "",
+     "error": ""
+    }
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "PROPOSAL_ACT",
+     "payload": {
+      "name": "approve"
+     },
+     "expect": {
+      "fired": true,
+      "exactEmits": [
+       {
+        "event": "APPROVE_PRESSED",
+        "payload": {}
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "act revise in review hands REVISE_PRESSED",
+   "entity": {
+    "id": "r",
+    "scene": {
+     "phase": "review",
+     "input": "",
+     "summary": "Two new lessons",
+     "items": [
+      {
+       "title": "Limits",
+       "level": "1"
+      }
+     ],
+     "feedback": "",
+     "error": ""
+    }
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "PROPOSAL_ACT",
+     "payload": {
+      "name": "revise"
+     },
+     "expect": {
+      "fired": true,
+      "exactEmits": [
+       {
+        "event": "REVISE_PRESSED",
+        "payload": {}
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "act discard in review hands DISCARD_PRESSED",
+   "entity": {
+    "id": "r",
+    "scene": {
+     "phase": "review",
+     "input": "",
+     "summary": "Two new lessons",
+     "items": [
+      {
+       "title": "Limits",
+       "level": "1"
+      }
+     ],
+     "feedback": "",
+     "error": ""
+    }
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "PROPOSAL_ACT",
+     "payload": {
+      "name": "discard"
+     },
+     "expect": {
+      "fired": true,
+      "exactEmits": [
+       {
+        "event": "DISCARD_PRESSED",
+        "payload": {}
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "act discard in failed hands DISCARD_PRESSED",
+   "entity": {
+    "id": "r",
+    "scene": {
+     "phase": "failed",
+     "input": "",
+     "summary": "",
+     "items": [],
+     "feedback": "",
+     "error": ""
+    }
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "PROPOSAL_ACT",
+     "payload": {
+      "name": "discard"
+     },
+     "expect": {
+      "fired": true,
+      "exactEmits": [
+       {
+        "event": "DISCARD_PRESSED",
+        "payload": {}
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "act retry in failed hands RETRY_PRESSED",
+   "entity": {
+    "id": "r",
+    "scene": {
+     "phase": "failed",
+     "input": "",
+     "summary": "",
+     "items": [],
+     "feedback": "",
+     "error": ""
+    }
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "PROPOSAL_ACT",
+     "payload": {
+      "name": "retry"
+     },
+     "expect": {
+      "fired": true,
+      "exactEmits": [
+       {
+        "event": "RETRY_PRESSED",
+        "payload": {}
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "act start in form hands START_PRESSED",
+   "entity": {
+    "id": "r",
+    "scene": {
+     "phase": "form",
+     "input": "",
+     "summary": "",
+     "items": [],
+     "feedback": "",
+     "error": ""
+    }
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "PROPOSAL_ACT",
+     "payload": {
+      "name": "start"
+     },
+     "expect": {
+      "fired": true,
+      "exactEmits": [
+       {
+        "event": "START_PRESSED",
+        "payload": {}
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "act cancel in working hands CANCEL_PRESSED",
+   "entity": {
+    "id": "r",
+    "scene": {
+     "phase": "working",
+     "input": "",
+     "summary": "",
+     "items": [],
+     "feedback": "",
+     "error": ""
+    }
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "PROPOSAL_ACT",
+     "payload": {
+      "name": "cancel"
+     },
+     "expect": {
+      "fired": true,
+      "exactEmits": [
+       {
+        "event": "CANCEL_PRESSED",
+        "payload": {}
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: approve while working hands nothing",
+   "entity": {
+    "id": "r",
+    "scene": {
+     "phase": "working",
+     "input": "",
+     "summary": "",
+     "items": [],
+     "feedback": "",
+     "error": ""
+    }
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "PROPOSAL_ACT",
+     "payload": {
+      "name": "approve"
+     },
+     "expect": {
+      "neverEmits": [
+       "APPROVE_PRESSED",
+       "REVISE_PRESSED",
+       "DISCARD_PRESSED",
+       "RETRY_PRESSED",
+       "START_PRESSED",
+       "CANCEL_PRESSED"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: retry in review hands nothing",
+   "entity": {
+    "id": "r",
+    "scene": {
+     "phase": "review",
+     "input": "",
+     "summary": "Two new lessons",
+     "items": [
+      {
+       "title": "Limits",
+       "level": "1"
+      }
+     ],
+     "feedback": "",
+     "error": ""
+    }
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "PROPOSAL_ACT",
+     "payload": {
+      "name": "retry"
+     },
+     "expect": {
+      "neverEmits": [
+       "APPROVE_PRESSED",
+       "REVISE_PRESSED",
+       "DISCARD_PRESSED",
+       "RETRY_PRESSED",
+       "START_PRESSED",
+       "CANCEL_PRESSED"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "keyboard activate on revise emits the act",
+   "entity": {
+    "id": "r",
+    "scene": {
+     "phase": "review",
+     "input": "",
+     "summary": "Two new lessons",
+     "items": [
+      {
+       "title": "Limits",
+       "level": "1"
+      }
+     ],
+     "feedback": "",
+     "error": ""
+    }
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_ACTIVATE",
+     "payload": {
+      "id": "proposal:revise"
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "PROPOSAL_ACT",
+        "payload": {
+         "name": "revise"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: keyboard activate on another id acts on nothing",
+   "entity": {
+    "id": "r",
+    "scene": {
+     "phase": "review",
+     "input": "",
+     "summary": "Two new lessons",
+     "items": [
+      {
+       "title": "Limits",
+       "level": "1"
+      }
+     ],
+     "feedback": "",
+     "error": ""
+    }
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_ACTIVATE",
+     "payload": {
+      "id": "other:revise"
+     },
+     "expect": {
+      "neverEmits": [
+       "PROPOSAL_ACT"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "escape hands CLOSE_PRESSED while open",
+   "entity": {
+    "id": "r",
+    "scene": {
+     "phase": "review",
+     "input": "",
+     "summary": "Two new lessons",
+     "items": [
+      {
+       "title": "Limits",
+       "level": "1"
+      }
+     ],
+     "feedback": "",
+     "error": ""
+    }
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_KEYPRESS",
+     "payload": {
+      "target": "",
+      "key": "Escape",
+      "shift": false,
+      "alt": false,
+      "ctrl": false,
+      "meta": false
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "CLOSE_PRESSED",
+        "payload": {}
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: escape while closed hands nothing",
+   "entity": {
+    "id": "r"
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_KEYPRESS",
+     "payload": {
+      "target": "",
+      "key": "Escape",
+      "shift": false,
+      "alt": false,
+      "ctrl": false,
+      "meta": false
+     },
+     "expect": {
+      "neverEmits": [
+       "CLOSE_PRESSED"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: another key while open hands nothing",
+   "entity": {
+    "id": "r",
+    "scene": {
+     "phase": "review",
+     "input": "",
+     "summary": "Two new lessons",
+     "items": [
+      {
+       "title": "Limits",
+       "level": "1"
+      }
+     ],
+     "feedback": "",
+     "error": ""
+    }
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_KEYPRESS",
+     "payload": {
+      "target": "",
+      "key": "a",
+      "shift": false,
+      "alt": false,
+      "ctrl": false,
+      "meta": false
+     },
+     "expect": {
+      "neverEmits": [
+       "CLOSE_PRESSED"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "typed text is relayed to the model",
+   "entity": {
+    "id": "r"
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "INPUT_CHANGED",
+     "payload": {
+      "value": "notes"
+     },
+     "expect": {
+      "fired": true,
+      "exactEmits": [
+       {
+        "event": "INPUT_CHANGED_PICKED",
+        "payload": {
+         "value": "notes"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: feedback is relayed as feedback, not as the start text",
+   "entity": {
+    "id": "r"
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "FEEDBACK_CHANGED",
+     "payload": {
+      "value": "shorter"
+     },
+     "expect": {
+      "fired": true,
+      "exactEmits": [
+       {
+        "event": "FEEDBACK_CHANGED_PICKED",
+        "payload": {
+         "value": "shorter"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a review scene paints the summary, the items and the three buttons",
+   "config": {
+    "itemFields": [
+     {
+      "name": "title"
+     },
+     {
+      "name": "level"
+     }
+    ]
+   },
+   "entity": {
+    "id": "r",
+    "scene": {
+     "phase": "review",
+     "input": "",
+     "summary": "Two new lessons",
+     "items": [
+      {
+       "title": "Limits",
+       "level": "1"
+      }
+     ],
+     "feedback": "",
+     "error": ""
+    }
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "PROPOSAL_RASM_PAINT",
+     "payload": {
+      "n": 1
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "RASM_PAINT",
+        "payload": {
+         "n": 1,
+         "id": "proposal",
+         "z": 100
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: a closed scene paints nothing",
+   "entity": {
+    "id": "r"
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "PROPOSAL_RASM_PAINT",
+     "payload": {
+      "n": 1
+     },
+     "expect": {
+      "fired": true,
+      "exactEmits": [
+       {
+        "event": "RASM_PAINT",
+        "payload": {
+         "n": 1,
+         "id": "proposal",
+         "z": 100,
+         "nodes": [],
+         "texts": []
+        }
+       }
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}

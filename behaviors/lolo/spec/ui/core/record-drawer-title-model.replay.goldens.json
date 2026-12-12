@@ -1,0 +1,141 @@
+{
+  "atom": "../ui/core/atoms/std-record-drawer.lolo",
+  "trait": "RecordDrawerModel",
+  "note": "The title row names the shown record (the label VIEW or PUSH carries); the title knob is the fallback.",
+  "cases": [
+    {
+      "id": "the-title-row-names-the-shown-record",
+      "entity": {
+        "id": "x"
+      },
+      "steps": [
+        {
+          "from": "closed",
+          "event": "VIEW",
+          "payload": {
+            "id": "t1",
+            "label": "Banner set"
+          },
+          "expect": {
+            "state": "open"
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-record-with-no-label-falls-back-to-the-title-knob",
+      "entity": {
+        "id": "x"
+      },
+      "steps": [
+        {
+          "from": "closed",
+          "event": "VIEW",
+          "payload": {
+            "id": "t1"
+          },
+          "expect": {
+            "state": "open"
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-record-restored-from-the-address-takes-its-name-from-LABEL",
+      "entity": {
+        "id": "x",
+        "recordId": "c1",
+        "recordKind": "client",
+        "stack": [
+          {
+            "kind": "client",
+            "id": "c1",
+            "label": ""
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "open",
+          "event": "LABEL",
+          "payload": {
+            "id": "c1",
+            "label": "Aria Hotels"
+          },
+          "expect": {
+            "fired": true,
+            "state": "open",
+            "entity": {
+              "stack": [
+                {
+                  "kind": "client",
+                  "id": "c1",
+                  "label": "Aria Hotels",
+                  "status": ""
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-LABEL-for-another-record-leaves-the-title-alone",
+      "entity": {
+        "id": "x",
+        "recordId": "c1",
+        "recordKind": "client",
+        "stack": [
+          {
+            "kind": "client",
+            "id": "c1",
+            "label": ""
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "open",
+          "event": "LABEL",
+          "payload": {
+            "id": "c2",
+            "label": "Other"
+          },
+          "expect": {
+            "fired": false,
+            "state": "open"
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-LABEL-does-not-rename-a-record-that-has-a-label",
+      "entity": {
+        "id": "x",
+        "recordId": "c1",
+        "recordKind": "client",
+        "stack": [
+          {
+            "kind": "client",
+            "id": "c1",
+            "label": "Aria Hotels"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "open",
+          "event": "LABEL",
+          "payload": {
+            "id": "c1",
+            "label": "Other"
+          },
+          "expect": {
+            "fired": false,
+            "state": "open"
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,232 @@
+{
+  "atom": "agent/atoms/std-agent-session.lolo",
+  "trait": "AgentChatListModel",
+  "cases": [
+    {
+      "id": "loaded conversations are announced newest first",
+      "config": {},
+      "defaults": [],
+      "steps": [
+        {
+          "trait": "AgentChatListModel",
+          "event": "AgentChatsLoaded",
+          "from": "loading",
+          "entity": {
+            "id": "k",
+            "ownerId": "u1",
+            "lastActiveAt": "2026-12-12T10:00:00.000Z",
+            "page": 1
+          },
+          "payload": {
+            "data": [
+              {
+                "id": "c1",
+                "ownerId": "u1",
+                "title": "Old",
+                "lastActiveAt": "2026-12-10T10:00:00.000Z"
+              },
+              {
+                "id": "c2",
+                "ownerId": "u1",
+                "title": "New",
+                "lastActiveAt": "2026-12-12T10:00:00.000Z"
+              }
+            ],
+            "totalCount": 2
+          },
+          "expect": {
+            "fired": true,
+            "state": "browsing",
+            "emits": [
+              {
+                "event": "AGENT_CHATS_SCENE",
+                "payload": {
+                  "scene": {
+                    "status": "list",
+                    "rows": [
+                      {
+                        "id": "c2",
+                        "ownerId": "u1",
+                        "title": "New",
+                        "lastActiveAt": "2026-12-12T10:00:00.000Z"
+                      },
+                      {
+                        "id": "c1",
+                        "ownerId": "u1",
+                        "title": "Old",
+                        "lastActiveAt": "2026-12-10T10:00:00.000Z"
+                      }
+                    ],
+                    "page": 1,
+                    "totalPages": 1,
+                    "error": ""
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "more than a page of conversations announces its page count",
+      "config": {
+        "pageSize": 1
+      },
+      "defaults": [],
+      "steps": [
+        {
+          "trait": "AgentChatListModel",
+          "event": "AgentChatsLoaded",
+          "from": "loading",
+          "entity": {
+            "id": "k",
+            "ownerId": "u1",
+            "lastActiveAt": "2026-12-12T10:00:00.000Z",
+            "page": 1
+          },
+          "payload": {
+            "data": [
+              {
+                "id": "c2",
+                "ownerId": "u1",
+                "title": "New",
+                "lastActiveAt": "2026-12-12T10:00:00.000Z"
+              }
+            ],
+            "totalCount": 2
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "AGENT_CHATS_SCENE",
+                "payload": {
+                  "scene": {
+                    "status": "list",
+                    "rows": [
+                      {
+                        "id": "c2",
+                        "ownerId": "u1",
+                        "title": "New",
+                        "lastActiveAt": "2026-12-12T10:00:00.000Z"
+                      }
+                    ],
+                    "page": 1,
+                    "totalPages": 2,
+                    "error": ""
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: a failed load announces the failure, not rows",
+      "config": {},
+      "defaults": [],
+      "steps": [
+        {
+          "trait": "AgentChatListModel",
+          "event": "AgentChatsLoadFailed",
+          "from": "loading",
+          "entity": {
+            "id": "k",
+            "ownerId": "u1",
+            "lastActiveAt": "2026-12-12T10:00:00.000Z",
+            "page": 1
+          },
+          "payload": {
+            "error": "down"
+          },
+          "expect": {
+            "fired": true,
+            "state": "browsing",
+            "emits": [
+              {
+                "event": "AGENT_CHATS_SCENE",
+                "payload": {
+                  "scene": {
+                    "status": "failed",
+                    "rows": [],
+                    "page": 1,
+                    "totalPages": 1,
+                    "error": "down"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "opening a conversation tells the assistant which",
+      "config": {},
+      "defaults": [],
+      "steps": [
+        {
+          "trait": "AgentChatListModel",
+          "event": "OPEN_CHAT",
+          "from": "browsing",
+          "entity": {
+            "id": "k",
+            "ownerId": "u1",
+            "lastActiveAt": "2026-12-12T10:00:00.000Z",
+            "page": 1
+          },
+          "payload": {
+            "id": "c2"
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "ASSISTANT_CHAT_SELECTED",
+                "payload": {
+                  "chatId": "c2"
+                }
+              }
+            ],
+            "neverEmits": [
+              "ASSISTANT_NEW_CHAT"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: a new conversation asks for a new one, not for an old one",
+      "config": {},
+      "defaults": [],
+      "steps": [
+        {
+          "trait": "AgentChatListModel",
+          "event": "NEW_CHAT_CLICKED",
+          "from": "browsing",
+          "entity": {
+            "id": "k",
+            "ownerId": "u1",
+            "lastActiveAt": "2026-12-12T10:00:00.000Z",
+            "page": 1
+          },
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "ASSISTANT_NEW_CHAT",
+                "payload": {}
+              }
+            ],
+            "neverEmits": [
+              "ASSISTANT_CHAT_SELECTED"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

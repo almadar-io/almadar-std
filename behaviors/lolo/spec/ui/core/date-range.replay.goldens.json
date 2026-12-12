@@ -1,74 +1,47 @@
 {
   "atom": "../ui/core/atoms/std-date-range.lolo",
-  "trait": "DateRangeFilter",
+  "trait": "DateRangeModel",
   "cases": [
     {
       "id": "a-preset-emits-the-range-with-its-days",
-      "note": "DATE_RANGE_PRESET { days } asks for the last N days and names the preset",
-      "config": {
-        "presets": [
-          {
-            "label": "7 days",
-            "days": 7
-          }
-        ]
-      },
+      "note": "DATE_RANGE_PRESET { days } asks for the last N days, names the preset, and announces the scene",
       "steps": [
         {
-          "trait": "DateRangeFilter",
+          "trait": "DateRangeModel",
           "from": "idle",
           "event": "DATE_RANGE_PRESET",
-          "entity": {
-            "id": "r",
-            "from": "",
-            "to": "",
-            "days": 0
-          },
-          "payload": {
-            "days": 7
-          },
+          "entity": { "id": "r", "from": "", "to": "", "days": 0 },
+          "payload": { "days": 7 },
           "expect": {
             "fired": true,
             "state": "idle",
+            "entity": { "days": 7 },
             "emits": [
-              {
-                "event": "DATE_RANGE_CHANGED",
-                "payload": {
-                  "days": 7
-                }
-              }
+              { "event": "DATE_RANGE_CHANGED", "payload": { "days": 7 } },
+              { "event": "DATE_RANGE_SCENE", "payload": { "scene": { "days": 7 } } }
             ]
           }
         }
       ]
     },
     {
-      "id": "a-preset-range-keeps-its-days",
-      "note": "the range a preset produced is remembered with its preset",
+      "id": "a-picked-range-keeps-its-days",
+      "note": "a range a picker chose is remembered with its preset and handed on as DATE_RANGE_CHANGED",
       "steps": [
         {
-          "trait": "DateRangeFilter",
+          "trait": "DateRangeModel",
           "from": "idle",
-          "event": "DATE_RANGE_CHANGED",
-          "entity": {
-            "id": "r",
-            "from": "",
-            "to": "",
-            "days": 0
-          },
-          "payload": {
-            "from": "2026-10-11",
-            "to": "2026-11-10",
-            "days": 30
-          },
+          "event": "RANGE_PICKED",
+          "entity": { "id": "r", "from": "", "to": "", "days": 0 },
+          "payload": { "from": "2026-10-11", "to": "2026-11-10", "days": 30 },
           "expect": {
             "fired": true,
             "state": "idle",
-            "entity": {
-              "from": "2026-10-11",
-              "to": "2026-11-10",
-              "days": 30
-            }
+            "entity": { "from": "2026-10-11", "to": "2026-11-10", "days": 30 },
+            "emits": [
+              { "event": "DATE_RANGE_CHANGED", "payload": { "from": "2026-10-11", "to": "2026-11-10", "days": 30 } },
+              { "event": "DATE_RANGE_SCENE", "payload": { "scene": { "from": "2026-10-11", "to": "2026-11-10", "days": 30 } } }
+            ]
           }
         }
       ]
@@ -78,27 +51,55 @@
       "note": "the picker's own range carries no days, so no preset stays selected",
       "steps": [
         {
-          "trait": "DateRangeFilter",
+          "trait": "DateRangeModel",
           "from": "idle",
-          "event": "DATE_RANGE_CHANGED",
-          "entity": {
-            "id": "r",
-            "from": "",
-            "to": "",
-            "days": 30
-          },
-          "payload": {
-            "from": "2026-10-01",
-            "to": "2026-10-05"
-          },
+          "event": "RANGE_PICKED",
+          "entity": { "id": "r", "from": "", "to": "", "days": 30 },
+          "payload": { "from": "2026-10-01", "to": "2026-10-05" },
           "expect": {
             "fired": true,
             "state": "idle",
-            "entity": {
-              "from": "2026-10-01",
-              "to": "2026-10-05",
-              "days": 0
-            }
+            "entity": { "from": "2026-10-01", "to": "2026-10-05", "days": 0 },
+            "emits": [{ "event": "DATE_RANGE_SCENE", "payload": { "scene": { "days": 0 } } }]
+          }
+        }
+      ]
+    },
+    {
+      "id": "init-starts-on-the-initial-preset",
+      "note": "INIT sets the days from config and announces the scene without emitting a change",
+      "config": { "initialDays": 30 },
+      "steps": [
+        {
+          "trait": "DateRangeModel",
+          "from": "idle",
+          "event": "INIT",
+          "entity": { "id": "r", "from": "", "to": "", "days": 0 },
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "entity": { "days": 30 },
+            "emits": [{ "event": "DATE_RANGE_SCENE", "payload": { "scene": { "days": 30 } } }],
+            "neverEmits": ["DATE_RANGE_CHANGED"]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-init-without-a-preset-starts-empty",
+      "note": "initialDays 0 leaves no range",
+      "steps": [
+        {
+          "trait": "DateRangeModel",
+          "from": "idle",
+          "event": "INIT",
+          "entity": { "id": "r", "from": "x", "to": "y", "days": 9 },
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "entity": { "from": "", "to": "", "days": 0 },
+            "emits": [{ "event": "DATE_RANGE_SCENE", "payload": { "scene": { "from": "", "to": "", "days": 0 } } }]
           }
         }
       ]
