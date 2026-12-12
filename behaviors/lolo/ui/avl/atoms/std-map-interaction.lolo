@@ -1,0 +1,658 @@
+app std-map-interaction [
+  version: "1.0.0",
+  description: "The whole behaviour of an interactive node map, with no drawing: selection, focus, hover, dragging with drop-onto detection, threads pulled from a node's handle, lasso, a radial menu, a peek card, expanded groups, viewport pan, zoom and fit, pinned positions and keyboard navigation. It knows no domain: nodes, edges and badges come from MAP_DATA and pass through untouched, the radial menu's items come from the menuItems knob, and every outcome leaves as a generic intent (MAP_SELECTION, MAP_MERGE_ASKED, MAP_LINK_ASKED, MAP_UNLINK_ASKED, MAP_OPEN, MAP_EXPANDED, MAP_ACTION, MAP_PINNED) for the app to map to real actions. It asks a layout atom for positions with MAP_LAYOUT_ASK (the fields of LAYOUT_FORCE_REQUEST) and takes the answer as MAP_POSITIONS (the fields of LAYOUT_FORCE_READY); it asks again when the data changes, a group opens or closes and a node is pinned. A view sends MAP_POINTER, MAP_KEY, MAP_ZOOM, MAP_PAN and MAP_RESIZE in world units (a pointer's x and y are the world point under it by the last announced viewport, whose x and y are the world point at the screen's top left) and draws the one MAP_SCENE the model announces after every change. MAP_CHANGES cues ride with the next scene once as motions and are then cleared. Dropping a node on a node of the same kind and the same group level asks to merge (mergeSameKindOnly), a drop anywhere else just moves and pins the node. Releasing a thread on a concept asks to link it, releasing elsewhere cancels. Delete and Backspace never delete: they open the radial menu with the archive action active."
+]
+;; @capabilities "interactive map, selection, drag and drop, merge, link thread, lasso, radial menu, viewport zoom pan fit, keyboard navigation"
+
+type MapBadge = { kind : string!, value : number!, tone : string! }
+type MapNode = { id : string!, kind : "group" | "node"!, group : string!, label : string!, tone : string!, badges : [MapBadge]!, weight : number! }
+type MapEdge = { id : string!, from : string!, to : string!, kind : "prerequisite" | "related" | "shared" | "proposed"!, weight : number! }
+type MapChange = { kind : "merge" | "link" | "unlink" | "add" | "remove" | "archive", from : [string]!, into : string!, edge : MapEdge? }
+type MapXY = { x : number!, y : number! }
+type MapPos = { id : string!, x : number!, y : number! }
+type MapRegionRect = { group : string!, x : number!, y : number!, w : number!, h : number! }
+type MapTarget = { type : "node" | "group" | "handle" | "edge" | "ground" | "menu" | "peek"!, id : string! }
+type MapMotion = { kind : string!, ids : [string]!, at : number! }
+type MapMenuItem = { action : string!, labelKey : MessageKey!, icon : string!, appliesTo : "group" | "node" | "both" }
+type MapMenuEntry = { action : string!, labelKey : MessageKey!, icon : string! }
+type MapViewport = { x : number!, y : number!, zoom : number! }
+type MapPress = { type : "node" | "group" | "handle" | "edge" | "ground" | "menu" | "peek" | "lasso" | "held" | ""!, id : string!, x : number!, y : number!, shift : boolean!, touch : boolean!, moved : boolean! }
+type MapDrag = { id : string!, dx : number!, dy : number!, over : string! }
+type MapThread = { from : string!, x : number!, y : number!, over : string! }
+type MapLasso = { on : boolean!, x0 : number!, y0 : number!, x1 : number!, y1 : number! }
+type MapMenuState = { id : string!, x : number!, y : number!, action : string! }
+type MapPeek = { id : string! }
+type MapSceneNode = { id : string!, kind : "group" | "node"!, group : string!, label : string!, tone : string!, badges : [MapBadge]!, x : number!, y : number!, r : number!, selected : boolean!, hovered : boolean!, focused : boolean!, dragging : boolean!, dropTarget : boolean!, linkTarget : boolean!, dim : boolean!, entering : boolean!, leaving : boolean! }
+type MapScenePoint = { x : number!, y : number! }
+type MapSceneEdge = { id : string!, from : string!, to : string!, kind : "prerequisite" | "related" | "shared" | "proposed"!, weight : number!, points : [MapScenePoint]?, highlighted : boolean! }
+type MapSceneRegion = { group : string!, x : number!, y : number!, w : number!, h : number!, label : string!, tone : string! }
+type MapSceneMenu = { id : string!, x : number!, y : number!, items : [MapMenuEntry]!, active : string! }
+type MapSceneLasso = { x0 : number!, y0 : number!, x1 : number!, y1 : number! }
+type MapScene = { nodes : [MapSceneNode]!, edges : [MapSceneEdge]!, regions : [MapSceneRegion]!, thread : MapThread?, lasso : MapSceneLasso?, menu : MapSceneMenu?, peek : MapPeek?, viewport : MapViewport!, motions : [MapMotion]! }
+type MapLayoutNode = { id : string!, group : string!, w : number!, h : number!, weight : number! }
+type MapLayoutEdge = { from : string!, to : string!, weight : number! }
+
+orbital MapInteractionOrbital {
+  entity MapState [runtime] {
+    id : string!
+    nodes : [MapNode] @description "Every node the app last sent." = []
+    edges : [MapEdge] @description "The app's edges." = []
+    proposed : [MapEdge] @description "Edges the app proposes, drawn but never laid out." = []
+    shown : [MapNode] @description "The nodes on the map now: top level nodes and the members of expanded groups." = []
+    radii : Map string number @description "Each node's radius in world units, from its kind and weight." = {}
+    positions : Map string MapXY @description "The layout atom's positions by node id." = {}
+    extentW : number @description "The layout atom's answered width." = 0
+    extentH : number = 0
+    asks : number @description "Counts layout asks, so each ask has its own key." = 0
+    regions : [MapRegionRect] @description "The layout atom's region bounds by group." = []
+    pinned : Map string MapXY @description "Where the learner dropped a node; it stays there." = {}
+    selection : [string] = []
+    expanded : [string] = []
+    viewport : MapViewport = { x: 0, y: 0, zoom: 1 }
+    width : number @description "The view's width in world units at zoom 1, from MAP_RESIZE." = 0
+    height : number = 0
+    hover : MapPeek = { id: "" }
+    focus : MapPeek = { id: "" }
+    peek : MapPeek = { id: "" }
+    menu : MapMenuState = { id: "", x: 0, y: 0, action: "" }
+    press : MapPress @description "The pointer press in progress: what it went down on and whether it has moved past the slop." = { type: "", id: "", x: 0, y: 0, shift: false, touch: false, moved: false }
+    drag : MapDrag = { id: "", dx: 0, dy: 0, over: "" }
+    thread : MapThread = { from: "", x: 0, y: 0, over: "" }
+    lasso : MapLasso = { on: false, x0: 0, y0: 0, x1: 0, y1: 0 }
+    motions : [MapMotion] @description "Cues waiting for the next scene; announced once, then cleared." = []
+  }
+
+  trait MapInteraction -> @rebindable MapState [client] {
+    @description "The map's behaviour: gestures in, intents and one scene out."
+    initial: ready
+
+    state ready {
+      INIT -> ready
+        (emit MAP_DIRTY {})
+
+      MAP_DATA -> ready
+        (set @entity.nodes ?nodes)
+        (set @entity.edges ?edges)
+        (set @entity.proposed ?proposed)
+        (set @entity.radii (array/reduce ?nodes {} (fn acc n (object/set @acc @n.id (+ (if (= @n.kind "group") @config.groupRadius @config.nodeRadius) (* @config.radiusPerWeight @n.weight))))))
+        (set @entity.selection (array/filter @entity.selection (fn id (array/some ?nodes (fn n (= @n.id @id))))))
+        (set @entity.expanded (array/filter @entity.expanded (fn id (array/some ?nodes (fn n (and (= @n.id @id) (= @n.kind "group")))))))
+        (set @entity.shown (array/filter ?nodes (fn n (or (= @n.group "") (array/includes @entity.expanded @n.group)))))
+        (set @entity.hover (if (array/some ?nodes (fn n (= @n.id @entity.hover.id))) @entity.hover { id: "" }))
+        (set @entity.focus (if (array/some ?nodes (fn n (= @n.id @entity.focus.id))) @entity.focus { id: "" }))
+        (set @entity.peek (if (array/some ?nodes (fn n (= @n.id @entity.peek.id))) @entity.peek { id: "" }))
+        (set @entity.menu (if (array/some ?nodes (fn n (= @n.id @entity.menu.id))) @entity.menu { id: "", x: 0, y: 0, action: "" }))
+        (emit MAP_RELAYOUT {})
+        (emit MAP_DIRTY {})
+
+      MAP_CHANGES -> ready
+        (set @entity.motions (array/concat @entity.motions (array/map ?changes (fn c
+          { kind: (if (= @c.kind "merge") "merge" (if (= @c.kind "link") "link" (if (= @c.kind "unlink") "unlink" (if (= @c.kind "add") "arrive" "leave"))))
+            ids: (if (and (or (= @c.kind "link") (= @c.kind "unlink")) (!= @c.edge null))
+                    [@c.edge.from, @c.edge.to]
+                    (array/filter (array/concat @c.from [@c.into]) (fn id (!= @id ""))))
+            at: (time/epoch-ms @now) }))))
+        (emit MAP_DIRTY {})
+
+      MAP_POSITIONS -> ready when (= ?key (as (str/concat "map-layout-" @entity.asks) CallKey))
+        (set @entity.extentW ?width)
+        (set @entity.extentH ?height)
+        (set @entity.positions (array/reduce ?positions {} (fn acc p (object/set @acc @p.id { x: @p.x, y: @p.y }))))
+        (set @entity.regions ?regions)
+        (emit MAP_DIRTY {})
+
+      MAP_RESIZE -> ready
+        (set @entity.width ?w)
+        (set @entity.height ?h)
+        (emit MAP_DIRTY {})
+
+      MAP_RELAYOUT -> ready
+        (set @entity.asks (+ @entity.asks 1))
+        (emit MAP_LAYOUT_ASK {
+          key: (as (str/concat "map-layout-" @entity.asks) CallKey),
+          nodes: (array/map @entity.nodes (fn n (let ((d (* 2 (object/get @entity.radii @n.id 0)))) { id: @n.id, group: @n.group, w: @d, h: @d, weight: @n.weight }))),
+          edges: (array/map @entity.edges (fn e { from: @e.from, to: @e.to, weight: @e.weight })),
+          expanded: @entity.expanded,
+          pinned: (array/map (object/keys @entity.pinned) (fn k (let ((p (object/get @entity.pinned @k { x: 0, y: 0 }))) { id: @k, x: @p.x, y: @p.y }))),
+          seed: @config.seed,
+          previous: (array/map (object/keys @entity.positions) (fn k (let ((p (object/get @entity.positions @k { x: 0, y: 0 }))) { id: @k, x: @p.x, y: @p.y }))) })
+
+      MAP_DIRTY -> ready
+        (let (
+            (menuIds (if (= @entity.menu.id "") [] (if (array/includes @entity.selection @entity.menu.id) @entity.selection [@entity.menu.id])))
+            (shownIds (array/map @entity.shown (fn n @n.id)))
+          )
+          (emit MAP_SCENE { scene: {
+            nodes: (array/map @entity.shown (fn n
+              (let (
+                  (p (object/get @entity.pinned @n.id (object/get @entity.positions @n.id { x: 0, y: 0 })))
+                  (dragging (= @entity.drag.id @n.id))
+                )
+                { id: @n.id, kind: @n.kind, group: @n.group, label: @n.label, tone: @n.tone, badges: @n.badges,
+                  x: (+ @p.x (if @dragging @entity.drag.dx 0)),
+                  y: (+ @p.y (if @dragging @entity.drag.dy 0)),
+                  r: (object/get @entity.radii @n.id 0),
+                  selected: (array/includes @entity.selection @n.id),
+                  hovered: (= @entity.hover.id @n.id),
+                  focused: (= @entity.focus.id @n.id),
+                  dragging: @dragging,
+                  dropTarget: (and (!= @entity.drag.id "") (= @entity.drag.over @n.id)),
+                  linkTarget: (and (!= @entity.thread.from "") (= @entity.thread.over @n.id)),
+                  dim: (and (!= @entity.menu.id "") (not (array/includes @menuIds @n.id))),
+                  entering: (array/some @entity.motions (fn m (and (= @m.kind "arrive") (array/includes @m.ids @n.id)))),
+                  leaving: (array/some @entity.motions (fn m (and (= @m.kind "leave") (array/includes @m.ids @n.id)))) })))
+            edges: (array/map
+              (array/filter (array/concat @entity.edges @entity.proposed) (fn e (and (array/includes @shownIds @e.from) (array/includes @shownIds @e.to))))
+              (fn e { id: @e.id, from: @e.from, to: @e.to, kind: @e.kind, weight: @e.weight,
+                      highlighted: (or (array/includes @entity.selection @e.from) (array/includes @entity.selection @e.to)) }))
+            regions: (array/map
+              (array/filter @entity.regions (fn g (array/includes @entity.expanded @g.group)))
+              (fn g (let ((gn (array/find @entity.nodes (fn n (= @n.id @g.group)))))
+                { group: @g.group, x: @g.x, y: @g.y, w: @g.w, h: @g.h,
+                  label: (if (= @gn null) "" @gn.label), tone: (if (= @gn null) "" @gn.tone) })))
+            thread: (if (= @entity.thread.from "") null @entity.thread)
+            lasso: (if @entity.lasso.on { x0: @entity.lasso.x0, y0: @entity.lasso.y0, x1: @entity.lasso.x1, y1: @entity.lasso.y1 } null)
+            menu: (if (= @entity.menu.id "") null
+              { id: @entity.menu.id, x: @entity.menu.x, y: @entity.menu.y, active: @entity.menu.action,
+                items: (array/map
+                  (array/filter @config.menuItems (fn it (or (= @it.appliesTo "both")
+                    (array/every @menuIds (fn id (array/some @entity.shown (fn n (and (= @n.id @id) (= @n.kind @it.appliesTo)))))))))
+                  (fn it { action: @it.action, labelKey: @it.labelKey, icon: @it.icon })) })
+            peek: (if (= @entity.peek.id "") null @entity.peek)
+            viewport: @entity.viewport
+            motions: @entity.motions } }))
+        (set @entity.motions [])
+
+      MAP_POINTER -> ready when (and (= ?phase "down") (!= ?target.type "ground"))
+        (set @entity.press { type: ?target.type, id: ?target.id, x: ?x, y: ?y, shift: (or (default ?shift false) (default ?meta false)), touch: (default ?touch false), moved: false })
+
+      MAP_POINTER -> ready when (and (= ?phase "down") (= ?target.type "ground") (default ?shift false) (not (default ?touch false)))
+        (set @entity.press { type: "lasso", id: "", x: ?x, y: ?y, shift: true, touch: false, moved: false })
+
+      MAP_POINTER -> ready when (and (= ?phase "down") (= ?target.type "ground") (not (and (default ?shift false) (not (default ?touch false)))))
+        (set @entity.press { type: "ground", id: "", x: ?x, y: ?y, shift: (default ?shift false), touch: (default ?touch false), moved: false })
+
+      MAP_POINTER -> ready when (and (or (= ?phase "hold") (= ?phase "context")) (or (= ?target.type "node") (= ?target.type "group")))
+        (set @entity.menu { id: ?target.id, x: ?x, y: ?y, action: "" })
+        (set @entity.press { type: "held", id: ?target.id, x: ?x, y: ?y, shift: false, touch: (default ?touch false), moved: false })
+        (emit MAP_DIRTY {})
+
+      MAP_POINTER -> ready when (and (= ?phase "hold") (= ?target.type "ground"))
+        (set @entity.press { type: "lasso", id: "", x: ?x, y: ?y, shift: false, touch: true, moved: false })
+
+      MAP_POINTER -> ready when (and (= ?phase "move") (= @entity.press.type "lasso")
+          (or @entity.lasso.on (>= (math/sqrt (+ (* (- ?x @entity.press.x) (- ?x @entity.press.x)) (* (- ?y @entity.press.y) (- ?y @entity.press.y)))) @config.dragSlop)))
+        (set @entity.lasso { on: true, x0: @entity.press.x, y0: @entity.press.y, x1: ?x, y1: ?y })
+        (emit MAP_DIRTY {})
+
+      MAP_POINTER -> ready when (and (= ?phase "move") (= @entity.press.type "ground")
+          (or @entity.press.moved (>= (math/sqrt (+ (* (- ?x @entity.press.x) (- ?x @entity.press.x)) (* (- ?y @entity.press.y) (- ?y @entity.press.y)))) @config.dragSlop)))
+        (set @entity.press { type: "ground", id: "", x: @entity.press.x, y: @entity.press.y, shift: @entity.press.shift, touch: @entity.press.touch, moved: true })
+        (set @entity.viewport { x: (+ @entity.viewport.x (- @entity.press.x ?x)), y: (+ @entity.viewport.y (- @entity.press.y ?y)), zoom: @entity.viewport.zoom })
+        (emit MAP_DIRTY {})
+
+      MAP_POINTER -> ready when (and (= ?phase "move") (or (= @entity.press.type "node") (= @entity.press.type "group"))
+          (or @entity.press.moved (>= (math/sqrt (+ (* (- ?x @entity.press.x) (- ?x @entity.press.x)) (* (- ?y @entity.press.y) (- ?y @entity.press.y)))) @config.dragSlop)))
+        (let (
+            (me (array/find @entity.shown (fn n (= @n.id @entity.press.id))))
+            (hit (array/reduce @entity.shown { id: "", d: 1000000000 }
+              (fn best n
+                (let (
+                    (p (object/get @entity.pinned @n.id (object/get @entity.positions @n.id { x: 0, y: 0 })))
+                    (d (math/sqrt (+ (* (- ?x @p.x) (- ?x @p.x)) (* (- ?y @p.y) (- ?y @p.y)))))
+                  )
+                  (if (and (!= @n.id @entity.press.id) (<= @d (+ (object/get @entity.radii @n.id 0) @config.hitSlop)) (< @d @best.d))
+                    { id: @n.id, d: @d }
+                    @best)))))
+            (target (array/find @entity.shown (fn n (= @n.id @hit.id))))
+            (over (if (and (!= @target null) (!= @me null) (or (not @config.mergeSameKindOnly) (and (= @target.kind @me.kind) (= @target.group @me.group)))) @hit.id ""))
+          )
+          (do
+            (set @entity.press { type: @entity.press.type, id: @entity.press.id, x: @entity.press.x, y: @entity.press.y, shift: @entity.press.shift, touch: @entity.press.touch, moved: true })
+            (set @entity.drag { id: @entity.press.id, dx: (- ?x @entity.press.x), dy: (- ?y @entity.press.y), over: @over })))
+        (emit MAP_DIRTY {})
+
+      MAP_POINTER -> ready when (and (= ?phase "move") (= @entity.press.type "handle")
+          (or @entity.press.moved (>= (math/sqrt (+ (* (- ?x @entity.press.x) (- ?x @entity.press.x)) (* (- ?y @entity.press.y) (- ?y @entity.press.y)))) @config.dragSlop)))
+        (let (
+            (hit (array/reduce @entity.shown { id: "", d: 1000000000 }
+              (fn best n
+                (let (
+                    (p (object/get @entity.pinned @n.id (object/get @entity.positions @n.id { x: 0, y: 0 })))
+                    (d (math/sqrt (+ (* (- ?x @p.x) (- ?x @p.x)) (* (- ?y @p.y) (- ?y @p.y)))))
+                  )
+                  (if (and (!= @n.id @entity.press.id) (= @n.kind "node") (<= @d (+ (object/get @entity.radii @n.id 0) @config.hitSlop)) (< @d @best.d))
+                    { id: @n.id, d: @d }
+                    @best)))))
+          )
+          (do
+            (set @entity.press { type: "handle", id: @entity.press.id, x: @entity.press.x, y: @entity.press.y, shift: @entity.press.shift, touch: @entity.press.touch, moved: true })
+            (set @entity.thread { from: @entity.press.id, x: ?x, y: ?y, over: @hit.id })))
+        (emit MAP_DIRTY {})
+
+      MAP_POINTER -> ready when (and (= ?phase "move") (= @entity.press.type "edge") (not @entity.press.moved)
+          (>= (math/sqrt (+ (* (- ?x @entity.press.x) (- ?x @entity.press.x)) (* (- ?y @entity.press.y) (- ?y @entity.press.y)))) @config.dragSlop))
+        (set @entity.press { type: "edge", id: @entity.press.id, x: @entity.press.x, y: @entity.press.y, shift: @entity.press.shift, touch: @entity.press.touch, moved: true })
+
+      MAP_POINTER -> ready when (and (= ?phase "move") (= @entity.press.type "") (or (= ?target.type "node") (= ?target.type "group")) (!= @entity.hover.id ?target.id))
+        (set @entity.hover { id: ?target.id })
+        (emit MAP_DIRTY {})
+
+      MAP_POINTER -> ready when (and (= ?phase "move") (= @entity.press.type "") (not (or (= ?target.type "node") (= ?target.type "group"))) (!= @entity.hover.id ""))
+        (set @entity.hover { id: "" })
+        (emit MAP_DIRTY {})
+
+      MAP_POINTER -> ready when (and (= ?phase "up") (or (= @entity.press.type "node") (= @entity.press.type "group")) @entity.press.moved (!= @entity.drag.over ""))
+        (emit MAP_MERGE_ASKED { from: @entity.drag.id, into: @entity.drag.over })
+        (set @entity.press { type: "", id: "", x: 0, y: 0, shift: false, touch: false, moved: false })
+        (set @entity.drag { id: "", dx: 0, dy: 0, over: "" })
+        (emit MAP_DIRTY {})
+
+      MAP_POINTER -> ready when (and (= ?phase "up") (or (= @entity.press.type "node") (= @entity.press.type "group")) @entity.press.moved (= @entity.drag.over ""))
+        (let (
+            (p (object/get @entity.pinned @entity.drag.id (object/get @entity.positions @entity.drag.id { x: 0, y: 0 })))
+            (fx (+ @p.x @entity.drag.dx))
+            (fy (+ @p.y @entity.drag.dy))
+          )
+          (do
+            (set @entity.pinned (object/set @entity.pinned @entity.drag.id { x: @fx, y: @fy }))
+            (emit MAP_PINNED { id: @entity.drag.id, x: @fx, y: @fy })))
+        (set @entity.press { type: "", id: "", x: 0, y: 0, shift: false, touch: false, moved: false })
+        (set @entity.drag { id: "", dx: 0, dy: 0, over: "" })
+        (emit MAP_RELAYOUT {})
+        (emit MAP_DIRTY {})
+
+      MAP_POINTER -> ready when (and (= ?phase "up") (or (= @entity.press.type "node") (= @entity.press.type "group")) (not @entity.press.moved))
+        (let (
+            (ids (if (and @entity.press.shift (not @entity.press.touch))
+                (if (array/includes @entity.selection @entity.press.id) (array/removeItem @entity.selection @entity.press.id) (array/append @entity.selection @entity.press.id))
+                [@entity.press.id]))
+          )
+          (do
+            (set @entity.selection @ids)
+            (set @entity.focus { id: @entity.press.id })
+            (set @entity.menu { id: "", x: 0, y: 0, action: "" })
+            (set @entity.peek (if (and @entity.press.touch (= @entity.press.type "node")) { id: @entity.press.id } { id: "" }))
+            (emit MAP_SELECTION { ids: @ids })))
+        (set @entity.press { type: "", id: "", x: 0, y: 0, shift: false, touch: false, moved: false })
+        (emit MAP_DIRTY {})
+
+      MAP_POINTER -> ready when (and (= ?phase "up") (= @entity.press.type "handle") (!= @entity.thread.over ""))
+        (emit MAP_LINK_ASKED { prerequisite: @entity.thread.from, concept: @entity.thread.over })
+        (set @entity.press { type: "", id: "", x: 0, y: 0, shift: false, touch: false, moved: false })
+        (set @entity.thread { from: "", x: 0, y: 0, over: "" })
+        (emit MAP_DIRTY {})
+
+      MAP_POINTER -> ready when (and (= ?phase "up") (= @entity.press.type "edge") @entity.press.moved
+          (array/some @entity.edges (fn e (and (= @e.id @entity.press.id) (= @e.kind "prerequisite")))))
+        (emit MAP_UNLINK_ASKED { edge: @entity.press.id })
+        (set @entity.press { type: "", id: "", x: 0, y: 0, shift: false, touch: false, moved: false })
+        (emit MAP_DIRTY {})
+
+      MAP_POINTER -> ready when (and (= ?phase "up") (= @entity.press.type "lasso") @entity.lasso.on)
+        (let (
+            (hits (array/map
+              (array/filter @entity.shown (fn n
+                (let (
+                    (p (object/get @entity.pinned @n.id (object/get @entity.positions @n.id { x: 0, y: 0 })))
+                    (cx (math/clamp @p.x (math/min @entity.lasso.x0 @entity.lasso.x1) (math/max @entity.lasso.x0 @entity.lasso.x1)))
+                    (cy (math/clamp @p.y (math/min @entity.lasso.y0 @entity.lasso.y1) (math/max @entity.lasso.y0 @entity.lasso.y1)))
+                    (r (object/get @entity.radii @n.id 0))
+                  )
+                  (<= (+ (* (- @p.x @cx) (- @p.x @cx)) (* (- @p.y @cy) (- @p.y @cy))) (* @r @r)))))
+              (fn n @n.id)))
+            (ids (if @entity.press.shift (array/unique (array/concat @entity.selection @hits)) @hits))
+          )
+          (do
+            (set @entity.selection @ids)
+            (emit MAP_SELECTION { ids: @ids })))
+        (set @entity.press { type: "", id: "", x: 0, y: 0, shift: false, touch: false, moved: false })
+        (set @entity.lasso { on: false, x0: 0, y0: 0, x1: 0, y1: 0 })
+        (emit MAP_DIRTY {})
+
+      MAP_POINTER -> ready when (and (= ?phase "up") (= @entity.press.type "ground") (not @entity.press.moved))
+        (set @entity.selection [])
+        (set @entity.menu { id: "", x: 0, y: 0, action: "" })
+        (set @entity.peek { id: "" })
+        (set @entity.press { type: "", id: "", x: 0, y: 0, shift: false, touch: false, moved: false })
+        (emit MAP_SELECTION { ids: [] })
+        (emit MAP_DIRTY {})
+
+      MAP_POINTER -> ready when (and (= ?phase "up") (= @entity.press.type "menu") (array/some @config.menuItems (fn it (= @it.action @entity.press.id))))
+        (emit MAP_ACTION { action: @entity.press.id, ids: (if (array/includes @entity.selection @entity.menu.id) @entity.selection [@entity.menu.id]) })
+        (set @entity.menu { id: "", x: 0, y: 0, action: "" })
+        (set @entity.press { type: "", id: "", x: 0, y: 0, shift: false, touch: false, moved: false })
+        (emit MAP_DIRTY {})
+
+      MAP_POINTER -> ready when (or (= ?phase "up") (= ?phase "cancel"))
+        (set @entity.press { type: "", id: "", x: 0, y: 0, shift: false, touch: false, moved: false })
+        (set @entity.drag { id: "", dx: 0, dy: 0, over: "" })
+        (set @entity.thread { from: "", x: 0, y: 0, over: "" })
+        (set @entity.lasso { on: false, x0: 0, y0: 0, x1: 0, y1: 0 })
+        (emit MAP_DIRTY {})
+
+      MAP_POINTER -> ready when (and (= ?phase "double") (= ?target.type "node"))
+        (emit MAP_OPEN { id: ?target.id })
+
+      MAP_POINTER -> ready when (and (= ?phase "double") (= ?target.type "group"))
+        (emit MAP_TOGGLE { group: ?target.id })
+
+      MAP_TOGGLE -> ready when (not (array/includes @entity.expanded ?group))
+        (set @entity.expanded (array/append @entity.expanded ?group))
+        (set @entity.shown (array/filter @entity.nodes (fn n (or (= @n.group "") (array/includes @entity.expanded @n.group)))))
+        (set @entity.motions (array/append @entity.motions { kind: "open", ids: [?group], at: (time/epoch-ms @now) }))
+        (emit MAP_EXPANDED { group: ?group, open: true })
+        (emit MAP_RELAYOUT {})
+        (emit MAP_DIRTY {})
+
+      MAP_TOGGLE -> ready when (array/includes @entity.expanded ?group)
+        (set @entity.expanded (array/removeItem @entity.expanded ?group))
+        (set @entity.shown (array/filter @entity.nodes (fn n (or (= @n.group "") (array/includes @entity.expanded @n.group)))))
+        (set @entity.selection (array/filter @entity.selection (fn id (not (array/some @entity.nodes (fn n (and (= @n.id @id) (= @n.group ?group))))))))
+        (set @entity.motions (array/append @entity.motions { kind: "close", ids: [?group], at: (time/epoch-ms @now) }))
+        (emit MAP_EXPANDED { group: ?group, open: false })
+        (emit MAP_SELECTION { ids: @entity.selection })
+        (emit MAP_RELAYOUT {})
+        (emit MAP_DIRTY {})
+
+      MAP_ZOOM -> ready
+        (let (
+            (z (math/clamp (* @entity.viewport.zoom ?factor) @config.zoomMin @config.zoomMax))
+          )
+          (set @entity.viewport { x: (- ?x (* (- ?x @entity.viewport.x) (default (/ @entity.viewport.zoom @z) 1))), y: (- ?y (* (- ?y @entity.viewport.y) (default (/ @entity.viewport.zoom @z) 1))), zoom: @z }))
+        (emit MAP_DIRTY {})
+
+      MAP_PAN -> ready
+        (set @entity.viewport { x: (+ @entity.viewport.x ?dx), y: (+ @entity.viewport.y ?dy), zoom: @entity.viewport.zoom })
+        (emit MAP_DIRTY {})
+
+      MAP_KEY -> ready when (and (= ?key "Escape") (or (!= @entity.menu.id "") (!= @entity.peek.id "")))
+        (set @entity.menu { id: "", x: 0, y: 0, action: "" })
+        (set @entity.peek { id: "" })
+        (emit MAP_DIRTY {})
+
+      MAP_KEY -> ready when (and (= ?key "Escape") (> (array/len @entity.selection) 0))
+        (set @entity.selection [])
+        (emit MAP_SELECTION { ids: [] })
+        (emit MAP_DIRTY {})
+
+      MAP_KEY -> ready when (and (= ?key "Enter") (array/some @entity.shown (fn n (and (= @n.id @entity.focus.id) (= @n.kind "group")))))
+        (emit MAP_TOGGLE { group: @entity.focus.id })
+
+      MAP_KEY -> ready when (and (= ?key "Enter") (array/some @entity.shown (fn n (and (= @n.id @entity.focus.id) (= @n.kind "node")))))
+        (emit MAP_OPEN { id: @entity.focus.id })
+
+      MAP_KEY -> ready when (and (or (= ?key " ") (= ?key "Space")) (!= @entity.focus.id ""))
+        (let (
+            (ids (if (array/includes @entity.selection @entity.focus.id) (array/removeItem @entity.selection @entity.focus.id) (array/append @entity.selection @entity.focus.id)))
+          )
+          (do
+            (set @entity.selection @ids)
+            (emit MAP_SELECTION { ids: @ids })))
+        (emit MAP_DIRTY {})
+
+      MAP_KEY -> ready when (or (= ?key "ArrowUp") (= ?key "ArrowDown") (= ?key "ArrowLeft") (= ?key "ArrowRight") (= ?key "Tab"))
+        (let (
+            (k (if (= ?key "Tab") (if (default ?shift false) "ArrowLeft" "ArrowRight") ?key))
+            (ux (if (= @k "ArrowRight") 1 (if (= @k "ArrowLeft") -1 0)))
+            (uy (if (= @k "ArrowDown") 1 (if (= @k "ArrowUp") -1 0)))
+            (cur (array/find @entity.shown (fn n (= @n.id @entity.focus.id))))
+            (cp (object/get @entity.pinned @entity.focus.id (object/get @entity.positions @entity.focus.id { x: 0, y: 0 })))
+            (best (array/reduce @entity.shown { id: "", d: 1000000000 }
+              (fn b n
+                (let (
+                    (p (object/get @entity.pinned @n.id (object/get @entity.positions @n.id { x: 0, y: 0 })))
+                    (dx (- @p.x @cp.x))
+                    (dy (- @p.y @cp.y))
+                    (along (+ (* @dx @ux) (* @dy @uy)))
+                    (across (math/abs (- (* @dx @uy) (* @dy @ux))))
+                    (d (math/sqrt (+ (* @dx @dx) (* @dy @dy))))
+                  )
+                  (if (and (!= @n.id @entity.focus.id) (> @along 0) (<= @across @along) (< @d @b.d))
+                    { id: @n.id, d: @d }
+                    @b)))))
+            (first (array/nth @entity.shown 0))
+          )
+          (set @entity.focus (if (= @cur null) (if (= @first null) { id: "" } { id: @first.id }) (if (= @best.id "") @entity.focus { id: @best.id }))))
+        (emit MAP_DIRTY {})
+
+      MAP_KEY -> ready when (and (or (= ?key "Delete") (= ?key "Backspace")) (or (!= @entity.focus.id "") (> (array/len @entity.selection) 0)))
+        (let (
+            (id (if (!= @entity.focus.id "") @entity.focus.id (default (array/nth @entity.selection 0) "")))
+            (p (object/get @entity.pinned @id (object/get @entity.positions @id { x: 0, y: 0 })))
+          )
+          (set @entity.menu { id: @id, x: @p.x, y: @p.y, action: @config.archiveAction }))
+        (emit MAP_DIRTY {})
+
+      MAP_KEY -> ready when (or (= ?key "+") (= ?key "-"))
+        (let (
+            (z (math/clamp (* @entity.viewport.zoom (if (= ?key "+") @config.zoomStep (/ 1 @config.zoomStep))) @config.zoomMin @config.zoomMax))
+            (cx (+ @entity.viewport.x (default (/ (/ @entity.width 2) @entity.viewport.zoom) 0)))
+            (cy (+ @entity.viewport.y (default (/ (/ @entity.height 2) @entity.viewport.zoom) 0)))
+          )
+          (set @entity.viewport { x: (- @cx (* (- @cx @entity.viewport.x) (default (/ @entity.viewport.zoom @z) 1))), y: (- @cy (* (- @cy @entity.viewport.y) (default (/ @entity.viewport.zoom @z) 1))), zoom: @z }))
+        (emit MAP_DIRTY {})
+
+      MAP_KEY -> ready when (and (= ?key "0") (> @entity.width 0) (> @entity.height 0) (> (array/len @entity.shown) 0))
+        (let (
+            (nb (array/reduce @entity.shown { x0: 1000000000, y0: 1000000000, x1: -1000000000, y1: -1000000000 }
+              (fn a n
+                (let (
+                    (p (object/get @entity.pinned @n.id (object/get @entity.positions @n.id { x: 0, y: 0 })))
+                    (r (object/get @entity.radii @n.id 0))
+                  )
+                  { x0: (math/min @a.x0 (- @p.x @r)), y0: (math/min @a.y0 (- @p.y @r)), x1: (math/max @a.x1 (+ @p.x @r)), y1: (math/max @a.y1 (+ @p.y @r)) }))))
+            (b (array/reduce (array/filter @entity.regions (fn g (array/includes @entity.expanded @g.group))) @nb
+              (fn a g { x0: (math/min @a.x0 @g.x), y0: (math/min @a.y0 @g.y), x1: (math/max @a.x1 (+ @g.x @g.w)), y1: (math/max @a.y1 (+ @g.y @g.h)) })))
+            (bw (math/max 1 (- @b.x1 @b.x0)))
+            (bh (math/max 1 (- @b.y1 @b.y0)))
+            (z (math/clamp (math/min (/ (- @entity.width (* 2 @config.fitPadding)) @bw) (/ (- @entity.height (* 2 @config.fitPadding)) @bh)) @config.zoomMin @config.zoomMax))
+          )
+          (set @entity.viewport { x: (- (/ (+ @b.x0 @b.x1) 2) (default (/ (/ @entity.width 2) @z) 0)), y: (- (/ (+ @b.y0 @b.y1) 2) (default (/ (/ @entity.height 2) @z) 0)), zoom: @z }))
+        (emit MAP_DIRTY {})
+    }
+
+    listens {
+      MAP_DATA {
+        nodes : [MapNode]!
+        edges : [MapEdge]!
+        proposed : [MapEdge]!
+      }
+        @description "The app's whole map: nodes (a group node is a path, a node with a group is a concept inside it), edges and proposed edges. Badge kinds pass through untouched. Selection, expanded groups and pinned positions of nodes that no longer exist are dropped, and the layout is asked again."
+        @tier "domain"
+      MAP_CHANGES {
+        changes : [MapChange]!
+      }
+        @description "One-shot motion hints (merge, link, unlink, add, remove, archive) that ride with the next scene as motions and are then cleared."
+        @tier "domain"
+      MAP_POSITIONS {
+        key : CallKey!
+        positions : [MapPos]!
+        regions : [MapRegionRect]!
+        width : number!
+        height : number!
+      }
+        @description "The layout atom's answer, applied only when its key is the latest ask's; an older key is ignored. Each node's position and each expanded group's region bounds."
+        @tier "domain"
+      MAP_POINTER {
+        phase : "down" | "move" | "up" | "cancel" | "hold" | "context" | "double"
+        target : MapTarget!
+        x : number!
+        y : number!
+        shift : boolean
+        alt : boolean
+        ctrl : boolean
+        meta : boolean
+        touch : boolean
+      }
+        @description "A pointer phase in world units with the target the view hit-tested under it. Down starts a press; moves past dragSlop drag a node, pull a thread from a handle, pan the ground or lasso (Shift on the ground, or hold then drag on touch); up finishes it; hold and context open the radial menu on a node; double expands a group or opens a node."
+        @tier "presentation"
+      MAP_KEY {
+        key : string!
+        shift : boolean
+        alt : boolean
+        ctrl : boolean
+        meta : boolean
+      }
+        @description "Escape closes the menu or peek, otherwise clears the selection; Enter opens the focused node or expands a group; arrows and Tab move focus to the nearest node that way; Space toggles the focused node; + - 0 zoom in, out and fit; Delete and Backspace open the radial menu with archive active."
+        @tier "presentation"
+      MAP_ZOOM {
+        factor : number!
+        x : number!
+        y : number!
+      }
+        @description "Wheel or pinch: the zoom multiplies by factor about the world point x, y, within zoomMin and zoomMax."
+        @tier "presentation"
+      MAP_PAN {
+        dx : number!
+        dy : number!
+      }
+        @description "The viewport moves by dx, dy world units."
+        @tier "presentation"
+      MAP_RESIZE {
+        w : number!
+        h : number!
+      }
+        @description "The view's size in world units at zoom 1, used by fit and keyboard zoom."
+        @tier "presentation"
+      MAP_TOGGLE {
+        group : string!
+      }
+        @description "Opens a collapsed group or collapses an open one, with a region cue and a new layout ask."
+        @tier "domain"
+      MAP_RELAYOUT {
+      }
+        @description "Asks the layout atom for positions with the current shown nodes, edges, groups and pinned positions."
+        @tier "domain"
+      MAP_DIRTY {
+      }
+        @description "Announces the scene after a change."
+        @tier "presentation"
+    }
+
+    emits {
+      MAP_SCENE -> external {
+        scene : MapScene!
+      }
+        @description "The one scene every view draws: nodes with positions, radii and gesture flags, edges, group regions, the thread, lasso, radial menu, peek, the viewport and the motion cues, which are announced once and then cleared."
+        @tier "presentation"
+      MAP_LAYOUT_ASK -> external {
+        key : CallKey!
+        nodes : [MapLayoutNode]!
+        edges : [MapLayoutEdge]!
+        expanded : [string]!
+        pinned : [MapPos]!
+        seed : number!
+        previous : [MapPos]!
+      }
+        @description "Asks the layout atom for positions with exactly the fields of LAYOUT_FORCE_REQUEST (plus previous, every node's position from the last answer, empty on the first ask): all nodes sized by their diameter, all edges, the expanded groups and the pinned positions, under a key of its own."
+        @tier "domain"
+      MAP_SELECTION -> external {
+        ids : [string]!
+      }
+        @description "The selection changed to these ids."
+        @tier "domain"
+      MAP_MERGE_ASKED -> external {
+        from : string!
+        into : string!
+      }
+        @description "A node was dropped on a node it may merge into."
+        @tier "domain"
+      MAP_LINK_ASKED -> external {
+        prerequisite : string!
+        concept : string!
+      }
+        @description "A thread pulled from the prerequisite's handle was released on a concept."
+        @tier "domain"
+      MAP_UNLINK_ASKED -> external {
+        edge : string!
+      }
+        @description "A prerequisite link was pulled away."
+        @tier "domain"
+      MAP_OPEN -> external {
+        id : string!
+      }
+        @description "A node was opened by double-click, double-tap or Enter."
+        @tier "domain"
+      MAP_EXPANDED -> external {
+        group : string!
+        open : boolean!
+      }
+        @description "A group opened or collapsed."
+        @tier "domain"
+      MAP_ACTION -> external {
+        action : string!
+        ids : [string]!
+      }
+        @description "A radial menu item was chosen for these ids: the selection when the menu's node is selected, otherwise the node."
+        @tier "domain"
+      MAP_PINNED -> external {
+        id : string!
+        x : number!
+        y : number!
+      }
+        @description "A dragged node was dropped here and stays pinned."
+        @tier "domain"
+      MAP_DIRTY -> internal {
+      }
+      MAP_RELAYOUT -> internal {
+      }
+      MAP_TOGGLE -> internal {
+        group : string!
+      }
+    }
+
+    config {
+      seed : number = 1
+        @label "Layout seed"
+        @description "The seed sent with every layout ask; the same request and seed give the same layout."
+        @tier "domain"
+      dragSlop : number = 6
+        @label "Drag slop"
+        @description "How far in world units a press must move before it is a drag, a pan, a thread or a lasso rather than a click."
+        @tier "presentation"
+      hitSlop : number = 4
+        @label "Hit slop"
+        @description "Extra world units around a node's radius that still count as a hit when dropping or releasing a thread."
+        @tier "presentation"
+      mergeSameKindOnly : boolean = true
+        @label "Merge same kind only"
+        @description "When true a drop merges only into a node of the same kind and group level; when false a drop on any node asks to merge."
+        @tier "domain"
+      menuItems : [MapMenuItem] = []
+        @label "Menu items"
+        @description "The radial menu's items: action name, catalog label key, icon, and whether it applies to groups, nodes or both."
+        @tier "domain"
+      archiveAction : string = "archive"
+        @label "Archive action"
+        @description "The menu action Delete and Backspace leave active when they open the menu."
+        @tier "domain"
+      nodeRadius : number = 22
+        @label "Node radius"
+        @description "The radius of a node in world units before its weight."
+        @tier "presentation"
+      groupRadius : number = 36
+        @label "Group radius"
+        @description "The radius of a group node in world units before its weight."
+        @tier "presentation"
+      radiusPerWeight : number = 1
+        @label "Radius per weight"
+        @description "World units added to a node's radius for each unit of its weight."
+        @tier "presentation"
+      zoomMin : number = 0.2
+        @label "Zoom minimum"
+        @tier "presentation"
+      zoomMax : number = 4
+        @label "Zoom maximum"
+        @tier "presentation"
+      zoomStep : number = 1.2
+        @label "Zoom step"
+        @description "The factor the plus and minus keys zoom by."
+        @tier "presentation"
+      fitPadding : number = 48
+        @label "Fit padding"
+        @description "World units kept free around the map when it is fitted."
+        @tier "presentation"
+    }
+  }
+}

@@ -1,0 +1,96 @@
+app std-rasm-game-input [
+  version: "0.1.0",
+  description: "std-rasm-game-input — a game stage's keyboard and terrain switch. A surface RASM_HOTKEY whose code is in one of the `left`, `right`, `up`, `down` or `go` knobs emits the matching STAGE_* intent, the same intents the stage's pad buttons emit. STAGE_TERRAIN_NEXT steps to the next name in `terrains` and emits RASM_BOARD_TERRAIN { id, terrain } for the board's art kits."
+]
+;; @capabilities "game keyboard, arrow keys, wasd, switch terrain, cycle terrain"
+
+orbital RasmGameInputOrbital {
+  entity RasmGameInputRun [runtime] {
+    id : string!
+    at : number @description "The index in `terrains` of the terrain in play." = 0
+  }
+
+  trait RasmGameInput -> RasmGameInputRun [client] {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      RASM_HOTKEY -> ready when (array/includes @config.left ?code)
+        (emit STAGE_LEFT { })
+      RASM_HOTKEY -> ready when (array/includes @config.right ?code)
+        (emit STAGE_RIGHT { })
+      RASM_HOTKEY -> ready when (array/includes @config.up ?code)
+        (emit STAGE_UP { })
+      RASM_HOTKEY -> ready when (array/includes @config.down ?code)
+        (emit STAGE_DOWN { })
+      RASM_HOTKEY -> ready when (array/includes @config.go ?code)
+        (emit STAGE_GO { })
+      RASM_HOTKEY -> ready when (not (or (array/includes @config.left ?code) (array/includes @config.right ?code) (array/includes @config.up ?code) (array/includes @config.down ?code) (array/includes @config.go ?code)))
+      STAGE_TERRAIN_NEXT -> ready when (> (array/len @config.terrains) 0)
+        (set @entity.at (% (+ @entity.at 1) (array/len @config.terrains)))
+        (emit RASM_BOARD_TERRAIN { id: @config.id, terrain: (default (array/nth @config.terrains @entity.at) "") })
+      STAGE_TERRAIN_NEXT -> ready when (= (array/len @config.terrains) 0)
+    }
+
+    emits {
+      STAGE_LEFT -> external { }
+        @description "A key bound to `left` was pressed; the same intent the stage's left button emits."
+        @tier "domain"
+      STAGE_RIGHT -> external { }
+        @description "A key bound to `right` was pressed; the same intent the stage's right button emits."
+        @tier "domain"
+      STAGE_UP -> external { }
+        @description "A key bound to `up` was pressed; the same intent the stage's up button emits."
+        @tier "domain"
+      STAGE_DOWN -> external { }
+        @description "A key bound to `down` was pressed; the same intent the stage's down button emits."
+        @tier "domain"
+      STAGE_GO -> external { }
+        @description "A key bound to `go` was pressed; the same intent the stage's go button emits."
+        @tier "domain"
+      RASM_BOARD_TERRAIN -> external { id : string!  terrain : string! }
+        @description "The terrain now in play: route it to every std-rasm-board-art kit of the board."
+        @tier "primary"
+    }
+
+    listens {
+      RASM_HOTKEY { code : string! }
+        @description "A hot key from the surface."
+      STAGE_TERRAIN_NEXT { }
+        @description "Step to the next terrain."
+        @synonyms "switch terrain, next skin, change biome"
+    }
+
+    config {
+      id : string = "board"
+        @label "Board id"
+        @tier "presentation"
+      terrains : [string] = []
+        @label "Terrains"
+        @description "The terrain names in switch order; the first is the one the game starts in (its kit is the `active` one)."
+        @tier "presentation"
+      left : [string] = ["ArrowLeft", "KeyA"]
+        @label "Left keys"
+        @description "The key codes that mean left; each must be in the surface's hotkeys."
+        @tier "presentation"
+      right : [string] = ["ArrowRight", "KeyD"]
+        @label "Right keys"
+        @description "The key codes that mean right; each must be in the surface's hotkeys."
+        @tier "presentation"
+      up : [string] = ["ArrowUp", "KeyW"]
+        @label "Up keys"
+        @description "The key codes that mean up; each must be in the surface's hotkeys."
+        @tier "presentation"
+      down : [string] = ["ArrowDown", "KeyS"]
+        @label "Down keys"
+        @description "The key codes that mean down; each must be in the surface's hotkeys."
+        @tier "presentation"
+      go : [string] = ["Space", "Enter"]
+        @label "Go keys"
+        @description "The key codes that mean go; each must be in the surface's hotkeys."
+        @tier "presentation"
+    }
+  }
+
+  page boot as RasmGameInputStart -> RasmGameInput
+}

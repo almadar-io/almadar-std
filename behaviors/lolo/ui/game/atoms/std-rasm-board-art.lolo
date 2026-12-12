@@ -1,0 +1,80 @@
+app std-rasm-board-art [
+  version: "0.1.0",
+  description: "std-rasm-board-art — one terrain's shader art kit for a std-rasm-board, by atomic design in WGSL: `parts` are named shader snippets (signed-distance shapes, a palette, shading, a body, eyes, legs), and each entry of `kinds` composes the parts it names, in order, then its own `shade`, into the one shader an actor of that kind is painted with (the way the Orb mascot is one rect painted by a shader). The shader declares `fn shade(px: Pixel) -> vec4<f32>` and reads px.a.x as the actor's state index (the board's `states` knob: idle, walk, attack, hit, death), px.a.y as its facing (1 or -1), px.since as the seconds since it entered the state, px.time for idle motion and px.size for its rect. On RASM_BOOT (when `active`) and on RASM_BOARD_TERRAIN naming this kit's `terrain`, it emits RASM_BOARD_ART { id, terrain, art, ground }. A game composes one kit per terrain and switches by emitting RASM_BOARD_TERRAIN. No images and no vector paths."
+]
+;; @capabilities "game art, vector sprites, terrain skin, character parts, board theme, switch terrain"
+
+type RasmMaterial = { wgsl : string!, params : [number]!, live : boolean! }
+type RasmArtKind = { kind : string!, parts : [string]!, shade : string! }
+
+orbital RasmBoardArtOrbital {
+  entity RasmBoardArtRun [runtime] {
+    id : string!
+    sent : number @description "Counts the kits sent, so each is a distinct delivery." = 0
+  }
+
+  trait RasmBoardArt -> RasmBoardArtRun [client] {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      RASM_BOOT -> ready when @config.active
+        (set @entity.sent (+ @entity.sent 1))
+        (emit BOARD_ART_SEND { n: @entity.sent })
+      RASM_BOOT -> ready when (not @config.active)
+      RASM_BOARD_TERRAIN -> ready when (and (= ?id @config.id) (= ?terrain @config.terrain))
+        (set @entity.sent (+ @entity.sent 1))
+        (emit BOARD_ART_SEND { n: @entity.sent })
+      RASM_BOARD_TERRAIN -> ready when (not (and (= ?id @config.id) (= ?terrain @config.terrain)))
+      BOARD_ART_SEND -> ready
+        (let ((none : Map string RasmMaterial {}) (art : Map string RasmMaterial (array/reduce @config.kinds @none (fn acc k (object/merge @acc (object/fromEntries [[@k.kind, { wgsl: (str/concat (str/join (array/map @k.parts (fn p (default (object/get @config.parts @p null) ""))) "\n") "\n" @k.shade), params: [0, 1, 0, 0], live: true }]]))))))
+          (emit RASM_BOARD_ART { id: @config.id, terrain: @config.terrain, art: @art, ground: @config.ground }))
+    }
+
+    emits {
+      BOARD_ART_SEND -> internal { n : number! }
+        @description "Compose the kinds from the parts and send the kit."
+        @tier "internal"
+      RASM_BOARD_ART -> external { id : string!  terrain : string!  art : Map string RasmMaterial!  ground : RasmMaterial? }
+        @description "This terrain's shader per actor kind, and its ground shader: route it to the std-rasm-board's RASM_BOARD_ART."
+        @tier "primary"
+    }
+
+    listens {
+      RASM_BOOT { }
+        @description "Send the kit when `active`."
+      RASM_BOARD_TERRAIN { id : string!  terrain : string! }
+        @description "Send the kit when it names this board and this terrain."
+        @synonyms "switch terrain, change skin, set biome"
+    }
+
+    config {
+      id : string = "board"
+        @label "Board id"
+        @description "The std-rasm-board this kit dresses."
+        @tier "presentation"
+      terrain : string = "default"
+        @label "Terrain"
+        @description "This kit's terrain name; RASM_BOARD_TERRAIN with it sends the kit."
+        @tier "presentation"
+      active : boolean = true
+        @label "Active"
+        @description "On, the kit is sent at boot: the terrain the game starts in."
+        @tier "presentation"
+      parts : Map string string = {}
+        @label "Parts"
+        @description "The atoms: each name maps to a WGSL snippet (helper functions: signed-distance shapes, palette, shading, a body, a face, limbs) a kind may compose. A part never declares `shade`."
+        @tier "presentation"
+      kinds : [RasmArtKind] = []
+        @label "Kinds"
+        @description "The molecules: each entry names the parts its shader is built from, in order, and gives its own `shade` function source, which draws the kind in every state from px.a.x."
+        @tier "presentation"
+      ground : RasmMaterial? = null
+        @label "Ground shader"
+        @description "The WGSL material the board's ground is painted with in this terrain; null keeps the board/ground look's fill."
+        @tier "presentation"
+    }
+  }
+
+  page boot as RasmBoardArtStart -> RasmBoardArt
+}
