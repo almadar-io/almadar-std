@@ -50,7 +50,7 @@ orbital OrbLintListenRedundantEmbedRouteOrbital {
     chainsMissing : boolean = false
   }
 
-  trait OrbLintListenRedundantEmbedRoute -> OrbLintListenRedundantEmbedRouteRun [optimistic] {
+  trait OrbLintListenRedundantEmbedRoute -> OrbLintListenRedundantEmbedRouteRun {
     initial: ready
 
     state ready {
@@ -78,7 +78,7 @@ orbital OrbLintListenRedundantEmbedRouteOrbital {
         (set @entity.haveChains true)
         (set @entity.chainsMissing @payload.missing)
       LINT_COMPUTE -> ready
-        (set @entity.findings (if @entity.chainsMissing [{ code: @config.codes.lintIndexMissing.code, path: "", message: "the lint input arrived without LINT_EMBEDS, so this rule cannot check the program", suggestion: "std-orb-lint-input sends LINT_EMBEDS before LINT_INPUT; std-orb-embed-chain did not hear it for this pass", severity: "error" }] (let ((orbitals (object/get @entity.program "orbitals" [])) (bc @entity.byControl) (be @entity.byEffect) (allchains @entity.chains))
+        (set @entity.findings (if @entity.chainsMissing [(let ((fd : OrbFinding { code: @config.codes.lintIndexMissing.code, path: "", message: "the lint input arrived without LINT_EMBEDS, so this rule cannot check the program", suggestion: "std-orb-lint-input sends LINT_EMBEDS before LINT_INPUT; std-orb-embed-chain did not hear it for this pass", severity: "error" })) @fd)] (let ((orbitals (object/get @entity.program "orbitals" [])) (bc @entity.byControl) (be @entity.byEffect) (allchains @entity.chains))
           (array/flatten (array/map (array/range 0 (array/len @orbitals)) (fn oi
             (let ((o (array/nth @orbitals @oi)))
             (let ((inl (array/flatten (array/map (object/get @o "traits" []) (fn t (let ((sm (object/get @t "stateMachine"))) (if (= @sm null) [] [{ name: (object/get @t "name" ""), listens: (object/get @t "listens" []), transitions: (object/get @sm "transitions" []) }]))))))) 
@@ -95,7 +95,7 @@ orbital OrbLintListenRedundantEmbedRouteOrbital {
                                  (not (array/includes (object/get @be @src []) @ev))
                                  (array/some @inl (fn td (let ((tn (object/get @td "name" ""))) (and (array/includes (object/get @bc @tn []) @ev) (or (= @tn @src) (array/includes (object/get (default @chains {}) @tn []) @src))))))))))
                           (fn l (let ((src (object/get (object/get @l "source" {}) "trait" "")) (ev (object/get @l "event" "")))
-                            { code: @config.codes.listenRedundantEmbedRoute.code, path: (str/concat "orbitals." (object/get @o "name" "") ".traits." @hn ".listens"), message: (str/concat "listens route " @src "." @ev " -> " @ev " on '" @hn "' is redundant: '" @hn "' embeds '" @src "', so the control's " @ev " already reaches '" @hn "' as its own transition, and the route delivers the same event a second time"), suggestion: (str/concat "delete the `" @src "." @ev " -> " @ev "` listen from '" @hn "'"), severity: "error" }))))))))))))))))
+                            (let ((fd : OrbFinding { code: @config.codes.listenRedundantEmbedRoute.code, path: (str/concat "orbitals." (object/get @o "name" "") ".traits." @hn ".listens"), message: (str/concat "listens route " @src "." @ev " -> " @ev " on '" @hn "' is redundant: '" @hn "' embeds '" @src "', so the control's " @ev " already reaches '" @hn "' as its own transition, and the route delivers the same event a second time"), suggestion: (str/concat "delete the `" @src "." @ev " -> " @ev "` listen from '" @hn "'"), severity: "error" })) @fd)))))))))))))))))
         (set @entity.haveFired false)
         (set @entity.haveChains false)
         (emit LINT_FINISH { })

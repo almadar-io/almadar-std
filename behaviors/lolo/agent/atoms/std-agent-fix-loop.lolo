@@ -7,7 +7,7 @@ app std-agent-fix-loop [
 
 type FixIssue = {
   code : string
-  message : string!
+  message : string
 }
 type Checked = {
   valid : boolean!
@@ -91,7 +91,7 @@ orbital AgentFixLoopOrbital {
     }
   }
 
-  trait FixLoopExecution -> FixLoop [optimistic] {
+  trait FixLoopExecution -> FixLoop {
     initial: idle
 
     state idle {
@@ -109,23 +109,23 @@ orbital AgentFixLoopOrbital {
       INIT -> idle
         (set @entity.status idle)
         (render-ui main <typography content="Waiting for a program." variant="caption" />)
-      PROGRAM_CHECKED -> valid when ?result.valid
+      PROGRAM_CHECKED -> valid when ?value.valid
         (set @entity.status valid)
         (render-ui main <typography content="Valid." variant="caption" />)
         (emit PROGRAM_VALID {})
-      PROGRAM_CHECKED -> fixing when (not ?result.valid)
-        (set @entity.issues (array/concat ?result.errors ?result.warnings))
+      PROGRAM_CHECKED -> fixing when (not ?value.valid)
+        (set @entity.issues (array/concat ?value.errors ?value.warnings))
         (set @entity.status fixing)
         (render-ui main <typography content="Does not validate." variant="caption" />)
         (emit LLM_GENERATE {
-          userPrompt: (str/concat "This program does not validate. Explain, step by step, how to fix it. Issues:\n" (str/join (array/map (array/concat ?result.errors ?result.warnings) (fn issue (str/concat (default (object/get @issue code) "") ": " (object/get @issue message)))) "\n"))
+          userPrompt: (str/concat "This program does not validate. Explain, step by step, how to fix it. Issues:\n" (str/join (array/map (array/concat ?value.errors ?value.warnings) (fn issue (str/concat (default (object/get @issue code) "") ": " (default (object/get @issue message) "")))) "\n"))
         })
       PROGRAM_INVALID -> fixing
-        (set @entity.issues ?errors)
+        (set @entity.issues (default ?errors []))
         (set @entity.status fixing)
         (render-ui main <typography content={(str/concat "Does not validate: " ?error)} variant="caption" />)
         (emit LLM_GENERATE {
-          userPrompt: (str/concat "This program does not validate. Explain, step by step, how to fix it. Issues:\n" (str/join (array/map ?errors (fn issue (str/concat (default (object/get @issue code) "") ": " (object/get @issue message)))) "\n"))
+          userPrompt: (str/concat "This program does not validate. Explain, step by step, how to fix it. Issues:\n" (str/join (array/map (default ?errors []) (fn issue (str/concat (default (object/get @issue code) "") ": " (default (object/get @issue message) "")))) "\n"))
         })
     }
 
@@ -194,11 +194,11 @@ orbital AgentFixLoopOrbital {
       }
         @description "The model could not propose a repair; the composer reports the round as failed."
       PROGRAM_CHECKED {
-        result : Checked!
+        value : Checked!
       }
       PROGRAM_INVALID {
         error : string!
-        errors : [FixIssue]!
+        errors : [FixIssue]
       }
       LLM_GENERATE -> external {
         userPrompt : string!

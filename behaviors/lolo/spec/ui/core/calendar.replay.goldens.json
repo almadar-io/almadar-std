@@ -1,2462 +1,2912 @@
 {
- "atom": "../ui/core/atoms/std-calendar.lolo",
- "trait": "CalendarEventCalendar",
- "note": "SELECT_DAY sets the range and refetches with a filter that reads the row's start column as an instant",
- "cases": [
-  {
-   "id": "select-day-sets-the-range-and-fetches-rows-with-a-readable-start",
-   "steps": [
+  "atom": "../ui/core/atoms/std-calendar.lolo",
+  "trait": "CalendarEventCalendar",
+  "note": "SELECT_DAY sets the range and refetches with a filter that reads the row's start column as an instant",
+  "cases": [
     {
-     "trait": "CalendarEventCalendar",
-     "from": "month-view",
-     "entity": {
-      "id": "c",
-      "name": "n",
-      "selectedRange": "month"
-     },
-     "event": "SELECT_DAY",
-     "payload": {
-      "value": "week"
-     },
-     "expect": {
-      "fired": true,
-      "state": "loading",
-      "effects": [
-       {
-        "type": "set",
-        "arg0": "@entity.selectedRange",
-        "arg1": "@payload.value"
-       },
-       {
-        "type": "fetch",
-        "arg0": "CalendarEvent",
-        "arg1": {
-         "emit": {
-          "failure": "CalendarEventLoadFailed",
-          "success": "CalendarEventLoaded"
-         },
-         "include": [],
-         "limit": 1000,
-         "filter": [
-          "and",
-          [
-           "and",
-           [
-            "or",
-            [
-             "not",
-             [
-              "validate/required",
-              "@config.scopeField"
-             ]
-            ],
-            [
-             "=",
-             [
-              "object/get",
-              "@entity",
-              "@config.scopeField"
-             ],
-             "@user.id"
+      "id": "select-day-sets-the-range-and-fetches-rows-with-a-readable-start",
+      "steps": [
+        {
+          "trait": "CalendarEventCalendar",
+          "from": "month-view",
+          "entity": {
+            "id": "c",
+            "name": "n",
+            "selectedRange": "month"
+          },
+          "event": "SELECT_DAY",
+          "payload": {
+            "value": "week"
+          },
+          "expect": {
+            "fired": true,
+            "state": "loading",
+            "effects": [
+              {
+                "type": "set",
+                "arg0": "@entity.selectedRange",
+                "arg1": "@payload.value"
+              },
+              {
+                "type": "fetch",
+                "arg0": "CalendarEvent",
+                "arg1": {
+                  "emit": {
+                    "failure": "CalendarEventLoadFailed",
+                    "success": "CalendarEventLoadedFetched"
+                  },
+                  "limit": 1000,
+                  "filter": [
+                    "and",
+                    [
+                      "and",
+                      [
+                        "or",
+                        [
+                          "not",
+                          [
+                            "validate/required",
+                            null
+                          ]
+                        ],
+                        [
+                          "=",
+                          [
+                            "object/get",
+                            "@entity",
+                            null
+                          ],
+                          "@user.id"
+                        ]
+                      ],
+                      [
+                        "or",
+                        [
+                          "not",
+                          [
+                            "validate/required",
+                            null
+                          ]
+                        ],
+                        [
+                          "=",
+                          [
+                            "object/get",
+                            "@entity",
+                            null
+                          ],
+                          "@entity.calendarParentId"
+                        ]
+                      ]
+                    ],
+                    [
+                      "let",
+                      [
+                        [
+                          "t",
+                          [
+                            "as",
+                            [
+                              "object/get",
+                              "@entity",
+                              "date"
+                            ],
+                            "{\"version\":1,\"name\":\"CalendarInstant\",\"type\":{\"kind\":\"instant\"}}"
+                          ]
+                        ]
+                      ],
+                      [
+                        "and",
+                        [
+                          "validate/required",
+                          "@t"
+                        ],
+                        [
+                          "time/isAfter",
+                          "@t",
+                          [
+                            "if",
+                            [
+                              "=",
+                              "@payload.value",
+                              "week"
+                            ],
+                            [
+                              "time/subtract",
+                              [
+                                "time/now"
+                              ],
+                              1,
+                              "week"
+                            ],
+                            [
+                              "if",
+                              [
+                                "=",
+                                "@payload.value",
+                                "3months"
+                              ],
+                              [
+                                "time/subtract",
+                                [
+                                  "time/now"
+                                ],
+                                3,
+                                "month"
+                              ],
+                              [
+                                "if",
+                                [
+                                  "=",
+                                  "@payload.value",
+                                  "year"
+                                ],
+                                [
+                                  "time/subtract",
+                                  [
+                                    "time/now"
+                                  ],
+                                  1,
+                                  "year"
+                                ],
+                                [
+                                  "time/subtract",
+                                  [
+                                    "time/now"
+                                  ],
+                                  1,
+                                  "month"
+                                ]
+                              ]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ]
+                }
+              }
             ]
-           ],
-           [
-            "or",
-            [
-             "not",
-             [
-              "validate/required",
-              "@config.parentField"
-             ]
-            ],
-            [
-             "=",
-             [
-              "object/get",
-              "@entity",
-              "@config.parentField"
-             ],
-             "@entity.calendarParentId"
-            ]
-           ]
-          ],
-          [
-           "let",
-           [
-            [
-             "t",
-             [
-              "as",
-              [
-               "object/get",
-               "@entity",
-               "date"
-              ],
-              "{\"version\":1,\"name\":\"CalendarInstant\",\"type\":{\"kind\":\"instant\"}}"
-             ]
-            ]
-           ],
-           [
-            "and",
-            [
-             "validate/required",
-             "@t"
-            ],
-            [
-             "time/isAfter",
-             "@t",
-             [
-              "if",
-              [
-               "=",
-               "@payload.value",
-               "week"
-              ],
-              [
-               "time/subtract",
-               [
-                "time/now"
-               ],
-               1,
-               "week"
-              ],
-              [
-               "if",
-               [
-                "=",
-                "@payload.value",
-                "3months"
-               ],
-               [
-                "time/subtract",
-                [
-                 "time/now"
-                ],
-                3,
-                "month"
-               ],
-               [
-                "if",
-                [
-                 "=",
-                 "@payload.value",
-                 "year"
-                ],
-                [
-                 "time/subtract",
-                 [
-                  "time/now"
-                 ],
-                 1,
-                 "year"
-                ],
-                [
-                 "time/subtract",
-                 [
-                  "time/now"
-                 ],
-                 1,
-                 "month"
-                ]
-               ]
-              ]
-             ]
-            ]
-           ]
-          ]
-         ]
+          }
         }
-       }
       ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "row-when-narrows-the-rows-of-every-look",
-   "note": "rowWhen is evaluated per loaded row with @item bound: the month grid, the upcoming list, the agenda and the week timeline all read the rows filtered by it, so search and the filter bar stay in each look",
-   "config": {
-    "rowWhen": [
-     "!=",
-     "@item.status",
-     "cancelled"
-    ]
-   },
-   "entity": {
-    "id": "c",
-    "selectedRange": "month"
-   },
-   "steps": [
+    },
     {
-     "trait": "CalendarEventCalendar",
-     "from": "loading",
-     "event": "CalendarEventLoaded",
-     "payload": {
-      "data": [
-       {
-        "id": "1",
-        "name": "a",
-        "status": "active",
-        "date": "2026-12-05T09:00:00.000Z"
-       }
-      ],
-      "totalCount": 1
-     },
-     "expect": {
-      "fired": true,
-      "state": "month-view",
-      "effects": [
-       {
-        "type": "if",
-        "arg0": [
-         "=",
-         "month",
-         "agenda-list"
-        ],
-        "arg1": [
-         "render-ui",
-         "main",
-         {
-          "children": [
-           [
-            "if",
-            true,
-            {
-             "align": "center",
-             "children": [
+      "id": "row-when-narrows-the-rows-of-every-look",
+      "note": "rowWhen is evaluated per loaded row with @item bound: the month grid, the upcoming list, the agenda and the week timeline all read the rows filtered by it, so search and the filter bar stay in each look",
+      "config": {
+        "rowWhen": [
+          "!=",
+          "@item.status",
+          "cancelled"
+        ]
+      },
+      "entity": {
+        "id": "c",
+        "selectedRange": "month"
+      },
+      "steps": [
+        {
+          "trait": "CalendarEventCalendar",
+          "from": "loading",
+          "event": "CalendarEventLoaded",
+          "payload": {
+            "data": [
               {
-               "align": "center",
-               "children": [
+                "id": "1",
+                "name": "a",
+                "status": "active",
+                "date": "2026-12-05T09:00:00.000Z"
+              }
+            ],
+            "totalCount": 1
+          },
+          "expect": {
+            "fired": true,
+            "state": "month-view",
+            "effects": [
+              {
+                "type": "if",
+                "arg0": [
+                  "=",
+                  "month",
+                  "agenda-list"
+                ],
+                "arg1": [
+                  "render-ui",
+                  "main",
+                  {
+                    "children": [
+                      [
+                        "if",
+                        true,
+                        {
+                          "align": "center",
+                          "children": [
+                            {
+                              "align": "center",
+                              "children": [
+                                {
+                                  "className": "hidden @sm:block",
+                                  "name": "list",
+                                  "size": "xl",
+                                  "type": "icon"
+                                },
+                                {
+                                  "className": "text-xl @md:text-3xl",
+                                  "content": [
+                                    "i18n/t",
+                                    "std-calendar:calendar"
+                                  ],
+                                  "type": "typography",
+                                  "variant": "h2"
+                                }
+                              ],
+                              "direction": "horizontal",
+                              "gap": "sm",
+                              "type": "stack"
+                            },
+                            {
+                              "onSelect": "SELECT_DAY",
+                              "selected": "@entity.selectedRange",
+                              "type": "date-range-selector"
+                            }
+                          ],
+                          "direction": "horizontal",
+                          "gap": "md",
+                          "justify": "between",
+                          "type": "stack",
+                          "wrap": true
+                        },
+                        {
+                          "children": [],
+                          "gap": "none",
+                          "type": "stack"
+                        }
+                      ],
+                      [
+                        "if",
+                        false,
+                        {
+                          "children": [
+                            {
+                              "className": "w-full max-w-md",
+                              "clearable": true,
+                              "event": "REFETCH_QUERY",
+                              "placeholder": [
+                                "i18n/t",
+                                "std-calendar:search"
+                              ],
+                              "type": "search-input",
+                              "aria-label": [
+                                "i18n/t",
+                                "std-calendar:search"
+                              ]
+                            }
+                          ],
+                          "direction": "horizontal",
+                          "gap": "sm",
+                          "type": "stack"
+                        },
+                        {
+                          "children": [],
+                          "gap": "none",
+                          "type": "stack"
+                        }
+                      ],
+                      [
+                        "if",
+                        [
+                          ">",
+                          [
+                            "array/len",
+                            "@config.filters"
+                          ],
+                          0
+                        ],
+                        {
+                          "children": [
+                            {
+                              "entity": "CalendarEvent",
+                              "event": "REFETCH_FILTER",
+                              "filters": [],
+                              "look": "toolbar",
+                              "type": "filter-group"
+                            }
+                          ],
+                          "direction": "horizontal",
+                          "gap": "sm",
+                          "type": "stack"
+                        },
+                        {
+                          "children": [],
+                          "gap": "none",
+                          "type": "stack"
+                        }
+                      ],
+                      [
+                        "if",
+                        true,
+                        {
+                          "type": "divider"
+                        },
+                        {
+                          "children": [],
+                          "gap": "none",
+                          "type": "stack"
+                        }
+                      ],
+                      {
+                        "entity": [
+                          "array/filter",
+                          "@payload.data",
+                          [
+                            "fn",
+                            "item",
+                            [
+                              "!=",
+                              "@item.status",
+                              "cancelled"
+                            ]
+                          ]
+                        ],
+                        "fields": [],
+                        "gap": "md",
+                        "itemActions": [
+                          "array/filter",
+                          "@config.agendaItemActions",
+                          [
+                            "fn",
+                            "action",
+                            [
+                              "or",
+                              [
+                                "=",
+                                [
+                                  "array/len",
+                                  [
+                                    "object/get",
+                                    "@action",
+                                    "roles",
+                                    []
+                                  ]
+                                ],
+                                0
+                              ],
+                              [
+                                "array/includes",
+                                [
+                                  "object/get",
+                                  "@action",
+                                  "roles",
+                                  []
+                                ],
+                                ""
+                              ]
+                            ]
+                          ]
+                        ],
+                        "renderItem": [
+                          "fn",
+                          "item",
+                          {
+                            "children": [
+                              {
+                                "align": "start",
+                                "children": [
+                                  {
+                                    "align": "center",
+                                    "children": [
+                                      {
+                                        "color": "muted",
+                                        "content": "@item.time",
+                                        "format": "time",
+                                        "type": "typography",
+                                        "variant": "overline"
+                                      },
+                                      {
+                                        "className": "hidden @sm:block",
+                                        "color": "muted",
+                                        "name": "clock",
+                                        "size": "sm",
+                                        "type": "icon"
+                                      }
+                                    ],
+                                    "className": "w-14 @sm:w-16 shrink-0",
+                                    "direction": "vertical",
+                                    "gap": "xs",
+                                    "type": "stack"
+                                  },
+                                  {
+                                    "className": "hidden @sm:block",
+                                    "orientation": "vertical",
+                                    "type": "divider"
+                                  },
+                                  {
+                                    "children": [
+                                      {
+                                        "align": "center",
+                                        "children": [
+                                          {
+                                            "className": "min-w-0 flex-1 basis-full @sm:basis-auto text-base @sm:text-xl line-clamp-2 break-words",
+                                            "content": "@item.name",
+                                            "type": "typography",
+                                            "variant": "h4",
+                                            "weight": "medium"
+                                          },
+                                          {
+                                            "className": "shrink-0 whitespace-nowrap",
+                                            "label": "@item.status",
+                                            "size": "sm",
+                                            "type": "badge",
+                                            "variant": "default"
+                                          }
+                                        ],
+                                        "direction": "horizontal",
+                                        "gap": "sm",
+                                        "justify": "between",
+                                        "type": "stack",
+                                        "wrap": true
+                                      },
+                                      {
+                                        "className": "truncate",
+                                        "color": "muted",
+                                        "content": "@item.description",
+                                        "type": "typography",
+                                        "variant": "body2"
+                                      }
+                                    ],
+                                    "className": "flex-1 min-w-0",
+                                    "direction": "vertical",
+                                    "gap": "xs",
+                                    "type": "stack"
+                                  }
+                                ],
+                                "className": "flex-col @sm:flex-row",
+                                "direction": "horizontal",
+                                "gap": "md",
+                                "type": "stack"
+                              }
+                            ],
+                            "look": "flat-bordered",
+                            "padding": "md",
+                            "type": "card"
+                          }
+                        ],
+                        "surface": "none",
+                        "itemClickEvent": "CALENDAR_EVENT_OPENED",
+                        "type": "data-list",
+                        "variant": "default",
+                        "groups": [
+                          "array/reduce",
+                          [
+                            "array/filter",
+                            "@payload.data",
+                            [
+                              "fn",
+                              "item",
+                              [
+                                "!=",
+                                "@item.status",
+                                "cancelled"
+                              ]
+                            ]
+                          ],
+                          [],
+                          [
+                            "fn",
+                            [
+                              "acc",
+                              "row"
+                            ],
+                            [
+                              "let",
+                              [
+                                [
+                                  "k",
+                                  [
+                                    "if",
+                                    [
+                                      "validate/required",
+                                      [
+                                        "object/get",
+                                        "@row",
+                                        "date"
+                                      ]
+                                    ],
+                                    [
+                                      "time/format-locale",
+                                      [
+                                        "object/get",
+                                        "@row",
+                                        "date"
+                                      ],
+                                      "date"
+                                    ],
+                                    ""
+                                  ]
+                                ]
+                              ],
+                              [
+                                "if",
+                                [
+                                  "array/some",
+                                  [
+                                    "default",
+                                    "@acc",
+                                    []
+                                  ],
+                                  [
+                                    "fn",
+                                    "g",
+                                    [
+                                      "=",
+                                      [
+                                        "object/get",
+                                        "@g",
+                                        "label"
+                                      ],
+                                      "@k"
+                                    ]
+                                  ]
+                                ],
+                                [
+                                  "array/map",
+                                  [
+                                    "default",
+                                    "@acc",
+                                    []
+                                  ],
+                                  [
+                                    "fn",
+                                    "g",
+                                    [
+                                      "if",
+                                      [
+                                        "=",
+                                        [
+                                          "object/get",
+                                          "@g",
+                                          "label"
+                                        ],
+                                        "@k"
+                                      ],
+                                      [
+                                        "object/set",
+                                        "@g",
+                                        "items",
+                                        [
+                                          "array/append",
+                                          [
+                                            "object/get",
+                                            "@g",
+                                            "items"
+                                          ],
+                                          "@row"
+                                        ]
+                                      ],
+                                      "@g"
+                                    ]
+                                  ]
+                                ],
+                                [
+                                  "array/append",
+                                  [
+                                    "default",
+                                    "@acc",
+                                    []
+                                  ],
+                                  {
+                                    "label": "@k",
+                                    "items": [
+                                      "@row"
+                                    ]
+                                  }
+                                ]
+                              ]
+                            ]
+                          ]
+                        ]
+                      }
+                    ],
+                    "className": "w-full p-card-md @container",
+                    "direction": "vertical",
+                    "gap": "lg",
+                    "type": "stack"
+                  }
+                ],
+                "arg2": [
+                  "if",
+                  [
+                    "=",
+                    "month",
+                    "week-timeline"
+                  ],
+                  [
+                    "render-ui",
+                    "main",
+                    {
+                      "children": [
+                        [
+                          "if",
+                          true,
+                          {
+                            "align": "center",
+                            "children": [
+                              {
+                                "align": "center",
+                                "children": [
+                                  {
+                                    "name": "calendar",
+                                    "size": "xl",
+                                    "type": "icon"
+                                  },
+                                  {
+                                    "content": [
+                                      "i18n/t",
+                                      "std-calendar:calendar"
+                                    ],
+                                    "type": "typography",
+                                    "variant": "h2"
+                                  }
+                                ],
+                                "direction": "horizontal",
+                                "gap": "sm",
+                                "type": "stack"
+                              },
+                              {
+                                "align": "center",
+                                "children": [
+                                  {
+                                    "action": "CALENDAR_PREV_WEEK",
+                                    "icon": "chevron-left",
+                                    "label": [
+                                      "i18n/t",
+                                      "std-calendar:previousWeek"
+                                    ],
+                                    "type": "button",
+                                    "variant": "ghost"
+                                  },
+                                  {
+                                    "color": "muted",
+                                    "content": [
+                                      "if",
+                                      [
+                                        "=",
+                                        "@entity.weekAnchor",
+                                        null
+                                      ],
+                                      "",
+                                      [
+                                        "time/format-locale",
+                                        "@entity.weekAnchor",
+                                        "date"
+                                      ]
+                                    ],
+                                    "type": "typography",
+                                    "variant": "caption"
+                                  },
+                                  {
+                                    "action": "CALENDAR_NEXT_WEEK",
+                                    "icon": "chevron-right",
+                                    "label": [
+                                      "i18n/t",
+                                      "std-calendar:nextWeek"
+                                    ],
+                                    "type": "button",
+                                    "variant": "ghost"
+                                  }
+                                ],
+                                "direction": "horizontal",
+                                "gap": "xs",
+                                "type": "stack"
+                              }
+                            ],
+                            "direction": "horizontal",
+                            "gap": "md",
+                            "justify": "between",
+                            "type": "stack",
+                            "wrap": true
+                          },
+                          {
+                            "children": [],
+                            "gap": "none",
+                            "type": "stack"
+                          }
+                        ],
+                        [
+                          "if",
+                          false,
+                          {
+                            "children": [
+                              {
+                                "className": "w-full max-w-md",
+                                "clearable": true,
+                                "event": "REFETCH_QUERY",
+                                "placeholder": [
+                                  "i18n/t",
+                                  "std-calendar:search"
+                                ],
+                                "type": "search-input",
+                                "aria-label": [
+                                  "i18n/t",
+                                  "std-calendar:search"
+                                ]
+                              }
+                            ],
+                            "direction": "horizontal",
+                            "gap": "sm",
+                            "type": "stack"
+                          },
+                          {
+                            "children": [],
+                            "gap": "none",
+                            "type": "stack"
+                          }
+                        ],
+                        [
+                          "if",
+                          [
+                            ">",
+                            [
+                              "array/len",
+                              "@config.filters"
+                            ],
+                            0
+                          ],
+                          {
+                            "children": [
+                              {
+                                "entity": "CalendarEvent",
+                                "event": "REFETCH_FILTER",
+                                "filters": [],
+                                "look": "toolbar",
+                                "type": "filter-group"
+                              }
+                            ],
+                            "direction": "horizontal",
+                            "gap": "sm",
+                            "type": "stack"
+                          },
+                          {
+                            "children": [],
+                            "gap": "none",
+                            "type": "stack"
+                          }
+                        ],
+                        [
+                          "if",
+                          true,
+                          {
+                            "type": "divider"
+                          },
+                          {
+                            "children": [],
+                            "gap": "none",
+                            "type": "stack"
+                          }
+                        ],
+                        {
+                          "className": "w-full",
+                          "dayWindow": 7,
+                          "events": [
+                            "array/filter",
+                            "@payload.data",
+                            [
+                              "fn",
+                              "item",
+                              [
+                                "!=",
+                                "@item.status",
+                                "cancelled"
+                              ]
+                            ]
+                          ],
+                          "onEventClick": "CALENDAR_EVENT_OPENED",
+                          "renderItem": [
+                            "fn",
+                            "item",
+                            {
+                              "content": "@item.name",
+                              "type": "typography",
+                              "variant": "small"
+                            }
+                          ],
+                          "startField": "date",
+                          "swipeLeftEvent": "CALENDAR_NEXT_WEEK",
+                          "swipeRightEvent": "CALENDAR_PREV_WEEK",
+                          "type": "calendar-grid",
+                          "weekStart": "@entity.weekAnchor"
+                        }
+                      ],
+                      "direction": "vertical",
+                      "gap": "md",
+                      "type": "stack"
+                    }
+                  ],
+                  [
+                    "render-ui",
+                    "main",
+                    {
+                      "children": [
+                        [
+                          "if",
+                          true,
+                          {
+                            "align": "center",
+                            "children": [
+                              {
+                                "align": "center",
+                                "children": [
+                                  {
+                                    "name": "calendar",
+                                    "size": "xl",
+                                    "type": "icon"
+                                  },
+                                  {
+                                    "content": [
+                                      "i18n/t",
+                                      "std-calendar:calendar"
+                                    ],
+                                    "type": "typography",
+                                    "variant": "h2"
+                                  }
+                                ],
+                                "direction": "horizontal",
+                                "gap": "sm",
+                                "type": "stack"
+                              },
+                              {
+                                "onSelect": "SELECT_DAY",
+                                "selected": "@entity.selectedRange",
+                                "type": "date-range-selector"
+                              }
+                            ],
+                            "direction": "horizontal",
+                            "gap": "md",
+                            "justify": "between",
+                            "type": "stack",
+                            "wrap": true
+                          },
+                          {
+                            "children": [],
+                            "gap": "none",
+                            "type": "stack"
+                          }
+                        ],
+                        [
+                          "if",
+                          false,
+                          {
+                            "children": [
+                              {
+                                "className": "w-full max-w-md",
+                                "clearable": true,
+                                "event": "REFETCH_QUERY",
+                                "placeholder": [
+                                  "i18n/t",
+                                  "std-calendar:search"
+                                ],
+                                "type": "search-input",
+                                "aria-label": [
+                                  "i18n/t",
+                                  "std-calendar:search"
+                                ]
+                              }
+                            ],
+                            "direction": "horizontal",
+                            "gap": "sm",
+                            "type": "stack"
+                          },
+                          {
+                            "children": [],
+                            "gap": "none",
+                            "type": "stack"
+                          }
+                        ],
+                        [
+                          "if",
+                          [
+                            ">",
+                            [
+                              "array/len",
+                              "@config.filters"
+                            ],
+                            0
+                          ],
+                          {
+                            "children": [
+                              {
+                                "entity": "CalendarEvent",
+                                "event": "REFETCH_FILTER",
+                                "filters": [],
+                                "look": "toolbar",
+                                "type": "filter-group"
+                              }
+                            ],
+                            "direction": "horizontal",
+                            "gap": "sm",
+                            "type": "stack"
+                          },
+                          {
+                            "children": [],
+                            "gap": "none",
+                            "type": "stack"
+                          }
+                        ],
+                        [
+                          "if",
+                          true,
+                          {
+                            "type": "divider"
+                          },
+                          {
+                            "children": [],
+                            "gap": "none",
+                            "type": "stack"
+                          }
+                        ],
+                        {
+                          "events": [
+                            "array/filter",
+                            "@payload.data",
+                            [
+                              "fn",
+                              "item",
+                              [
+                                "!=",
+                                "@item.status",
+                                "cancelled"
+                              ]
+                            ]
+                          ],
+                          "onEventClick": "CALENDAR_EVENT_OPENED",
+                          "renderItem": [
+                            "fn",
+                            "item",
+                            {
+                              "content": "@item.name",
+                              "type": "typography",
+                              "variant": "small"
+                            }
+                          ],
+                          "span": "@entity.selectedRange",
+                          "startField": "date",
+                          "type": "calendar-grid"
+                        },
+                        {
+                          "type": "divider"
+                        },
+                        {
+                          "content": [
+                            "i18n/t",
+                            "std-calendar:upcomingEvents"
+                          ],
+                          "type": "typography",
+                          "variant": "h4"
+                        },
+                        {
+                          "entity": [
+                            "array/sort",
+                            [
+                              "array/filter",
+                              "@payload.data",
+                              [
+                                "fn",
+                                "item",
+                                [
+                                  "and",
+                                  [
+                                    "!=",
+                                    "@item.status",
+                                    "cancelled"
+                                  ],
+                                  [
+                                    "validate/required",
+                                    [
+                                      "object/get",
+                                      "@item",
+                                      "date"
+                                    ]
+                                  ],
+                                  [
+                                    "not",
+                                    [
+                                      "time/isBefore",
+                                      [
+                                        "time/toDate",
+                                        [
+                                          "object/get",
+                                          "@item",
+                                          "date"
+                                        ]
+                                      ],
+                                      [
+                                        "time/toDate",
+                                        [
+                                          "time/now"
+                                        ]
+                                      ]
+                                    ]
+                                  ]
+                                ]
+                              ]
+                            ],
+                            "date",
+                            "asc"
+                          ],
+                          "fields": [],
+                          "itemActions": [
+                            "array/filter",
+                            "@config.agendaItemActions",
+                            [
+                              "fn",
+                              "action",
+                              [
+                                "or",
+                                [
+                                  "=",
+                                  [
+                                    "array/len",
+                                    [
+                                      "object/get",
+                                      "@action",
+                                      "roles",
+                                      []
+                                    ]
+                                  ],
+                                  0
+                                ],
+                                [
+                                  "array/includes",
+                                  [
+                                    "object/get",
+                                    "@action",
+                                    "roles",
+                                    []
+                                  ],
+                                  ""
+                                ]
+                              ]
+                            ]
+                          ],
+                          "look": "dense",
+                          "itemClickEvent": "CALENDAR_EVENT_OPENED",
+                          "type": "data-list"
+                        }
+                      ],
+                      "direction": "vertical",
+                      "gap": "lg",
+                      "type": "stack"
+                    }
+                  ]
+                ]
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "show-header-false-drops-the-header-row-of-every-look",
+      "note": "showHeader false replaces the title and range-bar row of the month, agenda and week looks with an empty stack; the control keeps it",
+      "config": {
+        "showHeader": false
+      },
+      "entity": {
+        "id": "c",
+        "selectedRange": "month"
+      },
+      "steps": [
+        {
+          "trait": "CalendarEventCalendar",
+          "from": "loading",
+          "event": "CalendarEventLoaded",
+          "payload": {
+            "data": [
+              {
+                "id": "1",
+                "name": "a",
+                "status": "active",
+                "date": "2026-12-05T09:00:00.000Z"
+              }
+            ],
+            "totalCount": 1
+          },
+          "expect": {
+            "fired": true,
+            "state": "month-view",
+            "effects": [
+              {
+                "type": "if",
+                "arg0": [
+                  "=",
+                  "month",
+                  "agenda-list"
+                ],
+                "arg1": [
+                  "render-ui",
+                  "main",
+                  {
+                    "children": [
+                      [
+                        "if",
+                        false,
+                        {
+                          "align": "center",
+                          "children": [
+                            {
+                              "align": "center",
+                              "children": [
+                                {
+                                  "className": "hidden @sm:block",
+                                  "name": "list",
+                                  "size": "xl",
+                                  "type": "icon"
+                                },
+                                {
+                                  "className": "text-xl @md:text-3xl",
+                                  "content": [
+                                    "i18n/t",
+                                    "std-calendar:calendar"
+                                  ],
+                                  "type": "typography",
+                                  "variant": "h2"
+                                }
+                              ],
+                              "direction": "horizontal",
+                              "gap": "sm",
+                              "type": "stack"
+                            },
+                            {
+                              "onSelect": "SELECT_DAY",
+                              "selected": "@entity.selectedRange",
+                              "type": "date-range-selector"
+                            }
+                          ],
+                          "direction": "horizontal",
+                          "gap": "md",
+                          "justify": "between",
+                          "type": "stack",
+                          "wrap": true
+                        },
+                        {
+                          "children": [],
+                          "gap": "none",
+                          "type": "stack"
+                        }
+                      ],
+                      [
+                        "if",
+                        false,
+                        {
+                          "children": [
+                            {
+                              "className": "w-full max-w-md",
+                              "clearable": true,
+                              "event": "REFETCH_QUERY",
+                              "placeholder": [
+                                "i18n/t",
+                                "std-calendar:search"
+                              ],
+                              "type": "search-input",
+                              "aria-label": [
+                                "i18n/t",
+                                "std-calendar:search"
+                              ]
+                            }
+                          ],
+                          "direction": "horizontal",
+                          "gap": "sm",
+                          "type": "stack"
+                        },
+                        {
+                          "children": [],
+                          "gap": "none",
+                          "type": "stack"
+                        }
+                      ],
+                      [
+                        "if",
+                        [
+                          ">",
+                          [
+                            "array/len",
+                            "@config.filters"
+                          ],
+                          0
+                        ],
+                        {
+                          "children": [
+                            {
+                              "entity": "CalendarEvent",
+                              "event": "REFETCH_FILTER",
+                              "filters": [],
+                              "look": "toolbar",
+                              "type": "filter-group"
+                            }
+                          ],
+                          "direction": "horizontal",
+                          "gap": "sm",
+                          "type": "stack"
+                        },
+                        {
+                          "children": [],
+                          "gap": "none",
+                          "type": "stack"
+                        }
+                      ],
+                      [
+                        "if",
+                        false,
+                        {
+                          "type": "divider"
+                        },
+                        {
+                          "children": [],
+                          "gap": "none",
+                          "type": "stack"
+                        }
+                      ],
+                      {
+                        "entity": [
+                          "array/filter",
+                          "@payload.data",
+                          [
+                            "fn",
+                            "item",
+                            true
+                          ]
+                        ],
+                        "fields": [],
+                        "gap": "md",
+                        "itemActions": [
+                          "array/filter",
+                          "@config.agendaItemActions",
+                          [
+                            "fn",
+                            "action",
+                            [
+                              "or",
+                              [
+                                "=",
+                                [
+                                  "array/len",
+                                  [
+                                    "object/get",
+                                    "@action",
+                                    "roles",
+                                    []
+                                  ]
+                                ],
+                                0
+                              ],
+                              [
+                                "array/includes",
+                                [
+                                  "object/get",
+                                  "@action",
+                                  "roles",
+                                  []
+                                ],
+                                ""
+                              ]
+                            ]
+                          ]
+                        ],
+                        "renderItem": [
+                          "fn",
+                          "item",
+                          {
+                            "children": [
+                              {
+                                "align": "start",
+                                "children": [
+                                  {
+                                    "align": "center",
+                                    "children": [
+                                      {
+                                        "color": "muted",
+                                        "content": "@item.time",
+                                        "format": "time",
+                                        "type": "typography",
+                                        "variant": "overline"
+                                      },
+                                      {
+                                        "className": "hidden @sm:block",
+                                        "color": "muted",
+                                        "name": "clock",
+                                        "size": "sm",
+                                        "type": "icon"
+                                      }
+                                    ],
+                                    "className": "w-14 @sm:w-16 shrink-0",
+                                    "direction": "vertical",
+                                    "gap": "xs",
+                                    "type": "stack"
+                                  },
+                                  {
+                                    "className": "hidden @sm:block",
+                                    "orientation": "vertical",
+                                    "type": "divider"
+                                  },
+                                  {
+                                    "children": [
+                                      {
+                                        "align": "center",
+                                        "children": [
+                                          {
+                                            "className": "min-w-0 flex-1 basis-full @sm:basis-auto text-base @sm:text-xl line-clamp-2 break-words",
+                                            "content": "@item.name",
+                                            "type": "typography",
+                                            "variant": "h4",
+                                            "weight": "medium"
+                                          },
+                                          {
+                                            "className": "shrink-0 whitespace-nowrap",
+                                            "label": "@item.status",
+                                            "size": "sm",
+                                            "type": "badge",
+                                            "variant": "default"
+                                          }
+                                        ],
+                                        "direction": "horizontal",
+                                        "gap": "sm",
+                                        "justify": "between",
+                                        "type": "stack",
+                                        "wrap": true
+                                      },
+                                      {
+                                        "className": "truncate",
+                                        "color": "muted",
+                                        "content": "@item.description",
+                                        "type": "typography",
+                                        "variant": "body2"
+                                      }
+                                    ],
+                                    "className": "flex-1 min-w-0",
+                                    "direction": "vertical",
+                                    "gap": "xs",
+                                    "type": "stack"
+                                  }
+                                ],
+                                "className": "flex-col @sm:flex-row",
+                                "direction": "horizontal",
+                                "gap": "md",
+                                "type": "stack"
+                              }
+                            ],
+                            "look": "flat-bordered",
+                            "padding": "md",
+                            "type": "card"
+                          }
+                        ],
+                        "surface": "none",
+                        "itemClickEvent": "CALENDAR_EVENT_OPENED",
+                        "type": "data-list",
+                        "variant": "default",
+                        "groups": [
+                          "array/reduce",
+                          [
+                            "array/filter",
+                            "@payload.data",
+                            [
+                              "fn",
+                              "item",
+                              true
+                            ]
+                          ],
+                          [],
+                          [
+                            "fn",
+                            [
+                              "acc",
+                              "row"
+                            ],
+                            [
+                              "let",
+                              [
+                                [
+                                  "k",
+                                  [
+                                    "if",
+                                    [
+                                      "validate/required",
+                                      [
+                                        "object/get",
+                                        "@row",
+                                        "date"
+                                      ]
+                                    ],
+                                    [
+                                      "time/format-locale",
+                                      [
+                                        "object/get",
+                                        "@row",
+                                        "date"
+                                      ],
+                                      "date"
+                                    ],
+                                    ""
+                                  ]
+                                ]
+                              ],
+                              [
+                                "if",
+                                [
+                                  "array/some",
+                                  [
+                                    "default",
+                                    "@acc",
+                                    []
+                                  ],
+                                  [
+                                    "fn",
+                                    "g",
+                                    [
+                                      "=",
+                                      [
+                                        "object/get",
+                                        "@g",
+                                        "label"
+                                      ],
+                                      "@k"
+                                    ]
+                                  ]
+                                ],
+                                [
+                                  "array/map",
+                                  [
+                                    "default",
+                                    "@acc",
+                                    []
+                                  ],
+                                  [
+                                    "fn",
+                                    "g",
+                                    [
+                                      "if",
+                                      [
+                                        "=",
+                                        [
+                                          "object/get",
+                                          "@g",
+                                          "label"
+                                        ],
+                                        "@k"
+                                      ],
+                                      [
+                                        "object/set",
+                                        "@g",
+                                        "items",
+                                        [
+                                          "array/append",
+                                          [
+                                            "object/get",
+                                            "@g",
+                                            "items"
+                                          ],
+                                          "@row"
+                                        ]
+                                      ],
+                                      "@g"
+                                    ]
+                                  ]
+                                ],
+                                [
+                                  "array/append",
+                                  [
+                                    "default",
+                                    "@acc",
+                                    []
+                                  ],
+                                  {
+                                    "label": "@k",
+                                    "items": [
+                                      "@row"
+                                    ]
+                                  }
+                                ]
+                              ]
+                            ]
+                          ]
+                        ]
+                      }
+                    ],
+                    "className": "w-full p-card-md @container",
+                    "direction": "vertical",
+                    "gap": "lg",
+                    "type": "stack"
+                  }
+                ],
+                "arg2": [
+                  "if",
+                  [
+                    "=",
+                    "month",
+                    "week-timeline"
+                  ],
+                  [
+                    "render-ui",
+                    "main",
+                    {
+                      "children": [
+                        [
+                          "if",
+                          false,
+                          {
+                            "align": "center",
+                            "children": [
+                              {
+                                "align": "center",
+                                "children": [
+                                  {
+                                    "name": "calendar",
+                                    "size": "xl",
+                                    "type": "icon"
+                                  },
+                                  {
+                                    "content": [
+                                      "i18n/t",
+                                      "std-calendar:calendar"
+                                    ],
+                                    "type": "typography",
+                                    "variant": "h2"
+                                  }
+                                ],
+                                "direction": "horizontal",
+                                "gap": "sm",
+                                "type": "stack"
+                              },
+                              {
+                                "align": "center",
+                                "children": [
+                                  {
+                                    "action": "CALENDAR_PREV_WEEK",
+                                    "icon": "chevron-left",
+                                    "label": [
+                                      "i18n/t",
+                                      "std-calendar:previousWeek"
+                                    ],
+                                    "type": "button",
+                                    "variant": "ghost"
+                                  },
+                                  {
+                                    "color": "muted",
+                                    "content": [
+                                      "if",
+                                      [
+                                        "=",
+                                        "@entity.weekAnchor",
+                                        null
+                                      ],
+                                      "",
+                                      [
+                                        "time/format-locale",
+                                        "@entity.weekAnchor",
+                                        "date"
+                                      ]
+                                    ],
+                                    "type": "typography",
+                                    "variant": "caption"
+                                  },
+                                  {
+                                    "action": "CALENDAR_NEXT_WEEK",
+                                    "icon": "chevron-right",
+                                    "label": [
+                                      "i18n/t",
+                                      "std-calendar:nextWeek"
+                                    ],
+                                    "type": "button",
+                                    "variant": "ghost"
+                                  }
+                                ],
+                                "direction": "horizontal",
+                                "gap": "xs",
+                                "type": "stack"
+                              }
+                            ],
+                            "direction": "horizontal",
+                            "gap": "md",
+                            "justify": "between",
+                            "type": "stack",
+                            "wrap": true
+                          },
+                          {
+                            "children": [],
+                            "gap": "none",
+                            "type": "stack"
+                          }
+                        ],
+                        [
+                          "if",
+                          false,
+                          {
+                            "children": [
+                              {
+                                "className": "w-full max-w-md",
+                                "clearable": true,
+                                "event": "REFETCH_QUERY",
+                                "placeholder": [
+                                  "i18n/t",
+                                  "std-calendar:search"
+                                ],
+                                "type": "search-input",
+                                "aria-label": [
+                                  "i18n/t",
+                                  "std-calendar:search"
+                                ]
+                              }
+                            ],
+                            "direction": "horizontal",
+                            "gap": "sm",
+                            "type": "stack"
+                          },
+                          {
+                            "children": [],
+                            "gap": "none",
+                            "type": "stack"
+                          }
+                        ],
+                        [
+                          "if",
+                          [
+                            ">",
+                            [
+                              "array/len",
+                              "@config.filters"
+                            ],
+                            0
+                          ],
+                          {
+                            "children": [
+                              {
+                                "entity": "CalendarEvent",
+                                "event": "REFETCH_FILTER",
+                                "filters": [],
+                                "look": "toolbar",
+                                "type": "filter-group"
+                              }
+                            ],
+                            "direction": "horizontal",
+                            "gap": "sm",
+                            "type": "stack"
+                          },
+                          {
+                            "children": [],
+                            "gap": "none",
+                            "type": "stack"
+                          }
+                        ],
+                        [
+                          "if",
+                          false,
+                          {
+                            "type": "divider"
+                          },
+                          {
+                            "children": [],
+                            "gap": "none",
+                            "type": "stack"
+                          }
+                        ],
+                        {
+                          "className": "w-full",
+                          "dayWindow": 7,
+                          "events": [
+                            "array/filter",
+                            "@payload.data",
+                            [
+                              "fn",
+                              "item",
+                              true
+                            ]
+                          ],
+                          "onEventClick": "CALENDAR_EVENT_OPENED",
+                          "renderItem": [
+                            "fn",
+                            "item",
+                            {
+                              "content": "@item.name",
+                              "type": "typography",
+                              "variant": "small"
+                            }
+                          ],
+                          "startField": "date",
+                          "swipeLeftEvent": "CALENDAR_NEXT_WEEK",
+                          "swipeRightEvent": "CALENDAR_PREV_WEEK",
+                          "type": "calendar-grid",
+                          "weekStart": "@entity.weekAnchor"
+                        }
+                      ],
+                      "direction": "vertical",
+                      "gap": "md",
+                      "type": "stack"
+                    }
+                  ],
+                  [
+                    "render-ui",
+                    "main",
+                    {
+                      "children": [
+                        [
+                          "if",
+                          false,
+                          {
+                            "align": "center",
+                            "children": [
+                              {
+                                "align": "center",
+                                "children": [
+                                  {
+                                    "name": "calendar",
+                                    "size": "xl",
+                                    "type": "icon"
+                                  },
+                                  {
+                                    "content": [
+                                      "i18n/t",
+                                      "std-calendar:calendar"
+                                    ],
+                                    "type": "typography",
+                                    "variant": "h2"
+                                  }
+                                ],
+                                "direction": "horizontal",
+                                "gap": "sm",
+                                "type": "stack"
+                              },
+                              {
+                                "onSelect": "SELECT_DAY",
+                                "selected": "@entity.selectedRange",
+                                "type": "date-range-selector"
+                              }
+                            ],
+                            "direction": "horizontal",
+                            "gap": "md",
+                            "justify": "between",
+                            "type": "stack",
+                            "wrap": true
+                          },
+                          {
+                            "children": [],
+                            "gap": "none",
+                            "type": "stack"
+                          }
+                        ],
+                        [
+                          "if",
+                          false,
+                          {
+                            "children": [
+                              {
+                                "className": "w-full max-w-md",
+                                "clearable": true,
+                                "event": "REFETCH_QUERY",
+                                "placeholder": [
+                                  "i18n/t",
+                                  "std-calendar:search"
+                                ],
+                                "type": "search-input",
+                                "aria-label": [
+                                  "i18n/t",
+                                  "std-calendar:search"
+                                ]
+                              }
+                            ],
+                            "direction": "horizontal",
+                            "gap": "sm",
+                            "type": "stack"
+                          },
+                          {
+                            "children": [],
+                            "gap": "none",
+                            "type": "stack"
+                          }
+                        ],
+                        [
+                          "if",
+                          [
+                            ">",
+                            [
+                              "array/len",
+                              "@config.filters"
+                            ],
+                            0
+                          ],
+                          {
+                            "children": [
+                              {
+                                "entity": "CalendarEvent",
+                                "event": "REFETCH_FILTER",
+                                "filters": [],
+                                "look": "toolbar",
+                                "type": "filter-group"
+                              }
+                            ],
+                            "direction": "horizontal",
+                            "gap": "sm",
+                            "type": "stack"
+                          },
+                          {
+                            "children": [],
+                            "gap": "none",
+                            "type": "stack"
+                          }
+                        ],
+                        [
+                          "if",
+                          false,
+                          {
+                            "type": "divider"
+                          },
+                          {
+                            "children": [],
+                            "gap": "none",
+                            "type": "stack"
+                          }
+                        ],
+                        {
+                          "events": [
+                            "array/filter",
+                            "@payload.data",
+                            [
+                              "fn",
+                              "item",
+                              true
+                            ]
+                          ],
+                          "onEventClick": "CALENDAR_EVENT_OPENED",
+                          "renderItem": [
+                            "fn",
+                            "item",
+                            {
+                              "content": "@item.name",
+                              "type": "typography",
+                              "variant": "small"
+                            }
+                          ],
+                          "span": "@entity.selectedRange",
+                          "startField": "date",
+                          "type": "calendar-grid"
+                        },
+                        {
+                          "type": "divider"
+                        },
+                        {
+                          "content": [
+                            "i18n/t",
+                            "std-calendar:upcomingEvents"
+                          ],
+                          "type": "typography",
+                          "variant": "h4"
+                        },
+                        {
+                          "entity": [
+                            "array/sort",
+                            [
+                              "array/filter",
+                              "@payload.data",
+                              [
+                                "fn",
+                                "item",
+                                [
+                                  "and",
+                                  true,
+                                  [
+                                    "validate/required",
+                                    [
+                                      "object/get",
+                                      "@item",
+                                      "date"
+                                    ]
+                                  ],
+                                  [
+                                    "not",
+                                    [
+                                      "time/isBefore",
+                                      [
+                                        "time/toDate",
+                                        [
+                                          "object/get",
+                                          "@item",
+                                          "date"
+                                        ]
+                                      ],
+                                      [
+                                        "time/toDate",
+                                        [
+                                          "time/now"
+                                        ]
+                                      ]
+                                    ]
+                                  ]
+                                ]
+                              ]
+                            ],
+                            "date",
+                            "asc"
+                          ],
+                          "fields": [],
+                          "itemActions": [
+                            "array/filter",
+                            "@config.agendaItemActions",
+                            [
+                              "fn",
+                              "action",
+                              [
+                                "or",
+                                [
+                                  "=",
+                                  [
+                                    "array/len",
+                                    [
+                                      "object/get",
+                                      "@action",
+                                      "roles",
+                                      []
+                                    ]
+                                  ],
+                                  0
+                                ],
+                                [
+                                  "array/includes",
+                                  [
+                                    "object/get",
+                                    "@action",
+                                    "roles",
+                                    []
+                                  ],
+                                  ""
+                                ]
+                              ]
+                            ]
+                          ],
+                          "look": "dense",
+                          "itemClickEvent": "CALENDAR_EVENT_OPENED",
+                          "type": "data-list"
+                        }
+                      ],
+                      "direction": "vertical",
+                      "gap": "lg",
+                      "type": "stack"
+                    }
+                  ]
+                ]
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-the-default-row-when-keeps-every-row",
+      "note": "control: left at its default true, every look filters by true and so keeps every loaded row",
+      "config": {},
+      "entity": {
+        "id": "c",
+        "selectedRange": "month"
+      },
+      "steps": [
+        {
+          "trait": "CalendarEventCalendar",
+          "from": "loading",
+          "event": "CalendarEventLoaded",
+          "payload": {
+            "data": [
+              {
+                "id": "1",
+                "name": "a",
+                "status": "active",
+                "date": "2026-12-05T09:00:00.000Z"
+              }
+            ],
+            "totalCount": 1
+          },
+          "expect": {
+            "fired": true,
+            "state": "month-view",
+            "effects": [
+              {
+                "type": "if",
+                "arg0": [
+                  "=",
+                  "month",
+                  "agenda-list"
+                ],
+                "arg1": [
+                  "render-ui",
+                  "main",
+                  {
+                    "children": [
+                      [
+                        "if",
+                        true,
+                        {
+                          "align": "center",
+                          "children": [
+                            {
+                              "align": "center",
+                              "children": [
+                                {
+                                  "className": "hidden @sm:block",
+                                  "name": "list",
+                                  "size": "xl",
+                                  "type": "icon"
+                                },
+                                {
+                                  "className": "text-xl @md:text-3xl",
+                                  "content": [
+                                    "i18n/t",
+                                    "std-calendar:calendar"
+                                  ],
+                                  "type": "typography",
+                                  "variant": "h2"
+                                }
+                              ],
+                              "direction": "horizontal",
+                              "gap": "sm",
+                              "type": "stack"
+                            },
+                            {
+                              "onSelect": "SELECT_DAY",
+                              "selected": "@entity.selectedRange",
+                              "type": "date-range-selector"
+                            }
+                          ],
+                          "direction": "horizontal",
+                          "gap": "md",
+                          "justify": "between",
+                          "type": "stack",
+                          "wrap": true
+                        },
+                        {
+                          "children": [],
+                          "gap": "none",
+                          "type": "stack"
+                        }
+                      ],
+                      [
+                        "if",
+                        false,
+                        {
+                          "children": [
+                            {
+                              "className": "w-full max-w-md",
+                              "clearable": true,
+                              "event": "REFETCH_QUERY",
+                              "placeholder": [
+                                "i18n/t",
+                                "std-calendar:search"
+                              ],
+                              "type": "search-input",
+                              "aria-label": [
+                                "i18n/t",
+                                "std-calendar:search"
+                              ]
+                            }
+                          ],
+                          "direction": "horizontal",
+                          "gap": "sm",
+                          "type": "stack"
+                        },
+                        {
+                          "children": [],
+                          "gap": "none",
+                          "type": "stack"
+                        }
+                      ],
+                      [
+                        "if",
+                        [
+                          ">",
+                          [
+                            "array/len",
+                            "@config.filters"
+                          ],
+                          0
+                        ],
+                        {
+                          "children": [
+                            {
+                              "entity": "CalendarEvent",
+                              "event": "REFETCH_FILTER",
+                              "filters": [],
+                              "look": "toolbar",
+                              "type": "filter-group"
+                            }
+                          ],
+                          "direction": "horizontal",
+                          "gap": "sm",
+                          "type": "stack"
+                        },
+                        {
+                          "children": [],
+                          "gap": "none",
+                          "type": "stack"
+                        }
+                      ],
+                      [
+                        "if",
+                        true,
+                        {
+                          "type": "divider"
+                        },
+                        {
+                          "children": [],
+                          "gap": "none",
+                          "type": "stack"
+                        }
+                      ],
+                      {
+                        "entity": [
+                          "array/filter",
+                          "@payload.data",
+                          [
+                            "fn",
+                            "item",
+                            true
+                          ]
+                        ],
+                        "fields": [],
+                        "gap": "md",
+                        "itemActions": [
+                          "array/filter",
+                          "@config.agendaItemActions",
+                          [
+                            "fn",
+                            "action",
+                            [
+                              "or",
+                              [
+                                "=",
+                                [
+                                  "array/len",
+                                  [
+                                    "object/get",
+                                    "@action",
+                                    "roles",
+                                    []
+                                  ]
+                                ],
+                                0
+                              ],
+                              [
+                                "array/includes",
+                                [
+                                  "object/get",
+                                  "@action",
+                                  "roles",
+                                  []
+                                ],
+                                ""
+                              ]
+                            ]
+                          ]
+                        ],
+                        "renderItem": [
+                          "fn",
+                          "item",
+                          {
+                            "children": [
+                              {
+                                "align": "start",
+                                "children": [
+                                  {
+                                    "align": "center",
+                                    "children": [
+                                      {
+                                        "color": "muted",
+                                        "content": "@item.time",
+                                        "format": "time",
+                                        "type": "typography",
+                                        "variant": "overline"
+                                      },
+                                      {
+                                        "className": "hidden @sm:block",
+                                        "color": "muted",
+                                        "name": "clock",
+                                        "size": "sm",
+                                        "type": "icon"
+                                      }
+                                    ],
+                                    "className": "w-14 @sm:w-16 shrink-0",
+                                    "direction": "vertical",
+                                    "gap": "xs",
+                                    "type": "stack"
+                                  },
+                                  {
+                                    "className": "hidden @sm:block",
+                                    "orientation": "vertical",
+                                    "type": "divider"
+                                  },
+                                  {
+                                    "children": [
+                                      {
+                                        "align": "center",
+                                        "children": [
+                                          {
+                                            "className": "min-w-0 flex-1 basis-full @sm:basis-auto text-base @sm:text-xl line-clamp-2 break-words",
+                                            "content": "@item.name",
+                                            "type": "typography",
+                                            "variant": "h4",
+                                            "weight": "medium"
+                                          },
+                                          {
+                                            "className": "shrink-0 whitespace-nowrap",
+                                            "label": "@item.status",
+                                            "size": "sm",
+                                            "type": "badge",
+                                            "variant": "default"
+                                          }
+                                        ],
+                                        "direction": "horizontal",
+                                        "gap": "sm",
+                                        "justify": "between",
+                                        "type": "stack",
+                                        "wrap": true
+                                      },
+                                      {
+                                        "className": "truncate",
+                                        "color": "muted",
+                                        "content": "@item.description",
+                                        "type": "typography",
+                                        "variant": "body2"
+                                      }
+                                    ],
+                                    "className": "flex-1 min-w-0",
+                                    "direction": "vertical",
+                                    "gap": "xs",
+                                    "type": "stack"
+                                  }
+                                ],
+                                "className": "flex-col @sm:flex-row",
+                                "direction": "horizontal",
+                                "gap": "md",
+                                "type": "stack"
+                              }
+                            ],
+                            "look": "flat-bordered",
+                            "padding": "md",
+                            "type": "card"
+                          }
+                        ],
+                        "surface": "none",
+                        "itemClickEvent": "CALENDAR_EVENT_OPENED",
+                        "type": "data-list",
+                        "variant": "default",
+                        "groups": [
+                          "array/reduce",
+                          [
+                            "array/filter",
+                            "@payload.data",
+                            [
+                              "fn",
+                              "item",
+                              true
+                            ]
+                          ],
+                          [],
+                          [
+                            "fn",
+                            [
+                              "acc",
+                              "row"
+                            ],
+                            [
+                              "let",
+                              [
+                                [
+                                  "k",
+                                  [
+                                    "if",
+                                    [
+                                      "validate/required",
+                                      [
+                                        "object/get",
+                                        "@row",
+                                        "date"
+                                      ]
+                                    ],
+                                    [
+                                      "time/format-locale",
+                                      [
+                                        "object/get",
+                                        "@row",
+                                        "date"
+                                      ],
+                                      "date"
+                                    ],
+                                    ""
+                                  ]
+                                ]
+                              ],
+                              [
+                                "if",
+                                [
+                                  "array/some",
+                                  [
+                                    "default",
+                                    "@acc",
+                                    []
+                                  ],
+                                  [
+                                    "fn",
+                                    "g",
+                                    [
+                                      "=",
+                                      [
+                                        "object/get",
+                                        "@g",
+                                        "label"
+                                      ],
+                                      "@k"
+                                    ]
+                                  ]
+                                ],
+                                [
+                                  "array/map",
+                                  [
+                                    "default",
+                                    "@acc",
+                                    []
+                                  ],
+                                  [
+                                    "fn",
+                                    "g",
+                                    [
+                                      "if",
+                                      [
+                                        "=",
+                                        [
+                                          "object/get",
+                                          "@g",
+                                          "label"
+                                        ],
+                                        "@k"
+                                      ],
+                                      [
+                                        "object/set",
+                                        "@g",
+                                        "items",
+                                        [
+                                          "array/append",
+                                          [
+                                            "object/get",
+                                            "@g",
+                                            "items"
+                                          ],
+                                          "@row"
+                                        ]
+                                      ],
+                                      "@g"
+                                    ]
+                                  ]
+                                ],
+                                [
+                                  "array/append",
+                                  [
+                                    "default",
+                                    "@acc",
+                                    []
+                                  ],
+                                  {
+                                    "label": "@k",
+                                    "items": [
+                                      "@row"
+                                    ]
+                                  }
+                                ]
+                              ]
+                            ]
+                          ]
+                        ]
+                      }
+                    ],
+                    "className": "w-full p-card-md @container",
+                    "direction": "vertical",
+                    "gap": "lg",
+                    "type": "stack"
+                  }
+                ],
+                "arg2": [
+                  "if",
+                  [
+                    "=",
+                    "month",
+                    "week-timeline"
+                  ],
+                  [
+                    "render-ui",
+                    "main",
+                    {
+                      "children": [
+                        [
+                          "if",
+                          true,
+                          {
+                            "align": "center",
+                            "children": [
+                              {
+                                "align": "center",
+                                "children": [
+                                  {
+                                    "name": "calendar",
+                                    "size": "xl",
+                                    "type": "icon"
+                                  },
+                                  {
+                                    "content": [
+                                      "i18n/t",
+                                      "std-calendar:calendar"
+                                    ],
+                                    "type": "typography",
+                                    "variant": "h2"
+                                  }
+                                ],
+                                "direction": "horizontal",
+                                "gap": "sm",
+                                "type": "stack"
+                              },
+                              {
+                                "align": "center",
+                                "children": [
+                                  {
+                                    "action": "CALENDAR_PREV_WEEK",
+                                    "icon": "chevron-left",
+                                    "label": [
+                                      "i18n/t",
+                                      "std-calendar:previousWeek"
+                                    ],
+                                    "type": "button",
+                                    "variant": "ghost"
+                                  },
+                                  {
+                                    "color": "muted",
+                                    "content": [
+                                      "if",
+                                      [
+                                        "=",
+                                        "@entity.weekAnchor",
+                                        null
+                                      ],
+                                      "",
+                                      [
+                                        "time/format-locale",
+                                        "@entity.weekAnchor",
+                                        "date"
+                                      ]
+                                    ],
+                                    "type": "typography",
+                                    "variant": "caption"
+                                  },
+                                  {
+                                    "action": "CALENDAR_NEXT_WEEK",
+                                    "icon": "chevron-right",
+                                    "label": [
+                                      "i18n/t",
+                                      "std-calendar:nextWeek"
+                                    ],
+                                    "type": "button",
+                                    "variant": "ghost"
+                                  }
+                                ],
+                                "direction": "horizontal",
+                                "gap": "xs",
+                                "type": "stack"
+                              }
+                            ],
+                            "direction": "horizontal",
+                            "gap": "md",
+                            "justify": "between",
+                            "type": "stack",
+                            "wrap": true
+                          },
+                          {
+                            "children": [],
+                            "gap": "none",
+                            "type": "stack"
+                          }
+                        ],
+                        [
+                          "if",
+                          false,
+                          {
+                            "children": [
+                              {
+                                "className": "w-full max-w-md",
+                                "clearable": true,
+                                "event": "REFETCH_QUERY",
+                                "placeholder": [
+                                  "i18n/t",
+                                  "std-calendar:search"
+                                ],
+                                "type": "search-input",
+                                "aria-label": [
+                                  "i18n/t",
+                                  "std-calendar:search"
+                                ]
+                              }
+                            ],
+                            "direction": "horizontal",
+                            "gap": "sm",
+                            "type": "stack"
+                          },
+                          {
+                            "children": [],
+                            "gap": "none",
+                            "type": "stack"
+                          }
+                        ],
+                        [
+                          "if",
+                          [
+                            ">",
+                            [
+                              "array/len",
+                              "@config.filters"
+                            ],
+                            0
+                          ],
+                          {
+                            "children": [
+                              {
+                                "entity": "CalendarEvent",
+                                "event": "REFETCH_FILTER",
+                                "filters": [],
+                                "look": "toolbar",
+                                "type": "filter-group"
+                              }
+                            ],
+                            "direction": "horizontal",
+                            "gap": "sm",
+                            "type": "stack"
+                          },
+                          {
+                            "children": [],
+                            "gap": "none",
+                            "type": "stack"
+                          }
+                        ],
+                        [
+                          "if",
+                          true,
+                          {
+                            "type": "divider"
+                          },
+                          {
+                            "children": [],
+                            "gap": "none",
+                            "type": "stack"
+                          }
+                        ],
+                        {
+                          "className": "w-full",
+                          "dayWindow": 7,
+                          "events": [
+                            "array/filter",
+                            "@payload.data",
+                            [
+                              "fn",
+                              "item",
+                              true
+                            ]
+                          ],
+                          "onEventClick": "CALENDAR_EVENT_OPENED",
+                          "renderItem": [
+                            "fn",
+                            "item",
+                            {
+                              "content": "@item.name",
+                              "type": "typography",
+                              "variant": "small"
+                            }
+                          ],
+                          "startField": "date",
+                          "swipeLeftEvent": "CALENDAR_NEXT_WEEK",
+                          "swipeRightEvent": "CALENDAR_PREV_WEEK",
+                          "type": "calendar-grid",
+                          "weekStart": "@entity.weekAnchor"
+                        }
+                      ],
+                      "direction": "vertical",
+                      "gap": "md",
+                      "type": "stack"
+                    }
+                  ],
+                  [
+                    "render-ui",
+                    "main",
+                    {
+                      "children": [
+                        [
+                          "if",
+                          true,
+                          {
+                            "align": "center",
+                            "children": [
+                              {
+                                "align": "center",
+                                "children": [
+                                  {
+                                    "name": "calendar",
+                                    "size": "xl",
+                                    "type": "icon"
+                                  },
+                                  {
+                                    "content": [
+                                      "i18n/t",
+                                      "std-calendar:calendar"
+                                    ],
+                                    "type": "typography",
+                                    "variant": "h2"
+                                  }
+                                ],
+                                "direction": "horizontal",
+                                "gap": "sm",
+                                "type": "stack"
+                              },
+                              {
+                                "onSelect": "SELECT_DAY",
+                                "selected": "@entity.selectedRange",
+                                "type": "date-range-selector"
+                              }
+                            ],
+                            "direction": "horizontal",
+                            "gap": "md",
+                            "justify": "between",
+                            "type": "stack",
+                            "wrap": true
+                          },
+                          {
+                            "children": [],
+                            "gap": "none",
+                            "type": "stack"
+                          }
+                        ],
+                        [
+                          "if",
+                          false,
+                          {
+                            "children": [
+                              {
+                                "className": "w-full max-w-md",
+                                "clearable": true,
+                                "event": "REFETCH_QUERY",
+                                "placeholder": [
+                                  "i18n/t",
+                                  "std-calendar:search"
+                                ],
+                                "type": "search-input",
+                                "aria-label": [
+                                  "i18n/t",
+                                  "std-calendar:search"
+                                ]
+                              }
+                            ],
+                            "direction": "horizontal",
+                            "gap": "sm",
+                            "type": "stack"
+                          },
+                          {
+                            "children": [],
+                            "gap": "none",
+                            "type": "stack"
+                          }
+                        ],
+                        [
+                          "if",
+                          [
+                            ">",
+                            [
+                              "array/len",
+                              "@config.filters"
+                            ],
+                            0
+                          ],
+                          {
+                            "children": [
+                              {
+                                "entity": "CalendarEvent",
+                                "event": "REFETCH_FILTER",
+                                "filters": [],
+                                "look": "toolbar",
+                                "type": "filter-group"
+                              }
+                            ],
+                            "direction": "horizontal",
+                            "gap": "sm",
+                            "type": "stack"
+                          },
+                          {
+                            "children": [],
+                            "gap": "none",
+                            "type": "stack"
+                          }
+                        ],
+                        [
+                          "if",
+                          true,
+                          {
+                            "type": "divider"
+                          },
+                          {
+                            "children": [],
+                            "gap": "none",
+                            "type": "stack"
+                          }
+                        ],
+                        {
+                          "events": [
+                            "array/filter",
+                            "@payload.data",
+                            [
+                              "fn",
+                              "item",
+                              true
+                            ]
+                          ],
+                          "onEventClick": "CALENDAR_EVENT_OPENED",
+                          "renderItem": [
+                            "fn",
+                            "item",
+                            {
+                              "content": "@item.name",
+                              "type": "typography",
+                              "variant": "small"
+                            }
+                          ],
+                          "span": "@entity.selectedRange",
+                          "startField": "date",
+                          "type": "calendar-grid"
+                        },
+                        {
+                          "type": "divider"
+                        },
+                        {
+                          "content": [
+                            "i18n/t",
+                            "std-calendar:upcomingEvents"
+                          ],
+                          "type": "typography",
+                          "variant": "h4"
+                        },
+                        {
+                          "entity": [
+                            "array/sort",
+                            [
+                              "array/filter",
+                              "@payload.data",
+                              [
+                                "fn",
+                                "item",
+                                [
+                                  "and",
+                                  true,
+                                  [
+                                    "validate/required",
+                                    [
+                                      "object/get",
+                                      "@item",
+                                      "date"
+                                    ]
+                                  ],
+                                  [
+                                    "not",
+                                    [
+                                      "time/isBefore",
+                                      [
+                                        "time/toDate",
+                                        [
+                                          "object/get",
+                                          "@item",
+                                          "date"
+                                        ]
+                                      ],
+                                      [
+                                        "time/toDate",
+                                        [
+                                          "time/now"
+                                        ]
+                                      ]
+                                    ]
+                                  ]
+                                ]
+                              ]
+                            ],
+                            "date",
+                            "asc"
+                          ],
+                          "fields": [],
+                          "itemActions": [
+                            "array/filter",
+                            "@config.agendaItemActions",
+                            [
+                              "fn",
+                              "action",
+                              [
+                                "or",
+                                [
+                                  "=",
+                                  [
+                                    "array/len",
+                                    [
+                                      "object/get",
+                                      "@action",
+                                      "roles",
+                                      []
+                                    ]
+                                  ],
+                                  0
+                                ],
+                                [
+                                  "array/includes",
+                                  [
+                                    "object/get",
+                                    "@action",
+                                    "roles",
+                                    []
+                                  ],
+                                  ""
+                                ]
+                              ]
+                            ]
+                          ],
+                          "look": "dense",
+                          "itemClickEvent": "CALENDAR_EVENT_OPENED",
+                          "type": "data-list"
+                        }
+                      ],
+                      "direction": "vertical",
+                      "gap": "lg",
+                      "type": "stack"
+                    }
+                  ]
+                ]
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-second-facet-keeps-the-first",
+      "steps": [
+        {
+          "trait": "CalendarEventCalendar",
+          "from": "month-view",
+          "entity": {
+            "id": "e",
+            "calendarFilterSelections": [
+              {
+                "field": "projectId",
+                "value": "p1"
+              }
+            ]
+          },
+          "event": "REFETCH_FILTER",
+          "payload": {
+            "entity": "CalendarEvent",
+            "field": "assignee",
+            "value": "u1"
+          },
+          "expect": {
+            "state": "loading",
+            "entity": {
+              "calendarFilterSelections": [
                 {
-                 "className": "hidden @sm:block",
-                 "name": "list",
-                 "size": "xl",
-                 "type": "icon"
+                  "field": "projectId",
+                  "value": "p1"
                 },
                 {
-                 "className": "text-xl @md:text-3xl",
-                 "content": [
-                  "i18n/t",
-                  "std-calendar:calendar"
-                 ],
-                 "type": "typography",
-                 "variant": "h2"
+                  "field": "assignee",
+                  "value": "u1"
                 }
-               ],
-               "direction": "horizontal",
-               "gap": "sm",
-               "type": "stack"
-              },
-              {
-               "onSelect": "SELECT_DAY",
-               "selected": "@entity.selectedRange",
-               "type": "date-range-selector"
-              }
-             ],
-             "direction": "horizontal",
-             "gap": "md",
-             "justify": "between",
-             "type": "stack",
-             "wrap": true
-            },
-            {
-             "children": [],
-             "gap": "none",
-             "type": "stack"
-            }
-           ],
-           [
-            "if",
-            false,
-            {
-             "children": [
-              {
-               "className": "w-full max-w-md",
-               "clearable": true,
-               "event": "REFETCH_QUERY",
-               "placeholder": [
-                "i18n/t",
-                "std-calendar:search"
-               ],
-               "type": "search-input"
-              }
-             ],
-             "direction": "horizontal",
-             "gap": "sm",
-             "type": "stack"
-            },
-            {
-             "children": [],
-             "gap": "none",
-             "type": "stack"
-            }
-           ],
-           [
-            "if",
-            [
-             ">",
-             [
-              "array/len",
-              "@config.filters"
-             ],
-             0
-            ],
-            {
-             "children": [
-              {
-               "entity": "CalendarEvent",
-               "event": "REFETCH_FILTER",
-               "filters": [],
-               "look": "toolbar",
-               "type": "filter-group"
-              }
-             ],
-             "direction": "horizontal",
-             "gap": "sm",
-             "type": "stack"
-            },
-            {
-             "children": [],
-             "gap": "none",
-             "type": "stack"
-            }
-           ],
-           [
-            "if",
-            true,
-            {
-             "type": "divider"
-            },
-            {
-             "children": [],
-             "gap": "none",
-             "type": "stack"
-            }
-           ],
-           {
-            "entity": [
-             "array/filter",
-             "@payload.data",
-             [
-              "fn",
-              "item",
-              [
-               "!=",
-               "@item.status",
-               "cancelled"
               ]
-             ]
-            ],
-            "fields": [],
-            "gap": "md",
-            "groupBy": "date",
-            "groupFormat": "date",
-            "itemActions": [
-             "array/filter",
-             "@config.agendaItemActions",
-             [
-              "fn",
-              "action",
-              [
-               "or",
-               [
-                "=",
-                [
-                 "array/len",
-                 [
-                  "object/get",
-                  "@action",
-                  "roles",
-                  []
-                 ]
-                ],
-                0
-               ],
-               [
-                "array/includes",
-                [
-                 "object/get",
-                 "@action",
-                 "roles",
-                 []
-                ],
-                ""
-               ]
-              ]
-             ]
-            ],
-            "renderItem": [
-             "fn",
-             "item",
-             {
-              "children": [
-               {
-                "align": "start",
-                "children": [
-                 {
-                  "align": "center",
-                  "children": [
-                   {
-                    "color": "muted",
-                    "content": "@item.time",
-                    "format": "time",
-                    "type": "typography",
-                    "variant": "overline"
-                   },
-                   {
-                    "className": "hidden @sm:block",
-                    "color": "muted",
-                    "name": "clock",
-                    "size": "sm",
-                    "type": "icon"
-                   }
-                  ],
-                  "className": "w-14 @sm:w-16 shrink-0",
-                  "direction": "vertical",
-                  "gap": "xs",
-                  "type": "stack"
-                 },
-                 {
-                  "className": "hidden @sm:block",
-                  "orientation": "vertical",
-                  "type": "divider"
-                 },
-                 {
-                  "children": [
-                   {
-                    "align": "center",
-                    "children": [
-                     {
-                      "className": "min-w-0 flex-1 basis-full @sm:basis-auto text-base @sm:text-xl line-clamp-2 break-words",
-                      "content": "@item.name",
-                      "type": "typography",
-                      "variant": "h4",
-                      "weight": "medium"
-                     },
-                     {
-                      "className": "shrink-0 whitespace-nowrap",
-                      "label": "@item.status",
-                      "size": "sm",
-                      "type": "badge",
-                      "variant": "default"
-                     }
-                    ],
-                    "direction": "horizontal",
-                    "gap": "sm",
-                    "justify": "between",
-                    "type": "stack",
-                    "wrap": true
-                   },
-                   {
-                    "className": "truncate",
-                    "color": "muted",
-                    "content": "@item.description",
-                    "type": "typography",
-                    "variant": "body2"
-                   }
-                  ],
-                  "className": "flex-1 min-w-0",
-                  "direction": "vertical",
-                  "gap": "xs",
-                  "type": "stack"
-                 }
-                ],
-                "className": "flex-col @sm:flex-row",
-                "direction": "horizontal",
-                "gap": "md",
-                "type": "stack"
-               }
-              ],
-              "look": "flat-bordered",
-              "padding": "md",
-              "type": "card"
-             }
-            ],
-            "surface": "none",
-            "itemClickEvent": "CALENDAR_EVENT_OPENED",
-            "type": "data-list",
-            "variant": "default"
-           }
-          ],
-          "className": "w-full p-card-md @container",
-          "direction": "vertical",
-          "gap": "lg",
-          "type": "stack"
-         }
-        ],
-        "arg2": [
-         "if",
-         [
-          "=",
-          "month",
-          "week-timeline"
-         ],
-         [
-          "render-ui",
-          "main",
-          {
-           "children": [
-            [
-             "if",
-             true,
-             {
-              "align": "center",
-              "children": [
-               {
-                "align": "center",
-                "children": [
-                 {
-                  "name": "calendar",
-                  "size": "xl",
-                  "type": "icon"
-                 },
-                 {
-                  "content": [
-                   "i18n/t",
-                   "std-calendar:calendar"
-                  ],
-                  "type": "typography",
-                  "variant": "h2"
-                 }
-                ],
-                "direction": "horizontal",
-                "gap": "sm",
-                "type": "stack"
-               },
-               {
-                "align": "center",
-                "children": [
-                 {
-                  "action": "CALENDAR_PREV_WEEK",
-                  "icon": "chevron-left",
-                  "label": [
-                   "i18n/t",
-                   "std-calendar:previousWeek"
-                  ],
-                  "type": "button",
-                  "variant": "ghost"
-                 },
-                 {
-                  "color": "muted",
-                  "content": [
-                   "if",
-                   [
-                    "=",
-                    "@entity.weekAnchor",
-                    null
-                   ],
-                   "",
-                   [
-                    "time/format-locale",
-                    "@entity.weekAnchor",
-                    "date"
-                   ]
-                  ],
-                  "type": "typography",
-                  "variant": "caption"
-                 },
-                 {
-                  "action": "CALENDAR_NEXT_WEEK",
-                  "icon": "chevron-right",
-                  "label": [
-                   "i18n/t",
-                   "std-calendar:nextWeek"
-                  ],
-                  "type": "button",
-                  "variant": "ghost"
-                 }
-                ],
-                "direction": "horizontal",
-                "gap": "xs",
-                "type": "stack"
-               }
-              ],
-              "direction": "horizontal",
-              "gap": "md",
-              "justify": "between",
-              "type": "stack",
-              "wrap": true
-             },
-             {
-              "children": [],
-              "gap": "none",
-              "type": "stack"
-             }
-            ],
-            [
-             "if",
-             false,
-             {
-              "children": [
-               {
-                "className": "w-full max-w-md",
-                "clearable": true,
-                "event": "REFETCH_QUERY",
-                "placeholder": [
-                 "i18n/t",
-                 "std-calendar:search"
-                ],
-                "type": "search-input"
-               }
-              ],
-              "direction": "horizontal",
-              "gap": "sm",
-              "type": "stack"
-             },
-             {
-              "children": [],
-              "gap": "none",
-              "type": "stack"
-             }
-            ],
-            [
-             "if",
-             [
-              ">",
-              [
-               "array/len",
-               "@config.filters"
-              ],
-              0
-             ],
-             {
-              "children": [
-               {
-                "entity": "CalendarEvent",
-                "event": "REFETCH_FILTER",
-                "filters": [],
-                "look": "toolbar",
-                "type": "filter-group"
-               }
-              ],
-              "direction": "horizontal",
-              "gap": "sm",
-              "type": "stack"
-             },
-             {
-              "children": [],
-              "gap": "none",
-              "type": "stack"
-             }
-            ],
-            [
-             "if",
-             true,
-             {
-              "type": "divider"
-             },
-             {
-              "children": [],
-              "gap": "none",
-              "type": "stack"
-             }
-            ],
-            {
-             "className": "w-full",
-             "dayWindow": 7,
-             "events": [
-              "array/filter",
-              "@payload.data",
-              [
-               "fn",
-               "item",
-               [
-                "!=",
-                "@item.status",
-                "cancelled"
-               ]
-              ]
-             ],
-             "onEventClick": "CALENDAR_EVENT_OPENED",
-             "renderItem": [
-              "fn",
-              "item",
-              {
-               "content": "@item.name",
-               "type": "typography",
-               "variant": "small"
-              }
-             ],
-             "startField": "date",
-             "swipeLeftEvent": "CALENDAR_NEXT_WEEK",
-             "swipeRightEvent": "CALENDAR_PREV_WEEK",
-             "type": "calendar-grid",
-             "weekStart": "@entity.weekAnchor"
             }
-           ],
-           "direction": "vertical",
-           "gap": "md",
-           "type": "stack"
           }
-         ],
-         [
-          "render-ui",
-          "main",
-          {
-           "children": [
-            [
-             "if",
-             true,
-             {
-              "align": "center",
-              "children": [
-               {
-                "align": "center",
-                "children": [
-                 {
-                  "name": "calendar",
-                  "size": "xl",
-                  "type": "icon"
-                 },
-                 {
-                  "content": [
-                   "i18n/t",
-                   "std-calendar:calendar"
-                  ],
-                  "type": "typography",
-                  "variant": "h2"
-                 }
-                ],
-                "direction": "horizontal",
-                "gap": "sm",
-                "type": "stack"
-               },
-               {
-                "onSelect": "SELECT_DAY",
-                "selected": "@entity.selectedRange",
-                "type": "date-range-selector"
-               }
-              ],
-              "direction": "horizontal",
-              "gap": "md",
-              "justify": "between",
-              "type": "stack",
-              "wrap": true
-             },
-             {
-              "children": [],
-              "gap": "none",
-              "type": "stack"
-             }
-            ],
-            [
-             "if",
-             false,
-             {
-              "children": [
-               {
-                "className": "w-full max-w-md",
-                "clearable": true,
-                "event": "REFETCH_QUERY",
-                "placeholder": [
-                 "i18n/t",
-                 "std-calendar:search"
-                ],
-                "type": "search-input"
-               }
-              ],
-              "direction": "horizontal",
-              "gap": "sm",
-              "type": "stack"
-             },
-             {
-              "children": [],
-              "gap": "none",
-              "type": "stack"
-             }
-            ],
-            [
-             "if",
-             [
-              ">",
-              [
-               "array/len",
-               "@config.filters"
-              ],
-              0
-             ],
-             {
-              "children": [
-               {
-                "entity": "CalendarEvent",
-                "event": "REFETCH_FILTER",
-                "filters": [],
-                "look": "toolbar",
-                "type": "filter-group"
-               }
-              ],
-              "direction": "horizontal",
-              "gap": "sm",
-              "type": "stack"
-             },
-             {
-              "children": [],
-              "gap": "none",
-              "type": "stack"
-             }
-            ],
-            [
-             "if",
-             true,
-             {
-              "type": "divider"
-             },
-             {
-              "children": [],
-              "gap": "none",
-              "type": "stack"
-             }
-            ],
-            {
-             "events": [
-              "array/filter",
-              "@payload.data",
-              [
-               "fn",
-               "item",
-               [
-                "!=",
-                "@item.status",
-                "cancelled"
-               ]
-              ]
-             ],
-             "onEventClick": "CALENDAR_EVENT_OPENED",
-             "renderItem": [
-              "fn",
-              "item",
-              {
-               "content": "@item.name",
-               "type": "typography",
-               "variant": "small"
-              }
-             ],
-             "span": "@entity.selectedRange",
-             "startField": "date",
-             "type": "calendar-grid"
-            },
-            {
-             "type": "divider"
-            },
-            {
-             "content": [
-              "i18n/t",
-              "std-calendar:upcomingEvents"
-             ],
-             "type": "typography",
-             "variant": "h4"
-            },
-            {
-             "entity": [
-              "array/sort",
-              [
-               "array/filter",
-               "@payload.data",
-               [
-                "fn",
-                "item",
-                [
-                 "and",
-                 [
-                  "!=",
-                  "@item.status",
-                  "cancelled"
-                 ],
-                 [
-                  "validate/required",
-                  [
-                   "object/get",
-                   "@item",
-                   "date"
-                  ]
-                 ],
-                 [
-                  "not",
-                  [
-                   "time/isBefore",
-                   [
-                    "time/toDate",
-                    [
-                     "object/get",
-                     "@item",
-                     "date"
-                    ]
-                   ],
-                   [
-                    "time/toDate",
-                    [
-                     "time/now"
-                    ]
-                   ]
-                  ]
-                 ]
-                ]
-               ]
-              ],
-              "date",
-              "asc"
-             ],
-             "fields": [],
-             "itemActions": [
-              "array/filter",
-              "@config.agendaItemActions",
-              [
-               "fn",
-               "action",
-               [
-                "or",
-                [
-                 "=",
-                 [
-                  "array/len",
-                  [
-                   "object/get",
-                   "@action",
-                   "roles",
-                   []
-                  ]
-                 ],
-                 0
-                ],
-                [
-                 "array/includes",
-                 [
-                  "object/get",
-                  "@action",
-                  "roles",
-                  []
-                 ],
-                 ""
-                ]
-               ]
-              ]
-             ],
-             "look": "dense",
-             "itemClickEvent": "CALENDAR_EVENT_OPENED",
-             "type": "data-list"
-            }
-           ],
-           "direction": "vertical",
-           "gap": "lg",
-           "type": "stack"
-          }
-         ]
-        ]
-       }
+        }
       ]
-     }
     }
-   ]
-  },
-  {
-   "id": "show-header-false-drops-the-header-row-of-every-look",
-   "note": "showHeader false replaces the title and range-bar row of the month, agenda and week looks with an empty stack; the control keeps it",
-   "config": {
-    "showHeader": false
-   },
-   "entity": {
-    "id": "c",
-    "selectedRange": "month"
-   },
-   "steps": [
-    {
-     "trait": "CalendarEventCalendar",
-     "from": "loading",
-     "event": "CalendarEventLoaded",
-     "payload": {
-      "data": [
-       {
-        "id": "1",
-        "name": "a",
-        "status": "active",
-        "date": "2026-12-05T09:00:00.000Z"
-       }
-      ],
-      "totalCount": 1
-     },
-     "expect": {
-      "fired": true,
-      "state": "month-view",
-      "effects": [
-       {
-        "type": "if",
-        "arg0": [
-         "=",
-         "month",
-         "agenda-list"
-        ],
-        "arg1": [
-         "render-ui",
-         "main",
-         {
-          "children": [
-           [
-            "if",
-            false,
-            {
-             "align": "center",
-             "children": [
-              {
-               "align": "center",
-               "children": [
-                {
-                 "className": "hidden @sm:block",
-                 "name": "list",
-                 "size": "xl",
-                 "type": "icon"
-                },
-                {
-                 "className": "text-xl @md:text-3xl",
-                 "content": [
-                  "i18n/t",
-                  "std-calendar:calendar"
-                 ],
-                 "type": "typography",
-                 "variant": "h2"
-                }
-               ],
-               "direction": "horizontal",
-               "gap": "sm",
-               "type": "stack"
-              },
-              {
-               "onSelect": "SELECT_DAY",
-               "selected": "@entity.selectedRange",
-               "type": "date-range-selector"
-              }
-             ],
-             "direction": "horizontal",
-             "gap": "md",
-             "justify": "between",
-             "type": "stack",
-             "wrap": true
-            },
-            {
-             "children": [],
-             "gap": "none",
-             "type": "stack"
-            }
-           ],
-           [
-            "if",
-            false,
-            {
-             "children": [
-              {
-               "className": "w-full max-w-md",
-               "clearable": true,
-               "event": "REFETCH_QUERY",
-               "placeholder": [
-                "i18n/t",
-                "std-calendar:search"
-               ],
-               "type": "search-input"
-              }
-             ],
-             "direction": "horizontal",
-             "gap": "sm",
-             "type": "stack"
-            },
-            {
-             "children": [],
-             "gap": "none",
-             "type": "stack"
-            }
-           ],
-           [
-            "if",
-            [
-             ">",
-             [
-              "array/len",
-              "@config.filters"
-             ],
-             0
-            ],
-            {
-             "children": [
-              {
-               "entity": "CalendarEvent",
-               "event": "REFETCH_FILTER",
-               "filters": [],
-               "look": "toolbar",
-               "type": "filter-group"
-              }
-             ],
-             "direction": "horizontal",
-             "gap": "sm",
-             "type": "stack"
-            },
-            {
-             "children": [],
-             "gap": "none",
-             "type": "stack"
-            }
-           ],
-           [
-            "if",
-            false,
-            {
-             "type": "divider"
-            },
-            {
-             "children": [],
-             "gap": "none",
-             "type": "stack"
-            }
-           ],
-           {
-            "entity": [
-             "array/filter",
-             "@payload.data",
-             [
-              "fn",
-              "item",
-              true
-             ]
-            ],
-            "fields": [],
-            "gap": "md",
-            "groupBy": "date",
-            "groupFormat": "date",
-            "itemActions": [
-             "array/filter",
-             "@config.agendaItemActions",
-             [
-              "fn",
-              "action",
-              [
-               "or",
-               [
-                "=",
-                [
-                 "array/len",
-                 [
-                  "object/get",
-                  "@action",
-                  "roles",
-                  []
-                 ]
-                ],
-                0
-               ],
-               [
-                "array/includes",
-                [
-                 "object/get",
-                 "@action",
-                 "roles",
-                 []
-                ],
-                ""
-               ]
-              ]
-             ]
-            ],
-            "renderItem": [
-             "fn",
-             "item",
-             {
-              "children": [
-               {
-                "align": "start",
-                "children": [
-                 {
-                  "align": "center",
-                  "children": [
-                   {
-                    "color": "muted",
-                    "content": "@item.time",
-                    "format": "time",
-                    "type": "typography",
-                    "variant": "overline"
-                   },
-                   {
-                    "className": "hidden @sm:block",
-                    "color": "muted",
-                    "name": "clock",
-                    "size": "sm",
-                    "type": "icon"
-                   }
-                  ],
-                  "className": "w-14 @sm:w-16 shrink-0",
-                  "direction": "vertical",
-                  "gap": "xs",
-                  "type": "stack"
-                 },
-                 {
-                  "className": "hidden @sm:block",
-                  "orientation": "vertical",
-                  "type": "divider"
-                 },
-                 {
-                  "children": [
-                   {
-                    "align": "center",
-                    "children": [
-                     {
-                      "className": "min-w-0 flex-1 basis-full @sm:basis-auto text-base @sm:text-xl line-clamp-2 break-words",
-                      "content": "@item.name",
-                      "type": "typography",
-                      "variant": "h4",
-                      "weight": "medium"
-                     },
-                     {
-                      "className": "shrink-0 whitespace-nowrap",
-                      "label": "@item.status",
-                      "size": "sm",
-                      "type": "badge",
-                      "variant": "default"
-                     }
-                    ],
-                    "direction": "horizontal",
-                    "gap": "sm",
-                    "justify": "between",
-                    "type": "stack",
-                    "wrap": true
-                   },
-                   {
-                    "className": "truncate",
-                    "color": "muted",
-                    "content": "@item.description",
-                    "type": "typography",
-                    "variant": "body2"
-                   }
-                  ],
-                  "className": "flex-1 min-w-0",
-                  "direction": "vertical",
-                  "gap": "xs",
-                  "type": "stack"
-                 }
-                ],
-                "className": "flex-col @sm:flex-row",
-                "direction": "horizontal",
-                "gap": "md",
-                "type": "stack"
-               }
-              ],
-              "look": "flat-bordered",
-              "padding": "md",
-              "type": "card"
-             }
-            ],
-            "surface": "none",
-            "itemClickEvent": "CALENDAR_EVENT_OPENED",
-            "type": "data-list",
-            "variant": "default"
-           }
-          ],
-          "className": "w-full p-card-md @container",
-          "direction": "vertical",
-          "gap": "lg",
-          "type": "stack"
-         }
-        ],
-        "arg2": [
-         "if",
-         [
-          "=",
-          "month",
-          "week-timeline"
-         ],
-         [
-          "render-ui",
-          "main",
-          {
-           "children": [
-            [
-             "if",
-             false,
-             {
-              "align": "center",
-              "children": [
-               {
-                "align": "center",
-                "children": [
-                 {
-                  "name": "calendar",
-                  "size": "xl",
-                  "type": "icon"
-                 },
-                 {
-                  "content": [
-                   "i18n/t",
-                   "std-calendar:calendar"
-                  ],
-                  "type": "typography",
-                  "variant": "h2"
-                 }
-                ],
-                "direction": "horizontal",
-                "gap": "sm",
-                "type": "stack"
-               },
-               {
-                "align": "center",
-                "children": [
-                 {
-                  "action": "CALENDAR_PREV_WEEK",
-                  "icon": "chevron-left",
-                  "label": [
-                   "i18n/t",
-                   "std-calendar:previousWeek"
-                  ],
-                  "type": "button",
-                  "variant": "ghost"
-                 },
-                 {
-                  "color": "muted",
-                  "content": [
-                   "if",
-                   [
-                    "=",
-                    "@entity.weekAnchor",
-                    null
-                   ],
-                   "",
-                   [
-                    "time/format-locale",
-                    "@entity.weekAnchor",
-                    "date"
-                   ]
-                  ],
-                  "type": "typography",
-                  "variant": "caption"
-                 },
-                 {
-                  "action": "CALENDAR_NEXT_WEEK",
-                  "icon": "chevron-right",
-                  "label": [
-                   "i18n/t",
-                   "std-calendar:nextWeek"
-                  ],
-                  "type": "button",
-                  "variant": "ghost"
-                 }
-                ],
-                "direction": "horizontal",
-                "gap": "xs",
-                "type": "stack"
-               }
-              ],
-              "direction": "horizontal",
-              "gap": "md",
-              "justify": "between",
-              "type": "stack",
-              "wrap": true
-             },
-             {
-              "children": [],
-              "gap": "none",
-              "type": "stack"
-             }
-            ],
-            [
-             "if",
-             false,
-             {
-              "children": [
-               {
-                "className": "w-full max-w-md",
-                "clearable": true,
-                "event": "REFETCH_QUERY",
-                "placeholder": [
-                 "i18n/t",
-                 "std-calendar:search"
-                ],
-                "type": "search-input"
-               }
-              ],
-              "direction": "horizontal",
-              "gap": "sm",
-              "type": "stack"
-             },
-             {
-              "children": [],
-              "gap": "none",
-              "type": "stack"
-             }
-            ],
-            [
-             "if",
-             [
-              ">",
-              [
-               "array/len",
-               "@config.filters"
-              ],
-              0
-             ],
-             {
-              "children": [
-               {
-                "entity": "CalendarEvent",
-                "event": "REFETCH_FILTER",
-                "filters": [],
-                "look": "toolbar",
-                "type": "filter-group"
-               }
-              ],
-              "direction": "horizontal",
-              "gap": "sm",
-              "type": "stack"
-             },
-             {
-              "children": [],
-              "gap": "none",
-              "type": "stack"
-             }
-            ],
-            [
-             "if",
-             false,
-             {
-              "type": "divider"
-             },
-             {
-              "children": [],
-              "gap": "none",
-              "type": "stack"
-             }
-            ],
-            {
-             "className": "w-full",
-             "dayWindow": 7,
-             "events": [
-              "array/filter",
-              "@payload.data",
-              [
-               "fn",
-               "item",
-               true
-              ]
-             ],
-             "onEventClick": "CALENDAR_EVENT_OPENED",
-             "renderItem": [
-              "fn",
-              "item",
-              {
-               "content": "@item.name",
-               "type": "typography",
-               "variant": "small"
-              }
-             ],
-             "startField": "date",
-             "swipeLeftEvent": "CALENDAR_NEXT_WEEK",
-             "swipeRightEvent": "CALENDAR_PREV_WEEK",
-             "type": "calendar-grid",
-             "weekStart": "@entity.weekAnchor"
-            }
-           ],
-           "direction": "vertical",
-           "gap": "md",
-           "type": "stack"
-          }
-         ],
-         [
-          "render-ui",
-          "main",
-          {
-           "children": [
-            [
-             "if",
-             false,
-             {
-              "align": "center",
-              "children": [
-               {
-                "align": "center",
-                "children": [
-                 {
-                  "name": "calendar",
-                  "size": "xl",
-                  "type": "icon"
-                 },
-                 {
-                  "content": [
-                   "i18n/t",
-                   "std-calendar:calendar"
-                  ],
-                  "type": "typography",
-                  "variant": "h2"
-                 }
-                ],
-                "direction": "horizontal",
-                "gap": "sm",
-                "type": "stack"
-               },
-               {
-                "onSelect": "SELECT_DAY",
-                "selected": "@entity.selectedRange",
-                "type": "date-range-selector"
-               }
-              ],
-              "direction": "horizontal",
-              "gap": "md",
-              "justify": "between",
-              "type": "stack",
-              "wrap": true
-             },
-             {
-              "children": [],
-              "gap": "none",
-              "type": "stack"
-             }
-            ],
-            [
-             "if",
-             false,
-             {
-              "children": [
-               {
-                "className": "w-full max-w-md",
-                "clearable": true,
-                "event": "REFETCH_QUERY",
-                "placeholder": [
-                 "i18n/t",
-                 "std-calendar:search"
-                ],
-                "type": "search-input"
-               }
-              ],
-              "direction": "horizontal",
-              "gap": "sm",
-              "type": "stack"
-             },
-             {
-              "children": [],
-              "gap": "none",
-              "type": "stack"
-             }
-            ],
-            [
-             "if",
-             [
-              ">",
-              [
-               "array/len",
-               "@config.filters"
-              ],
-              0
-             ],
-             {
-              "children": [
-               {
-                "entity": "CalendarEvent",
-                "event": "REFETCH_FILTER",
-                "filters": [],
-                "look": "toolbar",
-                "type": "filter-group"
-               }
-              ],
-              "direction": "horizontal",
-              "gap": "sm",
-              "type": "stack"
-             },
-             {
-              "children": [],
-              "gap": "none",
-              "type": "stack"
-             }
-            ],
-            [
-             "if",
-             false,
-             {
-              "type": "divider"
-             },
-             {
-              "children": [],
-              "gap": "none",
-              "type": "stack"
-             }
-            ],
-            {
-             "events": [
-              "array/filter",
-              "@payload.data",
-              [
-               "fn",
-               "item",
-               true
-              ]
-             ],
-             "onEventClick": "CALENDAR_EVENT_OPENED",
-             "renderItem": [
-              "fn",
-              "item",
-              {
-               "content": "@item.name",
-               "type": "typography",
-               "variant": "small"
-              }
-             ],
-             "span": "@entity.selectedRange",
-             "startField": "date",
-             "type": "calendar-grid"
-            },
-            {
-             "type": "divider"
-            },
-            {
-             "content": [
-              "i18n/t",
-              "std-calendar:upcomingEvents"
-             ],
-             "type": "typography",
-             "variant": "h4"
-            },
-            {
-             "entity": [
-              "array/sort",
-              [
-               "array/filter",
-               "@payload.data",
-               [
-                "fn",
-                "item",
-                [
-                 "and",
-                 true,
-                 [
-                  "validate/required",
-                  [
-                   "object/get",
-                   "@item",
-                   "date"
-                  ]
-                 ],
-                 [
-                  "not",
-                  [
-                   "time/isBefore",
-                   [
-                    "time/toDate",
-                    [
-                     "object/get",
-                     "@item",
-                     "date"
-                    ]
-                   ],
-                   [
-                    "time/toDate",
-                    [
-                     "time/now"
-                    ]
-                   ]
-                  ]
-                 ]
-                ]
-               ]
-              ],
-              "date",
-              "asc"
-             ],
-             "fields": [],
-             "itemActions": [
-              "array/filter",
-              "@config.agendaItemActions",
-              [
-               "fn",
-               "action",
-               [
-                "or",
-                [
-                 "=",
-                 [
-                  "array/len",
-                  [
-                   "object/get",
-                   "@action",
-                   "roles",
-                   []
-                  ]
-                 ],
-                 0
-                ],
-                [
-                 "array/includes",
-                 [
-                  "object/get",
-                  "@action",
-                  "roles",
-                  []
-                 ],
-                 ""
-                ]
-               ]
-              ]
-             ],
-             "look": "dense",
-             "itemClickEvent": "CALENDAR_EVENT_OPENED",
-             "type": "data-list"
-            }
-           ],
-           "direction": "vertical",
-           "gap": "lg",
-           "type": "stack"
-          }
-         ]
-        ]
-       }
-      ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "control-the-default-row-when-keeps-every-row",
-   "note": "control: left at its default true, every look filters by true and so keeps every loaded row",
-   "config": {},
-   "entity": {
-    "id": "c",
-    "selectedRange": "month"
-   },
-   "steps": [
-    {
-     "trait": "CalendarEventCalendar",
-     "from": "loading",
-     "event": "CalendarEventLoaded",
-     "payload": {
-      "data": [
-       {
-        "id": "1",
-        "name": "a",
-        "status": "active",
-        "date": "2026-12-05T09:00:00.000Z"
-       }
-      ],
-      "totalCount": 1
-     },
-     "expect": {
-      "fired": true,
-      "state": "month-view",
-      "effects": [
-       {
-        "type": "if",
-        "arg0": [
-         "=",
-         "month",
-         "agenda-list"
-        ],
-        "arg1": [
-         "render-ui",
-         "main",
-         {
-          "children": [
-           [
-            "if",
-            true,
-            {
-             "align": "center",
-             "children": [
-              {
-               "align": "center",
-               "children": [
-                {
-                 "className": "hidden @sm:block",
-                 "name": "list",
-                 "size": "xl",
-                 "type": "icon"
-                },
-                {
-                 "className": "text-xl @md:text-3xl",
-                 "content": [
-                  "i18n/t",
-                  "std-calendar:calendar"
-                 ],
-                 "type": "typography",
-                 "variant": "h2"
-                }
-               ],
-               "direction": "horizontal",
-               "gap": "sm",
-               "type": "stack"
-              },
-              {
-               "onSelect": "SELECT_DAY",
-               "selected": "@entity.selectedRange",
-               "type": "date-range-selector"
-              }
-             ],
-             "direction": "horizontal",
-             "gap": "md",
-             "justify": "between",
-             "type": "stack",
-             "wrap": true
-            },
-            {
-             "children": [],
-             "gap": "none",
-             "type": "stack"
-            }
-           ],
-           [
-            "if",
-            false,
-            {
-             "children": [
-              {
-               "className": "w-full max-w-md",
-               "clearable": true,
-               "event": "REFETCH_QUERY",
-               "placeholder": [
-                "i18n/t",
-                "std-calendar:search"
-               ],
-               "type": "search-input"
-              }
-             ],
-             "direction": "horizontal",
-             "gap": "sm",
-             "type": "stack"
-            },
-            {
-             "children": [],
-             "gap": "none",
-             "type": "stack"
-            }
-           ],
-           [
-            "if",
-            [
-             ">",
-             [
-              "array/len",
-              "@config.filters"
-             ],
-             0
-            ],
-            {
-             "children": [
-              {
-               "entity": "CalendarEvent",
-               "event": "REFETCH_FILTER",
-               "filters": [],
-               "look": "toolbar",
-               "type": "filter-group"
-              }
-             ],
-             "direction": "horizontal",
-             "gap": "sm",
-             "type": "stack"
-            },
-            {
-             "children": [],
-             "gap": "none",
-             "type": "stack"
-            }
-           ],
-           [
-            "if",
-            true,
-            {
-             "type": "divider"
-            },
-            {
-             "children": [],
-             "gap": "none",
-             "type": "stack"
-            }
-           ],
-           {
-            "entity": [
-             "array/filter",
-             "@payload.data",
-             [
-              "fn",
-              "item",
-              true
-             ]
-            ],
-            "fields": [],
-            "gap": "md",
-            "groupBy": "date",
-            "groupFormat": "date",
-            "itemActions": [
-             "array/filter",
-             "@config.agendaItemActions",
-             [
-              "fn",
-              "action",
-              [
-               "or",
-               [
-                "=",
-                [
-                 "array/len",
-                 [
-                  "object/get",
-                  "@action",
-                  "roles",
-                  []
-                 ]
-                ],
-                0
-               ],
-               [
-                "array/includes",
-                [
-                 "object/get",
-                 "@action",
-                 "roles",
-                 []
-                ],
-                ""
-               ]
-              ]
-             ]
-            ],
-            "renderItem": [
-             "fn",
-             "item",
-             {
-              "children": [
-               {
-                "align": "start",
-                "children": [
-                 {
-                  "align": "center",
-                  "children": [
-                   {
-                    "color": "muted",
-                    "content": "@item.time",
-                    "format": "time",
-                    "type": "typography",
-                    "variant": "overline"
-                   },
-                   {
-                    "className": "hidden @sm:block",
-                    "color": "muted",
-                    "name": "clock",
-                    "size": "sm",
-                    "type": "icon"
-                   }
-                  ],
-                  "className": "w-14 @sm:w-16 shrink-0",
-                  "direction": "vertical",
-                  "gap": "xs",
-                  "type": "stack"
-                 },
-                 {
-                  "className": "hidden @sm:block",
-                  "orientation": "vertical",
-                  "type": "divider"
-                 },
-                 {
-                  "children": [
-                   {
-                    "align": "center",
-                    "children": [
-                     {
-                      "className": "min-w-0 flex-1 basis-full @sm:basis-auto text-base @sm:text-xl line-clamp-2 break-words",
-                      "content": "@item.name",
-                      "type": "typography",
-                      "variant": "h4",
-                      "weight": "medium"
-                     },
-                     {
-                      "className": "shrink-0 whitespace-nowrap",
-                      "label": "@item.status",
-                      "size": "sm",
-                      "type": "badge",
-                      "variant": "default"
-                     }
-                    ],
-                    "direction": "horizontal",
-                    "gap": "sm",
-                    "justify": "between",
-                    "type": "stack",
-                    "wrap": true
-                   },
-                   {
-                    "className": "truncate",
-                    "color": "muted",
-                    "content": "@item.description",
-                    "type": "typography",
-                    "variant": "body2"
-                   }
-                  ],
-                  "className": "flex-1 min-w-0",
-                  "direction": "vertical",
-                  "gap": "xs",
-                  "type": "stack"
-                 }
-                ],
-                "className": "flex-col @sm:flex-row",
-                "direction": "horizontal",
-                "gap": "md",
-                "type": "stack"
-               }
-              ],
-              "look": "flat-bordered",
-              "padding": "md",
-              "type": "card"
-             }
-            ],
-            "surface": "none",
-            "itemClickEvent": "CALENDAR_EVENT_OPENED",
-            "type": "data-list",
-            "variant": "default"
-           }
-          ],
-          "className": "w-full p-card-md @container",
-          "direction": "vertical",
-          "gap": "lg",
-          "type": "stack"
-         }
-        ],
-        "arg2": [
-         "if",
-         [
-          "=",
-          "month",
-          "week-timeline"
-         ],
-         [
-          "render-ui",
-          "main",
-          {
-           "children": [
-            [
-             "if",
-             true,
-             {
-              "align": "center",
-              "children": [
-               {
-                "align": "center",
-                "children": [
-                 {
-                  "name": "calendar",
-                  "size": "xl",
-                  "type": "icon"
-                 },
-                 {
-                  "content": [
-                   "i18n/t",
-                   "std-calendar:calendar"
-                  ],
-                  "type": "typography",
-                  "variant": "h2"
-                 }
-                ],
-                "direction": "horizontal",
-                "gap": "sm",
-                "type": "stack"
-               },
-               {
-                "align": "center",
-                "children": [
-                 {
-                  "action": "CALENDAR_PREV_WEEK",
-                  "icon": "chevron-left",
-                  "label": [
-                   "i18n/t",
-                   "std-calendar:previousWeek"
-                  ],
-                  "type": "button",
-                  "variant": "ghost"
-                 },
-                 {
-                  "color": "muted",
-                  "content": [
-                   "if",
-                   [
-                    "=",
-                    "@entity.weekAnchor",
-                    null
-                   ],
-                   "",
-                   [
-                    "time/format-locale",
-                    "@entity.weekAnchor",
-                    "date"
-                   ]
-                  ],
-                  "type": "typography",
-                  "variant": "caption"
-                 },
-                 {
-                  "action": "CALENDAR_NEXT_WEEK",
-                  "icon": "chevron-right",
-                  "label": [
-                   "i18n/t",
-                   "std-calendar:nextWeek"
-                  ],
-                  "type": "button",
-                  "variant": "ghost"
-                 }
-                ],
-                "direction": "horizontal",
-                "gap": "xs",
-                "type": "stack"
-               }
-              ],
-              "direction": "horizontal",
-              "gap": "md",
-              "justify": "between",
-              "type": "stack",
-              "wrap": true
-             },
-             {
-              "children": [],
-              "gap": "none",
-              "type": "stack"
-             }
-            ],
-            [
-             "if",
-             false,
-             {
-              "children": [
-               {
-                "className": "w-full max-w-md",
-                "clearable": true,
-                "event": "REFETCH_QUERY",
-                "placeholder": [
-                 "i18n/t",
-                 "std-calendar:search"
-                ],
-                "type": "search-input"
-               }
-              ],
-              "direction": "horizontal",
-              "gap": "sm",
-              "type": "stack"
-             },
-             {
-              "children": [],
-              "gap": "none",
-              "type": "stack"
-             }
-            ],
-            [
-             "if",
-             [
-              ">",
-              [
-               "array/len",
-               "@config.filters"
-              ],
-              0
-             ],
-             {
-              "children": [
-               {
-                "entity": "CalendarEvent",
-                "event": "REFETCH_FILTER",
-                "filters": [],
-                "look": "toolbar",
-                "type": "filter-group"
-               }
-              ],
-              "direction": "horizontal",
-              "gap": "sm",
-              "type": "stack"
-             },
-             {
-              "children": [],
-              "gap": "none",
-              "type": "stack"
-             }
-            ],
-            [
-             "if",
-             true,
-             {
-              "type": "divider"
-             },
-             {
-              "children": [],
-              "gap": "none",
-              "type": "stack"
-             }
-            ],
-            {
-             "className": "w-full",
-             "dayWindow": 7,
-             "events": [
-              "array/filter",
-              "@payload.data",
-              [
-               "fn",
-               "item",
-               true
-              ]
-             ],
-             "onEventClick": "CALENDAR_EVENT_OPENED",
-             "renderItem": [
-              "fn",
-              "item",
-              {
-               "content": "@item.name",
-               "type": "typography",
-               "variant": "small"
-              }
-             ],
-             "startField": "date",
-             "swipeLeftEvent": "CALENDAR_NEXT_WEEK",
-             "swipeRightEvent": "CALENDAR_PREV_WEEK",
-             "type": "calendar-grid",
-             "weekStart": "@entity.weekAnchor"
-            }
-           ],
-           "direction": "vertical",
-           "gap": "md",
-           "type": "stack"
-          }
-         ],
-         [
-          "render-ui",
-          "main",
-          {
-           "children": [
-            [
-             "if",
-             true,
-             {
-              "align": "center",
-              "children": [
-               {
-                "align": "center",
-                "children": [
-                 {
-                  "name": "calendar",
-                  "size": "xl",
-                  "type": "icon"
-                 },
-                 {
-                  "content": [
-                   "i18n/t",
-                   "std-calendar:calendar"
-                  ],
-                  "type": "typography",
-                  "variant": "h2"
-                 }
-                ],
-                "direction": "horizontal",
-                "gap": "sm",
-                "type": "stack"
-               },
-               {
-                "onSelect": "SELECT_DAY",
-                "selected": "@entity.selectedRange",
-                "type": "date-range-selector"
-               }
-              ],
-              "direction": "horizontal",
-              "gap": "md",
-              "justify": "between",
-              "type": "stack",
-              "wrap": true
-             },
-             {
-              "children": [],
-              "gap": "none",
-              "type": "stack"
-             }
-            ],
-            [
-             "if",
-             false,
-             {
-              "children": [
-               {
-                "className": "w-full max-w-md",
-                "clearable": true,
-                "event": "REFETCH_QUERY",
-                "placeholder": [
-                 "i18n/t",
-                 "std-calendar:search"
-                ],
-                "type": "search-input"
-               }
-              ],
-              "direction": "horizontal",
-              "gap": "sm",
-              "type": "stack"
-             },
-             {
-              "children": [],
-              "gap": "none",
-              "type": "stack"
-             }
-            ],
-            [
-             "if",
-             [
-              ">",
-              [
-               "array/len",
-               "@config.filters"
-              ],
-              0
-             ],
-             {
-              "children": [
-               {
-                "entity": "CalendarEvent",
-                "event": "REFETCH_FILTER",
-                "filters": [],
-                "look": "toolbar",
-                "type": "filter-group"
-               }
-              ],
-              "direction": "horizontal",
-              "gap": "sm",
-              "type": "stack"
-             },
-             {
-              "children": [],
-              "gap": "none",
-              "type": "stack"
-             }
-            ],
-            [
-             "if",
-             true,
-             {
-              "type": "divider"
-             },
-             {
-              "children": [],
-              "gap": "none",
-              "type": "stack"
-             }
-            ],
-            {
-             "events": [
-              "array/filter",
-              "@payload.data",
-              [
-               "fn",
-               "item",
-               true
-              ]
-             ],
-             "onEventClick": "CALENDAR_EVENT_OPENED",
-             "renderItem": [
-              "fn",
-              "item",
-              {
-               "content": "@item.name",
-               "type": "typography",
-               "variant": "small"
-              }
-             ],
-             "span": "@entity.selectedRange",
-             "startField": "date",
-             "type": "calendar-grid"
-            },
-            {
-             "type": "divider"
-            },
-            {
-             "content": [
-              "i18n/t",
-              "std-calendar:upcomingEvents"
-             ],
-             "type": "typography",
-             "variant": "h4"
-            },
-            {
-             "entity": [
-              "array/sort",
-              [
-               "array/filter",
-               "@payload.data",
-               [
-                "fn",
-                "item",
-                [
-                 "and",
-                 true,
-                 [
-                  "validate/required",
-                  [
-                   "object/get",
-                   "@item",
-                   "date"
-                  ]
-                 ],
-                 [
-                  "not",
-                  [
-                   "time/isBefore",
-                   [
-                    "time/toDate",
-                    [
-                     "object/get",
-                     "@item",
-                     "date"
-                    ]
-                   ],
-                   [
-                    "time/toDate",
-                    [
-                     "time/now"
-                    ]
-                   ]
-                  ]
-                 ]
-                ]
-               ]
-              ],
-              "date",
-              "asc"
-             ],
-             "fields": [],
-             "itemActions": [
-              "array/filter",
-              "@config.agendaItemActions",
-              [
-               "fn",
-               "action",
-               [
-                "or",
-                [
-                 "=",
-                 [
-                  "array/len",
-                  [
-                   "object/get",
-                   "@action",
-                   "roles",
-                   []
-                  ]
-                 ],
-                 0
-                ],
-                [
-                 "array/includes",
-                 [
-                  "object/get",
-                  "@action",
-                  "roles",
-                  []
-                 ],
-                 ""
-                ]
-               ]
-              ]
-             ],
-             "look": "dense",
-             "itemClickEvent": "CALENDAR_EVENT_OPENED",
-             "type": "data-list"
-            }
-           ],
-           "direction": "vertical",
-           "gap": "lg",
-           "type": "stack"
-          }
-         ]
-        ]
-       }
-      ]
-     }
-    }
-   ]
-  }
- ]
+  ]
 }

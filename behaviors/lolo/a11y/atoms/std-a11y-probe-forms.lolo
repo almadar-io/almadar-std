@@ -41,8 +41,7 @@ orbital FormsOrbital {
       INIT -> idle
       PAGE_MEASURED -> stimulating when (and (= @payload.key (str/concat @entity.runKey ":inventory")) (!= (json/parse @payload.json FormsInventory) null) (array/some (let ((m (json/parse @payload.json FormsInventory))) @m.controls) (fn c (and (not @c.hidden) (not @c.disabled)))))
         (set @entity.controls (let ((m (json/parse @payload.json FormsInventory))) (array/filter @m.controls (fn c (and (not @c.hidden) (not @c.disabled))))))
-        (set @entity.findings (array/concat
-          (array/map (array/filter @entity.controls (fn c (and (= @c.labelledby "") (= @c.ariaLabel "") (= @c.labels "") (= @c.title "")))) (fn c (let ((d (array/find @config.catalog (fn r (= @r.key "form-label"))))) {
+        (set @entity.findings (array/reduce (array/filter @entity.controls (fn c (and (array/includes @config.autocompleteTypes @c.type) (= @c.autocomplete "")))) (array/reduce (array/filter @entity.controls (fn c (and (= @c.labelledby "") (= @c.ariaLabel "") (= @c.labels "") (= @c.title "")))) [] (fn (acc c) (array/append @acc (let ((d (array/find @config.catalog (fn r (= @r.key "form-label"))))) {
             id: (str/concat @entity.pageUrl "#form-label#" @c.selector),
             pageUrl: @entity.pageUrl,
             rule: "form-label",
@@ -55,8 +54,7 @@ orbital FormsOrbital {
             snippet: @c.snippet,
             evidence: "",
             count: 1
-          })))
-          (array/map (array/filter @entity.controls (fn c (and (array/includes @config.autocompleteTypes @c.type) (= @c.autocomplete "")))) (fn c (let ((d (array/find @config.catalog (fn r (= @r.key "autocomplete-missing"))))) {
+          })))) (fn (acc c) (array/append @acc (let ((d (array/find @config.catalog (fn r (= @r.key "autocomplete-missing"))))) {
             id: (str/concat @entity.pageUrl "#autocomplete-missing#" @c.selector),
             pageUrl: @entity.pageUrl,
             rule: "autocomplete-missing",
@@ -94,9 +92,7 @@ orbital FormsOrbital {
     state reading {
       INIT -> idle
       PAGE_MEASURED -> restoring when (and (= @payload.key (str/concat @entity.runKey ":read")) (!= (json/parse @payload.json FormsRead) null) (not (let ((m (json/parse @payload.json FormsRead))) @m.lost)))
-        (set @entity.findings (let ((m (json/parse @payload.json FormsRead))) (array/concat
-          @entity.findings
-          (array/map (array/filter @m.controls (fn c (and (or (= @c.ariaInvalid "true") (!= @c.borderBefore @c.borderAfter) (!= @c.colorBefore @c.colorAfter)) (= @c.describedText "") (= @c.errorText "") (not (array/some @m.appeared (fn a (and (!= @a.form "") (= @a.form @c.form)))))))) (fn c (let ((colour (or (!= @c.borderBefore @c.borderAfter) (!= @c.colorBefore @c.colorAfter) (!= @c.borderAfter @c.borderRef) (!= @c.styleAfter @c.styleRef) (!= @c.colorAfter @c.colorRef)))) (let ((d (array/find @config.catalog (fn r (= @r.key (if @colour "form-error-colour" "form-error-not-identified")))))) {
+        (set @entity.findings (let ((m (json/parse @payload.json FormsRead))) (array/reduce (array/filter @m.appeared (fn a (and (not @a.live) (not @a.referenced)))) (array/reduce (array/filter @m.controls (fn c (and (or (= @c.ariaInvalid "true") (!= @c.borderBefore @c.borderAfter) (!= @c.colorBefore @c.colorAfter)) (= @c.describedText "") (= @c.errorText "") (not (array/some @m.appeared (fn a (and (!= @a.form "") (= @a.form @c.form)))))))) @entity.findings (fn (acc c) (array/append @acc (let ((colour (or (!= @c.borderBefore @c.borderAfter) (!= @c.colorBefore @c.colorAfter) (!= @c.borderAfter @c.borderRef) (!= @c.styleAfter @c.styleRef) (!= @c.colorAfter @c.colorRef)))) (let ((d (array/find @config.catalog (fn r (= @r.key (if @colour "form-error-colour" "form-error-not-identified")))))) {
             id: (str/concat @entity.pageUrl "#" (if @colour "form-error-colour" "form-error-not-identified") "#" @c.selector),
             pageUrl: @entity.pageUrl,
             rule: (if @colour "form-error-colour" "form-error-not-identified"),
@@ -109,8 +105,7 @@ orbital FormsOrbital {
             snippet: @c.snippet,
             evidence: "",
             count: 1
-          }))))
-          (array/map (array/filter @m.appeared (fn a (and (not @a.live) (not @a.referenced)))) (fn a (let ((d (array/find @config.catalog (fn r (= @r.key "form-error-not-announced"))))) {
+          }))))) (fn (acc a) (array/append @acc (let ((d (array/find @config.catalog (fn r (= @r.key "form-error-not-announced"))))) {
             id: (str/concat @entity.pageUrl "#form-error-not-announced#" @a.selector),
             pageUrl: @entity.pageUrl,
             rule: "form-error-not-announced",

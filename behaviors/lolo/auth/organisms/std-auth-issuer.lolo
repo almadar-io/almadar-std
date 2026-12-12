@@ -2,7 +2,7 @@ app std-auth-issuer [
   version: "1.0.0",
   inbound: ["google", "password-sign-up", "password-sign-in", "link-send", "link-complete", "password-set", "refresh", "sign-out", "jwks", "oauth-register", "oauth-code", "oauth-token", "persona-sign-in"],
   env: [],
-  net: { "www.googleapis.com:443": [tcp], "api.resend.com:443": [tcp] },
+  net: { "www.googleapis.com:443": [tcp], "api.resend.com:443": [tcp], "api.sendgrid.com:443": [tcp] },
   egress: ["https://www.googleapis.com", "https://api.resend.com"],
   description: "std-auth-issuer — the sign-in issuer that replaces Firebase Auth: it turns a Google ID token, an email and password, or a one-time email link into a session an app verifies with std-bearer-verify in OIDC mode. Every route is an inbound hook (POST /api/hooks/<name>) and every body and answer is JSON. A session answer is { idToken, refreshToken, expiresIn: 3600, user: { uid, email, emailVerified, name?, picture? } }; the idToken is an ES256 JWT with kid from the keyId knob and claims iss (the issuer knob), aud (the app id), sub (the account id), email, email_verified, name?, picture?, auth_time, iat and exp = iat + 3600, signed by the kernel with the credential the signingKey knob names, inline in the one step that decides the claims (the arm that hears the refresh token minted), reachable only through the request arms that set the account it names; no event a client can send reaches a signing or account-writing step (G-CROSS-959): every hook event is inbound-only, every other step runs on a completion or an internal emit, and the mail, token and bearer traits are composed with their listens restated so none of their events is a declared input. Hooks: google { app, idToken } verifies the Google ID token (issuer https://accounts.google.com, audience the googleClientId knob or one of the googleNativeClientIds knob) through a second composed std-bearer-verify, then finds the account by Google sub, else by the verified email, else creates it; password-sign-up { app, email, password, name? } answers 409 email-taken for an existing email; password-sign-in { app, email, password } answers 401 wrong-credentials for an unknown email, an account with no password or a wrong password, and 403 password-reset-required, after mailing a set-password link, for an imported account whose passwordResetRequired is set; link-send { app, email, continueUrl } always answers 200 { sent: true } and mails <continueUrl>?authCode=<code>&email=<email> (continueUrl must equal one of the app's origins or continue it past a /, ? or #); link-complete { app, email, code } signs in, creating the account verified if none; password-set { app, email, code, password } takes a set-password code, sets the password, clears passwordResetRequired and signs in; refresh { app, refreshToken } rotates the refresh token (the old one is spent, 401 invalid-refresh-token when expired, reused or revoked); sign-out { refreshToken } spends it and always answers 200 { ok: true }; jwks answers { keys } with the public key of the signing key, which the keyX, keyY and keyId knobs carry. A code is a std-opaque-token of 15 minutes and spends on use; a refresh token is one of 30 days. Passwords are hashed with scrypt (N 16384, r 8, p 1, 32 bytes, the salt credential the salt knob names) over the lower-cased email, a colon and the password, so no plain password is kept and equal passwords give different hashes per account. The app must be listed in the apps knob, else 400 unknown-app. One request is in flight at a time: another answers 503 busy. The account store is the composing program's binding; the program declares the store, the HTTP server and the email credential RESEND_API_KEY."
 ]
@@ -32,6 +32,26 @@ type OAuthVerifyFailure = { error : string!, kind : string! }
 type OAuthForm = Map string string
 
 orbital AuthIssuerOrbital {
+  entity IssuerRun [runtime] {
+    id : string!
+    flow : string @description "The hook in flight." = ""
+    app : string @description "The app id the request names, the token audience." = ""
+    uid : string @description "The account the session is for." = ""
+    email : string @description "The lower-cased email the request names." = ""
+    emailVerified : boolean @description "Whether the account's email is proven." = false
+    name : string @description "The display name." = ""
+    picture : string @description "The picture URL." = ""
+    googleSub : string @description "The Google sub of a Google sign-in." = ""
+    attempt : string @description "The scrypt hash of the password the request carried." = ""
+    password : string @description "The password the request carried, held only while its row is in flight; the row is dropped when it answers." = ""
+    requestId : number @description "The request number the Google verifier answers under." = 0
+    seq : number @description "On the hook's own frame: the last request number issued; each request gets its own row, r<seq>." = 0
+    continueUrl : string @description "Where a link sends the person back to." = ""
+    clientId : string @description "An oauth request: the client id." = ""
+    redirectUri : string @description "An oauth request: the redirect URI." = ""
+    verifier : string @description "An oauth token request: the PKCE code verifier, held only while its row is in flight." = ""
+  }
+
   entity AuthAccount [persistent: auth_accounts] {
     @read server "Accounts are read by the issuer's own traits, server side, to sign a person in; no visitor lists them."
     @create none "The issuer writes accounts as the program, server side, after it has verified who is signing in."
@@ -78,30 +98,12 @@ orbital AuthIssuerOrbital {
     app : string @description "The app the token was issued for." = ""
   }
 
-  entity IssuerRun [runtime] {
-    id : string!
-    flow : string @description "The hook in flight." = ""
-    app : string @description "The app id the request names, the token audience." = ""
-    uid : string @description "The account the session is for." = ""
-    email : string @description "The lower-cased email the request names." = ""
-    emailVerified : boolean @description "Whether the account's email is proven." = false
-    name : string @description "The display name." = ""
-    picture : string @description "The picture URL." = ""
-    googleSub : string @description "The Google sub of a Google sign-in." = ""
-    attempt : string @description "The scrypt hash of the password the request carried." = ""
-    password : string @description "The password the request carried, held only while its row is in flight; the row is dropped when it answers." = ""
-    requestId : number @description "The request number the Google verifier answers under." = 0
-    seq : number @description "On the hook's own frame: the last request number issued; each request gets its own row, r<seq>." = 0
-    continueUrl : string @description "Where a link sends the person back to." = ""
-    clientId : string @description "An oauth request: the client id." = ""
-    redirectUri : string @description "An oauth request: the redirect URI." = ""
-    verifier : string @description "An oauth token request: the PKCE code verifier, held only while its row is in flight." = ""
-  }
-
   trait AuthIssuer -> IssuerRun {
     initial: idle
 
     state idle {
+      MAIL_FAILED -> idle
+        (log (str/concat "auth-issuer.mail-failed: " (default @payload.code "unknown")) warn)
       INIT -> idle
 
       JWKS_CALLED -> idle
@@ -913,6 +915,12 @@ orbital AuthIssuerOrbital {
         id : string!
         expiresAt : instant
       }
+      Mailer.EMAIL_SEND_FAILED -> MAIL_FAILED per @payload.key when (!= (default ?key "") "")
+      MAIL_FAILED {
+        key : string
+        code : string
+        message : string!
+      }
       CodeMint.TOKEN_REFUSED -> CODE_MINT_REFUSED per @payload.key
       CODE_MINT_REFUSED {
         key : string!
@@ -1075,13 +1083,13 @@ orbital AuthIssuerOrbital {
         @description "How long a refresh token works: 30 days."
         @tier "policy"
       codeMinutes : number = 900000
+        @label "Email code lifetime, milliseconds"
+        @description "How long a sign-in or set-password code works: 15 minutes."
+        @tier "policy"
       oauthCodeMs : number = 600000
         @description "How long an OAuth authorization code works: 10 minutes."
       oauthRedirectPrefixes : [string] = ["http://localhost:", "http://127.0.0.1:", "http://localhost/", "http://127.0.0.1/"]
         @description "The only redirect URI prefixes an OAuth client may register or be sent to: loopback, for native clients such as coding agents (RFC 8252)."
-        @label "Email code lifetime, milliseconds"
-        @description "How long a sign-in or set-password code works: 15 minutes."
-        @tier "policy"
       signInPath : string = "/login"
         @label "Sign-in page path"
         @description "The path of the apps' sign-in page: a set-password link opens it on the origin the sign-in request came from, when the app declares that origin."
@@ -1099,6 +1107,13 @@ orbital AuthIssuerOrbital {
 
 
   trait GoogleBearer = Bearer.traits.BearerVerifier {
+    listens {
+      AuthIssuer.GOOGLE_VERIFY -> BEARER_VERIFY per (str/concat "bv-" (default @payload.requestId 0))
+      GoogleBearerKeys.BEARER_KEYS_GIVEN -> BEARER_KEYS_GIVEN per @payload.key
+    }
+  }
+
+  trait GoogleBearerKeys = Bearer.traits.BearerKeys {
     config {
       issuer: "https://accounts.google.com"
       audience: @config.googleClientId
@@ -1107,7 +1122,7 @@ orbital AuthIssuerOrbital {
       keysFormat: "x509"
     }
     listens {
-      AuthIssuer.GOOGLE_VERIFY -> BEARER_VERIFY
+      GoogleBearer.BEARER_KEYS_ASK -> BEARER_KEYS_ASK
       GoogleX509.X509_PARSED -> X509_PARSED
       GoogleX509.X509_REFUSED -> X509_REFUSED
       GoogleHttp.HTTP_REPLIED -> JWKS_RAW
@@ -1129,7 +1144,7 @@ orbital AuthIssuerOrbital {
       serverName: "www.googleapis.com"
     }
     listens {
-      GoogleBearer.BV_GET -> HTTP_SEND
+      GoogleBearerKeys.BV_GET -> HTTP_SEND
       GoogleHttpFrame.FRAME_EVENT -> HC_FRAME_EVENT
       GoogleHttpFrame.FRAME_DRAINED -> HC_DRAINED
       GoogleHttpFrame.FRAME_FAILED -> HC_FRAME_FAILED
@@ -1138,7 +1153,7 @@ orbital AuthIssuerOrbital {
 
   trait GoogleX509 = X509.traits.X509Parse {
     listens {
-      GoogleBearer.X509_PARSE -> X509_PARSE
+      GoogleBearerKeys.X509_PARSE -> X509_PARSE
     }
   }
 
@@ -1202,21 +1217,22 @@ orbital AuthIssuerOrbital {
 
   trait MailerSendgridHttp = Email.traits.EmailSendgridHttp {
     listens {
-      Mailer.EMAIL_HTTP_SEND -> HTTP_SEND with { key: ?key, method: ?method, target: ?target, headers: ?headers, body: ?body, stream: ?stream, host: ?host } when (= ?host "api.sendgrid.com")
+      Mailer.EMAIL_SENDGRID_HTTP_SEND -> HTTP_SEND with { key: ?key, method: ?method, target: ?target, headers: ?headers, body: ?body, stream: ?stream, host: ?host }
       MailerTimeout.TIMED_OUT -> HTTP_CANCEL with { key: ?key } when (= ?key "sendgrid")
     }
   }
 
   trait MailerResendHttp = Email.traits.EmailResendHttp {
     listens {
-      Mailer.EMAIL_HTTP_SEND -> HTTP_SEND with { key: ?key, method: ?method, target: ?target, headers: ?headers, body: ?body, stream: ?stream, host: ?host } when (= ?host "api.resend.com")
+      Mailer.EMAIL_RESEND_HTTP_SEND -> HTTP_SEND with { key: ?key, method: ?method, target: ?target, headers: ?headers, body: ?body, stream: ?stream, host: ?host }
       MailerTimeout.TIMED_OUT -> HTTP_CANCEL with { key: ?key } when (= ?key "resend")
     }
   }
 
   trait MailerTimeout = Email.traits.EmailTimeout {
     listens {
-      Mailer.EMAIL_HTTP_SEND -> START with { key: (as ?key CallKey) }
+      Mailer.EMAIL_SENDGRID_HTTP_SEND -> START with { key: (as ?key CallKey) }
+      Mailer.EMAIL_RESEND_HTTP_SEND -> START with { key: (as ?key CallKey) }
       MailerSendgridHttp.HTTP_REPLIED -> SUCCEEDED with { key: (as ?key CallKey) }
       MailerSendgridHttp.HTTP_FAILED -> FAILED with { key: (as ?key CallKey), error: ?error }
       MailerResendHttp.HTTP_REPLIED -> SUCCEEDED with { key: (as ?key CallKey) }
@@ -1239,5 +1255,5 @@ orbital AuthIssuerOrbital {
       @tier "infra"
   }
 
-  page boot as AuthIssuerStart -> AuthIssuer, GoogleBearer, GoogleHttp, GoogleHttpFrame, GoogleX509, CodeMint, CodeTake, RefreshMint, RefreshTake, Mailer, MailerSendgridHttp, MailerResendHttp, MailerTimeout
+  page boot as AuthIssuerStart -> AuthIssuer, GoogleBearer, GoogleBearerKeys, GoogleHttp, GoogleHttpFrame, GoogleX509, CodeMint, CodeTake, RefreshMint, RefreshTake, Mailer, MailerSendgridHttp, MailerResendHttp, MailerTimeout
 }

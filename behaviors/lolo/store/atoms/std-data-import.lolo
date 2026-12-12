@@ -21,7 +21,9 @@ orbital DataImportOrbital {
 
   entity ImportBatch [persistent: import_batches] {
     @create none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no creator of its own."
-    @read none "This program declares no identity entity, so it has no signed-in viewer to scope reads to: every visitor may read these rows."
+    @read (or (= @user.roster false) (!= @user.role "anonymous"))
+    @update (or (= @user.roster false) (!= @user.role "anonymous"))
+    @delete (or (= @user.roster false) (!= @user.role "anonymous"))
     id : string!
     sourceName : string @description "Free-form name of the upstream source this run imported from." @synonyms "source, origin, provider name" = ""
     status : "uploaded" | "staged" | "confirmed" | "failed" @description "Lifecycle position of the import run." = uploaded
@@ -34,11 +36,13 @@ orbital DataImportOrbital {
 
   entity ImportRow [persistent: import_rows] {
     @create none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no creator of its own."
-    @read none "This program declares no identity entity, so it has no signed-in viewer to scope reads to: every visitor may read these rows."
+    @read (or (= @user.roster false) (!= @user.role "anonymous"))
+    @update none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no updater of its own."
+    @delete none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no deleter of its own."
     id : string!
     batchId : ImportBatch? @description "ImportBatch id this staged row belongs to." @synonyms "batch, import run, parent batch" = null
     rowJson : string @description "The raw parsed CSV row as a JSON string (source shape, pre-mapping). The consumer maps it into its own entity shape after confirm." @synonyms "row, raw row, staged row, record json" = "{}"
-    status : "staged" | "imported" | "failed" @description "staged = awaiting confirm; imported = the consumer persisted it into the target entity; failed = rejected." = staged
+    status : "staged" | "imported" | "failed" @update server "written by this atom's own MARK_IMPORTED step for the consumer that applied the rows, the only writer of this field" @description "staged = awaiting confirm; imported = the consumer applied it to its target entity and asked this atom to mark it; failed = rejected." = staged
     createdAt : instant! @description "When the row was staged; set on every staged row." @synonyms "staged at, staged time"
   }
 
@@ -532,5 +536,82 @@ orbital DataImportOrbital {
     }
   }
 
-  page "/data-import" as DataImportPage -> DataImportLifecycle, ImportRowRetention
+  trait DataImportMark -> @rebindable ImportBatch {
+    initial: idle
+
+    state idle {
+      ;; The mark half: the consumer that applied IMPORT_ROWS_PARSED asks this
+      ;; atom to flip the batch's staged rows to imported. Only rows of this
+      ;; batch are touched; a batch with nothing left to mark answers
+      ;; IMPORT_MARKED with marked 0.
+      MARK_IMPORTED -> idle
+        (set @entity.id ?batchId)
+        (fetch ImportRow {
+          filter: { batchId: ?batchId }
+          limit: @config.maxRows
+          emit: { failure: IMPORT_MARK_FAILED, success: IMPORT_MARK_ROWS_FETCHED }
+        })
+      IMPORT_MARK_ROWS_FETCHED -> idle when (> ?totalCount (array/len ?data))
+        (emit IMPORT_MARK_FAILED { error: (str/concat "ImportRow has " ?totalCount " rows for this batch, over the maxRows cap of " @config.maxRows ", nothing was marked") })
+      IMPORT_MARK_ROWS_FETCHED -> idle
+        (let ((open (array/filter ?data (fn row (and (= (object/get @row "batchId") @entity.id) (!= (object/get @row "status") "imported"))))))
+          (if (= (array/len @open) 0)
+            (emit IMPORT_MARKED { batchId: @entity.id, marked: 0 })
+            (persist batch (array/map @open (fn row ["update" "ImportRow" (object/get @row "id") { status: imported }])) {
+              emit: { failure: IMPORT_MARK_FAILED, success: IMPORT_ROWS_MARKED }
+            })))
+      IMPORT_ROWS_MARKED -> idle
+        (emit IMPORT_MARKED { batchId: @entity.id, marked: ?totalCount })
+      IMPORT_MARK_FAILED -> idle
+        (notify error (str/concat (i18n/t "couldntUpdateStatus") " — " (default ?error "")))
+    }
+
+    emits {
+      IMPORT_MARK_ROWS_FETCHED {
+        data : [ImportRow]!
+        totalCount : number!
+      }
+        @description "import_rows collection-fetch success on MARK_IMPORTED — the atom keeps this batch's rows not yet imported (self-loop only)"
+        @tier "secondary"
+      IMPORT_ROWS_MARKED {
+        totalCount : number!
+        completedCount : number
+      }
+        @description "import_rows bulk update success on MARK_IMPORTED — the atom answers IMPORT_MARKED (self-loop only)"
+        @tier "secondary"
+      IMPORT_MARKED -> external {
+        batchId : string!
+        marked : number!
+      }
+        @description "The batch's staged rows were flipped to imported at the consumer's request; marked counts the rows flipped (0 when none were left)."
+        @synonyms "rows marked, import marked, mark imported done"
+        @tier "domain"
+      IMPORT_MARK_FAILED {
+        error : string
+        code : string
+      }
+        @description "Marking the batch's rows imported failed (fetch, bulk update, or over the maxRows cap); the rows stay as they were and the consumer may ask again."
+        @synonyms "mark failed, mark rejected"
+        @tier "domain"
+    }
+
+    listens {
+      MARK_IMPORTED {
+        batchId : string!
+      }
+        @description "The consumer applied IMPORT_ROWS_PARSED to its target entity and asks this atom to mark the batch's staged rows imported; answered by IMPORT_MARKED or IMPORT_MARK_FAILED."
+        @synonyms "mark imported, rows applied, import applied"
+        @tier "domain"
+    }
+
+    config {
+      stepOwner : "viewer" | "program" | "row" = program
+      maxRows : number = 10000
+        @label "Staged rows per import"
+        @description "Most staged rows one batch may mark imported in one step; a batch with more is refused and nothing is marked."
+        @tier "policy"
+    }
+  }
+
+  page "/data-import" as DataImportPage -> DataImportLifecycle, DataImportMark, ImportRowRetention
 }

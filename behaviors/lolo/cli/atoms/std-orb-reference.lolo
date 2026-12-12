@@ -16,6 +16,7 @@ type RefConstructs = [RefConstruct]
 type RefCode = { code : string!, category : string!, description : string! }
 type RefCodes = [RefCode]
 type RefTopic = { syntax : string!, parts : [string]!, example : string! }
+type RefTopics = Map string RefTopic
 type RefPropLeaf = { types : [string]!, enumValues : [string]? }
 type RefPropItems = { types : [string]?, properties : Map string RefPropLeaf?, required : [string]? }
 type RefPropSchema = { types : [string]!, required : boolean?, enumValues : [string]?, nonAuthorable : boolean?, items : RefPropItems?, properties : Map string RefPropLeaf?, propertyRequired : [string]? }
@@ -43,6 +44,8 @@ orbital OrbReferenceOrbital {
     codesPath : string = ""
     vocabulary : RefVocabulary = { keywords: [], shapes: [], tags: [], categories: [], capabilities: [], annotations: [], sigils: [], effects: [], types: [], units: [], literals: [], reservedEvents: [] }
     constructs : [RefConstruct] = []
+    codes : RefCodes = []
+    topics : RefTopics = {}
   }
 
   trait ArgsCli = Args.traits.ArgsParser {
@@ -122,7 +125,7 @@ orbital OrbReferenceOrbital {
     }
   }
 
-  trait ReferenceEngine -> ReferenceRun [optimistic] {
+  trait ReferenceEngine -> ReferenceRun {
     initial: idle
 
     state idle {
@@ -137,18 +140,20 @@ orbital OrbReferenceOrbital {
       INIT -> loading
       REFERENCE_FAILED -> idle
         (emit REFERENCE_ANSWERED { status: 500, body: (str/concat "orb reference: " (default @payload.error "")) })
-      REFERENCE_MANIFEST -> idle when (or (= (json/parse (default (bytes/to-string @payload.data) "") RefCoreManifest) null) (= (object/get (json/parse (default (bytes/to-string @payload.data) "") RefCoreManifest) "orbLanguage") null) (= (object/get (object/get (json/parse (default (bytes/to-string @payload.data) "") RefCoreManifest) "orbLanguage") "constructs") null) (= (object/get (object/get (json/parse (default (bytes/to-string @payload.data) "") RefCoreManifest) "orbLanguage") "validationCodes") null) (= (object/get (object/get (json/parse (default (bytes/to-string @payload.data) "") RefCoreManifest) "orbLanguage") "vocabulary") null))
+      REFERENCE_MANIFEST -> idle when (or (= (json/parse (default (bytes/to-string @payload.value.data) "") RefCoreManifest) null) (= (object/get (json/parse (default (bytes/to-string @payload.value.data) "") RefCoreManifest) "orbLanguage") null) (= (object/get (object/get (json/parse (default (bytes/to-string @payload.value.data) "") RefCoreManifest) "orbLanguage") "constructs") null) (= (object/get (object/get (json/parse (default (bytes/to-string @payload.value.data) "") RefCoreManifest) "orbLanguage") "validationCodes") null) (= (object/get (object/get (json/parse (default (bytes/to-string @payload.value.data) "") RefCoreManifest) "orbLanguage") "vocabulary") null))
         (emit REFERENCE_ANSWERED { status: 500, body: "orb reference: the installed @almadar/core declares no orbLanguage constructs, validationCodes and vocabulary" })
-      REFERENCE_MANIFEST -> loading when (and (!= (json/parse (default (bytes/to-string @payload.data) "") RefCoreManifest) null) (!= (object/get (json/parse (default (bytes/to-string @payload.data) "") RefCoreManifest) "orbLanguage") null) (!= (object/get (object/get (json/parse (default (bytes/to-string @payload.data) "") RefCoreManifest) "orbLanguage") "constructs") null) (!= (object/get (object/get (json/parse (default (bytes/to-string @payload.data) "") RefCoreManifest) "orbLanguage") "validationCodes") null) (!= (object/get (object/get (json/parse (default (bytes/to-string @payload.data) "") RefCoreManifest) "orbLanguage") "vocabulary") null))
-        (set @entity.constructsPath (str/concat "node_modules/@almadar/core/" (object/get (object/get (json/parse (default (bytes/to-string @payload.data) "") RefCoreManifest) "orbLanguage") "constructs")))
-        (set @entity.codesPath (str/concat "node_modules/@almadar/core/" (object/get (object/get (json/parse (default (bytes/to-string @payload.data) "") RefCoreManifest) "orbLanguage") "validationCodes")))
-        (os/read-file { anchor: "cwd" path: (str/concat "node_modules/@almadar/core/" (object/get (object/get (json/parse (default (bytes/to-string @payload.data) "") RefCoreManifest) "orbLanguage") "vocabulary")) } { key: "vocabulary" emit: { success: REFERENCE_VOCABULARY, failure: REFERENCE_FAILED } })
+      REFERENCE_MANIFEST -> loading when (and (!= (json/parse (default (bytes/to-string @payload.value.data) "") RefCoreManifest) null) (!= (object/get (json/parse (default (bytes/to-string @payload.value.data) "") RefCoreManifest) "orbLanguage") null) (!= (object/get (object/get (json/parse (default (bytes/to-string @payload.value.data) "") RefCoreManifest) "orbLanguage") "constructs") null) (!= (object/get (object/get (json/parse (default (bytes/to-string @payload.value.data) "") RefCoreManifest) "orbLanguage") "validationCodes") null) (!= (object/get (object/get (json/parse (default (bytes/to-string @payload.value.data) "") RefCoreManifest) "orbLanguage") "vocabulary") null))
+        (set @entity.constructsPath (str/concat "node_modules/@almadar/core/" (object/get (object/get (json/parse (default (bytes/to-string @payload.value.data) "") RefCoreManifest) "orbLanguage") "constructs")))
+        (set @entity.codesPath (str/concat "node_modules/@almadar/core/" (object/get (object/get (json/parse (default (bytes/to-string @payload.value.data) "") RefCoreManifest) "orbLanguage") "validationCodes")))
+        (os/read-file { anchor: "cwd" path: (str/concat "node_modules/@almadar/core/" (object/get (object/get (json/parse (default (bytes/to-string @payload.value.data) "") RefCoreManifest) "orbLanguage") "vocabulary")) } { key: "vocabulary" emit: { success: REFERENCE_VOCABULARY, failure: REFERENCE_FAILED } })
       REFERENCE_VOCABULARY -> loading
-        (let ((vocab (json/parse (default (bytes/to-string @payload.data) "") RefVocabulary))) (if (= @vocab null) (emit REFERENCE_FAILED { error: "the language vocabulary file is not valid JSON of the expected shape" }) (do (set @entity.vocabulary @vocab) (os/read-file { anchor: "cwd" path: @entity.constructsPath } { key: "constructs", emit: { success: REFERENCE_CONSTRUCTS, failure: REFERENCE_FAILED } }))))
+        (let ((vocab (json/parse (default (bytes/to-string @payload.value.data) "") RefVocabulary))) (if (= @vocab null) (emit REFERENCE_FAILED { error: "the language vocabulary file is not valid JSON of the expected shape" }) (do (set @entity.vocabulary @vocab) (os/read-file { anchor: "cwd" path: @entity.constructsPath } { key: "constructs", emit: { success: REFERENCE_CONSTRUCTS, failure: REFERENCE_FAILED } }))))
       REFERENCE_CONSTRUCTS -> loading
-        (let ((constructs (json/parse (default (bytes/to-string @payload.data) "") RefConstructs))) (if (= @constructs null) (emit REFERENCE_FAILED { error: (str/concat @entity.constructsPath ": not valid JSON of the expected shape") }) (do (set @entity.constructs @constructs) (os/read-file { anchor: "cwd" path: @entity.codesPath } { key: "codes", emit: { success: REFERENCE_CODES, failure: REFERENCE_FAILED } }))))
+        (let ((constructs (json/parse (default (bytes/to-string @payload.value.data) "") RefConstructs))) (if (= @constructs null) (emit REFERENCE_FAILED { error: (str/concat @entity.constructsPath ": not valid JSON of the expected shape") }) (do (set @entity.constructs @constructs) (os/read-file { anchor: "cwd" path: @entity.codesPath } { key: "codes", emit: { success: REFERENCE_CODES, failure: REFERENCE_FAILED } }))))
       REFERENCE_CODES -> loading
-        (let ((codes (json/parse (default (bytes/to-string @payload.data) "") RefCodes))) (if (= @codes null) (emit REFERENCE_FAILED { error: (str/concat @entity.codesPath ": not valid JSON of the expected shape") }) (emit REFERENCE_RUN { topic: @entity.topic, vocabulary: @entity.vocabulary, constructs: @entity.constructs, codes: (default @codes []) })))
+        (let ((codes (json/parse (default (bytes/to-string @payload.value.data) "") RefCodes))) (if (= @codes null) (emit REFERENCE_FAILED { error: (str/concat @entity.codesPath ": not valid JSON of the expected shape") }) (do (set @entity.codes (default @codes [])) (os/read-file { anchor: "cwd" path: "node_modules/@almadar/std/behaviors/lolo/cli/data/orb-reference-topics.json" } { key: "topics" emit: { success: REFERENCE_TOPICS, failure: REFERENCE_FAILED } }))))
+      REFERENCE_TOPICS -> loading
+        (let ((topics (json/parse (default (bytes/to-string @payload.value.data) "") RefTopics))) (if (= @topics null) (emit REFERENCE_FAILED { error: "std cli/data/orb-reference-topics.json: not valid JSON of the expected shape" }) (do (set @entity.topics @topics) (emit REFERENCE_RUN { topic: @entity.topic, vocabulary: @entity.vocabulary, constructs: @entity.constructs, codes: @entity.codes }))))
       REFERENCE_RUN -> idle when (= @payload.topic "")
         (emit REFERENCE_ANSWERED { status: 200, body: (json/stringify { constructs: (array/map @payload.constructs (fn c { name: (object/get @c "name"), kind: (object/get @c "kind") })), vocabulary: @payload.vocabulary, codes: (array/map (array/sort (array/unique (array/map @payload.codes (fn c (object/get @c "category"))))) (fn cat { topic: (str/concat "codes/" @cat), count: (array/len (array/filter @payload.codes (fn c (= (object/get @c "category") @cat)))) })) }) })
       REFERENCE_RUN -> idle when (= @payload.topic "vocabulary")
@@ -159,25 +164,25 @@ orbital OrbReferenceOrbital {
         (emit REFERENCE_ANSWERED { status: 500, body: (str/concat "Error: no validation codes in category `" (str/slice @payload.topic 6 (str/len @payload.topic)) "`") })
       REFERENCE_RUN -> idle when (and (!= @payload.topic "") (!= @payload.topic "vocabulary") (not (str/startsWith @payload.topic "codes/")) (!= (array/find @payload.constructs (fn c (= (str/lower (object/get @c "name")) (str/lower @payload.topic)))) null))
         (let ((c : RefConstruct (default (array/find @payload.constructs (fn c (= (str/lower (object/get @c "name")) (str/lower @payload.topic)))) { name: "", kind: "", doc: "", fields: [] }))
-              (t : RefTopic (default (object/get @config.topics @c.name) { syntax: @c.doc, parts: [], example: "" })))
+              (t : RefTopic (default (object/get @entity.topics @c.name) { syntax: @c.doc, parts: [], example: "" })))
           (emit REFERENCE_ANSWERED { status: 200, body: (json/stringify { name: @c.name, kind: @c.kind, syntax: @t.syntax, parts: @t.parts, example: @t.example }) }))
       REFERENCE_RUN -> patterning when (= (str/lower @payload.topic) "render-ui")
         (os/read-file { anchor: "cwd" path: "node_modules/@almadar/core/dist/patterns/patterns-registry.json" } { key: "patterns" emit: { success: PATTERNS_READ, failure: PATTERNS_FAILED } })
-      REFERENCE_RUN -> idle when (and (!= (str/lower @payload.topic) "render-ui") (and (!= @payload.topic "") (!= @payload.topic "vocabulary") (not (str/startsWith @payload.topic "codes/")) (not (array/some @payload.constructs (fn c (= (str/lower (object/get @c "name")) (str/lower @payload.topic)))))) (!= (array/find (object/keys @config.topics) (fn k (= (str/lower @k) (str/lower @payload.topic)))) null))
-        (let ((k : string (default (array/find (object/keys @config.topics) (fn k (= (str/lower @k) (str/lower @payload.topic)))) "")) (t : RefTopic (default (object/get @config.topics @k) { syntax: "", parts: [], example: "" })))
+      REFERENCE_RUN -> idle when (and (!= (str/lower @payload.topic) "render-ui") (and (!= @payload.topic "") (!= @payload.topic "vocabulary") (not (str/startsWith @payload.topic "codes/")) (not (array/some @payload.constructs (fn c (= (str/lower (object/get @c "name")) (str/lower @payload.topic)))))) (!= (array/find (object/keys @entity.topics) (fn k (= (str/lower @k) (str/lower @payload.topic)))) null))
+        (let ((k : string (default (array/find (object/keys @entity.topics) (fn k (= (str/lower @k) (str/lower @payload.topic)))) "")) (t : RefTopic (default (object/get @entity.topics @k) { syntax: "", parts: [], example: "" })))
           (emit REFERENCE_ANSWERED { status: 200, body: (json/stringify { name: @k, kind: "effect", syntax: @t.syntax, parts: @t.parts, example: @t.example }) }))
-      REFERENCE_RUN -> behaving when (and (and (!= @payload.topic "") (!= @payload.topic "vocabulary") (not (str/startsWith @payload.topic "codes/")) (not (array/some @payload.constructs (fn c (= (str/lower (object/get @c "name")) (str/lower @payload.topic)))))) (= (array/find (object/keys @config.topics) (fn k (= (str/lower @k) (str/lower @payload.topic)))) null) (str/includes @payload.topic "/"))
+      REFERENCE_RUN -> behaving when (and (and (!= @payload.topic "") (!= @payload.topic "vocabulary") (not (str/startsWith @payload.topic "codes/")) (not (array/some @payload.constructs (fn c (= (str/lower (object/get @c "name")) (str/lower @payload.topic)))))) (= (array/find (object/keys @entity.topics) (fn k (= (str/lower @k) (str/lower @payload.topic)))) null) (str/includes @payload.topic "/"))
         (behavior/source { behavior: @payload.topic } { emit: { success: BEHAVIOR_SOURCED, failure: BEHAVIOR_UNSOURCED } })
-      REFERENCE_RUN -> patterning when (and (and (!= @payload.topic "") (!= @payload.topic "vocabulary") (not (str/startsWith @payload.topic "codes/")) (not (array/some @payload.constructs (fn c (= (str/lower (object/get @c "name")) (str/lower @payload.topic)))))) (= (array/find (object/keys @config.topics) (fn k (= (str/lower @k) (str/lower @payload.topic)))) null) (not (str/includes @payload.topic "/")))
+      REFERENCE_RUN -> patterning when (and (and (!= @payload.topic "") (!= @payload.topic "vocabulary") (not (str/startsWith @payload.topic "codes/")) (not (array/some @payload.constructs (fn c (= (str/lower (object/get @c "name")) (str/lower @payload.topic)))))) (= (array/find (object/keys @entity.topics) (fn k (= (str/lower @k) (str/lower @payload.topic)))) null) (not (str/includes @payload.topic "/")))
         (os/read-file { anchor: "cwd" path: "node_modules/@almadar/core/dist/patterns/patterns-registry.json" } { key: "patterns" emit: { success: PATTERNS_READ, failure: PATTERNS_FAILED } })
     }
 
     state behaving {
       INIT -> behaving
       BEHAVIOR_UNSOURCED -> idle
-        (emit REFERENCE_ANSWERED { status: 500, body: (str/concat "Error: no behavior `" @entity.topic "` (" ?error "); name it as a uses line does, such as std/behaviors/std-browse") })
+        (emit REFERENCE_ANSWERED { status: 500, body: (str/concat "Error: no behavior `" @entity.topic "` (" (default ?error "") "); name it as a uses line does, such as std/behaviors/std-browse") })
       BEHAVIOR_SOURCED -> idle
-        (let ((b : RefBehavior (default (as ?result RefBehavior) { description: "", orbitals: [] })))
+        (let ((b : RefBehavior (default (as ?value RefBehavior) { description: "", orbitals: [] })))
           (emit REFERENCE_ANSWERED { status: 200, body: (json/stringify {
             behavior: @entity.topic,
             description: (default @b.description ""),
@@ -190,14 +195,14 @@ orbital OrbReferenceOrbital {
     state patterning {
       INIT -> patterning
       PATTERNS_FAILED -> idle
-        (emit REFERENCE_ANSWERED { status: 500, body: (str/concat "orb reference: " @payload.error) })
+        (emit REFERENCE_ANSWERED { status: 500, body: (str/concat "orb reference: " (default @payload.error "")) })
       PATTERNS_READ -> patterning
-        (emit PATTERNS_TEXT { text: (default (bytes/to-string @payload.data) "") })
+        (emit PATTERNS_TEXT { text: (default (bytes/to-string @payload.value.data) "") })
       PATTERNS_TEXT -> idle when (= (str/lower @entity.topic) "render-ui")
         (let ((reg (json/parse @payload.text RefPatternRegistry)))
           (if (= @reg null)
             (emit REFERENCE_ANSWERED { status: 500, body: "orb reference: the installed pattern registry is not valid JSON of the expected shape" })
-            (let ((t : RefTopic (default (object/get @config.topics "render-ui") { syntax: "", parts: [], example: "" }))
+            (let ((t : RefTopic (default (object/get @entity.topics "render-ui") { syntax: "", parts: [], example: "" }))
                   (core : [RefPattern] (array/filter (object/values @reg.patterns) (fn q (and (= (default @q.family "") "core") (array/includes ["atoms", "molecules"] (default @q.tier "")))))))
               (emit REFERENCE_ANSWERED { status: 200, body: (json/stringify { name: "render-ui", kind: "effect", syntax: @t.syntax, parts: @t.parts, example: @t.example,
                 patterns: (array/map (array/sort (array/unique (array/map @core (fn q (default @q.category ""))))) (fn c (str/concat @c ": " (str/join (array/sort (array/map (array/filter @core (fn q (= (default @q.category "") @c))) (fn q @q.type))) ", ")))) }) }))))
@@ -207,14 +212,11 @@ orbital OrbReferenceOrbital {
             (emit REFERENCE_ANSWERED { status: 500, body: "orb reference: the installed pattern registry is not valid JSON of the expected shape" })
             (let ((pat (object/get @reg.patterns @entity.topic)))
               (if (= @pat null)
-                (emit REFERENCE_ANSWERED { status: 500, body: (str/concat "Error: no reference topic `" @entity.topic "`; topics: " (str/join (array/map (object/keys @config.topics) (fn k (str/lower @k))) ", ") ", vocabulary, codes/<category>, or a UI pattern name such as data-list or form-section, or a behavior as a uses line names it, such as std/behaviors/std-browse") })
+                (emit REFERENCE_ANSWERED { status: 500, body: (str/concat "Error: no reference topic `" @entity.topic "`; topics: " (str/join (array/map (object/keys @entity.topics) (fn k (str/lower @k))) ", ") ", vocabulary, codes/<category>, or a UI pattern name such as data-list or form-section, or a behavior as a uses line names it, such as std/behaviors/std-browse") })
                 (emit REFERENCE_ANSWERED { status: 200, body: (json/stringify { pattern: @entity.topic, description: (default @pat.description ""), required: (array/filter (object/keys @pat.propsSchema) (fn n (= (default (object/get (object/get @pat.propsSchema @n) "required") false) true))), props: (array/map (array/filter (object/keys @pat.propsSchema) (fn n (and (not (= (default (object/get (object/get @pat.propsSchema @n) "nonAuthorable") false) true)) (not (array/includes @config.commonProps @n))))) (fn n (let ((ps : RefPropSchema (object/get @pat.propsSchema @n)) (sub (default (object/get @ps "items.properties") (object/get @ps "properties"))) (subreq : [string] (default (object/get @ps "items.required") (default @ps.propertyRequired [])))) (str/concat @n ": " (str/join @ps.types "|") (if (= (default @ps.required false) true) " (required)" "") (if (> (array/len (default @ps.enumValues [])) 0) (str/concat " = " (str/join (default @ps.enumValues []) " | ")) "") (if (= @sub null) "" (str/concat " of { " (str/join (array/map (object/keys @sub) (fn k (str/concat @k (if (array/includes @subreq @k) "!" "") (let ((lv : RefPropLeaf (object/get @sub @k))) (if (> (array/len (default @lv.enumValues [])) 0) (str/concat ": " (str/join (default @lv.enumValues []) "|")) ""))))) ", ") " }")))))), alsoTakes: (array/filter (object/keys @pat.propsSchema) (fn n (array/includes @config.commonProps @n))) }) })))))
     }
 
     config {
-      topics : Map string RefTopic = { AppHeader: { syntax: "app name [ key: value, ... ]", parts: ["version: \"x.y.z\" (required)", "description: \"name — what it does\" (required; validate warns without it)", "grants a behavior needs, e.g. stdio: [out], fs: { cwd: \"**\": [read] }, net: { \"host:port\": [tcp] }"], example: "app reading-list [\n  version: \"1.0.0\",\n  description: \"reading-list — stored books, a form that adds one, headline figures, and a list where a row marks a book read.\"\n]" }, TypeAlias: { syntax: "type Name = type", parts: ["a union of string literals: \"a\" | \"b\"", "a record: { field : type!, other : type }", "used as a field type (shelf : Shelf) or in a cast (as @x Name)"], example: "type Shelf = \"want\" | \"reading\" | \"done\"\ntype Pick = { mode : \"create\" | \"fix\"!, brief : string! }" }, UseDecl: { syntax: "uses Alias from \"std/behaviors/<behavior>\"", parts: ["inside the orbital, before the traits that use it", "Alias.traits.<Trait> names an upstream trait; Alias.orbitals.<Orbital> an upstream orbital"], example: "uses StatBand from \"std/behaviors/std-stat-band\"" }, Orbital: { syntax: "orbital Name { uses... entity... trait... page... }", parts: ["one or more entities, the traits bound to them, and the pages", "orbital Name = Alias.orbitals.Upstream { traits { Trait { config {...} listens {...} } } } composes a whole upstream orbital"], example: "orbital ReadingOrbital {\n  uses StatBand from \"std/behaviors/std-stat-band\"\n  entity Book [persistent: books, browser] { ... }\n  trait BookList -> Book [client] { ... }\n  page \"/books\" -> ReadingStage\n}" }, Entity: { syntax: "entity Name [persistence] { fields }", parts: ["[runtime]: in memory; [persistent: collection] stored rows, add browser to keep them in the browser", "a stored entity states who reads and creates rows: @read none \"why\" / @create none \"why\" when nobody signs in", "id : string! is the key", "instances [ { ... } ] lists starting rows"], example: "entity Book [persistent: books, browser] {\n  @create none \"A program that holds these rows signs no one in, so any visitor may create them.\"\n  @read none \"This program declares no identity entity, so it has no signed-in viewer to scope reads to: every visitor may read these rows.\"\n  id : string!\n  title : string!\n  author : string = \"\"\n  shelf : Shelf = \"want\"\n  pages : number = 0\n}" }, Persistence: { syntax: "[runtime] | [persistent: collection] | [persistent: collection, browser]", parts: ["runtime: per run, never stored", "persistent: rows in the named collection"], example: "entity Book [persistent: books, browser] { ... }\nentity ReadingView [runtime] { ... }" }, EntityField: { syntax: "name : type[!] [= default] [@description \"...\"]", parts: ["! marks it required", "types: string, number, boolean, timestamp, [T] a list, \"a\" | \"b\" an enum, a type alias, another entity", "= gives the default, e.g. = \"\", = 0, = false, = []"], example: "id : string!\ntitle : string!\nauthor : string = \"\"\nshelf : Shelf = \"want\"\npages : number = 0" }, Trait: { syntax: "trait Name -> Entity [client] { config? initial: state, state..., ticks?, emits, listens }", parts: ["-> Entity binds the trait to an entity; [client] runs it in the client", "initial: names the first state; INIT fires on entry", "a reused trait: trait Name = Alias.traits.Upstream -> Entity { config { knob: value } }", "children of a render-ui stack name other traits as @trait.Name"], example: "trait BookForm -> Book [client] {\n  initial: editing\n\n  state editing {\n    INIT -> editing\n      (render-ui main { type: form-section, fields: [{ name: \"title\", label: \"Title\" }, { name: \"author\", label: \"Author\" }], submitEvent: SAVE, mode: create, entity: {} })\n    SAVE -> editing\n      (persist create Book ?data { emit: { failure: BookSaveFailed } })\n      (emit BOOK_ADDED)\n    BookSaveFailed -> editing\n      (notify error (str/concat \"Couldn't save the book: \" (default ?error \"\")))\n  }\n\n  emits {\n    BOOK_ADDED -> external\n      @description \"A book was stored.\"\n    BookSaveFailed {\n      error : string\n    }\n  }\n\n  listens {\n    SAVE {\n      data : @entity!\n    }\n  }\n}\n\ntrait BookStats = StatBand.traits.StatBandRender -> ReadingView {\n  config {\n    heading: \"Reading\"\n    items: [{ value: \"3\", label: \"books\" }]\n  }\n}" }, State: { syntax: "state name { transitions }", parts: ["each transition: EVENT -> nextState, then its effects on the following lines"], example: "state editing {\n  INIT -> editing\n    (render-ui main { type: form-section, fields: [{ name: \"title\", label: \"Title\" }, { name: \"author\", label: \"Author\" }], submitEvent: SAVE, mode: create, entity: {} })\n  SAVE -> editing\n    (persist create Book ?data { emit: { failure: BookSaveFailed } })\n    (emit BOOK_ADDED)\n  BookSaveFailed -> editing\n    (notify error (str/concat \"Couldn't save the book: \" (default ?error \"\")))\n}" }, Transition: { syntax: "EVENT -> state [when (guard)]\n  (effect ...)...", parts: ["?field reads the event payload; @entity.f the bound row; @config.k a knob", "effects: (fetch E { ... }), (persist create|update|delete E ...), (emit EVENT { ... }), (render-ui main { type: pattern, ... }), (set @entity.f v), (notify error \"...\")"], example: "SAVE -> editing\n  (persist create Book ?data { emit: { failure: BookSaveFailed } })\n  (emit BOOK_ADDED)" }, Emit: { syntax: "EVENT [-> external] [{ field : type! ... }]", parts: ["every event the trait emits is declared in emits { }", "-> external lets other traits listen; without it the event stays in the trait", "the effect (emit EVENT) or (emit EVENT { field: value }) fires a declared event"], example: "emits {\n  BOOK_ADDED -> external\n    @description \"A book was stored.\"\n  BookSaveFailed {\n    error : string\n  }\n}" }, Listen: { syntax: "Trait.EVENT -> LOCAL_EVENT  |  Orbital.Trait.EVENT -> LOCAL_EVENT  |  LOCAL_EVENT { field : type! }", parts: ["Trait.EVENT -> LOCAL wires another trait's external emit to a local event", "Orbital.Trait.EVENT -> LOCAL wires an external emit of a trait in another orbital of the program", "LOCAL { fields } types a local event's payload, whether a wire or the UI sends it; ?field reads it in the transition", "a payload type names an entity bare (Book.id!, Book!), even an entity of another orbital"], example: "listens {\n  BookForm.BOOK_ADDED -> RELOAD\n  BookList.VIEW -> MARK_READ\n  MARK_READ {\n    id : Book.id!\n    row : Book!\n  }\n}" }, ConfigField: { syntax: "name : type = default", parts: ["read as @config.name", "a field may carry @label and @description lines under it"], example: "config {\n  pageSize : number = 50\n    @label \"Rows per load\"\n}" }, EventField: { syntax: "name : type[!]", parts: ["Entity.id! types a field as the entity's id; @entity! as a whole row of the bound entity"], example: "data : [Book]!\nerror : string\nid : Book.id!" }, Tick: { syntax: "name every <n><ms|s|m|h> [in state]\n  (effect ...)", parts: ["inside ticks { }; a tick needs a [runtime] entity", "in state limits it to one state"], example: "ticks {\n  refresh every 60s in idle\n    (emit REFRESH)\n}" }, Page: { syntax: "page \"/path\" -> Trait", parts: ["the trait renders the page; it composes others with @trait.Name"], example: "page \"/books\" -> ReadingStage" }, "render-ui": { syntax: "(render-ui main { type: <pattern>, ...props })", parts: ["an effect inside a transition; main is the slot", "type names a UI pattern; its props: orb reference <pattern>, e.g. orb reference data-list", "?data reads the event payload; an event prop (itemClickEvent, submitEvent, itemActions[].event) names an event the trait listens to", "a stack composes traits: (render-ui main { type: stack, direction: vertical, children: [@trait.A, @trait.B] })", "a link to another page is a button with href: { type: button, label: \"Open notes\", href: \"/notes\", variant: link }"], example: "(render-ui main { type: data-list, entity: ?data, itemClickEvent: MARK_READ, fields: [{ name: \"title\", label: \"Title\", variant: h3 }, { name: \"shelf\", label: \"Shelf\", variant: badge }], itemActions: [{ label: \"Mark read\", event: MARK_READ }] })" }, fetch: { syntax: "(fetch Entity { limit: n, emit: { success: LOADED, failure: FAILED } })", parts: ["reads rows of a stored entity; LOADED arrives with data : [Entity]!, FAILED with error : string"], example: "(fetch Book { limit: @config.pageSize, emit: { success: BooksLoaded, failure: BooksFailed } })" }, persist: { syntax: "(persist create|update|delete Entity row { emit: { failure: FAILED } })", parts: ["create takes the new row (?data from a form), update a whole row, delete an id", "the trait declares FAILED in emits and handles it"], example: "(persist create Book ?data { emit: { failure: BookSaveFailed } })\n(persist update Book (object/merge ?row { shelf: \"done\" }) { emit: { failure: BooksFailed } })" }, set: { syntax: "(set @entity.field value)", parts: ["writes one field of the trait's own entity; @entity.field reads it back, in this arm's later effects and in a render-ui", "the field is a bare name declared on the entity: @entity.note, never Entity.note", "on a stored entity this changes the row on screen; (persist update Entity row) is what saves it"], example: "(set @entity.note (str/concat \"Looked at \" ?row.name))" }, notify: { syntax: "(notify info|success|warning|error \"text\")", parts: ["shows a toast"], example: "(notify error (str/concat \"Couldn't save the book: \" (default ?error \"\")))" } }
-        @label "Construct topics"
-        @description "For each construct, its syntax line, its parts in .lolo words and one example cut from a program that validates 0/0; a construct with no entry answers its doc line as the syntax, with no parts and no example."
       commonProps : [string] = ["className", "skeleton", "enter", "enterDelay", "aria-label", "aria-labelledby", "aria-describedby", "aria-live", "aria-current", "aria-pressed", "aria-expanded", "aria-selected", "aria-hidden", "aria-busy", "role", "lang", "dir", "tabIndex"]
         @label "Props every pattern takes"
         @description "Props a UI pattern answer names once in alsoTakes instead of listing each as a prop line."
@@ -236,22 +238,22 @@ orbital OrbReferenceOrbital {
         @description "Internal: answer the topic against the loaded language tables."
         @tier "internal"
       PATTERNS_READ {
-        data : bytes!
+        value : { data : bytes! }!
       }
         @description "os/read-file: core's pattern registry."
       PATTERNS_FAILED {
-        error : string!
+        error : string
       }
       PATTERNS_TEXT {
         text : string!
       }
         @description "Internal: the registry as text."
       BEHAVIOR_SOURCED {
-        result : SExpr!
+        value : SExpr!
       }
         @description "behavior/source: the named behavior's lowered program."
       BEHAVIOR_UNSOURCED {
-        error : string!
+        error : string
       }
         @description "behavior/source: the topic names no installed behavior."
       REFERENCE_FAILED {
@@ -260,24 +262,29 @@ orbital OrbReferenceOrbital {
         @description "A read failed."
         @tier "internal"
       REFERENCE_MANIFEST {
-        data : bytes!
+        value : { data : bytes! }!
       }
         @description "os/read-file: the installed @almadar/core package.json."
         @tier "internal"
       REFERENCE_VOCABULARY {
-        data : bytes!
+        value : { data : bytes! }!
       }
         @description "os/read-file: the installed vocabulary."
         @tier "internal"
       REFERENCE_CONSTRUCTS {
-        data : bytes!
+        value : { data : bytes! }!
       }
         @description "os/read-file: the installed constructs table."
         @tier "internal"
       REFERENCE_CODES {
-        data : bytes!
+        value : { data : bytes! }!
       }
         @description "os/read-file: the installed validation codes."
+        @tier "internal"
+      REFERENCE_TOPICS {
+        value : { data : bytes! }!
+      }
+        @description "os/read-file: std's construct topics (cli/data/orb-reference-topics.json): each construct's syntax line, parts and example."
         @tier "internal"
     }
 

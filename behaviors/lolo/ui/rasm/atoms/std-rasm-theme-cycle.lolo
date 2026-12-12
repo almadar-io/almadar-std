@@ -8,6 +8,7 @@ orbital RasmThemeCycleOrbital {
     id : string!
     index : number @description "The position in `themes` of the art direction in effect." = 0
     pending : number @description "The position a theme/set ask is in flight for, -1 when none." = -1
+    said : number @description "Counts the labels said, so a label said again in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
     problem : string @description "Why the last theme/set was refused; empty when it was not." = ""
   }
 
@@ -18,7 +19,8 @@ orbital RasmThemeCycleOrbital {
       INIT -> ready
         (set @entity.index (math/max 0 (if (> (array/len @config.systems) 0) (array/indexOf @config.systems @config.start) (array/indexOf @config.styles @config.start))))
       RASM_BOOT -> ready when (and (= (array/len @config.systems) 0) (> (array/len @config.themes) 0))
-        (emit RASM_TEXT_KEY { id: @config.labelId, key: (let ((ls : [MessageKey] @config.labels)) (default (array/nth @ls @entity.index) @config.refused)) })
+        (set @entity.said (+ @entity.said 1))
+        (emit RASM_TEXT_KEY { id: @config.labelId, key: (let ((ls : [MessageKey] @config.labels)) (default (array/nth @ls @entity.index) @config.refused)), n: @entity.said })
       RASM_THEME_NEXT -> ready when (and (= (array/len @config.systems) 0) (> (array/len @config.themes) 0))
         (let ((to (math/mod (+ @entity.index 1) (array/len @config.themes))))
           (do
@@ -43,16 +45,19 @@ orbital RasmThemeCycleOrbital {
             (set @entity.pending -1)
             (set @entity.problem "")
             (emit RASM_THEME_SET { name: (default (array/nth @config.styles @at) "") })
-            (emit RASM_TEXT_KEY { id: @config.labelId, key: (let ((ls : [MessageKey] @config.labels)) (default (array/nth @ls @at) @config.refused)) })))
+            (set @entity.said (+ @entity.said 1))
+            (emit RASM_TEXT_KEY { id: @config.labelId, key: (let ((ls : [MessageKey] @config.labels)) (default (array/nth @ls @at) @config.refused)), n: @entity.said })))
       RASM_THEME_BOUND -> ready when (< @entity.pending 0)
       RASM_THEME_REFUSED -> ready when (>= @entity.pending 0)
         (do
           (set @entity.pending -1)
           (set @entity.problem (str/concat ?kind ": " ?error))
-          (emit RASM_TEXT_KEY { id: @config.labelId, key: @config.refused }))
+          (set @entity.said (+ @entity.said 1))
+          (emit RASM_TEXT_KEY { id: @config.labelId, key: @config.refused, n: @entity.said }))
       RASM_THEME_REFUSED -> ready when (< @entity.pending 0)
       RASM_BOOT -> ready when (> (array/len @config.systems) 0)
-        (emit RASM_TEXT_KEY { id: @config.labelId, key: (let ((ls : [MessageKey] @config.systemLabels)) (default (array/nth @ls @entity.index) @config.refused)) })
+        (set @entity.said (+ @entity.said 1))
+        (emit RASM_TEXT_KEY { id: @config.labelId, key: (let ((ls : [MessageKey] @config.systemLabels)) (default (array/nth @ls @entity.index) @config.refused)), n: @entity.said })
       RASM_THEME_NEXT -> ready when (> (array/len @config.systems) 0)
         (emit SYSTEM_STEP { to: (math/mod (+ @entity.index 1) (array/len @config.systems)) })
       RASM_THEME_PREV -> ready when (> (array/len @config.systems) 0)
@@ -63,7 +68,8 @@ orbital RasmThemeCycleOrbital {
       SYSTEM_STEP -> ready
         (set @entity.index ?to)
         (emit RASM_SYSTEM_ASK { name: (default (array/nth @config.systems ?to) "") })
-        (emit RASM_TEXT_KEY { id: @config.labelId, key: (let ((ls : [MessageKey] @config.systemLabels)) (default (array/nth @ls ?to) @config.refused)) })
+        (set @entity.said (+ @entity.said 1))
+        (emit RASM_TEXT_KEY { id: @config.labelId, key: (let ((ls : [MessageKey] @config.systemLabels)) (default (array/nth @ls ?to) @config.refused)), n: @entity.said })
     }
 
     emits {
@@ -85,6 +91,7 @@ orbital RasmThemeCycleOrbital {
       RASM_TEXT_KEY -> external {
         id : string!
         key : MessageKey!
+        n : number!
       }
         @description "The catalog key the label text shows: the entry in effect, or `refused` after a refusal."
         @tier "domain"
@@ -134,7 +141,7 @@ orbital RasmThemeCycleOrbital {
         @label "Label id"
         @description "The id of the std-rasm-text that shows the current entry's label."
         @tier "presentation"
-      refused : MessageKey
+      refused : MessageKey!
         @label "Refused label"
         @description "The catalog key the label shows when a theme was refused."
         @tier "presentation"

@@ -1,16 +1,24 @@
 app std-llm [
   version: "1.0.0",
-  description: "std-llm — text generation, classification, summarization, embeddings and Jev decisions over OpenAI-compatible and Anthropic chat endpoints. The provider, its origin, base path and default model are config knobs, never inferred; credentials are secret knobs naming the host env var. A request that cannot be answered ends in LLM_FAILED; a call-tools reply cut off at the output cap ends in LLM_FAILED with code output-cut, and a call-tools request that timed out with code timeout. extract returns the reply's JSON text for the caller to read under its own shape; point asks a pointing model (vision_config point) and answers its marked points as labelled 0-1000 coordinates; call-tools runs the model's tool loop and hands each batch of tool calls to the caller, which runs them and answers. A call that carries a key can be cancelled by LLM_CANCEL while it waits for its provider: its request is aborted on the wire (LLM_CHAT_WIRE_CANCEL, LLM_EMBED_WIRE_CANCEL), it ends in LLM_CANCELLED, and the aborted request answers nothing (std-http-request and std-http-client drop a late reply). Each request carries the wire's deadline (the composed std-http-request timeoutMs). With firstByteTimeoutMs above 0 a request that has shown no first byte in that time is aborted on the wire and sent once more (LLM_FIRST_BYTE_START, LLM_FIRST_BYTE_ELAPSED and LLM_FIRST_BYTE_STOP answer to a keyed std-delay), and a second miss ends in LLM_FAILED with code first-byte-timeout. On the openrouter provider the provider routing (providerSort, providerOrder, providerQuantizations), reasoning, toolTemperature, parallelToolCalls and cacheControl knobs shape the request body; every default keeps the body as it was. With cache on, an extract, classify, classify-many or generate request at temperature 0, and every embed request, is answered from the LlmCacheRow store when it holds a reply younger than cacheTtlMs, and a fresh reply is written to it.",
+  env: ["LLM_PROVIDER", "LLM_BASE_PATH", "LLM_MODEL", "EMBED_PROVIDER", "EMBED_BASE_PATH", "EMBED_MODEL"],
+  description: "std-llm — text generation, classification, summarization, embeddings and Jev decisions over OpenAI-compatible and Anthropic chat endpoints. The provider, its origin, base path and default model are config knobs, never inferred; credentials are secret knobs naming the host env var. A request that cannot be answered ends in LLM_FAILED; a call-tools reply cut off at the output cap ends in LLM_FAILED with code output-cut, and a call-tools request that timed out with code timeout. extract returns the reply's JSON text for the caller to read under its own shape; point asks a pointing model (vision_config point) and answers its marked points as labelled 0-1000 coordinates; call-tools runs the model's tool loop and hands each batch of tool calls to the caller, which runs them and answers. A call that carries a key can be cancelled by LLM_CANCEL while it waits for its provider: its request is aborted on the wire (LLM_CHAT_WIRE_CANCEL, LLM_EMBED_WIRE_CANCEL), it ends in LLM_CANCELLED, and the aborted request answers nothing (std-http-request and std-http-client drop a late reply). Each request carries the wire's deadline (the composed std-http-request timeoutMs). With firstByteTimeoutMs above 0 a request that has shown no first byte in that time is aborted on the wire and sent once more (LLM_FIRST_BYTE_START, LLM_FIRST_BYTE_ELAPSED and LLM_FIRST_BYTE_STOP answer to a keyed std-delay), and a second miss ends in LLM_FAILED with code first-byte-timeout. On the openrouter provider the provider routing (providerSort, providerOrder, providerQuantizations), reasoning, toolTemperature, parallelToolCalls and cacheControl knobs shape the request body; every default keeps the body as it was. With cache on, an extract, classify, classify-many or generate request at temperature 0, and every embed request, is answered from the LlmCacheRow store when it holds a reply younger than cacheTtlMs, and a fresh reply is written to it. With fromEnv the provider, base paths and models are read from LLM_PROVIDER, LLM_BASE_PATH, LLM_MODEL, EMBED_PROVIDER, EMBED_BASE_PATH and EMBED_MODEL once at INIT.",
 ]
 uses Spec from "almadar-std/llm-provider"
+type LlmProvider = "openai" | "anthropic" | "deepseek" | "kimi" | "openrouter" | "orbgen" | "masar" | "lmstudio"
+type LlmEmbedProvider = "openrouter" | "openai" | "lmstudio"
 type LlmImage = { mediaType : string!, data : string! }
 type LlmPoint = { label : string!, x : number!, y : number! }
 type LlmJobLoose = { action : string?, system : string?, user : string?, base : string?, model : string?, temperature : number?, maxTokens : number?, attempt : number?, callKey : string? }
 type LlmJob = { stream : boolean, action : string!, attempt : number!, system : string!, user : string!, base : string!, model : string!, temperature : number!, maxTokens : number!, categories : [string], itemIds : [string], callKey : string, images : [LlmImage], ck : string }
-type WireKey = { kind : string!, id : string! }
+type LlmCacheControl = { type : string! }
+type LlmImageUrl = { url : string! }
+type LlmContentPart = { type : string!, text : string, cache_control : LlmCacheControl, image_url : LlmImageUrl }
+type LlmChatContent = string | [LlmContentPart]
+type LlmChatMessage = { role : string!, content : LlmChatContent! }
+type WireKey ={ kind : string!, id : string! }
 type LlmFirstByte = { key : string!, kind : string!, id : string!, body : string!, retried : boolean! }
 type LlmInFlight = { key : string!, httpKey : string!, wireKey : string! }
-type LlmStreamed = { key : string!, text : string!, inputTokens : number, outputTokens : number }
+type LlmStreamed = { key : string!, text : string!, inputTokens : number?, outputTokens : number? }
 type StreamDelta = { content : string?, text : string?, reasoning : string?, reasoning_content : string?, thinking : string? }
 type StreamChoice = { delta : StreamDelta? }
 type StreamUsage = { prompt_tokens : number?, completion_tokens : number?, input_tokens : number?, output_tokens : number?, cache_creation_input_tokens : number?, cache_read_input_tokens : number? }
@@ -68,6 +76,14 @@ orbital LlmOrbital {
     id : string!
     inflight : [LlmInFlight] = []
     embedInflight : [LlmInFlight] = []
+    envProvider : LlmProvider = openai
+    envBasePath : string = "/v1"
+    envModel : string = "gpt-4o"
+    envEmbedProvider : LlmEmbedProvider = openrouter
+    envEmbedBasePath : string = "/api/v1"
+    envEmbedModel : string = "baai/bge-base-en-v1.5"
+    envError : string = ""
+    envInvalid : boolean = false
     embedWaiting : [string] = []
     streamed : [LlmStreamed] = []
     fbArmed : [LlmFirstByte] = []
@@ -78,6 +94,7 @@ orbital LlmOrbital {
   entity LlmCacheRow [persistent: llm_cache] {
     @read server "Read only by the LLM step on the server, which looks up its own cached answers."
     @create none "The LLM step writes its own cache rows, server side, as the program; no viewer creates them."
+    @update none "The LLM step writes its own cache rows, server side, as the program; no viewer updates them."
     id : string! @description "The request key: hash/sha 256 of the canonical request text."
     result : string @description "The validated reply text: the generated content, or the JSON the extract, classify or classify-many call answered; empty for an embed row." = ""
     embeddings : [[number]] @description "The vectors an embed request answered, one per input text in input order; empty for a chat row." = []
@@ -88,15 +105,25 @@ orbital LlmOrbital {
     initial: idle
 
     state idle {
-      INIT -> idle
+      INIT -> idle when (not @config.fromEnv)
+      INIT -> configuring when @config.fromEnv
+        (set @entity.envProvider @config.provider)
+        (set @entity.envBasePath @config.basePath)
+        (set @entity.envModel @config.model)
+        (set @entity.envEmbedProvider @config.embedProvider)
+        (set @entity.envEmbedBasePath @config.embedBasePath)
+        (set @entity.envEmbedModel @config.embedModel)
+        (os/getenv "LLM_PROVIDER" { emit: { success: LLM_ENV_PROVIDER, failure: LLM_ENV_FAILED } })
 
+      LLM_GENERATE -> idle when @entity.envInvalid
+        (emit LLM_FAILED { code: "env-invalid", message: @entity.envError, key: (default @payload.key "") })
       LLM_GENERATE -> idle
         (emit LLM_CHAT_SEND {
           job: (json/stringify {
             action: "generate", attempt: 0,
             system: (if (and (object/has @payload "systemPrompt") (!= @payload.systemPrompt "")) @payload.systemPrompt "You are a helpful assistant."),
             user: @payload.userPrompt, base: @payload.userPrompt,
-            model: (if (and (object/has @payload "model") (!= @payload.model "")) @payload.model @config.model),
+            model: (if (and (object/has @payload "model") (!= @payload.model "")) @payload.model (if @config.fromEnv @entity.envModel @config.model)),
             temperature: (if (object/has @payload "temperature") @payload.temperature 0.7),
             maxTokens: (if (object/has @payload "maxTokens") @payload.maxTokens 1024),
             categories: [], itemIds: [],
@@ -106,6 +133,8 @@ orbital LlmOrbital {
           })
         })
 
+      LLM_CLASSIFY -> idle when @entity.envInvalid
+        (emit LLM_FAILED { code: "env-invalid", message: @entity.envError, key: (default @payload.key "") })
       LLM_CLASSIFY -> idle
         (emit LLM_CHAT_SEND {
           job: (json/stringify {
@@ -113,13 +142,15 @@ orbital LlmOrbital {
             system: (str/concat "You are a text classifier. Classify the given text into one of these categories: " (str/join @payload.categories ", ") ". Return JSON with: category, confidence (0-1), and reasoning."),
             user: (if (!= (default @payload.instructions "") "") (str/concat "<instructions>\n" @payload.instructions "\n</instructions>\n\n" @payload.text) @payload.text),
             base: (if (!= (default @payload.instructions "") "") (str/concat "<instructions>\n" @payload.instructions "\n</instructions>\n\n" @payload.text) @payload.text),
-            model: (if (and (object/has @payload "model") (!= @payload.model "")) @payload.model @config.model),
+            model: (if (and (object/has @payload "model") (!= @payload.model "")) @payload.model (if @config.fromEnv @entity.envModel @config.model)),
             temperature: (default @payload.temperature 0.1), maxTokens: 0,
             categories: @payload.categories, itemIds: [],
             callKey: (if (object/has @payload "key") @payload.key "")
           })
         })
 
+      LLM_SUMMARIZE -> idle when @entity.envInvalid
+        (emit LLM_FAILED { code: "env-invalid", message: @entity.envError, key: (default @payload.key "") })
       LLM_SUMMARIZE -> idle
         (emit LLM_CHAT_SEND {
           job: (json/stringify {
@@ -130,13 +161,15 @@ orbital LlmOrbital {
               (if (!= (default @payload.maxLength 0) 0) (str/concat "Keep the summary under " (default @payload.maxLength 0) " words.") "")
               " Return JSON with: summary (string) and keyPoints (array of strings)."),
             user: @payload.text, base: @payload.text,
-            model: (if (and (object/has @payload "model") (!= @payload.model "")) @payload.model @config.model),
+            model: (if (and (object/has @payload "model") (!= @payload.model "")) @payload.model (if @config.fromEnv @entity.envModel @config.model)),
             temperature: 0.3, maxTokens: 0,
             categories: [], itemIds: [],
             callKey: (if (object/has @payload "key") @payload.key "")
           })
         })
 
+      LLM_CLASSIFY_MANY -> idle when @entity.envInvalid
+        (emit LLM_FAILED { code: "env-invalid", message: @entity.envError, key: (default @payload.key "") })
       LLM_CLASSIFY_MANY -> idle when (!= (array/len (array/unique (array/map @payload.items (fn it @it.id)))) (array/len @payload.items))
         (emit LLM_FAILED {
           code: "VALIDATION_ERROR",
@@ -158,7 +191,7 @@ orbital LlmOrbital {
               "\nAnswer with one verdict per item: its id, the category, your confidence from 0 to 1 and a short reasoning. Return JSON: { \"verdicts\": [{ \"id\", \"category\", \"confidence\", \"reasoning\" }] }."),
             user: (str/concat (if (!= (default @payload.instructions "") "") (str/concat "<instructions>\n" @payload.instructions "\n</instructions>\n\n") "") (str/join (array/map @payload.items (fn (it index) (str/concat "[" (+ @index 1) "] " @it.text))) "\n")),
             base: (str/concat (if (!= (default @payload.instructions "") "") (str/concat "<instructions>\n" @payload.instructions "\n</instructions>\n\n") "") (str/join (array/map @payload.items (fn (it index) (str/concat "[" (+ @index 1) "] " @it.text))) "\n")),
-            model: (if (and (object/has @payload "model") (!= @payload.model "")) @payload.model @config.model),
+            model: (if (and (object/has @payload "model") (!= @payload.model "")) @payload.model (if @config.fromEnv @entity.envModel @config.model)),
             temperature: 0.1, maxTokens: 0,
             categories: @payload.categories, itemIds: (array/map @payload.items (fn it @it.id)),
             callKey: (if (object/has @payload "key") @payload.key "")
@@ -177,14 +210,14 @@ orbital LlmOrbital {
             (json/stringify (object/merge @j {
               ck: (hash/sha 256
                 (str/join (array/map
-                  [(object/get @j action "") @config.provider @j.model (str/concat @j.temperature "") (str/concat (object/get @j maxTokens 0) "") @j.system @j.base
+                  [(object/get @j action "") (if @config.fromEnv @entity.envProvider @config.provider) @j.model (str/concat @j.temperature "") (str/concat (object/get @j maxTokens 0) "") @j.system @j.base
                    (str/join (object/get @j categories []) ",")
                    (str/join (array/map (object/get @j images []) (fn im (str/concat @im.mediaType ":" @im.data))) ",")]
                   (fn f (str/concat (str/len @f) ":" @f))) "|") "hex")
             })))
         })
 
-      LLM_CHAT_SEND -> idle when (= @config.provider "anthropic")
+      LLM_CHAT_SEND -> idle when (= (if @config.fromEnv @entity.envProvider @config.provider) "anthropic")
         (set @entity.inflight (let ((k (object/get (default (json/parse @payload.job LlmJob) {}) callKey ""))) (if (= @k "") @entity.inflight (array/append (array/filter @entity.inflight (fn c (!= @c.key @k))) { key: @k, httpKey: @payload.job, wireKey: (json/stringify { kind: "chat", id: @payload.job }) }))))
         (emit LLM_CHAT_DISPATCH {
           job: @payload.job,
@@ -207,7 +240,7 @@ orbital LlmOrbital {
                 system: [{ type: "text", text: @j.system, cache_control: { type: "ephemeral" } }]
               })))
         })
-      LLM_CHAT_SEND -> idle when (!= @config.provider "anthropic")
+      LLM_CHAT_SEND -> idle when (!= (if @config.fromEnv @entity.envProvider @config.provider) "anthropic")
         (set @entity.inflight (let ((k (object/get (default (json/parse @payload.job LlmJob) {}) callKey ""))) (if (= @k "") @entity.inflight (array/append (array/filter @entity.inflight (fn c (!= @c.key @k))) { key: @k, httpKey: @payload.job, wireKey: (json/stringify { kind: "chat", id: @payload.job }) }))))
         (emit LLM_CHAT_DISPATCH {
           job: @payload.job,
@@ -225,19 +258,19 @@ orbital LlmOrbital {
                             (object/merge
                               (object/merge
                                 { model: @j.model }
-                                (if @cr {} { temperature: (if (= @config.provider "kimi") 0.6 @j.temperature) }))
+                                (if @cr {} { temperature: (if (= (if @config.fromEnv @entity.envProvider @config.provider) "kimi") 0.6 @j.temperature) }))
                               { stream: (object/get @j stream false) })
                             (if (object/get @j stream false) { stream_options: { include_usage: true } } {}))
-                          (if (= @config.provider "kimi") { thinking: { type: "disabled" } } {}))
-                        (if (= @config.provider "openrouter") { tool_choice: "auto", usage: { include: true } } {}))
+                          (if (= (if @config.fromEnv @entity.envProvider @config.provider) "kimi") { thinking: { type: "disabled" } } {}))
+                        (if (= (if @config.fromEnv @entity.envProvider @config.provider) "openrouter") { tool_choice: "auto", usage: { include: true } } {}))
                       (if (and (> @j.maxTokens 0) (not @lr) (not @cr)) { max_tokens: @j.maxTokens } {}))
                     (if (and (> @j.maxTokens 0) (!= @lr @cr)) { max_completion_tokens: @j.maxTokens } {}))
                   (if (!= @config.reasoningEffort "") { reasoning_effort: @config.reasoningEffort } {}))))
                 (let ((pre (object/merge
-                    (object/merge @pre (if (and (= @config.provider "openrouter") (!= @config.reasoning "default")) { reasoning: { enabled: (= @config.reasoning "on") } } (if (and (= @config.provider "deepseek") (!= @config.reasoning "default")) { thinking: { type: (if (= @config.reasoning "on") "enabled" "disabled") } } {})))
+                    (object/merge @pre (if (and (= (if @config.fromEnv @entity.envProvider @config.provider) "openrouter") (!= @config.reasoning "default")) { reasoning: { enabled: (= @config.reasoning "on") } } (if (and (= (if @config.fromEnv @entity.envProvider @config.provider) "deepseek") (!= @config.reasoning "default")) { thinking: { type: (if (= @config.reasoning "on") "enabled" "disabled") } } {})))
                     (let ((po (object/merge (object/merge (if (!= @config.providerSort "") { sort: @config.providerSort } {}) (if (> (array/len @config.providerOrder) 0) { order: @config.providerOrder } {})) (if (> (array/len @config.providerQuantizations) 0) { quantizations: @config.providerQuantizations } {}))))
-                      (if (and (= @config.provider "openrouter") (or (!= @config.providerSort "") (> (array/len @config.providerOrder) 0) (> (array/len @config.providerQuantizations) 0))) { provider: @po } {})))))
-                (let ((sysc (if (and @config.cacheControl (= @config.provider "openrouter")) [{ type: "text", text: @j.system, cache_control: { type: "ephemeral" } }] @j.system)))
+                      (if (and (= (if @config.fromEnv @entity.envProvider @config.provider) "openrouter") (or (!= @config.providerSort "") (> (array/len @config.providerOrder) 0) (> (array/len @config.providerQuantizations) 0))) { provider: @po } {})))))
+                (let ((sysc : LlmChatContent (if (and @config.cacheControl (= (if @config.fromEnv @entity.envProvider @config.provider) "openrouter")) [{ type: "text", text: @j.system, cache_control: { type: "ephemeral" } }] @j.system)))
                   (if (= (object/get @j action "") "point")
                     (json/stringify (object/merge @pre {
                       messages: [{ role: "user", content: (array/concat
@@ -246,20 +279,18 @@ orbital LlmOrbital {
                       vision_config: { annotation_format: "point" }
                     }))
                   (if (> (array/len (object/get @j images [])) 0)
-                    (json/stringify (object/merge @pre {
-                      messages: [
+                    (let ((msgs : [LlmChatMessage] [
                         { role: (if @lr "developer" "system"), content: @sysc },
                         { role: "user", content: (array/concat
                           [{ type: "text", text: (if (str/includes @j.model "qwen3.5") (str/concat "/no_think\n" @j.user) @j.user) }]
                           (array/map (object/get @j images []) (fn im { type: "image_url", image_url: { url: (str/concat "data:" @im.mediaType ";base64," @im.data) } }))) }
-                      ]
-                    }))
-                    (json/stringify (object/merge @pre {
-                      messages: [
+                      ]))
+                      (json/stringify (object/merge @pre { messages: @msgs })))
+                    (let ((msgs : [LlmChatMessage] [
                         { role: (if @lr "developer" "system"), content: @sysc },
                         { role: "user", content: (if (str/includes @j.model "qwen3.5") (str/concat "/no_think\n" @j.user) @j.user) }
-                      ]
-                    }))))))))))
+                      ]))
+                      (json/stringify (object/merge @pre { messages: @msgs })))))))))))
         })
 
       LLM_CACHE_LOOKUP -> idle when (= (array/len @entity.cacheQueue) 0)
@@ -300,9 +331,9 @@ orbital LlmOrbital {
         (emit LLM_CHAT_WIRE {
           key: (json/stringify { kind: "chat", id: @payload.job }),
           method: "POST",
-          path: (str/concat @config.basePath (if (= @config.provider "anthropic") "/messages" "/chat/completions")),
+          path: (str/concat (if @config.fromEnv @entity.envBasePath @config.basePath) (if (= (if @config.fromEnv @entity.envProvider @config.provider) "anthropic") "/messages" "/chat/completions")),
           query: {},
-          headers: (object/merge { Accept: (if (object/get (default (json/parse @payload.job LlmJob) {}) stream false) "text/event-stream" "application/json") } (if (= @config.provider "anthropic") { anthropic-version: "2023-06-01" } {})),
+          headers: (object/merge { Accept: (if (object/get (default (json/parse @payload.job LlmJob) {}) stream false) "text/event-stream" "application/json") } (if (= (if @config.fromEnv @entity.envProvider @config.provider) "anthropic") { anthropic-version: "2023-06-01" } {})),
           json: @payload.body,
           form: {}, multipartParts: [], stream: (if (object/get (default (json/parse @payload.job LlmJob) {}) stream false) "sse" "none"),
           retryMax: 0, retryOn: [], retryOnFailure: [], retryDelaysMs: [], paginate: "none", maxPages: 1
@@ -381,19 +412,19 @@ orbital LlmOrbital {
           (do
             (emit LLM_FIRST_BYTE_STOP { key: @payload.key })
             (set @entity.fbArmed (array/filter @entity.fbArmed (fn r (!= @r.key @payload.key))))))
-      LLM_FIRST_BYTE_ELAPSED -> idle when (array/some @entity.fbArmed (fn r (and (= @r.key @payload.key) (not @r.retried))))
+      LLM_FIRST_BYTE_ELAPSED -> idle when (and (validate/string @payload.key) (array/some @entity.fbArmed (fn r (and (= @r.key @payload.key) (not @r.retried)))))
         (emit LLM_CHAT_WIRE_CANCEL { key: @payload.key })
         (let ((r (default (array/find @entity.fbArmed (fn r (= @r.key @payload.key))) {})))
           (if (= @r.kind "chat")
             (emit LLM_CHAT_DISPATCH { job: @r.id, body: @r.body })
             (emit LLM_TOOLS_DISPATCH { session: @r.id, body: @r.body })))
         (set @entity.fbArmed (array/map @entity.fbArmed (fn r (if (= @r.key @payload.key) (object/merge @r { retried: true }) @r))))
-      LLM_FIRST_BYTE_ELAPSED -> idle when (array/some @entity.fbArmed (fn r (and (= @r.key @payload.key) @r.retried)))
+      LLM_FIRST_BYTE_ELAPSED -> idle when (and (validate/string @payload.key) (array/some @entity.fbArmed (fn r (and (= @r.key @payload.key) @r.retried))))
         (emit LLM_CHAT_WIRE_CANCEL { key: @payload.key })
         (let ((wk (default (json/parse (default @payload.key "") WireKey) {})))
           (emit LLM_FAILED {
             code: "first-byte-timeout",
-            message: (str/concat "No response byte from " @config.provider " within " @config.firstByteTimeoutMs " ms, twice"),
+            message: (str/concat "No response byte from " (if @config.fromEnv @entity.envProvider @config.provider) " within " @config.firstByteTimeoutMs " ms, twice"),
             key: (if (= @wk.kind "chat") (object/get (default (json/parse @wk.id LlmJob) {}) callKey "") (object/get (default (json/parse @wk.id ToolsSession) {}) key ""))
           }))
         (set @entity.inflight (array/filter @entity.inflight (fn c (!= @c.wireKey @payload.key))))
@@ -410,17 +441,17 @@ orbital LlmOrbital {
       LLM_JEV_WIRE_REFUSED -> idle
         (emit LLM_JEV_UNREACHABLE { error: @payload.error, kind: "refused", key: @payload.key })
 
-      LLM_CHAT_STREAM_MSG -> idle when (and (= @config.provider "anthropic") (> (str/len (default (object/get (default (object/get (default (json/parse @payload.data StreamEvent) {}) delta {}) {}) text "") "")) 0))
+      LLM_CHAT_STREAM_MSG -> idle when (and (= (if @config.fromEnv @entity.envProvider @config.provider) "anthropic") (> (str/len (default (object/get (default (object/get (default (json/parse @payload.data StreamEvent) {}) delta {}) {}) text "") "")) 0))
         (set @entity.streamed (let ((cur (array/find @entity.streamed (fn c (= @c.key @payload.key))))) (array/append (array/filter @entity.streamed (fn c (!= @c.key @payload.key))) { key: @payload.key, text: (str/concat (if (= @cur null) "" @cur.text) (default (object/get (default (object/get (default (json/parse @payload.data StreamEvent) {}) delta {}) {}) text "") "")), inputTokens: (if (= @cur null) null @cur.inputTokens), outputTokens: (if (= @cur null) null @cur.outputTokens) })))
         (emit LLM_GENERATE_DELTA { key: (object/get (default (json/parse @payload.key LlmJob) {}) callKey ""), delta: (default (object/get (default (object/get (default (json/parse @payload.data StreamEvent) {}) delta {}) {}) text "") ""), text: (object/get (default (array/find @entity.streamed (fn c (= @c.key @payload.key))) {}) text "") })
-      LLM_CHAT_STREAM_MSG -> idle when (and (= @config.provider "anthropic") (= (str/len (default (object/get (default (object/get (default (json/parse @payload.data StreamEvent) {}) delta {}) {}) text "") "")) 0))
+      LLM_CHAT_STREAM_MSG -> idle when (and (= (if @config.fromEnv @entity.envProvider @config.provider) "anthropic") (= (str/len (default (object/get (default (object/get (default (json/parse @payload.data StreamEvent) {}) delta {}) {}) text "") "")) 0))
         (set @entity.streamed (let ((cur (array/find @entity.streamed (fn c (= @c.key @payload.key)))) (ev (default (json/parse @payload.data StreamEvent) {}))) (array/append (array/filter @entity.streamed (fn c (!= @c.key @payload.key))) { key: @payload.key, text: (if (= @cur null) "" @cur.text), inputTokens: (if (and (= (object/get @ev type "") "message_start") (!= (object/get (default (object/get (object/get @ev message {}) usage {}) {}) input_tokens null) null)) (+ (object/get (default (object/get (object/get @ev message {}) usage {}) {}) input_tokens 0) (object/get (default (object/get (object/get @ev message {}) usage {}) {}) cache_creation_input_tokens 0) (object/get (default (object/get (object/get @ev message {}) usage {}) {}) cache_read_input_tokens 0)) (if (= @cur null) null @cur.inputTokens)), outputTokens: (if (and (= (object/get @ev type "") "message_delta") (!= (object/get (default (object/get @ev usage {}) {}) output_tokens null) null)) (object/get (default (object/get @ev usage {}) {}) output_tokens 0) (if (= @cur null) null @cur.outputTokens)) })))
         (when (> (str/len (default (object/get (default (object/get (default (json/parse @payload.data StreamEvent) {}) delta {}) {}) thinking "") "")) 0)
           (emit LLM_REASONING_DELTA { key: (object/get (default (json/parse @payload.key LlmJob) {}) callKey ""), delta: (default (object/get (default (object/get (default (json/parse @payload.data StreamEvent) {}) delta {}) {}) thinking "") "") }))
-      LLM_CHAT_STREAM_MSG -> idle when (and (!= @config.provider "anthropic") (> (str/len (default (object/get (default (object/get (default (array/first (object/get (default (json/parse @payload.data StreamEvent) {}) choices [])) {}) delta {}) {}) content "") "")) 0))
+      LLM_CHAT_STREAM_MSG -> idle when (and (!= (if @config.fromEnv @entity.envProvider @config.provider) "anthropic") (> (str/len (default (object/get (default (object/get (default (array/first (object/get (default (json/parse @payload.data StreamEvent) {}) choices [])) {}) delta {}) {}) content "") "")) 0))
         (set @entity.streamed (let ((cur (array/find @entity.streamed (fn c (= @c.key @payload.key))))) (array/append (array/filter @entity.streamed (fn c (!= @c.key @payload.key))) { key: @payload.key, text: (str/concat (if (= @cur null) "" @cur.text) (default (object/get (default (object/get (default (array/first (object/get (default (json/parse @payload.data StreamEvent) {}) choices [])) {}) delta {}) {}) content "") "")), inputTokens: (if (= @cur null) null @cur.inputTokens), outputTokens: (if (= @cur null) null @cur.outputTokens) })))
         (emit LLM_GENERATE_DELTA { key: (object/get (default (json/parse @payload.key LlmJob) {}) callKey ""), delta: (default (object/get (default (object/get (default (array/first (object/get (default (json/parse @payload.data StreamEvent) {}) choices [])) {}) delta {}) {}) content "") ""), text: (object/get (default (array/find @entity.streamed (fn c (= @c.key @payload.key))) {}) text "") })
-      LLM_CHAT_STREAM_MSG -> idle when (and (!= @config.provider "anthropic") (= (str/len (default (object/get (default (object/get (default (array/first (object/get (default (json/parse @payload.data StreamEvent) {}) choices [])) {}) delta {}) {}) content "") "")) 0))
+      LLM_CHAT_STREAM_MSG -> idle when (and (!= (if @config.fromEnv @entity.envProvider @config.provider) "anthropic") (= (str/len (default (object/get (default (object/get (default (array/first (object/get (default (json/parse @payload.data StreamEvent) {}) choices [])) {}) delta {}) {}) content "") "")) 0))
         (set @entity.streamed (let ((cur (array/find @entity.streamed (fn c (= @c.key @payload.key)))) (u (default (object/get (default (json/parse @payload.data StreamEvent) {}) usage {}) {}))) (array/append (array/filter @entity.streamed (fn c (!= @c.key @payload.key))) { key: @payload.key, text: (if (= @cur null) "" @cur.text), inputTokens: (if (> (object/get @u prompt_tokens 0) 0) (object/get @u prompt_tokens 0) (if (= @cur null) null @cur.inputTokens)), outputTokens: (if (> (object/get @u completion_tokens 0) 0) (object/get @u completion_tokens 0) (if (= @cur null) null @cur.outputTokens)) })))
         (when (> (str/len (str/concat (default (object/get (default (object/get (default (array/first (object/get (default (json/parse @payload.data StreamEvent) {}) choices [])) {}) delta {}) {}) reasoning "") "") (default (object/get (default (object/get (default (array/first (object/get (default (json/parse @payload.data StreamEvent) {}) choices [])) {}) delta {}) {}) reasoning_content "") ""))) 0)
           (emit LLM_REASONING_DELTA { key: (object/get (default (json/parse @payload.key LlmJob) {}) callKey ""), delta: (str/concat (default (object/get (default (object/get (default (array/first (object/get (default (json/parse @payload.data StreamEvent) {}) choices [])) {}) delta {}) {}) reasoning "") "") (default (object/get (default (object/get (default (array/first (object/get (default (json/parse @payload.data StreamEvent) {}) choices [])) {}) delta {}) {}) reasoning_content "") "")) }))
@@ -440,20 +471,20 @@ orbital LlmOrbital {
           job: @payload.key,
           message: (if (= @payload.kind "timeout") "LLM call timed out" (str/concat "Connection error: " @payload.error))
         })
-      LLM_CHAT_REPLIED -> idle when (and (>= @payload.status 200) (< @payload.status 300) (!= @config.provider "anthropic") (= (json/parse @payload.body OpenaiReply) null))
+      LLM_CHAT_REPLIED -> idle when (and (>= @payload.status 200) (< @payload.status 300) (!= (if @config.fromEnv @entity.envProvider @config.provider) "anthropic") (= (json/parse @payload.body OpenaiReply) null))
         (emit LLM_CHAT_ERROR { job: @payload.key, message: (str/concat (object/get (default (json/parse @payload.key LlmJob) {}) model "") " returned an unreadable body") })
-      LLM_CHAT_REPLIED -> idle when (and (>= @payload.status 200) (< @payload.status 300) (!= @config.provider "anthropic") (!= (json/parse @payload.body OpenaiReply) null) (= (array/len (default (object/get (default (json/parse @payload.body OpenaiReply) {}) choices []) [])) 0))
+      LLM_CHAT_REPLIED -> idle when (and (>= @payload.status 200) (< @payload.status 300) (!= (if @config.fromEnv @entity.envProvider @config.provider) "anthropic") (!= (json/parse @payload.body OpenaiReply) null) (= (array/len (default (object/get (default (json/parse @payload.body OpenaiReply) {}) choices []) [])) 0))
         (emit LLM_CHAT_ERROR { job: @payload.key, message: "The model's reply had no choices" })
-      LLM_CHAT_REPLIED -> idle when (and (>= @payload.status 200) (< @payload.status 300) (!= @config.provider "anthropic") (!= (json/parse @payload.body OpenaiReply) null) (> (array/len (default (object/get (default (json/parse @payload.body OpenaiReply) {}) choices []) [])) 0))
+      LLM_CHAT_REPLIED -> idle when (and (>= @payload.status 200) (< @payload.status 300) (!= (if @config.fromEnv @entity.envProvider @config.provider) "anthropic") (!= (json/parse @payload.body OpenaiReply) null) (> (array/len (default (object/get (default (json/parse @payload.body OpenaiReply) {}) choices []) [])) 0))
         (emit LLM_CHAT_CONTENT {
           job: @payload.key,
           content: (default (object/get (default (object/get (default (array/first (object/get (default (json/parse @payload.body OpenaiReply) {}) choices [])) {}) message {}) {}) content "") ""),
           inputTokens: (object/get (default (object/get (default (json/parse @payload.body OpenaiReply) {}) usage {}) {}) prompt_tokens null),
           outputTokens: (object/get (default (object/get (default (json/parse @payload.body OpenaiReply) {}) usage {}) {}) completion_tokens null)
         })
-      LLM_CHAT_REPLIED -> idle when (and (>= @payload.status 200) (< @payload.status 300) (= @config.provider "anthropic") (= (json/parse @payload.body AnthropicReply) null))
+      LLM_CHAT_REPLIED -> idle when (and (>= @payload.status 200) (< @payload.status 300) (= (if @config.fromEnv @entity.envProvider @config.provider) "anthropic") (= (json/parse @payload.body AnthropicReply) null))
         (emit LLM_CHAT_ERROR { job: @payload.key, message: (str/concat (object/get (default (json/parse @payload.key LlmJob) {}) model "") " returned an unreadable body") })
-      LLM_CHAT_REPLIED -> idle when (and (>= @payload.status 200) (< @payload.status 300) (= @config.provider "anthropic") (!= (json/parse @payload.body AnthropicReply) null))
+      LLM_CHAT_REPLIED -> idle when (and (>= @payload.status 200) (< @payload.status 300) (= (if @config.fromEnv @entity.envProvider @config.provider) "anthropic") (!= (json/parse @payload.body AnthropicReply) null))
         (emit LLM_CHAT_CONTENT {
           job: @payload.key,
           content: (let ((blocks (object/get (default (json/parse @payload.body AnthropicReply) {}) content [])))
@@ -467,7 +498,7 @@ orbital LlmOrbital {
               (object/get (default (object/get (default (json/parse @payload.body AnthropicReply) {}) usage {}) {}) cache_read_input_tokens 0))),
           outputTokens: (object/get (default (object/get (default (json/parse @payload.body AnthropicReply) {}) usage {}) {}) output_tokens null)
         })
-      LLM_CHAT_REPLIED -> idle when (and (or (< @payload.status 200) (>= @payload.status 300)) (!= @config.provider "anthropic"))
+      LLM_CHAT_REPLIED -> idle when (and (or (< @payload.status 200) (>= @payload.status 300)) (!= (if @config.fromEnv @entity.envProvider @config.provider) "anthropic"))
         (let ((parsed (json/parse @payload.body OpenaiErrorBody)))
           (let ((msg (if (= @parsed null) @payload.body
               (if (= (object/get @parsed error null) null) ""
@@ -476,7 +507,7 @@ orbital LlmOrbital {
                   (json/stringify (object/get @parsed error {})))))))
             (let ((full (if (= @msg "") (str/concat @payload.status " status code (no body)") (str/concat @payload.status " " @msg))))
               (emit LLM_CHAT_HTTP_ERROR { job: @payload.key, status: @payload.status, message: @full, tool: (str/includes @full "tool_calls") }))))
-      LLM_CHAT_REPLIED -> idle when (and (or (< @payload.status 200) (>= @payload.status 300)) (= @config.provider "anthropic"))
+      LLM_CHAT_REPLIED -> idle when (and (or (< @payload.status 200) (>= @payload.status 300)) (= (if @config.fromEnv @entity.envProvider @config.provider) "anthropic"))
         (let ((parsed (json/parse @payload.body AnthropicErrorBody)))
           (let ((msg (if (= @parsed null) @payload.body
               (if (!= (object/get @parsed message "") "")
@@ -536,7 +567,7 @@ orbital LlmOrbital {
           key: (object/get (default (json/parse @payload.job LlmJob) {}) callKey "")
         })
         (emit LLM_USAGE_REPORTED {
-          provider: @config.provider,
+          provider: (if @config.fromEnv @entity.envProvider @config.provider),
           model: (object/get (default (json/parse @payload.job LlmJob) {}) model ""),
           action: "generate",
           inputTokens: (default @payload.inputTokens 0),
@@ -565,7 +596,7 @@ orbital LlmOrbital {
           key: (object/get (default (json/parse @payload.job LlmJob) {}) callKey "")
         })
         (emit LLM_USAGE_REPORTED {
-          provider: @config.provider,
+          provider: (if @config.fromEnv @entity.envProvider @config.provider),
           model: (object/get (default (json/parse @payload.job LlmJob) {}) model ""),
           action: "point",
           inputTokens: (default @payload.inputTokens 0),
@@ -581,7 +612,7 @@ orbital LlmOrbital {
                   (if (< @i (- (array/len @parts) 1)) (default (array/first (str/split @seg "<think>")) "") @seg))))) "")))
         })
         (emit LLM_USAGE_REPORTED {
-          provider: @config.provider,
+          provider: (if @config.fromEnv @entity.envProvider @config.provider),
           model: (object/get (default (json/parse @payload.job LlmJob) {}) model ""),
           action: (object/get (default (json/parse @payload.job LlmJob) {}) action ""),
           inputTokens: (default @payload.inputTokens 0),
@@ -713,6 +744,8 @@ orbital LlmOrbital {
         (when (!= (object/get (default (json/parse @payload.job LlmJob) {}) ck "") "")
           (emit LLM_CACHE_STORE { key: (object/get (default (json/parse @payload.job LlmJob) {}) ck ""), result: @payload.json }))
 
+      LLM_CHOOSE -> idle when @entity.envInvalid
+        (emit LLM_FAILED { code: "env-invalid", message: @entity.envError, key: "" })
       LLM_CHOOSE -> idle when (< (array/len @payload.options) 2)
         (emit LLM_FAILED { code: "", message: "[\n  {\n    \"code\": \"too_small\",\n    \"minimum\": 2,\n    \"type\": \"array\",\n    \"inclusive\": true,\n    \"exact\": false,\n    \"message\": \"choose needs at least two options\",\n    \"path\": [\n      \"options\"\n    ]\n  }\n]" })
       LLM_CHOOSE -> idle when (and (>= (array/len @payload.options) 2) (!= (array/len (array/unique (array/map @payload.options (fn o @o.value)))) (array/len @payload.options)))
@@ -761,13 +794,15 @@ orbital LlmOrbital {
           confidence: (object/get (object/get (object/get (default (json/parse @payload.body JevReply) {}) answers {}) pick {}) confidence 0)
         })
 
+      LLM_EXTRACT -> idle when @entity.envInvalid
+        (emit LLM_FAILED { code: "env-invalid", message: @entity.envError, key: (default @payload.key "") })
       LLM_EXTRACT -> idle
         (emit LLM_CHAT_SEND {
           job: (json/stringify {
             action: "extract", attempt: 0,
             system: (if (and (object/has @payload "systemPrompt") (!= @payload.systemPrompt "")) (str/concat (default @payload.systemPrompt "") "\n\nAnswer with JSON matching this schema:\n\n" @payload.schema "\n\nReturn ONLY valid JSON matching the schema.") (str/concat "You are a structured data extractor. Extract data from the given text according to this schema:\n\n" @payload.schema "\n\nReturn ONLY valid JSON matching the schema.")),
             user: @payload.text, base: @payload.text,
-            model: (if (and (object/has @payload "model") (!= @payload.model "")) @payload.model @config.model),
+            model: (if (and (object/has @payload "model") (!= @payload.model "")) @payload.model (if @config.fromEnv @entity.envModel @config.model)),
             temperature: (if (object/has @payload "temperature") @payload.temperature 0.2), maxTokens: (if (object/has @payload "maxTokens") @payload.maxTokens 0),
             categories: [], itemIds: [],
             callKey: (if (object/has @payload "key") @payload.key ""),
@@ -776,14 +811,16 @@ orbital LlmOrbital {
           })
         })
 
-      LLM_POINT -> idle when (= @config.provider "anthropic")
+      LLM_POINT -> idle when @entity.envInvalid
+        (emit LLM_FAILED { code: "env-invalid", message: @entity.envError, key: (default @payload.key "") })
+      LLM_POINT -> idle when (and (not @entity.envInvalid) (= (if @config.fromEnv @entity.envProvider @config.provider) "anthropic"))
         (emit LLM_FAILED { code: "UNSUPPORTED", message: "Point annotations need an OpenAI-compatible provider whose model reads vision_config; the anthropic Messages wire has none.", key: (default @payload.key "") })
-      LLM_POINT -> idle when (!= @config.provider "anthropic")
+      LLM_POINT -> idle when (and (not @entity.envInvalid) (!= (if @config.fromEnv @entity.envProvider @config.provider) "anthropic"))
         (emit LLM_CHAT_SEND {
           job: (json/stringify {
             action: "point", attempt: 0, system: "",
             user: @payload.prompt, base: @payload.prompt,
-            model: (if (and (object/has @payload "model") (!= @payload.model "")) @payload.model @config.model),
+            model: (if (and (object/has @payload "model") (!= @payload.model "")) @payload.model (if @config.fromEnv @entity.envModel @config.model)),
             temperature: 0, maxTokens: (if (object/has @payload "maxTokens") @payload.maxTokens 3000),
             categories: [], itemIds: [],
             callKey: (if (object/has @payload "key") @payload.key ""),
@@ -792,6 +829,8 @@ orbital LlmOrbital {
           })
         })
 
+      LLM_CALL_TOOLS -> idle when @entity.envInvalid
+        (emit LLM_FAILED { code: "env-invalid", message: @entity.envError, key: (default @payload.key "") })
       LLM_CALL_TOOLS -> idle when (and (!= @payload.maxSteps null) (or (<= @payload.maxSteps 0) (!= (math/mod @payload.maxSteps 1) 0)))
         (emit LLM_FAILED {
           code: "",
@@ -807,7 +846,7 @@ orbital LlmOrbital {
         (emit LLM_TOOLS_SEND {
           session: (json/stringify {
             key: (if (object/has @payload "key") @payload.key ""),
-            model: (if (and (object/has @payload "model") (!= @payload.model "")) @payload.model @config.model),
+            model: (if (and (object/has @payload "model") (!= @payload.model "")) @payload.model (if @config.fromEnv @entity.envModel @config.model)),
             system: @payload.instructions,
             userPrompt: (let ((us (array/filter @payload.messages (fn m (= @m.role "user"))))) (if (> (array/len @us) 0) (object/get (array/last @us) content "") "")),
             maxSteps: (if (!= @payload.maxSteps null) @payload.maxSteps 8),
@@ -828,7 +867,7 @@ orbital LlmOrbital {
         (emit LLM_TOOLS_DISPATCH {
           session: (json/stringify (object/set (default (json/parse @payload.session ToolsSession) {}) startedAt (time/now))),
           body: (let ((s (default (json/parse @payload.session ToolsSession) {})))
-            (if (= @config.provider "anthropic")
+            (if (= (if @config.fromEnv @entity.envProvider @config.provider) "anthropic")
               (json/stringify (object/merge
                 (object/merge
                   { model: @s.model, max_tokens: 8192,
@@ -848,22 +887,22 @@ orbital LlmOrbital {
               (object/merge
                 {
                   model: @s.model,
-                  messages: (let ((hist (if @config.replayReasoning @s.messages (array/map @s.messages (fn m (object/omit @m ["reasoning_content", "reasoning"])))))) (if (and @config.cacheControl (= @config.provider "openrouter")) (array/map @hist (fn m (if (= (object/get @m role "") "system") (object/merge @m { content: [{ type: "text", text: (object/get @m content ""), cache_control: { type: "ephemeral" } }] }) @m))) @hist)),
+                  messages: (let ((hist (if @config.replayReasoning @s.messages (array/map @s.messages (fn m (object/omit @m ["reasoning_content", "reasoning"])))))) (if (and @config.cacheControl (= (if @config.fromEnv @entity.envProvider @config.provider) "openrouter")) (array/map @hist (fn m (if (= (object/get @m role "") "system") (object/merge @m { content: [{ type: "text", text: (object/get @m content ""), cache_control: { type: "ephemeral" } }] }) @m))) @hist)),
                   parallel_tool_calls: @config.parallelToolCalls,
-                  temperature: (if (>= @config.toolTemperature 0) @config.toolTemperature (if (= @config.provider "kimi") 0.6 0.7))
+                  temperature: (if (>= @config.toolTemperature 0) @config.toolTemperature (if (= (if @config.fromEnv @entity.envProvider @config.provider) "kimi") 0.6 0.7))
                 }
                 (object/merge (if (= (array/len @s.tools) 0) {} { tools: (array/map @s.tools (fn t { type: "function", function: { name: @t.name, description: @t.description, parameters: @t.parameters } })) }) (object/merge (if (> @config.toolMaxTokens 0) { max_tokens: @config.toolMaxTokens } {}) (if (and (= @config.firstToolChoice "required") (> (array/len @s.tools) 0) (= @s.usage.modelCalls 0)) { tool_choice: "required" } {}))))
-              (if (= @config.provider "openrouter") { reasoning: { enabled: (!= @config.reasoning "off") }, usage: { include: true } } (if (and (= @config.provider "deepseek") (!= @config.reasoning "default")) { thinking: { type: (if (= @config.reasoning "on") "enabled" "disabled") } } {})))
+              (if (= (if @config.fromEnv @entity.envProvider @config.provider) "openrouter") { reasoning: { enabled: (!= @config.reasoning "off") }, usage: { include: true } } (if (and (= (if @config.fromEnv @entity.envProvider @config.provider) "deepseek") (!= @config.reasoning "default")) { thinking: { type: (if (= @config.reasoning "on") "enabled" "disabled") } } {})))
               (if (!= @config.reasoningEffort "") { reasoning_effort: @config.reasoningEffort } {}))
               (let ((po (object/merge (object/merge (if (!= @config.providerSort "") { sort: @config.providerSort } {}) (if (> (array/len @config.providerOrder) 0) { order: @config.providerOrder } {})) (if (> (array/len @config.providerQuantizations) 0) { quantizations: @config.providerQuantizations } {}))))
-                (if (and (= @config.provider "openrouter") (or (!= @config.providerSort "") (> (array/len @config.providerOrder) 0) (> (array/len @config.providerQuantizations) 0))) { provider: @po } {}))))))
+                (if (and (= (if @config.fromEnv @entity.envProvider @config.provider) "openrouter") (or (!= @config.providerSort "") (> (array/len @config.providerOrder) 0) (> (array/len @config.providerQuantizations) 0))) { provider: @po } {}))))))
         })
 
-      LLM_TOOLS_DISPATCH -> idle when (or (= @config.provider "lmstudio") (= @config.provider "orbgen"))
+      LLM_TOOLS_DISPATCH -> idle when (or (= (if @config.fromEnv @entity.envProvider @config.provider) "lmstudio") (= (if @config.fromEnv @entity.envProvider @config.provider) "orbgen"))
         (set @entity.inflight (let ((k (object/get (default (json/parse @payload.session ToolsSession) {}) key ""))) (if (= @k "") @entity.inflight (array/append (array/filter @entity.inflight (fn c (!= @c.key @k))) { key: @k, httpKey: @payload.session, wireKey: (json/stringify { kind: "tools", id: @payload.session }) }))))
         (emit LLM_CHAT_WIRE {
           key: (json/stringify { kind: "tools", id: @payload.session }),
-          method: "POST", path: (str/concat @config.basePath "/chat/completions"), query: {},
+          method: "POST", path: (str/concat (if @config.fromEnv @entity.envBasePath @config.basePath) "/chat/completions"), query: {},
           headers: { Accept: "application/json" },
           json: @payload.body,
           form: {}, multipartParts: [], stream: "none",
@@ -873,12 +912,12 @@ orbital LlmOrbital {
           (do
             (set @entity.fbArmed (let ((wk (json/stringify { kind: "tools", id: @payload.session }))) (array/append (array/filter @entity.fbArmed (fn r (!= @r.key @wk))) { key: @wk, kind: "tools", id: @payload.session, body: @payload.body, retried: (let ((e (array/find @entity.fbArmed (fn r (= @r.key @wk))))) (if (= @e null) false @e.retried)) })))
             (emit LLM_FIRST_BYTE_START { key: (json/stringify { kind: "tools", id: @payload.session }), delayMs: @config.firstByteTimeoutMs })))
-      LLM_TOOLS_DISPATCH -> idle when (and (!= @config.provider "lmstudio") (!= @config.provider "orbgen"))
+      LLM_TOOLS_DISPATCH -> idle when (and (!= (if @config.fromEnv @entity.envProvider @config.provider) "lmstudio") (!= (if @config.fromEnv @entity.envProvider @config.provider) "orbgen"))
         (set @entity.inflight (let ((k (object/get (default (json/parse @payload.session ToolsSession) {}) key ""))) (if (= @k "") @entity.inflight (array/append (array/filter @entity.inflight (fn c (!= @c.key @k))) { key: @k, httpKey: @payload.session, wireKey: (json/stringify { kind: "tools", id: @payload.session }) }))))
         (emit LLM_CHAT_WIRE {
           key: (json/stringify { kind: "tools", id: @payload.session }),
-          method: "POST", path: (str/concat @config.basePath (if (= @config.provider "anthropic") "/messages" "/chat/completions")), query: {},
-          headers: (if (= @config.provider "anthropic") { Accept: "application/json", anthropic-version: "2023-06-01" } { Accept: "application/json" }),
+          method: "POST", path: (str/concat (if @config.fromEnv @entity.envBasePath @config.basePath) (if (= (if @config.fromEnv @entity.envProvider @config.provider) "anthropic") "/messages" "/chat/completions")), query: {},
+          headers: (if (= (if @config.fromEnv @entity.envProvider @config.provider) "anthropic") { Accept: "application/json", anthropic-version: "2023-06-01" } { Accept: "application/json" }),
           json: @payload.body,
           form: {}, multipartParts: [], stream: "none",
           retryMax: 0, retryOn: [], retryOnFailure: [], retryDelaysMs: [], paginate: "none", maxPages: 1
@@ -894,17 +933,17 @@ orbital LlmOrbital {
 
       LLM_TOOLS_REPLIED -> idle when (or (< @payload.status 200) (>= @payload.status 300))
         (set @entity.inflight (array/filter @entity.inflight (fn c (!= @c.httpKey @payload.key))))
-        (emit LLM_FAILED { code: "", message: (str/concat "LLMClient.callWithTools: " @config.provider " returned " @payload.status " " (match @payload.status (400 "Bad Request") (401 "Unauthorized") (402 "Payment Required") (403 "Forbidden") (404 "Not Found") (405 "Method Not Allowed") (408 "Request Timeout") (409 "Conflict") (413 "Payload Too Large") (422 "Unprocessable Entity") (429 "Too Many Requests") (500 "Internal Server Error") (501 "Not Implemented") (502 "Bad Gateway") (503 "Service Unavailable") (504 "Gateway Timeout") (_ "")) ": " @payload.body), key: (object/get (default (json/parse @payload.key ToolsSession) {}) key "") })
+        (emit LLM_FAILED { code: "", message: (str/concat "LLMClient.callWithTools: " (if @config.fromEnv @entity.envProvider @config.provider) " returned " @payload.status " " (match @payload.status (400 "Bad Request") (401 "Unauthorized") (402 "Payment Required") (403 "Forbidden") (404 "Not Found") (405 "Method Not Allowed") (408 "Request Timeout") (409 "Conflict") (413 "Payload Too Large") (422 "Unprocessable Entity") (429 "Too Many Requests") (500 "Internal Server Error") (501 "Not Implemented") (502 "Bad Gateway") (503 "Service Unavailable") (504 "Gateway Timeout") (_ "")) ": " @payload.body), key: (object/get (default (json/parse @payload.key ToolsSession) {}) key "") })
       LLM_TOOLS_REPLIED -> idle when (and (and (>= @payload.status 200) (< @payload.status 300)) (not (json/valid @payload.body)))
         (set @entity.inflight (array/filter @entity.inflight (fn c (!= @c.httpKey @payload.key))))
         (emit LLM_FAILED { code: "", message: (str/concat "parseChatCompletionResponse: not valid JSON: " (str/slice @payload.body 0 400)), key: (object/get (default (json/parse @payload.key ToolsSession) {}) key "") })
-      LLM_TOOLS_REPLIED -> idle when (and (and (>= @payload.status 200) (< @payload.status 300)) (json/valid @payload.body) (!= @config.provider "anthropic") (not (and (!= (json/parse @payload.body ToolsReply) null) (!= (object/get (default (json/parse @payload.body ToolsReply) {}) choices null) null) (array/every (default (object/get (default (json/parse @payload.body ToolsReply) {}) choices []) []) (fn c (and (!= (object/get @c finish_reason null) null) (!= (object/get @c index null) null) (!= (object/get @c message null) null) (!= (object/get (default (object/get @c message {}) {}) role null) null) (object/has (default (object/get @c message {}) {}) content)))))))
+      LLM_TOOLS_REPLIED -> idle when (and (and (>= @payload.status 200) (< @payload.status 300)) (json/valid @payload.body) (!= (if @config.fromEnv @entity.envProvider @config.provider) "anthropic") (not (and (!= (json/parse @payload.body ToolsReply) null) (!= (object/get (default (json/parse @payload.body ToolsReply) {}) choices null) null) (array/every (default (object/get (default (json/parse @payload.body ToolsReply) {}) choices []) []) (fn c (and (!= (object/get @c finish_reason null) null) (!= (object/get @c index null) null) (!= (object/get @c message null) null) (!= (object/get (default (object/get @c message {}) {}) role null) null) (object/has (default (object/get @c message {}) {}) content)))))))
         (set @entity.inflight (array/filter @entity.inflight (fn c (!= @c.httpKey @payload.key))))
         (emit LLM_FAILED { code: "", message: (str/concat "parseChatCompletionResponse: response did not match expected shape: " (str/slice @payload.body 0 400)), key: (object/get (default (json/parse @payload.key ToolsSession) {}) key "") })
-      LLM_TOOLS_REPLIED -> idle when (and (and (>= @payload.status 200) (< @payload.status 300)) (json/valid @payload.body) (!= @config.provider "anthropic") (and (!= (json/parse @payload.body ToolsReply) null) (!= (object/get (default (json/parse @payload.body ToolsReply) {}) choices null) null) (array/every (default (object/get (default (json/parse @payload.body ToolsReply) {}) choices []) []) (fn c (and (!= (object/get @c finish_reason null) null) (!= (object/get @c index null) null) (!= (object/get @c message null) null) (!= (object/get (default (object/get @c message {}) {}) role null) null) (object/has (default (object/get @c message {}) {}) content))))) (= (array/len (default (object/get (default (json/parse @payload.body ToolsReply) {}) choices []) [])) 0))
+      LLM_TOOLS_REPLIED -> idle when (and (and (>= @payload.status 200) (< @payload.status 300)) (json/valid @payload.body) (!= (if @config.fromEnv @entity.envProvider @config.provider) "anthropic") (and (!= (json/parse @payload.body ToolsReply) null) (!= (object/get (default (json/parse @payload.body ToolsReply) {}) choices null) null) (array/every (default (object/get (default (json/parse @payload.body ToolsReply) {}) choices []) []) (fn c (and (!= (object/get @c finish_reason null) null) (!= (object/get @c index null) null) (!= (object/get @c message null) null) (!= (object/get (default (object/get @c message {}) {}) role null) null) (object/has (default (object/get @c message {}) {}) content))))) (= (array/len (default (object/get (default (json/parse @payload.body ToolsReply) {}) choices []) [])) 0))
         (set @entity.inflight (array/filter @entity.inflight (fn c (!= @c.httpKey @payload.key))))
         (emit LLM_FAILED { code: "", message: "LLMClient.callWithTools: no choices in response", key: (object/get (default (json/parse @payload.key ToolsSession) {}) key "") })
-      LLM_TOOLS_REPLIED -> idle when (and (and (>= @payload.status 200) (< @payload.status 300)) (json/valid @payload.body) (!= @config.provider "anthropic") (and (!= (json/parse @payload.body ToolsReply) null) (!= (object/get (default (json/parse @payload.body ToolsReply) {}) choices null) null) (array/every (default (object/get (default (json/parse @payload.body ToolsReply) {}) choices []) []) (fn c (and (!= (object/get @c finish_reason null) null) (!= (object/get @c index null) null) (!= (object/get @c message null) null) (!= (object/get (default (object/get @c message {}) {}) role null) null) (object/has (default (object/get @c message {}) {}) content))))) (> (array/len (default (object/get (default (json/parse @payload.body ToolsReply) {}) choices []) [])) 0))
+      LLM_TOOLS_REPLIED -> idle when (and (and (>= @payload.status 200) (< @payload.status 300)) (json/valid @payload.body) (!= (if @config.fromEnv @entity.envProvider @config.provider) "anthropic") (and (!= (json/parse @payload.body ToolsReply) null) (!= (object/get (default (json/parse @payload.body ToolsReply) {}) choices null) null) (array/every (default (object/get (default (json/parse @payload.body ToolsReply) {}) choices []) []) (fn c (and (!= (object/get @c finish_reason null) null) (!= (object/get @c index null) null) (!= (object/get @c message null) null) (!= (object/get (default (object/get @c message {}) {}) role null) null) (object/has (default (object/get @c message {}) {}) content))))) (> (array/len (default (object/get (default (json/parse @payload.body ToolsReply) {}) choices []) [])) 0))
         (set @entity.inflight (array/filter @entity.inflight (fn c (!= @c.httpKey @payload.key))))
         (emit LLM_TOOLS_TURN {
           session: (let ((s (default (json/parse @payload.key ToolsSession) {})) (r (json/parse @payload.body ToolsReply)) (ended (time/now)))
@@ -921,7 +960,7 @@ orbital LlmOrbital {
                         (object/merge
                           (object/merge
                             {
-                              service: "llm", provider: @config.provider, model: @s.model,
+                              service: "llm", provider: (if @config.fromEnv @entity.envProvider @config.provider), model: @s.model,
                               systemPrompt: (if (= (object/get @s system null) null) "" (object/get @s system "")), userPrompt: @s.userPrompt
                             }
                             (if (> (array/len @calls) 0) { toolCallsJson: (json/stringify @calls) } {}))
@@ -941,17 +980,17 @@ orbital LlmOrbital {
                   }))))))
         })
         (emit LLM_USAGE_REPORTED {
-          provider: @config.provider,
+          provider: (if @config.fromEnv @entity.envProvider @config.provider),
           model: (object/get (default (json/parse @payload.key ToolsSession) {}) model ""),
           action: "call-tools",
           inputTokens: (object/get (default (object/get (default (json/parse @payload.body ToolsReply) {}) usage {}) {}) prompt_tokens 0),
           outputTokens: (object/get (default (object/get (default (json/parse @payload.body ToolsReply) {}) usage {}) {}) completion_tokens 0)
         })
         (log (str/concat "llm call: provider=" @config.provider " model=" (object/get (default (json/parse @payload.key ToolsSession) {}) model "") " action=call-tools inputTokens=" (object/get (default (object/get (default (json/parse @payload.body ToolsReply) {}) usage {}) {}) prompt_tokens 0) " outputTokens=" (object/get (default (object/get (default (json/parse @payload.body ToolsReply) {}) usage {}) {}) completion_tokens 0)) "info")
-      LLM_TOOLS_REPLIED -> idle when (and (and (>= @payload.status 200) (< @payload.status 300)) (json/valid @payload.body) (= @config.provider "anthropic") (= (json/parse @payload.body AnthropicToolsReply) null))
+      LLM_TOOLS_REPLIED -> idle when (and (and (>= @payload.status 200) (< @payload.status 300)) (json/valid @payload.body) (= (if @config.fromEnv @entity.envProvider @config.provider) "anthropic") (= (json/parse @payload.body AnthropicToolsReply) null))
         (set @entity.inflight (array/filter @entity.inflight (fn c (!= @c.httpKey @payload.key))))
         (emit LLM_FAILED { code: "", message: (str/concat "parseAnthropicToolsResponse: response did not match expected shape: " (str/slice @payload.body 0 400)), key: (object/get (default (json/parse @payload.key ToolsSession) {}) key "") })
-      LLM_TOOLS_REPLIED -> idle when (and (and (>= @payload.status 200) (< @payload.status 300)) (json/valid @payload.body) (= @config.provider "anthropic") (!= (json/parse @payload.body AnthropicToolsReply) null))
+      LLM_TOOLS_REPLIED -> idle when (and (and (>= @payload.status 200) (< @payload.status 300)) (json/valid @payload.body) (= (if @config.fromEnv @entity.envProvider @config.provider) "anthropic") (!= (json/parse @payload.body AnthropicToolsReply) null))
         (set @entity.inflight (array/filter @entity.inflight (fn c (!= @c.httpKey @payload.key))))
         (emit LLM_TOOLS_TURN {
           session: (let ((s (default (json/parse @payload.key ToolsSession) {})) (r (json/parse @payload.body AnthropicToolsReply)) (ended (time/now)))
@@ -970,7 +1009,7 @@ orbital LlmOrbital {
                         (object/merge
                           (object/merge
                             {
-                              service: "llm", provider: @config.provider, model: @s.model,
+                              service: "llm", provider: (if @config.fromEnv @entity.envProvider @config.provider), model: @s.model,
                               systemPrompt: (if (= (object/get @s system null) null) "" (object/get @s system "")), userPrompt: @s.userPrompt
                             }
                             (if (> (array/len @calls) 0) { toolCallsJson: (json/stringify @calls) } {}))
@@ -990,7 +1029,7 @@ orbital LlmOrbital {
                   }))))))
         })
         (emit LLM_USAGE_REPORTED {
-          provider: @config.provider,
+          provider: (if @config.fromEnv @entity.envProvider @config.provider),
           model: (object/get (default (json/parse @payload.key ToolsSession) {}) model ""),
           action: "call-tools",
           inputTokens: (object/get (default (object/get (default (json/parse @payload.body AnthropicToolsReply) {}) usage {}) {}) input_tokens 0),
@@ -1017,6 +1056,8 @@ orbital LlmOrbital {
           calls: (array/map (object/get (default (array/last (object/get (default (json/parse @payload.session ToolsSession) {}) messages [])) {}) tool_calls []) (fn c { id: @c.id, name: @c.function.name, arguments: (if (= (str/trim (default @c.function.arguments "")) "") {} (default (json/parse (default @c.function.arguments "") ToolArguments) {})) }))
         })
 
+      LLM_TOOLS_ANSWERED -> idle when @entity.envInvalid
+        (emit LLM_FAILED { code: "env-invalid", message: @entity.envError, key: "" })
       LLM_TOOLS_ANSWERED -> idle when (or (= (json/parse @payload.session ToolsSession) null)
           (let ((s (json/parse @payload.session ToolsSession)))
             (let ((calls (object/get (default (array/last @s.messages) {}) tool_calls [])))
@@ -1055,13 +1096,15 @@ orbital LlmOrbital {
       LLM_TOOLS_REPORT -> idle when (let ((s (json/parse @payload.session ToolsSession))) (>= @payload.index (array/len @s.steps)))
         (emit LLM_TOOLS_SEND { session: @payload.session })
 
+      LLM_EMBED -> idle when @entity.envInvalid
+        (emit LLM_FAILED { code: "env-invalid", message: @entity.envError, key: (default @payload.key "") })
       LLM_EMBED -> idle when (= (array/len @payload.texts) 0)
-        (emit LLM_EMBED_RESULT { embeddings: [], usage: { promptTokens: 0, totalTokens: 0 }, key: (default @payload.key ""), model: (if (and (!= @payload.model null) (!= @payload.model "")) @payload.model @config.embedModel) })
+        (emit LLM_EMBED_RESULT { embeddings: [], usage: { promptTokens: 0, totalTokens: 0 }, key: (default @payload.key ""), model: (if (and (!= @payload.model null) (!= @payload.model "")) @payload.model (if @config.fromEnv @entity.envEmbedModel @config.embedModel)) })
       LLM_EMBED -> idle when (and (> (array/len @payload.texts) 0) (not @config.cache))
         (emit LLM_EMBED_SEND {
           job: (json/stringify {
             generic: 0, limited: 0,
-            model: (if (and (object/has @payload "model") (!= @payload.model "")) @payload.model @config.embedModel),
+            model: (if (and (object/has @payload "model") (!= @payload.model "")) @payload.model (if @config.fromEnv @entity.envEmbedModel @config.embedModel)),
             texts: (if (> @config.embedBatchMax 0) (array/take @payload.texts @config.embedBatchMax) @payload.texts),
             rest: (if (> @config.embedBatchMax 0) (array/drop @payload.texts @config.embedBatchMax) []),
             done: [], prompt: 0, total: 0,
@@ -1069,7 +1112,7 @@ orbital LlmOrbital {
           })
         })
       LLM_EMBED -> idle when (and (> (array/len @payload.texts) 0) @config.cache)
-        (let ((model (if (and (object/has @payload "model") (!= @payload.model "")) @payload.model @config.embedModel)))
+        (let ((model (if (and (object/has @payload "model") (!= @payload.model "")) @payload.model (if @config.fromEnv @entity.envEmbedModel @config.embedModel))))
           (emit LLM_EMBED_CACHE_LOOKUP {
             job: (json/stringify {
               generic: 0, limited: 0,
@@ -1119,7 +1162,7 @@ orbital LlmOrbital {
       LLM_EMBED_DISPATCH -> idle
         (set @entity.embedInflight (let ((k (object/get (default (json/parse @payload.job EmbedJob) {}) callKey ""))) (array/append (if (= @k "") @entity.embedInflight (array/filter @entity.embedInflight (fn c (!= @c.key @k)))) { key: @k, httpKey: @payload.job, wireKey: @payload.job })))
         (emit LLM_EMBED_WIRE {
-          key: @payload.job, method: "POST", path: (str/concat @config.embedBasePath "/embeddings"), query: {},
+          key: @payload.job, method: "POST", path: (str/concat (if @config.fromEnv @entity.envEmbedBasePath @config.embedBasePath) "/embeddings"), query: {},
           headers: { Accept: "*/*" },
           json: (let ((j (default (json/parse @payload.job EmbedJob) {}))) (json/stringify { model: @j.model, input: @j.texts })),
           form: {}, multipartParts: [], stream: "none", retryMax: 0, retryOn: [], retryOnFailure: [], retryDelaysMs: [], paginate: "none", maxPages: 1
@@ -1129,7 +1172,7 @@ orbital LlmOrbital {
         (emit LLM_EMBED_REPLIED { status: @payload.status, headers: @payload.headers, body: (default (bytes/to-string @payload.body) ""), key: @payload.key })
       LLM_EMBED_WIRE_RESULT -> idle when (and (> (array/count @entity.embedInflight (fn c (= @c.httpKey @payload.key))) 0) (= (bytes/to-string @payload.body) null))
         (set @entity.embedInflight (array/filter @entity.embedInflight (fn c (!= @c.httpKey @payload.key))))
-        (emit LLM_EMBED_ERROR { job: @payload.key, status: 0, message: (str/concat "EmbeddingClient: " @config.embedProvider " returned a body that is not UTF-8 text") })
+        (emit LLM_EMBED_ERROR { job: @payload.key, status: 0, message: (str/concat "EmbeddingClient: " (if @config.fromEnv @entity.envEmbedProvider @config.embedProvider) " returned a body that is not UTF-8 text") })
       LLM_EMBED_WIRE_RESULT -> idle
       LLM_EMBED_WIRE_FAILED -> idle when (> (array/count @entity.embedInflight (fn c (= @c.httpKey @payload.key))) 0)
         (set @entity.embedInflight (array/filter @entity.embedInflight (fn c (!= @c.httpKey @payload.key))))
@@ -1142,6 +1185,8 @@ orbital LlmOrbital {
         (set @entity.embedInflight (array/filter @entity.embedInflight (fn c (!= @c.httpKey @payload.key))))
         (emit LLM_FAILED { code: "", message: (str/concat "EmbeddingClient: the request could not be written: " @payload.error), key: (object/get (default (json/parse @payload.key EmbedJob) {}) callKey "") })
       LLM_EMBED_WIRE_REFUSED -> idle
+      LLM_CANCEL -> idle when @entity.envInvalid
+        (emit LLM_FAILED { code: "env-invalid", message: @entity.envError, key: (default @payload.key "") })
       LLM_CANCEL -> idle when (> (array/count @entity.embedInflight (fn c (= @c.key @payload.key))) 0)
         (emit LLM_EMBED_WIRE_CANCEL { key: (object/get (default (array/find @entity.embedInflight (fn c (= @c.key @payload.key))) {}) wireKey "") })
         (set @entity.embedInflight (array/filter @entity.embedInflight (fn c (!= @c.key @payload.key))))
@@ -1160,16 +1205,16 @@ orbital LlmOrbital {
         (emit LLM_EMBED_ERROR {
           job: @payload.key, status: @payload.status,
           retryAfterMs: (let ((h (object/get (default @payload.headers {}) "retry-after" ""))) (if (and (!= @h "") (= (str/replace-pattern @h "[^0-9]" "") @h)) (* (default (str/to-number @h) 0) 1000) null)),
-          message: (str/concat "EmbeddingClient: " @config.embedProvider " returned " @payload.status " "
+          message: (str/concat "EmbeddingClient: " (if @config.fromEnv @entity.envEmbedProvider @config.embedProvider) " returned " @payload.status " "
             (match @payload.status (400 "Bad Request") (401 "Unauthorized") (402 "Payment Required") (403 "Forbidden") (404 "Not Found") (405 "Method Not Allowed") (408 "Request Timeout") (409 "Conflict") (413 "Payload Too Large") (422 "Unprocessable Entity") (429 "Too Many Requests") (500 "Internal Server Error") (501 "Not Implemented") (502 "Bad Gateway") (503 "Service Unavailable") (504 "Gateway Timeout") (_ ""))
             ": " @payload.body)
         })
       LLM_EMBED_REPLIED -> idle when (and (>= @payload.status 200) (< @payload.status 300) (= (json/parse @payload.body EmbedReply) null))
-        (emit LLM_EMBED_ERROR { job: @payload.key, status: 0, message: (str/concat "EmbeddingClient: " @config.embedProvider " returned unparseable body: " @payload.body) })
+        (emit LLM_EMBED_ERROR { job: @payload.key, status: 0, message: (str/concat "EmbeddingClient: " (if @config.fromEnv @entity.envEmbedProvider @config.embedProvider) " returned unparseable body: " @payload.body) })
       LLM_EMBED_REPLIED -> idle when (and (>= @payload.status 200) (< @payload.status 300) (!= (json/parse @payload.body EmbedReply) null) (= (object/get (default (json/parse @payload.body EmbedReply) {}) data null) null))
         (emit LLM_EMBED_ERROR {
           job: @payload.key, status: 0,
-          message: (str/concat "EmbeddingClient: " @config.embedProvider " response has no `data` array: "
+          message: (str/concat "EmbeddingClient: " (if @config.fromEnv @entity.envEmbedProvider @config.embedProvider) " response has no `data` array: "
             (if (!= (object/get (object/get (default (json/parse @payload.body EmbedReply) {}) error {}) message "") "")
               (object/get (object/get (default (json/parse @payload.body EmbedReply) {}) error {}) message "")
               @payload.body))
@@ -1189,7 +1234,7 @@ orbital LlmOrbital {
               (array/map (array/sort (array/map @data (fn (x index) (+ (* (object/get @x "index" 0) @n) @index)))) (fn k (object/get (default (let ((nxi (default (math/mod @k @n) 0))) (if (>= @nxi 0) (array/nth @data @nxi) null)) {}) embedding [])))))), prompt: (+ (default @j.prompt 0) (object/get @u prompt_tokens 0)), total: (+ (default @j.total 0) (object/get @u total_tokens 0)), callKey: (object/get @j callKey "") } (if (= (object/get @j ck "") "") {} { ck: @j.ck })))
           }))
         (emit LLM_USAGE_REPORTED {
-          provider: @config.embedProvider,
+          provider: (if @config.fromEnv @entity.envEmbedProvider @config.embedProvider),
           model: (object/get (default (json/parse @payload.key EmbedJob) {}) model ""),
           action: "embed",
           inputTokens: (object/get (default (object/get (default (json/parse @payload.body EmbedReply) {}) usage {}) {}) prompt_tokens 0)
@@ -1210,7 +1255,7 @@ orbital LlmOrbital {
             (when (!= (object/get (default (json/parse @payload.key EmbedJob) {}) ck "") "")
               (emit LLM_CACHE_STORE { key: (object/get (default (json/parse @payload.key EmbedJob) {}) ck ""), result: "", embeddings: @vectors }))))
         (emit LLM_USAGE_REPORTED {
-          provider: @config.embedProvider,
+          provider: (if @config.fromEnv @entity.envEmbedProvider @config.embedProvider),
           model: (object/get (default (json/parse @payload.key EmbedJob) {}) model ""),
           action: "embed",
           inputTokens: (object/get (default (object/get (default (json/parse @payload.body EmbedReply) {}) usage {}) {}) prompt_tokens 0)
@@ -1236,6 +1281,35 @@ orbital LlmOrbital {
         (emit LLM_EMBED_SEND {
           job: (let ((j (default (json/parse @payload.job EmbedJob) {}))) (json/stringify { generic: (+ @j.generic 1), limited: @j.limited, model: @j.model, texts: @j.texts, rest: (default @j.rest []), done: (default @j.done []), prompt: (default @j.prompt 0), total: (default @j.total 0), callKey: (object/get @j callKey ""), delayMs: (if (>= @j.generic 0) (array/nth [500, 2000] @j.generic) null) }))
         })
+    }
+
+    state configuring {
+      LLM_ENV_PROVIDER -> configuring when (array/includes ["", "openai", "anthropic", "deepseek", "kimi", "openrouter", "orbgen", "masar", "lmstudio"] (str/trim (default @payload.value.value "")))
+        (set @entity.envProvider (let ((v (str/trim (default @payload.value.value "")))) (if (array/includes ["openai", "anthropic", "deepseek", "kimi", "openrouter", "orbgen", "masar", "lmstudio"] @v) @v @config.provider)))
+        (os/getenv "LLM_BASE_PATH" { emit: { success: LLM_ENV_BASE_PATH, failure: LLM_ENV_FAILED } })
+      LLM_ENV_PROVIDER -> idle when (not (array/includes ["", "openai", "anthropic", "deepseek", "kimi", "openrouter", "orbgen", "masar", "lmstudio"] (str/trim (default @payload.value.value ""))))
+        (set @entity.envError (str/concat "LLM_PROVIDER \"" (str/trim (default @payload.value.value "")) "\" is not one of openai, anthropic, deepseek, kimi, openrouter, orbgen, masar, lmstudio"))
+        (set @entity.envInvalid true)
+      LLM_ENV_BASE_PATH -> configuring
+        (set @entity.envBasePath (if (= (str/trim (default @payload.value.value "")) "") @config.basePath (str/trim (default @payload.value.value ""))))
+        (os/getenv "LLM_MODEL" { emit: { success: LLM_ENV_MODEL, failure: LLM_ENV_FAILED } })
+      LLM_ENV_MODEL -> configuring
+        (set @entity.envModel (if (= (str/trim (default @payload.value.value "")) "") @config.model (str/trim (default @payload.value.value ""))))
+        (os/getenv "EMBED_PROVIDER" { emit: { success: LLM_ENV_EMBED_PROVIDER, failure: LLM_ENV_FAILED } })
+      LLM_ENV_EMBED_PROVIDER -> configuring when (array/includes ["", "openrouter", "openai", "lmstudio"] (str/trim (default @payload.value.value "")))
+        (set @entity.envEmbedProvider (let ((v (str/trim (default @payload.value.value "")))) (if (array/includes ["openrouter", "openai", "lmstudio"] @v) @v @config.embedProvider)))
+        (os/getenv "EMBED_BASE_PATH" { emit: { success: LLM_ENV_EMBED_BASE_PATH, failure: LLM_ENV_FAILED } })
+      LLM_ENV_EMBED_PROVIDER -> idle when (not (array/includes ["", "openrouter", "openai", "lmstudio"] (str/trim (default @payload.value.value ""))))
+        (set @entity.envError (str/concat "EMBED_PROVIDER \"" (str/trim (default @payload.value.value "")) "\" is not one of openrouter, openai, lmstudio"))
+        (set @entity.envInvalid true)
+      LLM_ENV_EMBED_BASE_PATH -> configuring
+        (set @entity.envEmbedBasePath (if (= (str/trim (default @payload.value.value "")) "") @config.embedBasePath (str/trim (default @payload.value.value ""))))
+        (os/getenv "EMBED_MODEL" { emit: { success: LLM_ENV_EMBED_MODEL, failure: LLM_ENV_FAILED } })
+      LLM_ENV_EMBED_MODEL -> idle
+        (set @entity.envEmbedModel (if (= (str/trim (default @payload.value.value "")) "") @config.embedModel (str/trim (default @payload.value.value ""))))
+      LLM_ENV_FAILED -> idle
+        (set @entity.envError (str/concat "the LLM settings could not be read from the environment: " @payload.error))
+        (set @entity.envInvalid true)
     }
 
     emits {
@@ -1461,7 +1535,7 @@ orbital LlmOrbital {
         @tier "secondary"
       LLM_CHAT_HTTP_OK {
         status : number!
-        headers : Map string string
+        headers : Map string string!
         body : string!
         key : string!
       }
@@ -1691,10 +1765,39 @@ orbital LlmOrbital {
     }
 
     listens {
+      LLM_ENV_PROVIDER {
+        value : { value : string? }!
+      }
+        @tier "internal"
+      LLM_ENV_BASE_PATH {
+        value : { value : string? }!
+      }
+        @tier "internal"
+      LLM_ENV_MODEL {
+        value : { value : string? }!
+      }
+        @tier "internal"
+      LLM_ENV_EMBED_PROVIDER {
+        value : { value : string? }!
+      }
+        @tier "internal"
+      LLM_ENV_EMBED_BASE_PATH {
+        value : { value : string? }!
+      }
+        @tier "internal"
+      LLM_ENV_EMBED_MODEL {
+        value : { value : string? }!
+      }
+        @tier "internal"
+      LLM_ENV_FAILED {
+        error : string!
+        kind : string
+      }
+        @tier "internal"
       LLM_CHAT_WIRE_RESULT {
         key : string!
         status : number!
-        headers : Map string string
+        headers : Map string string!
         body : bytes!
         attempts : number!
         pages : number!
@@ -1714,7 +1817,7 @@ orbital LlmOrbital {
       LLM_JEV_WIRE_RESULT {
         key : string!
         status : number!
-        headers : Map string string
+        headers : Map string string!
         body : bytes!
         attempts : number!
         pages : number!
@@ -1750,7 +1853,7 @@ orbital LlmOrbital {
       LLM_EMBED_WIRE_RESULT {
         key : string!
         status : number!
-        headers : Map string string
+        headers : Map string string!
         body : bytes!
         attempts : number!
         pages : number!
@@ -1767,7 +1870,7 @@ orbital LlmOrbital {
         error : string!
       }
         @description "The wire refused to write the request: std-http-request HTTP_REQUEST_REFUSED."
-      LLM_GENERATE -> input {
+      LLM_GENERATE {
         systemPrompt : string?
         userPrompt : string!
         model : string?
@@ -1779,7 +1882,7 @@ orbital LlmOrbital {
       }
         @description "Generate text from a prompt. An optional key names the call for LLM_CANCEL. With stream true the reply is read as it arrives and each chunk is announced as LLM_GENERATE_DELTA before the final LLM_GENERATE_RESULT; without it nothing changes. With the cache knob on and temperature 0 a stored reply answers LLM_GENERATE_RESULT at once, with zero usage and no LLM_GENERATE_DELTA, even for a stream request."
         @synonyms "complete, chat, ask the model"
-      LLM_CLASSIFY -> input {
+      LLM_CLASSIFY {
         text : string!
         categories : [string]!
         instructions : string?
@@ -1789,7 +1892,7 @@ orbital LlmOrbital {
       }
         @description "Classify a text into one of the given categories. An optional key names the call for LLM_CANCEL. Optional instructions are put before the text, between <instructions> and </instructions>, for the model to weigh; the category must still be one of the given ones. An optional temperature replaces the default 0.1 (and with 0 and the cache knob on the reply is cached)."
         @synonyms "label text, categorize"
-      LLM_CLASSIFY_MANY -> input {
+      LLM_CLASSIFY_MANY {
         items : [{ id : string!, text : string! }]!
         categories : [string]!
         instructions : string?
@@ -1798,7 +1901,7 @@ orbital LlmOrbital {
       }
         @description "Classify many texts in one model call; every item's id comes back once with a declared category, a confidence and the model's reasoning. An optional key names the call for LLM_CANCEL. Optional instructions are put before the items, between <instructions> and </instructions>."
         @synonyms "batch classify, label many"
-      LLM_SUMMARIZE -> input {
+      LLM_SUMMARIZE {
         text : string!
         maxLength : number?
         style : string?
@@ -1807,26 +1910,26 @@ orbital LlmOrbital {
       }
         @description "Summarize a text; style is bullet, detailed or concise (default), maxLength is a word limit."
         @synonyms "summarise, digest, condense"
-      LLM_EMBED -> input {
+      LLM_EMBED {
         texts : [string]!
         model : string?
         key : string?
       }
         @description "Embed texts into vectors. An optional key names the call for LLM_CANCEL and is echoed on LLM_EMBED_RESULT and on the LLM_FAILED that ends it. With the cache knob on, stored vectors for the same provider, model and texts answer LLM_EMBED_RESULT without a request."
         @synonyms "vectorize, text embedding"
-      LLM_CANCEL -> input {
+      LLM_CANCEL {
         key : string!
       }
         @description "Abort the generate, classify, classifyMany, summarize, extract, embed or call-tools run that carries this key and is still waiting for its provider; it ends in LLM_CANCELLED. A key with nothing in flight is a no-op."
         @synonyms "abort, stop request, cancel call"
-      LLM_CHOOSE -> input {
+      LLM_CHOOSE {
         state : string!
         instructions : string!
         options : [{ value : string!, description : string! }]!
       }
         @description "Choose one of at least two options with distinct values, by Jev's reading of the state."
         @synonyms "decide, pick an option, choose"
-      LLM_EXTRACT -> input {
+      LLM_EXTRACT {
         text : string!
         schema : string!
         systemPrompt : string?
@@ -1839,7 +1942,7 @@ orbital LlmOrbital {
       }
         @description "Extract structured data from a text. With the cache knob on and temperature 0 a stored reply answers LLM_EXTRACT_RESULT without a request. An optional key names the call for LLM_CANCEL. With stream true the reply is read as it arrives: each chunk is announced as LLM_GENERATE_DELTA and each reasoning chunk as LLM_REASONING_DELTA before LLM_EXTRACT_RESULT. `schema` is the JSON Schema text the reply must follow, sent to the model as written inside the built-in extractor prompt; an optional systemPrompt replaces that whole prompt (the schema is then not sent) and an optional temperature replaces the default 0.2. The answer is the JSON text, read by the caller with json/parse under its own shape."
         @synonyms "parse, structure, pull fields"
-      LLM_POINT -> input {
+      LLM_POINT {
         prompt : string!
         images : [{ mediaType : string!, data : string! }]!
         model : string?
@@ -1848,7 +1951,7 @@ orbital LlmOrbital {
       }
         @description "Ask a pointing model (Perceptron Mk1.5 on an OpenAI-compatible wire) to mark named things in the images: the body carries vision_config { annotation_format: point } and no system message, at temperature 0. The reply's <point> tags, labelled either by mention=\"...\" or by a \"name: \" prefix, answer LLM_POINT_RESULT. The anthropic provider answers LLM_FAILED UNSUPPORTED. An optional key names the call for LLM_CANCEL."
         @synonyms "point, keypoints, landmarks, locate"
-      LLM_CALL_TOOLS -> input {
+      LLM_CALL_TOOLS {
         messages : [{ role : "user" | "assistant", content : string! }]!
         tools : [LlmToolDef]!
         instructions : string?
@@ -1858,7 +1961,7 @@ orbital LlmOrbital {
       }
         @description "Answer a conversation with tools (an optional key names the run for LLM_CANCEL, which aborts the model call at its provider): the model may ask for tool calls, which come back in LLM_TOOLS_REQUESTED for the caller to run and answer with LLM_TOOLS_ANSWERED, until the model replies or maxSteps (default 8) model calls are used."
         @synonyms "agent, tool use, function calling"
-      LLM_TOOLS_ANSWERED -> input {
+      LLM_TOOLS_ANSWERED {
         session : string!
         results : [LlmToolOutcome]!
       }
@@ -1867,7 +1970,12 @@ orbital LlmOrbital {
     }
 
     config {
-      provider : "openai" | "anthropic" | "deepseek" | "kimi" | "openrouter" | "orbgen" | "masar" | "lmstudio" = openai
+      fromEnv : boolean = false
+        @label "Settings from the environment"
+        @description "Read LLM_PROVIDER, LLM_BASE_PATH, LLM_MODEL, EMBED_PROVIDER, EMBED_BASE_PATH and EMBED_MODEL once at INIT; a blank or unset variable keeps its knob, a provider outside the knob's choices fails every request by name."
+        @synonyms "env config, deployment settings, provider from env"
+        @tier "infra"
+      provider : LlmProvider = openai
         @label "Chat provider"
         @description "The chat provider; it picks the wire format (Anthropic Messages or OpenAI chat completions), the keyless providers (lmstudio, orbgen) and the provider-specific body fields (kimi, openrouter)."
         @synonyms "llm provider, model vendor"
@@ -1962,7 +2070,7 @@ orbital LlmOrbital {
         @description "The model used when a request names none."
         @synonyms "default model, model id"
         @tier "infra"
-      embedProvider : "openrouter" | "openai" | "lmstudio" = openrouter
+      embedProvider : LlmEmbedProvider = openrouter
         @label "Embedding provider"
         @description "The embeddings provider, named in its failure messages; the server and the credential are the composed HttpClient knobs."
         @synonyms "embedding vendor"

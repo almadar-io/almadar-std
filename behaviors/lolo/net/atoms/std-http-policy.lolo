@@ -17,7 +17,7 @@ orbital HttpPolicyOrbital {
     responseSize : number @description "The response body size in bytes." = 0
   }
 
-  trait HttpPolicy -> HttpExchange   [optimistic]{
+  trait HttpPolicy -> HttpExchange {
     initial: idle
 
     state idle {
@@ -31,8 +31,8 @@ orbital HttpPolicyOrbital {
         (set @entity.corsOrigins @payload.corsOrigins)
 
       ORIGINS_READ -> idle
-        (set @entity.corsOrigins (if (and (!= @payload.value null) (!= (str/trim @payload.value) ""))
-          (array/filter (array/map (str/split @payload.value ",") (fn o (str/trim @o))) (fn o (!= @o "")))
+        (set @entity.corsOrigins (if (and (!= @payload.value.value null) (!= (str/trim @payload.value.value) ""))
+          (array/filter (array/map (str/split @payload.value.value ",") (fn o (str/trim @o))) (fn o (!= @o "")))
           @config.corsOrigins))
         (emit CORS_CONFIGURED { corsOrigins: @entity.corsOrigins })
       ORIGINS_UNREAD -> idle
@@ -102,7 +102,7 @@ orbital HttpPolicyOrbital {
         @description "The CORS_ORIGIN environment variable could not be read."
         @tier "primary"
       ORIGINS_READ {
-        value : string
+        value : { value : string }!
       }
         @description "Internal: the os/getenv answer for CORS_ORIGIN."
         @tier "internal"

@@ -1,0 +1,260 @@
+{
+  "atom": "spec/store/row-store-postgres-pool-max-fixture.lolo",
+  "trait": "RowStoreDriver",
+  "spec": "spec/store/row-store-postgres.lolo",
+  "note": "std-row-store-postgres's poolMax knob (G-CROSS-975): the idle sessions kept under one connection URL are bounded; the count is read by kv/scan just before the put.",
+  "cases": [
+    {
+      "id": "good-under-the-cap-the-idle-session-is-parked",
+      "steps": [
+        {
+          "event": "ROW_READ",
+          "payload": {
+            "key": "k",
+            "entityType": "Ticket",
+            "id": "t1"
+          },
+          "from": "ready",
+          "entity": {
+            "id": "f",
+            "sock": 3,
+            "schema": {
+              "tickets": {
+                "id": "text",
+                "created_at": "other",
+                "updated_at": "other",
+                "title": "text",
+                "status": "text",
+                "priority": "other",
+                "tags": "jsonb"
+              }
+            }
+          },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "PG_WIRE_SENT",
+                "payload": {
+                  "stage": "statement",
+                  "sql": "SELECT * FROM \"tickets\" WHERE \"id\" = $1",
+                  "params": [
+                    {
+                      "kind": "text",
+                      "text": "t1"
+                    }
+                  ],
+                  "frame": "UAAAAC8AU0VMRUNUICogRlJPTSAidGlja2V0cyIgV0hFUkUgImlkIiA9ICQxAAAAQgAAABIAAAAAAAEAAAACdDEAAEQAAAAGUABFAAAACQAAAAAAUwAAAAQ="
+                }
+              }
+            ],
+            "effects": [
+              {
+                "type": "let"
+              }
+            ],
+            "neverEmits": [
+              "STORE_FAILED"
+            ]
+          }
+        },
+        {
+          "event": "PG_RECEIVED",
+          "payload": {
+            "value": {
+              "data": "MQAAAAQyAAAABFQAAAC4AAdpZAAAAAAAAAAAAAAZ////////AABjcmVhdGVkX2F0AAAAAAAAAAAABKD///////8AAHVwZGF0ZWRfYXQAAAAAAAAAAAAEoP///////wAAdGl0bGUAAAAAAAAAAAAAGf///////wAAc3RhdHVzAAAAAAAAAAAAABn///////8AAHByaW9yaXR5AAAAAAAAAAAAABf///////8AAHRhZ3MAAAAAAAAAAAAO2v///////wAARAAAAG4ABwAAAAJ0MQAAAB0yMDI2LTAzLTA1IDEwOjAwOjAwLjEyMzQ1NiswMAAAABYyMDI2LTAzLTA2IDExOjAwOjAwKzAwAAAACUZpeCBsb2dpbgAAAARvcGVuAAAAATMAAAAJWyJhIiwiYiJdQwAAAA1TRUxFQ1QgMQBaAAAABUk=",
+              "eof": false
+            },
+            "key": "recv"
+          },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "ROW_FOUND",
+                "payload": {
+                  "key": "k",
+                  "row": {
+                    "id": "t1",
+                    "title": "Fix login",
+                    "status": "open",
+                    "priority": 3,
+                    "tags": [
+                      "a",
+                      "b"
+                    ],
+                    "createdAt": "2026-03-05T10:00:00.123Z",
+                    "updatedAt": "2026-03-06T11:00:00.000Z"
+                  }
+                }
+              }
+            ],
+            "emitCounts": {
+              "PG_WIRE_SENT": 0,
+              "PG_POOLED": 1,
+              "PG_POOL_PUT_FAILED": 0
+            },
+            "neverEmits": [
+              "STORE_FAILED",
+              "PG_TERMINATED"
+            ],
+            "entity": {
+              "sock": -1,
+              "parked": -1,
+              "closing": -1
+            }
+          },
+          "answers": [
+            {
+              "operator": "kv/scan",
+              "ok": {
+                "entries": [
+                  {
+                    "key": "postgres://app@postgres.example.test:5432/app#5",
+                    "value": {
+                      "sock": 5,
+                      "uses": 1
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "operator": "kv/put",
+              "ok": {
+                "storedKey": "postgres://app@postgres.example.test:5432/app#3"
+              }
+            }
+          ]
+        }
+      ],
+      "note": "poolMax 2 with one idle session already parked: the finished ask scans the pool, sees room, and puts its session back."
+    },
+    {
+      "id": "control-at-the-cap-the-idle-session-is-terminated",
+      "steps": [
+        {
+          "event": "ROW_READ",
+          "payload": {
+            "key": "k",
+            "entityType": "Ticket",
+            "id": "t1"
+          },
+          "from": "ready",
+          "entity": {
+            "id": "f",
+            "sock": 3,
+            "schema": {
+              "tickets": {
+                "id": "text",
+                "created_at": "other",
+                "updated_at": "other",
+                "title": "text",
+                "status": "text",
+                "priority": "other",
+                "tags": "jsonb"
+              }
+            }
+          },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "PG_WIRE_SENT",
+                "payload": {
+                  "stage": "statement",
+                  "sql": "SELECT * FROM \"tickets\" WHERE \"id\" = $1",
+                  "params": [
+                    {
+                      "kind": "text",
+                      "text": "t1"
+                    }
+                  ],
+                  "frame": "UAAAAC8AU0VMRUNUICogRlJPTSAidGlja2V0cyIgV0hFUkUgImlkIiA9ICQxAAAAQgAAABIAAAAAAAEAAAACdDEAAEQAAAAGUABFAAAACQAAAAAAUwAAAAQ="
+                }
+              }
+            ],
+            "effects": [
+              {
+                "type": "let"
+              }
+            ],
+            "neverEmits": [
+              "STORE_FAILED"
+            ]
+          }
+        },
+        {
+          "event": "PG_RECEIVED",
+          "payload": {
+            "value": {
+              "data": "MQAAAAQyAAAABFQAAAC4AAdpZAAAAAAAAAAAAAAZ////////AABjcmVhdGVkX2F0AAAAAAAAAAAABKD///////8AAHVwZGF0ZWRfYXQAAAAAAAAAAAAEoP///////wAAdGl0bGUAAAAAAAAAAAAAGf///////wAAc3RhdHVzAAAAAAAAAAAAABn///////8AAHByaW9yaXR5AAAAAAAAAAAAABf///////8AAHRhZ3MAAAAAAAAAAAAO2v///////wAARAAAAG4ABwAAAAJ0MQAAAB0yMDI2LTAzLTA1IDEwOjAwOjAwLjEyMzQ1NiswMAAAABYyMDI2LTAzLTA2IDExOjAwOjAwKzAwAAAACUZpeCBsb2dpbgAAAARvcGVuAAAAATMAAAAJWyJhIiwiYiJdQwAAAA1TRUxFQ1QgMQBaAAAABUk=",
+              "eof": false
+            },
+            "key": "recv"
+          },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "ROW_FOUND",
+                "payload": {
+                  "key": "k",
+                  "row": {
+                    "id": "t1",
+                    "title": "Fix login",
+                    "status": "open",
+                    "priority": 3,
+                    "tags": [
+                      "a",
+                      "b"
+                    ],
+                    "createdAt": "2026-03-05T10:00:00.123Z",
+                    "updatedAt": "2026-03-06T11:00:00.000Z"
+                  }
+                }
+              }
+            ],
+            "emitCounts": {
+              "PG_WIRE_SENT": 0,
+              "PG_POOLED": 0,
+              "PG_POOL_PUT_FAILED": 0
+            },
+            "neverEmits": [
+              "STORE_FAILED"
+            ],
+            "entity": {
+              "sock": -1,
+              "parked": -1,
+              "closing": 3
+            }
+          },
+          "answers": [
+            {
+              "operator": "kv/scan",
+              "ok": {
+                "entries": [
+                  {
+                    "key": "postgres://app@postgres.example.test:5432/app#5",
+                    "value": {
+                      "sock": 5,
+                      "uses": 1
+                    }
+                  },
+                  {
+                    "key": "postgres://app@postgres.example.test:5432/app#6",
+                    "value": {
+                      "sock": 6,
+                      "uses": 1
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "note": "poolMax 2 with two idle sessions already parked: the finished ask terminates and closes its session instead of putting it back."
+    }
+  ]
+}

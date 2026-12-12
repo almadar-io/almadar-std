@@ -4,6 +4,7 @@ app std-notification-center [
   net: { "api.sendgrid.com:443": [tcp], "api.resend.com:443": [tcp] }
 ]
 type NotifRow = { id : string, recipient : string, channel : string, message : string, severity : string, dispatched : boolean, error : string, recordedAt : instant }
+type BrowseFilterSelection = { field : string!, value : string! }
 type PushCreds = { endpoint : string, p256dh : string, auth : string }
 orbital NotificationCenterOrbital {
     uses Button from "std/behaviors/ui-button"
@@ -12,7 +13,7 @@ orbital NotificationCenterOrbital {
     type PUSH_SUBSCRIBED = Event { kind : "webpush" | "fcm" | "apns"!, endpoint : string, p256dh : string, auth : string, token : string } "browser/push-subscribe resolved — the subscription arrives FLAT on the payload: ?kind names the push service (webpush with ?endpoint, ?p256dh, ?auth; fcm or apns with ?token), not wrapped in a `result` field."
 
   entity NotificationPreference [persistent: notificationPreferences] {
-    @read (or (= @user.roster false) (!= @user.role "anonymous"))
+    @read (or (= @user.roster false) (= (object/get @entity personId) @user.id) (array/includes (default @user.permissions []) "notifications:manage"))
     @create (or (= @user.roster false) (!= @user.role "anonymous"))
     @update (or (= @user.roster false) (!= @user.role "anonymous"))
     @delete (or (= @user.roster false) (!= @user.role "anonymous"))
@@ -26,11 +27,29 @@ orbital NotificationCenterOrbital {
     updatedAt : number @description "Timestamp indicating when this preference row was last updated." @synonyms "modified, last updated" = 0
     level : "default" | "all" | "direct" | "nothing" @description "Slack-style level (std-notification-preferences NotificationSettings): everything, only what is addressed to the person, or nothing." @synonyms "notify me about" = all
     pausedUntil : datetime? @description "When paused notifications resume; absent = not paused." @synonyms "do not disturb, pause"
+    utcOffsetMinutes : number @description "Minutes the person's local clock is ahead of UTC when they last saved their settings; the gate reads the quiet hours on that clock." @synonyms "time zone offset, utc offset" = 0
+  }
+
+  entity NotificationMute [persistent: notificationMutes] {
+    @read server "The notify gates read other people's delivery choices to decide whether to notify them; NotificationPreference is owner-or-manage, so the gates read this row, written by the preference save in the same batch."
+    @create (or (= @user.roster false) (!= @user.role "anonymous"))
+    @update (or (= @user.roster false) (!= @user.role "anonymous"))
+    @delete (or (= @user.roster false) (!= @user.role "anonymous"))
+    id : string!
+    personId : string! @description "The person whose delivery choice this row mirrors." @synonyms "user, recipient, owner, account"
+    eventKey : string @description "Event key the choice applies to; blank = all events." @synonyms "event, trigger, topic, subscription" = ""
+    channel : "in_app" | "email" | "push" | "slack" | "sms" | "webhook" @description "Delivery channel override for this person." @synonyms "preferred channel, delivery method" = in_app
+    mode : "instant" | "digest" | "off" @description "Delivery mode: instant, digest (deferred to a batch cycle), or off (muted)." @synonyms "delivery mode, frequency, cadence, mute, defer" = instant
+    quietHours : string @description "Quiet-hours window as \"HH:MM-HH:MM\"; blank = disabled." @synonyms "do not disturb, quiet window, night mode" = ""
+    level : "default" | "all" | "direct" | "nothing" @description "Slack-style level: all notifications, only the ones addressed to the person, or none." @synonyms "notify me about, notification level" = all
+    pausedUntil : datetime? @description "When paused notifications resume; absent = not paused." @synonyms "do not disturb, snooze, pause"
+    utcOffsetMinutes : number @description "Minutes the person's local clock is ahead of UTC when they last saved; the gate reads the quiet hours on that clock." @synonyms "time zone offset, utc offset" = 0
   }
 
   entity PushSubscription [persistent: pushSubscriptions] {
 
     @create none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no creator of its own."
+    @update none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no updater of its own."
     @read server "Read only by the notifier on the server to send pushes; a subscription holds a device token, so no viewer lists them."
     id : string!
     userId : string @description "Owner of this browser push subscription. Owner-scoped access predicates belong to the binding organism's [identity] roster, as with NotificationPreference." @synonyms "user, owner, account" = ""
@@ -46,22 +65,24 @@ orbital NotificationCenterOrbital {
   expects entity NotificationRecord
   entity NotificationRecord [persistent: notifications] {
     @create none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no creator of its own."
-    @read (or (= @user.roster false) (!= @user.role "anonymous"))
+    @update none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no updater of its own."
+    @read (or (= @user.roster false) (= (object/get @entity recipient) @user.id))
     @index { fields: ["recipient", "read"] }
     id : string!
-    recipient : string @description "The identifier of the entity receiving the notification." @synonyms "user, target, receiver, destination" = ""
+    recipient : @user? @description "The person the notification is for; an address that is no one's account when it was sent to one." @synonyms "user, target, receiver, destination" = null
     channel : string @description "The delivery method for the notification (e.g., email, SMS, in-app)." @synonyms "delivery, medium, type" = in-app
     message : string @description "The content of the notification message." @synonyms "text, content, body" = ""
     severity : string @description "Indicates the importance or urgency level of the notification." @synonyms "priority, level, importance" = info
     dispatched : boolean @description "Indicates whether the notification has been successfully sent." @synonyms "sent, delivered, status" = false
-    error : string @description "Suppression reason or delivery failure detail when dispatched is false." @synonyms "error message, failure reason, dispatch error" = ""
-    recordedAt : instant @description "When the notification record was created (ISO-8601 instant)." @synonyms "creation time, timestamp, date, when" @mock "-5m, -1h, -3h, -1d, -2d, -4d"
+    error : string @description "Failure detail from the delivery service when dispatched is false, or the suppression reason (quiet-hours / digest-deferred / muted-by-preference / frequency-cap / no-push-subscription)." @synonyms "error message, failure reason, dispatch error" = ""
+    recordedAt : instant! @description "When the notification record was created (ISO-8601 instant)." @synonyms "creation time, timestamp, date, when" @mock "-5m, -1h, -3h, -1d, -2d, -4d"
     read : boolean @description "Whether the recipient has read this notification in their inbox." @synonyms "seen, opened, unread" = false
     link : string @description "Where opening the notification takes the recipient; blank = nowhere." @synonyms "url, target, href" = ""
     eventKey : string @description "The event key the notification was raised for (matches preference rows)." @synonyms "event, topic" = ""
     subjectKind : string? @description "What kind of record the notification is about (the app's own word); absent = none." @synonyms "subject type, about kind" @mock "task, invoice, document, meeting, request, task"
     subjectId : string? @description "Id of the record the notification is about; absent = none." @synonyms "subject, about id" @mock "Task Id 1, Invoice Id 2, Document Id 1, Meeting Id 3, Request Id 2, Task Id 4"
     subjectLabel : string? @description "Display name of the record the notification is about." @synonyms "subject name, about label" @mock "Prepare Q3 report, Invoice 2026-0142, Brand guidelines v2, Weekly planning meeting, Leave request 14-18 Jan, Review launch checklist"
+    filterSelections : [BrowseFilterSelection] @intrinsic @description "Every facet's current value from the composed std-filter; the list asks the store for the rows matching all of them." = []
     browsePage : number @intrinsic = 1
     browseTotalCount : number @intrinsic = 0
     browseParentId : string @intrinsic = ""
@@ -77,12 +98,46 @@ orbital NotificationCenterOrbital {
     lastError : string @description "Last drain failure; blank = none." @synonyms "drain error, failure" = ""
   }
 
-  trait PushSubscriber -> PushSubscription [optimistic] {
+  entity PushSubscribeRun [runtime] {
+    id : string!
+  }
+
+  ;; Asking the browser for a push subscription is client work; the subscription row is saved by PushSubscriber on the server.
+  trait PushSubscribeAsk -> PushSubscribeRun [client] {
     initial: idle
 
     state idle {
       SUBSCRIBE_PUSH -> idle
         (browser/push-subscribe { emit: { failure: PUSH_SUBSCRIBE_FAILED, success: PUSH_SUBSCRIBED } })
+    }
+
+    emits {
+      PUSH_SUBSCRIBED -> external {
+        kind : "webpush" | "fcm" | "apns"!
+        endpoint : string
+        p256dh : string
+        auth : string
+        token : string
+      }
+        @description "browser/push-subscribe resolved; the subscription arrives flat on the payload, webpush credentials or an fcm or apns token"
+        @tier "secondary"
+      PUSH_SUBSCRIBE_FAILED -> external {
+        error : string!
+      }
+        @description "Push API unavailable, permission denied, or the host has no VAPID key"
+        @tier "secondary"
+    }
+
+    listens {
+      SUBSCRIBE_PUSH {
+      }
+    }
+  }
+
+  trait PushSubscriber -> @rebindable PushSubscription {
+    initial: idle
+
+    state idle {
       PUSH_SUBSCRIBED -> idle
         (set @entity.lastError "")
         (persist upsert PushSubscription {
@@ -106,20 +161,6 @@ orbital NotificationCenterOrbital {
     }
 
     emits {
-      PUSH_SUBSCRIBED {
-        kind : "webpush" | "fcm" | "apns"!
-        endpoint : string
-        p256dh : string
-        auth : string
-        token : string
-      }
-        @description "browser/push-subscribe resolved; the subscription arrives flat on the payload, webpush credentials or an fcm or apns token"
-        @tier "secondary"
-      PUSH_SUBSCRIBE_FAILED {
-        error : string!
-      }
-        @description "Push API unavailable, permission denied, or the host has no VAPID key"
-        @tier "secondary"
       PUSH_SAVED {
         id : string!
       }
@@ -133,8 +174,22 @@ orbital NotificationCenterOrbital {
     }
 
     listens {
-      SUBSCRIBE_PUSH {
+      PUSH_SUBSCRIBED {
+        kind : "webpush" | "fcm" | "apns"!
+        endpoint : string
+        p256dh : string
+        auth : string
+        token : string
       }
+        @description "The browser gave a push subscription; it is saved for the signed-in user."
+        @tier "secondary"
+      PUSH_SUBSCRIBE_FAILED {
+        error : string!
+      }
+        @description "The browser could not give a push subscription."
+        @tier "secondary"
+      PushSubscribeAsk.PUSH_SUBSCRIBED -> PUSH_SUBSCRIBED
+      PushSubscribeAsk.PUSH_SUBSCRIBE_FAILED -> PUSH_SUBSCRIBE_FAILED
     }
   }
 
@@ -158,7 +213,8 @@ orbital NotificationCenterOrbital {
       OPEN_DIGEST -> idle
         (navigate "/notifications/digest")
       SAVE_PREFERENCE -> idle
-        (persist create NotificationPreference {
+        (let ((wr {
+          id: (str/concat @user.id ":" ?eventKey)
           channel: ?channel
           createdAt: (time/epoch-ms @now)
           eventKey: ?eventKey
@@ -166,18 +222,21 @@ orbital NotificationCenterOrbital {
           personId: @user.id
           quietHours: ?quietHours
           updatedAt: (time/epoch-ms @now)
-        } { emit: { failure: PREFERENCE_SAVE_FAILED, success: PREFERENCE_SAVED } })
+        }))
+          (persist batch [["create" "NotificationPreference" @wr] ["upsert" "NotificationMute" { id: (str/concat @user.id ":" ?eventKey), personId: @user.id, eventKey: ?eventKey, channel: ?channel, mode: ?mode, quietHours: ?quietHours, level: "all", utcOffsetMinutes: 0 }]] { emit: { failure: PREFERENCE_SAVE_FAILED, success: PREFERENCE_SAVED } }))
       UPDATE_PREFERENCE -> idle
-        (persist update NotificationPreference {
+        (let ((wr {
           id: ?id
           channel: ?channel
           eventKey: ?eventKey
           mode: ?mode
+          personId: @user.id
           quietHours: ?quietHours
           updatedAt: (time/epoch-ms @now)
-        } { emit: { failure: PREFERENCE_SAVE_FAILED, success: PREFERENCE_SAVED } })
+        }))
+          (persist batch [["update" "NotificationPreference" ?id @wr] ["upsert" "NotificationMute" { id: ?id, personId: @user.id, eventKey: ?eventKey, channel: ?channel, mode: ?mode, quietHours: ?quietHours, level: "all", utcOffsetMinutes: 0 }]] { emit: { failure: PREFERENCE_SAVE_FAILED, success: PREFERENCE_SAVED } }))
       DELETE_PREFERENCE -> idle
-        (persist delete NotificationPreference ?id { emit: { failure: PREFERENCE_SAVE_FAILED, success: PREFERENCE_DELETED } })
+        (persist batch [["delete" "NotificationPreference" ?id] ["delete" "NotificationMute" ?id]] { emit: { failure: PREFERENCE_SAVE_FAILED, success: PREFERENCE_DELETED } })
       PREFERENCE_SAVED -> idle
         (notify success "Notification preference saved")
       PREFERENCE_DELETED -> idle
@@ -188,12 +247,14 @@ orbital NotificationCenterOrbital {
 
     emits {
       PREFERENCE_SAVED {
-        id : string!
+        completedCount : number
+        totalCount : number
       }
         @description "Preference row persisted"
         @tier "secondary"
       PREFERENCE_DELETED {
-        id : string!
+        completedCount : number
+        totalCount : number
       }
         @description "Preference row removed"
         @tier "secondary"
@@ -206,17 +267,17 @@ orbital NotificationCenterOrbital {
 
     listens {
       SAVE_PREFERENCE {
-        eventKey : string
-        mode : string
-        channel : string
-        quietHours : string
+        eventKey : string!
+        mode : "instant" | "digest" | "off"!
+        channel : "in_app" | "email" | "push" | "slack" | "sms" | "webhook"!
+        quietHours : string!
       }
       UPDATE_PREFERENCE {
-        id : string
-        eventKey : string
-        mode : string
-        channel : string
-        quietHours : string
+        id : string!
+        eventKey : string!
+        mode : "instant" | "digest" | "off"!
+        channel : "in_app" | "email" | "push" | "slack" | "sms" | "webhook"!
+        quietHours : string!
       }
       DELETE_PREFERENCE {
         id : string
@@ -256,21 +317,22 @@ orbital NotificationCenterOrbital {
 
   trait DigestMailerSendgridHttp = Email.traits.EmailSendgridHttp {
     listens {
-      DigestMailer.EMAIL_HTTP_SEND -> HTTP_SEND with { key: ?key, method: ?method, target: ?target, headers: ?headers, body: ?body, stream: ?stream, host: ?host } when (= ?host "api.sendgrid.com")
+      DigestMailer.EMAIL_SENDGRID_HTTP_SEND -> HTTP_SEND with { key: ?key, method: ?method, target: ?target, headers: ?headers, body: ?body, stream: ?stream, host: ?host }
       DigestMailerTimeout.TIMED_OUT -> HTTP_CANCEL with { key: ?key } when (= ?key "sendgrid")
     }
   }
 
   trait DigestMailerResendHttp = Email.traits.EmailResendHttp {
     listens {
-      DigestMailer.EMAIL_HTTP_SEND -> HTTP_SEND with { key: ?key, method: ?method, target: ?target, headers: ?headers, body: ?body, stream: ?stream, host: ?host } when (= ?host "api.resend.com")
+      DigestMailer.EMAIL_RESEND_HTTP_SEND -> HTTP_SEND with { key: ?key, method: ?method, target: ?target, headers: ?headers, body: ?body, stream: ?stream, host: ?host }
       DigestMailerTimeout.TIMED_OUT -> HTTP_CANCEL with { key: ?key } when (= ?key "resend")
     }
   }
 
   trait DigestMailerTimeout = Email.traits.EmailTimeout {
     listens {
-      DigestMailer.EMAIL_HTTP_SEND -> START with { key: (as ?key CallKey) }
+      DigestMailer.EMAIL_SENDGRID_HTTP_SEND -> START with { key: (as ?key CallKey) }
+      DigestMailer.EMAIL_RESEND_HTTP_SEND -> START with { key: (as ?key CallKey) }
       DigestMailerSendgridHttp.HTTP_REPLIED -> SUCCEEDED with { key: (as ?key CallKey) }
       DigestMailerSendgridHttp.HTTP_FAILED -> FAILED with { key: (as ?key CallKey), error: ?error }
       DigestMailerResendHttp.HTTP_REPLIED -> SUCCEEDED with { key: (as ?key CallKey) }
@@ -278,7 +340,7 @@ orbital NotificationCenterOrbital {
     }
   }
 
-  trait DigestDrain -> DigestRunView [optimistic] {
+  trait DigestDrain -> DigestRunView {
     initial: idle
 
     state idle {
@@ -402,6 +464,6 @@ orbital NotificationCenterOrbital {
   }
 
   page "/notifications/preferences" as NotificationPreferencesPage -> PreferenceEditor, PreferenceEditorButtonSubscribe, PreferenceEditorButtonDigest
-  page "/notifications/subscribe" as PushSubscribePage -> PushSubscriber
+  page "/notifications/subscribe" as PushSubscribePage -> PushSubscribeAsk, PushSubscriber
   page "/notifications/digest" as NotificationDigestPage -> DigestDrain, DigestMailer, DigestMailerSendgridHttp, DigestMailerResendHttp, DigestMailerTimeout
 }

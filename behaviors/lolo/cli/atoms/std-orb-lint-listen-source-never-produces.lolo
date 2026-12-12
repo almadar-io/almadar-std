@@ -4,9 +4,10 @@ app std-orb-lint-listen-source-never-produces [
   env: ["PATH"],
   exec: [exe],
   fs: { cwd: "**": [read], "/**": [read], "~/.orb/node_modules/**": [read] },
-  description: "std-orb-lint-listen-source-never-produces — the `orb lint listen-source-never-produces <file>` command, the port of validate_listen_source_never_produces (circuit/cross_orbital/listens.rs, ORB_X_LISTEN_SOURCE_NEVER_PRODUCES). A `listens` route sourced at a trait (the listener's own orbital) or at an orbital's trait resolves by the source trait's `emits` contract; this second half asks whether anything live still backs the event. The route is reported when the source trait declares the event in `emits`, std-orb-fired-events finds no control or effect of that trait firing it, and no other trait embedded under the source (std-orb-embed-chain's host chains) fires it either; it holds whatever the emit's declared scope. A source orbital not in the program, a source trait not found, or an event the source never declares are skipped. Reports once per route at orbitals.<Orbital>.traits.<Trait>.listens (status 500, exit 1). Clean answers `lint listen-source-never-produces: clean` (status 200, exit 0). Anything but one file argument is the usage (status 400, exit 2); an unreadable or unlowerable file is status 500."
+  description: "std-orb-lint-listen-source-never-produces — the `orb lint listen-source-never-produces <file>` command, the port of validate_listen_source_never_produces (circuit/cross_orbital/listens.rs, ORB_X_LISTEN_SOURCE_NEVER_PRODUCES). A `listens` route sourced at a trait (the listener's own orbital) or at an orbital's trait resolves by the source trait's `emits` contract; this second half asks whether anything live still backs the event. The route is reported when the source trait declares the event in `emits`, std-orb-fired-events finds no control or effect of that trait firing it, and no other trait embedded under the source (std-orb-embed-chain's host chains) fires it either; it holds whatever the emit's declared scope. A source orbital not in the program, a source trait not found, an event the source never declares, or a route whose trigger has no arm of the listener that can fire under this composition (std-orb-fired-events' arms: the route and its target are off together) are skipped. Reports once per route at orbitals.<Orbital>.traits.<Trait>.listens (status 500, exit 1). Clean answers `lint listen-source-never-produces: clean` (status 200, exit 0). Anything but one file argument is the usage (status 400, exit 2); an unreadable or unlowerable file is status 500."
 ]
 uses Spec from "almadar-std/lint-listen-source-never-produces"
+type NvpArms = Map string [string]
 type OrbCommandArgs = { argv : [string]!, cwd : string! }
 type OrbFinding = { code : string!, path : string!, message : string!, suggestion : string!, severity : "warning" | "error", validValues : [string], entity : string, field : string }
 type FiredNode = string | number | boolean | [FiredNode?] | Map string FiredNode?
@@ -43,6 +44,8 @@ orbital OrbLintListenSourceNeverProducesOrbital {
     program : NvpProgram = {}
     byControl : Map string [string] = {}
     byEffect : Map string [string] = {}
+    arms : NvpArms = {}
+    haveArms : boolean = false
     chains : [EmbedMap] = []
     haveFired : boolean = false
     haveChains : boolean = false
@@ -50,7 +53,7 @@ orbital OrbLintListenSourceNeverProducesOrbital {
     findings : [OrbFinding] = []
   }
 
-  trait OrbLintListenSourceNeverProduces -> OrbLintListenSourceNeverProducesRun [optimistic] {
+  trait OrbLintListenSourceNeverProduces -> OrbLintListenSourceNeverProducesRun {
     initial: ready
 
     state ready {
@@ -61,12 +64,16 @@ orbital OrbLintListenSourceNeverProducesOrbital {
         (set @entity.scope @payload.scope)
         (set @entity.byControl @payload.byControl)
         (set @entity.byEffect @payload.byEffect)
+        (set @entity.arms (default ?arms @entity.arms))
+        (set @entity.haveArms (validate/required ?arms))
         (set @entity.haveFired true)
         (emit LINT_COMPUTE { })
       FIRED_HEARD -> ready when (not @entity.haveChains)
         (set @entity.scope @payload.scope)
         (set @entity.byControl @payload.byControl)
         (set @entity.byEffect @payload.byEffect)
+        (set @entity.arms (default ?arms @entity.arms))
+        (set @entity.haveArms (validate/required ?arms))
         (set @entity.haveFired true)
       CHAINS_HEARD -> ready when @entity.haveFired
         (set @entity.chains @payload.chains)
@@ -110,7 +117,7 @@ orbital OrbLintListenSourceNeverProducesOrbital {
                                   (let ((std (array/first (array/filter (object/get @so "ts" @nots) (fn sy (= (object/get @sy "n" "") @strait))))))
                                     (if (= @std null) @nofind
                                       (if (not (array/includes (object/get @std "emits" @nos) @ev)) @nofind
-                                        (if (array/includes (object/get @std "prod" @nos) @ev) @nofind
+                                        (if (or (array/includes (object/get @std "prod" @nos) @ev) (and @entity.haveArms (not (array/includes (object/get @entity.arms @tdn @nos) @trig)))) @nofind
                                           (if (array/some (object/get @so "ts" @nots) (fn t2 (and (!= (object/get @t2 "n" "") @strait) (array/includes (object/get (array/nth @chains (object/get @so "i" 0)) (object/get @t2 "n" "") @nos) @strait) (array/includes (object/get @t2 "prod" @nos) @ev)))) @nofind
                                             [{ code: @config.codes.xListenSourceNeverProduces.code, path: (str/concat "orbitals." @on ".traits." @tdn ".listens"), message: (str/concat "listens route " @strait "." @ev " -> " @trig ": " @strait "'s emits contract declares " @ev ", but no live effect, rendered affordance, or config item action at this call site produces it — a config override (e.g. itemActions/browseItemActions narrowed) likely removed the only producer"), suggestion: (str/concat "restore " @ev " to " @strait "'s active affordance config, or drop the " @tdn " route if the removal is intentional"), severity: "error" }])))))))))))))))))))))))))))
         (set @entity.haveFired false)
@@ -133,9 +140,9 @@ orbital OrbLintListenSourceNeverProducesOrbital {
     }
 
     listens {
-      LINT_INPUT { file : string!  raw : string!  latin : boolean!  program : NvpProgram  scope : string! }
+      LINT_INPUT { file : string!  raw : string!  latin : boolean!  program : NvpProgram!  scope : string! }
         @description "The lint input: the file read, its language decided and the program lowered."
-      FIRED_HEARD { scope : string!  byControl : Map string [string]!  byEffect : Map string [string]! }
+      FIRED_HEARD { scope : string!  byControl : Map string [string]!  byEffect : Map string [string]!  arms : NvpArms? }
         @description "std-orb-fired-events' FIRED_EVENTS: the events each trait fires by a control or by an effect."
       CHAINS_HEARD { scope : string!  chains : [EmbedMap]!  missing : boolean! }
         @description "std-orb-embed-chain's EMBED_CHAINS: per orbital, each trait's host names."

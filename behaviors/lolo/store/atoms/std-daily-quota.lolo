@@ -6,15 +6,6 @@ app std-daily-quota [
 type QuotaDayRow = { id : string!, runs : number! }
 
 orbital DailyQuotaOrbital {
-  entity QuotaDay [persistent: quotaDays] {
-    @read true
-    @create true
-    @update true
-    @delete false
-    id : string! @description "`<date>|<subject>`, or `<date>|*` for the total of the date."
-    runs : number @description "How many were started under this id on its date." = 0
-  }
-
   entity QuotaCall [runtime] {
     id : string!
     key : string @description "The key of the peek or claim in flight; its answer carries it." = ""
@@ -22,6 +13,16 @@ orbital DailyQuotaOrbital {
     day : string @description "The UTC date the peek or claim in flight counts on." = ""
     mine : number @description "The subject's count on that date, once read." = 0
     total : number @description "The total count on that date, once read." = 0
+  }
+
+  entity QuotaDay [persistent: quotaDays] {
+    @read (or (= @user.roster false) (str/endsWith @entity.id (str/concat "|" @user.id)) (str/endsWith @entity.id "|*"))
+    @read public "The `<date>|*` row is the day's total count with no subject in it: every visitor, signed in or not, reads it to know whether the day's cap is reached. A subject's own row is read only by that subject."
+    @create none "Every visitor who starts something is counted, signed in or not: the quota trait is the only writer of these rows and caps them."
+    @update none "Every visitor who starts something is counted, signed in or not: the quota trait is the only writer of these rows and caps them."
+    @delete false
+    id : string! @description "`<date>|<subject>`, or `<date>|*` for the total of the date."
+    runs : number @description "How many were started under this id on its date." = 0
   }
 
   trait DailyQuota -> QuotaCall [server] {

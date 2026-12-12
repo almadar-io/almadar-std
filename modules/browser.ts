@@ -14,7 +14,7 @@
  */
 
 import type { OperatorTypeRef, StdOperatorMeta } from '../types.js';
-import { BOOLEAN, BYTES, NUMBER, STRING, list, lit, mapOf, nullable, openShape, shape, union } from '../signature.js';
+import { BOOLEAN, BYTES, NUMBER, STRING, list, lit, mapOf, nullable, openShape, shape, tv, union } from '../signature.js';
 
 const EVENT_KEY: OperatorTypeRef = { kind: 'eventKey' };
 
@@ -29,6 +29,14 @@ const PUSH_SUBSCRIPTION: OperatorTypeRef = union(
   shape({ kind: lit('fcm'), token: STRING }),
   shape({ kind: lit('apns'), token: STRING }),
 );
+
+const CAMERA_FACING: OperatorTypeRef = union(lit('user'), lit('environment'));
+
+const CAMERA_EMIT = openShape({ success: EVENT_KEY, failure: EVENT_KEY, cancelled: EVENT_KEY });
+
+const CAMERA_CAPTURE_PRODUCES = shape({ dataUrl: STRING, mime: STRING, width: NUMBER, height: NUMBER });
+
+const SCAN_CODE_PRODUCES = shape({ text: STRING, format: STRING });
 
 const PROMPT_PRODUCES = shape({ reply: STRING, key: nullable(STRING) });
 
@@ -50,7 +58,8 @@ const TAB_WATCH_PRODUCES = shape({ watchId: STRING, key: nullable(STRING) });
 
 const TAB_UNWATCH_PRODUCES = shape({ stopped: BOOLEAN, key: nullable(STRING) });
 
-const TAB_APPLY_PRODUCES = shape({ applied: BOOLEAN, tab: NUMBER, elementId: STRING, treatment: STRING, key: nullable(STRING) });
+const TAB_TREATMENT = union(lit('hide'), lit('blur'), lit('highlight'), lit('label'), lit('restore'));
+const TAB_APPLY_PRODUCES = shape({ applied: BOOLEAN, tab: NUMBER, elementId: STRING, treatment: TAB_TREATMENT, key: nullable(STRING) });
 
 const TAB_APPLY_MANY_PRODUCES = shape({ applied: list(TAB_REF), missing: list(TAB_REF), key: nullable(STRING) });
 
@@ -62,7 +71,6 @@ const TAB_CAPTURE_PRODUCES = shape({ tab: NUMBER, format: TAB_IMAGE_FORMAT, imag
 
 const TAB_FIELD = openShape({ selector: STRING, attr: STRING, resolve: BOOLEAN, template: STRING, required: BOOLEAN });
 
-const TAB_TREATMENT = union(lit('hide'), lit('blur'), lit('highlight'), lit('label'), lit('restore'));
 
 const TAB_ACTION = union(lit('click'), lit('focus'), lit('type'));
 
@@ -148,6 +156,27 @@ export const BROWSER_OPERATORS: Record<string, StdOperatorMeta> = {
     },
     example: '["browser/clipboard-write", "https://example.com/invite/abc", { "emit": { "success": "COPIED", "failure": "COPY_DENIED" } }]',
   },
+  'host/ask': {
+    module: 'browser',
+    category: 'std-browser',
+    minArity: 2,
+    maxArity: 3,
+    description:
+      'The one generic host ask: hands the client host a declared contract by name with a typed payload and routes its one reply. The contract (its name, the HOST_ASK payload, the HOST_REPLY payload) is a spec trait declared in std .lolo (spec/host/contracts.lolo). The kernel refuses an undeclared contract, a payload that does not fit it and a reply that does not fit it, and interprets neither otherwise. The host answers by contract name with raw I/O: { ok }, { error, kind } or { unprovided }.',
+    hasSideEffects: true,
+    runsOn: 'client',
+    returnType: tv('R'),
+    params: [
+      { name: 'contract', type: 'string', description: 'The declared contract name, a text literal' },
+      { name: 'payload', type: tv('P'), description: 'The ask payload, a record the contract declares' },
+      { name: 'options', type: MODEL_OPTIONS, description: 'Optional { key, emit: { success, failure } }', optional: true },
+    ],
+    effect: {
+      kind: 'custom',
+      produces: tv('R'),
+    },
+    example: '["host/ask", "ClipboardWrite", { "text": "copied" }, { "emit": { "success": "COPIED", "failure": "COPY_DENIED" } }]',
+  },
   'browser/push-subscribe': {
     module: 'browser',
     category: 'std-browser',
@@ -160,6 +189,48 @@ export const BROWSER_OPERATORS: Record<string, StdOperatorMeta> = {
     returnType: PUSH_SUBSCRIPTION,
     effect: { kind: 'custom', produces: PUSH_SUBSCRIPTION },
     example: '["browser/push-subscribe", { "emit": { "success": "PUSH_SUBSCRIBED", "failure": "PUSH_SUBSCRIBE_FAILED" } }]',
+  },
+  'browser/camera-capture': {
+    module: 'browser',
+    emitKeys: ['success', 'failure', 'cancelled'],
+    category: 'std-browser',
+    minArity: 1,
+    maxArity: 1,
+    description:
+      'Take one photo with the device camera. The one argument is { facing, emit }: facing is user (front camera) or environment (rear camera). A browser opens the system camera through a file input with capture; a native host opens its camera. Resolves with { dataUrl, mime, width, height } through emit.success. Emits failure { error, kind } with kind unavailable (no camera), denied (permission refused) or failed, and emit.cancelled with { } when the person dismisses the camera. Client only.',
+    hasSideEffects: true,
+    runsOn: 'client',
+    returnType: CAMERA_CAPTURE_PRODUCES,
+    params: [
+      {
+        name: 'options',
+        type: { ...openShape({ facing: CAMERA_FACING, emit: CAMERA_EMIT }), optional: ['emit'] },
+        description: 'The ask: { facing: "user" | "environment", emit: { success, failure, cancelled } }',
+      },
+    ],
+    effect: { kind: 'custom', produces: CAMERA_CAPTURE_PRODUCES, failure: 'camera' },
+    example: '["browser/camera-capture", { "facing": "environment", "emit": { "success": "PHOTO_TAKEN", "failure": "PHOTO_FAILED", "cancelled": "PHOTO_CANCELLED" } }]',
+  },
+  'browser/scan-code': {
+    module: 'browser',
+    emitKeys: ['success', 'failure', 'cancelled'],
+    category: 'std-browser',
+    minArity: 1,
+    maxArity: 1,
+    description:
+      'Scan one code (QR or barcode) with the device camera. The one argument is { facing, formats, emit }: facing is user or environment; formats lists the code formats to read (for example qr_code, ean_13). A browser captures a photo through the system camera and decodes it with BarcodeDetector; a host without a detector emits failure kind unavailable. Resolves with { text, format } through emit.success. Emits failure { error, kind } with kind unavailable, denied or failed, and emit.cancelled with { } when the person dismisses the camera. Client only.',
+    hasSideEffects: true,
+    runsOn: 'client',
+    returnType: SCAN_CODE_PRODUCES,
+    params: [
+      {
+        name: 'options',
+        type: { ...openShape({ facing: CAMERA_FACING, formats: list(STRING), emit: CAMERA_EMIT }), optional: ['emit'] },
+        description: 'The ask: { facing: "user" | "environment", formats: [string], emit: { success, failure, cancelled } }',
+      },
+    ],
+    effect: { kind: 'custom', produces: SCAN_CODE_PRODUCES, failure: 'camera' },
+    example: '["browser/scan-code", { "facing": "environment", "formats": ["qr_code"], "emit": { "success": "CODE_SCANNED", "failure": "SCAN_FAILED", "cancelled": "SCAN_CANCELLED" } }]',
   },
   'browser/geolocation-current': {
     module: 'browser',
@@ -225,7 +296,7 @@ export const BROWSER_OPERATORS: Record<string, StdOperatorMeta> = {
         optional: true,
       },
     ],
-    effect: { kind: 'custom', produces: PAGE_FACTS_PRODUCES },
+    effect: { kind: 'custom', produces: PAGE_FACTS_PRODUCES, failure: 'host-keyed' },
     example: '["browser/page-facts", ["referrer", "screenWidth"], { "emit": { "success": "FACTS", "failure": "FACTS_FAILED" } }]',
   },
   'browser/beacon': {
@@ -282,7 +353,7 @@ export const BROWSER_OPERATORS: Record<string, StdOperatorMeta> = {
         optional: true,
       },
     ],
-    effect: { kind: 'custom', produces: PROMPT_PRODUCES },
+    effect: { kind: 'custom', produces: PROMPT_PRODUCES, failure: 'model' },
     example: '["browser/prompt", "@payload.text", ["json/stringify", { "type": "object" }], { "key": "@entity.batchId", "emit": { "success": "REPLIED", "failure": "PROMPT_FAILED", "cancelled": "PROMPT_CANCELLED" } }]',
   },
   'browser/embed': {
@@ -308,7 +379,7 @@ export const BROWSER_OPERATORS: Record<string, StdOperatorMeta> = {
         optional: true,
       },
     ],
-    effect: { kind: 'custom', produces: EMBED_PRODUCES },
+    effect: { kind: 'custom', produces: EMBED_PRODUCES, failure: 'model' },
     example: '["browser/embed", "@payload.texts", { "key": "@entity.batchId", "emit": { "success": "EMBEDDED", "failure": "EMBED_FAILED", "cancelled": "EMBED_CANCELLED" } }]',
   },
   'browser/tab-list': {
@@ -334,7 +405,7 @@ export const BROWSER_OPERATORS: Record<string, StdOperatorMeta> = {
         optional: true,
       },
     ],
-    effect: { kind: 'custom', produces: TAB_LIST_PRODUCES },
+    effect: { kind: 'custom', produces: TAB_LIST_PRODUCES, failure: 'tab' },
     example: '["browser/tab-list", { "match": "https://example.com/*" }, { "emit": { "success": "TABS", "failure": "TABS_FAILED" } }]',
   },
   'browser/tab-open': {
@@ -360,7 +431,7 @@ export const BROWSER_OPERATORS: Record<string, StdOperatorMeta> = {
         optional: true,
       },
     ],
-    effect: { kind: 'custom', produces: TAB_OPEN_PRODUCES },
+    effect: { kind: 'custom', produces: TAB_OPEN_PRODUCES, failure: 'tab' },
     example: '["browser/tab-open", { "url": "https://example.com/search", "params": { "q": "@payload.query" }, "match": "https://example.com/*", "active": false }, { "emit": { "success": "TAB_OPENED", "failure": "OPEN_FAILED" } }]',
   },
   'browser/tab-close': {
@@ -386,7 +457,7 @@ export const BROWSER_OPERATORS: Record<string, StdOperatorMeta> = {
         optional: true,
       },
     ],
-    effect: { kind: 'custom', produces: TAB_CLOSE_PRODUCES },
+    effect: { kind: 'custom', produces: TAB_CLOSE_PRODUCES, failure: 'tab' },
     example: '["browser/tab-close", { "tab": "@entity.tab" }, { "emit": { "success": "TAB_CLOSED", "failure": "CLOSE_FAILED" } }]',
   },
   'browser/tab-navigate': {
@@ -412,7 +483,7 @@ export const BROWSER_OPERATORS: Record<string, StdOperatorMeta> = {
         optional: true,
       },
     ],
-    effect: { kind: 'custom', produces: TAB_NAVIGATE_PRODUCES },
+    effect: { kind: 'custom', produces: TAB_NAVIGATE_PRODUCES, failure: 'tab' },
     example: '["browser/tab-navigate", { "tab": "@entity.tab", "url": "https://example.com/next" }, { "emit": { "success": "NAVIGATED", "failure": "NAVIGATE_FAILED" } }]',
   },
   'browser/tab-query': {
@@ -438,7 +509,7 @@ export const BROWSER_OPERATORS: Record<string, StdOperatorMeta> = {
         optional: true,
       },
     ],
-    effect: { kind: 'custom', produces: TAB_QUERY_PRODUCES },
+    effect: { kind: 'custom', produces: TAB_QUERY_PRODUCES, failure: 'tab' },
     example: '["browser/tab-query", { "tab": "@entity.tab", "selector": ".result", "fields": { "title": { "selector": "h2" } }, "limit": 10, "waitMs": 8000 }, { "emit": { "success": "RESULTS_READ", "failure": "QUERY_FAILED" } }]',
   },
   'browser/tab-watch': {
@@ -464,7 +535,7 @@ export const BROWSER_OPERATORS: Record<string, StdOperatorMeta> = {
         optional: true,
       },
     ],
-    effect: { kind: 'custom', produces: TAB_WATCH_PRODUCES },
+    effect: { kind: 'custom', produces: TAB_WATCH_PRODUCES, failure: 'tab' },
     example: '["browser/tab-watch", { "match": "https://example.com/*", "selector": ".item", "fields": { "title": { "selector": "h2" } }, "event": "PageWatch.ITEM_FOUND" }, { "emit": { "success": "WATCHING", "failure": "WATCH_FAILED" } }]',
   },
   'browser/tab-unwatch': {
@@ -490,7 +561,7 @@ export const BROWSER_OPERATORS: Record<string, StdOperatorMeta> = {
         optional: true,
       },
     ],
-    effect: { kind: 'custom', produces: TAB_UNWATCH_PRODUCES },
+    effect: { kind: 'custom', produces: TAB_UNWATCH_PRODUCES, failure: 'tab' },
     example: '["browser/tab-unwatch", { "watchId": "@entity.watchId" }, { "emit": { "success": "UNWATCHED", "failure": "UNWATCH_FAILED" } }]',
   },
   'browser/tab-apply': {
@@ -516,7 +587,7 @@ export const BROWSER_OPERATORS: Record<string, StdOperatorMeta> = {
         optional: true,
       },
     ],
-    effect: { kind: 'custom', produces: TAB_APPLY_PRODUCES },
+    effect: { kind: 'custom', produces: TAB_APPLY_PRODUCES, failure: 'tab' },
     example: '["browser/tab-apply", { "tab": "@payload.tab", "elementId": "@payload.elementId", "treatment": "hide", "label": "Not now" }, { "emit": { "success": "APPLIED", "failure": "APPLY_FAILED" } }]',
   },
   'browser/tab-apply-many': {
@@ -542,7 +613,7 @@ export const BROWSER_OPERATORS: Record<string, StdOperatorMeta> = {
         optional: true,
       },
     ],
-    effect: { kind: 'custom', produces: TAB_APPLY_MANY_PRODUCES },
+    effect: { kind: 'custom', produces: TAB_APPLY_MANY_PRODUCES, failure: 'tab' },
     example: '["browser/tab-apply-many", { "items": "@payload.items" }, { "emit": { "success": "APPLIED_MANY", "failure": "APPLY_FAILED" } }]',
   },
   'browser/tab-act': {
@@ -568,7 +639,7 @@ export const BROWSER_OPERATORS: Record<string, StdOperatorMeta> = {
         optional: true,
       },
     ],
-    effect: { kind: 'custom', produces: TAB_ACT_PRODUCES },
+    effect: { kind: 'custom', produces: TAB_ACT_PRODUCES, failure: 'tab' },
     example: '["browser/tab-act", { "tab": "@payload.tab", "elementId": "@payload.elementId", "action": "click" }, { "emit": { "success": "DONE", "failure": "ACT_FAILED" } }]',
   },
   'browser/tab-capture': {
@@ -594,7 +665,7 @@ export const BROWSER_OPERATORS: Record<string, StdOperatorMeta> = {
         optional: true,
       },
     ],
-    effect: { kind: 'custom', produces: TAB_CAPTURE_PRODUCES },
+    effect: { kind: 'custom', produces: TAB_CAPTURE_PRODUCES, failure: 'tab' },
     example: '["browser/tab-capture", { "tab": "@entity.tab", "format": "png" }, { "emit": { "success": "CAPTURED", "failure": "CAPTURE_FAILED" } }]',
   },
   'browser/read-file': {
@@ -609,7 +680,7 @@ export const BROWSER_OPERATORS: Record<string, StdOperatorMeta> = {
     runsOn: 'client',
     returnType: 'void',
     params: [{ name: 'file', type: 'file', description: 'The picked file value, as the file picker or upload zone delivered it' }],
-    effect: { kind: 'custom', produces: READ_FILE_PRODUCES },
+    effect: { kind: 'custom', produces: READ_FILE_PRODUCES, failure: 'substrate' },
     example: '["browser/read-file", "@payload.file", { "emit": { "success": "FILE_BYTES", "failure": "FILE_UNREADABLE" } }]',
   },
 };

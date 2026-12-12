@@ -78,7 +78,7 @@ orbital LogSearchOrbital {
         (set @entity.boxName @config.box)
         (os/getenv "ORB_BOX" { emit: { success: LS_BOX_READ, failure: LS_BOX_UNREAD } })
       LS_BOX_READ -> ready
-        (when (!= (str/trim (default ?value "")) "") (set @entity.boxName (str/trim (default ?value ""))))
+        (when (!= (str/trim (default ?value.value "")) "") (set @entity.boxName (str/trim (default ?value.value ""))))
       LS_BOX_UNREAD -> ready
 
       LOG_ASKED -> ready when (not (default ?verified false))
@@ -108,24 +108,24 @@ orbital LogSearchOrbital {
               "app log-query [\n  version: \"1.0.0\"\n]\n"
               "type LogValue = string | number | boolean | [LogValue?] | Map string LogValue?\n"
               "type LogLine = { time : string!, level : string!, namespace : string!, message : string!, app : string!, release : string!, box : string!, data : Map string LogValue? }\n"
-              "orbital LogQuery {\n  entity LogQueryRun [runtime] {\n    id : string!\n  }\n  trait Match -> LogQueryRun {\n    initial: s\n    state s {\n      MATCH -> s\n        (emit MATCHED { hits: (array/filter @payload.lines (fn line "
+              (quote "orbital LogQuery {\n  entity LogQueryRun [runtime] {\n    id : string!\n  }\n  trait Match -> LogQueryRun {\n    initial: s\n    state s {\n      MATCH -> s\n        (emit MATCHED { hits: (array/filter @payload.lines (fn line ")
               @job.query
               ")) })\n    }\n    emits {\n      MATCHED -> external { hits : [LogLine]! }\n    }\n    listens {\n      MATCH -> input { lines : [LogLine]! }\n    }\n  }\n  page boot as LogQueryBoot -> Match\n}\n") { emit: { success: LS_QUERY_READ, failure: LS_QUERY_REFUSED } })))
       LS_NEXT_JOB -> ready when (not (and (= @entity.running "") (array/some @entity.jobs (fn j (= @j.status "queued")))))
 
       LS_QUERY_READ -> ready
-        (program/open ?result {} { emit: { success: LS_QUERY_OPENED, failure: LS_QUERY_REFUSED } })
+        (program/open ?value {} { emit: { success: LS_QUERY_OPENED, failure: LS_QUERY_REFUSED } })
       LS_QUERY_REFUSED -> ready
         (emit LS_JOB_END { status: "failed", error: (str/concat "the query is not a lolo expression over @line: " (default ?error "")) })
       LS_QUERY_OPENED -> ready
-        (set @entity.jobs (array/map @entity.jobs (fn j (if (= @j.id @entity.running) (object/merge @j { guest: ?result.guest }) @j))))
+        (set @entity.jobs (array/map @entity.jobs (fn j (if (= @j.id @entity.running) (object/merge @j { guest: ?value.guest }) @j))))
         (os/glob (str/concat @config.logDir "*/*.jsonl") { emit: { success: LS_FILES, failure: LS_FILES_FAILED } })
       LS_FILES -> ready
         (let ((job (array/find @entity.jobs (fn j (= @j.id @entity.running)))))
           (when (!= @job null)
             (let ((fromDay (str/slice @job.from 0 10)) (toDay (str/slice @job.to 0 10)))
               (do
-                (set @entity.jobs (array/map @entity.jobs (fn j (if (= @j.id @entity.running) (object/merge @j { files: (array/filter (array/map ?paths (fn p (let ((ps (str/split @p "/"))) (str/join (array/slice @ps (math/max 0 (- (array/len @ps) 2))) "/"))))
+                (set @entity.jobs (array/map @entity.jobs (fn j (if (= @j.id @entity.running) (object/merge @j { files: (array/filter (array/map ?value.paths (fn p (let ((ps (str/split @p "/"))) (str/join (array/slice @ps (math/max 0 (- (array/len @ps) 2))) "/"))))
                   (fn rel (let ((parts (str/split @rel "/")))
                     (let ((level (default (array/nth @parts 0) "")) (day (str/replace (default (array/nth @parts 1) "") ".jsonl" "")))
                       (and (or (= (array/len @job.levels) 0) (array/includes @job.levels @level)) (>= @day @fromDay) (<= @day @toDay)))))), fileIndex: 0 }) @j))))
@@ -143,8 +143,8 @@ orbital LogSearchOrbital {
                 (set @entity.carry "")
                 (os/open (str/concat @config.logDir (default (array/nth @job.files @job.fileIndex) "")) "r" { emit: { success: LS_FILE_OPENED, failure: LS_FILE_SKIP } })))))
       LS_FILE_OPENED -> ready
-        (set @entity.fd ?fd)
-        (os/read ?fd @config.chunkBytes { emit: { success: LS_CHUNK, failure: LS_FILE_SKIP } })
+        (set @entity.fd ?value.fd)
+        (os/read ?value.fd @config.chunkBytes { emit: { success: LS_CHUNK, failure: LS_FILE_SKIP } })
       LS_FILE_SKIP -> ready
         (set @entity.chunk (+ @entity.chunk 1))
         (emit LS_FILE_DONE { chunk: (+ @entity.chunk 1) })
@@ -152,9 +152,9 @@ orbital LogSearchOrbital {
       LS_CHUNK -> ready
         (let ((job (array/find @entity.jobs (fn j (= @j.id @entity.running)))))
           (when (!= @job null)
-            (let ((text (str/concat @entity.carry (default (bytes/to-string ?data) ""))) (chunk (+ @entity.chunk 1)))
+            (let ((text (str/concat @entity.carry (default (bytes/to-string ?value.data) ""))) (chunk (+ @entity.chunk 1)))
               (let ((pieces (str/split @text "\n")))
-                (let ((whole (if ?eof @pieces (array/dropLast @pieces 1)))
+                (let ((whole (if ?value.eof @pieces (array/dropLast @pieces 1)))
                       (level (default (array/nth (str/split (default (array/nth @job.files @job.fileIndex) "") "/") 0) "")))
                   (let ((nonEmpty (array/filter @whole (fn l (!= (str/trim @l) "")))))
                   (let ((lastAt (default (object/get (default (json/parse (default (array/last @nonEmpty) "") LogFileLine) {}) "time") ""))
@@ -167,9 +167,9 @@ orbital LogSearchOrbital {
                               { time: @f.time, level: @level, namespace: @f.namespace, message: @f.message, app: (default (as (default (object/get (default @f.data {}) "app") "") string) ""), release: (default (as (default (object/get (default @f.data {}) "release") "") string) ""), box: @entity.boxName, data: (default @f.data {}) })))))
                       (do
                         (set @entity.chunk @chunk)
-                        (set @entity.carry (if (or ?eof @after) "" (default (array/last @pieces) "")))
+                        (set @entity.carry (if (or ?value.eof @after) "" (default (array/last @pieces) "")))
                         (set @entity.jobs (array/map @entity.jobs (fn j (if (= @j.id @entity.running) (object/merge @j { scanned: (+ @job.scanned (array/len @lines)), skipped: (+ @job.skipped (array/count @parsed (fn p (= @p null)))) }) @j))))
-                        (emit LS_MATCH { lines: @lines, eof: (or ?eof @after), chunk: @chunk }))))))))))))
+                        (emit LS_MATCH { lines: @lines, eof: (or ?value.eof @after), chunk: @chunk }))))))))))))
       LS_MATCH -> ready when (= (array/len ?lines) 0)
         (emit LS_AFTER_MATCH { eof: ?eof, chunk: ?chunk })
       LS_MATCH -> ready when (> (array/len ?lines) 0)
@@ -181,7 +181,7 @@ orbital LogSearchOrbital {
       LS_MATCHED -> ready
         (let ((job (array/find @entity.jobs (fn j (= @j.id @entity.running)))))
           (when (!= @job null)
-            (let ((hits (default (object/get (default (array/find (default ?result.emitted []) (fn e (= @e.event "MATCHED"))) (let ((none : LogGuestEmit { event: "", payload: null })) @none)) "payload.hits") []))
+            (let ((hits (default (object/get (default (array/find (default ?value.emitted []) (fn e (= @e.event "MATCHED"))) (let ((none : LogGuestEmit { event: "", payload: null })) @none)) "payload.hits") []))
                   (fromMs (time/epoch-ms (default (time/parse @job.from) @now)))
                   (toMs (time/epoch-ms (default (time/parse @job.to) @now))))
               (let ((span (math/max 1 (- @toMs @fromMs))))
@@ -245,7 +245,7 @@ orbital LogSearchOrbital {
         @description "The log-search hook's answer."
       LS_NEXT_JOB -> internal { after : string! }
         @description "Start the next queued job when none runs."
-      LS_JOB_END -> internal { status : string!  error : string! }
+      LS_JOB_END -> internal { status : "done" | "failed"!  error : string! }
         @description "End the running job."
       LS_FILE_NEXT -> internal { chunk : number! }
         @description "Open the running job's next file."
@@ -266,29 +266,29 @@ orbital LogSearchOrbital {
       }
         @description "An operator starts a log search job or polls one at /api/hooks/log-search."
         @synonyms "log search, search logs, kibana, discover"
-      LS_QUERY_READ { result : LogQueryProgram! }
+      LS_QUERY_READ { value : LogQueryProgram! }
         @tier "internal"
       LS_QUERY_REFUSED { error : string }
         @tier "internal"
-      LS_QUERY_OPENED { result : LogOpened! }
+      LS_QUERY_OPENED { value : LogOpened! }
         @tier "internal"
-      LS_FILES { paths : [string]! }
+      LS_FILES { value : { paths : [string]! }! }
         @tier "internal"
       LS_FILES_FAILED { error : string!, kind : string }
         @tier "internal"
-      LS_FILE_OPENED { fd : number! }
+      LS_FILE_OPENED { value : { fd : number! }! }
         @tier "internal"
       LS_FILE_SKIP { error : string, kind : string }
         @tier "internal"
-      LS_CHUNK { data : bytes!, eof : boolean! }
+      LS_CHUNK { value : { data : bytes!  eof : boolean! }! }
         @tier "internal"
-      LS_MATCHED { result : LogDispatched! }
+      LS_MATCHED { value : LogDispatched! }
         @tier "internal"
       LS_MATCH_FAILED { error : string! }
         @tier "internal"
       LS_CLOSED { }
         @tier "internal"
-      LS_BOX_READ { value : string }
+      LS_BOX_READ { value : { value : string }! }
         @tier "internal"
       LS_BOX_UNREAD { error : string, kind : string }
         @tier "internal"

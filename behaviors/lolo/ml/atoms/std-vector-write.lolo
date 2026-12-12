@@ -41,36 +41,40 @@ orbital VectorWriteOrbital {
     pendingDetail : string = ""
   }
 
-  trait WriteF32 = F32.traits.F32Encode {
-    listens {
-      WriteQuantize.F32_ENCODE -> F32_ENCODE
-      WriteSig6.F32_ENCODE -> F32_ENCODE
-    }
-  }
-
-  trait WriteSig6 = Sig6.traits.Sig6 {
-    listens {
-      WriteQuantize.SIG6 -> SIG6
-      WriteStore.SIG6 -> SIG6
-      WriteBigCmp.BIGCMP_ANSWERED -> BIGCMP_ANSWERED
-      WriteF32.F32_ENCODED -> F32_ENCODED
-      WriteF32.F32_REFUSED -> F32_REFUSED
-    }
-  }
-
-  trait WriteBigCmp = BigCmp.traits.BigCmp {
-    listens {
-      WriteSig6.BIGCMP_BATCH -> BIGCMP_BATCH
-    }
-  }
-
   trait WriteQuantize = Quantize.traits.VectorQuantize {
     listens {
       VectorWrite.QUANTIZE -> QUANTIZE
-      WriteF32.F32_ENCODED -> F32_ENCODED
-      WriteF32.F32_REFUSED -> F32_REFUSED
-      WriteSig6.SIG6_DONE -> SIG6_DONE
-      WriteSig6.SIG6_REFUSED -> SIG6_REFUSED
+      WriteQuantizeF32.F32_ENCODED -> F32_ENCODED
+      WriteQuantizeF32.F32_REFUSED -> F32_REFUSED
+      WriteQuantizeSig6.SIG6_DONE -> SIG6_DONE
+      WriteQuantizeSig6.SIG6_REFUSED -> SIG6_REFUSED
+    }
+  }
+
+  trait WriteQuantizeF32 = F32.traits.F32Encode {
+    listens {
+      WriteQuantize.F32_ENCODE -> F32_ENCODE
+    }
+  }
+
+  trait WriteQuantizeSig6 = Sig6.traits.Sig6 {
+    listens {
+      WriteQuantize.SIG6 -> SIG6
+      WriteQuantizeBigCmp.BIGCMP_ANSWERED -> BIGCMP_ANSWERED
+      WriteQuantizeSig6F32.F32_ENCODED -> F32_ENCODED
+      WriteQuantizeSig6F32.F32_REFUSED -> F32_REFUSED
+    }
+  }
+
+  trait WriteQuantizeSig6F32 = F32.traits.F32Encode {
+    listens {
+      WriteQuantizeSig6.F32_ENCODE -> F32_ENCODE
+    }
+  }
+
+  trait WriteQuantizeBigCmp = BigCmp.traits.BigCmp {
+    listens {
+      WriteQuantizeSig6.BIGCMP_BATCH -> BIGCMP_BATCH
     }
   }
 
@@ -83,12 +87,33 @@ orbital VectorWriteOrbital {
   trait WriteStore = Store.traits.VectorLookup {
     listens {
       VectorWrite.VECTOR_LOOKUP_MANY -> VECTOR_LOOKUP_MANY
-      WriteSig6.SIG6_DONE -> SIG6_DONE
-      WriteSig6.SIG6_REFUSED -> SIG6_REFUSED
+      WriteStoreSig6.SIG6_DONE -> SIG6_DONE
+      WriteStoreSig6.SIG6_REFUSED -> SIG6_REFUSED
     }
   }
 
-  trait VectorWrite -> VectorWriteRun [optimistic] {
+  trait WriteStoreSig6 = Sig6.traits.Sig6 {
+    listens {
+      WriteStore.SIG6 -> SIG6
+      WriteStoreBigCmp.BIGCMP_ANSWERED -> BIGCMP_ANSWERED
+      WriteStoreF32.F32_ENCODED -> F32_ENCODED
+      WriteStoreF32.F32_REFUSED -> F32_REFUSED
+    }
+  }
+
+  trait WriteStoreF32 = F32.traits.F32Encode {
+    listens {
+      WriteStoreSig6.F32_ENCODE -> F32_ENCODE
+    }
+  }
+
+  trait WriteStoreBigCmp = BigCmp.traits.BigCmp {
+    listens {
+      WriteStoreSig6.BIGCMP_BATCH -> BIGCMP_BATCH
+    }
+  }
+
+  trait VectorWrite -> VectorWriteRun {
     initial: idle
 
     state idle {
@@ -125,7 +150,7 @@ orbital VectorWriteOrbital {
 
     state locking {
       LOCK_TAKEN -> locked
-        (os/close @payload.fd { emit: { success: FD_CLOSED, failure: FD_CLOSED } })
+        (os/close @payload.value.fd { emit: { success: FD_CLOSED, failure: FD_CLOSED } })
       LOCK_FAILED -> statting when (== @payload.kind "exists")
         (if @entity.viaEnv (os/stat { anchor: { env: "ALMADAR_VECTORS_DIR" } path: (str/concat @entity.rel ".lock") } { emit: { success: LOCK_STATTED, failure: LOCK_BUSY } }) (os/stat (str/concat "~/.almadar/vectors/" @entity.rel ".lock") { emit: { success: LOCK_STATTED, failure: LOCK_BUSY } }))
       LOCK_FAILED -> idle when (!= @payload.kind "exists")
@@ -139,8 +164,8 @@ orbital VectorWriteOrbital {
 
     state pidding {
       PID_READ -> stamping
-        (set @entity.myPid @payload.pid)
-        (if @entity.viaEnv (os/write-file { anchor: { env: "ALMADAR_VECTORS_DIR" } path: (str/concat @entity.rel ".lock") } (bytes/from-string (str/concat @payload.pid " " @now)) { emit: { success: LOCK_STAMPED, failure: LOCK_STAMPED } }) (os/write-file (str/concat "~/.almadar/vectors/" @entity.rel ".lock") (bytes/from-string (str/concat @payload.pid " " @now)) { emit: { success: LOCK_STAMPED, failure: LOCK_STAMPED } }))
+        (set @entity.myPid @payload.value.pid)
+        (if @entity.viaEnv (os/write-file { anchor: { env: "ALMADAR_VECTORS_DIR" } path: (str/concat @entity.rel ".lock") } (bytes/from-string (str/concat @payload.value.pid " " @now)) { emit: { success: LOCK_STAMPED, failure: LOCK_STAMPED } }) (os/write-file (str/concat "~/.almadar/vectors/" @entity.rel ".lock") (bytes/from-string (str/concat @payload.value.pid " " @now)) { emit: { success: LOCK_STAMPED, failure: LOCK_STAMPED } }))
       PID_FAILED -> stamping
         (if @entity.viaEnv (os/write-file { anchor: { env: "ALMADAR_VECTORS_DIR" } path: (str/concat @entity.rel ".lock") } (bytes/from-string (str/concat "0 " @now)) { emit: { success: LOCK_STAMPED, failure: LOCK_STAMPED } }) (os/write-file (str/concat "~/.almadar/vectors/" @entity.rel ".lock") (bytes/from-string (str/concat "0 " @now)) { emit: { success: LOCK_STAMPED, failure: LOCK_STAMPED } }))
     }
@@ -152,19 +177,19 @@ orbital VectorWriteOrbital {
 
     state statting {
       LOCK_STATTED -> checking
-        (set @entity.lockMtime @payload.mtime)
+        (set @entity.lockMtime @payload.value.mtime)
         (if @entity.viaEnv (os/read-file { anchor: { env: "ALMADAR_VECTORS_DIR" } path: (str/concat @entity.rel ".lock") } { emit: { success: LOCK_PID_READ, failure: LOCK_BUSY } }) (os/read-file (str/concat "~/.almadar/vectors/" @entity.rel ".lock") { emit: { success: LOCK_PID_READ, failure: LOCK_BUSY } }))
       LOCK_BUSY -> backoff
         (emit LOCK_RETRY { })
     }
 
     state checking {
-      LOCK_PID_READ -> backoff when (and (< (- (time/diff @now @config.epoch) @entity.lockMtime) 120000) (let ((text (bytes/to-string @payload.data))) (or (== @text null) (== (str/to-int (str/join (array/take (str/split @text " ") 1) "")) null))))
+      LOCK_PID_READ -> backoff when (and (< (- (time/diff @now @config.epoch) @entity.lockMtime) 120000) (let ((text (bytes/to-string @payload.value.data))) (or (== @text null) (== (str/to-int (str/join (array/take (str/split @text " ") 1) "")) null))))
         (emit LOCK_RETRY { })
-      LOCK_PID_READ -> breaking when (and (>= (- (time/diff @now @config.epoch) @entity.lockMtime) 120000) (let ((text (bytes/to-string @payload.data))) (or (== @text null) (== (str/to-int (str/join (array/take (str/split @text " ") 1) "")) null))))
+      LOCK_PID_READ -> breaking when (and (>= (- (time/diff @now @config.epoch) @entity.lockMtime) 120000) (let ((text (bytes/to-string @payload.value.data))) (or (== @text null) (== (str/to-int (str/join (array/take (str/split @text " ") 1) "")) null))))
         (emit LOCK_STALE { reason: "unstamped" })
-      LOCK_PID_READ -> probing when (let ((text (bytes/to-string @payload.data))) (and (!= @text null) (!= (str/to-int (str/join (array/take (str/split @text " ") 1) "")) null)))
-        (let ((text (bytes/to-string @payload.data)))
+      LOCK_PID_READ -> probing when (let ((text (bytes/to-string @payload.value.data))) (and (!= @text null) (!= (str/to-int (str/join (array/take (str/split @text " ") 1) "")) null)))
+        (let ((text (bytes/to-string @payload.value.data)))
           (let ((pid (str/to-int (str/join (array/take (str/split @text " ") 1) ""))))
               (do
                 (set @entity.lockPid @pid)
@@ -175,10 +200,10 @@ orbital VectorWriteOrbital {
 
     state probing {
       KILL_SPAWNED -> probing
-        (os/wait @payload.pid { emit: { success: KILL_EXITED, failure: KILL_SPAWN_FAILED } })
-      KILL_EXITED -> breaking when (> (default @payload.code 0) 0)
+        (os/wait @payload.value.pid { emit: { success: KILL_EXITED, failure: KILL_SPAWN_FAILED } })
+      KILL_EXITED -> breaking when (> (default @payload.value.code 0) 0)
         (emit LOCK_STALE { reason: "pid" })
-      KILL_EXITED -> backoff when (or (== @payload.code null) (<= @payload.code 0))
+      KILL_EXITED -> backoff when (or (== @payload.value.code null) (<= @payload.value.code 0))
         (emit LOCK_RETRY { })
       KILL_SPAWN_FAILED -> backoff
         (emit LOCK_RETRY { })
@@ -211,8 +236,8 @@ orbital VectorWriteOrbital {
 
     state reading {
       STORE_READ -> validating
-        (set @entity.existing @payload.data)
-        (emit VECTOR_LOOKUP_MANY { stores: [@payload.data], origins: [@entity.path], model: @entity.model, texts: [] })
+        (set @entity.existing @payload.value.data)
+        (emit VECTOR_LOOKUP_MANY { stores: [@payload.value.data], origins: [@entity.path], model: @entity.model, texts: [] })
       STORE_READ_FAILED -> validating when (== @payload.kind "not-found")
         (set @entity.existing (bytes/from-string ""))
         (emit VECTOR_LOOKUP_MANY { stores: [], origins: [], model: @entity.model, texts: [] })
@@ -310,10 +335,10 @@ orbital VectorWriteOrbital {
         error : string!
       }
       LOCK_TAKEN -> internal {
-        fd : number!
+        value : { fd : number! }!
       }
       PID_READ -> internal {
-        pid : number!
+        value : { pid : number! }!
       }
       PID_FAILED -> internal {
         error : string!
@@ -321,22 +346,22 @@ orbital VectorWriteOrbital {
       }
       LOCK_STAMPED -> internal { }
       LOCK_STATTED -> internal {
-        mtime : number!
+        value : { mtime : number! }!
       }
       LOCK_BUSY -> internal { }
       LOCK_PID_READ -> internal {
-        data : bytes!
+        value : { data : bytes! }!
       }
       LOCK_RETRY -> internal { }
       LOCK_STALE -> internal {
         reason : string!
       }
       KILL_SPAWNED -> internal {
-        pid : number!
+        value : { pid : number! }!
       }
       KILL_SPAWN_FAILED -> internal { }
       KILL_EXITED -> internal {
-        code : number
+        value : { code : number }!
       }
       LOCK_ASIDE -> internal { }
       STALE_REMOVED -> internal { }
@@ -351,7 +376,7 @@ orbital VectorWriteOrbital {
       }
       FD_CLOSED -> internal { }
       STORE_READ -> internal {
-        data : bytes!
+        value : { data : bytes! }!
       }
       STORE_READ_FAILED -> internal {
         error : string!
@@ -428,5 +453,5 @@ orbital VectorWriteOrbital {
     }
   }
 
-  page boot as VectorWriteOrbitalStart -> VectorWrite, WriteQuantize, WriteF32, WriteSig6, WriteBigCmp, WriteDelay, WriteStore
+  page boot as VectorWriteOrbitalStart -> VectorWrite, WriteQuantize, WriteQuantizeF32, WriteQuantizeSig6, WriteQuantizeSig6F32, WriteQuantizeBigCmp, WriteDelay, WriteStore, WriteStoreSig6, WriteStoreF32, WriteStoreBigCmp
 }

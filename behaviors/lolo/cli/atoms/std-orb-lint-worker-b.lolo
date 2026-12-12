@@ -1,6 +1,6 @@
 app std-orb-lint-worker-b [
   version: "1.0.0",
-  fs: { cwd: "**": [read], "/**": [read], "~/.orb/node_modules/**": [read] },
+  fs: { cwd: "**": [read], "/**": [read] },
   description: "std-orb-lint-worker-b — one lint worker: the lint engine's collecting trait and producers over a subset of its rule traits, composed from std-orb-lint-engine. A host opens it as a guest session, hands it the file and the language packs it scanned (LintWorker.WORKER_GO) and hears WORKER_DONE { ok, error, found, final }. The rule traits listed here are this worker's share of the partition: every rule trait of the engine is in exactly one worker, with the rules it listens to."
 ]
 type OrbFinding = { code : string!, path : string!, message : string!, suggestion : string!, severity : "warning" | "error", validValues : [string], entity : string, field : string }
@@ -39,9 +39,9 @@ orbital OrbLintWorkerBOrbital {
 
   trait OrbLintEngine = Engine.traits.OrbLintEngine {
     config {
-      rules: ["entity-empty-enum", "entity-field-type", "entity-mock-member", "literal-default", "client-entity-server-only", "listen-per", "payload-field-name", "relation-targets", "duplicate-use-alias", "reserved-component-name", "trait-ref-config", "keyed-call", "page-unreachable", "navigate", "external-emit-payload", "listen-source-unresolved", "type-param-sweep", "user-identity", "expectation-unsatisfied", "expected-field-not-provided", "query-index", "keyed-call-keys", "cross-emitter", "cross-registry", "user-field-exists", "binding-setters", "config-knob", "control-unhandled", "finding-codes", "merged-fields", "orbital-ref-config", "os-grants", "os-grants-final", "control-value-discarded", "control-value-discarded-final", "pattern-props", "placement", "rui-effects", "service-def", "theme-ref"]
-      finalRules: ["control-unhandled", "os-grants-final", "control-value-discarded-final"]
-      programOnlyRules: ["orbital-ref-config", "os-grants", "os-grants-final", "trait-ref-config"]
+      rules: ["entity-empty-enum", "entity-field-type", "entity-mock-member", "literal-default", "client-entity-server-only", "listen-per", "payload-field-name", "relation-targets", "duplicate-use-alias", "primary-entity", "reserved-component-name", "trait-ref-config", "keyed-call", "page-unreachable", "navigate", "navigate-final", "external-emit-payload", "listen-source-unresolved", "type-param-sweep", "user-identity", "expectation-unsatisfied", "expected-field-not-provided", "query-index", "keyed-call-keys", "cross-emitter", "cross-registry", "user-field-exists", "binding-setters", "config-knob", "control-unhandled", "finding-codes", "merged-fields", "orbital-ref-config", "load-check", "os-grants", "os-grants-final", "control-value-discarded", "control-value-discarded-final", "pattern-props", "placement", "rui-effects", "service-def", "theme-ref", "program-step-write"]
+      finalRules: ["control-unhandled", "os-grants-final", "control-value-discarded-final", "navigate-final"]
+      programOnlyRules: ["orbital-ref-config", "load-check", "os-grants", "os-grants-final", "navigate-final", "trait-ref-config"]
     }
     listens {
       LINT_RUN { file : string! }
@@ -64,6 +64,7 @@ orbital OrbLintWorkerBOrbital {
       OrbLintPayloadFieldName.LINT_FOUND -> LINT_FOUND
       OrbLintRelationTargets.LINT_FOUND -> LINT_FOUND
       OrbLintDuplicateUseAlias.LINT_FOUND -> LINT_FOUND
+      OrbLintPrimaryEntity.LINT_FOUND -> LINT_FOUND
       OrbLintReservedComponentName.LINT_FOUND -> LINT_FOUND
       OrbLintTraitRefConfig.LINT_FOUND -> LINT_FOUND
       OrbLintKeyedCall.LINT_FOUND -> LINT_FOUND
@@ -84,9 +85,11 @@ orbital OrbLintWorkerBOrbital {
       OrbLintConfigKnob.LINT_FOUND -> LINT_FOUND
       OrbLintControlUnhandled.LINT_FOUND -> LINT_FOUND
       OrbLintFindingCodes.LINT_FOUND -> LINT_FOUND
+      OrbLintProgramStepWrite.LINT_FOUND -> LINT_FOUND
       OrbLintMergedFields.LINT_FOUND -> LINT_FOUND
       OrbLintOrbitalRefConfig.LINT_FOUND -> LINT_FOUND
       OrbLintOsGrants.LINT_FOUND -> LINT_FOUND
+      OrbLintLoadCheck.LINT_FOUND -> LINT_FOUND
       OrbLintControlValueDiscarded.LINT_FOUND -> LINT_FOUND
       OrbLintPatternProps.LINT_FOUND -> LINT_FOUND
       OrbLintPlacement.LINT_FOUND -> LINT_FOUND
@@ -104,7 +107,7 @@ orbital OrbLintWorkerBOrbital {
       Worker.PACKS_GIVEN -> PACKS_GIVEN
     }
   }
-  trait Worker = Worker0.traits.LintWorker {
+  trait Worker = Worker0.traits.LintWorker -> OrbLintWorkerBRun {
     listens {
       WORKER_GO -> input { file : string!  packs : [WorkerPack]!  coreRoot : string!  stdRoot : string! }
       WORKER_UNREAD { file : string!  error : string! }
@@ -116,6 +119,8 @@ orbital OrbLintWorkerBOrbital {
   trait OrbLintControlUnhandled = Engine.traits.OrbLintControlUnhandled {
   }
   trait OrbLintFindingCodes = Engine.traits.OrbLintFindingCodes {
+  }
+  trait OrbLintProgramStepWrite = Engine.traits.OrbLintProgramStepWrite {
   }
   trait OrbLintInput = Engine.traits.OrbLintInput {
   }
@@ -136,6 +141,8 @@ orbital OrbLintWorkerBOrbital {
   trait OrbLintPayloadFieldName = Engine.traits.OrbLintPayloadFieldName {
   }
   trait OrbLintRelationTargets = Engine.traits.OrbLintRelationTargets {
+  }
+  trait OrbLintPrimaryEntity = Engine.traits.OrbLintPrimaryEntity {
   }
   trait OrbLintDuplicateUseAlias = Engine.traits.OrbLintDuplicateUseAlias {
   }
@@ -212,6 +219,8 @@ orbital OrbLintWorkerBOrbital {
   }
   trait OrbLintOsGrants = Engine.traits.OrbLintOsGrants {
   }
+  trait OrbLintLoadCheck = Engine.traits.OrbLintLoadCheck {
+  }
   trait OrbLintControlValueDiscarded = Engine.traits.OrbLintControlValueDiscarded {
   }
   trait OrbLintPatternProps = Engine.traits.OrbLintPatternProps {
@@ -260,5 +269,5 @@ orbital OrbLintWorkerBOrbital {
   trait OrbProducedEvents = Engine.traits.OrbProducedEvents {
   }
 
-  page boot as OrbLintWorkerBOrbitalStart -> OrbLintEngine, Packs, Worker, OrbLintControlUnhandled, OrbLintFindingCodes, OrbLintInput, OrbLintEntityEmptyEnum, OrbLintEntityFieldType, OrbLintEntityMockMember, OrbLintLiteralDefault, OrbLintClientEntityServerOnly, OrbLintListenPer, OrbFiredEvents, OrbLintPayloadFieldName, OrbLintRelationTargets, OrbLintDuplicateUseAlias, OrbLintReservedComponentName, OrbLintTraitRefConfig, OrbLintKeyedCall, OrbLintPageUnreachable, OrbLintNavigate, OrbLintExternalEmitPayload, OrbLintListenSourceUnresolved, OrbLintTypeParamSweep, OrbLintUserIdentity, OrbLintExpectationUnsatisfied, OrbLintExpectedFieldNotProvided, OrbLintQueryIndex, OrbLintKeyedCallKeys, OrbLintCrossEmitter, OrbLintCrossRegistry, OrbLintUserFieldExists, OrbEmbedChain, OrbEffectLeaves, OrbProducedProgram, OrbLintBindingSetters, OrbLintConfigKnob, OrbLintExprNodes, OrbLintMergedFields, OrbLintOrbitalRefConfig, OrbLintOsGrants, OrbLintControlValueDiscarded, OrbLintPatternProps, OrbLintPlacement, OrbLintRuiEffects, OrbLintServiceDef, OrbLintThemeRef, HostCalls, ServiceRegistry, OrbValueLeaves, CallSiteInput, OrbProducedEvents
+  page boot as OrbLintWorkerBOrbitalStart -> OrbLintEngine, Packs, Worker, OrbLintControlUnhandled, OrbLintFindingCodes, OrbLintProgramStepWrite, OrbLintInput, OrbLintEntityEmptyEnum, OrbLintEntityFieldType, OrbLintEntityMockMember, OrbLintLiteralDefault, OrbLintClientEntityServerOnly, OrbLintListenPer, OrbFiredEvents, OrbLintPayloadFieldName, OrbLintRelationTargets, OrbLintDuplicateUseAlias, OrbLintPrimaryEntity, OrbLintReservedComponentName, OrbLintTraitRefConfig, OrbLintKeyedCall, OrbLintPageUnreachable, OrbLintNavigate, OrbLintExternalEmitPayload, OrbLintListenSourceUnresolved, OrbLintTypeParamSweep, OrbLintUserIdentity, OrbLintExpectationUnsatisfied, OrbLintExpectedFieldNotProvided, OrbLintQueryIndex, OrbLintKeyedCallKeys, OrbLintCrossEmitter, OrbLintCrossRegistry, OrbLintUserFieldExists, OrbEmbedChain, OrbEffectLeaves, OrbProducedProgram, OrbLintBindingSetters, OrbLintConfigKnob, OrbLintExprNodes, OrbLintMergedFields, OrbLintOrbitalRefConfig, OrbLintOsGrants, OrbLintLoadCheck, OrbLintControlValueDiscarded, OrbLintPatternProps, OrbLintPlacement, OrbLintRuiEffects, OrbLintServiceDef, OrbLintThemeRef, HostCalls, ServiceRegistry, OrbValueLeaves, CallSiteInput, OrbProducedEvents
 }

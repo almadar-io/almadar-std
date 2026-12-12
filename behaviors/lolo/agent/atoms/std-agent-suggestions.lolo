@@ -70,6 +70,20 @@ type SuggestionRow = {
   createdAt : instant
   resolvedAt : instant
 }
+type SuggestionStored = {
+  id : string!
+  ownerId : string!
+  kind : string
+  title : string
+  body : string
+  action : string
+  href : string
+  payload : Map string string
+  subject : string
+  signature : string
+  createdAt : instant
+  resolvedAt : instant
+}
 type SuggestionCrumb = { label : string!, href : string }
 type RunRow = {
   id : string!
@@ -142,8 +156,8 @@ orbital AgentSuggestionsOrbital {
   type SuggestionSaveFailed = Event { error : string, code : string } "Fired when a proposed suggestion cannot be stored"
   type SuggestionForAccept = Event { data : [SuggestionRow]!, totalCount : number! } "Fired when the suggestion being accepted is loaded"
   type SuggestionForDismiss = Event { data : [SuggestionRow]!, totalCount : number! } "Fired when the suggestion being dismissed is loaded"
-  type SuggestionAccepted = Event SuggestionRow "Fired after a suggestion is stored as accepted"
-  type SuggestionDismissed = Event SuggestionRow "Fired after a suggestion is stored as dismissed"
+  type SuggestionAccepted = Event SuggestionStored "Fired after a suggestion is stored as accepted"
+  type SuggestionDismissed = Event SuggestionStored "Fired after a suggestion is stored as dismissed"
   type RunsForTrigger = Event { data : [RunRow]! } "Fired when the person's earlier runs are loaded for the cooldown check"
   type RunsLoadFailed = Event { error : string, code : string } "Fired when the earlier runs cannot be loaded"
   type RunRecorded = Event RunRow "Fired after a run is recorded"
@@ -338,7 +352,6 @@ orbital AgentSuggestionsOrbital {
         payload : Map string string
         subject : string
         signature : string
-        status : "pending" | "accepted" | "dismissed"
         createdAt : instant
         resolvedAt : instant
       }
@@ -770,20 +783,20 @@ orbital AgentSuggestionsOrbital {
         @tier "domain"
       SUGGESTION_ACCEPTED -> external {
         id : string!
-        kind : string
-        action : string
-        href : string
-        subject : string
-        payload : Map string string
+        kind : string?
+        action : string?
+        href : string?
+        subject : string?
+        payload : (Map string string)?
       }
         @description "The person accepted a suggestion; the app routes `action` with `payload` (a suggestion with an href has already navigated there)."
         @synonyms "accepted, approved, taken up, do it"
         @tier "domain"
       SUGGESTION_DISMISSED -> external {
         id : string!
-        kind : string
-        action : string
-        subject : string
+        kind : string?
+        action : string?
+        subject : string?
       }
         @description "The person dismissed a suggestion; its signature is never proposed to them again."
         @synonyms "dismissed, rejected, declined, no thanks"
@@ -933,7 +946,7 @@ orbital AgentSuggestionsOrbital {
     }
   }
 
-  trait AgentSuggestionRunner -> @rebindable AgentSuggestionRun {
+  trait AgentSuggestionRunner -> AgentSuggestionsHost {
     config {
       request : string = @config.prompt
         @label "What does the agent look into?"
@@ -1039,25 +1052,6 @@ orbital AgentSuggestionsOrbital {
       AgentSuggestionLlm.LLM_CALL_TOOLS_RESULT -> ToolsReplied
       AgentSuggestionLlm.LLM_FAILED -> ToolsFailed
       AgentSuggestionLlm.LLM_CANCELLED -> ToolsCancelled
-      ToolsRequested {
-        session : string!
-        calls : [ToolCall]!
-      }
-      ToolsStep {
-        activity : AgentActivity!
-      }
-      ToolsReplied {
-        reply : string!
-        steps : [AgentActivity]!
-        usage : AgentUsage!
-      }
-      ToolsFailed {
-        code : string
-        message : string!
-      }
-      ToolsCancelled {
-        key : string!
-      }
     }
   }
 
@@ -1168,9 +1162,19 @@ orbital AgentSuggestionRecordsOrbital {
       @tier "presentation"
   }
 
+  entity AgentSuggestionRetentionLog [runtime] {
+    id : string!
+    headId : string = ""
+    headStatus : string = ""
+    status : string = ""
+    createdAt : instant
+  }
+
   entity AgentSuggestion [persistent: agentSuggestions] {
     @create none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no creator of its own."
-    @read none "Rows are keyed by ownerId and every fetch and write in this atom is scoped to the signed-in owner; the atom declares no identity entity, so the app that binds its own entity here states the @read policy."
+    @update none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no updater of its own."
+    @delete none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no deleter of its own."
+    @read (or (= @user.roster false) (!= @user.role "anonymous"))
     @index { fields: ["ownerId", "status"], orderBy: "createdAt:desc" }
     @index { fields: ["ownerId"], orderBy: "createdAt:desc" }
     @index { fields: ["ownerId"], orderBy: "createdAt" }
@@ -1194,17 +1198,11 @@ orbital AgentSuggestionRecordsOrbital {
 
   entity AgentSuggestionRun [persistent: agentSuggestionRuns] {
     @create none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no creator of its own."
-    @read none "Rows are keyed by ownerId and every fetch and write in this atom is scoped to the signed-in owner; the atom declares no identity entity, so the app that binds its own entity here states the @read policy."
+    @delete none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no deleter of its own."
+    @read (or (= @user.roster false) (!= @user.role "anonymous"))
     id : string!
     ownerId : string! @description "Whose run this was (the real @user). The binding organism scopes @read/@create to it." @synonyms "user, owner, account"
     ranAt : instant! @description "When the agent was last asked to look." @synonyms "time, started"
-  }
-  entity AgentSuggestionRetentionLog [runtime] {
-    id : string!
-    headId : string = ""
-    headStatus : string = ""
-    status : string = ""
-    createdAt : instant
   }
   entity AgentSuggestionRunRetentionLog [runtime] {
     id : string!

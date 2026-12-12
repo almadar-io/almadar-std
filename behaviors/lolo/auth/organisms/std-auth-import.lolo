@@ -12,6 +12,12 @@ type ExportUser = { localId : string!, email : string, emailVerified : boolean, 
 type AuthExport = { users : [ExportUser]! }
 
 orbital AuthImportOrbital {
+  entity ImportRun [runtime] {
+    id : string!
+    users : [ExportUser] = []
+    cursor : number = 0
+  }
+
   entity AuthAccount [persistent: auth_accounts] {
     @read server "Accounts are read by the issuer's own traits, server side, to sign a person in; no visitor lists them."
     @create none "The import writes accounts as the program, server side."
@@ -29,12 +35,6 @@ orbital AuthImportOrbital {
     createdAt : instant @description "When the account was imported."
   }
 
-  entity ImportRun [runtime] {
-    id : string!
-    users : [ExportUser] = []
-    cursor : number = 0
-  }
-
   trait AuthImport -> ImportRun {
     initial: ready
 
@@ -48,10 +48,10 @@ orbital AuthImportOrbital {
         (os/read-file { anchor: "cwd" path: (array/first (object/get (json/parse @payload.rawBody OrbCommandArgs) "argv")) } { key: "export", emit: { success: IMPORT_READ, failure: IMPORT_READ_FAILED } })
       IMPORT_READ_FAILED -> ready
         (emit IMPORT_ANSWERED { status: 500, body: "", stderr: "Error: orb auth-import: the export file could not be read" })
-      IMPORT_READ -> ready when (= (json/parse (default (bytes/to-string @payload.data) "") AuthExport) null)
+      IMPORT_READ -> ready when (= (json/parse (default (bytes/to-string @payload.value.data) "") AuthExport) null)
         (emit IMPORT_ANSWERED { status: 500, body: "", stderr: "Error: orb auth-import: the file is not a Firebase auth:export with a users list" })
-      IMPORT_READ -> ready when (!= (json/parse (default (bytes/to-string @payload.data) "") AuthExport) null)
-        (set @entity.users (object/get (json/parse (default (bytes/to-string @payload.data) "") AuthExport) "users"))
+      IMPORT_READ -> ready when (!= (json/parse (default (bytes/to-string @payload.value.data) "") AuthExport) null)
+        (set @entity.users (object/get (json/parse (default (bytes/to-string @payload.value.data) "") AuthExport) "users"))
         (set @entity.cursor 0)
         (emit IMPORT_NEXT { })
       IMPORT_NEXT -> ready when (>= @entity.cursor (array/len @entity.users))
@@ -80,7 +80,7 @@ orbital AuthImportOrbital {
       IMPORT_NEXT { }
         @description "Internal: save the user at the cursor, or answer when all are saved."
         @tier "internal"
-      IMPORT_READ { data : bytes! }
+      IMPORT_READ { value : { data : bytes! }! }
         @description "The export file read."
         @tier "internal"
       IMPORT_READ_FAILED { error : string }

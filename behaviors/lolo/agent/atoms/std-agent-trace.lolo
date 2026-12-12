@@ -59,9 +59,9 @@ orbital AgentTraceOrbital {
 
   entity AgentRun [persistent: agentRuns] {
     @create none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no creator of its own."
-    @read (or (= @user.roster false) (!= @user.role "anonymous"))
+    @read (or (= @user.roster false) (= (object/get @entity ownerId) @user.id))
     id : string!
-    ownerId : string! @description "Whose request this run answered (the real @user). The binding organism scopes @read to it." @synonyms "user, owner, account"
+    ownerId : @user! @description "Whose request this run answered (the real @user). Reads are scoped to it." @synonyms "user, owner, account"
     outcome : "answered" | "failed" @description "Whether the assistant answered." @synonyms "result, status" = answered
     reply : string @description "What the assistant said." @synonyms "answer, response" = ""
     error : string @description "Why the run failed." = ""
@@ -70,20 +70,20 @@ orbital AgentTraceOrbital {
     completionTokens : number @description "Tokens the model produced." = 0
     totalTokens : number @description "All tokens for the run." = 0
     modelCalls : number @description "Model round-trips." @synonyms "turns, calls" = 0
-    recordedAt : instant @description "When the run finished." @synonyms "time, timestamp"
+    recordedAt : instant! @description "When the run finished." @synonyms "time, timestamp"
     page : number @intrinsic @description "The page the list shows." = 1
   }
 
   entity AgentRunStep [persistent: agentRunSteps] {
     @create none "A substrate atom: the composing program decides who reaches the trait that writes these rows, as for AgentRun."
-    @read (or (= @user.roster false) (!= @user.role "anonymous"))
+    @read (or (= @user.roster false) (= (object/get @entity ownerId) @user.id))
     @index { fields: ["runId", "ownerId"], orderBy: "position" }
     id : string!
-    ownerId : string! @description "Whose run this step belongs to (the real @user)." @synonyms "user, owner" = ""
+    ownerId : @user! @description "Whose run this step belongs to (the real @user)." @synonyms "user, owner"
     runId : AgentRun! @description "The AgentRun this step belongs to." @synonyms "run"
     position : number! @description "The step's place in its run, from 0." @synonyms "order, index"
     step : AgentActivity! @description "What happened: a model call, a tool used, or what the app answered." @synonyms "activity, action"
-    recordedAt : instant @description "When the run finished." @mock "-10m, -1h, -3h, -1d, -2d, -3d"
+    recordedAt : instant! @description "When the run finished." @mock "-10m, -1h, -3h, -1d, -2d, -3d"
   }
 
   trait AgentTraceRecorder -> @rebindable AgentRun {

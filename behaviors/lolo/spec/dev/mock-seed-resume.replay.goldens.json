@@ -1,0 +1,239 @@
+{
+  "atom": "dev/atoms/std-mock-seed.lolo",
+  "trait": "MockSeed",
+  "note": "The write and resume dispatches of the seed: a dispatch needs both the seedOrbital and seedTrait knobs, a resume mounts a fresh session, dispatches DS_RESUME in it, and the seed continues where it stopped.",
+  "cases": [
+    {
+      "id": "a-chunk-with-no-write-knobs-fails-the-write",
+      "steps": [
+        {
+          "event": "DS_CHUNK_MOUNTED",
+          "from": "ready",
+          "entity": {
+            "dsMode": "seed",
+            "dsWrites": [
+              { "owner": "", "ops": [["create", "ChatMessage", {"id": "m1"}]] }
+            ]
+          },
+          "payload": {
+            "value": { "emittedEvents": [] },
+            "key": "mock-seed-write-mount"
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "DS_WRITE_FAILED",
+                "payload": { "error": "mock-seed: the seedOrbital and seedTrait knobs must both be set to dispatch the seed write" }
+              }
+            ]
+          }
+        },
+        {
+          "event": "DS_WRITE_FAILED",
+          "from": "ready",
+          "entity": { "dsMode": "seed" },
+          "payload": {
+            "error": "mock-seed: the seedOrbital and seedTrait knobs must both be set to dispatch the seed write"
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "DATASET_FAILED",
+                "payload": { "error": "Seeding the mock store failed: mock-seed: the seedOrbital and seedTrait knobs must both be set to dispatch the seed write" }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-chunk-with-both-write-knobs-dispatches-the-write",
+      "steps": [
+        {
+          "event": "DS_CHUNK_MOUNTED",
+          "from": "ready",
+          "entity": {
+            "dsMode": "seed",
+            "dsWrites": [
+              { "owner": "", "ops": [["create", "ChatMessage", {"id": "m1"}]] }
+            ]
+          },
+          "payload": {
+            "value": { "emittedEvents": [] },
+            "key": "mock-seed-write-mount"
+          },
+          "expect": {
+            "fired": true,
+            "effects": [
+              {
+                "type": "if",
+                "nested": [
+                  {
+                    "type": "program/dispatch",
+                    "arg0": ["str/concat", "SeedOrbital", ".", "MockSeed", ".DS_WRITE_CHUNK"],
+                    "arg2": {
+                      "orbital": "SeedOrbital",
+                      "targetTrait": "MockSeed",
+                      "event": "DS_WRITE_CHUNK",
+                      "clientId": "seed-anonymous",
+                      "wire": true,
+                      "client": false
+                    },
+                    "arg3": {
+                      "key": "mock-seed-write",
+                      "emit": {
+                        "success": "DS_CHUNK_DONE",
+                        "failure": "DS_WRITE_FAILED"
+                      }
+                    }
+                  }
+                ]
+              }
+            ],
+            "neverEmits": ["DS_WRITE_FAILED"]
+          }
+        }
+      ],
+      "config": {
+        "seedOrbital": "SeedOrbital",
+        "seedTrait": "MockSeed"
+      }
+    },
+    {
+      "id": "a-mounted-resume-session-dispatches-the-resume-in-it",
+      "steps": [
+        {
+          "event": "DS_RESUME_MOUNTED",
+          "from": "ready",
+          "entity": {
+            "dsMode": "seed",
+            "dsResumes": 2
+          },
+          "payload": {
+            "value": { "emittedEvents": [] },
+            "key": "mock-seed-resume-mount"
+          },
+          "expect": {
+            "fired": true,
+            "effects": [
+              {
+                "type": "if",
+                "nested": [
+                  {
+                    "type": "program/dispatch",
+                    "arg0": ["str/concat", "SeedOrbital", ".", "MockSeed", ".DS_RESUME"],
+                    "arg2": {
+                      "orbital": "SeedOrbital",
+                      "targetTrait": "MockSeed",
+                      "event": "DS_RESUME",
+                      "clientId": ["str/concat", "seed-resume-", "@entity.dsResumes"],
+                      "wire": true,
+                      "client": false
+                    },
+                    "arg3": {
+                      "key": "mock-seed-resume",
+                      "emit": {
+                        "success": "DS_RESUMED",
+                        "failure": "DS_WRITE_FAILED"
+                      }
+                    }
+                  }
+                ]
+              }
+            ],
+            "neverEmits": ["DS_WRITE_FAILED"]
+          }
+        }
+      ],
+      "config": {
+        "seedOrbital": "SeedOrbital",
+        "seedTrait": "MockSeed"
+      }
+    },
+    {
+      "id": "a-resume-with-no-write-knobs-fails-the-write",
+      "steps": [
+        {
+          "event": "DS_RESUME_MOUNTED",
+          "from": "ready",
+          "entity": {
+            "dsMode": "seed",
+            "dsResumes": 2
+          },
+          "payload": {
+            "value": { "emittedEvents": [] },
+            "key": "mock-seed-resume-mount"
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "DS_WRITE_FAILED",
+                "payload": { "error": "mock-seed: the seedOrbital and seedTrait knobs must both be set to dispatch the seed write" }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-resumed-seed-that-stopped-at-the-stamps-continues-stamping-with-a-fresh-step-budget",
+      "steps": [
+        {
+          "event": "DS_RESUMED",
+          "from": "ready",
+          "entity": {
+            "dsMode": "seed",
+            "dsNext": "stamp",
+            "dsWork": 1000,
+            "dsStamps": [
+              { "store": "tickets", "i": 0, "col": "ownerId", "wasDeferred": false },
+              { "store": "tickets", "i": 1, "col": "ownerId", "wasDeferred": false }
+            ],
+            "dsOlinks": []
+          },
+          "payload": {
+            "value": { "emittedEvents": [] },
+            "key": "mock-seed-resume"
+          },
+          "expect": {
+            "fired": true,
+            "entity": { "dsWork": 0 },
+            "emits": [{ "event": "DS_STAMP", "payload": { "at": 2 } }],
+            "neverEmits": ["DS_OLINK"]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-resumed-seed-that-stopped-at-the-owner-links-continues-linking-with-a-fresh-step-budget",
+      "steps": [
+        {
+          "event": "DS_RESUMED",
+          "from": "ready",
+          "entity": {
+            "dsMode": "seed",
+            "dsNext": "olink",
+            "dsWork": 1000,
+            "dsStamps": [],
+            "dsOlinks": [
+              { "store": "tickets", "field": "assignee", "i": 0, "target": "people", "scalar": true }
+            ]
+          },
+          "payload": {
+            "value": { "emittedEvents": [] },
+            "key": "mock-seed-resume"
+          },
+          "expect": {
+            "fired": true,
+            "entity": { "dsWork": 3 },
+            "emits": [{ "event": "DS_OLINK", "payload": { "at": 1 } }],
+            "neverEmits": ["DS_STAMP"]
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,255 @@
+{
+  "atom": "../ui/core/atoms/std-modal.lolo",
+  "trait": "ModalRecordModal",
+  "note": "A form's relation picker is bound to the rows the modal reads itself: one fetch per config.relationFields entry (entityName), keyed by the field, answered as ModalOptionsLoaded.",
+  "cases": [
+    {
+      "id": "rows-read-for-a-field-become-its-options-labelled-by-the-label-field",
+      "config": {
+        "mode": "create",
+        "fields": [
+          "name"
+        ],
+        "relationFields": [
+          {
+            "field": "customerId",
+            "entity": "Customer",
+            "labelField": "name"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "closed",
+          "entity": {
+            "id": ""
+          },
+          "event": "ModalOptionsLoaded",
+          "payload": {
+            "key": "customerId",
+            "data": [
+              {
+                "id": "c1",
+                "name": "Ada"
+              },
+              {
+                "id": "c2",
+                "name": "Bo"
+              }
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "state": "closed",
+            "entity": {
+              "relationsData": {
+                "customerId": [
+                  {
+                    "value": "c1",
+                    "label": "Ada"
+                  },
+                  {
+                    "value": "c2",
+                    "label": "Bo"
+                  }
+                ]
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "an-open-modal-takes-the-options-in-place",
+      "config": {
+        "mode": "create",
+        "fields": [
+          "name"
+        ],
+        "relationFields": [
+          {
+            "field": "customerId",
+            "entity": "Customer",
+            "labelField": "name"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "open",
+          "entity": {
+            "id": ""
+          },
+          "event": "ModalOptionsLoaded",
+          "payload": {
+            "key": "customerId",
+            "data": [
+              {
+                "id": "c1",
+                "name": "Ada"
+              }
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "state": "open",
+            "entity": {
+              "relationsData": {
+                "customerId": [
+                  {
+                    "value": "c1",
+                    "label": "Ada"
+                  }
+                ]
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-row-without-the-label-field-is-labelled-by-its-id",
+      "config": {
+        "mode": "create",
+        "fields": [
+          "name"
+        ],
+        "relationFields": [
+          {
+            "field": "customerId",
+            "entity": "Customer",
+            "labelField": "name"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "closed",
+          "entity": {
+            "id": ""
+          },
+          "event": "ModalOptionsLoaded",
+          "payload": {
+            "key": "customerId",
+            "data": [
+              {
+                "id": "c9"
+              }
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "state": "closed",
+            "entity": {
+              "relationsData": {
+                "customerId": [
+                  {
+                    "value": "c9",
+                    "label": "c9"
+                  }
+                ]
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-relation-scope-stamps-each-option-with-that-field-of-its-row",
+      "config": {
+        "mode": "create",
+        "fields": [
+          "name"
+        ],
+        "relationFields": [
+          {
+            "field": "customerId",
+            "entity": "Customer",
+            "labelField": "name"
+          }
+        ],
+        "relationScopes": {
+          "customerId": "team"
+        }
+      },
+      "steps": [
+        {
+          "from": "closed",
+          "entity": {
+            "id": ""
+          },
+          "event": "ModalOptionsLoaded",
+          "payload": {
+            "key": "customerId",
+            "data": [
+              {
+                "id": "c1",
+                "name": "Ada",
+                "team": "red"
+              },
+              {
+                "id": "c2",
+                "name": "Bo"
+              }
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "state": "closed",
+            "entity": {
+              "relationsData": {
+                "customerId": [
+                  {
+                    "value": "c1",
+                    "label": "Ada",
+                    "scope": "red"
+                  },
+                  {
+                    "value": "c2",
+                    "label": "Bo"
+                  }
+                ]
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-failed-read-leaves-the-options-as-they-were",
+      "config": {
+        "mode": "create",
+        "fields": [
+          "name"
+        ],
+        "relationFields": [
+          {
+            "field": "customerId",
+            "entity": "Customer",
+            "labelField": "name"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "from": "closed",
+          "entity": {
+            "id": ""
+          },
+          "event": "ModalOptionsFailed",
+          "payload": {
+            "key": "customerId",
+            "error": "offline"
+          },
+          "expect": {
+            "fired": true,
+            "state": "closed",
+            "entity": {
+              "relationsData": {}
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

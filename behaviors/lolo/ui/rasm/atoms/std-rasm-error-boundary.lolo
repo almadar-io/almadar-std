@@ -1,0 +1,180 @@
+app std-rasm-error-boundary [
+  version: "0.1.0",
+  description: "std-rasm-error-boundary — a failure boundary painted on the orbital canvas: while it holds, it places the `childSlot` id over its whole rect; once RASM_BOUNDARY_FAILED { id } arrives it stops placing the child and paints the fallback title and message on a plate with a retry button that clears the failure and emits retryEvent. Covers the error-boundary pattern (children as the child slot id, fallback as the title, message and retry button, onError as errorEvent emitted when the failure arrives); a render-time exception cannot be caught by an atom, so the owner sends RASM_BOUNDARY_FAILED from the trait that detects it."
+]
+
+type RasmRect = { x : number!, y : number!, w : number!, h : number! }
+type RasmPlaced = { id : string!, rect : RasmRect!, rotate : number }
+type RasmCorners = { radius : [number]!, kind : "round" | "bevel" | "notch" | "scoop" }
+type RasmSpring = { stiffness : number!, damping : number! }
+type RasmMaterial = { wgsl : string!, params : [number]!, live : boolean! }
+type RasmShadow = { color : string!, blur : number!, offsetX : number, offsetY : number }
+type RasmKeyframe = { at : number!, opacity : number, offsetY : number }
+type RasmAnimation = { durationMs : number!, loop : boolean!, keyframes : [RasmKeyframe]! }
+type RasmText = { id : string!, key : MessageKey!, x : number!, y : number!, z : number!, align : string!, baseline : string!, color : string?, font : string?, spring : RasmSpring?, width : number?, wrap : boolean?, measure : boolean?, role : string?, animation : RasmAnimation?, maxWidth : number? }
+type RasmLook = { fill : string, stroke : string, strokeWidth : number, corners : RasmCorners, shadow : RasmShadow, material : RasmMaterial, textColor : string, font : string, spring : RasmSpring, decor : string }
+type RasmKey = { k : MessageKey! }
+
+orbital RasmErrorBoundaryOrbital {
+  entity RasmErrorBoundaryRun [runtime] {
+    id : string!
+    looks : Map string RasmLook @description "The announced look table." = {}
+    rect : RasmRect @description "The rect RASM_PLACE gave the atom." = { x: 0, y: 0, w: 0, h: 0 }
+    hasRect : boolean @description "True once RASM_PLACE gave the atom a rect." = false
+    dir : "ltr" | "rtl" @description "The reading direction the surface announced." = "ltr"
+    paints : number @description "Counts paints, so each paint in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
+    failed : boolean @description "True once a failure arrived and was not retried." = false
+  }
+
+  trait RasmErrorBoundary -> RasmErrorBoundaryRun [client] {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      RASM_THEME -> ready
+        (set @entity.looks ?looks)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit ERROR_BOUNDARY_PAINT { n: @entity.paints })
+      RASM_DIRECTION -> ready
+        (set @entity.dir ?direction)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit ERROR_BOUNDARY_PAINT { n: @entity.paints })
+      RASM_PLACE -> ready when (array/some ?placed (fn p (= @p.id @config.id)))
+        (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) { x: 0, y: 0, w: 0, h: 0 } @mine.rect)))
+        (set @entity.hasRect true)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit ERROR_BOUNDARY_PAINT { n: @entity.paints })
+      RASM_BOUNDARY_FAILED -> ready when (= ?id @config.id)
+        (set @entity.failed true)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit ERROR_BOUNDARY_PAINT { n: @entity.paints })
+        (emit @config.errorEvent { })
+      RASM_POINTER -> ready when (and (= ?kind "up") (= ?id (str/concat @config.id ":retry")) @entity.failed)
+        (set @entity.failed false)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit ERROR_BOUNDARY_PAINT { n: @entity.paints })
+        (emit @config.retryEvent { })
+      ERROR_BOUNDARY_PAINT -> ready when @entity.hasRect
+        (let ((r @entity.rect) (rtl (= @entity.dir "rtl")) (surface (default (object/get @entity.looks @config.surfaceLook null) {})) (title (default (object/get @entity.looks @config.titleLook null) {})) (body (default (object/get @entity.looks @config.bodyLook null) {})) (accent (default (object/get @entity.looks @config.accentLook null) {})) (p @config.pad) (hasRetry (validate/required @config.retryLabel)) (ry (- (+ @r.y @r.h) (+ @p @config.retryHeight))))
+          (do
+            (emit RASM_PAINT {
+              id: @config.id,
+              z: @config.z,
+              texts: (if false [] (let ((out : [RasmText] (array/concat (if @entity.failed (array/concat (if (validate/required @config.fallbackTitle) [{ id: (str/concat @config.id ":fallbackTitle"), key: (let ((kk (as { k: @config.fallbackTitle } RasmKey))) @kk.k), x: (if @rtl (- (+ @r.x @r.w) @p) (+ @r.x @p)), y: (+ @r.y @p), z: (+ @config.z 2), align: (if @rtl "right" "left"), baseline: "top", color: @title.textColor, font: @title.font, maxWidth: (math/max 1 (- @r.w (* 2 @p))) }] []) (if (validate/required @config.fallbackMessage) [{ id: (str/concat @config.id ":fallbackMessage"), key: (let ((kk (as { k: @config.fallbackMessage } RasmKey))) @kk.k), x: (if @rtl (- (+ @r.x @r.w) @p) (+ @r.x @p)), y: (+ @r.y (+ @p 36)), z: (+ @config.z 2), align: (if @rtl "right" "left"), baseline: "top", color: @body.textColor, font: @body.font, maxWidth: (math/max 1 (- @r.w (* 2 @p))) }] [])) []) (if (and @entity.failed @hasRetry) [{ id: (str/concat @config.id ":retry:label"), key: (let ((kk (as { k: @config.retryLabel } RasmKey))) @kk.k), x: (+ (if @rtl (- (+ @r.x @r.w) (+ @p @config.retryWidth)) (+ @r.x @p)) (/ @config.retryWidth 2)), y: (+ @ry (/ @config.retryHeight 2)), z: (+ @config.z 3), align: "center", baseline: "middle", color: @accent.textColor, font: @accent.font, maxWidth: (- @config.retryWidth 16) }] [])))) @out)),
+              nodes: (if false [] (let ((out : [node] (array/concat (if @entity.failed [{ type: draw-shape, id: (str/concat @config.id ":plate"), shape: rect, anchor: "top-left", position: { x: @r.x, y: @r.y, z: @config.z }, width: @r.w, height: @r.h, fill: @surface.fill, stroke: @surface.stroke, strokeWidth: @surface.strokeWidth, corners: @surface.corners, shadow: @surface.shadow, material: @surface.material, spring: @surface.spring, hit: false }] []) (if (and @entity.failed @hasRetry) [{ type: draw-shape, id: (str/concat @config.id ":retry"), shape: rect, anchor: "top-left", position: { x: (if @rtl (- (+ @r.x @r.w) (+ @p @config.retryWidth)) (+ @r.x @p)), y: @ry, z: (+ @config.z 2) }, width: @config.retryWidth, height: @config.retryHeight, fill: @accent.fill, stroke: @accent.stroke, strokeWidth: @accent.strokeWidth, corners: @accent.corners, shadow: @accent.shadow, material: @accent.material, spring: @accent.spring, hit: true, semantic: { role: "button", labelledBy: (str/concat @config.id ":retry:label"), disabled: false, order: (if (= @config.order 0) null @config.order), focused: false } }] [])))) @out))
+            })
+            (emit RASM_PLACE { n: @entity.paints, placed: (let ((out : [RasmPlaced] (array/concat (if (and (not @entity.failed) (!= @config.childSlot "")) [{ id: @config.childSlot, rect: { x: @r.x, y: @r.y, w: @r.w, h: @r.h } }] []) []))) @out) })))
+      ERROR_BOUNDARY_PAINT -> ready when (not @entity.hasRect)
+    }
+
+    emits {
+      ERROR_BOUNDARY_PAINT -> internal {
+        n : number!
+      }
+        @description "Repaint from the stored rect, looks and state."
+        @tier "internal"
+      RASM_PAINT -> external {
+        id : string!
+        z : number!
+        nodes : [node]!
+        texts : [RasmText]!
+      }
+        @description "The atom's drawables and texts for the surface to collect."
+        @tier "primary"
+      @config.errorEvent -> external { }
+        @description "A failure arrived."
+        @tier "domain"
+      @config.retryEvent -> external { }
+        @description "The retry button was released and the child is placed again."
+        @tier "domain"
+      RASM_PLACE -> external {
+        n : number!
+        placed : [RasmPlaced]!
+      }
+        @description "The rects of the slot ids this atom places inside its own rect."
+        @tier "primary"
+    }
+
+    listens {
+      RASM_THEME { name : string!  looks : Map string RasmLook! }
+        @description "Store the looks and repaint."
+      RASM_DIRECTION { direction : "ltr" | "rtl"! }
+        @description "The reading direction: start and end follow it."
+      RASM_PLACE { placed : [RasmPlaced]!  n : number }
+        @description "Take this atom's rect when it is placed."
+      RASM_POINTER { kind : "down" | "up" | "enter" | "leave" | "move"!  id : string!  x : number!  y : number! }
+        @description "A pointer event from the surface; the atom acts on the ids it painted."
+      RASM_BOUNDARY_FAILED { id : string! }
+        @description "A failure of the child: show the fallback when `id` is this atom's id."
+    }
+
+    config {
+      id : string = "error-boundary"
+        @label "Id"
+        @description "The region and paint id of the atom and the prefix of its hit ids."
+        @tier "domain"
+      z : number = 0
+        @label "Z"
+        @description "Paint order on the surface; content paints above."
+        @tier "presentation"
+      surfaceLook : string = "panel/surface/idle"
+        @label "Surface look"
+        @description "The theme look key of the fallback plate."
+        @tier "presentation"
+      titleLook : string = "text/title/idle"
+        @label "Title look"
+        @description "The theme look key of the fallback title."
+        @tier "presentation"
+      bodyLook : string = "text/body/idle"
+        @label "Body look"
+        @description "The theme look key of the fallback message."
+        @tier "presentation"
+      accentLook : string = "pressable/primary/idle"
+        @label "Accent look"
+        @description "The theme look key of the retry button."
+        @tier "presentation"
+      childSlot : string = ""
+        @label "Child slot"
+        @description "The id placed over the whole rect while no failure is held; empty places none."
+        @tier "domain"
+      fallbackTitle : MessageKey
+        @label "Fallback title"
+        @description "The catalog key of the fallback title."
+        @tier "domain"
+      fallbackMessage : MessageKey
+        @label "Fallback message"
+        @description "The catalog key of the fallback message."
+        @tier "domain"
+      retryLabel : MessageKey
+        @label "Retry label"
+        @description "The catalog key of the retry button; unset paints none."
+        @tier "domain"
+      retryEvent : event = RASM_BOUNDARY_RETRY
+        @label "Retry event"
+        @description "The event emitted when the retry button is released."
+        @tier "domain"
+      errorEvent : event = RASM_BOUNDARY_ERROR
+        @label "Error event"
+        @description "The event emitted when a failure arrives."
+        @tier "domain"
+      pad : number = 24
+        @label "Pad"
+        @description "The inset in px."
+        @tier "presentation"
+      retryWidth : number = 140
+        @label "Retry width"
+        @description "The retry button width in px."
+        @tier "presentation"
+      retryHeight : number = 40
+        @label "Retry height"
+        @description "The retry button height in px."
+        @tier "presentation"
+      order : number = 0
+        @label "Order"
+        @description "Where the atom sits in the reading and tab order. 0 takes it from the layout; any other value is an explicit place on the scale every Rasm control uses."
+        @tier "domain"
+    }
+  }
+
+  page boot as RasmErrorBoundaryStart -> RasmErrorBoundary
+}

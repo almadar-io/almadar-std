@@ -1,7 +1,7 @@
 {
   "version": "2.0.0",
   "description": "Canonical operator registry for Almadar. Generated from @almadar/std/modules. Consumed by orbital-compiler via include_str!.",
-  "generated": "2026-12-05T21:07:23.652Z",
+  "generated": "2026-12-11T20:05:31.421Z",
   "categories": {
     "arithmetic": {
       "description": "Numeric operations",
@@ -102,6 +102,13 @@
     },
     "std-format": {
       "description": "Formatting utilities",
+      "target": [
+        "ts",
+        "rust"
+      ]
+    },
+    "std-entity": {
+      "description": "The program's declared entities",
       "target": [
         "ts",
         "rust"
@@ -822,7 +829,8 @@
           "fields": {
             "allowed": "boolean"
           }
-        }
+        },
+        "failure": "host"
       },
       "closedCall": {},
       "runsOn": "server",
@@ -2901,6 +2909,7 @@
       },
       "returnSemantics": "identity-of-arg<0>",
       "evaluation": "strict",
+      "drawsEntropy": true,
       "valueSourceSlots": {
         "kind": "listed",
         "args": [
@@ -3432,7 +3441,8 @@
             "audio": "number",
             "wall": "number"
           }
-        }
+        },
+        "failure": "substrate"
       },
       "runsOn": "client",
       "host": "substrate",
@@ -3466,7 +3476,8 @@
           "optional": [
             "key"
           ]
-        }
+        },
+        "failure": "os"
       },
       "grant": [],
       "runsOn": "any",
@@ -3581,7 +3592,8 @@
           "optional": [
             "key"
           ]
-        }
+        },
+        "failure": "substrate"
       },
       "runsOn": "client",
       "host": "substrate",
@@ -3750,7 +3762,8 @@
           "optional": [
             "key"
           ]
-        }
+        },
+        "failure": "substrate"
       },
       "runsOn": "client",
       "host": "substrate",
@@ -3829,7 +3842,8 @@
             "sent",
             "key"
           ]
-        }
+        },
+        "failure": "substrate"
       },
       "runsOn": "client",
       "host": "substrate",
@@ -4072,7 +4086,10 @@
                 "kind": "array",
                 "of": "string"
               }
-            }
+            },
+            "optional": [
+              "exposure"
+            ]
           },
           "description": "Registry folders and an optional exposure filter"
         },
@@ -5215,7 +5232,7 @@
         {
           "name": "maxBytes",
           "type": "number",
-          "description": "The largest output accepted, in bytes; a larger output fails with kind invalid (the decompression-bomb guard)"
+          "description": "The largest output accepted, in bytes, a whole number from 0 to 4294967295 (a larger limit is not accepted and the call answers null); a larger output fails with kind invalid (the decompression-bomb guard)"
         },
         {
           "name": "options",
@@ -5389,6 +5406,92 @@
       ],
       "docsSource": "generated"
     },
+    "browser/camera-capture": {
+      "category": "std-browser",
+      "minArity": 1,
+      "maxArity": 1,
+      "returnType": {
+        "kind": "object",
+        "fields": {
+          "dataUrl": "string",
+          "mime": "string",
+          "width": "number",
+          "height": "number"
+        }
+      },
+      "description": "Take one photo with the device camera. The one argument is { facing, emit }: facing is user (front camera) or environment (rear camera). A browser opens the system camera through a file input with capture; a native host opens its camera. Resolves with { dataUrl, mime, width, height } through emit.success. Emits failure { error, kind } with kind unavailable (no camera), denied (permission refused) or failed, and emit.cancelled with { } when the person dismisses the camera. Client only.",
+      "module": "browser",
+      "visual": {
+        "form": "actuator"
+      },
+      "hasSideEffects": true,
+      "effect": {
+        "kind": "custom",
+        "produces": {
+          "kind": "object",
+          "fields": {
+            "dataUrl": "string",
+            "mime": "string",
+            "width": "number",
+            "height": "number"
+          }
+        },
+        "failure": "camera"
+      },
+      "emitKeys": [
+        "success",
+        "failure",
+        "cancelled"
+      ],
+      "runsOn": "client",
+      "params": [
+        {
+          "name": "options",
+          "type": {
+            "kind": "object",
+            "fields": {
+              "facing": {
+                "kind": "union",
+                "of": [
+                  {
+                    "kind": "literal",
+                    "value": "user"
+                  },
+                  {
+                    "kind": "literal",
+                    "value": "environment"
+                  }
+                ]
+              },
+              "emit": {
+                "kind": "object",
+                "fields": {
+                  "success": {
+                    "kind": "eventKey"
+                  },
+                  "failure": {
+                    "kind": "eventKey"
+                  },
+                  "cancelled": {
+                    "kind": "eventKey"
+                  }
+                },
+                "open": true
+              }
+            },
+            "open": true,
+            "optional": [
+              "emit"
+            ]
+          },
+          "description": "The ask: { facing: \"user\" | \"environment\", emit: { success, failure, cancelled } }"
+        }
+      ],
+      "examples": [
+        "(browser/camera-capture {\"facing\":\"environment\",\"emit\":{\"success\":\"PHOTO_TAKEN\",\"failure\":\"PHOTO_FAILED\",\"cancelled\":\"PHOTO_CANCELLED\"}})"
+      ],
+      "docsSource": "generated"
+    },
     "browser/clipboard-read": {
       "category": "std-browser",
       "minArity": 0,
@@ -5495,7 +5598,8 @@
               ]
             }
           }
-        }
+        },
+        "failure": "model"
       },
       "emitKeys": [
         "success",
@@ -5706,7 +5810,8 @@
             },
             "href": "string"
           }
-        }
+        },
+        "failure": "host-keyed"
       },
       "emitKeys": [
         "success",
@@ -5815,7 +5920,8 @@
               ]
             }
           }
-        }
+        },
+        "failure": "model"
       },
       "emitKeys": [
         "success",
@@ -5983,7 +6089,8 @@
             "size": "number",
             "type": "string"
           }
-        }
+        },
+        "failure": "substrate"
       },
       "runsOn": "client",
       "host": "substrate",
@@ -5996,6 +6103,92 @@
       ],
       "examples": [
         "(browser/read-file @payload.file {\"emit\":{\"success\":\"FILE_BYTES\",\"failure\":\"FILE_UNREADABLE\"}})"
+      ],
+      "docsSource": "generated"
+    },
+    "browser/scan-code": {
+      "category": "std-browser",
+      "minArity": 1,
+      "maxArity": 1,
+      "returnType": {
+        "kind": "object",
+        "fields": {
+          "text": "string",
+          "format": "string"
+        }
+      },
+      "description": "Scan one code (QR or barcode) with the device camera. The one argument is { facing, formats, emit }: facing is user or environment; formats lists the code formats to read (for example qr_code, ean_13). A browser captures a photo through the system camera and decodes it with BarcodeDetector; a host without a detector emits failure kind unavailable. Resolves with { text, format } through emit.success. Emits failure { error, kind } with kind unavailable, denied or failed, and emit.cancelled with { } when the person dismisses the camera. Client only.",
+      "module": "browser",
+      "visual": {
+        "form": "actuator"
+      },
+      "hasSideEffects": true,
+      "effect": {
+        "kind": "custom",
+        "produces": {
+          "kind": "object",
+          "fields": {
+            "text": "string",
+            "format": "string"
+          }
+        },
+        "failure": "camera"
+      },
+      "emitKeys": [
+        "success",
+        "failure",
+        "cancelled"
+      ],
+      "runsOn": "client",
+      "params": [
+        {
+          "name": "options",
+          "type": {
+            "kind": "object",
+            "fields": {
+              "facing": {
+                "kind": "union",
+                "of": [
+                  {
+                    "kind": "literal",
+                    "value": "user"
+                  },
+                  {
+                    "kind": "literal",
+                    "value": "environment"
+                  }
+                ]
+              },
+              "formats": {
+                "kind": "array",
+                "of": "string"
+              },
+              "emit": {
+                "kind": "object",
+                "fields": {
+                  "success": {
+                    "kind": "eventKey"
+                  },
+                  "failure": {
+                    "kind": "eventKey"
+                  },
+                  "cancelled": {
+                    "kind": "eventKey"
+                  }
+                },
+                "open": true
+              }
+            },
+            "open": true,
+            "optional": [
+              "emit"
+            ]
+          },
+          "description": "The ask: { facing: \"user\" | \"environment\", formats: [string], emit: { success, failure, cancelled } }"
+        }
+      ],
+      "examples": [
+        "(browser/scan-code {\"facing\":\"environment\",\"formats\":[\"qr_code\"],\"emit\":{\"success\":\"CODE_SCANNED\",\"failure\":\"SCAN_FAILED\",\"cancelled\":\"SCAN_CANCELLED\"}})"
       ],
       "docsSource": "generated"
     },
@@ -6046,7 +6239,8 @@
               ]
             }
           }
-        }
+        },
+        "failure": "tab"
       },
       "emitKeys": [
         "success",
@@ -6129,7 +6323,31 @@
           "applied": "boolean",
           "tab": "number",
           "elementId": "string",
-          "treatment": "string",
+          "treatment": {
+            "kind": "union",
+            "of": [
+              {
+                "kind": "literal",
+                "value": "hide"
+              },
+              {
+                "kind": "literal",
+                "value": "blur"
+              },
+              {
+                "kind": "literal",
+                "value": "highlight"
+              },
+              {
+                "kind": "literal",
+                "value": "label"
+              },
+              {
+                "kind": "literal",
+                "value": "restore"
+              }
+            ]
+          },
           "key": {
             "kind": "union",
             "of": [
@@ -6156,7 +6374,31 @@
             "applied": "boolean",
             "tab": "number",
             "elementId": "string",
-            "treatment": "string",
+            "treatment": {
+              "kind": "union",
+              "of": [
+                {
+                  "kind": "literal",
+                  "value": "hide"
+                },
+                {
+                  "kind": "literal",
+                  "value": "blur"
+                },
+                {
+                  "kind": "literal",
+                  "value": "highlight"
+                },
+                {
+                  "kind": "literal",
+                  "value": "label"
+                },
+                {
+                  "kind": "literal",
+                  "value": "restore"
+                }
+              ]
+            },
             "key": {
               "kind": "union",
               "of": [
@@ -6168,7 +6410,8 @@
               ]
             }
           }
-        }
+        },
+        "failure": "tab"
       },
       "emitKeys": [
         "success",
@@ -6330,7 +6573,8 @@
               ]
             }
           }
-        }
+        },
+        "failure": "tab"
       },
       "emitKeys": [
         "success",
@@ -6491,7 +6735,8 @@
               ]
             }
           }
-        }
+        },
+        "failure": "tab"
       },
       "emitKeys": [
         "success",
@@ -6602,7 +6847,8 @@
               ]
             }
           }
-        }
+        },
+        "failure": "tab"
       },
       "emitKeys": [
         "success",
@@ -6721,7 +6967,8 @@
               ]
             }
           }
-        }
+        },
+        "failure": "tab"
       },
       "emitKeys": [
         "success",
@@ -6818,7 +7065,8 @@
               ]
             }
           }
-        }
+        },
+        "failure": "tab"
       },
       "emitKeys": [
         "success",
@@ -6916,7 +7164,8 @@
               ]
             }
           }
-        }
+        },
+        "failure": "tab"
       },
       "emitKeys": [
         "success",
@@ -7048,7 +7297,8 @@
               ]
             }
           }
-        }
+        },
+        "failure": "tab"
       },
       "emitKeys": [
         "success",
@@ -7163,7 +7413,8 @@
               ]
             }
           }
-        }
+        },
+        "failure": "tab"
       },
       "emitKeys": [
         "success",
@@ -7260,7 +7511,8 @@
               ]
             }
           }
-        }
+        },
+        "failure": "tab"
       },
       "emitKeys": [
         "success",
@@ -8166,7 +8418,8 @@
             "connected": "boolean",
             "label": "string"
           }
-        }
+        },
+        "failure": "kind"
       },
       "closedCall": {
         "request": true,
@@ -8398,7 +8651,8 @@
             "connected": "boolean",
             "label": "string"
           }
-        }
+        },
+        "failure": "host"
       },
       "closedCall": {},
       "runsOn": "server",
@@ -8518,7 +8772,8 @@
               }
             }
           }
-        }
+        },
+        "failure": "credential-admin"
       },
       "closedCall": {
         "request": true
@@ -8572,7 +8827,7 @@
       "minArity": 1,
       "maxArity": 2,
       "returnType": "void",
-      "description": "Switch the host's integrations mode flag between \"mock\" and \"real\"; the host may refuse (mock under production). Requires the caller's @user.role to be one of ALMADAR_CREDENTIAL_ADMIN_ROLES (default admin, owner); fails closed without one. The success payload is { mode }.",
+      "description": "Switch the host's integrations mode flag between \"mock\" and \"real\"; the host may refuse (mock under production). The kernel gates it only on the program grant `credentials: [admin]`; it checks no @user.role. Who may call it is the role check of the std-credential-admin atom, which a program holding that grant composes (orb lint credential-admin-composed). The success payload is { mode }.",
       "module": "core",
       "visual": {
         "form": "actuator"
@@ -8585,7 +8840,8 @@
           "fields": {
             "mode": "string"
           }
-        }
+        },
+        "failure": "credential-admin"
       },
       "closedCall": {
         "request": true
@@ -8610,9 +8866,12 @@
                   }
                 ]
               }
-            }
+            },
+            "optional": [
+              "mode"
+            ]
           },
-          "description": "{ mode: \"mock\" | \"real\" }"
+          "description": "{ mode?: \"mock\" | \"real\" }: with mode it switches, without it reads the mode"
         },
         {
           "name": "options",
@@ -8648,7 +8907,7 @@
       "minArity": 1,
       "maxArity": 2,
       "returnType": "void",
-      "description": "Delete a stored credential row so resolution falls back to the environment; only a declared credential is accepted. Requires the caller's @user.role to be one of ALMADAR_CREDENTIAL_ADMIN_ROLES (default admin, owner); fails closed without one. The success payload is { removed }.",
+      "description": "Delete a stored credential row so resolution falls back to the environment; only a declared credential is accepted. The kernel gates it only on the program grant `credentials: [admin]`; it checks no @user.role. Who may call it is the role check of the std-credential-admin atom, which a program holding that grant composes (orb lint credential-admin-composed). The success payload is { removed }.",
       "module": "core",
       "visual": {
         "form": "actuator"
@@ -8661,7 +8920,8 @@
           "fields": {
             "removed": "boolean"
           }
-        }
+        },
+        "failure": "credential-admin"
       },
       "closedCall": {
         "request": true
@@ -8675,9 +8935,12 @@
             "fields": {
               "service": "string",
               "envVar": "string"
-            }
+            },
+            "optional": [
+              "service"
+            ]
           },
-          "description": "{ service, envVar }"
+          "description": "{ envVar, service? }: the stored row is named by envVar"
         },
         {
           "name": "options",
@@ -8713,7 +8976,7 @@
       "minArity": 0,
       "maxArity": 1,
       "returnType": "void",
-      "description": "Re-encrypt every stored credential row under the current master key. It takes no request, only the optional options. Requires the caller's @user.role to be one of ALMADAR_CREDENTIAL_ADMIN_ROLES (default admin, owner); fails closed without one. The success payload is { rotated, alreadyCurrent, unreadable }.",
+      "description": "Re-encrypt every stored credential row under the current master key. It takes no request, only the optional options. The kernel gates it only on the program grant `credentials: [admin]`; it checks no @user.role. Who may call it is the role check of the std-credential-admin atom, which a program holding that grant composes (orb lint credential-admin-composed). The success payload is { rotated, alreadyCurrent, unreadable }.",
       "module": "core",
       "visual": {
         "form": "actuator"
@@ -8728,7 +8991,8 @@
             "alreadyCurrent": "number",
             "unreadable": "number"
           }
-        }
+        },
+        "failure": "credential-admin"
       },
       "closedCall": {},
       "runsOn": "server",
@@ -8767,7 +9031,7 @@
       "minArity": 1,
       "maxArity": 2,
       "returnType": "void",
-      "description": "Store a credential value encrypted in the host's credential store; only a credential the named service or program group declares is accepted. Requires the caller's @user.role to be one of ALMADAR_CREDENTIAL_ADMIN_ROLES (default admin, owner); fails closed without one. The success payload is { saved }; the value is never echoed or logged.",
+      "description": "Store a credential value encrypted in the host's credential store; only a credential the named service or program group declares is accepted. The kernel gates it only on the program grant `credentials: [admin]`; it checks no @user.role. Who may call it is the role check of the std-credential-admin atom, which a program holding that grant composes (orb lint credential-admin-composed). The success payload is { saved }; the value is never echoed or logged.",
       "module": "core",
       "visual": {
         "form": "actuator"
@@ -8780,7 +9044,8 @@
           "fields": {
             "saved": "boolean"
           }
-        }
+        },
+        "failure": "credential-admin"
       },
       "closedCall": {
         "request": true
@@ -8847,7 +9112,8 @@
             "connected": "boolean",
             "label": "string"
           }
-        }
+        },
+        "failure": "host"
       },
       "closedCall": {},
       "runsOn": "server",
@@ -8915,7 +9181,7 @@
       "minArity": 1,
       "maxArity": 2,
       "returnType": "void",
-      "description": "Credential presence check for a service or program group: the required declared credentials the store or the environment do not hold. Presence only, never a live probe. Requires the caller's @user.role to be one of ALMADAR_CREDENTIAL_ADMIN_ROLES (default admin, owner); fails closed without one. The success payload is { service, configured, missing, probed, ok, message }.",
+      "description": "Credential presence check: whether the store or the environment holds a non-empty value for the credential envVar names. Presence only, never a live probe. The kernel gates it only on the program grant `credentials: [admin]`; it checks no @user.role. Who may call it is the role check of the std-credential-admin atom, which a program holding that grant composes (orb lint credential-admin-composed). The success payload is { held }.",
       "module": "core",
       "visual": {
         "form": "actuator"
@@ -8926,17 +9192,10 @@
         "produces": {
           "kind": "object",
           "fields": {
-            "service": "string",
-            "configured": "boolean",
-            "missing": {
-              "kind": "array",
-              "of": "string"
-            },
-            "probed": "boolean",
-            "ok": "boolean",
-            "message": "string"
+            "held": "boolean"
           }
-        }
+        },
+        "failure": "credential-admin"
       },
       "closedCall": {
         "request": true
@@ -8948,10 +9207,10 @@
           "type": {
             "kind": "object",
             "fields": {
-              "service": "string"
+              "envVar": "string"
             }
           },
-          "description": "{ service }"
+          "description": "{ envVar }"
         },
         {
           "name": "options",
@@ -9001,6 +9260,11 @@
       "visual": {
         "form": "block"
       },
+      "credentialSlots": [
+        {
+          "operand": 1
+        }
+      ],
       "evaluation": "strict",
       "params": [
         {
@@ -9265,6 +9529,7 @@
         "form": "block"
       },
       "evaluation": "strict",
+      "drawsEntropy": true,
       "params": [
         {
           "name": "peer",
@@ -9296,6 +9561,11 @@
       "visual": {
         "form": "block"
       },
+      "credentialSlots": [
+        {
+          "operand": 1
+        }
+      ],
       "evaluation": "strict",
       "params": [
         {
@@ -9371,6 +9641,11 @@
       "visual": {
         "form": "block"
       },
+      "credentialSlots": [
+        {
+          "operand": 1
+        }
+      ],
       "evaluation": "strict",
       "params": [
         {
@@ -9446,6 +9721,11 @@
       "visual": {
         "form": "block"
       },
+      "credentialSlots": [
+        {
+          "operand": 1
+        }
+      ],
       "evaluation": "strict",
       "params": [
         {
@@ -9553,6 +9833,45 @@
       ],
       "docsSource": "generated"
     },
+    "entity/relations": {
+      "category": "std-entity",
+      "minArity": 1,
+      "maxArity": 1,
+      "returnType": {
+        "kind": "array",
+        "of": {
+          "kind": "object",
+          "fields": {
+            "field": "string",
+            "entity": "string",
+            "cardinality": "string",
+            "display": "string"
+          }
+        }
+      },
+      "description": "The relation fields a declared entity has, in declaration order: { field, entity (the entity it points at), cardinality (one, many, many-to-one, one-to-many or many-to-many; one when none is declared), display (the field of the target its rows are shown by, empty when none is declared) }. Fails when the name is no declared entity",
+      "module": "entity",
+      "visual": {
+        "form": "block"
+      },
+      "failable": {
+        "unlessLiteral": [
+          0
+        ]
+      },
+      "evaluation": "strict",
+      "params": [
+        {
+          "name": "entity",
+          "type": "string",
+          "description": "The name of a declared entity"
+        }
+      ],
+      "examples": [
+        "(entity/relations \"Task\") // => [{ \"field\": \"assignee\", \"entity\": \"Staff\", \"cardinality\": \"one\", \"display\": \"name\" }]"
+      ],
+      "docsSource": "generated"
+    },
     "fetch": {
       "category": "effect",
       "minArity": 1,
@@ -9567,6 +9886,7 @@
       "hasSideEffects": true,
       "effect": {
         "kind": "fetch",
+        "failure": "fetch",
         "produces": {
           "kind": "object",
           "fields": {
@@ -9745,7 +10065,8 @@
           "optional": [
             "key"
           ]
-        }
+        },
+        "failure": "os"
       },
       "grant": [
         {
@@ -10435,7 +10756,8 @@
           "optional": [
             "key"
           ]
-        }
+        },
+        "failure": "os"
       },
       "grant": [],
       "runsOn": "any",
@@ -10531,7 +10853,8 @@
           "optional": [
             "key"
           ]
-        }
+        },
+        "failure": "os"
       },
       "grant": [],
       "runsOn": "any",
@@ -10654,7 +10977,8 @@
           "optional": [
             "key"
           ]
-        }
+        },
+        "failure": "os"
       },
       "grant": [],
       "runsOn": "any",
@@ -10745,7 +11069,8 @@
           "optional": [
             "key"
           ]
-        }
+        },
+        "failure": "os"
       },
       "grant": [
         {
@@ -10857,7 +11182,8 @@
           "optional": [
             "key"
           ]
-        }
+        },
+        "failure": "os"
       },
       "grant": [],
       "runsOn": "any",
@@ -11036,7 +11362,8 @@
           "optional": [
             "key"
           ]
-        }
+        },
+        "failure": "os"
       },
       "grant": [],
       "runsOn": "any",
@@ -11111,7 +11438,8 @@
           "optional": [
             "key"
           ]
-        }
+        },
+        "failure": "os"
       },
       "grant": [],
       "runsOn": "any",
@@ -11188,7 +11516,8 @@
           "optional": [
             "key"
           ]
-        }
+        },
+        "failure": "os"
       },
       "grant": [],
       "runsOn": "any",
@@ -11297,7 +11626,8 @@
           "optional": [
             "key"
           ]
-        }
+        },
+        "failure": "os"
       },
       "grant": [],
       "runsOn": "any",
@@ -11371,7 +11701,8 @@
           "optional": [
             "key"
           ]
-        }
+        },
+        "failure": "os"
       },
       "grant": [
         {
@@ -11603,7 +11934,8 @@
           "optional": [
             "key"
           ]
-        }
+        },
+        "failure": "os"
       },
       "grant": [],
       "runsOn": "any",
@@ -12340,7 +12672,7 @@
         {
           "name": "maxBytes",
           "type": "number",
-          "description": "The largest output accepted, in bytes; a larger output fails with kind invalid (the decompression-bomb guard)"
+          "description": "The largest output accepted, in bytes, a whole number from 0 to 4294967295 (a larger limit is not accepted and the call answers null); a larger output fails with kind invalid (the decompression-bomb guard)"
         },
         {
           "name": "options",
@@ -12431,6 +12763,11 @@
       "visual": {
         "form": "block"
       },
+      "credentialSlots": [
+        {
+          "operand": 1
+        }
+      ],
       "evaluation": "strict",
       "params": [
         {
@@ -12486,6 +12823,11 @@
         "form": "block"
       },
       "failable": {},
+      "credentialSlots": [
+        {
+          "operand": 1
+        }
+      ],
       "evaluation": "strict",
       "params": [
         {
@@ -12533,6 +12875,11 @@
       "visual": {
         "form": "block"
       },
+      "credentialSlots": [
+        {
+          "operand": 2
+        }
+      ],
       "evaluation": "strict",
       "params": [
         {
@@ -12670,6 +13017,15 @@
       "visual": {
         "form": "block"
       },
+      "credentialSlots": [
+        {
+          "operand": 3,
+          "whenKeyForm": {
+            "operand": 2,
+            "literal": "credential"
+          }
+        }
+      ],
       "evaluation": "strict",
       "params": [
         {
@@ -12782,6 +13138,75 @@
       ],
       "examples": [
         "(hmac/sha 256 \"credential\" @config.signingKey \"what do ya want for nothing?\" \"hex\") // => \"5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843\" when the credential holds Jefe; [\"hmac/sha\", 384, \"bytes\", \"SmVmZQ==\", \"what do ya want for nothing?\", \"hex\"] signs under the bytes key Jefe"
+      ],
+      "docsSource": "generated"
+    },
+    "host/ask": {
+      "category": "std-browser",
+      "minArity": 2,
+      "maxArity": 3,
+      "returnType": {
+        "kind": "var",
+        "name": "R"
+      },
+      "description": "The one generic host ask: hands the client host a declared contract by name with a typed payload and routes its one reply. The contract (its name, the HOST_ASK payload, the HOST_REPLY payload) is a spec trait declared in std .lolo (spec/host/contracts.lolo). The kernel refuses an undeclared contract, a payload that does not fit it and a reply that does not fit it, and interprets neither otherwise. The host answers by contract name with raw I/O: { ok }, { error, kind } or { unprovided }.",
+      "module": "browser",
+      "visual": {
+        "form": "actuator"
+      },
+      "hasSideEffects": true,
+      "effect": {
+        "kind": "custom",
+        "produces": {
+          "kind": "var",
+          "name": "R"
+        }
+      },
+      "runsOn": "client",
+      "params": [
+        {
+          "name": "contract",
+          "type": "string",
+          "description": "The declared contract name, a text literal"
+        },
+        {
+          "name": "payload",
+          "type": {
+            "kind": "var",
+            "name": "P"
+          },
+          "description": "The ask payload, a record the contract declares"
+        },
+        {
+          "name": "options",
+          "type": {
+            "kind": "object",
+            "fields": {
+              "key": "string",
+              "emit": {
+                "kind": "object",
+                "fields": {
+                  "success": {
+                    "kind": "eventKey"
+                  },
+                  "failure": {
+                    "kind": "eventKey"
+                  },
+                  "cancelled": {
+                    "kind": "eventKey"
+                  }
+                },
+                "open": true
+              }
+            },
+            "open": true
+          },
+          "description": "Optional { key, emit: { success, failure } }",
+          "optional": true
+        }
+      ],
+      "examples": [
+        "(host/ask \"ClipboardWrite\" {\"text\":\"copied\"} {\"emit\":{\"success\":\"COPIED\",\"failure\":\"COPY_DENIED\"}})"
       ],
       "docsSource": "generated"
     },
@@ -12906,7 +13331,8 @@
             "subject": "string",
             "session": "string"
           }
-        }
+        },
+        "failure": "identity"
       },
       "emitKeys": [
         "success",
@@ -12973,7 +13399,8 @@
             "subject": "string",
             "session": "string"
           }
-        }
+        },
+        "failure": "identity"
       },
       "emitKeys": [
         "success",
@@ -13367,7 +13794,7 @@
       "minArity": 2,
       "maxArity": 3,
       "returnType": "void",
-      "description": "Fire one transition of a kernel and keep it (EXEC-METAL-7; grant kernel: { \"guest\": [step] }): the request is kernel/step's, and the success route carries its answer as { step } (a step's own key, the per key a keyed delivery names, is not the call's key). Nothing is restored after the step, as a .lolo kernel running that kernel needs. The kernel is a hosted guest (the handle program/open answered), whose host runs the step with its I/O, or \"self\", the kernel this step runs on, whose .lolo kernel steps its own traits inside the client dispatch it runs (from absent: the trait's current state), each outcome joining that dispatch. A request naming leg (the handle program/dispatch { lolo: \"begin\" } answered for a hosted split guest's server leg) runs in that leg's session, origin and locale, from the trait's current state when from is absent and on the guest's own frame, and its outcome joins the leg for program/dispatch { lolo: \"finish\" } to answer as the host answers a leg it ran itself. Failure kind invalid, with the reason: every refusal kernel/step answers as data, a guest with no host (its steps are only dry runs), a leg on a guest with no host or a leg that is not open.",
+      "description": "Fire one transition of a kernel and keep it (EXEC-METAL-7; grant kernel: { \"guest\": [step] }): the request is kernel/step's, and the success route carries its answer as { step } (a step's own key, the per key a keyed delivery names, is not the call's key). Nothing is restored after the step, as a .lolo kernel running that kernel needs. The kernel is a hosted guest (the handle program/open answered), whose host runs the step with its I/O, or \"self\", the kernel this step runs on, whose .lolo kernel steps its own traits inside the client dispatch it runs (from absent: the trait's current state), each outcome joining that dispatch. A request naming leg (the handle program/dispatch { lolo: \"begin\" } answered for a hosted split guest's server leg) runs in that leg's session, origin and locale, from the trait's current state when from is absent and on the guest's own frame, and its outcome joins the leg for program/dispatch { lolo: \"finish\" } to answer as the host answers a leg it ran itself. A request naming session (a client session id) on a guest with no host runs in that client session, as program/dispatch { session } does (EXEC-DIST-9): a session trait's instance in that session moves, and the program session's does not; absent, the program session as before. With session, request true makes the step part of that client's request (EXEC-DIST-18): it runs with the payload the host's request runs with (the params of route, which the step records as the page the session opened, or, naming none, those of the page the session opened; a key the payload carries wins). Failure kind invalid, with the reason: every refusal kernel/step answers as data, a guest with no host (its steps are only dry runs), a leg on a guest with no host or a leg that is not open, a session that is not non-empty text or named on a hosted guest, \"self\" or kernel/step, request without a session, or route without request.",
       "module": "kernel",
       "visual": {
         "form": "actuator"
@@ -13409,7 +13836,10 @@
                       "payload": {
                         "kind": "sexpr"
                       },
-                      "completion": "boolean"
+                      "completion": "boolean",
+                      "seen": {
+                        "kind": "sexpr"
+                      }
                     }
                   }
                 },
@@ -13507,15 +13937,71 @@
                       "path": "string"
                     }
                   }
-                }
-              }
+                },
+                "queue": {
+                  "kind": "array",
+                  "of": {
+                    "kind": "object",
+                    "fields": {
+                      "event": "string",
+                      "front": "boolean"
+                    }
+                  }
+                },
+                "repaints": {
+                  "kind": "array",
+                  "of": {
+                    "kind": "object",
+                    "fields": {
+                      "trait": "string",
+                      "event": "string",
+                      "from": "string",
+                      "to": "string",
+                      "fired": "boolean",
+                      "callsite": {
+                        "kind": "sexpr"
+                      }
+                    }
+                  }
+                },
+                "owesHost": "boolean",
+                "entryBefore": {
+                  "kind": "sexpr"
+                },
+                "payload": {
+                  "kind": "sexpr"
+                },
+                "trait": "string",
+                "event": "string",
+                "emitter": {
+                  "kind": "union",
+                  "of": [
+                    "string",
+                    {
+                      "kind": "literal",
+                      "value": null
+                    }
+                  ]
+                },
+                "viewerGuarded": "boolean"
+              },
+              "optional": [
+                "owesHost",
+                "entryBefore",
+                "payload",
+                "trait",
+                "event",
+                "emitter",
+                "viewerGuarded"
+              ]
             },
             "key": "string"
           },
           "optional": [
             "key"
           ]
-        }
+        },
+        "failure": "os"
       },
       "grant": [
         {
@@ -13566,7 +14052,12 @@
               },
               "emitter": "string",
               "tick": "string",
-              "leg": "string"
+              "facts": "boolean",
+              "leg": "string",
+              "run": "string",
+              "session": "string",
+              "request": "boolean",
+              "route": "string"
             },
             "optional": [
               "from",
@@ -13580,10 +14071,15 @@
               "mount",
               "emitter",
               "tick",
-              "leg"
+              "facts",
+              "leg",
+              "run",
+              "session",
+              "request",
+              "route"
             ]
           },
-          "description": "kernel/step's request, optionally naming the open server leg the step joins"
+          "description": "kernel/step's request, optionally naming the open server leg the step joins (with run, a held completion program/dispatch { lolo: \"settle\" } handed that leg) or the client session it runs in"
         },
         {
           "name": "options",
@@ -13670,7 +14166,8 @@
           "optional": [
             "key"
           ]
-        }
+        },
+        "failure": "os"
       },
       "grant": [
         {
@@ -13740,7 +14237,8 @@
           "optional": [
             "key"
           ]
-        }
+        },
+        "failure": "os"
       },
       "grant": [
         {
@@ -13855,7 +14353,10 @@
                 "payload": {
                   "kind": "sexpr"
                 },
-                "completion": "boolean"
+                "completion": "boolean",
+                "seen": {
+                  "kind": "sexpr"
+                }
               }
             }
           },
@@ -13953,10 +14454,65 @@
                 "path": "string"
               }
             }
-          }
-        }
+          },
+          "queue": {
+            "kind": "array",
+            "of": {
+              "kind": "object",
+              "fields": {
+                "event": "string",
+                "front": "boolean"
+              }
+            }
+          },
+          "repaints": {
+            "kind": "array",
+            "of": {
+              "kind": "object",
+              "fields": {
+                "trait": "string",
+                "event": "string",
+                "from": "string",
+                "to": "string",
+                "fired": "boolean",
+                "callsite": {
+                  "kind": "sexpr"
+                }
+              }
+            }
+          },
+          "owesHost": "boolean",
+          "entryBefore": {
+            "kind": "sexpr"
+          },
+          "payload": {
+            "kind": "sexpr"
+          },
+          "trait": "string",
+          "event": "string",
+          "emitter": {
+            "kind": "union",
+            "of": [
+              "string",
+              {
+                "kind": "literal",
+                "value": null
+              }
+            ]
+          },
+          "viewerGuarded": "boolean"
+        },
+        "optional": [
+          "owesHost",
+          "entryBefore",
+          "payload",
+          "trait",
+          "event",
+          "emitter",
+          "viewerGuarded"
+        ]
       },
-      "description": "Fire one transition of an open guest (the handle program/open answered) and answer it as data (EXEC-METAL-7; grant kernel: { \"guest\": [step] }). The request names the trait, the state it fires from, the event, and optionally the payload, the entity row the step reads (entity; absent: the trait's or keyed row's declared defaults and then its stored row, as a step of a trait nothing has touched reads it, never a frame the guest holds), a keyed row (entityId) and the dispatch clock (now, ms; absent: the asking step's). Nothing cascades and the guest is left as it was: its trait is restored and its renders dropped after the step. The answer: fired, from, to, arm (null when none fired), before (the row the step started from), entity (the row after the step), emits ({ event, payload, completion } in order; completion marks the reply or failure an effect's declared route fired, which a dispatch never collapses, EXEC-QUEUE-4), effects (the step's other resolved effects: render-ui, navigate, navigate-back, log; its sets are in entity and its emits in emits), guards ({ arm, passed } of each arm tried), failure (the thrown effect failure, or null), refused and asks. A guest with no host (opened with no host ports, as program/open opens one without grants) runs every step in place: its own rows answer its fetches and persists and any other ask fails there, exactly as a native dispatch into it does, and the routed success and failure emits are in emits. On a hosted guest the step is handed to the guest's host (GuestHost step), which runs that one step with its I/O answered as it answers a dispatch's, under the guest's own grants, and nothing it emits is delivered. The answer also carries rendered ({ slot, trait, orbital, embedded, content } for each render-ui the step painted) and navigations ({ trait, path }), as a guest dispatch answer reports them. A request with delivery: { at } is a delivery through the trait's listen at that position (EXEC-QUEUE-3, EXEC-STEP-1a): its per key is resolved against the raw payload first, then its when guard is checked from the requested state, then its with mapping makes the trigger's payload, and the listen's trigger fires on the keyed row (key). A keyed delivery that names no row (no entityId) runs nothing and answers keyRequired true with its key, for the caller to step that row (making it on first use and running its INIT first, as a native delivery does); one that names a different row than its key is refused. A guard that fails answers delivered false; a key that is not a non-empty string answers delivered false and keyRefused with the reason (a failing guard wins, as a native delivery does); nothing runs either way. A plain request answers delivered true and key null. A request with entry true is a dispatch's own event entering the kernel: its payload is checked against the event the trait declares first, and a misfit runs nothing and answers rejected with the refusal a native dispatch answers (EXEC-EVAL-10); a delivery is never an entry. A delivery with mount: { route, crumb? } is a route mount's $MOUNT through that listen: its payload is the announcement of that route { page, route, traits, entities, ancestors, label?, crumb? }, built by the guest as a native route mount builds it (EXEC-SEED-7), and a route that resolves to no page delivers nothing. A delivery may name its emitter (the trait whose emit it carries): a per key that is refused (and that the listen's when guard, judged from the listener's initial state, admits) is then answered to that emitter as a native delivery's is: deliveryRejected carries the DELIVERY_REJECTED payload for the emitter's declared listeners, or, when it declares none, the step answers rejected with the refusal a native dispatch answers. A step on a keyed row answers quiet: true when it left the row in its trait's initial state with its fields the declared defaults and nothing held or deferred for it (EXEC-STEP-1b), for the caller to drop the row once nothing more is queued for it; an unkeyed step answers no quiet. A request naming tick (and no event or delivery) runs that tick of the trait from the state given, its appliesTo, afterEntryMs and guard judged as a tick pass judges them, with no payload; a tick that does not apply answers fired false. A step whose emit breaks its emitter's declaration of that emit answers rejected likewise; rejected is null otherwise. kernel/step is a dry run and never keeps a step: kernel/commit runs the same request and keeps it. A step that cannot run is answered as data, never thrown: delivered false, fired false, and failure the reason (no grant, a handle naming no open guest, a request missing trait, from or event, a trait the guest does not declare, a keyed delivery naming another row than its key, a request naming leg or commit, or the handle \"self\", which only kernel/commit steps); a step that ran has delivered true or a held-back delivery's failure null.",
+      "description": "Fire one transition of an open guest (the handle program/open answered) and answer it as data (EXEC-METAL-7; grant kernel: { \"guest\": [step] }). The request names the trait, the state it fires from, the event, and optionally the payload, the entity row the step reads (entity; absent: the trait's or keyed row's declared defaults and then its stored row, as a step of a trait nothing has touched reads it, never a frame the guest holds), a keyed row (entityId) and the dispatch clock (now, ms; absent: the asking step's). Nothing cascades and the guest is left as it was: its trait is restored and its renders dropped after the step. The answer: fired, from, to, arm (null when none fired), before (the row the step started from), entity (the row after the step), emits ({ event, payload, completion, seen } in order; seen is what a host may see of the payload, each field the emit declares as a sealed type answered as { sealed: <type> } (EXEC-IDENTITY-1), for the caller to publish, while payload is what the next step reads; completion marks the reply or failure an effect's declared route fired, which a dispatch never collapses, EXEC-QUEUE-4), effects (the step's other resolved effects: render-ui, navigate, navigate-back, log; its sets are in entity and its emits in emits), guards ({ arm, passed } of each arm tried), failure (the thrown effect failure, or null), refused and asks, and queue ({ event, front } for each kernel/queue-front or kernel/queue-back the step ran, in written order: a reorder is a directive for whoever holds the worklist, EXEC-METAL-5, so the kernel stepping the guest applies it to its own queue). A guest with no host (opened with no host ports, as program/open opens one without grants) runs every step in place: its own rows answer its fetches and persists and any other ask fails there, exactly as a native dispatch into it does, and the routed success and failure emits are in emits. On a hosted guest the step is handed to the guest's host (GuestHost step), which runs that one step with its I/O answered as it answers a dispatch's, under the guest's own grants, and nothing it emits is delivered. The answer also carries rendered ({ slot, trait, orbital, embedded, content } for each render-ui the step painted) and navigations ({ trait, path }), as a guest dispatch answer reports them. It also carries repaints ({ trait, event, from, to, fired, callsite } for each call-site child the step's render-ui composed that reads @callsitePayload or passes through to one that does: that child's lifecycle arm run under the composing payload, callsite, in the order a native dispatch runs them, right after the step and before anything the step queued, EXEC-RENDER-8; a repaint only renders, so its paints are in rendered and it queues nothing). A request with delivery: { at } is a delivery through the trait's listen at that position (EXEC-QUEUE-3, EXEC-STEP-1a): its per key is resolved against the raw payload first, then its when guard is checked from the requested state, then its with mapping makes the trigger's payload, and the listen's trigger fires on the keyed row (key). A keyed delivery that names no row (no entityId) runs nothing and answers keyRequired true with its key, for the caller to step that row (making it on first use and running its INIT first, as a native delivery does); one that names a different row than its key is refused, and on a keyed row also quiet (whether the row is now quiet, EXEC-STEP-1b, as a native dispatch checks it after a blocked delivery). A guard that fails answers delivered false; a key that is not a non-empty string answers delivered false and keyRefused with the reason (a failing guard wins, as a native delivery does); nothing runs either way. A plain request answers delivered true and key null. A request with entry true is a dispatch's own event entering the kernel: its payload is checked against the event the trait declares first, and a misfit runs nothing and answers rejected with the refusal a native dispatch answers (EXEC-EVAL-10); a delivery is never an entry. A delivery with mount: { route, crumb? } is a route mount's $MOUNT through that listen: its payload is the announcement of that route { page, route, traits, entities, ancestors, label?, crumb? }, built by the guest as a native route mount builds it (EXEC-SEED-7), and a route that resolves to no page delivers nothing. A delivery may name its emitter (the trait whose emit it carries): a per key that is refused (and that the listen's when guard, judged from the listener's initial state, admits) is then answered to that emitter as a native delivery's is: deliveryRejected carries the DELIVERY_REJECTED payload for the emitter's declared listeners, or, when it declares none, the step answers rejected with the refusal a native dispatch answers. A step on a keyed row answers quiet: true when it left the row in its trait's initial state with its fields the declared defaults and nothing held or deferred for it (EXEC-STEP-1b), for the caller to drop the row once nothing more is queued for it; an unkeyed step answers no quiet. A request naming tick (and no event or delivery) runs that tick of the trait from the state given, its appliesTo, afterEntryMs and guard judged as a tick pass judges them, with no payload; a tick that does not apply answers fired false. A step whose emit breaks its emitter's declaration of that emit answers rejected likewise; rejected is null otherwise. kernel/step is a dry run and never keeps a step: kernel/commit runs the same request and keeps it. A step that cannot run is answered as data, never thrown: delivered false, fired false, and failure the reason (no grant, a handle naming no open guest, a request missing trait, from or event, a trait the guest does not declare, a keyed delivery naming another row than its key, a request naming leg or commit, or the handle \"self\", which only kernel/commit steps); a step that ran has delivered true or a held-back delivery's failure null.",
       "module": "kernel",
       "visual": {
         "form": "block"
@@ -14009,7 +14565,8 @@
                 ]
               },
               "emitter": "string",
-              "tick": "string"
+              "tick": "string",
+              "facts": "boolean"
             },
             "optional": [
               "from",
@@ -14022,10 +14579,11 @@
               "delivery",
               "mount",
               "emitter",
-              "tick"
+              "tick",
+              "facts"
             ]
           },
-          "description": "The transition to fire: { trait, from, event, payload?, entity?, entityId?, now? }, or a delivery through one of the trait's listens: { trait, from, delivery: { at }, payload } with the raw source payload"
+          "description": "The transition to fire: { trait, from, event, payload?, entity?, entityId?, now?, facts? } (facts true: the answer also carries what a client's leg planner decides from: owesHost, entryBefore, payload, trait, event, emitter, viewerGuarded, and each effect's outcome), or a delivery through one of the trait's listens: { trait, from, delivery: { at }, payload } with the raw source payload"
         }
       ],
       "examples": [
@@ -14088,7 +14646,8 @@
           "optional": [
             "key"
           ]
-        }
+        },
+        "failure": "os"
       },
       "grant": [
         {
@@ -14196,7 +14755,8 @@
           "optional": [
             "key"
           ]
-        }
+        },
+        "failure": "os"
       },
       "grant": [
         {
@@ -14337,7 +14897,8 @@
           "optional": [
             "key"
           ]
-        }
+        },
+        "failure": "os"
       },
       "grant": [
         {
@@ -14434,7 +14995,8 @@
           "optional": [
             "key"
           ]
-        }
+        },
+        "failure": "os"
       },
       "grant": [
         {
@@ -14816,7 +15378,8 @@
           "fields": {
             "locale": "string"
           }
-        }
+        },
+        "failure": "kind"
       },
       "emitKeys": [
         "success",
@@ -15605,6 +16168,7 @@
         "form": "block"
       },
       "evaluation": "strict",
+      "drawsEntropy": true,
       "title": "Random",
       "examples": [
         "(math/random) // => 0.7234..."
@@ -15632,6 +16196,7 @@
       },
       "failable": {},
       "evaluation": "strict",
+      "drawsEntropy": true,
       "title": "Random Integer",
       "params": [
         {
@@ -15855,7 +16420,8 @@
           "optional": [
             "key"
           ]
-        }
+        },
+        "failure": "os"
       },
       "grant": [],
       "runsOn": "any",
@@ -15930,7 +16496,8 @@
           "optional": [
             "key"
           ]
-        }
+        },
+        "failure": "os"
       },
       "grant": [
         {
@@ -16001,7 +16568,8 @@
           "optional": [
             "key"
           ]
-        }
+        },
+        "failure": "os"
       },
       "grant": [
         {
@@ -16095,7 +16663,8 @@
           "optional": [
             "key"
           ]
-        }
+        },
+        "failure": "os"
       },
       "grant": [
         {
@@ -16177,7 +16746,8 @@
           "optional": [
             "key"
           ]
-        }
+        },
+        "failure": "os"
       },
       "grant": [
         {
@@ -16263,7 +16833,8 @@
           "optional": [
             "key"
           ]
-        }
+        },
+        "failure": "os"
       },
       "grant": [
         {
@@ -16338,7 +16909,8 @@
           "optional": [
             "key"
           ]
-        }
+        },
+        "failure": "os"
       },
       "grant": [
         {
@@ -16419,7 +16991,8 @@
           "optional": [
             "key"
           ]
-        }
+        },
+        "failure": "os"
       },
       "grant": [],
       "runsOn": "any",
@@ -16501,7 +17074,8 @@
           "optional": [
             "key"
           ]
-        }
+        },
+        "failure": "os"
       },
       "grant": [],
       "runsOn": "any",
@@ -16566,7 +17140,8 @@
           "optional": [
             "key"
           ]
-        }
+        },
+        "failure": "os"
       },
       "grant": [],
       "runsOn": "any",
@@ -16833,7 +17408,8 @@
           "optional": [
             "key"
           ]
-        }
+        },
+        "failure": "os"
       },
       "grant": [],
       "runsOn": "any",
@@ -16898,7 +17474,8 @@
           "optional": [
             "key"
           ]
-        }
+        },
+        "failure": "os"
       },
       "grant": [],
       "runsOn": "any",
@@ -18537,7 +19114,8 @@
           "optional": [
             "key"
           ]
-        }
+        },
+        "failure": "os"
       },
       "grant": [
         {
@@ -18645,7 +19223,8 @@
           "optional": [
             "key"
           ]
-        }
+        },
+        "failure": "os"
       },
       "grant": [
         {
@@ -18754,6 +19333,7 @@
             "key"
           ]
         },
+        "failure": "os",
         "events": {
           "kind": "object",
           "fields": {
@@ -18775,7 +19355,11 @@
             "fields": {
               "sampleRate": "number",
               "channels": "number"
-            }
+            },
+            "optional": [
+              "sampleRate",
+              "channels"
+            ]
           },
           "description": "Optional { sampleRate?, channels? }: the rate and channel count asked for (16000 and 1 when unset); the first answer names what the device gave",
           "optional": true
@@ -19001,7 +19585,8 @@
           "optional": [
             "key"
           ]
-        }
+        },
+        "failure": "os"
       },
       "grant": [
         {
@@ -19102,7 +19687,8 @@
           "optional": [
             "key"
           ]
-        }
+        },
+        "failure": "os"
       },
       "grant": [
         {
@@ -19208,7 +19794,8 @@
           "optional": [
             "key"
           ]
-        }
+        },
+        "failure": "os"
       },
       "grant": [
         {
@@ -19320,7 +19907,8 @@
           "optional": [
             "key"
           ]
-        }
+        },
+        "failure": "os"
       },
       "grant": [],
       "runsOn": "server",
@@ -19380,7 +19968,8 @@
           "optional": [
             "key"
           ]
-        }
+        },
+        "failure": "os"
       },
       "grant": [],
       "runsOn": "any",
@@ -19445,13 +20034,19 @@
           "optional": [
             "key"
           ]
-        }
+        },
+        "failure": "os"
       },
       "grant": [
         {
           "kind": "fs",
           "access": "read",
           "path": 0
+        },
+        {
+          "kind": "fs",
+          "access": "write",
+          "path": 1
         },
         {
           "kind": "fs",
@@ -19640,7 +20235,8 @@
           "optional": [
             "key"
           ]
-        }
+        },
+        "failure": "os"
       },
       "grant": [],
       "runsOn": "server",
@@ -19701,7 +20297,8 @@
           "optional": [
             "key"
           ]
-        }
+        },
+        "failure": "os"
       },
       "grant": [],
       "runsOn": "server",
@@ -19959,7 +20556,8 @@
           "optional": [
             "key"
           ]
-        }
+        },
+        "failure": "os"
       },
       "grant": [
         {
@@ -20055,7 +20653,8 @@
           "optional": [
             "key"
           ]
-        }
+        },
+        "failure": "os"
       },
       "grant": [],
       "runsOn": "server",
@@ -20116,7 +20715,8 @@
           "optional": [
             "key"
           ]
-        }
+        },
+        "failure": "os"
       },
       "grant": [
         {
@@ -20231,7 +20831,8 @@
             "handle",
             "key"
           ]
-        }
+        },
+        "failure": "os"
       },
       "grant": [],
       "runsOn": "any",
@@ -20330,7 +20931,8 @@
           "optional": [
             "key"
           ]
-        }
+        },
+        "failure": "os"
       },
       "grant": [],
       "runsOn": "server",
@@ -20397,7 +20999,8 @@
             "value",
             "key"
           ]
-        }
+        },
+        "failure": "os"
       },
       "grant": [
         {
@@ -20468,7 +21071,8 @@
           "optional": [
             "key"
           ]
-        }
+        },
+        "failure": "os"
       },
       "grant": [
         {
@@ -20537,7 +21141,8 @@
           "optional": [
             "key"
           ]
-        }
+        },
+        "failure": "os"
       },
       "grant": [
         {
@@ -20642,7 +21247,8 @@
           "optional": [
             "key"
           ]
-        }
+        },
+        "failure": "os"
       },
       "grant": [
         {
@@ -20818,7 +21424,8 @@
           "optional": [
             "key"
           ]
-        }
+        },
+        "failure": "os"
       },
       "grant": [
         {
@@ -20890,7 +21497,8 @@
           "optional": [
             "key"
           ]
-        }
+        },
+        "failure": "os"
       },
       "grant": [
         {
@@ -20962,7 +21570,8 @@
           "optional": [
             "key"
           ]
-        }
+        },
+        "failure": "os"
       },
       "grant": [],
       "runsOn": "server",
@@ -21027,7 +21636,8 @@
           "optional": [
             "key"
           ]
-        }
+        },
+        "failure": "os"
       },
       "grant": [
         {
@@ -21142,7 +21752,8 @@
           "optional": [
             "key"
           ]
-        }
+        },
+        "failure": "os"
       },
       "grant": [
         {
@@ -21293,7 +21904,8 @@
           "optional": [
             "key"
           ]
-        }
+        },
+        "failure": "os"
       },
       "grant": [
         {
@@ -21455,7 +22067,8 @@
           "optional": [
             "key"
           ]
-        }
+        },
+        "failure": "os"
       },
       "grant": [
         {
@@ -21609,7 +22222,8 @@
           "optional": [
             "key"
           ]
-        }
+        },
+        "failure": "os"
       },
       "grant": [
         {
@@ -21723,7 +22337,8 @@
           "optional": [
             "key"
           ]
-        }
+        },
+        "failure": "os"
       },
       "grant": [
         {
@@ -21831,7 +22446,8 @@
           "optional": [
             "key"
           ]
-        }
+        },
+        "failure": "os"
       },
       "grant": [
         {
@@ -21914,7 +22530,8 @@
           "optional": [
             "key"
           ]
-        }
+        },
+        "failure": "os"
       },
       "grant": [
         {
@@ -22300,7 +22917,8 @@
           "optional": [
             "key"
           ]
-        }
+        },
+        "failure": "os"
       },
       "grant": [
         {
@@ -22789,7 +23407,8 @@
           "optional": [
             "key"
           ]
-        }
+        },
+        "failure": "os"
       },
       "grant": [],
       "runsOn": "server",
@@ -22850,7 +23469,8 @@
           "optional": [
             "key"
           ]
-        }
+        },
+        "failure": "os"
       },
       "grant": [],
       "runsOn": "server",
@@ -22965,7 +23585,8 @@
           "optional": [
             "key"
           ]
-        }
+        },
+        "failure": "os"
       },
       "grant": [],
       "runsOn": "server",
@@ -23036,7 +23657,8 @@
           "optional": [
             "key"
           ]
-        }
+        },
+        "failure": "os"
       },
       "grant": [
         {
@@ -23138,7 +23760,8 @@
           "optional": [
             "key"
           ]
-        }
+        },
+        "failure": "os"
       },
       "grant": [
         {
@@ -23240,7 +23863,8 @@
           "optional": [
             "key"
           ]
-        }
+        },
+        "failure": "os"
       },
       "grant": [
         {
@@ -23343,7 +23967,8 @@
           "optional": [
             "key"
           ]
-        }
+        },
+        "failure": "os"
       },
       "grant": [],
       "runsOn": "any",
@@ -23415,7 +24040,8 @@
           "optional": [
             "key"
           ]
-        }
+        },
+        "failure": "os"
       },
       "grant": [],
       "runsOn": "server",
@@ -23485,7 +24111,8 @@
           "optional": [
             "key"
           ]
-        }
+        },
+        "failure": "os"
       },
       "grant": [
         {
@@ -23586,7 +24213,8 @@
           "optional": [
             "key"
           ]
-        }
+        },
+        "failure": "os"
       },
       "grant": [
         {
@@ -23727,7 +24355,8 @@
           "optional": [
             "key"
           ]
-        }
+        },
+        "failure": "os"
       },
       "grant": [
         {
@@ -23835,7 +24464,8 @@
           "optional": [
             "key"
           ]
-        }
+        },
+        "failure": "os"
       },
       "grant": [],
       "runsOn": "server",
@@ -23927,7 +24557,8 @@
           "optional": [
             "key"
           ]
-        }
+        },
+        "failure": "os"
       },
       "grant": [],
       "runsOn": "server",
@@ -24047,7 +24678,8 @@
           "optional": [
             "key"
           ]
-        }
+        },
+        "failure": "os"
       },
       "grant": [
         {
@@ -24168,7 +24800,8 @@
           "optional": [
             "key"
           ]
-        }
+        },
+        "failure": "os"
       },
       "grant": [
         {
@@ -24243,7 +24876,8 @@
           "optional": [
             "key"
           ]
-        }
+        },
+        "failure": "os"
       },
       "grant": [],
       "runsOn": "server",
@@ -24315,7 +24949,8 @@
             "stderr",
             "key"
           ]
-        }
+        },
+        "failure": "os"
       },
       "grant": [
         {
@@ -24516,10 +25151,16 @@
               }
             },
             "optional": [
+              "cwd",
+              "env",
+              "stdin",
+              "stdout",
+              "stderr",
+              "detached",
               "priority"
             ]
           },
-          "description": "Working directory, environment, stdio modes (inherit, pipe or null), whether the child is detached, and its optional scheduling priority (normal or low)"
+          "description": "Working directory, environment, stdio modes (inherit, pipe or null), whether the child is detached, and its scheduling priority (normal or low); every field is optional: an absent stdio mode is null, detached false, priority normal"
         },
         {
           "name": "options",
@@ -24641,7 +25282,8 @@
           "optional": [
             "key"
           ]
-        }
+        },
+        "failure": "os"
       },
       "grant": [
         {
@@ -24743,7 +25385,8 @@
           "optional": [
             "key"
           ]
-        }
+        },
+        "failure": "os"
       },
       "grant": [
         {
@@ -24815,6 +25458,7 @@
             "key"
           ]
         },
+        "failure": "os",
         "events": {
           "kind": "object",
           "fields": {
@@ -24910,7 +25554,8 @@
           "optional": [
             "key"
           ]
-        }
+        },
+        "failure": "os"
       },
       "grant": [
         {
@@ -25033,7 +25678,8 @@
           "optional": [
             "key"
           ]
-        }
+        },
+        "failure": "os"
       },
       "grant": [
         {
@@ -25172,7 +25818,8 @@
             "alpn",
             "key"
           ]
-        }
+        },
+        "failure": "os"
       },
       "grant": [
         {
@@ -25307,6 +25954,7 @@
             "key"
           ]
         },
+        "failure": "os",
         "events": {
           "kind": "object",
           "fields": {
@@ -25487,7 +26135,8 @@
             "alpn",
             "key"
           ]
-        }
+        },
+        "failure": "os"
       },
       "grant": [],
       "runsOn": "server",
@@ -25571,7 +26220,8 @@
           "optional": [
             "key"
           ]
-        }
+        },
+        "failure": "os"
       },
       "grant": [
         {
@@ -25685,7 +26335,8 @@
           "optional": [
             "key"
           ]
-        }
+        },
+        "failure": "os"
       },
       "grant": [],
       "runsOn": "server",
@@ -25751,7 +26402,8 @@
           "optional": [
             "key"
           ]
-        }
+        },
+        "failure": "os"
       },
       "grant": [
         {
@@ -25863,7 +26515,8 @@
           "optional": [
             "key"
           ]
-        }
+        },
+        "failure": "os"
       },
       "grant": [
         {
@@ -25981,7 +26634,8 @@
           "optional": [
             "key"
           ]
-        }
+        },
+        "failure": "os"
       },
       "grant": [
         {
@@ -26105,7 +26759,8 @@
           "optional": [
             "key"
           ]
-        }
+        },
+        "failure": "os"
       },
       "grant": [
         {
@@ -26170,7 +26825,8 @@
           "optional": [
             "key"
           ]
-        }
+        },
+        "failure": "os"
       },
       "grant": [
         {
@@ -26284,6 +26940,7 @@
             "key"
           ]
         },
+        "failure": "os",
         "events": {
           "kind": "object",
           "fields": {
@@ -26371,7 +27028,8 @@
           "optional": [
             "key"
           ]
-        }
+        },
+        "failure": "os"
       },
       "runsOn": "client",
       "host": "substrate",
@@ -26620,7 +27278,8 @@
             "signal",
             "key"
           ]
-        }
+        },
+        "failure": "os"
       },
       "grant": [],
       "runsOn": "server",
@@ -26686,6 +27345,7 @@
             "key"
           ]
         },
+        "failure": "os",
         "events": {
           "kind": "object",
           "fields": {
@@ -26765,6 +27425,7 @@
             "key"
           ]
         },
+        "failure": "os",
         "events": {
           "kind": "object",
           "fields": {
@@ -26850,6 +27511,7 @@
             "key"
           ]
         },
+        "failure": "os",
         "events": {
           "kind": "object",
           "fields": {
@@ -26939,6 +27601,7 @@
             "key"
           ]
         },
+        "failure": "os",
         "events": {
           "kind": "object",
           "fields": {
@@ -27052,6 +27715,7 @@
             "key"
           ]
         },
+        "failure": "os",
         "events": {
           "kind": "object",
           "fields": {
@@ -27147,6 +27811,7 @@
             "key"
           ]
         },
+        "failure": "os",
         "events": {
           "kind": "object",
           "fields": {
@@ -27266,7 +27931,8 @@
           "optional": [
             "key"
           ]
-        }
+        },
+        "failure": "os"
       },
       "grant": [],
       "runsOn": "server",
@@ -27337,7 +28003,8 @@
           "optional": [
             "key"
           ]
-        }
+        },
+        "failure": "os"
       },
       "grant": [
         {
@@ -27590,6 +28257,7 @@
       "hasSideEffects": true,
       "effect": {
         "kind": "persist",
+        "failure": "persist",
         "produces": {
           "kind": "union",
           "of": [
@@ -27714,7 +28382,7 @@
     "persist/read-named": {
       "category": "std-program",
       "minArity": 1,
-      "maxArity": 2,
+      "maxArity": 3,
       "returnType": {
         "kind": "object",
         "fields": {
@@ -27732,7 +28400,7 @@
           }
         }
       },
-      "description": "Read the rows of a persisted entity chosen at run time, through its `@read` policy for the current user (only the rows they may read), oldest first. The name must be one of the program's persisted entities, otherwise the effect fails with a typed `unknown-entity` error in `errors`. Success carries `{ result: { entity, count, rows }, text }`.",
+      "description": "Read the rows of a persisted entity chosen at run time, through its `@read` policy for the current user (only the rows they may read), oldest first. The name must be one of the program's persisted entities, otherwise the effect fails with a typed `unknown-entity` error in `errors`. With `{ guest: id }` (a session `program/open` answered, held by the session that opened it) the entity is one of that guest's persisted entities, read through the guest's own `@read` as the guest's program session (the signed-out viewer), or with `session` as that client session of the guest. Success carries `{ result: { entity, count, rows }, text }`.",
       "module": "program",
       "visual": {
         "form": "actuator"
@@ -27745,6 +28413,22 @@
           "name": "entity",
           "type": "string",
           "description": "The persisted entity to read, by name"
+        },
+        {
+          "name": "options",
+          "type": {
+            "kind": "object",
+            "fields": {
+              "guest": "string",
+              "session": "string"
+            },
+            "optional": [
+              "guest",
+              "session"
+            ]
+          },
+          "description": "An optional `guest` (a session id from `program/open`) whose entity is read instead of the running program's, and with it `session` (a client session id of that guest) to read as",
+          "optional": true
         },
         {
           "name": "options",
@@ -27790,6 +28474,7 @@
         "form": "block"
       },
       "evaluation": "strict",
+      "drawsEntropy": true,
       "title": "Beta Sample",
       "params": [
         {
@@ -27822,6 +28507,7 @@
         "form": "block"
       },
       "evaluation": "strict",
+      "drawsEntropy": true,
       "title": "Categorical Sample",
       "params": [
         {
@@ -27862,6 +28548,7 @@
       "hasSideEffects": true,
       "runsOn": "any",
       "evaluation": "strict",
+      "drawsEntropy": true,
       "title": "Condition",
       "params": [
         {
@@ -27902,6 +28589,7 @@
       },
       "failable": {},
       "evaluation": "strict",
+      "drawsEntropy": true,
       "title": "Credible Interval",
       "params": [
         {
@@ -27934,6 +28622,7 @@
         "form": "block"
       },
       "evaluation": "strict",
+      "drawsEntropy": true,
       "title": "Expected Value",
       "params": [
         {
@@ -27961,6 +28650,7 @@
         "form": "block"
       },
       "evaluation": "strict",
+      "drawsEntropy": true,
       "title": "Bernoulli Flip",
       "params": [
         {
@@ -27985,6 +28675,7 @@
         "form": "block"
       },
       "evaluation": "strict",
+      "drawsEntropy": true,
       "title": "Gaussian Sample",
       "params": [
         {
@@ -28036,6 +28727,7 @@
       },
       "failable": {},
       "evaluation": "strict",
+      "drawsEntropy": true,
       "title": "Histogram",
       "params": [
         {
@@ -28079,6 +28771,7 @@
         "form": "block"
       },
       "evaluation": "form",
+      "drawsEntropy": true,
       "title": "Infer",
       "params": [
         {
@@ -28128,6 +28821,7 @@
       },
       "failable": {},
       "evaluation": "strict",
+      "drawsEntropy": true,
       "title": "Percentile",
       "params": [
         {
@@ -28160,6 +28854,7 @@
         "form": "block"
       },
       "evaluation": "strict",
+      "drawsEntropy": true,
       "title": "Poisson Sample",
       "params": [
         {
@@ -28187,6 +28882,7 @@
         "form": "block"
       },
       "evaluation": "form",
+      "drawsEntropy": true,
       "title": "Posterior",
       "params": [
         {
@@ -28235,6 +28931,7 @@
       "lazyOperands": [
         1
       ],
+      "drawsEntropy": true,
       "title": "Sample",
       "params": [
         {
@@ -28272,6 +28969,7 @@
       "hasSideEffects": true,
       "runsOn": "any",
       "evaluation": "strict",
+      "drawsEntropy": true,
       "title": "Seed PRNG",
       "params": [
         {
@@ -28296,6 +28994,7 @@
         "form": "block"
       },
       "evaluation": "strict",
+      "drawsEntropy": true,
       "title": "Uniform Sample",
       "params": [
         {
@@ -28325,6 +29024,7 @@
         "form": "block"
       },
       "evaluation": "strict",
+      "drawsEntropy": true,
       "title": "Variance",
       "params": [
         {
@@ -28556,11 +29256,18 @@
               },
               "open": true
             }
+          },
+          "awaitingInit": {
+            "kind": "array",
+            "of": "string"
+          },
+          "seedRow": {
+            "kind": "sexpr"
           }
         },
         "open": true
       },
-      "description": "Dispatch one declared external input AS THE ASKING SESSION'S IDENTITY, through the ordinary dispatch: its guards, grants and entity policies apply, never a bypass. The address is `EVENT`, `Trait.EVENT` or `Orbital.Trait.EVENT` (resolved from the calling trait) and must name a declared external input; the arguments are the payload object or its JSON text (absent or empty is `{}`). An optional `{ schema: [field] }` holds the arguments to a stated payload before dispatch. Success carries `{ result, text }`, the outcome the model is answered with: `{ ok: true, emitted: [{ event, payload? }] }`, or `{ ok: false, error }` for a refusal (an undeclared input, arguments that are not a JSON object, `{ error, issues }` when they miss the schema) or a dispatch that did not take effect (a rejection code, a failed guard, a failed effect, no transition). Given one options object `{ inbound: name, body?, headers?, clientId? }` in place of the address, it instead delivers `body` (text) and `headers` (`{ name: text }`) to the program's inbound handler `name` through the kernel's inbound route, credential check and answer path, as a request to `/api/hooks/<name>` is delivered, and success carries the handler's answer `{ status, body }` (an undeclared name is the kernel's 404 answer, not a failure). With `clientId` the handler runs as that session's viewer dispatches to it, so its `@user` is the identity bound to the session (the anonymous viewer when none is); only a program-session step may name one, else the call fails not-program-session. The delivery runs inside the asking dispatch, so an answer only a later completion would carry is not waited for: the answer is what the delivering dispatch settled. The options may instead describe an event request, as the HTTP dispatch routes carry it: `orbital` and `event` (required, and the address must be `orbital.targetTrait.event`), `targetTrait` (absent: the orbital's handlers are discovered, or `traits: [{ trait, from, event? }]` run as declared, an empty list being the inert `no-dispatchable-traits` rejection), `entityId` (default `default`), `mount: [{ trait, event }]` (a lifecycle batch), `route` (the path a mount batch opens: the kernel announces its `$MOUNT` first, EXEC-SEED-7), `input: true` (only a declared external input runs, otherwise the `not-an-external-input` rejection), `client: true` (the request is an outside client's, stated by the door that received it: only an event the client side can produce or a declared external input runs, otherwise the `not-client-sendable` rejection, and an inbound hook's event is the `inbound-only-event` rejection; G-CROSS-959), `clientId` (the origin left out of the live broadcast), `locale`, `delivery` and `dispatchLog` (continuing a client-begun dispatch). The dispatch's `@user` is the identity bound to the session `clientId` names (the asking session without one); a `viewer` option is refused. Such a request is not limited to declared inputs; an empty text, record or mount list counts as absent. `wire: true` answers the whole `EventResponse` instead of the outcome, and `stream: true` (with `wire`) adds `items: [{ type: event|effect|complete, data, timestamp }]`, the dispatch's emitted events and client effects in execution order followed by the response. A failure carries `errors: [{ code, status }]`: `ORBITAL_NOT_FOUND` 404, `LOCALE_NOT_DECLARED` 400, `NO_TRAIT` 400, `INVALID_REQUEST` 400, `EVENT_PROCESSING_ERROR`. With `{ guest: id }` (a session `program/open` answered) the event is dispatched into that guest session, acting as the guest's client: the address is `Orbital.Trait.EVENT` or `Trait.EVENT` (or a bare `EVENT`, to every guest trait whose state handles it), on the keyed row `entityId` names when the options give one (EXEC-STEP-1a; absent or empty, each target's default row; not text, refused) and may name any event the guest trait handles, not only a declared external input; the payload is copied (an Arena crosses only if `program/open` shared it; any other sealed value is refused) and a `grants` option is refused (grants are given at `program/open`). The key decides the lane: unkeyed, the guest runs inside the asking dispatch and success carries `{ result: { states, rendered, emitted, outcomes, rejections? } }`, the same record `program/open` answers; keyed, the guest runs on its own lane on a host thread (gated by the grant `kernel: { \"guest\": [spawn] }`) and that record arrives later as the keyed completion `{ result, text, key }`. A guest stands in for its browser (EXEC-ENDPOINT-3a), so a client host ask it makes (any `runsOn: client` op but the `std-auth` identity asks, which are its own) is listed in `hostAsks: [{ trait, op, ask }]` of the record, `ask` being text the kernel wrote; a viewer relays it with `program/host-ask`, and `program/dispatch { ask, answer } { guest }` returns the host's answer: the kernel fires the ask's declared success route with the answer's fields and `key`, or its failure route with `{ error, kind, key }`, on the trait that asked, as a browser host returns a host ask (EXEC-DIST-13). `{ ask, refuse: reason }` is an opener with no viewer: the failure route fires with kind `unavailable`. An ask made on a row frame cannot be returned yet and is refused. With `local: true` in its options the guest runs in the kernel the step runs on (a browser for a `[client]` trait) instead of on the server. A split guest's wire leg with `lolo: \"begin\"` stops before its dispatch so a `.lolo` kernel runs it (EXEC-METAL-7): the request is parsed, refused or released, its session admitted and its carried states and rows seeded as for any leg, and success carries `{ result: { leg, run, states } }`: `leg` the handle, `run` what the dispatch would run (`{ kind: \"targeted\", trait, event, payload, entityId }`, `{ kind: \"mount\", seeds, route, payload, entityId }` or `{ kind: \"discover\", traits, event, payload, entityId }`) and `states` the orbital's held trait states; a request answered before any dispatch carries `{ result: { answered } }`, the wire answer. The leg names its client (`clientId`); a leg continuing a delivered dispatch (`delivery`, `dispatchLog`) is refused. `kernel/step { leg }` commits its steps into the open leg, and `lolo: \"finish\", leg` answers it exactly as the host answers a leg it ran itself and closes it. `{ guest, lolo: \"begin\", run }` opens a leg for a completion the guest's host held (`program/open { kernel: \"lolo\" }`): `run` is `{ kind: \"completion\", trait, event, payload, entityId }`, and its finish hands the outcomes to the host, which pushes them to the viewer as a completion it ran itself, answering `{ completed: true }`. `{ guest, lolo: \"begin\", plain: true }` opens the plain dispatch of the address (each target its own seed, in the guest's program session) as a leg, `run` being `{ kind: \"discover\", traits, event, payload, entityId }`, and `{ guest, lolo: \"finish\", plain: true, leg }` answers it as the plain dispatch answers. A call carrying `lolo` names no event request, so its address is read only for a plain leg.",
+      "description": "Dispatch one declared external input AS THE ASKING SESSION'S IDENTITY, through the ordinary dispatch: its guards, grants and entity policies apply, never a bypass. The address is `EVENT`, `Trait.EVENT` or `Orbital.Trait.EVENT` (resolved from the calling trait) and must name a declared external input; the arguments are the payload object or its JSON text (absent or empty is `{}`). An optional `{ schema: [field] }` holds the arguments to a stated payload before dispatch. Success carries `{ value, key }`, `value` the outcome the model is answered with: `{ ok: true, emitted: [{ event, payload? }] }`, or `{ ok: false, error }` for a refusal (an undeclared input, arguments that are not a JSON object, `{ error, issues }` when they miss the schema) or a dispatch that did not take effect (a rejection code, a failed guard, a failed effect, no transition). Given one options object `{ inbound: name, body?, headers?, clientId? }` in place of the address, it instead delivers `body` (text) and `headers` (`{ name: text }`) to the program's inbound handler `name` through the kernel's inbound route, credential check and answer path, as a request to `/api/hooks/<name>` is delivered, and success carries the handler's answer `{ status, body }` (an undeclared name is the kernel's 404 answer, not a failure). With `clientId` the handler runs as that session's viewer dispatches to it, so its `@user` is the identity bound to the session (the anonymous viewer when none is); only a program-session step may name one, else the call fails not-program-session. The delivery runs inside the asking dispatch, so an answer only a later completion would carry is not waited for: the answer is what the delivering dispatch settled. The options may instead describe an event request, as the HTTP dispatch routes carry it: `orbital` and `event` (required, and the address must be `orbital.targetTrait.event`), `targetTrait` (absent: the orbital's handlers are discovered, or `traits: [{ trait, from, event? }]` run as declared, an empty list being the inert `no-dispatchable-traits` rejection), `entityId` (default `default`), `mount: [{ trait, event }]` (a lifecycle batch), `route` (the path a mount batch opens: the kernel announces its `$MOUNT` first, EXEC-SEED-7), `input: true` (only a declared external input runs, otherwise the `not-an-external-input` rejection), `client` (whose request it is, stated by the door that received it, deny by default: `true`, or `wire: true` with no `client`, is an outside client's, where only an event the client side can produce or a declared external input runs, otherwise the `not-client-sendable` rejection, and an inbound hook's event is the `inbound-only-event` rejection; `false` states a door that is the program's own, such as std-mock-seed's seeding mount; a request with no `wire` and no `client` is the program's own; G-CROSS-959), `clientId` (the origin left out of the live broadcast), `locale`, `delivery` and `dispatchLog` (continuing a client-begun dispatch). The dispatch's `@user` is the identity bound to the session `clientId` names (the asking session without one); a `viewer` option is refused. Such a request is not limited to declared inputs; an empty text, record or mount list counts as absent. `wire: true` answers the whole `EventResponse` instead of the outcome, plus `failure`, the text of the outcome's `error`, when the dispatch did not take effect, and `stream: true` (with `wire`) adds `items: [{ type: event|effect|complete, data, timestamp }]`, the dispatch's emitted events and client effects in execution order followed by the response. A failure carries `errors: [{ code, status }]`: `ORBITAL_NOT_FOUND` 404, `LOCALE_NOT_DECLARED` 400, `NO_TRAIT` 400, `INVALID_REQUEST` 400, `EVENT_PROCESSING_ERROR`. With `{ guest: id }` (a session `program/open` answered) the event is dispatched into that guest session, acting as the guest's client: the address is `Orbital.Trait.EVENT` or `Trait.EVENT` (or a bare `EVENT`, to every guest trait whose state handles it), on the keyed row `entityId` names when the options give one (EXEC-STEP-1a; absent or empty, each target's default row; not text, refused) and may name any event the guest trait handles, not only a declared external input; the payload is copied (an Arena crosses only if `program/open` shared it; any other sealed value is refused) and a `grants` option is refused (grants are given at `program/open`). The key decides the lane: unkeyed, the guest runs inside the asking dispatch and success carries `{ result: { states, rendered, emitted, outcomes, rejections? } }`, the same record `program/open` answers; keyed, the guest runs on its own lane on a host thread (gated by the grant `kernel: { \"guest\": [spawn] }`) and that record arrives later as the keyed completion `{ result, text, key }`. A guest stands in for its browser (EXEC-ENDPOINT-3a), so a client host ask it makes (any `runsOn: client` op but the `std-auth` identity asks, which are its own) is listed in `hostAsks: [{ trait, op, ask }]` of the record, `ask` being text the kernel wrote; a viewer relays it with `program/host-ask`, and `program/dispatch { ask, answer } { guest }` returns the host's answer: the kernel fires the ask's declared success route with the answer's fields and `key`, or its failure route with `{ error, kind, key }`, on the trait that asked, as a browser host returns a host ask (EXEC-DIST-13). `{ ask, refuse: reason }` is an opener with no viewer: the failure route fires with kind `unavailable`. An ask made on a row frame cannot be returned yet and is refused. With `local: true` in its options the guest runs in the kernel the step runs on (a browser for a `[client]` trait) instead of on the server. A split guest's wire leg with `lolo: \"begin\"` stops before its dispatch so a `.lolo` kernel runs it (EXEC-METAL-7): the request is parsed, refused or released, its session admitted and its carried states and rows seeded as for any leg, and success carries `{ result: { leg, run, states } }`: `leg` the handle, `run` what the dispatch would run (`{ kind: \"targeted\", trait, event, payload, entityId }`, `{ kind: \"mount\", seeds, route, payload, entityId }` or `{ kind: \"discover\", traits, event, payload, entityId }`) and `states` the orbital's held trait states; a request answered before any dispatch carries `{ result: { answered } }`, the wire answer. The leg names its client (`clientId`); a leg continuing a delivered dispatch (`delivery`, `dispatchLog`) is refused. `kernel/step { leg }` commits its steps into the open leg, and `lolo: \"finish\", leg` answers it exactly as the host answers a leg it ran itself and closes it. `{ guest, lolo: \"begin\", run }` opens a leg for a completion the guest's host held (`program/open { kernel: \"lolo\" }`): `run` is `{ kind: \"completion\", trait, event, payload, entityId }`, and its finish hands the outcomes to the host, which pushes them to the viewer as a completion it ran itself, answering `{ completed: true }`. `{ guest, lolo: \"begin\", plain: true }` opens the plain dispatch of the address (each target its own seed, in the guest's program session) as a leg, `run` being `{ kind: \"discover\", traits, event, payload, entityId }`, and `{ guest, lolo: \"finish\", plain: true, leg }` answers it as the plain dispatch answers. A call carrying `lolo` names no event request, so its address is read only for a plain leg. `session: id` runs an unkeyed dispatch into a guest with no host in that client session (EXEC-DIST-9): a session trait steps that session's instance, and each outcome also carries `session` and `ownerId` (`session:<id>` for a session trait, a keyed row's `<trait>#<row>`, else the trait); it is refused on a keyed, granted, hosted or leg dispatch, and a client id (`clientId`) stays the event request's wire client. With `session`, `request: true` makes the call that client's request, run as a host runs one (EXEC-DIST-9, EXEC-DIST-18): admitted first by the kernel's own admission, where a request other than a mount to a session the guest never set up, or that ended, is refused with `errors: [{ code: \"SESSION_ENDED\", trait, event }]` and the kernel's text and runs nothing, and a mount (`mount: [{ trait, event }]` with the address `\"\"`, an empty list too, or a lone `INIT`, `LOAD` or `$MOUNT`) sets the session up or revives it and is recorded in the guest's mount ledger; then run with the payload the host's request runs with, the params of `route` or, naming none, of the page the session opened, a key the payload carries winning; a mount runs as the route mount of `route`. `end: true` (the address `\"\"`) ends that client session as a host ends one: everything it owned is dropped, its later requests are refused, and a `program/tick` named for it steps nothing in it. A dispatch into a guest refused for a keyed delivery whose `per` key is not a non-empty string carries `errors: [{ code: \"key-invalid\", trait, event }]` beside its text, the refusal's reason apart from its envelope id. Into a client-role guest (`program/open { role: \"client\" }`) the answer also carries `awaitingInit`, the `_awaitingInit` its legs carry (the server-backed traits of its mount still awaiting their lifecycle event), and a `Trait.EVENT` dispatch `seedRow`, the row its seed trait held before it ran (null when none).",
       "module": "program",
       "visual": {
         "form": "actuator"
@@ -28729,16 +29436,54 @@
                   {
                     "kind": "literal",
                     "value": "finish"
+                  },
+                  {
+                    "kind": "literal",
+                    "value": "settle"
+                  },
+                  {
+                    "kind": "literal",
+                    "value": "abandon"
                   }
                 ]
               },
               "leg": "string",
               "run": "string",
-              "plain": "boolean"
+              "plain": "boolean",
+              "session": "string",
+              "request": "boolean",
+              "end": "boolean",
+              "local": "boolean",
+              "reply": {
+                "kind": "object",
+                "fields": {
+                  "events": {
+                    "kind": "array",
+                    "of": "string"
+                  },
+                  "match": "string",
+                  "timeoutMs": "number"
+                }
+              },
+              "error": "string",
+              "framed": "boolean",
+              "framesSince": "number",
+              "entityByTrait": {
+                "kind": "map",
+                "key": "string",
+                "value": {
+                  "kind": "sexpr"
+                }
+              },
+              "unmount": {
+                "kind": "array",
+                "of": "string"
+              },
+              "crumb": "string"
             },
             "open": true
           },
-          "description": "An optional stated payload (`schema`) the arguments are checked against before dispatch, and the event-request options (`wire`, `stream`, `input`, `orbital`, `targetTrait`, `entityId`, `event`, `traits`, `mount`, `route`, `clientId`, `locale`, `delivery`, `dispatchLog`); `guest` (a session id from `program/open`) dispatches into that guest session instead of the running program, and with it `cost: true` adds each outcome's cost to the answer (EXEC-COST-1; a keyed guest dispatch is not measured)",
+          "description": "An optional stated payload (`schema`) the arguments are checked against before dispatch, and the event-request options (`wire`, `stream`, `framed` (with `wire`: the answer's framed body, EXEC-DIST-16b), `input`, `orbital`, `targetTrait`, `entityId`, `event`, `traits`, `mount`, `unmount` (the traits an `$UNMOUNT` releases, EXEC-TICK-6), `route`, `crumb` (the crumb of the navigate that opened `route`, EXEC-SEED-7), `clientId`, `locale`, `delivery`, `dispatchLog`, `entityByTrait`, `framesSince` (the frames version the client holds: answers only the frames it misses, EXEC-DIST-7)); `guest` (a session id from `program/open`) dispatches into that guest session instead of the running program, `local: true` into the guest `program/open { local: true }` opened in the kernel the step runs on, `reply` (`{ events, match, timeoutMs }`, a keyed call only) waits for the first of `events` whose `match` field equals the dispatched payload's, `lolo: \"settle\", leg` hands the leg the completions its asks deferred and `lolo: \"abandon\", leg, error` closes a leg its `.lolo` kernel failed, and with `guest` `cost: true` adds each outcome's cost to the answer (EXEC-COST-1; a keyed guest dispatch is not measured) and `session` runs it in that client session, with `request: true` as that client's request (admitted, refused `SESSION_ENDED` or set up as a host does, with `route` and `mount`) or with `end: true` ending the session",
           "optional": true
         },
         {
@@ -28843,6 +29588,7 @@
                   "frontend": "string",
                   "backend": "string",
                   "backendUrl": "string",
+                  "renderer": "string",
                   "patterns": "string",
                   "devLogs": "boolean",
                   "host": "string",
@@ -28911,7 +29657,8 @@
           "fields": {
             "answer": "string"
           }
-        }
+        },
+        "failure": "substrate"
       },
       "runsOn": "client",
       "host": "substrate",
@@ -29031,8 +29778,32 @@
                 "fields": {
                   "rows": "number",
                   "frames": "number",
+                  "program": "number",
                   "guests": "number",
-                  "arenas": "number"
+                  "arenas": "number",
+                  "resolvedCacheBytes": "number"
+                }
+              },
+              "traits": {
+                "kind": "array",
+                "of": {
+                  "kind": "object",
+                  "fields": {
+                    "trait": "string",
+                    "instances": "number",
+                    "sessions": "number",
+                    "entities": "number",
+                    "states": {
+                      "kind": "array",
+                      "of": {
+                        "kind": "object",
+                        "fields": {
+                          "state": "string",
+                          "instances": "number"
+                        }
+                      }
+                    }
+                  }
                 }
               }
             }
@@ -29064,6 +29835,16 @@
               }
             }
           },
+          "tables": {
+            "kind": "array",
+            "of": {
+              "kind": "object",
+              "fields": {
+                "table": "string",
+                "entries": "number"
+              }
+            }
+          },
           "ended": {
             "kind": "array",
             "of": "string"
@@ -29078,11 +29859,22 @@
               },
               "open": true
             }
+          },
+          "schedule": {
+            "kind": "array",
+            "of": {
+              "kind": "object",
+              "fields": {
+                "mailbox": "string",
+                "kind": "string",
+                "what": "string"
+              }
+            }
           }
         },
         "open": true
       },
-      "description": "Reflect the running program's declared external inputs, the events an outside client may send: `inputs` lists each with its orbital, trait, event, qualified `address`, description, declared `payloadSchema` and the JSON Schema of that payload (`parameters`), so a tool-calling model can be offered them as tools; `entities` lists the persisted entities `persist/read-named` accepts. An optional `{ select: [{ event, payload? }] }` also answers `selected`: the inputs those addresses (`EVENT`, `Trait.EVENT` or `Orbital.Trait.EVENT`, resolved from the calling trait) name, in order, each with the stated `payload` in place of its own; an address that is not a declared external input fails the call. Success carries `{ result: { inputs, entities, selected }, text }`. Nothing is filtered by caller: `program/dispatch` decides at dispatch. The same options can also ask for runtime reads, each answered only when asked: `{ state: orbital }` adds `state: { orbital, traits: [{ trait, entityId, state, entity }] }` (every running instance of that orbital's traits, with its entity; an orbital that is not registered fails the call), `{ stats: true }` adds `stats: { registeredSchemas, registeredTraits, activeInstances, cachedEntities, heldBytes: { rows, frames, guests, arenas } }` (the kernel's counters, and the bytes of value data each table holds, EXEC-COST-2), `{ turns: true }` adds `turns: [{ owner, entries, waits, waitedMs, heldMs, parkedMs }]` (each owner's dispatch turns so far, measured on the wall clock: the program kernel, each scheduler and each scheduler's row turn, with the entries that waited and the time waited, held, and held while parked on an ask, EXEC-CONC-10, and `steps: [{ owner, trait, event, count, ms }]`, the steps each owner kernel ran by trait and event with their wall time, costliest first), `{ ended: [session] }` adds `ended: [session]`, those of the named client sessions the kernel has freed (EXEC-DIST-9), so a host program can drop what it keeps per client, `{ owners: true }` adds `owners: { traits: [{ trait, owner }], edges: [{ event, from?, to, triggers, keyed, crossing }] }` (whose state each trait is: `session` (one instance per viewer), `shared` (a boot trait or a store driver's, one program-wide instance) or `row` (a keyed trait, an owner per row); an edge is `crossing` when it is keyed or joins two owner classes, so its delivery is a message between owners, P-057), and `{ trace: n }` adds `trace`, the host's last `n` traced dispatch steps, oldest first (asked of the host, which keeps the trace; empty while tracing is off). With `{ guest: id }` (a session `program/open` answered) every question is asked of that guest session's program instead of the running one.",
+      "description": "Reflect the running program's declared external inputs, the events an outside client may send: `inputs` lists each with its orbital, trait, event, qualified `address`, description, declared `payloadSchema` and the JSON Schema of that payload (`parameters`), so a tool-calling model can be offered them as tools; `entities` lists the persisted entities `persist/read-named` accepts. An optional `{ select: [{ event, payload? }] }` also answers `selected`: the inputs those addresses (`EVENT`, `Trait.EVENT` or `Orbital.Trait.EVENT`, resolved from the calling trait) name, in order, each with the stated `payload` in place of its own; an address that is not a declared external input fails the call. Success carries `{ result: { inputs, entities, selected }, text }`. Nothing is filtered by caller: `program/dispatch` decides at dispatch. The same options can also ask for runtime reads, each answered only when asked: `{ state: orbital }` adds `state: { orbital, traits: [{ trait, entityId, state, entity }] }` (every running instance of that orbital's traits, with its entity; an orbital that is not registered fails the call; with `frames: true` beside it, each `entity` is instead the frame that trait's next step on that row reads, what `kernel/step` answers as `before`: a trait on no row with its declared defaults, a keyed row with its `id`, a trait on a `[shared]` entity with the shared row and its own `@intrinsic` fields, so a kernel that steps the guest itself can compare the rows it holds; `frames` without `state` fails the call), `{ stats: true }` adds `stats: { registeredSchemas, registeredTraits, activeInstances, cachedEntities, heldBytes: { rows, frames, program, guests, arenas, resolvedCacheBytes } }` (the kernel's counters, and the bytes of value data each table holds, EXEC-COST-2), `{ turns: true }` adds `turns: [{ owner, entries, waits, waitedMs, heldMs, parkedMs }]` (each owner's dispatch turns so far, measured on the wall clock: the program kernel, each scheduler and each scheduler's row turn, with the entries that waited and the time waited, held, and held while parked on an ask, EXEC-CONC-10, and `steps: [{ owner, trait, event, count, ms }]`, the steps each owner kernel ran by trait and event with their wall time, costliest first, and `tables: [{ table, entries }]`, how many entries each kernel table holds now: `renders` (trait instances holding a render), `renderMaps` (their map memos), `frames`, `states` (trait instances), `deferredAsks` (open keyed asks), `sessions` (identities held), `endedSessions` and `mailboxes` (messages waiting for an owner, 0 with no owner pool)), `{ ended: [session] }` adds `ended: [session]`, those of the named client sessions the kernel has freed (EXEC-DIST-9), so a host program can drop what it keeps per client, `{ owners: true }` adds `owners: { traits: [{ trait, owner }], edges: [{ event, from?, to, triggers, keyed, crossing }] }` (whose state each trait is: `session` (one instance per viewer), `shared` (a boot trait or a store driver's, one program-wide instance) or `row` (a keyed trait, an owner per row); an edge is `crossing` when it is keyed or joins two owner classes, so its delivery is a message between owners, P-057), and `{ trace: n }` adds `trace`, the host's last `n` traced dispatch steps, oldest first (asked of the host, which keeps the trace; empty while tracing is off). With `{ guest: id }` (a session `program/open` answered) every question is asked of that guest session's program instead of the running one. `{ session: id }` (with `state`) reads that client session's instances instead of the program session's (EXEC-DIST-9): a session trait's instance in that session, with its frame; absent, the program session as before. `{ guest, schedule: true }` adds `schedule: [{ mailbox, kind, what }]`, the mailbox messages a served guest (`program/open { serve: true }`) started, in order: the owner kernel whose mailbox it was (`program` or `scheduler-<n>`, a kernel several owners share), the message kind (`dispatch`, `deliver`, `call`, `continue`, `completion`, `tick`, `due-tick`, `tick-pass`, `end-session`) and what it names (`<trait>:<event>`, a completion's `<kind>:<key>`); a guest not opened with `serve` fails the call.",
       "module": "program",
       "visual": {
         "form": "actuator"
@@ -29107,6 +29899,7 @@
                 }
               },
               "state": "string",
+              "frames": "boolean",
               "stats": "boolean",
               "turns": "boolean",
               "ended": {
@@ -29114,11 +29907,44 @@
                 "of": "string"
               },
               "trace": "number",
-              "guest": "string"
+              "guest": "string",
+              "session": "string",
+              "owners": "boolean",
+              "environment": {
+                "kind": "union",
+                "of": [
+                  "boolean",
+                  "string"
+                ]
+              },
+              "credentials": {
+                "kind": "union",
+                "of": [
+                  "boolean",
+                  "string"
+                ]
+              },
+              "denials": "boolean",
+              "schedule": "boolean"
             },
-            "open": true
+            "optional": [
+              "select",
+              "state",
+              "frames",
+              "stats",
+              "turns",
+              "ended",
+              "trace",
+              "guest",
+              "session",
+              "owners",
+              "environment",
+              "credentials",
+              "denials",
+              "schedule"
+            ]
           },
-          "description": "An optional selection (`select`) of inputs to reflect with a stated payload, and the runtime reads to add: `state` (an orbital), `stats`, `trace` (a step count); `guest` (a session id from `program/open`) reflects that guest session instead of the running program",
+          "description": "An optional selection (`select`) of inputs to reflect with a stated payload, and the runtime reads to add: `state` (an orbital; with `frames: true` each entity is the frame that trait's next step reads), `stats`, `turns`, `ended`, `owners`, `trace` (a step count); `guest` (a session id from `program/open`) reflects that guest session instead of the running program, and with it `environment` and `credentials` (true: each one the guest declares, masked; a name: that one's value) and `denials` (true: every denied answer the guest was given) read what the guest holds (grant kernel: { \"guest\": [declared] }); `session` (a client session id) reads `state` in that session; `schedule` (true, with `guest`) reads the schedule a served guest ran",
           "optional": true
         },
         {
@@ -29182,10 +30008,14 @@
             "kind": "object",
             "fields": {
               "guest": "string",
-              "file": "string"
-            }
+              "file": "string",
+              "local": "boolean"
+            },
+            "optional": [
+              "local"
+            ]
           },
-          "description": "The session id `program/open` answered (`guest`) and the lazy page's file (`file`, its `orbRef`)"
+          "description": "The session id `program/open` answered (`guest`), the lazy page's file (`file`, its `orbRef`) and `local` (true: the guest `program/open { local: true }` opened in the kernel the step runs on)"
         },
         {
           "name": "options",
@@ -29248,11 +30078,16 @@
               "clientId": "string",
               "kind": "string",
               "guest": "string",
-              "cost": "boolean"
+              "cost": "boolean",
+              "since": "string",
+              "traits": {
+                "kind": "array",
+                "of": "string"
+              }
             },
             "open": true
           },
-          "description": "Whose feed it is: the `clientId` session, whose bound identity's `@read` filters peers' rows and whose own items are left out; or `kind` (`trace`, `guest`) and what that kind streams; with `kind: \"trace\"`, `cost: true` adds each step's and effect's cost to this stream's items only (EXEC-COST-1)",
+          "description": "Whose feed it is: the `clientId` session, whose bound identity's `@read` filters peers' rows and whose own items are left out, and `since` (the `id` of the last frame that session's stream carried: a reopened stream resumes after it); or `kind` (`trace`, `guest`) and what that kind streams; with `kind: \"trace\"`, `traits` names the traits whose dispatches it streams and `cost: true` adds each step's and effect's cost to this stream's items only (EXEC-COST-1)",
           "optional": true
         },
         {
@@ -29351,6 +30186,10 @@
                 "from": "string",
                 "to": "string",
                 "fired": "boolean",
+                "owner": "string",
+                "crossing": "boolean",
+                "ownerId": "string",
+                "session": "string",
                 "cost": {
                   "kind": "object",
                   "fields": {
@@ -29362,7 +30201,9 @@
                 }
               },
               "optional": [
-                "cost"
+                "cost",
+                "ownerId",
+                "session"
               ]
             }
           },
@@ -29436,15 +30277,19 @@
                 }
               },
               "remount": "boolean",
-              "mount": "boolean"
+              "mount": "boolean",
+              "local": "boolean",
+              "crumb": "string"
             },
             "optional": [
               "rows",
               "remount",
-              "mount"
+              "mount",
+              "local",
+              "crumb"
             ]
           },
-          "description": "The session id `program/open` answered (`guest`), the path to open (`route`), the optional `rows` to seed before its traits mount, `mount` (false: run none of the page's seeds and answer them as `seeds` `[{ trait, event }]`, for a `.lolo` kernel to run; they count as mounted), and `remount` (true: run every trait of the page again, not only those not mounted yet). The `access` in the answer is the page access verdict: a denied route mounts nothing and answers `page: []`"
+          "description": "The session id `program/open` answered (`guest`), the path to open (`route`), the optional `crumb` of the navigate (the route mount carries it to the `$MOUNT` listeners of the page, EXEC-SEED-7), `local` (true: the guest `program/open { local: true }` opened in the kernel the step runs on), the optional `rows` to seed before its traits mount, `mount` (false: run none of the page's seeds and answer them as `seeds` `[{ trait, event }]`, for a `.lolo` kernel to run; they count as mounted), and `remount` (true: run every trait of the page again, not only those not mounted yet). The `access` in the answer is the page access verdict: a denied route mounts nothing and answers `page: []`"
         },
         {
           "name": "options",
@@ -29545,6 +30390,10 @@
                 "from": "string",
                 "to": "string",
                 "fired": "boolean",
+                "owner": "string",
+                "crossing": "boolean",
+                "ownerId": "string",
+                "session": "string",
                 "cost": {
                   "kind": "object",
                   "fields": {
@@ -29556,7 +30405,9 @@
                 }
               },
               "optional": [
-                "cost"
+                "cost",
+                "ownerId",
+                "session"
               ]
             }
           },
@@ -29590,11 +30441,12 @@
                 "ask": "string"
               }
             }
-          }
+          },
+          "framesProtocol": "number"
         },
         "open": true
       },
-      "description": "Open a guest session: run a resolved program (what `behavior/resolve` answers, the input `program/step` takes) in isolation from the running program, with its own states, rendered slots and emitted events. Success carries `{ result: { guest, states, rendered, emitted, outcomes, rejections? } }`: `guest` is the session id to pass to `program/dispatch`, `program/inputs` and `program/close` as their `guest` option, `states` the current state of each trait, `rendered` the content each slot shows (`{ slot, trait, embedded, content }`, `embedded` true when another trait on the guest's page embeds the painting trait (`@trait.X`), whether or not the page also lists it, so its paint belongs inside that trait and never in the slot), `emitted` the events the opening raised, and `outcomes` each transition considered (`{ trait, event?, from, to, fired }`). What mounts: the traits of the program's `boot` endpoints and of the routed page only, the page `options.route` names, else the `[initial]` page, else the first route page (a trait on another page mounts on `program/navigate`), as a route mount: the guest's `$MOUNT` listeners hear `{ page, route, traits, entities }` first (EXEC-SEED-7); `embedded` follows the routed page. The program value may carry `lazyPrograms: { <orbRef>: <resolved program> }`, the programs of its `uses lazy` pages, or `lazySource: { behavior }`, the installed behavior they are read from one at a time through the host (`behavior/resolve { lazy }`; refused `unsupported` under a host with no guest hosting, `invalid` with both); either way a lazy program loads only when `program/navigate`, a request or the viewer (`program/lazy`) first needs it, and is prepared as the guest's own program is (its grants, a mocked guest's stores). The options take `route`, `rows`, `grants` (an os grants object in IR form) and `arenas` (a list of the opener's shared Arenas). Without either the guest has no host ports: its `os/*`, `http` and service asks fail. With them the opening orbital needs the grant `kernel: { \"guest\": [spawn] }` and must hold every grant it passes (a grant not covered is refused, the missing grants named); the guest's asks are then answered by a host holding only those grants, and each listed arena is shared with it (only those arenas may later cross in a dispatch payload). A failure carries `{ error, errors? }`. Runs on the server. With `local: true` the guest opens inside the kernel the step runs on (a browser for a `[client]` trait), over its own in-memory rows, with no host and no grants: `grants`, `arenas`, `declared`, `split`, `program`, `cwd` and `env` are refused. Every later call on that guest (`program/dispatch`, `program/navigate`, `program/lazy`, `program/close`) must carry `local: true` too.",
+      "description": "Open a guest session: run a resolved program (what `behavior/resolve` answers, the input `program/step` takes) in isolation from the running program, with its own states, rendered slots and emitted events. Success carries `{ result: { guest, states, rendered, emitted, outcomes, rejections? } }`: `guest` is the session id to pass to `program/dispatch`, `program/inputs` and `program/close` as their `guest` option, `states` the current state of each trait, `rendered` the content each slot shows (`{ slot, trait, embedded, content }`, `embedded` true when another trait on the guest's page embeds the painting trait (`@trait.X`), whether or not the page also lists it, so its paint belongs inside that trait and never in the slot), `emitted` the events the opening raised, and `outcomes` each transition considered (`{ trait, event?, from, to, fired, owner, crossing, ownerId?, session? }`). What mounts: the traits of the program's `boot` endpoints and of the routed page only, the page `options.route` names, else the `[initial]` page, else the first route page (a trait on another page mounts on `program/navigate`), as a route mount: the guest's `$MOUNT` listeners hear `{ page, route, traits, entities }` first (EXEC-SEED-7); `embedded` follows the routed page. The program value may carry `lazyPrograms: { <orbRef>: <resolved program> }`, the programs of its `uses lazy` pages, or `lazySource: { behavior }`, the installed behavior they are read from one at a time through the host (`behavior/resolve { lazy }`; refused `unsupported` under a host with no guest hosting, `invalid` with both); either way a lazy program loads only when `program/navigate`, a request or the viewer (`program/lazy`) first needs it, and is prepared as the guest's own program is (its grants, a mocked guest's stores). The options take `route`, `rows`, `grants` (an os grants object in IR form) and `arenas` (a list of the opener's shared Arenas). Without either the guest has no host ports: its `os/*`, `http` and service asks fail. With them the opening orbital needs the grant `kernel: { \"guest\": [spawn] }` and must hold every grant it passes (a grant not covered is refused, the missing grants named); the guest's asks are then answered by a host holding only those grants, and each listed arena is shared with it (only those arenas may later cross in a dispatch payload). A failure carries `{ error, errors? }`. Runs on the server. With `local: true` the guest opens inside the kernel the step runs on (a browser for a `[client]` trait), over its own in-memory rows, with no host and no grants: `grants`, `arenas`, `declared`, `split`, `program`, `cwd` and `env` are refused. Every later call on that guest (`program/dispatch`, `program/navigate`, `program/lazy`, `program/close`) must carry `local: true` too.",
       "module": "program",
       "visual": {
         "form": "actuator"
@@ -29782,7 +30634,105 @@
                     "value": "lolo"
                   }
                 ]
-              }
+              },
+              "stepBudget": "number",
+              "serve": "boolean",
+              "path": "string",
+              "program": {
+                "kind": "union",
+                "of": [
+                  "boolean",
+                  {
+                    "kind": "literal",
+                    "value": "declared"
+                  }
+                ]
+              },
+              "split": "boolean",
+              "log": {
+                "kind": "map",
+                "key": "string",
+                "value": "string"
+              },
+              "drawSeed": "string",
+              "clientKernel": {
+                "kind": "object",
+                "fields": {
+                  "trait": "string",
+                  "mount": {
+                    "kind": "array",
+                    "of": "string"
+                  },
+                  "program": {
+                    "kind": "sexpr"
+                  }
+                },
+                "optional": [
+                  "mount",
+                  "program"
+                ]
+              },
+              "seed": "string",
+              "local": "boolean",
+              "declared": "boolean",
+              "withhold": {
+                "kind": "array",
+                "of": {
+                  "kind": "union",
+                  "of": [
+                    {
+                      "kind": "literal",
+                      "value": "listen"
+                    },
+                    {
+                      "kind": "literal",
+                      "value": "self-signal"
+                    }
+                  ]
+                }
+              },
+              "integrations": {
+                "kind": "union",
+                "of": [
+                  {
+                    "kind": "literal",
+                    "value": "live"
+                  },
+                  {
+                    "kind": "literal",
+                    "value": "mock"
+                  }
+                ]
+              },
+              "cwd": "string",
+              "role": {
+                "kind": "union",
+                "of": [
+                  {
+                    "kind": "literal",
+                    "value": "server"
+                  },
+                  {
+                    "kind": "literal",
+                    "value": "client"
+                  }
+                ]
+              },
+              "topology": {
+                "kind": "union",
+                "of": [
+                  {
+                    "kind": "literal",
+                    "value": "carries"
+                  },
+                  {
+                    "kind": "literal",
+                    "value": "holds"
+                  }
+                ]
+              },
+              "clientId": "string",
+              "client": "boolean"
             },
             "optional": [
               "route",
@@ -29791,10 +30741,28 @@
               "rows",
               "env",
               "mount",
-              "kernel"
+              "kernel",
+              "stepBudget",
+              "serve",
+              "path",
+              "program",
+              "split",
+              "log",
+              "drawSeed",
+              "clientKernel",
+              "seed",
+              "local",
+              "declared",
+              "withhold",
+              "integrations",
+              "cwd",
+              "role",
+              "topology",
+              "clientId",
+              "client"
             ]
           },
-          "description": "The guest options: `kernel` (\"lolo\": a split guest's answer names `browserRuns`, the `[client]` traits its viewer runs, which a `.lolo` kernel leaves to the browser as the guest's own kernel does; the guest's host holds every completion for a `.lolo` kernel to run instead of running it, handed out as `runs` on `program/live { kind: \"guest\" }` items, each `{ run, trait, event, payload, entityId, failure, key, clientId }` and run as a leg with `program/dispatch { lolo: \"begin\", run }`; a guest with no host of its own is refused; absent or \"native\": its host runs them), `mount` (false: open the guest without running its mount, and answer `seeds`, the boot and routed traits' lifecycle steps it would have run as `[{ trait, event }]`, and `route`, for a kernel that runs them itself; default true), `route` (the path of the page to mount besides the boot traits; absent: the `[initial]` page, else the first route page), `grants` (the os grants the guest's asks are answered under), `arenas` (shared Arenas of the opener the guest may use) and `rows` (`[{ entity, rows }]`, written into the guest's store before its page mounts, each row checked against its entity; an undeclared entity or a misfit row refuses the open) and `env` (variables set for this guest alone, null unsets one, each covered by the env grant of the opener); all optional. The `access` in the answer is the page access verdict: a denied page mounts nothing",
+          "description": "The guest options: `serve` (true: a test-only served guest, refused on every kernel but a replay kernel (`program/step`, as `orb goldens` runs it) and for a guest with a host of its own: its owners are served in this process, each dispatch into it runs through its owner's mailbox on the canonical schedule (mailboxes in the order they became ready, on one thread), and `program/inputs { guest, schedule: true }` reads the schedule that ran; its open mount runs in place, as an unserved guest's does), `path` (the absolute path of the program file to open, the program argument being null), `program` (true: the guest holds the program port, which needs the grant kernel: { \"guest\": [spawn, program] }; \"declared\": only when its own program declares that grant), `split` (true: the guest's viewer runs its client program), `client` (false, with `split: true`: the answer carries no `client` program, for an opener whose viewers load their client from elsewhere; default true), `log` (text tags every log line of the guest carries), `drawSeed` (non-empty text: the guest's draw operators take their bytes from the stream it seeds), `clientKernel` (with kernel \"lolo\": `{ trait, mount?, program? }`, the `.lolo` kernel a client program dispatches through), `seed` (the trait whose `persist create` skips the `@create` policy, the guest's seed writer), `local` (see above), `declared` (true: the guest also holds the grants its own program declares, narrowed to the opener's), `withhold` (\"listen\", \"self-signal\": grant kinds the guest never holds, whatever it declares), `integrations` (\"live\", the default, or \"mock\": the guest's integrations and stores are mocked), `cwd` (a live guest's working directory, covered by the opener's fs grant), `role` (\"client\": the program opened as the kernel a browser host embeds, taking only `topology` (\"carries\", the default, or \"holds\": whether its host carries the circuit state or holds it), `route`, `mount` false, `drawSeed` and `clientId` (the browser session it is, default \"client\"); nothing mounts and the answer names the seeds and route a host mounts with program/dispatch, and `framesProtocol`, the frame protocol the legs it plans declare; absent or \"server\": as described here), `stepBudget` (the unit step budget the guest's kernel runs on, EXEC-EVAL-13, a whole number above 0; absent: its host's; a guest that runs on a host of its own takes its host's and is refused one), `kernel` (\"lolo\": a split guest's answer names `browserRuns`, the `[client]` traits its viewer runs, which a `.lolo` kernel leaves to the browser as the guest's own kernel does; the guest's host holds every completion for a `.lolo` kernel to run instead of running it, handed out as `runs` on `program/live { kind: \"guest\" }` items, each `{ run, trait, event, payload, entityId, failure, key, clientId }` and run as a leg with `program/dispatch { lolo: \"begin\", run }`; a guest with no host of its own is refused; absent or \"native\": its host runs them), `mount` (false: open the guest without running its mount, and answer `seeds`, the boot and routed traits' lifecycle steps it would have run as `[{ trait, event }]`, and `route`, for a kernel that runs them itself; default true), `route` (the path of the page to mount besides the boot traits; absent: the `[initial]` page, else the first route page), `grants` (the os grants the guest's asks are answered under), `arenas` (shared Arenas of the opener the guest may use) and `rows` (`[{ entity, rows }]`, written into the guest's store before its page mounts, each row checked against its entity; an undeclared entity or a misfit row refuses the open) and `env` (variables set for this guest alone, null unsets one, each covered by the env grant of the opener); all optional. The `access` in the answer is the page access verdict: a denied page mounts nothing",
           "optional": true
         },
         {
@@ -29886,7 +30854,8 @@
                       "value": "computed-path"
                     }
                   ]
-                }
+                },
+                "bounded": "boolean"
               },
               "optional": [
                 "orbital",
@@ -29895,13 +30864,14 @@
                 "grant",
                 "app",
                 "argument",
-                "via"
+                "via",
+                "bounded"
               ]
             }
           }
         }
       },
-      "description": "Check the `os/` grants of a program statically with the kernel's own requirement derivation and coverage, and answer typed findings: `{ findings }`, each `{ code, orbital?, call?, entry?, site, grant?, app?, argument?, via? }`. `code` is `missing` (the call at `site` needs `entry` and the grants of `orbital` do not cover it; `grant` is the entry that would, `app` says the app-level bracket takes it too), `unused` (the granted `entry` is used by no call of `orbital`, or of the program when `orbital` is absent), `entry-invalid` (`entry` is the problem with a declared entry that can match nothing) or `target-not-static` (argument number `argument` of `call` is computed, so its grant cannot be checked). With `{ final: true }` the finished program is checked, where a config-fed target is a literal: `via` is `config` for a missing grant of a value the knob can hold, `config-unresolvable` for a read of config the pass cannot resolve, `computed-path` for a computed path no grant can cover. The program is checked as given, or with `{ path }` (absolute) the file is resolved first and the program argument is not read.",
+      "description": "Check the `os/` grants of a program statically with the kernel's own requirement derivation and coverage, and answer typed findings: `{ findings }`, each `{ code, orbital?, call?, entry?, site, grant?, app?, argument?, via?, bounded? }` (`bounded` on a missing finding: false when the target is a host chosen per call, true for a literal target). `code` is `missing` (the call at `site` needs `entry` and the grants of `orbital` do not cover it; `grant` is the entry that would, `app` says the app-level bracket takes it too), `unused` (the granted `entry` is used by no call of `orbital`, or of the program when `orbital` is absent), `entry-invalid` (`entry` is the problem with a declared entry that can match nothing) or `target-not-static` (argument number `argument` of `call` is computed, so its grant cannot be checked). With `{ final: true }` the finished program is checked, where a config-fed target is a literal: `via` is `config` for a missing grant of a value the knob can hold, `config-unresolvable` for a read of config the pass cannot resolve, `computed-path` for a computed path no grant can cover. The program is checked as given, or with `{ path }` (absolute) the file is resolved first and the program argument is not read.",
       "module": "program",
       "visual": {
         "form": "actuator"
@@ -30218,7 +31188,7 @@
           }
         ]
       },
-      "description": "Parse `.lolo` source text into a quoted program. With inspect:true and an absolute path, return the resolved program, original-source anchors and imported source provenance; version identifies the editor document; with anchors:true as well, only `{ program, sourceMap, lazy }` and the encodings, without the imports, definitions, composition or the models built from the program. With embeds:true, the text's inline behavior embeds `[{ orbital, trait, behavior, line, column }]` (what `orb embeds` prints). With resolve:true and the absolute path, the file resolved as `orb resolve` prints it, `{ program, text, loadedResolved, programPath? }` (`loadedResolved` is true when the file already carried the `resolved` stamp and was loaded as it is, false when it was authored: a `.lolo` or an unresolved `.orb`; `programPath` is where the resolved program lives: the source when it was already resolved, `output` when it was resolved and written, absent when it was resolved in memory only). An already resolved source is answered as it was read and never written out again, even with output, and never refused for locales or lazy behaviors: its catalogs and lazy behaviors sit beside it from resolve time (EXEC-LOAD-1). With `text: false` and no output, `{ program, lazy: [{ orbital, program }] }` is answered and nothing is written (a program with lazy behaviors or locales is not refused); with `text: false` and output, the same read as above is answered without `text`, so the program text is never held in the answer. An authored source with output is written there with its catalogs and lazy behaviors; without output, a program with lazy behaviors or locales is refused. With stamp:true and the absolute path of a `.orb`, the program stamped with V4 identity as `orb stamp` prints it, `{ program, text }`; `prior` (a `.orb` path) keeps ids stable, `imports` (a directory) resolves cross-file `uses` id edges, `output` also writes the text to that file. With references:true and the absolute path, `{ program, references }`: the program as it reads before resolution, and every trait or orbital reference its resolution resolves (those inside the imports included, in resolution order) as `{ kind: \"trait\" | \"orbital\", alias, name, path, callSite, declaration }` — the reference as written, and the upstream declaration it resolved to, loaded as an import with `@config.X` still deferred; `path` is the call-site path in the file that holds the reference. With loaded:true and the absolute path, `{ files }`: the sorted paths of every file resolving the text read, the program's own (as given) and each file it reaches through `uses` at any depth, each once (the imports inspect answers, without the models inspect builds from them).",
+      "description": "Parse `.lolo` source text into a quoted program. With inspect:true and an absolute path, return the resolved program, original-source anchors and imported source provenance; version identifies the editor document; with anchors:true as well, only `{ program, sourceMap, lazy }` and the encodings, without the imports, definitions, composition or the models built from the program. With embeds:true, the text's inline behavior embeds `[{ orbital, trait, behavior, line, column }]` (what `orb embeds` prints). With resolve:true and the absolute path, the file resolved as `orb resolve` prints it, `{ program, text, loadedResolved, programPath? }` (`loadedResolved` is true when the file already carried the `resolved` stamp and was loaded as it is, false when it was authored: a `.lolo` or an unresolved `.orb`; `programPath` is where the resolved program lives: the source when it was already resolved, `output` when it was resolved and written, absent when it was resolved in memory only). An already resolved source is answered as it was read and never written out again, even with output, and never refused for locales or lazy behaviors: its catalogs and lazy behaviors sit beside it from resolve time (EXEC-LOAD-1). With `text: false` and no output, `{ program, lazy: [{ orbital, program }] }` is answered and nothing is written (a program with lazy behaviors or locales is not refused); with `text: false` and output, the same read as above is answered without `text`, so the program text is never held in the answer. With `text: false`, no output and `owners: true`, the answer also carries `owners`, the root program's owners fact in the shape `program/inputs { owners: true }` answers (`{ traits: [{ trait, owner }], edges: [{ event, from?, to, triggers, keyed, crossing }] }`, EXEC-CONC-10), read from a kernel the program is only registered in: no `INIT`, `$MOUNT`, tick or seed runs and nothing is asked of a host; `owners` with text or output is refused. With `text: false`, no output and `placements: true`, the answer also carries `placements`: where the kernel runs each call of the program and its lazy programs that the operator table puts on the server but the kernel places elsewhere, keyed by the call's key; `placements` with text or output is refused. With `text: false`, no output and `loadCheck: true`, the answer also carries `loadCheck`: the kernel's check at load of the root program and each lazy program, `[{ program, findings: [{ code, path, message }] }]`, run on the resolved programs without registering them; `loadCheck` with text or output is refused. With `text: false`, no output and `origin: true`, the answer also carries `origin`, the root program's client origin table `{ entries: [{ trait, event, origin }] }`: every (trait, event) a client may send and why (a step the browser runs or a declared external input, G-CROSS-959), sorted by trait and event, read from a kernel the program is only registered in, the same table the kernel's gate reads; `origin` with text or output is refused. With `text: false`, no output and `hosts: true`, the answer also carries `hosts`, the root program's hosts fact `{ declared, targets, unanswered: [{ op, hosts }], unpainted: [{ pattern, hosts }] }` (G-CROSS-805): `declared` is true when the header names `hosts: [...]`, `targets` the hosts it targets (every host when it names none), `unanswered` each host ask the program calls that a target host's shell does not answer, `unpainted` each pattern it paints that a target's renderer does not, read from the shells' generated tables; `hosts` with text or output is refused. With `text: false`, no output and `guests: true`, the answer also carries `guests`, `[{ spec, grants, missing }]`: each behavior the program names as a literal `(behavior/ref \"<spec>\")` (a guest it may open, as the compiler resolved the spec, in order of first appearance), the `env`, `net` and `fs` the guest's program declares (`grants`, the app header and every orbital's own), and `missing`, the entries of those that the opening program's own grants do not cover (the check `program/open` makes when it opens the guest as declared; empty when covered); `guests` with text or output is refused. With findings:true, the `.lolo` source facts the lowered program cannot carry, as `[{ code, path, message, suggestion, severity }]`. An authored source with output is written there with its catalogs and lazy behaviors; without output, a program with lazy behaviors or locales is refused. With stamp:true and the absolute path of a `.orb`, the program stamped with V4 identity as `orb stamp` prints it, `{ program, text }`; `prior` (a `.orb` path) keeps ids stable, `imports` (a directory) resolves cross-file `uses` id edges, `output` also writes the text to that file. With references:true and the absolute path, `{ program, references }`: the program as it reads before resolution, and every trait or orbital reference its resolution resolves (those inside the imports included, in resolution order) as `{ kind: \"trait\" | \"orbital\", alias, name, path, callSite, declaration }` — the reference as written, and the upstream declaration it resolved to, loaded as an import with `@config.X` still deferred; `path` is the call-site path in the file that holds the reference. With loaded:true and the absolute path, `{ files }`: the sorted paths of every file resolving the text read, the program's own (as given) and each file it reaches through `uses` at any depth, each once (the imports inspect answers, without the models inspect builds from them).",
       "module": "program",
       "visual": {
         "form": "actuator"
@@ -30248,11 +31218,40 @@
               "output": "string",
               "version": "number",
               "prior": "string",
-              "imports": "string"
+              "imports": "string",
+              "findings": "boolean",
+              "text": "boolean",
+              "owners": "boolean",
+              "placements": "boolean",
+              "loadCheck": "boolean",
+              "origin": "boolean",
+              "hosts": "boolean",
+              "guests": "boolean"
             },
-            "open": true
+            "optional": [
+              "inspect",
+              "anchors",
+              "loaded",
+              "embeds",
+              "resolve",
+              "stamp",
+              "references",
+              "path",
+              "output",
+              "version",
+              "prior",
+              "imports",
+              "findings",
+              "text",
+              "owners",
+              "placements",
+              "loadCheck",
+              "origin",
+              "hosts",
+              "guests"
+            ]
           },
-          "description": "Optional inspection (inspect, path, version, anchors), loaded-file listing (loaded, path), embed listing (embeds), resolution (resolve, path, output), stamping (stamp, path, prior, imports, output) or reference pairing (references, path) request",
+          "description": "Optional inspection (inspect, path, version, anchors), loaded-file listing (loaded, path), embed listing (embeds), source findings (findings), resolution (resolve, path, output, text, owners, placements, loadCheck, origin), stamping (stamp, path, prior, imports, output) or reference pairing (references, path) request",
           "optional": true
         },
         {
@@ -30372,7 +31371,7 @@
       "minArity": 0,
       "maxArity": 1,
       "returnType": "sexpr",
-      "description": "Reflect the running program: the resolved program (`.orb` IR) the calling orbital belongs to, read-only. Success carries `{ result, text }` with the program as `result`. For a std program composed into an app that must read the app it runs in (std-mock-seed seeds the app's own entities from it). With `{ loaded: true }` (no `guest`) it is answered by the kernel the step runs on, with the program that kernel loaded: in a browser the client program it runs. With `{ mounted: true }` it instead answers the mounted orbital of the asking session as a tree (EXEC-DIST-15), answered by the kernel the step runs on, so it runs in a browser trait too: `result` is `{ page, traits }`, `page` the page the session's last route mount opened and `traits` that kernel's `boot` endpoint traits, then the page's own traits that no mounted trait embeds, each followed depth first by the traits it embeds (`@trait.X`) in the order first met, a trait embedded in several places at the first, then the traits of another orbital the page talks to by events (`linked`: one delivery wire from a mounted trait into an orbital no mounted trait belongs to, then every wire inside that orbital), and `wires` every delivery between two listed traits as `{ from, to, event, triggers }`. Each is `{ trait, orbital, parent, depth, embeddedIn, renders, linked, observer, stepsIn, linkedEntity, instances: [{ entityId, state }], states: [{ name, isInitial, isTerminal }], transitions: [{ index, from: [string], to, event, guarded, emits: [string] }], emits: [string], listens: [{ event, triggers }] }`, where `embeddedIn` names the parent states whose transitions show it `renders` says whether the trait paints a slot, `observer` marks the asking trait and, transitively, every trait that listens to an observer (a view that traced them would trace its own work), and `stepsIn` is `browser` or `server`, where a trace subscription of it runs (EXEC-DIST-14), and `instances` holds each running instance of it in the asking session with its current state. A session that has opened no page is a failure. With `{ mounted: true, guest }` (a handle `program/open` answered) it answers that guest's mounted orbital from the guest's own kernel, on the server where the guest was opened. With `{ guest }` alone it answers the program that guest was opened from, as the guest's kernel registered it, so an opener reads it by handle instead of holding a copy.",
+      "description": "Reflect the running program: the resolved program (`.orb` IR) the calling orbital belongs to, read-only. Success carries `{ value, key }` with the program as `value`. For a std program composed into an app that must read the app it runs in (std-mock-seed seeds the app's own entities from it). With `{ loaded: true }` (no `guest`) it is answered by the kernel the step runs on, with the program that kernel loaded: in a browser the client program it runs. With `{ mounted: true }` it instead answers the mounted orbital of the asking session as a tree (EXEC-DIST-15), answered by the kernel the step runs on, so it runs in a browser trait too: `result` is `{ page, traits }`, `page` the page the session's last route mount opened and `traits` that kernel's `boot` endpoint traits, then the page's own traits that no mounted trait embeds, each followed depth first by the traits it embeds (`@trait.X`) in the order first met, a trait embedded in several places at the first, then the traits of another orbital the page talks to by events (`linked`: one delivery wire from a mounted trait into an orbital no mounted trait belongs to, then every wire inside that orbital), and `wires` every delivery between two listed traits as `{ from, to, event, triggers }`. Each is `{ trait, orbital, parent, depth, embeddedIn, renders, linked, observer, stepsIn, linkedEntity, instances: [{ entityId, state }], states: [{ name, isInitial, isTerminal }], transitions: [{ index, from: [string], to, event, guarded, emits: [string] }], emits: [string], listens: [{ event, triggers }] }`, where `embeddedIn` names the parent states whose transitions show it `renders` says whether the trait paints a slot, `observer` marks the asking trait and, transitively, every trait that listens to an observer (a view that traced them would trace its own work), and `stepsIn` is `browser` or `server`, where a trace subscription of it runs (EXEC-DIST-14), and `instances` holds each running instance of it in the asking session with its current state. A session that has opened no page is a failure. With `{ mounted: true, guest }` (a handle `program/open` answered) it answers that guest's mounted orbital from the guest's own kernel, on the server where the guest was opened. With `{ guest }` alone it answers the program that guest was opened from, as the guest's kernel registered it, so an opener reads it by handle instead of holding a copy.",
       "module": "program",
       "visual": {
         "form": "actuator"
@@ -30401,11 +31400,20 @@
                   }
                 },
                 "open": true
-              }
+              },
+              "guest": "string",
+              "loaded": "boolean",
+              "mounted": "boolean"
             },
-            "open": true
+            "optional": [
+              "key",
+              "emit",
+              "guest",
+              "loaded",
+              "mounted"
+            ]
           },
-          "description": "Emit configuration ({ emit: { success, failure } })",
+          "description": "Emit configuration ({ emit: { success, failure } }) and the reflection: `loaded` (true: the program the kernel the step runs on loaded), `mounted` (true: the asking session's mounted orbital as a tree), `guest` (a handle program/open answered: that guest's program, or with `mounted` its mounted orbital)",
           "optional": true
         }
       ],
@@ -30492,6 +31500,10 @@
                           {
                             "kind": "literal",
                             "value": "derived-failed"
+                          },
+                          {
+                            "kind": "literal",
+                            "value": "undeclared-entity"
                           }
                         ]
                       },
@@ -30732,6 +31744,10 @@
                                 {
                                   "kind": "literal",
                                   "value": "derived-failed"
+                                },
+                                {
+                                  "kind": "literal",
+                                  "value": "undeclared-entity"
                                 }
                               ]
                             },
@@ -30934,6 +31950,10 @@
                                     {
                                       "kind": "literal",
                                       "value": "derived-failed"
+                                    },
+                                    {
+                                      "kind": "literal",
+                                      "value": "undeclared-entity"
                                     }
                                   ]
                                 },
@@ -31182,6 +32202,10 @@
                               {
                                 "kind": "literal",
                                 "value": "derived-failed"
+                              },
+                              {
+                                "kind": "literal",
+                                "value": "undeclared-entity"
                               }
                             ]
                           },
@@ -31320,7 +32344,7 @@
               "open": true
             }
           },
-          "description": "The transitions to play: `{ orbital, trait, from, event, payload, entity?, config?, identity?, now?, settleMs?, credentials?, answers? }` each. `answers` (replay only) is a list of `{ operator, ok }` or `{ operator, error: { kind, message } }`, the host's plain answers to the os asks and client host asks (any `runsOn: client` op, such as `audio/clock`) the request's cascade makes: an ask takes the first unused answer naming its operator and the kernel unwraps, mints and routes it as it does live (a deferring op's answer arrives as its completion once the dispatch ends; a client host ask's answer fires the ask's declared success route with the ok fields and `key`, or its failure route with `{ error, kind, key }`, as a browser host returns it); an answer no ask takes refuses the request"
+          "description": "The transitions to play: `{ orbital, trait, from, event, payload, entity?, config?, identity?, client?, now?, settleMs?, credentials?, answers? }` each. `client: true` plays the request as an outside client sends it: an event no client can produce and no declared external input is refused before admission, as the client channel refuses it (G-CROSS-959), and the result is `transitionFired` false with `failure` `not-client-sendable: <message>`. `answers` (replay only) is a list of `{ operator, ok }` or `{ operator, error: { kind, message } }`, the host's plain answers to the os asks and client host asks (any `runsOn: client` op, such as `audio/clock`) the request's cascade makes: an ask takes the first unused answer naming its operator and the kernel unwraps, mints and routes it as it does live (a deferring op's answer arrives as its completion once the dispatch ends; a client host ask's answer fires the ask's declared success route with the ok fields and `key`, or its failure route with `{ error, kind, key }`, as a browser host returns it); an answer no ask takes refuses the request"
         },
         {
           "name": "options",
@@ -31381,14 +32405,23 @@
               "kind": "object",
               "fields": {
                 "trait": "string",
-                "tick": "string"
-              }
+                "tick": "string",
+                "rows": {
+                  "kind": "array",
+                  "of": "string"
+                },
+                "session": "string"
+              },
+              "optional": [
+                "rows",
+                "session"
+              ]
             }
           }
         },
         "open": true
       },
-      "description": "Run one tick pass of the host now: every declared `[background]` tick that is due runs over its rows, as the host's own tick driver runs it (a tick that is not `[background]` runs only where a client mounts its trait, so a pass never fires one). The first pass of a host only captures its clock. Success carries `{ result: { ran: [{ trait, tick }] } }`, the ticks that ran, in order. For a server program answering a scheduler that wakes a host scaled to zero; who may ask is the program's own gate. With { guest } (a session program/open answered, with no host of its own) it runs one tick pass of that guest instead, on the asking step's clock: the guest's own clock finds the ticks due (the first pass only starts it), each runs over the guest's rows with its asks failing in place, and the answer is the guest's dispatch answer (states, outcomes, emitted, rendered) with ran; a hosted guest is ticked by its host (program/live { kind: \"guest\" }) and is refused.",
+      "description": "Run one tick pass of the host now: every declared `[background]` tick that is due runs over its rows, as the host's own tick driver runs it (a tick that is not `[background]` runs only where a client mounts its trait, so a pass never fires one). The first pass of a host only captures its clock. Success carries `{ result: { ran: [{ trait, tick }] } }`, the ticks that ran, in order. For a server program answering a scheduler that wakes a host scaled to zero; who may ask is the program's own gate. With { guest } (a session program/open answered, with no host of its own) it runs one tick pass of that guest instead, on the asking step's clock: the guest's own clock finds the ticks due (the first pass only starts it), each runs over the guest's rows with its asks failing in place, and the answer is the guest's dispatch answer (states, outcomes, emitted, rendered) with ran; a hosted guest is ticked by its host (program/live { kind: \"guest\" }) and is refused. With { guest, session } the pass runs in that client session (EXEC-DIST-9): an interval tick of a session trait steps that session's instance, and each outcome also carries `session` and `ownerId`. A deadline tick's due rows fire each in the session that armed it, whatever session the pass names (EXEC-TICK-9), one run per session; each `ran` row is `{ trait, tick, rows, session? }`, `rows` the rows it ran over (a deadline tick's due rows) and `session` the session it ran in when it has one.",
       "module": "program",
       "visual": {
         "form": "actuator"
@@ -31418,11 +32451,12 @@
                 },
                 "open": true
               },
-              "guest": "string"
+              "guest": "string",
+              "session": "string"
             },
             "open": true
           },
-          "description": "Emit configuration ({ emit: { success, failure } }); guest, a session program/open answered, ticks that guest instead",
+          "description": "Emit configuration ({ emit: { success, failure } }); guest, a session program/open answered, ticks that guest instead; session, a client session id, runs that guest's pass in it",
           "optional": true
         }
       ],
@@ -31536,7 +32570,7 @@
           }
         ]
       },
-      "description": "Validate a program (`.orb` IR) at the same 0-error / 0-warning bar as `program/eval`, without writing anything. Success always carries `{ valid, errors, warnings }`: `valid` is true only when both lists are empty, each finding is `{ code, message, path?, line?, column? }`. A `prior` program keeps ids stable, and `final` checks it as a finished app.",
+      "description": "Validate a program (`.orb` IR) at the same 0-error / 0-warning bar as `program/eval`, without writing anything. Success always carries `{ valid, errors, warnings }`: `valid` is true only when both lists are empty, each finding is `{ code, message, path?, line?, column? }`. A `prior` program keeps ids stable.",
       "module": "program",
       "visual": {
         "form": "actuator"
@@ -31604,7 +32638,7 @@
             },
             "open": true
           },
-          "description": "An optional prior program (`prior`) and `final` flag; or `{ report: true, path, final?, denyWarnings?, patterns?, services?, findings? }`: the report `orb validate --json` prints for the file at the absolute `path` (the program argument is not read); each of `findings` (a std lint's) joins the errors or warnings by its severity, positioned through the same source map; `{ report: true, path, catalogs: true, denyWarnings? }` answers the program's `ORB_I18N_*` catalog findings alone, as the full report carries them (the check for a change to catalogs only; takes no `final`, `patterns`, `services` or `findings`); `{ report: true, path, prepare: true, denyWarnings?, patterns?, services? }` answers the report without lint findings and holds the work up to them for the program's next report, which places the lint's `findings` in it while every file it read is unchanged (run it beside the lint; takes no `findings` or `catalogs`)",
+          "description": "An optional prior program (`prior`); or `{ report: true, path, denyWarnings?, patterns?, services?, findings? }`: the report `orb validate --json` prints for the file at the absolute `path` (the program argument is not read); each of `findings` (a std lint's) joins the errors or warnings by its severity, positioned through the same source map; `{ report: true, path, catalogs: true, denyWarnings? }` answers the program's `ORB_I18N_*` catalog findings alone, as the full report carries them (the check for a change to catalogs only; takes no `patterns`, `services` or `findings`); `{ report: true, path, prepare: true, denyWarnings?, patterns?, services? }` answers the report without lint findings and holds the work up to them for the program's next report, which places the lint's `findings` in it while every file it read is unchanged (run it beside the lint; takes no `findings` or `catalogs`)",
           "optional": true
         },
         {
@@ -31713,7 +32747,8 @@
           "fields": {
             "value": "string"
           }
-        }
+        },
+        "failure": "host-keyed"
       },
       "closedCall": {
         "intRange": {
@@ -31813,6 +32848,93 @@
       ],
       "docsSource": "generated"
     },
+    "row/fits": {
+      "category": "std-object",
+      "minArity": 2,
+      "maxArity": 2,
+      "returnType": {
+        "kind": "union",
+        "of": [
+          {
+            "kind": "object",
+            "fields": {
+              "fits": "boolean",
+              "misfits": {
+                "kind": "array",
+                "of": {
+                  "kind": "object",
+                  "fields": {
+                    "entity": "string",
+                    "field": "string",
+                    "reason": "string",
+                    "stored": {
+                      "kind": "union",
+                      "of": [
+                        "string",
+                        {
+                          "kind": "literal",
+                          "value": null
+                        }
+                      ]
+                    },
+                    "declared": {
+                      "kind": "union",
+                      "of": [
+                        "string",
+                        {
+                          "kind": "literal",
+                          "value": null
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "changed": {
+                "kind": "array",
+                "of": {
+                  "kind": "object",
+                  "fields": {
+                    "entity": "string",
+                    "field": "string",
+                    "from": "string",
+                    "to": "string"
+                  }
+                }
+              }
+            }
+          },
+          {
+            "kind": "literal",
+            "value": null
+          }
+        ]
+      },
+      "description": "Whether the persistent entities of the program text `declared` still fit the rows the store holds under the program text `stored` (the program the rows were written under), decided once in the kernel, which reads each program's orbital entities itself. Answers `{ fits, misfits: [{ entity, field, reason, stored, declared }], changed: [{ entity, field, from, to }] }`, `changed` every field of a persistent entity on both sides whose declared type or values changed, misfit or not (`from` and `to` its two declarations as JSON text): a misfit is a stored required field the declaration dropped (`removed`), a field whose stored type is not statically assignable to the declared one so a stored value may not fit (`retyped`; a widening such as int to number is not one), or a required field with no default the stored rows cannot hold (`added`); `stored` and `declared` are the field's two declarations as JSON text, null on the side that lacks it. An entity absent on either side, or not persistent on both, is not compared, and a dropped optional field is not a misfit. An absent operand is an absent result; text that is not a program is an error",
+      "module": "object",
+      "visual": {
+        "form": "block"
+      },
+      "failable": {},
+      "evaluation": "strict",
+      "pure": true,
+      "params": [
+        {
+          "name": "stored",
+          "type": "string",
+          "description": "The program text the stored rows were written under"
+        },
+        {
+          "name": "declared",
+          "type": "string",
+          "description": "The program text about to run on the store"
+        }
+      ],
+      "examples": [
+        "(row/fits @payload.stored @payload.declared) // => {\"fits\": true, \"misfits\": []}"
+      ],
+      "docsSource": "generated"
+    },
     "row/matches": {
       "category": "std-object",
       "minArity": 2,
@@ -31876,7 +32998,13 @@
       "visual": {
         "form": "block"
       },
+      "credentialSlots": [
+        {
+          "operand": 1
+        }
+      ],
       "evaluation": "strict",
+      "drawsEntropy": true,
       "params": [
         {
           "name": "key",
@@ -31951,7 +33079,13 @@
       "visual": {
         "form": "block"
       },
+      "credentialSlots": [
+        {
+          "operand": 1
+        }
+      ],
       "evaluation": "strict",
+      "drawsEntropy": true,
       "params": [
         {
           "name": "key",
@@ -32557,6 +33691,99 @@
       ],
       "examples": [
         "(spawn \"Bullet\" {\"x\":10,\"y\":20})"
+      ],
+      "docsSource": "generated"
+    },
+    "store/sample": {
+      "category": "std-program",
+      "minArity": 1,
+      "maxArity": 2,
+      "returnType": {
+        "kind": "object",
+        "fields": {
+          "cells": {
+            "kind": "array",
+            "of": {
+              "kind": "object",
+              "fields": {
+                "entity": "string",
+                "field": "string",
+                "value": {
+                  "kind": "union",
+                  "of": [
+                    {
+                      "kind": "union",
+                      "of": [
+                        "string",
+                        "number",
+                        "boolean"
+                      ]
+                    },
+                    {
+                      "kind": "literal",
+                      "value": null
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "description": "Read up to `limit` raw rows of a persisted entity through the app's store and answer the named `fields` of each as cells `{ entity, field, value }` (a field a row lacks is a null value). The read is raw: no `@read` policy, no row-shape check, no order, so a stored row that no longer fits its declaration is read, not refused. Only a program-session step may ask; a client session's step fails. The entity must be one of the program's persisted entities, otherwise the effect fails with a typed `unknown-entity` error in `errors`. Success carries `{ result: { cells }, text }`.",
+      "module": "program",
+      "visual": {
+        "form": "actuator"
+      },
+      "hasSideEffects": true,
+      "runsOn": "server",
+      "host": "program",
+      "params": [
+        {
+          "name": "request",
+          "type": {
+            "kind": "object",
+            "fields": {
+              "entity": "string",
+              "fields": {
+                "kind": "array",
+                "of": "string"
+              },
+              "limit": "number"
+            }
+          },
+          "description": "The persisted entity to sample, the fields to read of each row, and the most rows to read"
+        },
+        {
+          "name": "options",
+          "type": {
+            "kind": "object",
+            "fields": {
+              "key": "string",
+              "emit": {
+                "kind": "object",
+                "fields": {
+                  "success": {
+                    "kind": "eventKey"
+                  },
+                  "failure": {
+                    "kind": "eventKey"
+                  },
+                  "cancelled": {
+                    "kind": "eventKey"
+                  }
+                },
+                "open": true
+              }
+            },
+            "open": true
+          },
+          "description": "Emit configuration ({ emit: { success, failure } })",
+          "optional": true
+        }
+      ],
+      "examples": [
+        "(store/sample {\"entity\":\"Task\",\"fields\":[\"dueDate\"],\"limit\":50} {\"emit\":{\"success\":\"SAMPLED\",\"failure\":\"SAMPLE_REFUSED\"}})"
       ],
       "docsSource": "generated"
     },
@@ -33810,7 +35037,8 @@
           "fields": {
             "theme": "string"
           }
-        }
+        },
+        "failure": "kind"
       },
       "emitKeys": [
         "success",
@@ -33865,7 +35093,8 @@
           "fields": {
             "theme": "string"
           }
-        }
+        },
+        "failure": "kind"
       },
       "emitKeys": [
         "success",
@@ -35748,7 +36977,8 @@
             "returns": {
               "kind": "var",
               "name": "R"
-            }
+            },
+            "exact": true
           },
           "description": "The step (fn (node childResults) ...): one node and its children's results"
         },

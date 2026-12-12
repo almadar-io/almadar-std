@@ -1,15 +1,15 @@
 app std-rate-limiter-ip [
   version: "1.0.0",
-  description: "std-rate-limiter-ip — the per-client fixed-window rate limiter of the HTTP server, mirroring orbital-server RateWindows. Each client address ip on REQUEST { requestId, ip } has its own window {count, windowStart}: the first request opens it, the count rises per request, admitted while count <= limit (exactly limit admissions), then THROTTLED until a request arrives at or after windowStart plus windowSeconds, which opens a new window at that request (lazy roll from the clock at request time, no ticks). ADMITTED { remaining = limit - count floored at 0, resetIn = floor((window ms - elapsed ms) / 1000) } ; THROTTLED carries the same resetIn. A request with no ip, or a disabled limiter, is admitted without counting and with counted false (the Rust layer sends no ratelimit headers then). A client opening a window drops every other client whose window has passed (an expired window and none take the same branch), so the list holds only clients seen within one window. Defaults 300 requests per 900 s. Bound to spec/net/rate-limiter-ip.lolo and spec/net/rate-limit.goldens.json."
+  description: "std-rate-limiter-ip — the per-client fixed-window rate limiter of the HTTP server, mirroring orbital-server RateWindows. Each client address ip on REQUEST { requestId, ip } has its own window {count, windowStart, windowEnd}: the first request opens it, the count rises per request, admitted while count <= limit (exactly limit admissions), then THROTTLED until a request arrives at or after windowStart plus windowSeconds, which opens a new window at that request (lazy roll from the clock at request time, so the verdict never waits on the tick). ADMITTED { remaining = limit - count floored at 0, resetIn = floor((window ms - elapsed ms) / 1000) } ; THROTTLED carries the same resetIn. A request with no ip, or a disabled limiter, is admitted without counting and with counted false (the Rust layer sends no ratelimit headers then). Each client address is its own keyed row of RateClient (the composer keys REQUEST per ip, as std-http-server does with ip-<ip>), never an entry in a list every request scans: the row holds its count, windowStart and windowEnd, and a deadline tick at windowEnd (WINDOW_ENDED) writes them back to their defaults so the kernel drops the row; an uncounted request leaves its row at the defaults. The verdict echoes requestId, the asking request's key. Defaults 300 requests per 900 s. Bound to spec/net/rate-limiter-ip.lolo and spec/net/rate-limit.goldens.json."
 ]
 uses Spec from "almadar-std/rate-limiter-ip"
-
-type RateKey = { ip : string!, count : number!, windowStart : instant! }
 
 orbital RateClientOrbital {
   entity RateClient [runtime] {
     id : string
-    buckets : [RateKey] @description "One count and window start per client address seen within the last window, rolled lazily at the first request at or after start plus window; expired entries are dropped when any client opens a window." @synonyms "windows, per-ip counts, client buckets" = []
+    count : number @description "Requests counted in this client's open window; 0 while no window is open." = 0
+    windowStart : instant? @description "When this client's open window began; null while none is open." = null
+    windowEnd : instant? @description "When this client's open window ends and the row returns to its defaults; null while none is open." = null
   }
 
   trait RateKeyRateLimiter -> RateClient [client] {
@@ -17,17 +17,27 @@ orbital RateClientOrbital {
 
     state counting {
       INIT -> counting
-        (set @entity.buckets [])
       REQUEST -> counting when (not (and @config.enabled (!= (default @payload.ip "") "")))
         (emit ADMITTED { requestId: @payload.requestId, remaining: @config.requestsPerMinute, resetIn: @config.windowSeconds, limit: @config.requestsPerMinute, window: @config.windowSeconds, counted: false })
-      REQUEST -> counting when (and @config.enabled (!= (default @payload.ip "") "") (or (= (array/find @entity.buckets (fn b (= @b.ip @payload.ip))) null) (>= (time/diff (time/now) (object/get (array/find @entity.buckets (fn b (= @b.ip @payload.ip))) "windowStart") "ms") (* @config.windowSeconds 1000))))
-        (set @entity.buckets (array/append (array/filter @entity.buckets (fn b (and (!= @b.ip @payload.ip) (< (time/diff (time/now) @b.windowStart "ms") (* @config.windowSeconds 1000))))) { ip: @payload.ip, count: 1, windowStart: (time/now) }))
+      REQUEST -> counting when (and @config.enabled (!= (default @payload.ip "") "") (or (= @entity.windowStart null) (>= (time/diff (time/now) @entity.windowStart "ms") (* @config.windowSeconds 1000))))
+        (set @entity.count 1)
+        (set @entity.windowStart (time/now))
+        (set @entity.windowEnd (time/add (time/now) (* @config.windowSeconds 1000) "ms"))
         (emit ADMITTED { requestId: @payload.requestId, remaining: (- @config.requestsPerMinute 1), resetIn: @config.windowSeconds, limit: @config.requestsPerMinute, window: @config.windowSeconds })
-      REQUEST -> counting when (and @config.enabled (!= (default @payload.ip "") "") (not (or (= (array/find @entity.buckets (fn b (= @b.ip @payload.ip))) null) (>= (time/diff (time/now) (object/get (array/find @entity.buckets (fn b (= @b.ip @payload.ip))) "windowStart") "ms") (* @config.windowSeconds 1000)))) (< (object/get (array/find @entity.buckets (fn b (= @b.ip @payload.ip))) "count") @config.requestsPerMinute))
-        (set @entity.buckets (array/map @entity.buckets (fn b (if (= @b.ip @payload.ip) { ip: @b.ip, count: (+ @b.count 1), windowStart: @b.windowStart } @b))))
-        (emit ADMITTED { requestId: @payload.requestId, remaining: (- @config.requestsPerMinute (object/get (array/find @entity.buckets (fn b (= @b.ip @payload.ip))) "count")), resetIn: (math/floor (/ (- (* @config.windowSeconds 1000) (time/diff (time/now) (object/get (array/find @entity.buckets (fn b (= @b.ip @payload.ip))) "windowStart") "ms")) 1000)), limit: @config.requestsPerMinute, window: @config.windowSeconds })
-      REQUEST -> counting when (and @config.enabled (!= (default @payload.ip "") "") (not (or (= (array/find @entity.buckets (fn b (= @b.ip @payload.ip))) null) (>= (time/diff (time/now) (object/get (array/find @entity.buckets (fn b (= @b.ip @payload.ip))) "windowStart") "ms") (* @config.windowSeconds 1000)))) (>= (object/get (array/find @entity.buckets (fn b (= @b.ip @payload.ip))) "count") @config.requestsPerMinute))
-        (emit THROTTLED { requestId: @payload.requestId, resetIn: (math/floor (/ (- (* @config.windowSeconds 1000) (time/diff (time/now) (object/get (array/find @entity.buckets (fn b (= @b.ip @payload.ip))) "windowStart") "ms")) 1000)), limit: @config.requestsPerMinute, window: @config.windowSeconds })
+      REQUEST -> counting when (and @config.enabled (!= (default @payload.ip "") "") (!= @entity.windowStart null) (< (time/diff (time/now) @entity.windowStart "ms") (* @config.windowSeconds 1000)) (< @entity.count @config.requestsPerMinute))
+        (set @entity.count (+ @entity.count 1))
+        (emit ADMITTED { requestId: @payload.requestId, remaining: (- @config.requestsPerMinute @entity.count), resetIn: (math/floor (/ (- (* @config.windowSeconds 1000) (time/diff (time/now) @entity.windowStart "ms")) 1000)), limit: @config.requestsPerMinute, window: @config.windowSeconds })
+      REQUEST -> counting when (and @config.enabled (!= (default @payload.ip "") "") (!= @entity.windowStart null) (< (time/diff (time/now) @entity.windowStart "ms") (* @config.windowSeconds 1000)) (>= @entity.count @config.requestsPerMinute))
+        (emit THROTTLED { requestId: @payload.requestId, resetIn: (math/floor (/ (- (* @config.windowSeconds 1000) (time/diff (time/now) @entity.windowStart "ms")) 1000)), limit: @config.requestsPerMinute, window: @config.windowSeconds })
+      WINDOW_ENDED -> counting
+        (set @entity.count 0)
+        (set @entity.windowStart null)
+        (set @entity.windowEnd null)
+    }
+
+    ticks {
+      windowClose at @entity.windowEnd in counting [background]
+        (emit WINDOW_ENDED { key: (default @entity.id "") })
     }
 
     listens {
@@ -58,6 +68,9 @@ orbital RateClientOrbital {
       }
         @description "The request was throttled: seconds until this client's window resets."
         @tier "primary"
+      WINDOW_ENDED { key : string }
+        @description "Internal: this client's window has ended; its row returns to its defaults and is dropped."
+        @tier "internal"
     }
 
     config {

@@ -1,7 +1,7 @@
 app std-disk-board [
   version: "1.0.0",
-  exec: [exe, env ORB_BIN, "orb"],
-  env: ["ORB_BIN", "PATH", "HOME"],
+  exec: [env ORB_BIN, "orb"],
+  env: ["PATH", "HOME"],
   description: "std-disk-board — what fills this machine's disk, from `orb disk` (std-orb-disk), which owns the measuring and the safety rule. Opening the board scans the whole disk once with `<orb> disk --top --json` (a few minutes; the folders of at least the scan's min size, as a tree) and shows the volume's used, free and total space, a breadcrumb from the scanned folder to the folder in view, and that folder's subfolders largest first with their size and share of it. Clicking a row opens its card: Open shows its subfolders (when the scan listed any), Look inside scans just that folder again with the folderMin knob (`<orb> disk --top <folder> --min <folderMin> --json`), and Delete asks `<orb> disk --delete <folder> --json` first: a folder the safety rule refuses (anything but a folder at least two levels inside the home folder or inside /tmp) shows why, and an allowed one opens a confirm with its size; confirming runs `<orb> disk --delete <folder> --yes --json`, drops the folder and its subfolders from the tree, takes its size off every folder above it, shows the volume as df read it after, and notifies the space freed. Scan whole disk scans again. One orb command runs at a time; an answer that cannot be read shows its text as the error. The trait that runs the commands runs on the server only."
 ]
 ;; @capabilities "see the largest folders on this machine's disk, open any folder, look inside a folder, delete a folder inside the home folder or /tmp"
@@ -239,7 +239,7 @@ orbital DiskBoardOrbital {
         @tier "internal"
       ROW_PICKED { id : string!  row : DbTableRow! }
         @description "A folder row was clicked."
-      CRUMB_PICKED { label : string!  href : string  index : number! }
+      CRUMB_PICKED { label : string!  href : string!  index : number! }
         @description "A breadcrumb was clicked: show that folder."
     }
   }

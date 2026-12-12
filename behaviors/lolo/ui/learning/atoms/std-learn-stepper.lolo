@@ -289,7 +289,7 @@ orbital LearnStepperOrbital {
         (emit LEARN_STEPPER_SCENE { scene: @entity })
         (emit STEPPER_ADVANCED { cursorIndex: @entity.cursorIndex, activeFilter: @entity.activeFilter, currentLabel: @entity.narration })
 
-      FILTER_CATEGORY -> idle when (== @entity.active true)
+      FILTER_CATEGORY -> idle when (and (== @entity.active true) (validate/required ?category))
         (set @entity.activeFilter ?category)
         (let (
             (currentStage (if (>= @entity.cursorIndex 0) (array/nth @entity.stages @entity.cursorIndex) null))
@@ -572,7 +572,7 @@ orbital LearnStepperOrbital {
         @description "Previous was pressed (or the left arrow key)."
         @tier "presentation"
       FILTER_CATEGORY {
-        category : string
+        category : string!
       }
         @description "A category lens button was pressed."
         @tier "presentation"

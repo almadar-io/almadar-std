@@ -33,7 +33,7 @@ orbital OrbCircuitOrbital [fs: { cwd: "node_modules/@almadar/std/**": [read] }] 
     root : CircuitNode?
   }
 
-  trait OrbCircuit -> CircuitRun [optimistic] {
+  trait OrbCircuit -> CircuitRun {
     initial: idle
 
     state idle {
@@ -52,10 +52,10 @@ orbital OrbCircuitOrbital [fs: { cwd: "node_modules/@almadar/std/**": [read] }] 
         (emit CIRCUIT_FAILED { requestId: ?requestId, reason: "the operator table is still loading" })
       CIRCUIT_TABLE_FAILED -> idle
         (emit CIRCUIT_FAILED { requestId: @entity.requestId, reason: (str/concat "the operator table is not readable: " ?error) })
-      CIRCUIT_STD -> idle when (= (let ((man (json/parse (default (bytes/to-string @payload.data) "") CircuitManifest))) (if (= @man null) "" (let ((lang (object/get @man "orbLanguage"))) (if (= @lang null) "" (default (object/get @lang "operators") ""))))) "")
+      CIRCUIT_STD -> idle when (= (let ((man (json/parse (default (bytes/to-string @payload.value.data) "") CircuitManifest))) (if (= @man null) "" (let ((lang (object/get @man "orbLanguage"))) (if (= @lang null) "" (default (object/get @lang "operators") ""))))) "")
         (emit CIRCUIT_FAILED { requestId: @entity.requestId, reason: "the installed @almadar/std declares no orbLanguage operators" })
-      CIRCUIT_STD -> operators when (!= (let ((man (json/parse (default (bytes/to-string @payload.data) "") CircuitManifest))) (if (= @man null) "" (let ((lang (object/get @man "orbLanguage"))) (if (= @lang null) "" (default (object/get @lang "operators") ""))))) "")
-        (set @entity.operatorsPath (str/concat "node_modules/@almadar/std/" (let ((man (json/parse (default (bytes/to-string @payload.data) "") CircuitManifest))) (if (= @man null) "" (let ((lang (object/get @man "orbLanguage"))) (if (= @lang null) "" (default (object/get @lang "operators") "")))))))
+      CIRCUIT_STD -> operators when (!= (let ((man (json/parse (default (bytes/to-string @payload.value.data) "") CircuitManifest))) (if (= @man null) "" (let ((lang (object/get @man "orbLanguage"))) (if (= @lang null) "" (default (object/get @lang "operators") ""))))) "")
+        (set @entity.operatorsPath (str/concat "node_modules/@almadar/std/" (let ((man (json/parse (default (bytes/to-string @payload.value.data) "") CircuitManifest))) (if (= @man null) "" (let ((lang (object/get @man "orbLanguage"))) (if (= @lang null) "" (default (object/get @lang "operators") "")))))))
         (os/read-file { anchor: "cwd" path: @entity.operatorsPath } { key: "operators" emit: { success: CIRCUIT_OPERATORS, failure: CIRCUIT_TABLE_FAILED } })
     }
 
@@ -65,12 +65,12 @@ orbital OrbCircuitOrbital [fs: { cwd: "node_modules/@almadar/std/**": [read] }] 
         (emit CIRCUIT_FAILED { requestId: ?requestId, reason: "the operator table is still loading" })
       CIRCUIT_TABLE_FAILED -> idle
         (emit CIRCUIT_FAILED { requestId: @entity.requestId, reason: (str/concat "the operator table is not readable: " ?error) })
-      CIRCUIT_OPERATORS -> idle when (= (json/parse (default (bytes/to-string @payload.data) "") CircuitTable) null)
+      CIRCUIT_OPERATORS -> idle when (= (json/parse (default (bytes/to-string @payload.value.data) "") CircuitTable) null)
         (emit CIRCUIT_FAILED { requestId: @entity.requestId, reason: "the operator table is not valid JSON" })
-      CIRCUIT_OPERATORS -> ready when (!= (json/parse (default (bytes/to-string @payload.data) "") CircuitTable) null)
-        (set @entity.forms (let ((tbl (json/parse (default (bytes/to-string @payload.data) "") CircuitTable)))
+      CIRCUIT_OPERATORS -> ready when (!= (json/parse (default (bytes/to-string @payload.value.data) "") CircuitTable) null)
+        (set @entity.forms (let ((tbl (json/parse (default (bytes/to-string @payload.value.data) "") CircuitTable)))
           (default (object/fromEntries (array/map (object/entries (object/get @tbl "operators")) (fn e [(array/nth @e 0) (default (object/get (array/nth @e 1) "visual.form") "unknown")]))) {})))
-        (set @entity.infix (let ((tbl (json/parse (default (bytes/to-string @payload.data) "") CircuitTable)))
+        (set @entity.infix (let ((tbl (json/parse (default (bytes/to-string @payload.value.data) "") CircuitTable)))
           (array/map (array/filter (object/entries (object/get @tbl "operators")) (fn e (= (object/get (array/nth @e 1) "visual.infix") true))) (fn e (array/nth @e 0)))))
         (emit CIRCUIT_RUN {})
     }
@@ -198,10 +198,10 @@ orbital OrbCircuitOrbital [fs: { cwd: "node_modules/@almadar/std/**": [read] }] 
       CIRCUIT_DONE {}
         @description "Internal: answer the stored request."
         @tier "internal"
-      CIRCUIT_STD { data : bytes! }
+      CIRCUIT_STD { value : { data : bytes! }! }
         @description "Internal: the @almadar/std manifest."
         @tier "internal"
-      CIRCUIT_OPERATORS { data : bytes! }
+      CIRCUIT_OPERATORS { value : { data : bytes! }! }
         @description "Internal: the operator table file."
         @tier "internal"
       CIRCUIT_TABLE_FAILED { error : string! }

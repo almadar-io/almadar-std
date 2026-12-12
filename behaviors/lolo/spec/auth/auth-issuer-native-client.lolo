@@ -12,7 +12,30 @@ orbital Auth {
     id : string!
   }
 
-  trait GoogleBearer = Issuer.traits.GoogleBearer { }
+  trait NativeClientAsk -> NativeClientFixture {
+    initial: idle
+    state idle {
+      INIT -> idle
+      ASK -> idle
+        (emit VERIFY_ASK { requestId: ?requestId, authorization: ?authorization })
+    }
+    emits {
+      VERIFY_ASK { requestId : number?  authorization : string? }
+        @description "Ask the Google verifier to check one Authorization header."
+    }
+    listens {
+      ASK -> input { requestId : number?  authorization : string? }
+        @description "The test's own send: one Authorization header to verify."
+    }
+  }
+
+  trait GoogleBearer = Issuer.traits.GoogleBearer {
+    listens {
+      NativeClientAsk.VERIFY_ASK -> BEARER_VERIFY per (str/concat "bv-" (default @payload.requestId 0))
+      GoogleBearerKeys.BEARER_KEYS_GIVEN -> BEARER_KEYS_GIVEN per @payload.key
+    }
+  }
+  trait GoogleBearerKeys = Issuer.traits.GoogleBearerKeys { }
   trait GoogleHttp = Issuer.traits.GoogleHttp { }
   trait GoogleHttpFrame = Issuer.traits.GoogleHttpFrame { }
   trait GoogleX509 = Issuer.traits.GoogleX509 { }
@@ -22,5 +45,5 @@ orbital Auth {
     googleNativeClientIds : [string] = ["ios-cid"]
   }
 
-  page boot as AuthNativeClientStart -> GoogleBearer, GoogleHttp, GoogleHttpFrame, GoogleX509
+  page boot as AuthNativeClientStart -> NativeClientAsk, GoogleBearer, GoogleBearerKeys, GoogleHttp, GoogleHttpFrame, GoogleX509
 }

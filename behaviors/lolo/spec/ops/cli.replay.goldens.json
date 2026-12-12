@@ -12,7 +12,9 @@
           "event": "CLI_SPAWNED",
           "from": "running",
           "payload": {
-            "pid": 4242,
+            "value": {
+              "pid": 4242
+            },
             "key": "spawn"
           },
           "expect": {
@@ -38,9 +40,11 @@
           "event": "CLI_SPAWNED",
           "from": "running",
           "payload": {
-            "pid": 4242,
-            "stdout": 5,
-            "stderr": 6,
+            "value": {
+              "pid": 4242,
+              "stdout": 5,
+              "stderr": 6
+            },
             "key": "spawn"
           },
           "expect": {
@@ -81,8 +85,10 @@
             }
           },
           "payload": {
-            "code": 0,
-            "signal": 0,
+            "value": {
+              "code": 0,
+              "signal": 0
+            },
             "key": "wait"
           },
           "expect": {
@@ -176,9 +182,11 @@
           "event": "CLI_ERR_CHUNK",
           "from": "running",
           "payload": {
-            "data": "YQpiCmM=",
-            "eof": false,
-            "key": "err"
+            "key": "err",
+            "value": {
+              "data": "YQpiCmM=",
+              "eof": false
+            }
           },
           "entity": {
             "id": "c",
@@ -219,9 +227,11 @@
           "event": "CLI_OUT_CHUNK",
           "from": "running",
           "payload": {
-            "data": "ZAo=",
-            "eof": false,
-            "key": "out"
+            "key": "out",
+            "value": {
+              "data": "ZAo=",
+              "eof": false
+            }
           },
           "entity": {
             "id": "c",
@@ -261,9 +271,11 @@
           "event": "CLI_ERR_CHUNK",
           "from": "running",
           "payload": {
-            "data": "YWI=",
-            "eof": false,
-            "key": "err"
+            "key": "err",
+            "value": {
+              "data": "YWI=",
+              "eof": false
+            }
           },
           "entity": {
             "id": "c",
@@ -294,9 +306,11 @@
           "event": "CLI_ERR_CHUNK",
           "from": "running",
           "payload": {
-            "data": "",
-            "eof": true,
-            "key": "err"
+            "key": "err",
+            "value": {
+              "data": "",
+              "eof": true
+            }
           },
           "entity": {
             "id": "c",
@@ -349,6 +363,77 @@
             "state": "running",
             "neverEmits": [
               "CLI_LINES"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a broken pipe on stdin ends the write and the run goes on to close stdin, then read and wait",
+      "config": {
+        "stdio": "pipe"
+      },
+      "steps": [
+        {
+          "event": "CLI_STDIN_FAILED",
+          "from": "running",
+          "entity": {
+            "id": "r1",
+            "stage": "build",
+            "pid": 4242,
+            "outFd": 5,
+            "errFd": 6,
+            "inFd": 7
+          },
+          "payload": {
+            "error": "os/write: fd: Broken pipe (os error 32)",
+            "kind": "closed",
+            "key": "stdin"
+          },
+          "expect": {
+            "state": "running",
+            "effects": [
+              {
+                "type": "os/close",
+                "key": "close-in",
+                "optionsAt": 1
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: any other stdin write failure still fails the run",
+      "config": {
+        "stdio": "pipe"
+      },
+      "steps": [
+        {
+          "event": "CLI_STDIN_FAILED",
+          "from": "running",
+          "entity": {
+            "id": "r1",
+            "stage": "build",
+            "pid": 4242,
+            "outFd": 5,
+            "errFd": 6,
+            "inFd": 7
+          },
+          "payload": {
+            "error": "os/write: fd: no space",
+            "kind": "io",
+            "key": "stdin"
+          },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "CLI_HOST_FAILED",
+                "payload": {
+                  "error": "os/write: fd: no space"
+                }
+              }
             ]
           }
         }

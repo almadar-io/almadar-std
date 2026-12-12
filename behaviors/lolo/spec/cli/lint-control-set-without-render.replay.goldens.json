@@ -1,0 +1,533 @@
+{
+  "atom": "cli/atoms/std-orb-lint-control-set-without-render.lolo",
+  "trait": "OrbLintControlSetWithoutRender",
+  "note": "G-CROSS-699's prevention rung: a transition that sets the entity field a value control of the same trait shows, and renders nothing, leaves the control on its old paint. ORB_T_CONTROL_SET_WITHOUT_RENDER reds that trait. Controls: the same set in a transition that renders again, and the same set when the field is bound to a prop that is not a value control.",
+  "cases": [
+    {
+      "id": "a-transition-that-sets-a-field-a-select-shows-and-renders-nothing-is-reported",
+      "steps": [
+        {
+          "trait": "OrbLintControlSetWithoutRender",
+          "event": "PATTERNS_HEARD",
+          "from": "ready",
+          "payload": {"patterns": {"select": {"props": {"value": {"changedBy": ["onChange", "action"]}, "onChange": {"changedBy": []}}}, "typography": {"props": {"content": {"changedBy": []}}}}},
+          "expect": {"fired": true}
+        },
+        {
+          "trait": "OrbLintControlSetWithoutRender",
+          "event": "INDEX_HEARD",
+          "from": "ready",
+          "payload": {"scope": "", "heads": {"0-0": ["render-ui", "set"], "0-0-0": ["render-ui"], "0-0-1": ["set"]}, "roots": {}},
+          "expect": {"fired": true}
+        },
+        {
+          "trait": "OrbLintControlSetWithoutRender",
+          "event": "SITES_HEARD",
+          "from": "ready",
+          "payload": {
+            "scope": "",
+            "guardHeads": {},
+            "guardRoots": {},
+            "calls": {
+              "set": [{"path": "orbitals[0].traits[0].stateMachine.transitions[1].effects[0]", "node": ["set", "@entity.assignee", "@payload.who"], "at": 40}],
+              "render-ui": [{"path": "orbitals[0].traits[0].stateMachine.transitions[0].effects[0]", "node": ["render-ui", "main", {"type": "select", "value": "@entity.assignee", "onChange": "PICK"}], "at": 10}]
+            },
+            "trait": [],
+            "entity": [],
+            "controls": [{"k": "0-0-0", "field": "assignee", "prop": "value", "pattern": "select"}]
+          },
+          "expect": {"fired": true}
+        },
+        {
+          "trait": "OrbLintControlSetWithoutRender",
+          "event": "LINT_INPUT",
+          "from": "ready",
+          "payload": {
+            "file": "a.lolo",
+            "raw": "",
+            "latin": true,
+            "program": {"name": "app", "orbitals": [{"name": "A", "entity": {"name": "E", "fields": []}, "traits": [{"name": "Picker", "stateMachine": {"states": [{"name": "idle", "isInitial": true}], "transitions": [{"from": "idle", "to": "idle", "event": "INIT", "effects": [["render-ui", "main", {"type": "select", "value": "@entity.assignee", "onChange": "PICK"}]]}, {"from": "idle", "to": "idle", "event": "PICK", "effects": [["set", "@entity.assignee", "@payload.who"]]}]}}]}]},
+            "scope": ""
+          },
+          "expect": {"fired": true, "state": "ready", "emits": [{"event": "LINT_FINISH", "payload": {}}]}
+        },
+        {
+          "trait": "OrbLintControlSetWithoutRender",
+          "event": "LINT_FINISH",
+          "from": "ready",
+          "payload": {},
+          "expect": {"emits": [{"event": "LINT_FOUND", "payload": {"rule": "control-set-without-render", "findings": [{"code": "ORB_T_CONTROL_SET_WITHOUT_RENDER", "path": "orbitals.A.traits.Picker", "message": "Trait 'Picker' sets the entity field 'assignee' on PICK and renders nothing, but a control of the same trait shows that field as its value: the control keeps the old paint and snaps back", "suggestion": "Add a render-ui effect after the set in the PICK transition so the control draws the new value of 'assignee'", "severity": "error"}], "scope": ""}}]}
+        }
+      ]
+    },
+    {
+      "id": "control-a-transition-that-sets-the-field-and-renders-again-is-clean",
+      "steps": [
+        {
+          "trait": "OrbLintControlSetWithoutRender",
+          "event": "PATTERNS_HEARD",
+          "from": "ready",
+          "payload": {"patterns": {"select": {"props": {"value": {"changedBy": ["onChange", "action"]}, "onChange": {"changedBy": []}}}, "typography": {"props": {"content": {"changedBy": []}}}}},
+          "expect": {"fired": true}
+        },
+        {
+          "trait": "OrbLintControlSetWithoutRender",
+          "event": "INDEX_HEARD",
+          "from": "ready",
+          "payload": {"scope": "", "heads": {"0-0": ["render-ui", "set"], "0-0-0": ["render-ui"], "0-0-1": ["render-ui", "set"]}, "roots": {}},
+          "expect": {"fired": true}
+        },
+        {
+          "trait": "OrbLintControlSetWithoutRender",
+          "event": "SITES_HEARD",
+          "from": "ready",
+          "payload": {
+            "scope": "",
+            "guardHeads": {},
+            "guardRoots": {},
+            "calls": {
+              "set": [{"path": "orbitals[0].traits[0].stateMachine.transitions[1].effects[0]", "node": ["set", "@entity.assignee", "@payload.who"], "at": 40}],
+              "render-ui": [
+                {"path": "orbitals[0].traits[0].stateMachine.transitions[0].effects[0]", "node": ["render-ui", "main", {"type": "select", "value": "@entity.assignee", "onChange": "PICK"}], "at": 10},
+                {"path": "orbitals[0].traits[0].stateMachine.transitions[1].effects[1]", "node": ["render-ui", "main", {"type": "select", "value": "@entity.assignee", "onChange": "PICK"}], "at": 50}
+              ]
+            },
+            "trait": [],
+            "entity": [],
+            "controls": [{"k": "0-0-0", "field": "assignee", "prop": "value", "pattern": "select"}, {"k": "0-0-1", "field": "assignee", "prop": "value", "pattern": "select"}]
+          },
+          "expect": {"fired": true}
+        },
+        {
+          "trait": "OrbLintControlSetWithoutRender",
+          "event": "LINT_INPUT",
+          "from": "ready",
+          "payload": {
+            "file": "a.lolo",
+            "raw": "",
+            "latin": true,
+            "program": {"name": "app", "orbitals": [{"name": "A", "entity": {"name": "E", "fields": []}, "traits": [{"name": "Picker", "stateMachine": {"states": [{"name": "idle", "isInitial": true}], "transitions": [{"from": "idle", "to": "idle", "event": "INIT", "effects": [["render-ui", "main", {"type": "select", "value": "@entity.assignee", "onChange": "PICK"}]]}, {"from": "idle", "to": "idle", "event": "PICK", "effects": [["set", "@entity.assignee", "@payload.who"], ["render-ui", "main", {"type": "select", "value": "@entity.assignee", "onChange": "PICK"}]]}]}}]}]},
+            "scope": ""
+          },
+          "expect": {"fired": true, "state": "ready", "emits": [{"event": "LINT_FINISH", "payload": {}}]}
+        },
+        {
+          "trait": "OrbLintControlSetWithoutRender",
+          "event": "LINT_FINISH",
+          "from": "ready",
+          "payload": {},
+          "expect": {"emits": [{"event": "LINT_FOUND", "payload": {"rule": "control-set-without-render", "findings": [], "scope": ""}}]}
+        }
+      ]
+    },
+    {
+      "id": "control-a-set-of-a-field-bound-to-a-prop-that-is-not-a-value-control-is-clean",
+      "steps": [
+        {
+          "trait": "OrbLintControlSetWithoutRender",
+          "event": "PATTERNS_HEARD",
+          "from": "ready",
+          "payload": {"patterns": {"select": {"props": {"value": {"changedBy": ["onChange", "action"]}, "onChange": {"changedBy": []}}}, "typography": {"props": {"content": {"changedBy": []}}}}},
+          "expect": {"fired": true}
+        },
+        {
+          "trait": "OrbLintControlSetWithoutRender",
+          "event": "INDEX_HEARD",
+          "from": "ready",
+          "payload": {"scope": "", "heads": {"0-0": ["render-ui", "set"], "0-0-0": ["render-ui"], "0-0-1": ["set"]}, "roots": {}},
+          "expect": {"fired": true}
+        },
+        {
+          "trait": "OrbLintControlSetWithoutRender",
+          "event": "SITES_HEARD",
+          "from": "ready",
+          "payload": {
+            "scope": "",
+            "guardHeads": {},
+            "guardRoots": {},
+            "calls": {
+              "set": [{"path": "orbitals[0].traits[0].stateMachine.transitions[1].effects[0]", "node": ["set", "@entity.assignee", "@payload.who"], "at": 40}],
+              "render-ui": [{"path": "orbitals[0].traits[0].stateMachine.transitions[0].effects[0]", "node": ["render-ui", "main", {"type": "typography", "content": "@entity.assignee"}], "at": 10}]
+            },
+            "trait": [],
+            "entity": [],
+            "controls": [{"k": "0-0-0", "field": "assignee", "prop": "content", "pattern": "typography"}]
+          },
+          "expect": {"fired": true}
+        },
+        {
+          "trait": "OrbLintControlSetWithoutRender",
+          "event": "LINT_INPUT",
+          "from": "ready",
+          "payload": {
+            "file": "a.lolo",
+            "raw": "",
+            "latin": true,
+            "program": {"name": "app", "orbitals": [{"name": "A", "entity": {"name": "E", "fields": []}, "traits": [{"name": "Label", "stateMachine": {"states": [{"name": "idle", "isInitial": true}], "transitions": [{"from": "idle", "to": "idle", "event": "INIT", "effects": [["render-ui", "main", {"type": "typography", "content": "@entity.assignee"}]]}, {"from": "idle", "to": "idle", "event": "PICK", "effects": [["set", "@entity.assignee", "@payload.who"]]}]}}]}]},
+            "scope": ""
+          },
+          "expect": {"fired": true, "state": "ready", "emits": [{"event": "LINT_FINISH", "payload": {}}]}
+        },
+        {
+          "trait": "OrbLintControlSetWithoutRender",
+          "event": "LINT_FINISH",
+          "from": "ready",
+          "payload": {},
+          "expect": {"emits": [{"event": "LINT_FOUND", "payload": {"rule": "control-set-without-render", "findings": [], "scope": ""}}]}
+        }
+      ]
+    },
+    {
+      "id": "a-controls-own-change-event-writing-its-payload-value-into-the-bound-field-is-clean",
+      "steps": [
+        {
+          "trait": "OrbLintControlSetWithoutRender",
+          "event": "PATTERNS_HEARD",
+          "from": "ready",
+          "payload": {"patterns": {"select": {"props": {"value": {"changedBy": ["onChange", "action"]}, "onChange": {"changedBy": []}}}, "typography": {"props": {"content": {"changedBy": []}}}}},
+          "expect": {"fired": true}
+        },
+        {
+          "trait": "OrbLintControlSetWithoutRender",
+          "event": "INDEX_HEARD",
+          "from": "ready",
+          "payload": {"scope": "", "heads": {"0-0": ["render-ui", "set"], "0-0-0": ["render-ui"], "0-0-1": ["set"]}, "roots": {}},
+          "expect": {"fired": true}
+        },
+        {
+          "trait": "OrbLintControlSetWithoutRender",
+          "event": "SITES_HEARD",
+          "from": "ready",
+          "payload": {
+            "scope": "",
+            "guardHeads": {},
+            "guardRoots": {},
+            "calls": {
+              "set": [{"path": "orbitals[0].traits[0].stateMachine.transitions[1].effects[0]", "node": ["set", "@entity.assignee", "@payload.value"], "at": 40}],
+              "render-ui": [{"path": "orbitals[0].traits[0].stateMachine.transitions[0].effects[0]", "node": ["render-ui", "main", {"type": "select", "value": "@entity.assignee", "onChange": "PICK"}], "at": 10}]
+            },
+            "trait": [],
+            "entity": [],
+            "controls": [{"k": "0-0-0", "field": "assignee", "prop": "value", "pattern": "select", "events": {"value": "@entity.assignee", "onChange": "PICK", "type": "select"}}]
+          },
+          "expect": {"fired": true}
+        },
+        {
+          "trait": "OrbLintControlSetWithoutRender",
+          "event": "LINT_INPUT",
+          "from": "ready",
+          "payload": {
+            "file": "a.lolo",
+            "raw": "",
+            "latin": true,
+            "program": {"name": "app", "orbitals": [{"name": "A", "entity": {"name": "E", "fields": []}, "traits": [{"name": "Picker", "stateMachine": {"states": [{"name": "idle", "isInitial": true}], "transitions": [{"from": "idle", "to": "idle", "event": "INIT", "effects": [["render-ui", "main", {"type": "select", "value": "@entity.assignee", "onChange": "PICK"}]]}, {"from": "idle", "to": "idle", "event": "PICK", "effects": [["set", "@entity.assignee", "@payload.value"]]}]}}]}]},
+            "scope": ""
+          },
+          "expect": {"fired": true, "state": "ready", "emits": [{"event": "LINT_FINISH", "payload": {}}]}
+        },
+        {
+          "trait": "OrbLintControlSetWithoutRender",
+          "event": "LINT_FINISH",
+          "from": "ready",
+          "payload": {},
+          "expect": {"emits": [{"event": "LINT_FOUND", "payload": {"rule": "control-set-without-render", "findings": [], "scope": ""}}]}
+        }
+      ]
+    },
+    {
+      "id": "control-the-same-change-event-writing-a-constant-into-the-bound-field-is-reported",
+      "steps": [
+        {
+          "trait": "OrbLintControlSetWithoutRender",
+          "event": "PATTERNS_HEARD",
+          "from": "ready",
+          "payload": {"patterns": {"select": {"props": {"value": {"changedBy": ["onChange", "action"]}, "onChange": {"changedBy": []}}}, "typography": {"props": {"content": {"changedBy": []}}}}},
+          "expect": {"fired": true}
+        },
+        {
+          "trait": "OrbLintControlSetWithoutRender",
+          "event": "INDEX_HEARD",
+          "from": "ready",
+          "payload": {"scope": "", "heads": {"0-0": ["render-ui", "set"], "0-0-0": ["render-ui"], "0-0-1": ["set"]}, "roots": {}},
+          "expect": {"fired": true}
+        },
+        {
+          "trait": "OrbLintControlSetWithoutRender",
+          "event": "SITES_HEARD",
+          "from": "ready",
+          "payload": {
+            "scope": "",
+            "guardHeads": {},
+            "guardRoots": {},
+            "calls": {
+              "set": [{"path": "orbitals[0].traits[0].stateMachine.transitions[1].effects[0]", "node": ["set", "@entity.assignee", ""], "at": 40}],
+              "render-ui": [{"path": "orbitals[0].traits[0].stateMachine.transitions[0].effects[0]", "node": ["render-ui", "main", {"type": "select", "value": "@entity.assignee", "onChange": "PICK"}], "at": 10}]
+            },
+            "trait": [],
+            "entity": [],
+            "controls": [{"k": "0-0-0", "field": "assignee", "prop": "value", "pattern": "select", "events": {"value": "@entity.assignee", "onChange": "PICK", "type": "select"}}]
+          },
+          "expect": {"fired": true}
+        },
+        {
+          "trait": "OrbLintControlSetWithoutRender",
+          "event": "LINT_INPUT",
+          "from": "ready",
+          "payload": {
+            "file": "a.lolo",
+            "raw": "",
+            "latin": true,
+            "program": {"name": "app", "orbitals": [{"name": "A", "entity": {"name": "E", "fields": []}, "traits": [{"name": "Picker", "stateMachine": {"states": [{"name": "idle", "isInitial": true}], "transitions": [{"from": "idle", "to": "idle", "event": "INIT", "effects": [["render-ui", "main", {"type": "select", "value": "@entity.assignee", "onChange": "PICK"}]]}, {"from": "idle", "to": "idle", "event": "PICK", "effects": [["set", "@entity.assignee", ""]]}]}}]}]},
+            "scope": ""
+          },
+          "expect": {"fired": true, "state": "ready", "emits": [{"event": "LINT_FINISH", "payload": {}}]}
+        },
+        {
+          "trait": "OrbLintControlSetWithoutRender",
+          "event": "LINT_FINISH",
+          "from": "ready",
+          "payload": {},
+          "expect": {"emits": [{"event": "LINT_FOUND", "payload": {"rule": "control-set-without-render", "findings": [{"code": "ORB_T_CONTROL_SET_WITHOUT_RENDER", "path": "orbitals.A.traits.Picker", "message": "Trait 'Picker' sets the entity field 'assignee' on PICK and renders nothing, but a control of the same trait shows that field as its value: the control keeps the old paint and snaps back", "suggestion": "Add a render-ui effect after the set in the PICK transition so the control draws the new value of 'assignee'", "severity": "error"}], "scope": ""}}]}
+        }
+      ]
+    },
+    {
+      "id": "a-set-whose-trait-reaches-a-render-through-two-emits-is-clean",
+      "steps": [
+        {
+          "trait": "OrbLintControlSetWithoutRender",
+          "event": "PATTERNS_HEARD",
+          "from": "ready",
+          "payload": {"patterns": {"select": {"props": {"value": {"changedBy": ["onChange", "action"]}, "onChange": {"changedBy": []}}}, "typography": {"props": {"content": {"changedBy": []}}}}},
+          "expect": {"fired": true}
+        },
+        {
+          "trait": "OrbLintControlSetWithoutRender",
+          "event": "INDEX_HEARD",
+          "from": "ready",
+          "payload": {"scope": "", "heads": {"0-0": ["render-ui", "set", "emit"], "0-0-0": ["render-ui"], "0-0-1": ["set", "emit"], "0-0-2": ["emit"], "0-0-3": ["render-ui"]}, "roots": {}},
+          "expect": {"fired": true}
+        },
+        {
+          "trait": "OrbLintControlSetWithoutRender",
+          "event": "SITES_HEARD",
+          "from": "ready",
+          "payload": {
+            "scope": "",
+            "guardHeads": {},
+            "guardRoots": {},
+            "calls": {
+              "set": [{"path": "orbitals[0].traits[0].stateMachine.transitions[1].effects[0]", "node": ["set", "@entity.assignee", "@payload.who"], "at": 40}],
+              "emit": [
+                {"path": "orbitals[0].traits[0].stateMachine.transitions[1].effects[1]", "node": ["emit", "SUGGEST", {}], "at": 50},
+                {"path": "orbitals[0].traits[0].stateMachine.transitions[2].effects[0]", "node": ["emit", "PAINT", {}], "at": 60}
+              ],
+              "render-ui": [
+                {"path": "orbitals[0].traits[0].stateMachine.transitions[0].effects[0]", "node": ["render-ui", "main", {"type": "select", "value": "@entity.assignee", "onChange": "PICK"}], "at": 10},
+                {"path": "orbitals[0].traits[0].stateMachine.transitions[3].effects[0]", "node": ["render-ui", "main", {"type": "select", "value": "@entity.assignee", "onChange": "PICK"}], "at": 70}
+              ]
+            },
+            "trait": [],
+            "entity": [],
+            "controls": [{"k": "0-0-0", "field": "assignee", "prop": "value", "pattern": "select", "events": {"value": "@entity.assignee", "onChange": "PICK", "type": "select"}}, {"k": "0-0-3", "field": "assignee", "prop": "value", "pattern": "select", "events": {"value": "@entity.assignee", "onChange": "PICK", "type": "select"}}]
+          },
+          "expect": {"fired": true}
+        },
+        {
+          "trait": "OrbLintControlSetWithoutRender",
+          "event": "LINT_INPUT",
+          "from": "ready",
+          "payload": {
+            "file": "a.lolo",
+            "raw": "",
+            "latin": true,
+            "program": {"name": "app", "orbitals": [{"name": "A", "entity": {"name": "E", "fields": []}, "traits": [{"name": "Picker", "stateMachine": {"states": [{"name": "idle", "isInitial": true}], "transitions": [{"from": "idle", "to": "idle", "event": "INIT", "effects": [["render-ui", "main", {"type": "select", "value": "@entity.assignee", "onChange": "PICK"}]]}, {"from": "idle", "to": "idle", "event": "PICK", "effects": [["set", "@entity.assignee", "@payload.who"], ["emit", "SUGGEST", {}]]}, {"from": "idle", "to": "idle", "event": "SUGGEST", "effects": [["emit", "PAINT", {}]]}, {"from": "idle", "to": "idle", "event": "PAINT", "effects": [["render-ui", "main", {"type": "select", "value": "@entity.assignee", "onChange": "PICK"}]]}]}}]}]},
+            "scope": ""
+          },
+          "expect": {"fired": true, "state": "ready", "emits": [{"event": "LINT_FINISH", "payload": {}}]}
+        },
+        {
+          "trait": "OrbLintControlSetWithoutRender",
+          "event": "LINT_FINISH",
+          "from": "ready",
+          "payload": {},
+          "expect": {"emits": [{"event": "LINT_FOUND", "payload": {"rule": "control-set-without-render", "findings": [], "scope": ""}}]}
+        }
+      ]
+    },
+    {
+      "id": "control-a-set-whose-only-later-repaint-is-a-fetch-success-is-reported",
+      "steps": [
+        {
+          "trait": "OrbLintControlSetWithoutRender",
+          "event": "PATTERNS_HEARD",
+          "from": "ready",
+          "payload": {"patterns": {"select": {"props": {"value": {"changedBy": ["onChange", "action"]}, "onChange": {"changedBy": []}}}, "typography": {"props": {"content": {"changedBy": []}}}}},
+          "expect": {"fired": true}
+        },
+        {
+          "trait": "OrbLintControlSetWithoutRender",
+          "event": "INDEX_HEARD",
+          "from": "ready",
+          "payload": {"scope": "", "heads": {"0-0": ["render-ui", "set", "fetch"], "0-0-0": ["render-ui"], "0-0-1": ["set", "fetch"], "0-0-2": ["render-ui"]}, "roots": {}},
+          "expect": {"fired": true}
+        },
+        {
+          "trait": "OrbLintControlSetWithoutRender",
+          "event": "SITES_HEARD",
+          "from": "ready",
+          "payload": {
+            "scope": "",
+            "guardHeads": {},
+            "guardRoots": {},
+            "calls": {
+              "set": [{"path": "orbitals[0].traits[0].stateMachine.transitions[1].effects[0]", "node": ["set", "@entity.assignee", "@payload.who"], "at": 40}],
+              "render-ui": [
+                {"path": "orbitals[0].traits[0].stateMachine.transitions[0].effects[0]", "node": ["render-ui", "main", {"type": "select", "value": "@entity.assignee", "onChange": "PICK"}], "at": 10},
+                {"path": "orbitals[0].traits[0].stateMachine.transitions[2].effects[0]", "node": ["render-ui", "main", {"type": "select", "value": "@entity.assignee", "onChange": "PICK"}], "at": 60}
+              ]
+            },
+            "trait": [],
+            "entity": [],
+            "controls": [{"k": "0-0-0", "field": "assignee", "prop": "value", "pattern": "select", "events": {"value": "@entity.assignee", "onChange": "PICK", "type": "select"}}, {"k": "0-0-2", "field": "assignee", "prop": "value", "pattern": "select", "events": {"value": "@entity.assignee", "onChange": "PICK", "type": "select"}}]
+          },
+          "expect": {"fired": true}
+        },
+        {
+          "trait": "OrbLintControlSetWithoutRender",
+          "event": "LINT_INPUT",
+          "from": "ready",
+          "payload": {
+            "file": "a.lolo",
+            "raw": "",
+            "latin": true,
+            "program": {"name": "app", "orbitals": [{"name": "A", "entity": {"name": "E", "fields": []}, "traits": [{"name": "Picker", "stateMachine": {"states": [{"name": "idle", "isInitial": true}], "transitions": [{"from": "idle", "to": "idle", "event": "INIT", "effects": [["render-ui", "main", {"type": "select", "value": "@entity.assignee", "onChange": "PICK"}]]}, {"from": "idle", "to": "idle", "event": "PICK", "effects": [["set", "@entity.assignee", "@payload.who"], ["fetch", "/api/pick", {"emit": {"success": "PICKED"}}]]}, {"from": "idle", "to": "idle", "event": "PICKED", "effects": [["render-ui", "main", {"type": "select", "value": "@entity.assignee", "onChange": "PICK"}]]}]}}]}]},
+            "scope": ""
+          },
+          "expect": {"fired": true, "state": "ready", "emits": [{"event": "LINT_FINISH", "payload": {}}]}
+        },
+        {
+          "trait": "OrbLintControlSetWithoutRender",
+          "event": "LINT_FINISH",
+          "from": "ready",
+          "payload": {},
+          "expect": {"emits": [{"event": "LINT_FOUND", "payload": {"rule": "control-set-without-render", "findings": [{"code": "ORB_T_CONTROL_SET_WITHOUT_RENDER", "path": "orbitals.A.traits.Picker", "message": "Trait 'Picker' sets the entity field 'assignee' on PICK and renders nothing, but a control of the same trait shows that field as its value: the control keeps the old paint and snaps back", "suggestion": "Add a render-ui effect after the set in the PICK transition so the control draws the new value of 'assignee'", "severity": "error"}], "scope": ""}}]}
+        }
+      ]
+    },
+    {
+      "id": "a-change-event-writing-its-payload-value-through-a-default-is-clean",
+      "steps": [
+        {
+          "trait": "OrbLintControlSetWithoutRender",
+          "event": "PATTERNS_HEARD",
+          "from": "ready",
+          "payload": {"patterns": {"select": {"props": {"value": {"changedBy": ["onChange", "action"]}, "onChange": {"changedBy": []}}}, "typography": {"props": {"content": {"changedBy": []}}}}},
+          "expect": {"fired": true}
+        },
+        {
+          "trait": "OrbLintControlSetWithoutRender",
+          "event": "INDEX_HEARD",
+          "from": "ready",
+          "payload": {"scope": "", "heads": {"0-0": ["render-ui", "set"], "0-0-0": ["render-ui"], "0-0-1": ["set"]}, "roots": {}},
+          "expect": {"fired": true}
+        },
+        {
+          "trait": "OrbLintControlSetWithoutRender",
+          "event": "SITES_HEARD",
+          "from": "ready",
+          "payload": {
+            "scope": "",
+            "guardHeads": {},
+            "guardRoots": {},
+            "calls": {
+              "set": [{"path": "orbitals[0].traits[0].stateMachine.transitions[1].effects[0]", "node": ["set", "@entity.assignee", ["default", "@payload.value", ""]], "at": 40}],
+              "render-ui": [{"path": "orbitals[0].traits[0].stateMachine.transitions[0].effects[0]", "node": ["render-ui", "main", {"type": "select", "value": "@entity.assignee", "onChange": "PICK"}], "at": 10}]
+            },
+            "trait": [],
+            "entity": [],
+            "controls": [{"k": "0-0-0", "field": "assignee", "prop": "value", "pattern": "select", "events": {"value": "@entity.assignee", "onChange": "PICK", "type": "select"}}]
+          },
+          "expect": {"fired": true}
+        },
+        {
+          "trait": "OrbLintControlSetWithoutRender",
+          "event": "LINT_INPUT",
+          "from": "ready",
+          "payload": {
+            "file": "a.lolo",
+            "raw": "",
+            "latin": true,
+            "program": {"name": "app", "orbitals": [{"name": "A", "entity": {"name": "E", "fields": []}, "traits": [{"name": "Picker", "stateMachine": {"states": [{"name": "idle", "isInitial": true}], "transitions": [{"from": "idle", "to": "idle", "event": "INIT", "effects": [["render-ui", "main", {"type": "select", "value": "@entity.assignee", "onChange": "PICK"}]]}, {"from": "idle", "to": "idle", "event": "PICK", "effects": [["set", "@entity.assignee", ["default", "@payload.value", ""]]]}]}}]}]},
+            "scope": ""
+          },
+          "expect": {"fired": true, "state": "ready", "emits": [{"event": "LINT_FINISH", "payload": {}}]}
+        },
+        {
+          "trait": "OrbLintControlSetWithoutRender",
+          "event": "LINT_FINISH",
+          "from": "ready",
+          "payload": {},
+          "expect": {"emits": [{"event": "LINT_FOUND", "payload": {"rule": "control-set-without-render", "findings": [], "scope": ""}}]}
+        }
+      ]
+    },
+    {
+      "id": "control-a-change-event-writing-another-payload-field-through-a-default-is-reported",
+      "steps": [
+        {
+          "trait": "OrbLintControlSetWithoutRender",
+          "event": "PATTERNS_HEARD",
+          "from": "ready",
+          "payload": {"patterns": {"select": {"props": {"value": {"changedBy": ["onChange", "action"]}, "onChange": {"changedBy": []}}}, "typography": {"props": {"content": {"changedBy": []}}}}},
+          "expect": {"fired": true}
+        },
+        {
+          "trait": "OrbLintControlSetWithoutRender",
+          "event": "INDEX_HEARD",
+          "from": "ready",
+          "payload": {"scope": "", "heads": {"0-0": ["render-ui", "set"], "0-0-0": ["render-ui"], "0-0-1": ["set"]}, "roots": {}},
+          "expect": {"fired": true}
+        },
+        {
+          "trait": "OrbLintControlSetWithoutRender",
+          "event": "SITES_HEARD",
+          "from": "ready",
+          "payload": {
+            "scope": "",
+            "guardHeads": {},
+            "guardRoots": {},
+            "calls": {
+              "set": [{"path": "orbitals[0].traits[0].stateMachine.transitions[1].effects[0]", "node": ["set", "@entity.assignee", ["default", "@payload.who", ""]], "at": 40}],
+              "render-ui": [{"path": "orbitals[0].traits[0].stateMachine.transitions[0].effects[0]", "node": ["render-ui", "main", {"type": "select", "value": "@entity.assignee", "onChange": "PICK"}], "at": 10}]
+            },
+            "trait": [],
+            "entity": [],
+            "controls": [{"k": "0-0-0", "field": "assignee", "prop": "value", "pattern": "select", "events": {"value": "@entity.assignee", "onChange": "PICK", "type": "select"}}]
+          },
+          "expect": {"fired": true}
+        },
+        {
+          "trait": "OrbLintControlSetWithoutRender",
+          "event": "LINT_INPUT",
+          "from": "ready",
+          "payload": {
+            "file": "a.lolo",
+            "raw": "",
+            "latin": true,
+            "program": {"name": "app", "orbitals": [{"name": "A", "entity": {"name": "E", "fields": []}, "traits": [{"name": "Picker", "stateMachine": {"states": [{"name": "idle", "isInitial": true}], "transitions": [{"from": "idle", "to": "idle", "event": "INIT", "effects": [["render-ui", "main", {"type": "select", "value": "@entity.assignee", "onChange": "PICK"}]]}, {"from": "idle", "to": "idle", "event": "PICK", "effects": [["set", "@entity.assignee", ["default", "@payload.who", ""]]]}]}}]}]},
+            "scope": ""
+          },
+          "expect": {"fired": true, "state": "ready", "emits": [{"event": "LINT_FINISH", "payload": {}}]}
+        },
+        {
+          "trait": "OrbLintControlSetWithoutRender",
+          "event": "LINT_FINISH",
+          "from": "ready",
+          "payload": {},
+          "expect": {"emits": [{"event": "LINT_FOUND", "payload": {"rule": "control-set-without-render", "findings": [{"code": "ORB_T_CONTROL_SET_WITHOUT_RENDER", "path": "orbitals.A.traits.Picker", "message": "Trait 'Picker' sets the entity field 'assignee' on PICK and renders nothing, but a control of the same trait shows that field as its value: the control keeps the old paint and snaps back", "suggestion": "Add a render-ui effect after the set in the PICK transition so the control draws the new value of 'assignee'", "severity": "error"}], "scope": ""}}]}
+        }
+      ]
+    }
+  ]
+}

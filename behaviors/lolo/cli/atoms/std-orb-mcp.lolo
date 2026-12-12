@@ -159,7 +159,7 @@ orbital OrbMcpOrbital {
     }
   }
 
-  trait McpServer -> McpSession [optimistic] {
+  trait McpServer -> McpSession {
     initial: starting
 
     state starting {
@@ -185,17 +185,17 @@ orbital OrbMcpOrbital {
     state versioning {
       INIT -> versioning
       MCP_PATH_READ -> versioning
-        (os/spawn { anchor: "exe" } ["--version"] { cwd: null env: { PATH: (default @payload.value "") } stdin: "null" stdout: "pipe" stderr: "null" detached: false } { key: "spawn" emit: { success: MCP_SPAWNED, failure: MCP_START_FAILED } })
+        (os/spawn { anchor: "exe" } ["--version"] { cwd: null env: { PATH: (default @payload.value.value "") } stdin: "null" stdout: "pipe" stderr: "null" detached: false } { key: "spawn" emit: { success: MCP_SPAWNED, failure: MCP_START_FAILED } })
       MCP_START_FAILED -> starting
         (emit MCP_ANSWERED { status: 500, body: (str/concat "orb mcp: " (default @payload.error "")) })
-      MCP_SPAWNED -> versioning
-        (set @entity.pid @payload.pid)
-        (os/read @payload.stdout 4096 { key: "version" emit: { success: MCP_VERSION_TEXT, failure: MCP_START_FAILED } })
-      MCP_VERSION_TEXT -> versioning when (= (bytes/to-string @payload.data) null)
+      MCP_SPAWNED -> versioning when (!= ?value.stdout null)
+        (set @entity.pid @payload.value.pid)
+        (os/read @payload.value.stdout 4096 { key: "version" emit: { success: MCP_VERSION_TEXT, failure: MCP_START_FAILED } })
+      MCP_VERSION_TEXT -> versioning when (= (bytes/to-string @payload.value.data) null)
         (emit MCP_START_FAILED { error: "the host binary's --version answer is not text" })
-      MCP_VERSION_TEXT -> versioning when (!= (bytes/to-string @payload.data) null)
+      MCP_VERSION_TEXT -> versioning when (!= (bytes/to-string @payload.value.data) null)
         (os/wait @entity.pid { key: "wait" emit: { success: MCP_WAITED, failure: MCP_START_FAILED } })
-        (set @entity.reply (str/trim (default (bytes/to-string @payload.data) "")))
+        (set @entity.reply (str/trim (default (bytes/to-string @payload.value.data) "")))
       MCP_WAITED -> versioning when (= (str/replace-pattern @entity.reply "^orb [^ ]+ \\(language [^()]+\\)$" "") "")
         (emit MCP_VERSIONED { version: (str/replace-pattern (str/slice @entity.reply 4) " \\(language [^()]+\\)$" "") })
       MCP_WAITED -> starting when (!= (str/replace-pattern @entity.reply "^orb [^ ]+ \\(language [^()]+\\)$" "") "")
@@ -216,7 +216,7 @@ orbital OrbMcpOrbital {
     { name: "play" description: "Fire events through a program's state machines in the real kernel, in order. Each step names the `orbital`, the `trait`, the `from` state to start that trait in and the `event`, with an optional `payload`. Returns, per step, every trait that moved: the transition, the guards tried, the effects run and the events emitted, plus each trait's state after the step." inputSchema: { type: "object" properties: { path: { type: "string" } steps: { type: "array" items: { type: "object" properties: { orbital: { type: "string" } trait: { type: "string" } event: { type: "string" } payload: { type: "object" } from: { type: "string" } } required: ["orbital", "trait", "event", "from"] } } } required: ["path", "steps"] } }
     { name: "test" description: "The exhaustive walk: every transition of every trait, generated from the graph and played headlessly from the initial state. Returns passed/failed/skipped counts and each case's outcome; a failure names the state it expected and the one it got." inputSchema: { type: "object" properties: { path: { type: "string" } } required: ["path"] } }
     { name: "reference" description: "The language reference, generated from the compiler. With no `topic`: every construct, the vocabulary (keywords, tags, sigils, effects, types) and the validation-code topics. With a construct `topic` (e.g. `Trait`, `Entity`, `Listen`, `Page`): its description, its fields and real examples from the installed std. Also `vocabulary` and `codes/<category>` (every code with what it rejects)." inputSchema: { type: "object" properties: { topic: { type: "string" } } required: [] } }
-    { name: "evaluate" description: "Evaluate one S-expression (as JSON, e.g. ['+', 2, 3]) with the language's evaluator, with optional `entity` and `payload` bindings for @entity and @payload." inputSchema: { type: "object" properties: { expr: { description: "The S-expression as JSON" } entity: { type: "object" } payload: { type: "object" } } required: ["expr"] } }
+    { name: "evaluate" description: (quote "Evaluate one S-expression (as JSON, e.g. ['+', 2, 3]) with the language's evaluator, with optional `entity` and `payload` bindings for @entity and @payload.") inputSchema: { type: "object" properties: { expr: { description: "The S-expression as JSON" } entity: { type: "object" } payload: { type: "object" } } required: ["expr"] } }
         ])
         (emit MCP_LISTEN { })
       MCP_VERSIONED -> versioning when (!= @entity.program "")
@@ -234,13 +234,13 @@ orbital OrbMcpOrbital {
     { name: "play" description: "Fire events through a program's state machines in the real kernel, in order. Each step names the `orbital`, the `trait`, the `from` state to start that trait in and the `event`, with an optional `payload`. Returns, per step, every trait that moved: the transition, the guards tried, the effects run and the events emitted, plus each trait's state after the step." inputSchema: { type: "object" properties: { path: { type: "string" } steps: { type: "array" items: { type: "object" properties: { orbital: { type: "string" } trait: { type: "string" } event: { type: "string" } payload: { type: "object" } from: { type: "string" } } required: ["orbital", "trait", "event", "from"] } } } required: ["path", "steps"] } }
     { name: "test" description: "The exhaustive walk: every transition of every trait, generated from the graph and played headlessly from the initial state. Returns passed/failed/skipped counts and each case's outcome; a failure names the state it expected and the one it got." inputSchema: { type: "object" properties: { path: { type: "string" } } required: ["path"] } }
     { name: "reference" description: "The language reference, generated from the compiler. With no `topic`: every construct, the vocabulary (keywords, tags, sigils, effects, types) and the validation-code topics. With a construct `topic` (e.g. `Trait`, `Entity`, `Listen`, `Page`): its description, its fields and real examples from the installed std. Also `vocabulary` and `codes/<category>` (every code with what it rejects)." inputSchema: { type: "object" properties: { topic: { type: "string" } } required: [] } }
-    { name: "evaluate" description: "Evaluate one S-expression (as JSON, e.g. ['+', 2, 3]) with the language's evaluator, with optional `entity` and `payload` bindings for @entity and @payload." inputSchema: { type: "object" properties: { expr: { description: "The S-expression as JSON" } entity: { type: "object" } payload: { type: "object" } } required: ["expr"] } }
+    { name: "evaluate" description: (quote "Evaluate one S-expression (as JSON, e.g. ['+', 2, 3]) with the language's evaluator, with optional `entity` and `payload` bindings for @entity and @payload.") inputSchema: { type: "object" properties: { expr: { description: "The S-expression as JSON" } entity: { type: "object" } payload: { type: "object" } } required: ["expr"] } }
         ])
         (program/inputs { key: "inputs" emit: { success: MCP_INPUTS, failure: MCP_START_FAILED } })
-      MCP_INPUTS -> versioning when (= @payload.result null)
+      MCP_INPUTS -> versioning when (= @payload.value null)
         (emit MCP_START_FAILED { error: "program/inputs answered no result" })
-      MCP_INPUTS -> versioning when (!= @payload.result null)
-        (set @entity.hookNames (array/map (object/get (default @payload.result {}) "inputs" []) (fn i (object/get @i "event"))))
+      MCP_INPUTS -> versioning when (!= @payload.value null)
+        (set @entity.hookNames (array/map (object/get (default @payload.value {}) "inputs" []) (fn i (object/get @i "event"))))
         (emit MCP_LISTEN { })
       MCP_LISTEN -> serving
         (emit MCP_SERVE { name: "orb" version: @entity.version instructions: @entity.instructions tools: @entity.tools prompts: [{ name: "build" description: "Build an app in Orb, from finding behaviors to a program that validates 0/0" arguments: [{ name: "app" description: "What to build" required: false default: "the app the user asked for" }] text: (str/concat "Build {{app}} in Orb.\n\n" @entity.instructions) }] callable: @entity.hookNames })
@@ -276,24 +276,24 @@ orbital OrbMcpOrbital {
         (os/read-file { anchor: "cwd" path: (default (object/get @entity.args "path") "") } { key: "source" emit: { success: MCP_FILE, failure: MCP_TOOL_FAILED } })
       MCP_RUN -> working when (and (or (= @entity.tool "format") (= @entity.tool "play")) (os/path-is-absolute (default (object/get @entity.args "path") "")))
         (os/read-file (str/concat "/" (str/slice (default (object/get @entity.args "path") "") 1 (str/len (default (object/get @entity.args "path") "")))) { key: "source" emit: { success: MCP_FILE, failure: MCP_TOOL_FAILED } })
-      MCP_FILE -> working when (= (bytes/to-string @payload.data) null)
+      MCP_FILE -> working when (= (bytes/to-string @payload.value.data) null)
         (emit MCP_TOOL_FAILED { error: "the file is not text" })
-      MCP_FILE -> working when (and (!= (bytes/to-string @payload.data) null) (!= @entity.tool "format"))
-        (program/read (default (bytes/to-string @payload.data) "") { key: "program" emit: { success: MCP_PROGRAM, failure: MCP_TOOL_FAILED } })
-      MCP_FILE -> working when (and (!= (bytes/to-string @payload.data) null) (= @entity.tool "format"))
-        (program/print null { source: (default (bytes/to-string @payload.data) "") } { emit: { success: MCP_PRINTED, failure: MCP_TOOL_FAILED } })
+      MCP_FILE -> working when (and (!= (bytes/to-string @payload.value.data) null) (!= @entity.tool "format"))
+        (program/read (default (bytes/to-string @payload.value.data) "") { key: "program" emit: { success: MCP_PROGRAM, failure: MCP_TOOL_FAILED } })
+      MCP_FILE -> working when (and (!= (bytes/to-string @payload.value.data) null) (= @entity.tool "format"))
+        (program/print null { source: (default (bytes/to-string @payload.value.data) "") } { emit: { success: MCP_PRINTED, failure: MCP_TOOL_FAILED } })
       MCP_PROGRAM -> working when (= @entity.tool "play")
-        (program/step @payload.result (object/get @entity.args "steps") { emit: { success: MCP_PLAYED, failure: MCP_TOOL_FAILED } })
+        (program/step @payload.value (object/get @entity.args "steps") { emit: { success: MCP_PLAYED, failure: MCP_TOOL_FAILED } })
       MCP_PLAYED -> working
-        (emit MCP_TOOL_DONE { result: (as @payload.result McpJson) })
+        (emit MCP_TOOL_DONE { result: (as @payload.value McpJson) })
       MCP_PRINTED -> working when (!= (object/get @entity.args "write") true)
-        (emit MCP_TOOL_DONE { result: { source: @payload.result } })
+        (emit MCP_TOOL_DONE { result: { source: @payload.value } })
       MCP_PRINTED -> working when (and (= (object/get @entity.args "write") true) (not (os/path-is-absolute (default (object/get @entity.args "path") ""))))
-        (set @entity.source @payload.result)
-        (os/write-file { anchor: "cwd" path: (default (object/get @entity.args "path") "") } (bytes/from-string @payload.result) { key: "formatted" emit: { success: MCP_FORMAT_WRITTEN, failure: MCP_TOOL_FAILED } })
+        (set @entity.source @payload.value)
+        (os/write-file { anchor: "cwd" path: (default (object/get @entity.args "path") "") } (bytes/from-string @payload.value) { key: "formatted" emit: { success: MCP_FORMAT_WRITTEN, failure: MCP_TOOL_FAILED } })
       MCP_PRINTED -> working when (and (= (object/get @entity.args "write") true) (os/path-is-absolute (default (object/get @entity.args "path") "")))
-        (set @entity.source @payload.result)
-        (os/write-file (str/concat "/" (str/slice (default (object/get @entity.args "path") "") 1 (str/len (default (object/get @entity.args "path") "")))) (bytes/from-string @payload.result) { key: "formatted" emit: { success: MCP_FORMAT_WRITTEN, failure: MCP_TOOL_FAILED } })
+        (set @entity.source @payload.value)
+        (os/write-file (str/concat "/" (str/slice (default (object/get @entity.args "path") "") 1 (str/len (default (object/get @entity.args "path") "")))) (bytes/from-string @payload.value) { key: "formatted" emit: { success: MCP_FORMAT_WRITTEN, failure: MCP_TOOL_FAILED } })
       MCP_FORMAT_WRITTEN -> working
         (emit MCP_TOOL_DONE { result: { source: @entity.source } })
       MCP_RUN -> working when (array/includes ["validate", "describe_behavior", "read_behavior", "behaviors", "operators", "patterns", "reference"] @entity.tool)
@@ -325,7 +325,9 @@ orbital OrbMcpOrbital {
       MCP_TEST_ANSWERED -> working
         (let ((r (json/parse @payload.body McpJson))) (if (= @r null) (emit MCP_TOOL_FAILED { error: @payload.body }) (if (str/startsWith (str/trim @payload.body) "{") (emit MCP_TOOL_DONE { result: (default @r "") }) (emit MCP_TOOL_FAILED { error: @payload.body }))))
       MCP_RUN -> working when (array/includes @entity.hookNames @entity.tool)
-        (program/dispatch { inbound: @entity.tool body: (if (= (object/get @entity.args "body") null) "" (json/stringify (object/get @entity.args "body"))) headers: (default (object/get @entity.args "headers") (json/parse "{}" McpJson)) } { emit: { success: MCP_TOOL_DONE, failure: MCP_TOOL_FAILED } })
+        (program/dispatch { inbound: @entity.tool body: (if (= (object/get @entity.args "body") null) "" (json/stringify (object/get @entity.args "body"))) headers: (default (object/get @entity.args "headers") (json/parse "{}" McpJson)) } { emit: { success: MCP_HOOK_DONE, failure: MCP_TOOL_FAILED } })
+      MCP_HOOK_DONE -> working
+        (emit MCP_TOOL_DONE { result: (as @payload.value McpJson) })
       MCP_TOOL_DONE -> serving
       MCP_TOOL_FAILED -> serving
     }
@@ -374,23 +376,22 @@ orbital OrbMcpOrbital {
         @description "Internal: the installed @almadar/orb version is known."
         @tier "internal"
       MCP_PATH_READ {
-        value : string
+        value : { value : string }!
       }
         @description "os/getenv: the PATH the --version child is given."
         @tier "internal"
       MCP_SPAWNED {
-        pid : number!
-        stdout : number!
+        value : { pid : number!  stdout : number? }!
       }
         @description "os/spawn: the --version child."
         @tier "internal"
       MCP_VERSION_TEXT {
-        data : bytes!
+        value : { data : bytes! }!
       }
         @description "os/read: the child's stdout."
         @tier "internal"
       MCP_WAITED {
-        code : number
+        value : { code : number }!
       }
         @description "os/wait: the child ended."
         @tier "internal"
@@ -400,27 +401,32 @@ orbital OrbMcpOrbital {
         @description "os/read-file or os/stdin-read failed."
         @tier "internal"
       MCP_INPUTS {
-        result : McpInputsResult?
+        value : McpInputsResult?
       }
         @description "program/inputs: the hosted program's declared inputs."
         @tier "internal"
       MCP_FILE {
-        data : bytes!
+        value : { data : bytes! }!
       }
         @description "os/read-file: the tool's file."
         @tier "internal"
       MCP_PROGRAM {
-        result : SExpr!
+        value : SExpr!
       }
         @description "program/read's success."
         @tier "internal"
+      MCP_HOOK_DONE {
+        value : McpJson!
+      }
+        @description "program/dispatch's success for a hook tool."
+        @tier "internal"
       MCP_PRINTED {
-        result : string!
+        value : string!
       }
         @description "program/print's success."
         @tier "internal"
       MCP_FORMAT_WRITTEN {
-        bytes : number
+        value : { bytes : number }!
       }
         @description "os/write-file: the formatted file is rewritten."
         @tier "internal"
@@ -457,7 +463,7 @@ orbital OrbMcpOrbital {
         @description "Internal: run std-orb-eval for the evaluate tool."
         @tier "internal"
       MCP_PLAYED {
-        result : [McpPlayed]!
+        value : [McpPlayed]!
       }
         @description "Internal: program/step's success for the play tool."
         @tier "internal"
@@ -495,7 +501,7 @@ orbital OrbMcpOrbital {
       }
         @description "std-orb-eval's EXPR_EVAL_DONE."
       MCP_EVAL_FAILED {
-        error : string
+        error : string!
       }
         @description "std-orb-eval's EXPR_EVAL_FAILED."
       MCP_ARGS_DONE {

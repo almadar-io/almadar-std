@@ -6,6 +6,16 @@ type ProfitCostGroup = { group : string!, amount : number! }
 type ProfitRow = { group : string!, revenue : number!, laborCost : number!, otherCost : number!, profit : number!, marginPercent : number!, workedHours : number!, billableHours : number!, standardValue : number!, realizationRate : number!, utilization : number! }
 
 orbital ProfitabilityOrbital {
+  entity ProfitabilityRun [runtime] {
+    id : string!
+    key : string @description "The caller's key of the request in flight, echoed on its answer." = ""
+    scope : string @description "The scope value of the request in flight; blank = every row." = ""
+    periodStart : string @description "First date the request counts; blank = open." = ""
+    periodEnd : string @description "Last date the request counts; blank = open." = ""
+    periodEndBound : string @description "The last instant of periodEnd, so a date and an instant on that day both count." = ""
+    rows : [ProfitRow] @description "The groups computed so far." = []
+  }
+
   entity ProfitRevenueRecord [persistent: profit_revenue_records] {
     @create none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no creator of its own."
     @read none "The standalone placeholder for the revenue entity a caller binds; its rows are the caller's."
@@ -38,16 +48,6 @@ orbital ProfitabilityOrbital {
     group : string @description "What the cost is grouped by." = ""
     scope : string @description "What the cost is scoped to." = ""
     date : date @description "When the cost was incurred."
-  }
-
-  entity ProfitabilityRun [runtime] {
-    id : string!
-    key : string @description "The caller's key of the request in flight, echoed on its answer." = ""
-    scope : string @description "The scope value of the request in flight; blank = every row." = ""
-    periodStart : string @description "First date the request counts; blank = open." = ""
-    periodEnd : string @description "Last date the request counts; blank = open." = ""
-    periodEndBound : string @description "The last instant of periodEnd, so a date and an instant on that day both count." = ""
-    rows : [ProfitRow] @description "The groups computed so far." = []
   }
 
   entity ProfitCostRun [runtime] {
@@ -269,7 +269,7 @@ orbital ProfitabilityOrbital {
         @tier "internal"
       PROFITABILITY_COSTS_FAILED {
         key : string!
-        code : "over-cap" | "read"
+        code : "over-cap" | "read"!
         error : string!
       }
         @tier "internal"
@@ -403,7 +403,7 @@ orbital ProfitabilityOrbital {
         @tier "internal"
       PROFITABILITY_COSTS_FAILED -> external {
         key : string!
-        code : "over-cap" | "read"
+        code : "over-cap" | "read"!
         error : string!
       }
         @tier "internal"

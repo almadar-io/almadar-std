@@ -1,0 +1,158 @@
+app std-rasm-annotated-media [
+  version: "0.1.0",
+  description: "std-rasm-annotated-media — a picture that reviewers comment on in place, on the Rasm canvas: the `src` picture contained in the placed rect with a numbered round pin at each declared fraction position; a release over the picture emits the place event with { x, y } as fractions of the rect (to ask for a new comment there), and a release over a pin (when selectable) makes it active and emits the pin select event. Video timestamps, live content, the draft slot and children are not covered. Looks annotated-media/media/idle, annotated-media/pin/idle and annotated-media/pin/active."
+]
+
+type RasmRect = { x : number!, y : number!, w : number!, h : number! }
+type RasmPlaced = { id : string!, rect : RasmRect!, rotate : number }
+type RasmCorners = { radius : [number]!, kind : "round" | "bevel" | "notch" | "scoop" }
+type RasmSpring = { stiffness : number!, damping : number! }
+type RasmMaterial = { wgsl : string!, params : [number]!, live : boolean! }
+type RasmShadow = { color : string!, blur : number!, offsetX : number, offsetY : number }
+type RasmKeyframe = { at : number!, opacity : number, offsetY : number }
+type RasmAnimation = { durationMs : number!, loop : boolean!, keyframes : [RasmKeyframe]! }
+type RasmText = { id : string!, key : MessageKey!, x : number!, y : number!, z : number!, align : string!, baseline : string!, color : string?, font : string?, spring : RasmSpring?, width : number?, wrap : boolean?, measure : boolean?, role : string?, animation : RasmAnimation? }
+type RasmLook = { fill : string, stroke : string, strokeWidth : number, corners : RasmCorners, shadow : RasmShadow, material : RasmMaterial, textColor : string, font : string, spring : RasmSpring, decor : string }
+type RasmPin = { id : string!, x : number!, y : number!, number : string! }
+
+orbital RasmAnnotatedMediaOrbital {
+  entity RasmAnnotatedMediaRun [runtime] {
+    id : string!
+    looks : Map string RasmLook @description "The announced look table." = {}
+    rect : RasmRect? @description "The rect RASM_PLACE gave this control, null until placed." = null
+    dir : "ltr" | "rtl" @description "The reading direction the surface announced." = "ltr"
+    active : string @description "The id of the active pin." = ""
+    paints : number @description "Counts paints, so each paint in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
+  }
+
+  trait RasmAnnotatedMedia -> RasmAnnotatedMediaRun [client] {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+        (set @entity.active @config.activePinId)
+      RASM_THEME -> ready
+        (set @entity.looks ?looks)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit ANNOTATED_MEDIA_PAINT { n: @entity.paints })
+      RASM_DIRECTION -> ready
+        (set @entity.dir ?direction)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit ANNOTATED_MEDIA_PAINT { n: @entity.paints })
+      RASM_PLACE -> ready when (array/some ?placed (fn p (= @p.id @config.id)))
+        (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) null @mine.rect)))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit ANNOTATED_MEDIA_PAINT { n: @entity.paints })
+      RASM_POINTER -> ready when (and (= ?kind "up") @config.placing (= ?id (str/concat @config.id ":media")) (!= @entity.rect null) (> @entity.rect.w 0) (> @entity.rect.h 0))
+        (emit @config.placeEvent { x: (math/clamp (default (/ (- ?x @entity.rect.x) @entity.rect.w) 0) 0 1), y: (math/clamp (default (/ (- ?y @entity.rect.y) @entity.rect.h) 0) 0 1) })
+      RASM_POINTER -> ready when (and (= ?kind "up") @config.selectable (array/some @config.pins (fn p (= (str/concat @config.id ":pin:" @p.id) ?id))))
+        (let ((p (default (array/find @config.pins (fn q (= (str/concat @config.id ":pin:" @q.id) ?id))) { id: "", x: 0, y: 0, number: "" })))
+          (do
+            (set @entity.active @p.id)
+            (emit @config.pinSelectEvent { id: @p.id }
+            )
+            (set @entity.paints (+ @entity.paints 1))
+            (emit ANNOTATED_MEDIA_PAINT { n: @entity.paints })
+))
+      ANNOTATED_MEDIA_PAINT -> ready when (!= @entity.rect null)
+        (let ((r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 })) (md (default (object/get @entity.looks "annotated-media/media/idle" null) {})) (pn (default (object/get @entity.looks "annotated-media/pin/idle" null) {})) (pa (default (object/get @entity.looks "annotated-media/pin/active" null) {})) (tt : MessageKey? @config.title))
+          (emit RASM_PAINT {
+            id: @config.id,
+            z: @config.z,
+            texts: (if (!= @tt null) [{ id: (str/concat @config.id ":title"), key: @tt, x: @r.x, y: @r.y, z: @config.z, align: "left", baseline: "top", color: "transparent", font: "400 1px body" }] []),
+            nodes: (array/concat
+              [{ type: draw-shape, id: (str/concat @config.id ":media"), shape: rect, anchor: "top-left", position: { x: @r.x, y: @r.y, z: @config.z }, width: @r.w, height: @r.h, fill: @md.fill, corners: @md.corners, hit: @config.placing, semantic: (if @config.placing { role: "button", labelledBy: (str/concat @config.id ":title"), disabled: false, focused: false } null) }]
+              (if (!= @config.src "") [{ type: draw-sprite, id: (str/concat @config.id ":picture"), asset: { url: @config.src }, fit: "contain", anchor: "top-left", position: { x: @r.x, y: @r.y, z: (+ @config.z 1) }, width: @r.w, height: @r.h }] [])
+              (array/flatten (array/map @config.pins (fn p (let ((on (= @p.id @entity.active)) (px (+ @r.x (* @r.w @p.x))) (py (+ @r.y (* @r.h @p.y)))) [{ type: draw-shape, id: (str/concat @config.id ":pin:" @p.id), shape: ellipse, anchor: "top-left", position: { x: (- @px (/ @config.pinSize 2)), y: (- @py (/ @config.pinSize 2)), z: (+ @config.z 2) }, width: @config.pinSize, height: @config.pinSize, fill: (if @on @pa.fill @pn.fill), stroke: (if @on @pa.stroke @pn.stroke), strokeWidth: @pn.strokeWidth, spring: @pn.spring, hit: @config.selectable, semantic: { role: "button", labelledBy: (str/concat @config.id ":pin:" @p.id ":number"), disabled: false, focused: false } } { type: draw-text, id: (str/concat @config.id ":pin:" @p.id ":number"), text: @p.number, anchor: "top-left", position: { x: @px, y: @py, z: (+ @config.z 3) }, align: "center", baseline: "middle", color: (if @on @pa.textColor @pn.textColor), font: @pn.font, hit: false }])))))
+          }))
+      ANNOTATED_MEDIA_PAINT -> ready when (= @entity.rect null)
+    }
+
+    emits {
+      ANNOTATED_MEDIA_PAINT -> internal {
+        n : number!
+      }
+        @description "Repaint from the stored rect, looks and state."
+        @tier "internal"
+      RASM_PAINT -> external {
+        id : string!
+        z : number!
+        nodes : [node]!
+        texts : [RasmText]!
+      }
+        @description "The control's drawables and texts for the surface to collect."
+        @tier "primary"
+      @config.placeEvent -> external {
+        x : number!
+        y : number!
+      }
+        @description "The picture was released over; the payload is { x, y } as fractions."
+        @tier "domain"
+      @config.pinSelectEvent -> external {
+        id : string!
+      }
+        @description "A pin was released over; the payload is { id }."
+        @tier "domain"
+    }
+
+    listens {
+      RASM_THEME { name : string!  looks : Map string RasmLook! }
+        @description "Store the looks and repaint."
+      RASM_DIRECTION { direction : "ltr" | "rtl"! }
+        @description "The reading direction; the layout mirrors under rtl."
+      RASM_PLACE { placed : [RasmPlaced]!  n : number }
+        @description "Take the control's rect when it is placed."
+      RASM_POINTER { kind : "down" | "up" | "enter" | "leave" | "move"!  id : string!  x : number!  y : number! }
+        @description "A release over the picture or a pin."
+    }
+
+    config {
+      id : string = "annotated-media"
+        @label "Id"
+        @description "The control's RASM_PLACE key and paint id."
+        @tier "presentation"
+      z : number = 0
+        @label "Z"
+        @description "Paint order on the surface."
+        @tier "presentation"
+      src : string = ""
+        @label "Source"
+        @description "The URL of the picture the canvas fetches. Video and live content are not painted."
+        @tier "domain"
+      title : MessageKey? = null
+        @label "Title"
+        @description "The catalog key of the media's text alternative; null leaves it unnamed."
+        @tier "domain"
+      pins : [RasmPin] = []
+        @label "Pins"
+        @description "The comment pins: id, a position as fractions of the picture (x and y, 0 to 1) and the number shown in the pin."
+        @tier "domain"
+      activePinId : string = ""
+        @label "Active pin"
+        @description "The id of the pin painted in the active look before any pin release."
+        @tier "domain"
+      placing : boolean = true
+        @label "Placing"
+        @description "On, a release over the picture emits the place event with the spot; off, the picture takes no pointer."
+        @tier "presentation"
+      selectable : boolean = false
+        @label "Selectable"
+        @description "On, a release over a pin makes it active and emits the pin select event."
+        @tier "presentation"
+      placeEvent : event = ANNOTATED_MEDIA_PLACE
+        @label "Place event"
+        @description "The event emitted with { x, y } (fractions of the picture) when a release over the picture asks for a new pin."
+        @tier "domain"
+      pinSelectEvent : event = ANNOTATED_MEDIA_PIN
+        @label "Pin select event"
+        @description "The event emitted with { id } when a pin is released over."
+        @tier "domain"
+      pinSize : number = 24
+        @label "Pin size"
+        @description "The diameter of a pin in px."
+        @tier "presentation"
+    }
+  }
+
+  page boot as RasmAnnotatedMediaStart -> RasmAnnotatedMedia
+}

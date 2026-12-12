@@ -40,7 +40,7 @@ orbital OrbLintFieldPathOrbital {
     findings : [OrbFinding] = []
   }
 
-  trait OrbLintFieldPath -> OrbLintFieldPathRun [optimistic] {
+  trait OrbLintFieldPath -> OrbLintFieldPathRun {
     initial: ready
 
     state ready {
@@ -115,9 +115,9 @@ orbital OrbLintFieldPathOrbital {
             ls: (object/get @nr "nd"), la: (object/get @nr "nd"), mp: (object/get @nr "nd"), lm: (object/get @nr "nd") })
         @nr)))) RuVal)))
                                   (if (= @fr null) []
-                                    (array/map (object/get @fr "nd") (fn h { code: @config.codes.ruiInvalidFieldPath.code, path: (str/concat "orbitals[" @oi " (" (object/get @orb "name" "") ")].traits[" @tj " (" (object/get @td "name" "") ")].stateMachine.transitions[" @ti "].effects[" @ej "][2]" (object/get @h "p")), message: (object/get @h "m"), suggestion: (object/get @h "s"), severity: "error" }))))
+                                    (array/map (object/get @fr "nd") (fn h (let ((f : OrbFinding { code: @config.codes.ruiInvalidFieldPath.code, path: (str/concat "orbitals[" @oi " (" (object/get @orb "name" "") ")].traits[" @tj " (" (object/get @td "name" "") ")].stateMachine.transitions[" @ti "].effects[" @ej "][2]" (object/get @h "p")), message: (object/get @h "m"), suggestion: (object/get @h "s"), severity: "error" })) @f)))))
                                 []))))))))))))))))))))
-[{ code: @config.codes.lintIndexMissing.code, path: "", message: "the lint input arrived without LINT_UNITS or LINT_ENTITIES, so this rule cannot check the program", suggestion: "std-orb-lint-input sends LINT_UNITS and LINT_ENTITIES before LINT_INPUT; this rule did not hear both", severity: "error" }]))
+(let ((f : OrbFinding { code: @config.codes.lintIndexMissing.code, path: "", message: "the lint input arrived without LINT_UNITS or LINT_ENTITIES, so this rule cannot check the program", suggestion: "std-orb-lint-input sends LINT_UNITS and LINT_ENTITIES before LINT_INPUT; this rule did not hear both", severity: "error" })) [@f])))
         (set @entity.unitsHeard false)
         (set @entity.entsHeard false)
         (emit LINT_FINISH { })

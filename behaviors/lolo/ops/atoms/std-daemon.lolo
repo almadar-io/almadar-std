@@ -19,7 +19,7 @@ orbital DaemonOrbital {
     deadline : instant? @description "When waiting for the ready port gives up; null while idle." = null
   }
 
-  trait Daemon -> @rebindable DaemonProcess [optimistic] {
+  trait Daemon -> @rebindable DaemonProcess {
     initial: idle
 
     state idle {
@@ -50,11 +50,11 @@ orbital DaemonOrbital {
       DAEMON_PORT_UP -> running when (not @entity.spawned)
         (set @entity.reused true)
         (set @entity.pollDueAt null)
-        (os/close @payload.sock { emit: { failure: DAEMON_HOST_FAILED } })
+        (os/close @payload.value.sock { emit: { failure: DAEMON_HOST_FAILED } })
         (emit DAEMON_READY { pid: 0 reused: true })
       DAEMON_PORT_UP -> running when @entity.spawned
         (set @entity.pollDueAt null)
-        (os/close @payload.sock { emit: { failure: DAEMON_HOST_FAILED } })
+        (os/close @payload.value.sock { emit: { failure: DAEMON_HOST_FAILED } })
         (emit DAEMON_READY { pid: @entity.pid reused: false })
       DAEMON_PORT_DOWN -> starting when (not @entity.spawned)
         (emit DAEMON_SPAWN_NEXT { })
@@ -70,7 +70,7 @@ orbital DaemonOrbital {
       DAEMON_SPAWN_NEXT -> idle when (== (if (>= @entity.cmdCursor 0) (array/nth @config.commands @entity.cmdCursor) null) null)
         (emit DAEMON_FAILED { code: "daemon_spawn_failed" message: "no command to start" })
       DAEMON_SPAWNED -> starting
-        (set @entity.pid @payload.pid)
+        (set @entity.pid @payload.value.pid)
         (set @entity.spawned true)
         (set @entity.deadline (time/add @now @config.readyTimeoutMs "ms"))
         (set @entity.pollDueAt (time/add @now @config.pollMs "ms"))
@@ -139,7 +139,7 @@ orbital DaemonOrbital {
         @description "Internal: spawn the candidate command at the cursor."
         @tier "internal"
       DAEMON_PORT_UP -> internal {
-        sock : number!
+        value : { sock : number! }!
       }
         @description "Internal: the ready port accepted a connection."
         @tier "internal"
@@ -150,7 +150,7 @@ orbital DaemonOrbital {
         @description "Internal: the ready port refused a connection."
         @tier "internal"
       DAEMON_SPAWNED -> internal {
-        pid : number!
+        value : { pid : number! }!
       }
         @description "Internal: the detached child started."
         @tier "internal"

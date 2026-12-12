@@ -25,7 +25,7 @@ orbital RelatedItemOrbital {
 
   entity RelatedItem [persistent: relateditems] {
     @create none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no creator of its own."
-    @read none "This program declares no identity entity, so it has no signed-in viewer to scope reads to: every visitor may read these rows."
+    @read (or (= @user.roster false) (!= @user.role "anonymous"))
     id : string!
     name : string @description "The identifier or designation for the related item." @synonyms "title, label, identifier"
     page : number @intrinsic @description "The page the list shows." = 1
@@ -301,7 +301,7 @@ orbital RelatedItemOrbital {
         @label "Which field labels each related row?"
         @description "Name of the field on the (rebound) related row rendered as the row label and carried as SELECT_RELATED's name — set it to `title` (etc.) whenever the bound entity labels rows differently. The rows are mapped through this at render time, because a trait-level `fields {}` rename is declaration-only on the runtime path and every populated row used to render a blank label."
         @tier "presentation"
-      relationField : field @entity
+      relationField : (field @entity)?
         @label "Relation field"
         @description "RelatedItem field compared against SHOW_RELATED's key to scope the fetch to one parent document; unset renders the full unfiltered collection (default)."
         @tier "domain"

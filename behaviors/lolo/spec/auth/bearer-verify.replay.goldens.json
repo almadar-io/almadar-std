@@ -1,1021 +1,926 @@
 {
-  "atom": "auth/atoms/std-bearer-verify.lolo",
-  "trait": "BearerVerifier",
-  "cases": [
-    {
-      "id": "CONTROL an unsigned token is never handed to jws/verify",
-      "entity": {
-        "queue": [
-          {
-            "requestId": 7,
-            "authorization": "Bearer eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.eyJpc3MiOiJmaXJlYmFzZS1hdXRoLWVtdWxhdG9yQGV4YW1wbGUuY29tIiwiYXVkIjoiZGVtbyIsInN1YiI6InUxIiwiZXhwIjo0MTAyNDQ0ODAwfQ."
-          }
-        ],
-        "issuer": "firebase-auth-emulator@example.com",
-        "audience": "demo"
-      },
-      "steps": [
+    "atom": "auth/atoms/std-bearer-verify.lolo",
+    "trait": "BearerVerifier",
+    "cases": [
         {
-          "from": "idle",
-          "event": "BEARER_PUMP",
-          "payload": {},
-          "expect": {
-            "neverEmits": [
-              "BEARER_CHECK",
-              "BEARER_VERIFIED"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "x509 format: the last certificate's key is handed to jws/verify as a base64url JWK",
-      "config": {
-        "jwksPath": "/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com",
-        "issuer": "",
-        "audience": "",
-        "clockSkewSeconds": 0,
-        "requireAuthTime": false,
-        "allowedTenants": [],
-        "keyPrefix": "sk_live_",
-        "maxQueue": 256,
-        "keysFormat": "x509"
-      },
-      "entity": {
-        "kid": "fb-key-1",
-        "token": "a.b.c",
-        "requestId": 3
-      },
-      "steps": [
-        {
-          "from": "fetching",
-          "event": "JWKS_REPLIED",
-          "payload": {
-            "status": 200,
-            "headers": {},
-            "body": "{\"fb-key-1\": \"-----BEGIN CERTIFICATE-----\\nMIIDGTCCAgGgAwIBAgIUWSeltjrwOo39kbPhZLMPdruFhMUwDQYJKoZIhvcNAQEL\\nBQAwGzEZMBcGA1UEAwwQdGVzdC1zZWN1cmV0b2tlbjAgFw0yNjEwMTcyMTQyMDla\\nGA8yMTI2MDkyMzIxNDIwOVowGzEZMBcGA1UEAwwQdGVzdC1zZWN1cmV0b2tlbjCC\\nASIwDQYJKoZIhvcNAQEBBQADggEPADCCAQoCggEBAMKNTKLp5gzByrX3akLCD7M2\\n001GLR4HC5zvmlDQYThj2zysZ2bT7O2fD0jR2Nv/0V/IquNtiYE5RVyivPhyuKCq\\nbTlMugfqNx5cXrUAy0VZsg9esOpvCBw7t92MZChdv4BjF7DaOYIF8/zh7idSgSZ3\\nZzoOTtN/9wXQEqZZ8ws3Msl0k8zqsUtT4l2C/CTW5Q+Dpa3qi51fZEDOlgdbJtS/\\nIgyQ+hj9OS+UnazLjtnYnrC9mJhDFx5keDuUi9dBnAy2E3kqMjJ/QzW0dhHsPtSY\\n8n7QGo0uQpsB0AoyKCVfwPTiF1m9cYhcwaEEsWJ6ga8SVu6NMBKBqN5LEXpOId8C\\nAwEAAaNTMFEwHQYDVR0OBBYEFPCzJuwbaKw4MaIMoANdqhVJev4CMB8GA1UdIwQY\\nMBaAFPCzJuwbaKw4MaIMoANdqhVJev4CMA8GA1UdEwEB/wQFMAMBAf8wDQYJKoZI\\nhvcNAQELBQADggEBAJNYF4Ul+E3prjyQmEGaZ4xDuDUlA2Kq/Q7OP7o2MovLfrS9\\nRQR+LwsloAPyL+fFDJkt2nRQVZJVoqv0pYn7Krl75aWx8/tir0BSVpOkUmQymmLs\\nrNNYiTBsD0g3ZBjEXZf/F2+Ve2jvgdl/MtRq06plZkxZQNiuAC9koakUQMHbFVz5\\n9gUlh8A5yNCNI9MW35Ga5t6iXDNuklvc5/HAxW7qOKWfbQUW5/UaoMsf6enmmS/a\\nhckDbba0KYyp9y6KOhiw/gLevHgUHf1Vi/fKZ6mxrL9nrfjTzv+uQmTxDl6K1FYz\\nFT7lD5LLKW5LvkvLISNZCTtqWgG0Fn4722Js62g=\\n-----END CERTIFICATE-----\\n\"}"
-          },
-          "expect": {
-            "emits": [
-              {
-                "event": "X509_PARSE",
-                "payload": {
-                  "pem": "-----BEGIN CERTIFICATE-----\nMIIDGTCCAgGgAwIBAgIUWSeltjrwOo39kbPhZLMPdruFhMUwDQYJKoZIhvcNAQEL\nBQAwGzEZMBcGA1UEAwwQdGVzdC1zZWN1cmV0b2tlbjAgFw0yNjEwMTcyMTQyMDla\nGA8yMTI2MDkyMzIxNDIwOVowGzEZMBcGA1UEAwwQdGVzdC1zZWN1cmV0b2tlbjCC\nASIwDQYJKoZIhvcNAQEBBQADggEPADCCAQoCggEBAMKNTKLp5gzByrX3akLCD7M2\n001GLR4HC5zvmlDQYThj2zysZ2bT7O2fD0jR2Nv/0V/IquNtiYE5RVyivPhyuKCq\nbTlMugfqNx5cXrUAy0VZsg9esOpvCBw7t92MZChdv4BjF7DaOYIF8/zh7idSgSZ3\nZzoOTtN/9wXQEqZZ8ws3Msl0k8zqsUtT4l2C/CTW5Q+Dpa3qi51fZEDOlgdbJtS/\nIgyQ+hj9OS+UnazLjtnYnrC9mJhDFx5keDuUi9dBnAy2E3kqMjJ/QzW0dhHsPtSY\n8n7QGo0uQpsB0AoyKCVfwPTiF1m9cYhcwaEEsWJ6ga8SVu6NMBKBqN5LEXpOId8C\nAwEAAaNTMFEwHQYDVR0OBBYEFPCzJuwbaKw4MaIMoANdqhVJev4CMB8GA1UdIwQY\nMBaAFPCzJuwbaKw4MaIMoANdqhVJev4CMA8GA1UdEwEB/wQFMAMBAf8wDQYJKoZI\nhvcNAQELBQADggEBAJNYF4Ul+E3prjyQmEGaZ4xDuDUlA2Kq/Q7OP7o2MovLfrS9\nRQR+LwsloAPyL+fFDJkt2nRQVZJVoqv0pYn7Krl75aWx8/tir0BSVpOkUmQymmLs\nrNNYiTBsD0g3ZBjEXZf/F2+Ve2jvgdl/MtRq06plZkxZQNiuAC9koakUQMHbFVz5\n9gUlh8A5yNCNI9MW35Ga5t6iXDNuklvc5/HAxW7qOKWfbQUW5/UaoMsf6enmmS/a\nhckDbba0KYyp9y6KOhiw/gLevHgUHf1Vi/fKZ6mxrL9nrfjTzv+uQmTxDl6K1FYz\nFT7lD5LLKW5LvkvLISNZCTtqWgG0Fn4722Js62g=\n-----END CERTIFICATE-----\n"
-                }
-              }
-            ]
-          }
-        },
-        {
-          "from": "certifying",
-          "event": "X509_PARSED",
-          "payload": {
-            "n": "wo1MounmDMHKtfdqQsIPszbTTUYtHgcLnO+aUNBhOGPbPKxnZtPs7Z8PSNHY2//RX8iq422JgTlFXKK8+HK4oKptOUy6B+o3HlxetQDLRVmyD16w6m8IHDu33YxkKF2/gGMXsNo5ggXz/OHuJ1KBJndnOg5O03/3BdASplnzCzcyyXSTzOqxS1PiXYL8JNblD4OlreqLnV9kQM6WB1sm1L8iDJD6GP05L5SdrMuO2diesL2YmEMXHmR4O5SL10GcDLYTeSoyMn9DNbR2Eew+1JjyftAajS5CmwHQCjIoJV/A9OIXWb1xiFzBoQSxYnqBrxJW7o0wEoGo3ksRek4h3w==",
-            "e": "AQAB"
-          },
-          "expect": {
-            "emits": [
-              {
-                "event": "BEARER_CHECK",
-                "payload": {}
-              }
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "x509 format: a two-certificate document parses the second certificate after the first",
-      "config": {
-        "jwksPath": "/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com",
-        "issuer": "",
-        "audience": "",
-        "clockSkewSeconds": 0,
-        "requireAuthTime": false,
-        "allowedTenants": [],
-        "keyPrefix": "sk_live_",
-        "maxQueue": 256,
-        "keysFormat": "x509"
-      },
-      "entity": {
-        "kid": "943a3a5d7d919625a454e489b75c29adab57acba",
-        "token": "a.b.c",
-        "requestId": 3
-      },
-      "steps": [
-        {
-          "from": "fetching",
-          "event": "JWKS_REPLIED",
-          "payload": {
-            "status": 200,
-            "headers": {},
-            "body": "{\"9e7b714e8bfb4ef03bac2570eb322bfb7d686ee9\": \"-----BEGIN CERTIFICATE-----\\nMIIDJjCCAg6gAwIBAgIIFxwzgZBjiV4wDQYJKoZIhvcNAQEFBQAwNjE0MDIGA1UE\\nAwwrZmVkZXJhdGVkLXNpZ25vbi5zeXN0ZW0uZ3NlcnZpY2VhY2NvdW50LmNvbTAe\\nFw0yNjEwMjcwODA3MDVaFw0yODEwMjYwODA3MDVaMDYxNDAyBgNVBAMMK2ZlZGVy\\nYXRlZC1zaWdub24uc3lzdGVtLmdzZXJ2aWNlYWNjb3VudC5jb20wggEiMA0GCSqG\\nSIb3DQEBAQUAA4IBDwAwggEKAoIBAQDs7/GCR7nwOGlIMlGYgyb67h9yDHLJtyqG\\nQosd6yNW9G6FzFhYVQORvh6VMKARkYffklccrQENnMDUgO4126brCccUL16YK0TS\\nPvzVk9V2krjSoEH+0KTTmImsFp4v3YSngDOfCAJQjQRNCRkedFwcOfa75cOUAG7V\\nr2d+Ldk0v4lhkQGKiJ6VFa8hJPrhDsQAOnxWCW8tBNM1whhdhKjJIGUjhguKkzAl\\niXDj1KRpzYi6eh28kHrPxnxVxkq8zzu4LTQJkx+Lpm4g3tCO9qXroEiBqYziwnpb\\nppQcMV8KIM64RC2xejki1aDvR8i0t5OmyzX+kl3GQzSfN/HpxyZBAgMBAAGjODA2\\nMAwGA1UdEwEB/wQCMAAwDgYDVR0PAQH/BAQDAgeAMBYGA1UdJQEB/wQMMAoGCCsG\\nAQUFBwMCMA0GCSqGSIb3DQEBBQUAA4IBAQDMiABRdfGeo+3FH2jk5oqHTslqeHYJ\\nsXbPrDqo/qoM6ImHsSp8IFLHR3Qc+ywDAyy5hxPsmTQwAKmHWQ7dtmgroPwT6AKN\\nKTWffIz4ofQAHvULllCpO50ChBQL2LsojqSG78ys2TR1zSQWMZcdVIAQmYDv6qiV\\nT7OsvFaEKBWM1a1osQ2vXoVaAkDlZ2pR1gJP49+1nOjEzzoDXzz2l3J//WFdobjv\\nG4TlipnAaC/+zDWCm4Y65fs6o5i2vtr4hQjtPw4DXg//zRQPkl8iIB0TQpJ2Phf2\\nbfHU1Xg6vYKl1DELiPIbQnByJlHhZl8HPgKW+ksl4ZpqZ5QzE8kwrn1O\\n-----END CERTIFICATE-----\\n\", \"943a3a5d7d919625a454e489b75c29adab57acba\": \"-----BEGIN CERTIFICATE-----\\nMIIDJzCCAg+gAwIBAgIJAJv8YZctwxPMMA0GCSqGSIb3DQEBBQUAMDYxNDAyBgNV\\nBAMMK2ZlZGVyYXRlZC1zaWdub24uc3lzdGVtLmdzZXJ2aWNlYWNjb3VudC5jb20w\\nHhcNMjYwMzMxMjI0OTEwWhcNMjcwMzMxMjI0OTEwWjA2MTQwMgYDVQQDDCtmZWRl\\ncmF0ZWQtc2lnbm9uLnN5c3RlbS5nc2VydmljZWFjY291bnQuY29tMIIBIjANBgkq\\nhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEApIpnzA2ezyEERJSxiqpLBmMeIqATH+V6\\niuBtKIibXEyYovujrx8niqTeO6RIyXT6uDUUv0V2kJ8V/iWYFxzXY1BqK9IfcAmj\\ng0XUDoyTVkoyLsF0gj299LH+zw5vCvy8jmamFIZKAbKcQ5hpHvSittM1vl+6vVL+\\ni2GxyGbMA9aY6Hq15NylS1t7ELTYfQimlnvxcb7/DM0cuS5U1SfbCZMCpKhh0nrS\\nlYds240oxpCJOV2rBahs/Ea5c7tezS1nwVC9W/E+bR9TF6BHkC/fv+E8DcWfkI/6\\ngeaJzBhINNxBfjx+w1+WUp2Jz3YYFWEfeQjxMqu+Fg6cGxwk7V16uQIDAQABozgw\\nNjAMBgNVHRMBAf8EAjAAMA4GA1UdDwEB/wQEAwIHgDAWBgNVHSUBAf8EDDAKBggr\\nBgEFBQcDAjANBgkqhkiG9w0BAQUFAAOCAQEAM775NpEtQ5iTVgLNZmzkwy1fgi9d\\nCAkZdJs0K14rR+4VBGhrua0HOSS7dZv+3MBkLIP/2B6s+enQgW26nuNx3xlJKQmk\\nD82sGZ0eGmXSS0U6Lzwr31zRKVm0wFbJU7Q/0LDpQ9gfnheZ7K9hrkuHOlr+EQtG\\njFJRHidxK7m+e/ogbEWgqzLNSAv60USs8mcZmBNLRWTKuAfisVm3v6FKALCv3bSC\\nNc1d1kzytBRaDsgZgy5IxOpbvy79vD9FbMjB6ZcjRrIKaU8TFAkLY1D14EZSB5oQ\\nGVqAoYmgQ6xs6Im9HRFfLPTyL54D/narTMqIGR6G6jcV4/Y0MQqJP1M7yQ==\\n-----END CERTIFICATE-----\\n\"}"
-          },
-          "expect": {
-            "emits": [
-              {
-                "event": "X509_PARSE",
-                "payload": {
-                  "pem": "-----BEGIN CERTIFICATE-----\nMIIDJjCCAg6gAwIBAgIIFxwzgZBjiV4wDQYJKoZIhvcNAQEFBQAwNjE0MDIGA1UE\nAwwrZmVkZXJhdGVkLXNpZ25vbi5zeXN0ZW0uZ3NlcnZpY2VhY2NvdW50LmNvbTAe\nFw0yNjEwMjcwODA3MDVaFw0yODEwMjYwODA3MDVaMDYxNDAyBgNVBAMMK2ZlZGVy\nYXRlZC1zaWdub24uc3lzdGVtLmdzZXJ2aWNlYWNjb3VudC5jb20wggEiMA0GCSqG\nSIb3DQEBAQUAA4IBDwAwggEKAoIBAQDs7/GCR7nwOGlIMlGYgyb67h9yDHLJtyqG\nQosd6yNW9G6FzFhYVQORvh6VMKARkYffklccrQENnMDUgO4126brCccUL16YK0TS\nPvzVk9V2krjSoEH+0KTTmImsFp4v3YSngDOfCAJQjQRNCRkedFwcOfa75cOUAG7V\nr2d+Ldk0v4lhkQGKiJ6VFa8hJPrhDsQAOnxWCW8tBNM1whhdhKjJIGUjhguKkzAl\niXDj1KRpzYi6eh28kHrPxnxVxkq8zzu4LTQJkx+Lpm4g3tCO9qXroEiBqYziwnpb\nppQcMV8KIM64RC2xejki1aDvR8i0t5OmyzX+kl3GQzSfN/HpxyZBAgMBAAGjODA2\nMAwGA1UdEwEB/wQCMAAwDgYDVR0PAQH/BAQDAgeAMBYGA1UdJQEB/wQMMAoGCCsG\nAQUFBwMCMA0GCSqGSIb3DQEBBQUAA4IBAQDMiABRdfGeo+3FH2jk5oqHTslqeHYJ\nsXbPrDqo/qoM6ImHsSp8IFLHR3Qc+ywDAyy5hxPsmTQwAKmHWQ7dtmgroPwT6AKN\nKTWffIz4ofQAHvULllCpO50ChBQL2LsojqSG78ys2TR1zSQWMZcdVIAQmYDv6qiV\nT7OsvFaEKBWM1a1osQ2vXoVaAkDlZ2pR1gJP49+1nOjEzzoDXzz2l3J//WFdobjv\nG4TlipnAaC/+zDWCm4Y65fs6o5i2vtr4hQjtPw4DXg//zRQPkl8iIB0TQpJ2Phf2\nbfHU1Xg6vYKl1DELiPIbQnByJlHhZl8HPgKW+ksl4ZpqZ5QzE8kwrn1O\n-----END CERTIFICATE-----\n"
-                }
-              }
-            ]
-          }
-        },
-        {
-          "from": "certifying",
-          "event": "X509_PARSED",
-          "payload": {
-            "n": "wo1MounmDMHKtfdqQsIPszbTTUYtHgcLnO+aUNBhOGPbPKxnZtPs7Z8PSNHY2//RX8iq422JgTlFXKK8+HK4oKptOUy6B+o3HlxetQDLRVmyD16w6m8IHDu33YxkKF2/gGMXsNo5ggXz/OHuJ1KBJndnOg5O03/3BdASplnzCzcyyXSTzOqxS1PiXYL8JNblD4OlreqLnV9kQM6WB1sm1L8iDJD6GP05L5SdrMuO2diesL2YmEMXHmR4O5SL10GcDLYTeSoyMn9DNbR2Eew+1JjyftAajS5CmwHQCjIoJV/A9OIXWb1xiFzBoQSxYnqBrxJW7o0wEoGo3ksRek4h3w==",
-            "e": "AQAB"
-          },
-          "expect": {
-            "emits": [
-              {
-                "event": "X509_PARSE",
-                "payload": {
-                  "pem": "-----BEGIN CERTIFICATE-----\nMIIDJzCCAg+gAwIBAgIJAJv8YZctwxPMMA0GCSqGSIb3DQEBBQUAMDYxNDAyBgNV\nBAMMK2ZlZGVyYXRlZC1zaWdub24uc3lzdGVtLmdzZXJ2aWNlYWNjb3VudC5jb20w\nHhcNMjYwMzMxMjI0OTEwWhcNMjcwMzMxMjI0OTEwWjA2MTQwMgYDVQQDDCtmZWRl\ncmF0ZWQtc2lnbm9uLnN5c3RlbS5nc2VydmljZWFjY291bnQuY29tMIIBIjANBgkq\nhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEApIpnzA2ezyEERJSxiqpLBmMeIqATH+V6\niuBtKIibXEyYovujrx8niqTeO6RIyXT6uDUUv0V2kJ8V/iWYFxzXY1BqK9IfcAmj\ng0XUDoyTVkoyLsF0gj299LH+zw5vCvy8jmamFIZKAbKcQ5hpHvSittM1vl+6vVL+\ni2GxyGbMA9aY6Hq15NylS1t7ELTYfQimlnvxcb7/DM0cuS5U1SfbCZMCpKhh0nrS\nlYds240oxpCJOV2rBahs/Ea5c7tezS1nwVC9W/E+bR9TF6BHkC/fv+E8DcWfkI/6\ngeaJzBhINNxBfjx+w1+WUp2Jz3YYFWEfeQjxMqu+Fg6cGxwk7V16uQIDAQABozgw\nNjAMBgNVHRMBAf8EAjAAMA4GA1UdDwEB/wQEAwIHgDAWBgNVHSUBAf8EDDAKBggr\nBgEFBQcDAjANBgkqhkiG9w0BAQUFAAOCAQEAM775NpEtQ5iTVgLNZmzkwy1fgi9d\nCAkZdJs0K14rR+4VBGhrua0HOSS7dZv+3MBkLIP/2B6s+enQgW26nuNx3xlJKQmk\nD82sGZ0eGmXSS0U6Lzwr31zRKVm0wFbJU7Q/0LDpQ9gfnheZ7K9hrkuHOlr+EQtG\njFJRHidxK7m+e/ogbEWgqzLNSAv60USs8mcZmBNLRWTKuAfisVm3v6FKALCv3bSC\nNc1d1kzytBRaDsgZgy5IxOpbvy79vD9FbMjB6ZcjRrIKaU8TFAkLY1D14EZSB5oQ\nGVqAoYmgQ6xs6Im9HRFfLPTyL54D/narTMqIGR6G6jcV4/Y0MQqJP1M7yQ==\n-----END CERTIFICATE-----\n"
-                }
-              }
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "x509 format: a kid the document lacks is unknown-key",
-      "config": {
-        "jwksPath": "/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com",
-        "issuer": "",
-        "audience": "",
-        "clockSkewSeconds": 0,
-        "requireAuthTime": false,
-        "allowedTenants": [],
-        "keyPrefix": "sk_live_",
-        "maxQueue": 256,
-        "keysFormat": "x509"
-      },
-      "entity": {
-        "kid": "other",
-        "token": "a.b.c",
-        "requestId": 3
-      },
-      "steps": [
-        {
-          "from": "fetching",
-          "event": "JWKS_REPLIED",
-          "payload": {
-            "status": 200,
-            "headers": {},
-            "body": "{\"fb-key-1\": \"-----BEGIN CERTIFICATE-----\\nMIIDGTCCAgGgAwIBAgIUWSeltjrwOo39kbPhZLMPdruFhMUwDQYJKoZIhvcNAQEL\\nBQAwGzEZMBcGA1UEAwwQdGVzdC1zZWN1cmV0b2tlbjAgFw0yNjEwMTcyMTQyMDla\\nGA8yMTI2MDkyMzIxNDIwOVowGzEZMBcGA1UEAwwQdGVzdC1zZWN1cmV0b2tlbjCC\\nASIwDQYJKoZIhvcNAQEBBQADggEPADCCAQoCggEBAMKNTKLp5gzByrX3akLCD7M2\\n001GLR4HC5zvmlDQYThj2zysZ2bT7O2fD0jR2Nv/0V/IquNtiYE5RVyivPhyuKCq\\nbTlMugfqNx5cXrUAy0VZsg9esOpvCBw7t92MZChdv4BjF7DaOYIF8/zh7idSgSZ3\\nZzoOTtN/9wXQEqZZ8ws3Msl0k8zqsUtT4l2C/CTW5Q+Dpa3qi51fZEDOlgdbJtS/\\nIgyQ+hj9OS+UnazLjtnYnrC9mJhDFx5keDuUi9dBnAy2E3kqMjJ/QzW0dhHsPtSY\\n8n7QGo0uQpsB0AoyKCVfwPTiF1m9cYhcwaEEsWJ6ga8SVu6NMBKBqN5LEXpOId8C\\nAwEAAaNTMFEwHQYDVR0OBBYEFPCzJuwbaKw4MaIMoANdqhVJev4CMB8GA1UdIwQY\\nMBaAFPCzJuwbaKw4MaIMoANdqhVJev4CMA8GA1UdEwEB/wQFMAMBAf8wDQYJKoZI\\nhvcNAQELBQADggEBAJNYF4Ul+E3prjyQmEGaZ4xDuDUlA2Kq/Q7OP7o2MovLfrS9\\nRQR+LwsloAPyL+fFDJkt2nRQVZJVoqv0pYn7Krl75aWx8/tir0BSVpOkUmQymmLs\\nrNNYiTBsD0g3ZBjEXZf/F2+Ve2jvgdl/MtRq06plZkxZQNiuAC9koakUQMHbFVz5\\n9gUlh8A5yNCNI9MW35Ga5t6iXDNuklvc5/HAxW7qOKWfbQUW5/UaoMsf6enmmS/a\\nhckDbba0KYyp9y6KOhiw/gLevHgUHf1Vi/fKZ6mxrL9nrfjTzv+uQmTxDl6K1FYz\\nFT7lD5LLKW5LvkvLISNZCTtqWgG0Fn4722Js62g=\\n-----END CERTIFICATE-----\\n\"}"
-          },
-          "expect": {
-            "emits": [
-              {
-                "event": "X509_PARSE",
-                "payload": {}
-              }
-            ]
-          }
-        },
-        {
-          "from": "certifying",
-          "event": "X509_PARSED",
-          "payload": {
-            "n": "wo1MounmDMHKtfdqQsIPszbTTUYtHgcLnO+aUNBhOGPbPKxnZtPs7Z8PSNHY2//RX8iq422JgTlFXKK8+HK4oKptOUy6B+o3HlxetQDLRVmyD16w6m8IHDu33YxkKF2/gGMXsNo5ggXz/OHuJ1KBJndnOg5O03/3BdASplnzCzcyyXSTzOqxS1PiXYL8JNblD4OlreqLnV9kQM6WB1sm1L8iDJD6GP05L5SdrMuO2diesL2YmEMXHmR4O5SL10GcDLYTeSoyMn9DNbR2Eew+1JjyftAajS5CmwHQCjIoJV/A9OIXWb1xiFzBoQSxYnqBrxJW7o0wEoGo3ksRek4h3w==",
-            "e": "AQAB"
-          },
-          "expect": {
-            "emits": [
-              {
-                "event": "BEARER_REFUSED",
-                "payload": {
-                  "requestId": 3,
-                  "reason": "unknown-key"
-                }
-              }
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "x509 format: std-x509 refusing a certificate is keys-unavailable",
-      "config": {
-        "jwksPath": "/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com",
-        "issuer": "",
-        "audience": "",
-        "clockSkewSeconds": 0,
-        "requireAuthTime": false,
-        "allowedTenants": [],
-        "keyPrefix": "sk_live_",
-        "maxQueue": 256,
-        "keysFormat": "x509"
-      },
-      "entity": {
-        "kid": "fb-key-1",
-        "token": "a.b.c",
-        "requestId": 3
-      },
-      "steps": [
-        {
-          "from": "fetching",
-          "event": "JWKS_REPLIED",
-          "payload": {
-            "status": 200,
-            "headers": {},
-            "body": "{\"fb-key-1\": \"-----BEGIN CERTIFICATE-----\\nMIIDGTCCAgGgAwIBAgIUWSeltjrwOo39kbPhZLMPdruFhMUwDQYJKoZIhvcNAQEL\\nBQAwGzEZMBcGA1UEAwwQdGVzdC1zZWN1cmV0b2tlbjAgFw0yNjEwMTcyMTQyMDla\\nGA8yMTI2MDkyMzIxNDIwOVowGzEZMBcGA1UEAwwQdGVzdC1zZWN1cmV0b2tlbjCC\\nASIwDQYJKoZIhvcNAQEBBQADggEPADCCAQoCggEBAMKNTKLp5gzByrX3akLCD7M2\\n001GLR4HC5zvmlDQYThj2zysZ2bT7O2fD0jR2Nv/0V/IquNtiYE5RVyivPhyuKCq\\nbTlMugfqNx5cXrUAy0VZsg9esOpvCBw7t92MZChdv4BjF7DaOYIF8/zh7idSgSZ3\\nZzoOTtN/9wXQEqZZ8ws3Msl0k8zqsUtT4l2C/CTW5Q+Dpa3qi51fZEDOlgdbJtS/\\nIgyQ+hj9OS+UnazLjtnYnrC9mJhDFx5keDuUi9dBnAy2E3kqMjJ/QzW0dhHsPtSY\\n8n7QGo0uQpsB0AoyKCVfwPTiF1m9cYhcwaEEsWJ6ga8SVu6NMBKBqN5LEXpOId8C\\nAwEAAaNTMFEwHQYDVR0OBBYEFPCzJuwbaKw4MaIMoANdqhVJev4CMB8GA1UdIwQY\\nMBaAFPCzJuwbaKw4MaIMoANdqhVJev4CMA8GA1UdEwEB/wQFMAMBAf8wDQYJKoZI\\nhvcNAQELBQADggEBAJNYF4Ul+E3prjyQmEGaZ4xDuDUlA2Kq/Q7OP7o2MovLfrS9\\nRQR+LwsloAPyL+fFDJkt2nRQVZJVoqv0pYn7Krl75aWx8/tir0BSVpOkUmQymmLs\\nrNNYiTBsD0g3ZBjEXZf/F2+Ve2jvgdl/MtRq06plZkxZQNiuAC9koakUQMHbFVz5\\n9gUlh8A5yNCNI9MW35Ga5t6iXDNuklvc5/HAxW7qOKWfbQUW5/UaoMsf6enmmS/a\\nhckDbba0KYyp9y6KOhiw/gLevHgUHf1Vi/fKZ6mxrL9nrfjTzv+uQmTxDl6K1FYz\\nFT7lD5LLKW5LvkvLISNZCTtqWgG0Fn4722Js62g=\\n-----END CERTIFICATE-----\\n\"}"
-          },
-          "expect": {
-            "emits": [
-              {
-                "event": "X509_PARSE",
-                "payload": {}
-              }
-            ]
-          }
-        },
-        {
-          "from": "certifying",
-          "event": "X509_REFUSED",
-          "payload": {
-            "reason": "der"
-          },
-          "expect": {
-            "emits": [
-              {
-                "event": "BEARER_REFUSED",
-                "payload": {
-                  "requestId": 3,
-                  "reason": "keys-unavailable"
-                }
-              }
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "CONTROL jwks format: a certificate document never reaches std-x509",
-      "entity": {
-        "kid": "fb-key-1",
-        "token": "a.b.c",
-        "requestId": 3
-      },
-      "steps": [
-        {
-          "from": "fetching",
-          "event": "JWKS_REPLIED",
-          "payload": {
-            "status": 200,
-            "headers": {},
-            "body": "{\"fb-key-1\": \"-----BEGIN CERTIFICATE-----\\nMIIDGTCCAgGgAwIBAgIUWSeltjrwOo39kbPhZLMPdruFhMUwDQYJKoZIhvcNAQEL\\nBQAwGzEZMBcGA1UEAwwQdGVzdC1zZWN1cmV0b2tlbjAgFw0yNjEwMTcyMTQyMDla\\nGA8yMTI2MDkyMzIxNDIwOVowGzEZMBcGA1UEAwwQdGVzdC1zZWN1cmV0b2tlbjCC\\nASIwDQYJKoZIhvcNAQEBBQADggEPADCCAQoCggEBAMKNTKLp5gzByrX3akLCD7M2\\n001GLR4HC5zvmlDQYThj2zysZ2bT7O2fD0jR2Nv/0V/IquNtiYE5RVyivPhyuKCq\\nbTlMugfqNx5cXrUAy0VZsg9esOpvCBw7t92MZChdv4BjF7DaOYIF8/zh7idSgSZ3\\nZzoOTtN/9wXQEqZZ8ws3Msl0k8zqsUtT4l2C/CTW5Q+Dpa3qi51fZEDOlgdbJtS/\\nIgyQ+hj9OS+UnazLjtnYnrC9mJhDFx5keDuUi9dBnAy2E3kqMjJ/QzW0dhHsPtSY\\n8n7QGo0uQpsB0AoyKCVfwPTiF1m9cYhcwaEEsWJ6ga8SVu6NMBKBqN5LEXpOId8C\\nAwEAAaNTMFEwHQYDVR0OBBYEFPCzJuwbaKw4MaIMoANdqhVJev4CMB8GA1UdIwQY\\nMBaAFPCzJuwbaKw4MaIMoANdqhVJev4CMA8GA1UdEwEB/wQFMAMBAf8wDQYJKoZI\\nhvcNAQELBQADggEBAJNYF4Ul+E3prjyQmEGaZ4xDuDUlA2Kq/Q7OP7o2MovLfrS9\\nRQR+LwsloAPyL+fFDJkt2nRQVZJVoqv0pYn7Krl75aWx8/tir0BSVpOkUmQymmLs\\nrNNYiTBsD0g3ZBjEXZf/F2+Ve2jvgdl/MtRq06plZkxZQNiuAC9koakUQMHbFVz5\\n9gUlh8A5yNCNI9MW35Ga5t6iXDNuklvc5/HAxW7qOKWfbQUW5/UaoMsf6enmmS/a\\nhckDbba0KYyp9y6KOhiw/gLevHgUHf1Vi/fKZ6mxrL9nrfjTzv+uQmTxDl6K1FYz\\nFT7lD5LLKW5LvkvLISNZCTtqWgG0Fn4722Js62g=\\n-----END CERTIFICATE-----\\n\"}"
-          },
-          "expect": {
-            "neverEmits": [
-              "X509_PARSE"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "a token segment that is not base64 is refused malformed",
-      "entity": {
-        "queue": [
-          {
-            "requestId": 7,
-            "authorization": "Bearer eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.%%%%.sig"
-          }
-        ]
-      },
-      "steps": [
-        {
-          "from": "idle",
-          "event": "BEARER_PUMP",
-          "payload": {},
-          "expect": {
-            "emits": [
-              {
-                "event": "BEARER_REFUSED",
-                "payload": {
-                  "requestId": 7,
-                  "reason": "malformed"
-                }
-              }
-            ],
-            "neverEmits": [
-              "BEARER_CHECK",
-              "BV_GET"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "a token segment that decodes to bytes that are not text is refused malformed",
-      "entity": {
-        "queue": [
-          {
-            "requestId": 7,
-            "authorization": "Bearer eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0._w.sig"
-          }
-        ]
-      },
-      "steps": [
-        {
-          "from": "idle",
-          "event": "BEARER_PUMP",
-          "payload": {},
-          "expect": {
-            "emits": [
-              {
-                "event": "BEARER_REFUSED",
-                "payload": {
-                  "requestId": 7,
-                  "reason": "malformed"
-                }
-              }
-            ],
-            "neverEmits": [
-              "BEARER_CHECK"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "a token with no cached key asks the HTTP client for the key set",
-      "entity": {
-        "queue": [
-          {
-            "requestId": 9,
-            "authorization": "Bearer eyJraWQiOiJrMSIsImFsZyI6IlJTMjU2In0.e30.c2ln"
-          }
-        ]
-      },
-      "steps": [
-        {
-          "from": "idle",
-          "event": "BEARER_PUMP",
-          "payload": {},
-          "expect": {
-            "emits": [
-              {
-                "event": "BV_GET",
-                "payload": {
-                  "key": "jwks",
-                  "method": "GET",
-                  "target": "/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com",
-                  "headers": [
-                    {
-                      "name": "Accept",
-                      "value": "application/json"
-                    }
-                  ],
-                  "stream": "none"
-                }
-              }
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "the client's reply body is read as text and handed on as the key document reply",
-      "entity": {
-        "kid": "k1",
-        "token": "a.b.c",
-        "requestId": 3
-      },
-      "steps": [
-        {
-          "from": "fetching",
-          "event": "JWKS_RAW",
-          "payload": {
-            "status": 200,
-            "headers": {
-              "cache-control": "max-age=60"
-            },
-            "body": "eyJrZXlzIjpbXX0=",
-            "key": "jwks"
-          },
-          "expect": {
-            "emits": [
-              {
-                "event": "JWKS_REPLIED",
-                "payload": {
-                  "status": 200,
-                  "headers": {
-                    "cache-control": "max-age=60"
-                  },
-                  "body": "{\"keys\":[]}"
-                }
-              }
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "CONTROL a reply body that is not UTF-8 is handed on as an empty document",
-      "entity": {
-        "kid": "k1",
-        "token": "a.b.c",
-        "requestId": 3
-      },
-      "steps": [
-        {
-          "from": "fetching",
-          "event": "JWKS_RAW",
-          "payload": {
-            "status": 200,
-            "headers": {},
-            "body": "//4=",
-            "key": "jwks"
-          },
-          "expect": {
-            "emits": [
-              {
-                "event": "JWKS_REPLIED",
-                "payload": {
-                  "status": 200,
-                  "body": ""
-                }
-              }
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "an unsigned token of another issuer is refused algorithm",
-      "note": "jws/verify accepts an unsigned token only for the emulator issuer",
-      "entity": {
-        "requestId": 7,
-        "token": "eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.eyJpc3MiOiJodHRwczovL290aGVyLmV4YW1wbGUiLCJhdWQiOiJkZW1vIiwic3ViIjoidTEiLCJleHAiOjQxMDI0NDQ4MDB9.",
-        "keys": [],
-        "queue": [],
-        "issuer": "firebase-auth-emulator@example.com",
-        "audience": "demo"
-      },
-      "steps": [
-        {
-          "from": "verifying",
-          "event": "BEARER_CHECK",
-          "payload": {},
-          "expect": {
-            "emits": [
-              {
-                "event": "BEARER_REFUSED",
-                "payload": {
-                  "requestId": 7,
-                  "reason": "algorithm"
-                }
-              }
-            ],
-            "neverEmits": [
-              "TOKEN_VERIFIED"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "CONTROL a token that is not marked unsigned is refused algorithm from any issuer",
-      "note": "",
-      "entity": {
-        "requestId": 7,
-        "token": "eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.eyJpc3MiOiJmaXJlYmFzZS1hdXRoLWVtdWxhdG9yQGV4YW1wbGUuY29tIiwiYXVkIjoiZGVtbyIsInN1YiI6InUxIiwiZXhwIjo0MTAyNDQ0ODAwfQ.",
-        "keys": [],
-        "queue": [],
-        "issuer": "firebase-auth-emulator@example.com",
-        "audience": "demo"
-      },
-      "steps": [
-        {
-          "from": "verifying",
-          "event": "BEARER_CHECK",
-          "payload": {},
-          "expect": {
-            "emits": [
-              {
-                "event": "BEARER_REFUSED",
-                "payload": {
-                  "requestId": 7,
-                  "reason": "algorithm"
-                }
-              }
-            ],
-            "neverEmits": [
-              "TOKEN_VERIFIED"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "an API key answers BEARER_KEY_VERIFIED with its owner and claims",
-      "note": "",
-      "entity": {
-        "requestId": 3,
-        "queue": []
-      },
-      "steps": [
-        {
-          "from": "idle",
-          "event": "API_KEY_VERIFIED",
-          "payload": {
-            "requestId": 3,
-            "owner": "o1",
-            "claims": [
-              {
-                "name": "scope",
-                "value": "read"
-              }
-            ]
-          },
-          "expect": {
-            "emits": [
-              {
-                "event": "BEARER_KEY_VERIFIED",
-                "payload": {
-                  "requestId": 3,
-                  "owner": "o1",
-                  "claims": [
-                    {
-                      "name": "scope",
-                      "value": "read"
-                    }
-                  ]
-                }
-              }
-            ],
-            "neverEmits": [
-              "BEARER_VERIFIED"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "a verifier with no issuer or audience configured refuses unconfigured",
-      "note": "",
-      "entity": {
-        "requestId": 7,
-        "token": "a.b.c",
-        "keys": [],
-        "issuer": "",
-        "audience": "",
-        "queue": []
-      },
-      "steps": [
-        {
-          "from": "verifying",
-          "event": "BEARER_CHECK",
-          "payload": {},
-          "expect": {
-            "emits": [
-              {
-                "event": "BEARER_REFUSED",
-                "payload": {
-                  "requestId": 7,
-                  "reason": "unconfigured"
-                }
-              }
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "G-STD-351: an instance that never read its settings reads them before it judges a bearer",
-      "note": "A client session's instance never ran INIT (EXEC-DIST-9): the first bearer is held, the settings are read, and only then is it pumped.",
-      "entity": {},
-      "steps": [
-        {
-          "from": "idle",
-          "event": "BEARER_VERIFY",
-          "payload": {
-            "requestId": 7,
-            "authorization": "Bearer eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.eyJpc3MiOiJmaXJlYmFzZS1hdXRoLWVtdWxhdG9yQGV4YW1wbGUuY29tIiwiYXVkIjoiZGVtbyIsInN1YiI6InUxIiwiZXhwIjo0MTAyNDQ0ODAwfQ."
-          },
-          "expect": {
-            "emits": [
-              {
-                "event": "SETTINGS_READ"
-              },
-              {
-                "event": "HELD_DRAIN"
-              },
-              {
-                "event": "BEARER_PUMP"
-              }
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "CONTROL G-STD-351: an instance that has read its settings pumps the bearer at once",
-      "entity": {
-        "ready": true,
-        "reading": true,
-        "issuer": "firebase-auth-emulator@example.com",
-        "audience": "demo"
-      },
-      "steps": [
-        {
-          "from": "idle",
-          "event": "BEARER_VERIFY",
-          "payload": {
-            "requestId": 7,
-            "authorization": "Bearer eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.eyJpc3MiOiJmaXJlYmFzZS1hdXRoLWVtdWxhdG9yQGV4YW1wbGUuY29tIiwiYXVkIjoiZGVtbyIsInN1YiI6InUxIiwiZXhwIjo0MTAyNDQ0ODAwfQ."
-          },
-          "expect": {
-            "emits": [
-              {
-                "event": "BEARER_PUMP"
-              }
-            ],
-            "neverEmits": [
-              "SETTINGS_READ"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "G-STD-351: a second bearer that arrives while the settings are being read is held, not refused",
-      "entity": {
-        "reading": true,
-        "pendingReads": 2,
-        "held": [
-          {
-            "requestId": 7,
-            "authorization": "Bearer eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.eyJpc3MiOiJmaXJlYmFzZS1hdXRoLWVtdWxhdG9yQGV4YW1wbGUuY29tIiwiYXVkIjoiZGVtbyIsInN1YiI6InUxIiwiZXhwIjo0MTAyNDQ0ODAwfQ."
-          }
-        ]
-      },
-      "steps": [
-        {
-          "from": "idle",
-          "event": "BEARER_VERIFY",
-          "payload": {
-            "requestId": 8,
-            "authorization": "Bearer eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.eyJpc3MiOiJmaXJlYmFzZS1hdXRoLWVtdWxhdG9yQGV4YW1wbGUuY29tIiwiYXVkIjoiZGVtbyIsInN1YiI6InUxIiwiZXhwIjo0MTAyNDQ0ODAwfQ."
-          },
-          "expect": {
-            "neverEmits": [
-              "BEARER_REFUSED",
-              "BEARER_PUMP",
-              "HELD_DRAIN"
-            ],
+            "id": "a token segment that is not base64 is refused malformed",
             "entity": {
-              "held": [
+                "id": "bv-7"
+            },
+            "steps": [
                 {
-                  "requestId": 7,
-                  "authorization": "Bearer eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.eyJpc3MiOiJmaXJlYmFzZS1hdXRoLWVtdWxhdG9yQGV4YW1wbGUuY29tIiwiYXVkIjoiZGVtbyIsInN1YiI6InUxIiwiZXhwIjo0MTAyNDQ0ODAwfQ."
+                    "from": "idle",
+                    "event": "BEARER_VERIFY",
+                    "payload": {
+                        "requestId": 7,
+                        "authorization": "Bearer eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.%%%%.sig"
+                    },
+                    "expect": {
+                        "emits": [
+                            {
+                                "event": "BEARER_REFUSED",
+                                "payload": {
+                                    "requestId": 7,
+                                    "reason": "malformed"
+                                }
+                            }
+                        ],
+                        "neverEmits": [
+                            "BEARER_CHECK",
+                            "BV_GET",
+                            "BEARER_KEYS_ASK"
+                        ],
+                        "state": "idle"
+                    }
+                }
+            ]
+        },
+        {
+            "id": "a token segment that decodes to bytes that are not text is refused malformed",
+            "entity": {
+                "id": "bv-7"
+            },
+            "steps": [
+                {
+                    "from": "idle",
+                    "event": "BEARER_VERIFY",
+                    "payload": {
+                        "requestId": 7,
+                        "authorization": "Bearer eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0._w.sig"
+                    },
+                    "expect": {
+                        "emits": [
+                            {
+                                "event": "BEARER_REFUSED",
+                                "payload": {
+                                    "requestId": 7,
+                                    "reason": "malformed"
+                                }
+                            }
+                        ],
+                        "neverEmits": [
+                            "BEARER_CHECK",
+                            "BEARER_KEYS_ASK"
+                        ],
+                        "state": "idle"
+                    }
+                }
+            ]
+        },
+        {
+            "id": "CONTROL an alg none token is refused algorithm",
+            "note": "jws/verify never accepts an alg none token; the row refuses it algorithm.",
+            "entity": {
+                "requestId": 7,
+                "token": "eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.eyJpc3MiOiJmaXJlYmFzZS1hdXRoLWVtdWxhdG9yQGV4YW1wbGUuY29tIiwiYXVkIjoiZGVtbyIsInN1YiI6InUxIiwiZXhwIjo0MTAyNDQ0ODAwfQ.",
+                "keys": [],
+                "queue": [],
+                "issuer": "firebase-auth-emulator@example.com",
+                "audience": "demo"
+            },
+            "steps": [
+                {
+                    "from": "verifying",
+                    "event": "BEARER_CHECK",
+                    "payload": {},
+                    "expect": {
+                        "emits": [
+                            {
+                                "event": "BEARER_REFUSED",
+                                "payload": {
+                                    "requestId": 7,
+                                    "reason": "algorithm"
+                                }
+                            }
+                        ],
+                        "neverEmits": [
+                            "TOKEN_VERIFIED"
+                        ]
+                    }
+                }
+            ]
+        },
+        {
+            "id": "an API key answers BEARER_KEY_VERIFIED with its owner and claims",
+            "note": "",
+            "entity": {
+                "id": "bv-3",
+                "requestId": 3
+            },
+            "steps": [
+                {
+                    "from": "keying",
+                    "event": "API_KEY_VERIFIED",
+                    "payload": {
+                        "requestId": 3,
+                        "owner": "o1",
+                        "claims": [
+                            {
+                                "name": "scope",
+                                "value": "read"
+                            }
+                        ]
+                    },
+                    "expect": {
+                        "emits": [
+                            {
+                                "event": "BEARER_KEY_VERIFIED",
+                                "payload": {
+                                    "requestId": 3,
+                                    "owner": "o1",
+                                    "claims": [
+                                        {
+                                            "name": "scope",
+                                            "value": "read"
+                                        }
+                                    ]
+                                }
+                            }
+                        ],
+                        "neverEmits": [
+                            "BEARER_VERIFIED"
+                        ],
+                        "entity": {
+                            "requestId": 0,
+                            "attempt": 1,
+                            "token": "",
+                            "kid": "",
+                            "keys": [],
+                            "issuer": "",
+                            "audience": ""
+                        },
+                        "state": "idle"
+                    }
+                }
+            ]
+        },
+        {
+            "id": "a verifier with no issuer or audience configured refuses unconfigured",
+            "note": "",
+            "entity": {
+                "requestId": 7,
+                "token": "a.b.c",
+                "keys": [],
+                "issuer": "",
+                "audience": "",
+                "queue": []
+            },
+            "steps": [
+                {
+                    "from": "verifying",
+                    "event": "BEARER_CHECK",
+                    "payload": {},
+                    "expect": {
+                        "emits": [
+                            {
+                                "event": "BEARER_REFUSED",
+                                "payload": {
+                                    "requestId": 7,
+                                    "reason": "unconfigured"
+                                }
+                            }
+                        ]
+                    }
+                }
+            ]
+        },
+        {
+            "id": "a malformed bearer is refused at once, never asks the key owner, and leaves its row at its defaults",
+            "entity": {
+                "id": "bv-7"
+            },
+            "steps": [
+                {
+                    "from": "idle",
+                    "event": "BEARER_VERIFY",
+                    "payload": {
+                        "requestId": 7,
+                        "authorization": "Bearer only.two"
+                    },
+                    "expect": {
+                        "emits": [
+                            {
+                                "event": "BEARER_REFUSED",
+                                "payload": {
+                                    "requestId": 7,
+                                    "reason": "malformed"
+                                }
+                            }
+                        ],
+                        "neverEmits": [
+                            "BEARER_KEYS_ASK",
+                            "SETTINGS_READ"
+                        ],
+                        "state": "idle"
+                    }
+                }
+            ]
+        },
+        {
+            "id": "a request with no header is answered anonymous at once and leaves its row at its defaults",
+            "entity": {
+                "id": "bv-7"
+            },
+            "steps": [
+                {
+                    "from": "idle",
+                    "event": "BEARER_VERIFY",
+                    "payload": {
+                        "requestId": 7,
+                        "authorization": ""
+                    },
+                    "expect": {
+                        "emits": [
+                            {
+                                "event": "BEARER_ANONYMOUS",
+                                "payload": {
+                                    "requestId": 7
+                                }
+                            }
+                        ],
+                        "neverEmits": [
+                            "BEARER_KEYS_ASK",
+                            "SETTINGS_READ"
+                        ],
+                        "state": "idle"
+                    }
+                }
+            ]
+        },
+        {
+            "id": "a well-formed bearer asks the key owner under its own row key with its kid",
+            "entity": {
+                "id": "bv-1"
+            },
+            "steps": [
+                {
+                    "from": "idle",
+                    "event": "BEARER_VERIFY",
+                    "payload": {
+                        "requestId": 1,
+                        "authorization": "Bearer eyJhbGciOiJSUzI1NiIsImtpZCI6ImstcnNhIn0.eyJpc3MiOiJodHRwczovL2lzc3Vlci50ZXN0IiwiYXVkIjoiYXBwLWNsaWVudCIsInN1YiI6ImF1dGgwfGFkYSIsImlhdCI6MTU3NzgzNjgwMCwiZXhwIjo0MTAyNDQ0ODAwLCJlbWFpbCI6ImFkYUBleGFtcGxlLmNvbSIsIm5hbWUiOiJBZGEiLCJyb2xlIjoidGVhY2hlciJ9.LSCnRbfnVIKJI9aYT1DYmV1X9OxjLu8gIB07wBF0lngbpbzX19J-35jpBljmPL5oVc9hzry6UjVw9VOjTN-jGBqpPwfLx7KWtO4hbs_GLZMA90p9BDLUU8hmvold8IT-Rp4iCIjFsRe1gwfpGD2G1Np5FOKEpJfR-7Yqm9AIF4tBQhFD8gqiDsFF4Utr30ObJfU-q2tc5DXgwVVBfd1Z9XwUh-ow2V2CTDx5xkrlM0YoqAWyQ_NEhYgNNu4UO7H-wEtgzvV-epUWCVurptQqHVsPnImDqkU1peetRcfsv8zuie_K3W6isGXq4eh4qBPlRejJXbCqkvsK-u7IzlYCtg"
+                    },
+                    "expect": {
+                        "emits": [
+                            {
+                                "event": "BEARER_KEYS_ASK",
+                                "payload": {
+                                    "key": "bv-1",
+                                    "kid": "k-rsa",
+                                    "apiKey": false
+                                }
+                            }
+                        ],
+                        "neverEmits": [
+                            "BEARER_VERIFIED",
+                            "BEARER_REFUSED"
+                        ],
+                        "state": "asking",
+                        "entity": {
+                            "requestId": 1,
+                            "token": "eyJhbGciOiJSUzI1NiIsImtpZCI6ImstcnNhIn0.eyJpc3MiOiJodHRwczovL2lzc3Vlci50ZXN0IiwiYXVkIjoiYXBwLWNsaWVudCIsInN1YiI6ImF1dGgwfGFkYSIsImlhdCI6MTU3NzgzNjgwMCwiZXhwIjo0MTAyNDQ0ODAwLCJlbWFpbCI6ImFkYUBleGFtcGxlLmNvbSIsIm5hbWUiOiJBZGEiLCJyb2xlIjoidGVhY2hlciJ9.LSCnRbfnVIKJI9aYT1DYmV1X9OxjLu8gIB07wBF0lngbpbzX19J-35jpBljmPL5oVc9hzry6UjVw9VOjTN-jGBqpPwfLx7KWtO4hbs_GLZMA90p9BDLUU8hmvold8IT-Rp4iCIjFsRe1gwfpGD2G1Np5FOKEpJfR-7Yqm9AIF4tBQhFD8gqiDsFF4Utr30ObJfU-q2tc5DXgwVVBfd1Z9XwUh-ow2V2CTDx5xkrlM0YoqAWyQ_NEhYgNNu4UO7H-wEtgzvV-epUWCVurptQqHVsPnImDqkU1peetRcfsv8zuie_K3W6isGXq4eh4qBPlRejJXbCqkvsK-u7IzlYCtg",
+                            "kid": "k-rsa"
+                        }
+                    }
+                }
+            ]
+        },
+        {
+            "id": "an API key bearer asks the key owner for the settings only",
+            "entity": {
+                "id": "bv-4"
+            },
+            "steps": [
+                {
+                    "from": "idle",
+                    "event": "BEARER_VERIFY",
+                    "payload": {
+                        "requestId": 4,
+                        "authorization": "Bearer sk_live_abc"
+                    },
+                    "expect": {
+                        "emits": [
+                            {
+                                "event": "BEARER_KEYS_ASK",
+                                "payload": {
+                                    "key": "bv-4",
+                                    "kid": "",
+                                    "apiKey": true
+                                }
+                            }
+                        ],
+                        "neverEmits": [
+                            "VERIFY_KEY"
+                        ],
+                        "state": "asking"
+                    }
                 },
                 {
-                  "requestId": 8,
-                  "authorization": "Bearer eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.eyJpc3MiOiJmaXJlYmFzZS1hdXRoLWVtdWxhdG9yQGV4YW1wbGUuY29tIiwiYXVkIjoiZGVtbyIsInN1YiI6InUxIiwiZXhwIjo0MTAyNDQ0ODAwfQ.",
-                  "attempt": 1
-                }
-              ],
-              "pendingReads": 2
-            }
-          }
-        }
-      ]
-    },
-    {
-      "id": "a token whose aud is one of the audiences knob is verified",
-      "note": "",
-      "config": {
-        "audiences": [
-          "ios-client"
-        ]
-      },
-      "entity": {
-        "requestId": 7,
-        "token": "eyJhbGciOiJFUzI1NiIsImtpZCI6ImsxIiwidHlwIjoiSldUIn0.eyJpc3MiOiJodHRwczovL2lzc3Vlci50ZXN0IiwiYXVkIjoiaW9zLWNsaWVudCIsInN1YiI6InUxIiwiaWF0IjoxNzAwMDAwMDAwLCJleHAiOjQxMDI0NDQ4MDB9.GLlmF4GI4N0jOMfC03mB3dYfYW6cG4LRgAdoREQZmc8axOf--D_FuXHGpWwl0aYy23QtcTuZyKCTWue2qnTkgQ",
-        "keys": [
-          {
-            "kty": "EC",
-            "crv": "P-256",
-            "x": "6mjXtv7fC3GHiTjVHXH4cp4Ky4wsbfiz156KS5CUnuA",
-            "y": "KidEyXLJ_OeHAUqWSo6gyE1xT-qk3oI_6FoiSk3QSPo",
-            "kid": "k1",
-            "alg": "ES256",
-            "use": "sig"
-          }
-        ],
-        "queue": [],
-        "issuer": "https://issuer.test",
-        "audience": "demo",
-        "kid": "k1"
-      },
-      "steps": [
-        {
-          "from": "verifying",
-          "event": "BEARER_CHECK",
-          "payload": {},
-          "expect": {
-            "emits": [
-              {
-                "event": "TOKEN_VERIFIED"
-              }
-            ],
-            "neverEmits": [
-              "BEARER_REFUSED"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "CONTROL a token whose aud is in neither audience nor audiences is refused audience",
-      "note": "",
-      "config": {
-        "audiences": [
-          "ios-client"
-        ]
-      },
-      "entity": {
-        "requestId": 7,
-        "token": "eyJhbGciOiJFUzI1NiIsImtpZCI6ImsxIiwidHlwIjoiSldUIn0.eyJpc3MiOiJodHRwczovL2lzc3Vlci50ZXN0IiwiYXVkIjoic3RyYW5nZXIiLCJzdWIiOiJ1MSIsImlhdCI6MTcwMDAwMDAwMCwiZXhwIjo0MTAyNDQ0ODAwfQ.vmoAuaGEblDKb7v17-_xw4IYDBAUpNoZhWyZDIoDCR1thcAAe0XNKMMNz1e9OnKWZe16FPnhrcbjHoochQnGKA",
-        "keys": [
-          {
-            "kty": "EC",
-            "crv": "P-256",
-            "x": "6mjXtv7fC3GHiTjVHXH4cp4Ky4wsbfiz156KS5CUnuA",
-            "y": "KidEyXLJ_OeHAUqWSo6gyE1xT-qk3oI_6FoiSk3QSPo",
-            "kid": "k1",
-            "alg": "ES256",
-            "use": "sig"
-          }
-        ],
-        "queue": [],
-        "issuer": "https://issuer.test",
-        "audience": "demo",
-        "kid": "k1"
-      },
-      "steps": [
-        {
-          "from": "verifying",
-          "event": "BEARER_CHECK",
-          "payload": {},
-          "expect": {
-            "emits": [
-              {
-                "event": "BEARER_REFUSED",
-                "payload": {
-                  "requestId": 7,
-                  "reason": "audience"
-                }
-              }
-            ],
-            "neverEmits": [
-              "TOKEN_VERIFIED"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "CONTROL the primary audience still verifies when audiences is set",
-      "note": "",
-      "config": {
-        "audiences": [
-          "ios-client"
-        ]
-      },
-      "entity": {
-        "requestId": 7,
-        "token": "eyJhbGciOiJFUzI1NiIsImtpZCI6ImsxIiwidHlwIjoiSldUIn0.eyJpc3MiOiJodHRwczovL2lzc3Vlci50ZXN0IiwiYXVkIjoiZGVtbyIsInN1YiI6InUxIiwiaWF0IjoxNzAwMDAwMDAwLCJleHAiOjQxMDI0NDQ4MDB9.6LI78mzxLWLeD_wiQIRneG9LEs8fEHtp6WbWfxo-PYsE6pD5PvXEGQ8WTNY12VVpMyGziPydkAqBx9YYHrS9UA",
-        "keys": [
-          {
-            "kty": "EC",
-            "crv": "P-256",
-            "x": "6mjXtv7fC3GHiTjVHXH4cp4Ky4wsbfiz156KS5CUnuA",
-            "y": "KidEyXLJ_OeHAUqWSo6gyE1xT-qk3oI_6FoiSk3QSPo",
-            "kid": "k1",
-            "alg": "ES256",
-            "use": "sig"
-          }
-        ],
-        "queue": [],
-        "issuer": "https://issuer.test",
-        "audience": "demo",
-        "kid": "k1"
-      },
-      "steps": [
-        {
-          "from": "verifying",
-          "event": "BEARER_CHECK",
-          "payload": {},
-          "expect": {
-            "emits": [
-              {
-                "event": "TOKEN_VERIFIED"
-              }
-            ],
-            "neverEmits": [
-              "BEARER_REFUSED"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "a verifier whose key set is an inbound hook asks for it with POST",
-      "note": "control: the GET case above, with jwksMethod at its default",
-      "config": {
-        "jwksMethod": "POST",
-        "jwksPath": "/apps/almadar-auth/api/hooks/jwks"
-      },
-      "entity": {
-        "queue": [
-          {
-            "requestId": 9,
-            "authorization": "Bearer eyJraWQiOiJrMSIsImFsZyI6IlJTMjU2In0.e30.c2ln"
-          }
-        ]
-      },
-      "steps": [
-        {
-          "from": "idle",
-          "event": "BEARER_PUMP",
-          "payload": {},
-          "expect": {
-            "emits": [
-              {
-                "event": "BV_GET",
-                "payload": {
-                  "key": "jwks",
-                  "method": "POST",
-                  "target": "/apps/almadar-auth/api/hooks/jwks",
-                  "headers": [
-                    {
-                      "name": "Accept",
-                      "value": "application/json"
+                    "from": "asking",
+                    "event": "BEARER_KEYS_GIVEN",
+                    "payload": {
+                        "key": "bv-4",
+                        "outcome": "settings",
+                        "keysEnabled": true,
+                        "issuer": "",
+                        "audience": "",
+                        "keys": []
+                    },
+                    "expect": {
+                        "emits": [
+                            {
+                                "event": "VERIFY_KEY",
+                                "payload": {
+                                    "requestId": 4,
+                                    "token": "sk_live_abc"
+                                }
+                            }
+                        ],
+                        "state": "keying",
+                        "entity": {
+                            "token": "",
+                            "requestId": 4
+                        }
                     }
-                  ],
-                  "stream": "none"
                 }
-              }
             ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "a key set answered with no cache header is kept for keysMaxAgeSeconds",
-      "note": "an inbound hook answer (std-auth-issuer's jwks) carries no headers",
-      "config": {
-        "jwksPath": "/k",
-        "issuer": "",
-        "audience": "",
-        "clockSkewSeconds": 0,
-        "requireAuthTime": false,
-        "allowedTenants": [],
-        "keyPrefix": "sk_live_",
-        "maxQueue": 256,
-        "keysFormat": "jwks",
-        "keysMaxAgeSeconds": 3600
-      },
-      "entity": {
-        "kid": "k1",
-        "token": "a.b.c",
-        "requestId": 3
-      },
-      "now": 1765000000000,
-      "steps": [
+        },
         {
-          "from": "fetching",
-          "event": "JWKS_REPLIED",
-          "payload": {
-            "status": 200,
-            "headers": {},
-            "body": "{\"keys\": [{\"kty\": \"EC\", \"crv\": \"P-256\", \"x\": \"a\", \"y\": \"b\", \"kid\": \"other\", \"alg\": \"ES256\", \"use\": \"sig\"}]}"
-          },
-          "expect": {
+            "id": "CONTROL an API key bearer with keys disabled is refused keys-disabled and leaves its row at its defaults",
             "entity": {
-              "expiresAt": "2025-12-06T06:46:40.000Z"
-            }
-          }
-        }
-      ]
-    },
-    {
-      "id": "control: with keysMaxAgeSeconds 0 a key set with no cache header expires at once",
-      "note": "the atom's default",
-      "config": {
-        "jwksPath": "/k",
-        "issuer": "",
-        "audience": "",
-        "clockSkewSeconds": 0,
-        "requireAuthTime": false,
-        "allowedTenants": [],
-        "keyPrefix": "sk_live_",
-        "maxQueue": 256,
-        "keysFormat": "jwks",
-        "keysMaxAgeSeconds": 0
-      },
-      "entity": {
-        "kid": "k1",
-        "token": "a.b.c",
-        "requestId": 3
-      },
-      "now": 1765000000000,
-      "steps": [
-        {
-          "from": "fetching",
-          "event": "JWKS_REPLIED",
-          "payload": {
-            "status": 200,
-            "headers": {},
-            "body": "{\"keys\": [{\"kty\": \"EC\", \"crv\": \"P-256\", \"x\": \"a\", \"y\": \"b\", \"kid\": \"other\", \"alg\": \"ES256\", \"use\": \"sig\"}]}"
-          },
-          "expect": {
-            "entity": {
-              "expiresAt": "2025-12-06T05:46:40.000Z"
-            }
-          }
-        }
-      ]
-    },
-    {
-      "id": "control: a sent max-age wins over keysMaxAgeSeconds",
-      "note": "Firebase sends Cache-Control",
-      "config": {
-        "jwksPath": "/k",
-        "issuer": "",
-        "audience": "",
-        "clockSkewSeconds": 0,
-        "requireAuthTime": false,
-        "allowedTenants": [],
-        "keyPrefix": "sk_live_",
-        "maxQueue": 256,
-        "keysFormat": "jwks",
-        "keysMaxAgeSeconds": 3600
-      },
-      "entity": {
-        "kid": "k1",
-        "token": "a.b.c",
-        "requestId": 3
-      },
-      "now": 1765000000000,
-      "steps": [
-        {
-          "from": "fetching",
-          "event": "JWKS_REPLIED",
-          "payload": {
-            "status": 200,
-            "headers": {
-              "Cache-Control": "public, max-age=60"
+                "id": "bv-4",
+                "requestId": 4,
+                "token": "sk_live_abc"
             },
-            "body": "{\"keys\": [{\"kty\": \"EC\", \"crv\": \"P-256\", \"x\": \"a\", \"y\": \"b\", \"kid\": \"other\", \"alg\": \"ES256\", \"use\": \"sig\"}]}"
-          },
-          "expect": {
-            "entity": {
-              "expiresAt": "2025-12-06T05:47:40.000Z"
-            }
-          }
-        }
-      ]
-    },
-    {
-      "id": "control: an unsigned token is refused",
-      "entity": {
-        "requestId": 7,
-        "token": "eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.eyJpc3MiOiJmaXJlYmFzZS1hdXRoLWVtdWxhdG9yQGV4YW1wbGUuY29tIiwiYXVkIjoiZGVtbyIsInN1YiI6InUxIiwiZXhwIjo0MTAyNDQ0ODAwfQ.",
-        "keys": [],
-        "queue": [],
-        "issuer": "firebase-auth-emulator@example.com",
-        "audience": "demo"
-      },
-      "steps": [
-        {
-          "from": "verifying",
-          "event": "BEARER_CHECK",
-          "payload": {},
-          "expect": {
-            "emits": [
-              {
-                "event": "BEARER_REFUSED",
-                "payload": {
-                  "reason": "algorithm"
+            "steps": [
+                {
+                    "from": "asking",
+                    "event": "BEARER_KEYS_GIVEN",
+                    "payload": {
+                        "key": "bv-4",
+                        "outcome": "settings",
+                        "keysEnabled": false,
+                        "issuer": "",
+                        "audience": "",
+                        "keys": []
+                    },
+                    "expect": {
+                        "emits": [
+                            {
+                                "event": "BEARER_REFUSED",
+                                "payload": {
+                                    "requestId": 4,
+                                    "reason": "keys-disabled"
+                                }
+                            }
+                        ],
+                        "neverEmits": [
+                            "VERIFY_KEY"
+                        ],
+                        "entity": {
+                            "requestId": 0,
+                            "attempt": 1,
+                            "token": "",
+                            "kid": "",
+                            "keys": [],
+                            "issuer": "",
+                            "audience": ""
+                        }
+                    }
                 }
-              }
-            ],
-            "neverEmits": [
-              "TOKEN_VERIFIED"
             ]
-          }
+        },
+        {
+            "id": "a row that did not ask ignores an API key verdict",
+            "entity": {
+                "id": "bv-3"
+            },
+            "steps": [
+                {
+                    "from": "idle",
+                    "event": "API_KEY_VERIFIED",
+                    "payload": {
+                        "requestId": 3,
+                        "owner": "o1",
+                        "claims": []
+                    },
+                    "expect": {
+                        "fired": false,
+                        "neverEmits": [
+                            "BEARER_KEY_VERIFIED"
+                        ]
+                    }
+                }
+            ]
+        },
+        {
+            "id": "a row that did not ask ignores a keys answer",
+            "entity": {
+                "id": "bv-3"
+            },
+            "steps": [
+                {
+                    "from": "idle",
+                    "event": "BEARER_KEYS_GIVEN",
+                    "payload": {
+                        "key": "bv-3",
+                        "outcome": "keys",
+                        "keysEnabled": false,
+                        "issuer": "",
+                        "audience": "",
+                        "keys": [
+                            {
+                                "kty": "RSA",
+                                "n": "wo1MounmDMHKtfdqQsIPszbTTUYtHgcLnO-aUNBhOGPbPKxnZtPs7Z8PSNHY2__RX8iq422JgTlFXKK8-HK4oKptOUy6B-o3HlxetQDLRVmyD16w6m8IHDu33YxkKF2_gGMXsNo5ggXz_OHuJ1KBJndnOg5O03_3BdASplnzCzcyyXSTzOqxS1PiXYL8JNblD4OlreqLnV9kQM6WB1sm1L8iDJD6GP05L5SdrMuO2diesL2YmEMXHmR4O5SL10GcDLYTeSoyMn9DNbR2Eew-1JjyftAajS5CmwHQCjIoJV_A9OIXWb1xiFzBoQSxYnqBrxJW7o0wEoGo3ksRek4h3w",
+                                "e": "AQAB",
+                                "kid": "k-rsa",
+                                "alg": "RS256",
+                                "use": "sig"
+                            }
+                        ]
+                    },
+                    "expect": {
+                        "fired": false,
+                        "neverEmits": [
+                            "BEARER_CHECK",
+                            "BEARER_VERIFIED",
+                            "BEARER_REFUSED"
+                        ]
+                    }
+                }
+            ]
+        },
+        {
+            "id": "a refused API key is answered on its own request and leaves its row at its defaults",
+            "entity": {
+                "id": "bv-3",
+                "requestId": 3
+            },
+            "steps": [
+                {
+                    "from": "keying",
+                    "event": "API_KEY_REFUSED",
+                    "payload": {
+                        "requestId": 3,
+                        "reason": "unknown",
+                        "message": "unknown API key"
+                    },
+                    "expect": {
+                        "emits": [
+                            {
+                                "event": "BEARER_REFUSED",
+                                "payload": {
+                                    "requestId": 3,
+                                    "reason": "api-key-unknown"
+                                }
+                            }
+                        ],
+                        "entity": {
+                            "requestId": 0,
+                            "attempt": 1,
+                            "token": "",
+                            "kid": "",
+                            "keys": [],
+                            "issuer": "",
+                            "audience": ""
+                        },
+                        "state": "idle"
+                    }
+                }
+            ]
+        },
+        {
+            "id": "a verified bearer leaves its row at its defaults",
+            "config": {
+                "clockSkewSeconds": 0,
+                "requireAuthTime": false,
+                "allowedTenants": [],
+                "keyPrefix": "sk_live_"
+            },
+            "entity": {
+                "id": "bv-1",
+                "requestId": 1,
+                "token": "eyJhbGciOiJSUzI1NiIsImtpZCI6ImstcnNhIn0.eyJpc3MiOiJodHRwczovL2lzc3Vlci50ZXN0IiwiYXVkIjoiYXBwLWNsaWVudCIsInN1YiI6ImF1dGgwfGFkYSIsImlhdCI6MTU3NzgzNjgwMCwiZXhwIjo0MTAyNDQ0ODAwLCJlbWFpbCI6ImFkYUBleGFtcGxlLmNvbSIsIm5hbWUiOiJBZGEiLCJyb2xlIjoidGVhY2hlciJ9.LSCnRbfnVIKJI9aYT1DYmV1X9OxjLu8gIB07wBF0lngbpbzX19J-35jpBljmPL5oVc9hzry6UjVw9VOjTN-jGBqpPwfLx7KWtO4hbs_GLZMA90p9BDLUU8hmvold8IT-Rp4iCIjFsRe1gwfpGD2G1Np5FOKEpJfR-7Yqm9AIF4tBQhFD8gqiDsFF4Utr30ObJfU-q2tc5DXgwVVBfd1Z9XwUh-ow2V2CTDx5xkrlM0YoqAWyQ_NEhYgNNu4UO7H-wEtgzvV-epUWCVurptQqHVsPnImDqkU1peetRcfsv8zuie_K3W6isGXq4eh4qBPlRejJXbCqkvsK-u7IzlYCtg",
+                "kid": "k-rsa"
+            },
+            "steps": [
+                {
+                    "from": "asking",
+                    "event": "BEARER_KEYS_GIVEN",
+                    "payload": {
+                        "key": "bv-1",
+                        "outcome": "keys",
+                        "keysEnabled": false,
+                        "issuer": "https://issuer.test",
+                        "audience": "app-client",
+                        "keys": [
+                            {
+                                "kty": "RSA",
+                                "n": "wo1MounmDMHKtfdqQsIPszbTTUYtHgcLnO-aUNBhOGPbPKxnZtPs7Z8PSNHY2__RX8iq422JgTlFXKK8-HK4oKptOUy6B-o3HlxetQDLRVmyD16w6m8IHDu33YxkKF2_gGMXsNo5ggXz_OHuJ1KBJndnOg5O03_3BdASplnzCzcyyXSTzOqxS1PiXYL8JNblD4OlreqLnV9kQM6WB1sm1L8iDJD6GP05L5SdrMuO2diesL2YmEMXHmR4O5SL10GcDLYTeSoyMn9DNbR2Eew-1JjyftAajS5CmwHQCjIoJV_A9OIXWb1xiFzBoQSxYnqBrxJW7o0wEoGo3ksRek4h3w",
+                                "e": "AQAB",
+                                "kid": "k-rsa",
+                                "alg": "RS256",
+                                "use": "sig"
+                            },
+                            {
+                                "kty": "EC",
+                                "x": "wiG-wmKDTRMuRBOUgmGLZ1FGdTcFAG8qhKkoMvBhvmw",
+                                "y": "1Ux4T36e2-3RE-UN6-Fm2_uLV8zb4vej6xSY0EUSnY4",
+                                "crv": "P-256",
+                                "kid": "k-ec",
+                                "alg": "ES256",
+                                "use": "sig"
+                            }
+                        ]
+                    },
+                    "expect": {
+                        "emits": [
+                            {
+                                "event": "BEARER_CHECK"
+                            },
+                            {
+                                "event": "TOKEN_VERIFIED",
+                                "payload": {
+                                    "requestId": 1
+                                }
+                            },
+                            {
+                                "event": "BEARER_VERIFIED",
+                                "payload": {
+                                    "requestId": 1
+                                }
+                            }
+                        ],
+                        "entity": {
+                            "requestId": 0,
+                            "attempt": 1,
+                            "token": "",
+                            "kid": "",
+                            "keys": [],
+                            "issuer": "",
+                            "audience": ""
+                        }
+                    }
+                }
+            ]
+        },
+        {
+            "id": "a bearer jws/verify refuses is answered with its kind and leaves its row at its defaults",
+            "entity": {
+                "requestId": 7,
+                "token": "eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.eyJpc3MiOiJodHRwczovL290aGVyLmV4YW1wbGUiLCJhdWQiOiJkZW1vIiwic3ViIjoidTEiLCJleHAiOjQxMDI0NDQ4MDB9.",
+                "keys": [],
+                "queue": [],
+                "issuer": "firebase-auth-emulator@example.com",
+                "audience": "demo",
+                "id": "bv-7"
+            },
+            "steps": [
+                {
+                    "from": "verifying",
+                    "event": "BEARER_CHECK",
+                    "payload": {},
+                    "expect": {
+                        "emits": [
+                            {
+                                "event": "BEARER_REFUSED",
+                                "payload": {
+                                    "requestId": 7,
+                                    "reason": "algorithm"
+                                }
+                            }
+                        ],
+                        "entity": {
+                            "requestId": 0,
+                            "attempt": 1,
+                            "token": "",
+                            "kid": "",
+                            "keys": [],
+                            "issuer": "",
+                            "audience": ""
+                        }
+                    }
+                }
+            ]
+        },
+        {
+            "id": "a key fetch that fails refuses the row keys-unavailable and leaves it at its defaults",
+            "entity": {
+                "id": "bv-3",
+                "requestId": 3,
+                "token": "a.b.c",
+                "kid": "k1"
+            },
+            "steps": [
+                {
+                    "from": "asking",
+                    "event": "BEARER_KEYS_GIVEN",
+                    "payload": {
+                        "key": "bv-3",
+                        "outcome": "unavailable",
+                        "keysEnabled": false,
+                        "issuer": "",
+                        "audience": "",
+                        "keys": []
+                    },
+                    "expect": {
+                        "emits": [
+                            {
+                                "event": "BEARER_REFUSED",
+                                "payload": {
+                                    "requestId": 3,
+                                    "reason": "keys-unavailable"
+                                }
+                            }
+                        ],
+                        "entity": {
+                            "requestId": 0,
+                            "attempt": 1,
+                            "token": "",
+                            "kid": "",
+                            "keys": [],
+                            "issuer": "",
+                            "audience": ""
+                        }
+                    }
+                }
+            ]
+        },
+        {
+            "id": "a fetched key set without the token kid refuses unknown-key and leaves the row at its defaults",
+            "entity": {
+                "id": "bv-3",
+                "requestId": 3,
+                "token": "a.b.c",
+                "kid": "k-gone"
+            },
+            "steps": [
+                {
+                    "from": "asking",
+                    "event": "BEARER_KEYS_GIVEN",
+                    "payload": {
+                        "key": "bv-3",
+                        "outcome": "fetched",
+                        "keysEnabled": false,
+                        "issuer": "https://issuer.test",
+                        "audience": "app-client",
+                        "keys": [
+                            {
+                                "kty": "RSA",
+                                "n": "wo1MounmDMHKtfdqQsIPszbTTUYtHgcLnO-aUNBhOGPbPKxnZtPs7Z8PSNHY2__RX8iq422JgTlFXKK8-HK4oKptOUy6B-o3HlxetQDLRVmyD16w6m8IHDu33YxkKF2_gGMXsNo5ggXz_OHuJ1KBJndnOg5O03_3BdASplnzCzcyyXSTzOqxS1PiXYL8JNblD4OlreqLnV9kQM6WB1sm1L8iDJD6GP05L5SdrMuO2diesL2YmEMXHmR4O5SL10GcDLYTeSoyMn9DNbR2Eew-1JjyftAajS5CmwHQCjIoJV_A9OIXWb1xiFzBoQSxYnqBrxJW7o0wEoGo3ksRek4h3w",
+                                "e": "AQAB",
+                                "kid": "k-rsa",
+                                "alg": "RS256",
+                                "use": "sig"
+                            },
+                            {
+                                "kty": "EC",
+                                "x": "wiG-wmKDTRMuRBOUgmGLZ1FGdTcFAG8qhKkoMvBhvmw",
+                                "y": "1Ux4T36e2-3RE-UN6-Fm2_uLV8zb4vej6xSY0EUSnY4",
+                                "crv": "P-256",
+                                "kid": "k-ec",
+                                "alg": "ES256",
+                                "use": "sig"
+                            }
+                        ]
+                    },
+                    "expect": {
+                        "emits": [
+                            {
+                                "event": "BEARER_REFUSED",
+                                "payload": {
+                                    "requestId": 3,
+                                    "reason": "unknown-key"
+                                }
+                            }
+                        ],
+                        "neverEmits": [
+                            "BEARER_CHECK"
+                        ],
+                        "entity": {
+                            "requestId": 0,
+                            "attempt": 1,
+                            "token": "",
+                            "kid": "",
+                            "keys": [],
+                            "issuer": "",
+                            "audience": ""
+                        }
+                    }
+                }
+            ]
+        },
+        {
+            "id": "a busy key owner refuses the row busy and leaves it at its defaults",
+            "entity": {
+                "id": "bv-3",
+                "requestId": 3,
+                "token": "a.b.c",
+                "kid": "k1"
+            },
+            "steps": [
+                {
+                    "from": "asking",
+                    "event": "BEARER_KEYS_GIVEN",
+                    "payload": {
+                        "key": "bv-3",
+                        "outcome": "busy",
+                        "keysEnabled": false,
+                        "issuer": "",
+                        "audience": "",
+                        "keys": []
+                    },
+                    "expect": {
+                        "emits": [
+                            {
+                                "event": "BEARER_REFUSED",
+                                "payload": {
+                                    "requestId": 3,
+                                    "reason": "busy"
+                                }
+                            }
+                        ],
+                        "entity": {
+                            "requestId": 0,
+                            "attempt": 1,
+                            "token": "",
+                            "kid": "",
+                            "keys": [],
+                            "issuer": "",
+                            "audience": ""
+                        }
+                    }
+                }
+            ]
+        },
+        {
+            "id": "a second request under a key in flight is refused busy and the row keeps its own request",
+            "entity": {
+                "id": "bv-3",
+                "requestId": 3,
+                "token": "a.b.c",
+                "kid": "k1"
+            },
+            "steps": [
+                {
+                    "from": "asking",
+                    "event": "BEARER_VERIFY",
+                    "payload": {
+                        "requestId": 3,
+                        "authorization": "Bearer x.y.z"
+                    },
+                    "expect": {
+                        "emits": [
+                            {
+                                "event": "BEARER_REFUSED",
+                                "payload": {
+                                    "requestId": 3,
+                                    "reason": "busy"
+                                }
+                            }
+                        ],
+                        "neverEmits": [
+                            "BEARER_KEYS_ASK"
+                        ],
+                        "state": "asking",
+                        "entity": {
+                            "requestId": 3,
+                            "token": "a.b.c",
+                            "kid": "k1"
+                        }
+                    }
+                }
+            ]
+        },
+        {
+            "id": "a token whose aud is one of the audiences knob is verified",
+            "note": "The key owner hands the row its audiences with the audience (BEARER_KEYS_GIVEN); the row checks the token against them.",
+            "entity": {
+                "requestId": 7,
+                "token": "eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCIsImtpZCI6ImstYXVkIn0.eyJpc3MiOiJodHRwczovL2lzc3Vlci50ZXN0IiwiYXVkIjoiaW9zLWNsaWVudCIsInN1YiI6InUxIiwiZXhwIjo0MTAyNDQ0ODAwfQ.FjisJ_1-oJhu8dD9uGH22SHaUvnUpV_HCsz7kcZ1Xt_qYBZ-18kdXYvrx-O779V87XiiiSm1C1FiD6Ijkzc4YVL5sdoTAAjqxGJcqK1UhfS0SSopW9aCq7nDfjPLGu2Wr98vY-FNE_kt8s7aw2S9VyfjeJQCwI2tqtkKjFlsRWYkNuP0as-H8ch5Q05qeNm_5zXk0IJRCwgMHibxLQgNiZqnKcV_c7uk30QgWN1wcE8L61icWdMLe3yOEoCyEWaIxicWFR5ebhV0PYgTVZ9-_rKrUDpLNmWd0BfTzosjCCr-5YAidWpYCulTFftmNc8g1lAw4MOhEldUnbjluqyqRw",
+                "keys": [
+                    {
+                        "kty": "RSA",
+                        "n": "sdMrMBbFC91-qejTBv0Ma07MfhtlMUjOpkRD2QIRYV4h86_kiMuWD7aR2x3kVVvzQ-vjGyt4K8zoP8bTCXLkf14EFG0mYFmGHV2l9v9Lwd_MRMF2zKtXB7ggjtZM0HUYl_c02IFBn4ei7DLcP3SVd1T9rrfF98D9Rx7EordNpt0ZSjV4vF3o0lCaM_ZFnCkPJEI1PA1fnL0NglxFbknm07g0hkCr01cW5dMVGchjMRpAZLjDntyo61WL-TLy12oi4C0gzFYjUbCksN6wYV3aZhc22xirS24LB7O_KoKHgYL-cmnoRlGWLeUmiRZn6ct0-tsCscHSzz6_GkpV9bKBNw",
+                        "e": "AQAB",
+                        "kid": "k-aud",
+                        "alg": "RS256",
+                        "use": "sig"
+                    }
+                ],
+                "queue": [],
+                "issuer": "https://issuer.test",
+                "audience": "app-client",
+                "audiences": [
+                    "ios-client"
+                ],
+                "kid": "k-aud"
+            },
+            "steps": [
+                {
+                    "from": "verifying",
+                    "event": "BEARER_CHECK",
+                    "payload": {},
+                    "expect": {
+                        "emits": [
+                            {
+                                "event": "TOKEN_VERIFIED"
+                            }
+                        ],
+                        "neverEmits": [
+                            "BEARER_REFUSED"
+                        ]
+                    }
+                }
+            ]
+        },
+        {
+            "id": "CONTROL a token whose aud is in neither audience nor audiences is refused audience",
+            "note": "The key owner hands the row its audiences with the audience (BEARER_KEYS_GIVEN); the row checks the token against them.",
+            "entity": {
+                "requestId": 7,
+                "token": "eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCIsImtpZCI6ImstYXVkIn0.eyJpc3MiOiJodHRwczovL2lzc3Vlci50ZXN0IiwiYXVkIjoic3RyYW5nZXIiLCJzdWIiOiJ1MSIsImV4cCI6NDEwMjQ0NDgwMH0.rvjNV0YEtVx0iyy9wishSJU39ojB8MHlIjn9LTSBQjC7OXyDT7pQTxEFdOAEqptyzyr4vXeSDzMhIx-0tLaKlpLK4u05db66V8XJ4J6ajNCnIvCFG4o2HxfK0Q3cD6ifbNuho_1G6P4oAe48KYJblX-kXwfJTsnsuXvY-EKOyt-1oAS68WAyYQ2t6-LvPx_iX3fhIFAPHqdkNAKf4mKXVEoCSVQfpIKZ8r9HYY-to4BdSs_AFlDNcNmE_XBce3Uqy7R95Lbc1gEoWhNScTDuh8fzHHfLidDQyio9EQt_i8nkaHKBl8TN6qeXRnM_SsMkFRU1o4IQnRk1k1yx5SFjww",
+                "keys": [
+                    {
+                        "kty": "RSA",
+                        "n": "sdMrMBbFC91-qejTBv0Ma07MfhtlMUjOpkRD2QIRYV4h86_kiMuWD7aR2x3kVVvzQ-vjGyt4K8zoP8bTCXLkf14EFG0mYFmGHV2l9v9Lwd_MRMF2zKtXB7ggjtZM0HUYl_c02IFBn4ei7DLcP3SVd1T9rrfF98D9Rx7EordNpt0ZSjV4vF3o0lCaM_ZFnCkPJEI1PA1fnL0NglxFbknm07g0hkCr01cW5dMVGchjMRpAZLjDntyo61WL-TLy12oi4C0gzFYjUbCksN6wYV3aZhc22xirS24LB7O_KoKHgYL-cmnoRlGWLeUmiRZn6ct0-tsCscHSzz6_GkpV9bKBNw",
+                        "e": "AQAB",
+                        "kid": "k-aud",
+                        "alg": "RS256",
+                        "use": "sig"
+                    }
+                ],
+                "queue": [],
+                "issuer": "https://issuer.test",
+                "audience": "app-client",
+                "audiences": [
+                    "ios-client"
+                ],
+                "kid": "k-aud"
+            },
+            "steps": [
+                {
+                    "from": "verifying",
+                    "event": "BEARER_CHECK",
+                    "payload": {},
+                    "expect": {
+                        "emits": [
+                            {
+                                "event": "BEARER_REFUSED",
+                                "payload": {
+                                    "requestId": 7,
+                                    "reason": "audience"
+                                }
+                            }
+                        ],
+                        "neverEmits": [
+                            "TOKEN_VERIFIED"
+                        ]
+                    }
+                }
+            ]
+        },
+        {
+            "id": "CONTROL the primary audience still verifies when audiences is set",
+            "note": "The key owner hands the row its audiences with the audience (BEARER_KEYS_GIVEN); the row checks the token against them.",
+            "entity": {
+                "requestId": 7,
+                "token": "eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCIsImtpZCI6ImstYXVkIn0.eyJpc3MiOiJodHRwczovL2lzc3Vlci50ZXN0IiwiYXVkIjoiYXBwLWNsaWVudCIsInN1YiI6InUxIiwiZXhwIjo0MTAyNDQ0ODAwfQ.PiBWzfyIRUrhlfN3-TxPUHpX0bCwHLW5dqcZna5Umg3nZhL1-oSOc_g4eFsyNsWT9P1ZoJYxrTEgf-aAFDmn1mKqzNeVo2nzsFBTRVuV0IIoA7FcxswQ1DmG6JNaDna-Nzbk9uELkmfCl-cxVSbzIevOp5cxcRG8VJZ0FxiNjDxh5mWseoW87jF3mhm-4rrXiAwiyMq0vqSQSnHLEipeOXq39xHPJ_peZIdr_pknbYOxHRwlj9n7x1YM1D623DfM9i2NyI_ivYnZ6KQkcEtf5sOl6qRh0cihnmjpeQ1PpV74kKprhgYAYUJbC-vcNmz3smzCMQcecUFf9F4eGQADzQ",
+                "keys": [
+                    {
+                        "kty": "RSA",
+                        "n": "sdMrMBbFC91-qejTBv0Ma07MfhtlMUjOpkRD2QIRYV4h86_kiMuWD7aR2x3kVVvzQ-vjGyt4K8zoP8bTCXLkf14EFG0mYFmGHV2l9v9Lwd_MRMF2zKtXB7ggjtZM0HUYl_c02IFBn4ei7DLcP3SVd1T9rrfF98D9Rx7EordNpt0ZSjV4vF3o0lCaM_ZFnCkPJEI1PA1fnL0NglxFbknm07g0hkCr01cW5dMVGchjMRpAZLjDntyo61WL-TLy12oi4C0gzFYjUbCksN6wYV3aZhc22xirS24LB7O_KoKHgYL-cmnoRlGWLeUmiRZn6ct0-tsCscHSzz6_GkpV9bKBNw",
+                        "e": "AQAB",
+                        "kid": "k-aud",
+                        "alg": "RS256",
+                        "use": "sig"
+                    }
+                ],
+                "queue": [],
+                "issuer": "https://issuer.test",
+                "audience": "app-client",
+                "audiences": [
+                    "ios-client"
+                ],
+                "kid": "k-aud"
+            },
+            "steps": [
+                {
+                    "from": "verifying",
+                    "event": "BEARER_CHECK",
+                    "payload": {},
+                    "expect": {
+                        "emits": [
+                            {
+                                "event": "TOKEN_VERIFIED"
+                            }
+                        ],
+                        "neverEmits": [
+                            "BEARER_REFUSED"
+                        ]
+                    }
+                }
+            ]
         }
-      ]
-    }
-  ]
+    ]
 }

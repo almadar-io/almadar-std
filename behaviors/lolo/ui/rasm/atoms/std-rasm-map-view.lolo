@@ -1,0 +1,162 @@
+app std-rasm-map-view [
+  version: "0.1.0",
+  description: "std-rasm-map-view — a slippy map on the Rasm canvas: 256 px raster tiles from the `tileUrl` template laid out in Web Mercator around the centre latitude and longitude at a whole `zoom`, clipped to the placed rect, with round markers and straight-segment routes projected over them and an optional attribution key. A release over a marker emits the marker event with { id }; a release over the tiles emits the map event with { lat, lng }. Panning, zoom gestures, fitting bounds, the clicked pin, popups and fractional zoom are not covered. Looks map-view/tiles/idle, map-view/marker/idle and map-view/route/idle."
+]
+
+type RasmRect = { x : number!, y : number!, w : number!, h : number! }
+type RasmPlaced = { id : string!, rect : RasmRect!, rotate : number }
+type RasmCorners = { radius : [number]!, kind : "round" | "bevel" | "notch" | "scoop" }
+type RasmSpring = { stiffness : number!, damping : number! }
+type RasmMaterial = { wgsl : string!, params : [number]!, live : boolean! }
+type RasmShadow = { color : string!, blur : number!, offsetX : number, offsetY : number }
+type RasmKeyframe = { at : number!, opacity : number, offsetY : number }
+type RasmAnimation = { durationMs : number!, loop : boolean!, keyframes : [RasmKeyframe]! }
+type RasmText = { id : string!, key : MessageKey!, x : number!, y : number!, z : number!, align : string!, baseline : string!, color : string?, font : string?, spring : RasmSpring?, width : number?, wrap : boolean?, measure : boolean?, role : string?, animation : RasmAnimation? }
+type RasmLook = { fill : string, stroke : string, strokeWidth : number, corners : RasmCorners, shadow : RasmShadow, material : RasmMaterial, textColor : string, font : string, spring : RasmSpring, decor : string }
+type RasmMapMarker = { id : string!, lat : number!, lng : number!, label : MessageKey? }
+type RasmMapPoint = { lat : number!, lng : number! }
+type RasmMapRoute = { id : string!, points : [RasmMapPoint]! }
+
+orbital RasmMapViewOrbital {
+  entity RasmMapViewRun [runtime] {
+    id : string!
+    looks : Map string RasmLook @description "The announced look table." = {}
+    rect : RasmRect? @description "The rect RASM_PLACE gave this control, null until placed." = null
+    dir : "ltr" | "rtl" @description "The reading direction the surface announced." = "ltr"
+    paints : number @description "Counts paints, so each paint in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
+  }
+
+  trait RasmMapView -> RasmMapViewRun [client] {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      RASM_THEME -> ready
+        (set @entity.looks ?looks)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit MAP_VIEW_PAINT { n: @entity.paints })
+      RASM_DIRECTION -> ready
+        (set @entity.dir ?direction)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit MAP_VIEW_PAINT { n: @entity.paints })
+      RASM_PLACE -> ready when (array/some ?placed (fn p (= @p.id @config.id)))
+        (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) null @mine.rect)))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit MAP_VIEW_PAINT { n: @entity.paints })
+      RASM_POINTER -> ready when (and (= ?kind "up") (array/some @config.markers (fn m (= (str/concat @config.id ":marker:" @m.id) ?id))))
+        (let ((m (default (array/find @config.markers (fn q (= (str/concat @config.id ":marker:" @q.id) ?id))) { id: "", lat: 0, lng: 0 })))
+          (emit @config.markerEvent { id: @m.id }))
+      RASM_POINTER -> ready when (and (= ?kind "up") (= ?id (str/concat @config.id ":tiles")) (!= @entity.rect null))
+        (let ((n (math/pow 2 @config.zoom)))
+          (let ((cx (* @n (/ (+ @config.centerLng 180) 360))) (cy (* @n (/ (- 1 (/ (default (math/ln (math/tan (+ (/ 3.14159265358979 4) (/ (* @config.centerLat 3.14159265358979) 360)))) 0) 3.14159265358979)) 2))))
+            (let ((tx (+ @cx (default (/ (- ?x (+ @entity.rect.x (/ @entity.rect.w 2))) 256) 0))) (ty (+ @cy (default (/ (- ?y (+ @entity.rect.y (/ @entity.rect.h 2))) 256) 0))))
+              (emit @config.mapEvent { lat: (* (math/atan (/ (- (math/pow 2.718281828459045 (* 3.14159265358979 (- 1 (default (/ (* 2 @ty) @n) 0)))) (math/pow 2.718281828459045 (- 0 (* 3.14159265358979 (- 1 (default (/ (* 2 @ty) @n) 0)))))) 2)) (/ 180 3.14159265358979)), lng: (- (* 360 (default (/ @tx @n) 0)) 180) }))))
+      MAP_VIEW_PAINT -> ready when (!= @entity.rect null)
+        (let ((r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 })) (mk (default (object/get @entity.looks "map-view/marker/idle" null) {})) (bg (default (object/get @entity.looks "map-view/tiles/idle" null) {})) (rt (default (object/get @entity.looks "map-view/route/idle" null) {})) (at : MessageKey? @config.attribution) (n (math/pow 2 @config.zoom)))
+          (let ((cx (* @n (/ (+ @config.centerLng 180) 360))) (cy (* @n (/ (- 1 (/ (default (math/ln (math/tan (+ (/ 3.14159265358979 4) (/ (* @config.centerLat 3.14159265358979) 360)))) 0) 3.14159265358979)) 2))))
+            (let ((ox (math/floor (- @cx (/ (/ @r.w 2) 256)))) (oy (math/floor (- @cy (/ (/ @r.h 2) 256)))) (nx (+ (math/ceil (/ @r.w 256)) 1)) (ny (+ (math/ceil (/ @r.h 256)) 1)))
+              (emit RASM_PAINT {
+                id: @config.id,
+                z: @config.z,
+                texts: (if (!= @at null) [{ id: (str/concat @config.id ":attribution"), key: @at, x: (+ @r.x @r.w), y: (+ @r.y @r.h), z: (+ @config.z 4), align: "right", baseline: "bottom", color: @mk.textColor, font: @mk.font }] []),
+                nodes: [{ type: draw-group, id: (str/concat @config.id ":clip"), position: { x: 0, y: 0 }, clip: { x: @r.x, y: @r.y, width: @r.w, height: @r.h }, items: (array/concat
+                  [{ type: draw-shape, id: (str/concat @config.id ":tiles"), shape: rect, anchor: "top-left", position: { x: @r.x, y: @r.y, z: @config.z }, width: @r.w, height: @r.h, fill: @bg.fill, hit: true }]
+                  (array/flatten (array/map (array/range (* @nx @ny)) (fn q (let ((ti (+ @ox (default (math/mod @q @nx) 0))) (tj (+ @oy (default (math/floor (default (/ @q @nx) 0)) 0)))) (if (or (< @tj 0) (>= @tj @n)) [] [{ type: draw-sprite, id: (str/concat @config.id ":tile:" @ti ":" @tj), asset: { url: (str/replace (str/replace (str/replace @config.tileUrl "{z}" (str/concat "" @config.zoom)) "{x}" (str/concat "" (default (math/mod @ti @n) 0))) "{y}" (str/concat "" @tj)) }, fit: "fill", anchor: "top-left", position: { x: (+ (+ @r.x (/ @r.w 2)) (* 256 (- @ti @cx))), y: (+ (+ @r.y (/ @r.h 2)) (* 256 (- @tj @cy))), z: (+ @config.z 1) }, width: 256, height: 256 }])))))
+                  (array/map @config.routes (fn rr { type: draw-shape, id: (str/concat @config.id ":route:" @rr.id), shape: path, anchor: "top-left", position: { x: 0, y: 0, z: (+ @config.z 2) }, d: (str/join (array/map (array/range (array/len @rr.points)) (fn i (let ((p (array/nth @rr.points @i))) (let ((q (default @p { lat: 0, lng: 0 }))) (let ((pp { x: (+ (+ @r.x (/ @r.w 2)) (* 256 (- (* @n (/ (+ @q.lng 180) 360)) @cx))), y: (+ (+ @r.y (/ @r.h 2)) (* 256 (- (* @n (/ (- 1 (/ (default (math/ln (math/tan (+ (/ 3.14159265358979 4) (/ (* @q.lat 3.14159265358979) 360)))) 0) 3.14159265358979)) 2)) @cy))) })) (str/concat (if (= @i 0) "M " "L ") @pp.x " " @pp.y)))))) " "), scale: 1, fill: "rgba(0,0,0,0)", stroke: @rt.stroke, strokeWidth: (default @rt.strokeWidth 3), hit: false }))
+                  (array/map @config.markers (fn m (let ((pp { x: (+ (+ @r.x (/ @r.w 2)) (* 256 (- (* @n (/ (+ @m.lng 180) 360)) @cx))), y: (+ (+ @r.y (/ @r.h 2)) (* 256 (- (* @n (/ (- 1 (/ (default (math/ln (math/tan (+ (/ 3.14159265358979 4) (/ (* @m.lat 3.14159265358979) 360)))) 0) 3.14159265358979)) 2)) @cy))) })) { type: draw-shape, id: (str/concat @config.id ":marker:" @m.id), shape: ellipse, anchor: "top-left", position: { x: (- @pp.x (/ @config.markerSize 2)), y: (- @pp.y (/ @config.markerSize 2)), z: (+ @config.z 3) }, width: @config.markerSize, height: @config.markerSize, fill: @mk.fill, stroke: @mk.stroke, strokeWidth: @mk.strokeWidth, spring: @mk.spring, hit: true, semantic: { role: "button", labelledBy: (str/concat @config.id ":marker:" @m.id), disabled: false, focused: false } })))) }]
+              }))))
+      MAP_VIEW_PAINT -> ready when (= @entity.rect null)
+    }
+
+    emits {
+      MAP_VIEW_PAINT -> internal {
+        n : number!
+      }
+        @description "Repaint from the stored rect, looks and state."
+        @tier "internal"
+      RASM_PAINT -> external {
+        id : string!
+        z : number!
+        nodes : [node]!
+        texts : [RasmText]!
+      }
+        @description "The control's drawables and texts for the surface to collect."
+        @tier "primary"
+      @config.markerEvent -> external {
+        id : string!
+      }
+        @description "A marker was released over; the payload is { id }."
+        @tier "domain"
+      @config.mapEvent -> external {
+        lat : number!
+        lng : number!
+      }
+        @description "The tiles were released over; the payload is { lat, lng }."
+        @tier "domain"
+    }
+
+    listens {
+      RASM_THEME { name : string!  looks : Map string RasmLook! }
+        @description "Store the looks and repaint."
+      RASM_DIRECTION { direction : "ltr" | "rtl"! }
+        @description "The reading direction; the layout mirrors under rtl."
+      RASM_PLACE { placed : [RasmPlaced]!  n : number }
+        @description "Take the control's rect when it is placed."
+      RASM_POINTER { kind : "down" | "up" | "enter" | "leave" | "move"!  id : string!  x : number!  y : number! }
+        @description "A release over a marker or the tiles."
+    }
+
+    config {
+      id : string = "map-view"
+        @label "Id"
+        @description "The control's RASM_PLACE key and paint id."
+        @tier "presentation"
+      z : number = 0
+        @label "Z"
+        @description "Paint order on the surface."
+        @tier "presentation"
+      markers : [RasmMapMarker] = []
+        @label "Markers"
+        @description "The markers: id, latitude and longitude in degrees, and an optional catalog label key."
+        @tier "domain"
+      routes : [RasmMapRoute] = []
+        @label "Routes"
+        @description "The routes: id and the points (latitude, longitude) joined by straight segments."
+        @tier "domain"
+      centerLat : number = 0
+        @label "Center latitude"
+        @description "The latitude in degrees at the centre of the placed rect."
+        @tier "domain"
+      centerLng : number = 0
+        @label "Center longitude"
+        @description "The longitude in degrees at the centre of the placed rect."
+        @tier "domain"
+      zoom : number = 13
+        @label "Zoom"
+        @description "The whole zoom level of the map tiles (the tile grid has 2^zoom tiles a side)."
+        @tier "presentation"
+      tileUrl : string = "https://tile.openstreetmap.org/{z}/{x}/{y}.png"
+        @label "Tile URL"
+        @description "The tile address with {z}, {x} and {y} placeholders; the canvas fetches each 256 px tile."
+        @tier "presentation"
+      attribution : MessageKey? = null
+        @label "Attribution"
+        @description "The catalog key of the credit line painted at the foot of the map; null paints none."
+        @tier "domain"
+      markerSize : number = 18
+        @label "Marker size"
+        @description "The diameter of a marker in px."
+        @tier "presentation"
+      markerEvent : event = MAP_VIEW_MARKER
+        @label "Marker event"
+        @description "The event emitted with { id } when a marker is released over."
+        @tier "domain"
+      mapEvent : event = MAP_VIEW_CLICK
+        @label "Map event"
+        @description "The event emitted with { lat, lng } when the map is released over off a marker."
+        @tier "domain"
+    }
+  }
+
+  page boot as RasmMapViewStart -> RasmMapView
+}

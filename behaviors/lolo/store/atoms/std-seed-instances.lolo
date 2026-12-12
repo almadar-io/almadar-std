@@ -1,0 +1,160 @@
+app std-seed-instances [
+  version: "1.0.0",
+  description: "std-seed-instances — writes the rows an app declares as an entity's authored `instances`, once, at boot. INIT reads the running program with program/self, builds one create per declared instance (an id-less instance takes `<Entity> Id N`, N counting the entity's id-less instances), and writes them one at a time. A row whose id already exists answers duplicate-id, which is counted as skipped and never overwrites the stored row. Stamps, `@now` defaults and field defaults are the ones a persist create gives. The store port is the kernel's; the decision to seed lives here, so a program that composes no seeding carries no authored rows. It needs no config: it seeds every entity of the program that declares `instances`. Compose once per program on a `boot` page: `uses SeedInstances from std/behaviors/std-seed-instances`, then `trait Seed = SeedInstances.traits.SeedInstances { }` (no entity rebind). InstancesSeeded { written, skipped, failed } fires when done; SeedInstancesFailed { error } fires when the program could not be read. It paints nothing, so it may sit on a boot page.",
+  egress: []
+]
+;; @capabilities "seed authored entity instances at boot, once by id, never overwrite an existing row"
+
+type SeedCell = string | number | boolean | [SeedCell?] | Map string SeedCell?
+type SeedRow = Map string SeedCell?
+type SeedEntity = { name : string!, instances : [SeedRow]! }
+type SeedEntityRef = { name : string?, instances : [SeedRow]? } | string
+type SeedOrbital = { entity : SeedEntityRef?, auxiliaryEntities : [SeedEntityRef]? }
+type SeedProgram = { orbitals : [SeedOrbital]? }
+type SeedItem = { entity : string!, row : SeedRow! }
+
+orbital SeedInstancesOrbital {
+  type SeedProgramRead = Event { value : SeedProgram! } "Internal: the running app program."
+
+  type SeedRowWritten = Event { completedCount : number, totalCount : number } "Internal: one declared instance was written."
+
+  type SeedRowRefused = Event { error : string, code : string } "Internal: one declared instance was refused; duplicate-id means the row already exists."
+
+  type SeedNext = Event { } "Internal: write the head of the queue."
+
+  type InstanceSeeding = Event { entity : string!, id : string! } "Fired as each declared instance is sent to the store."
+
+  type SeedFailed = Event { error : string, errors : [string] } "Internal: the program could not be read."
+
+  type SeedInstancesFailed = Event { error : string! } "Fired when the running program could not be read, so nothing was seeded."
+
+  type InstancesSeeded = Event { written : number!, skipped : number!, failed : number! } "Fired once every declared instance has been written or skipped."
+
+  entity SeedInstancesRun [runtime] {
+    id : string!
+    queue : [SeedItem] @intrinsic @description "Scratch: declared instances not yet written." = []
+    written : number @intrinsic @description "Scratch: instances written." = 0
+    skipped : number @intrinsic @description "Scratch: instances whose id already existed." = 0
+    failed : number @intrinsic @description "Scratch: instances refused for another reason." = 0
+  }
+
+  trait SeedInstances -> SeedInstancesRun {
+    initial: idle
+
+    state idle {
+      INIT -> reading
+        (program/self { emit: { success: SeedProgramRead, failure: SeedFailed } })
+    }
+
+    state reading {
+      INIT -> reading
+        (program/self { emit: { success: SeedProgramRead, failure: SeedFailed } })
+      SeedProgramRead -> writing when (> (array/len (array/flatten (array/map (array/flatten (array/map (default ?value.orbitals []) (fn o (array/concat [(default @o.entity "")] (default @o.auxiliaryEntities [])))) ) (fn r (let ((e : SeedEntity (default (as @r SeedEntity) { name: "", instances: [] }))) @e.instances))))) 0)
+        (set @entity.queue
+          (array/flatten
+            (array/map
+              (array/flatten (array/map (default ?value.orbitals []) (fn o (array/concat [(default @o.entity "")] (default @o.auxiliaryEntities [])))))
+              (fn r
+                (let ((e : SeedEntity (default (as @r SeedEntity) { name: "", instances: [] })))
+                  (array/map @e.instances (fn row i
+                    (let ((blank (= (default (as (object/get @row "id" "") string) "") ""))
+                          (n (+ 1 (array/len (array/filter (array/take @e.instances @i) (fn p (= (default (as (object/get @p "id" "") string) "") "")))))))
+                      { entity: @e.name
+                        row: (if @blank (object/set @row "id" (str/template "{{head}}{{tail}} Id {{n}}" { head: (str/upper (str/slice @e.name 0 1)), tail: (str/slice @e.name 1), n: @n })) @row) }))))))))
+        (emit SeedNext { })
+      SeedProgramRead -> idle
+        (emit InstancesSeeded { written: 0, skipped: 0, failed: 0 })
+      SeedFailed -> idle
+        (emit SeedInstancesFailed { error: (default ?error "the program could not be read") })
+    }
+
+    state writing {
+      INIT -> writing
+      SeedNext -> writing
+        (let ((head : SeedItem (default (array/first @entity.queue) { entity: "", row: {} })))
+          (do
+            (emit InstanceSeeding { entity: @head.entity, id: (default (as (object/get @head.row "id" "") string) "") })
+            (persist batch (array/map [@head] (fn h ["create" (object/get @h "entity") (object/get @h "row")])) {
+              emit: { success: SeedRowWritten, failure: SeedRowRefused }
+            })))
+      SeedRowWritten -> writing when (> (array/len @entity.queue) 1)
+        (set @entity.written (+ @entity.written 1))
+        (set @entity.queue (array/drop @entity.queue 1))
+        (emit SeedNext { })
+      SeedRowWritten -> idle
+        (set @entity.written (+ @entity.written 1))
+        (set @entity.queue [])
+        (emit InstancesSeeded { written: @entity.written, skipped: @entity.skipped, failed: @entity.failed })
+      SeedRowRefused -> writing when (and (= ?code "duplicate-id") (> (array/len @entity.queue) 1))
+        (set @entity.skipped (+ @entity.skipped 1))
+        (set @entity.queue (array/drop @entity.queue 1))
+        (emit SeedNext { })
+      SeedRowRefused -> idle when (= ?code "duplicate-id")
+        (set @entity.skipped (+ @entity.skipped 1))
+        (set @entity.queue [])
+        (emit InstancesSeeded { written: @entity.written, skipped: @entity.skipped, failed: @entity.failed })
+      SeedRowRefused -> writing when (> (array/len @entity.queue) 1)
+        (set @entity.failed (+ @entity.failed 1))
+        (set @entity.queue (array/drop @entity.queue 1))
+        (emit SeedNext { })
+      SeedRowRefused -> idle
+        (set @entity.failed (+ @entity.failed 1))
+        (set @entity.queue [])
+        (emit InstancesSeeded { written: @entity.written, skipped: @entity.skipped, failed: @entity.failed })
+    }
+
+    emits {
+      InstancesSeeded -> external {
+        written : number!
+        skipped : number!
+        failed : number!
+      }
+      SeedInstancesFailed -> external {
+        error : string!
+      }
+      InstanceSeeding -> external {
+        entity : string!
+        id : string!
+      }
+      SeedNext {
+      }
+      SeedProgramRead {
+        value : SeedProgram!
+      }
+      SeedRowWritten {
+        completedCount : number
+        totalCount : number
+      }
+      SeedRowRefused {
+        error : string
+        code : string
+      }
+      SeedFailed {
+        error : string
+        errors : [string]
+      }
+    }
+
+    listens {
+      SeedNext {
+      }
+      SeedProgramRead {
+        value : SeedProgram!
+      }
+      SeedRowWritten {
+        completedCount : number
+        totalCount : number
+      }
+      SeedRowRefused {
+        error : string
+        code : string
+      }
+      SeedFailed {
+        error : string
+        errors : [string]
+      }
+    }
+  }
+
+  page boot as SeedInstancesOrbitalStart -> SeedInstances
+}

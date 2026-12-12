@@ -1,7 +1,6 @@
 app std-film-export [
   version: "1.0.0",
   exec: [env ORB_CHROME],
-  env: ["ORB_CHROME", "HOME"],
   stdio: [out],
   sys: [self-signal],
   net: { "127.0.0.1:9334": [tcp] },
@@ -147,7 +146,7 @@ orbital FilmExportOrbital {
       EXPORT_CHROME_STOPPED -> done
         (os/pid { key: "self", emit: { success: EXPORT_PID, failure: EXPORT_END_FAILED } })
       EXPORT_PID -> done
-        (os/kill ?pid "TERM" { key: "self", emit: { success: EXPORT_ENDING, failure: EXPORT_END_FAILED } })
+        (os/kill ?value.pid "TERM" { key: "self", emit: { success: EXPORT_ENDING, failure: EXPORT_END_FAILED } })
       EXPORT_ENDING -> done
       EXPORT_END_FAILED -> done
         (os/stdout-write (bytes/from-string (str/concat "film export could not end its process: " ?error "\n")))
@@ -157,7 +156,7 @@ orbital FilmExportOrbital {
       INIT -> failed
       EXPORT_CHROME_STOPPED -> failed
       EXPORT_PID -> failed
-        (os/kill ?pid "TERM" { key: "self", emit: { success: EXPORT_ENDING, failure: EXPORT_END_FAILED } })
+        (os/kill ?value.pid "TERM" { key: "self", emit: { success: EXPORT_ENDING, failure: EXPORT_END_FAILED } })
       EXPORT_ENDING -> failed
       EXPORT_END_FAILED -> failed
         (os/stdout-write (bytes/from-string (str/concat "film export could not end its process: " ?error "\n")))
@@ -212,7 +211,7 @@ orbital FilmExportOrbital {
       EXPORT_ELAPSED { waitedMs : number! }
       ExportChrome.Chrome.CHROME_STOPPED -> EXPORT_CHROME_STOPPED
       EXPORT_CHROME_STOPPED { }
-      EXPORT_PID { pid : number!, key : string }
+      EXPORT_PID { value : { pid : number! }!, key : string }
       EXPORT_ENDING { key : string }
       EXPORT_END_FAILED { error : string!, kind : string!, key : string }
     }

@@ -7,6 +7,12 @@ orbital QueueOrbital {
 
     type DEQUEUE = Event { queue : string! } "Claim the next eligible job of a queue."
 
+    type KEEP = Event { jobId : string!, attempt : number! } "Hold the lease of this attempt: ask for a renew every half lease until RELEASE."
+
+    type RELEASE = Event { } "Stop holding the lease; the attempt settled or its lease is gone."
+
+    type LEASE_RENEW_DUE = Event { jobId : string!, attempt : number! } "Half a lease passed: the held attempt asks for a renew."
+
     type JOB_STATUS = Event { jobId : string! } "Ask for one job's status."
 
     type COMPLETE = Event { jobId : string!, attempt : number!, result : string } "Settle a leased job as completed."
@@ -43,7 +49,7 @@ orbital QueueOrbital {
 
     type QUEUE_SIZED = Event { queue : string!, size : number!, pending : number!, processing : number! } "A queue's counts."
 
-    type QUEUE_FAILED = Event { op : string!, error : string!, code : string } "A storage operation failed."
+    type QUEUE_FAILED = Event { op : string!, error : string!, code : string? } "A storage operation failed."
 
     type EnqCreated = Event { id : string! } "Internal: the job row exists."
 
@@ -99,9 +105,19 @@ orbital QueueOrbital {
 
     type InspectFailed = Event { error : string, code : string } "Internal: an inspect step failed."
 
+  entity QueueProducerCursor [runtime] {
+    id : string!
+    wantQueue : string = ""
+    wantId : string = ""
+    wantPriority : number = 0
+    wantEnqueuedAt : instant = "1970-01-01T00:00:00Z"
+  }
+
   entity QueueJob [persistent: queue_jobs] {
-    @read none "This program declares no identity entity, so it has no signed-in viewer to scope reads to: every visitor may read these rows."
+    @read (or (= @user.roster false) (!= @user.role "anonymous"))
     @create none "The queue's own traits write job rows as the program, server side; an app that binds its own job entity states its policy there."
+    @update none "The queue's own traits update job rows as the program, server side; no viewer updates them."
+    @delete none "The queue's own traits delete job rows as the program, server side; no viewer deletes them."
     id : string!
     queue : string @description "Name of the queue the job belongs to." = ""
     payload : string @description "Default job body; an app binds its own job entity with typed payload fields." = ""
@@ -116,7 +132,7 @@ orbital QueueOrbital {
   }
 
   entity QueueClaim [persistent: queue_claims] {
-    @read none "This program declares no identity entity, so it has no signed-in viewer to scope reads to: every visitor may read these rows."
+    @read (or (= @user.roster false) (!= @user.role "anonymous"))
     @create none "The queue writes its own claim rows, server side, as the program; no viewer creates them."
     id : string!
     jobId : string = ""
@@ -125,14 +141,6 @@ orbital QueueOrbital {
     claimedAt : instant = "1970-01-01T00:00:00Z"
     leaseExpiresAt : instant @description "For a worker claim, when its lease ends." = "1970-01-01T00:00:00Z"
     text : string @description "For a settle claim, the result or error text, so a half-written settle can be finished." = ""
-  }
-
-  entity QueueProducerCursor [runtime] {
-    id : string!
-    wantQueue : string = ""
-    wantId : string = ""
-    wantPriority : number = 0
-    wantEnqueuedAt : instant = "1970-01-01T00:00:00Z"
   }
 
   entity QueueConsumerCursor [runtime] {
@@ -159,6 +167,13 @@ orbital QueueOrbital {
     wantLeaseMs : number = 0
   }
 
+  entity QueueLeaseKeeperCursor [runtime] {
+    id : string!
+    keptId : string = ""
+    keptAttempt : number = 0
+    renewAt : instant? @description "The instant the next renew is due; null while nothing is held." = null
+  }
+
   entity QueueInspectorCursor [runtime] {
     id : string!
     wantId : string = ""
@@ -166,7 +181,7 @@ orbital QueueOrbital {
     wantPending : number = 0
   }
 
-  trait QueueProducer -> QueueProducerCursor [optimistic] {
+  trait QueueProducer -> QueueProducerCursor {
     initial: idle
 
     state idle {
@@ -232,7 +247,7 @@ orbital QueueOrbital {
       QUEUE_FAILED -> external {
         op : string!
         error : string!
-        code : string
+        code : string?
       }
         @description "A queue storage operation failed."
         @tier "domain"
@@ -313,7 +328,7 @@ orbital QueueOrbital {
     }
   }
 
-  trait QueueConsumer -> QueueConsumerCursor [optimistic] {
+  trait QueueConsumer -> QueueConsumerCursor {
     initial: idle
 
     state idle {
@@ -454,7 +469,7 @@ orbital QueueOrbital {
       QUEUE_FAILED -> external {
         op : string!
         error : string!
-        code : string
+        code : string?
       }
         @description "A queue storage operation failed."
         @tier "domain"
@@ -549,7 +564,7 @@ orbital QueueOrbital {
     }
   }
 
-  trait QueueFinisher -> QueueFinisherCursor [optimistic] {
+  trait QueueFinisher -> QueueFinisherCursor {
     initial: idle
 
     state idle {
@@ -629,7 +644,7 @@ orbital QueueOrbital {
       QUEUE_FAILED -> external {
         op : string!
         error : string!
-        code : string
+        code : string?
       }
         @description "A queue storage operation failed."
         @tier "domain"
@@ -687,7 +702,7 @@ orbital QueueOrbital {
     }
   }
 
-  trait QueueRenewer -> QueueRenewerCursor [optimistic] {
+  trait QueueRenewer -> QueueRenewerCursor {
     initial: idle
 
     state idle {
@@ -731,7 +746,7 @@ orbital QueueOrbital {
       QUEUE_FAILED -> external {
         op : string!
         error : string!
-        code : string
+        code : string?
       }
         @description "A queue storage operation failed."
         @tier "domain"
@@ -783,7 +798,71 @@ orbital QueueOrbital {
     }
   }
 
-  trait QueueInspector -> QueueInspectorCursor [optimistic] {
+  trait QueueLeaseKeeper -> QueueLeaseKeeperCursor {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+        (set @entity.renewAt null)
+      KEEP -> keeping
+        (set @entity.keptId ?jobId)
+        (set @entity.keptAttempt ?attempt)
+        (set @entity.renewAt (time/add @now (/ @config.leaseMs 2) "ms"))
+      RELEASE -> idle
+    }
+
+    state keeping {
+      INIT -> idle
+        (set @entity.renewAt null)
+      KEEP -> keeping
+        (set @entity.keptId ?jobId)
+        (set @entity.keptAttempt ?attempt)
+        (set @entity.renewAt (time/add @now (/ @config.leaseMs 2) "ms"))
+      RELEASE -> idle
+        (set @entity.renewAt null)
+      KEEP_DUE -> keeping
+        (emit LEASE_RENEW_DUE { jobId: @entity.keptId, attempt: @entity.keptAttempt })
+        (set @entity.renewAt (time/add @now (/ @config.leaseMs 2) "ms"))
+    }
+
+    ticks {
+      keepCheck at @entity.renewAt in keeping [background]
+        (emit KEEP_DUE)
+    }
+
+    emits {
+      LEASE_RENEW_DUE -> external {
+        jobId : string!
+        attempt : number!
+      }
+        @description "Half a lease passed while the attempt is held; wire it to the renewer's RENEW."
+        @tier "domain"
+      KEEP_DUE -> internal { }
+        @tier "internal"
+    }
+
+    listens {
+      KEEP -> input {
+        jobId : string!
+        attempt : number!
+      }
+        @description "Hold the lease of this attempt: renew it every half lease until RELEASE."
+        @tier "domain"
+      RELEASE -> input { }
+        @description "Stop holding the lease: the attempt settled or its lease is gone."
+        @tier "domain"
+    }
+
+    config {
+      leaseMs : number = 30000
+        @label "Lease length (ms)"
+        @description "The lease the renewer extends by; the keeper asks for a renew every half of it."
+        @synonyms "visibility timeout, lock time, claim timeout"
+        @tier "policy"
+    }
+  }
+
+  trait QueueInspector -> QueueInspectorCursor {
     initial: idle
 
     state idle {
@@ -856,7 +935,7 @@ orbital QueueOrbital {
       QUEUE_FAILED -> external {
         op : string!
         error : string!
-        code : string
+        code : string?
       }
         @description "A queue storage operation failed."
         @tier "domain"
@@ -914,5 +993,5 @@ orbital QueueOrbital {
     }
   }
 
-  page boot as QueuePage -> QueueProducer, QueueConsumer, QueueFinisher, QueueRenewer, QueueInspector
+  page boot as QueuePage -> QueueProducer, QueueConsumer, QueueFinisher, QueueRenewer, QueueLeaseKeeper, QueueInspector
 }

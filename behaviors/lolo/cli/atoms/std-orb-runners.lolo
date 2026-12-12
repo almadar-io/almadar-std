@@ -103,7 +103,7 @@ orbital OrbRunnersOrbital {
     }
   }
 
-  trait OrbRunners -> OrbRunnersRun [optimistic] {
+  trait OrbRunners -> OrbRunnersRun {
     initial: ready
 
     state ready {
@@ -155,7 +155,7 @@ orbital OrbRunnersOrbital {
       RN_ENV_READ -> ready when (= @payload.key null)
         (emit RUNNERS_ANSWERED { status: 500, body: "an environment variable answered without its name" })
       RN_ENV_READ -> reading when (!= @payload.key null)
-        (set @entity.vars (object/merge @entity.vars (object/fromEntries [[@payload.key, (default @payload.value "")]])))
+        (set @entity.vars (object/merge @entity.vars (object/fromEntries [[@payload.key, (default @payload.value.value "")]])))
         (set @entity.cursor (+ @entity.cursor 1))
         (emit RN_ENV_NEXT { })
       RN_ENV_NEXT -> ready when (and (>= @entity.cursor 10) (!= (object/get @entity.vars "RUNNER_COUNT" "") "") (= (str/to-number (object/get @entity.vars "RUNNER_COUNT" "")) null))
@@ -177,10 +177,10 @@ orbital OrbRunnersOrbital {
         (os/read-file { anchor: { env: "ALMADAR_ROOT" } path: ".env" } { key: "dotenv" emit: { success: RN_DOTENV, failure: RN_DOTENV_MISSING } })
       RN_TOKEN_NEXT -> reading when (and (= @entity.pat "") (= (object/get @entity.vars "ALMADAR_ROOT" "") ""))
         (os/read-file "~/kflow.ai.builder/.env" { key: "dotenv" emit: { success: RN_DOTENV, failure: RN_DOTENV_MISSING } })
-      RN_DOTENV -> reading when (= (bytes/to-string @payload.data) null)
+      RN_DOTENV -> reading when (= (bytes/to-string @payload.value.data) null)
         (emit RN_START { })
-      RN_DOTENV -> reading when (!= (bytes/to-string @payload.data) null)
-        (set @entity.pat (let ((text (bytes/to-string @payload.data))) (if (= @text null) @entity.pat (str/replace-pattern (default (array/first (array/map (array/filter (str/split @text "\n") (fn l (str/startsWith @l "GITHUB_TOKEN="))) (fn l (str/slice @l 13)))) "") "[\\x22'\\r]" ""))))
+      RN_DOTENV -> reading when (!= (bytes/to-string @payload.value.data) null)
+        (set @entity.pat (let ((text (bytes/to-string @payload.value.data))) (if (= @text null) @entity.pat (str/replace-pattern (default (array/first (array/map (array/filter (str/split @text "\n") (fn l (str/startsWith @l "GITHUB_TOKEN="))) (fn l (str/slice @l 13)))) "") "[\\x22'\\r]" ""))))
         (emit RN_START { })
       RN_DOTENV_MISSING -> reading
         (emit RN_START { })
@@ -209,15 +209,15 @@ orbital OrbRunnersOrbital {
       RN_DOCKER_FAILED -> ready
         (emit RUNNERS_ANSWERED { status: 500, body: (default @payload.error "docker failed") })
       RN_PID -> running
-        (set @entity.pid (str/concat @payload.pid))
-      RN_HOME -> ready when (== @payload.value null)
+        (set @entity.pid (str/concat @payload.value.pid))
+      RN_HOME -> ready when (== @payload.value.value null)
         (emit RUNNERS_ANSWERED { status: 500, body: "HOME is not set" })
-      RN_HOME -> running when (and (!= @payload.value null) (= @entity.cont "mac-down"))
-        (set @entity.runnerDir (if (!= (object/get @entity.vars "RUNNER_DIR" "") "") (object/get @entity.vars "RUNNER_DIR" "") (str/concat (default @payload.value "") "/actions-runner-mac")))
+      RN_HOME -> running when (and (!= @payload.value.value null) (= @entity.cont "mac-down"))
+        (set @entity.runnerDir (if (!= (object/get @entity.vars "RUNNER_DIR" "") "") (object/get @entity.vars "RUNNER_DIR" "") (str/concat (default @payload.value.value "") "/actions-runner-mac")))
         (emit RN_MINT { })
-      RN_HOME -> running when (and (!= @payload.value null) (!= @entity.cont "mac-down"))
+      RN_HOME -> running when (and (!= @payload.value.value null) (!= @entity.cont "mac-down"))
         (os/pid { key: "pid" emit: { success: RN_PID, failure: RN_HOST_FAILED } })
-        (set @entity.runnerDir (if (!= (object/get @entity.vars "RUNNER_DIR" "") "") (object/get @entity.vars "RUNNER_DIR" "") (str/concat (default @payload.value "") "/actions-runner-mac")))
+        (set @entity.runnerDir (if (!= (object/get @entity.vars "RUNNER_DIR" "") "") (object/get @entity.vars "RUNNER_DIR" "") (str/concat (default @payload.value.value "") "/actions-runner-mac")))
         (emit RN_SH_RUN { stage: "mac-software" argv: ["-c", "[ -x \"$1/config.sh\" ] || { echo \"downloading actions/runner osx-arm64 v$2 to $1...\"; mkdir -p \"$1\" && curl -fsSL -o \"$1/runner.tar.gz\" \"https://github.com/actions/runner/releases/download/v$2/actions-runner-osx-arm64-$2.tar.gz\" && tar xzf \"$1/runner.tar.gz\" -C \"$1\" && rm \"$1/runner.tar.gz\"; }", "sh", @entity.runnerDir, @entity.runnerVersion] })
       RN_DOCKER_DONE -> running when (and (= @payload.stage "rm") (< @entity.index @entity.count))
         (set @entity.index (+ @entity.index 1))
@@ -347,7 +347,7 @@ orbital OrbRunnersOrbital {
       RN_ENV_NEXT {  }
         @description "Internal: read the next runner variable."
         @tier "internal"
-      RN_ENV_READ { key : string?  value : string? }
+      RN_ENV_READ { key : string?  value : { value : string? }! }
         @description "os/getenv: one runner variable."
         @tier "internal"
       RN_HOST_FAILED { error : string }
@@ -356,7 +356,7 @@ orbital OrbRunnersOrbital {
       RN_TOKEN_NEXT {  }
         @description "Internal: resolve GITHUB_TOKEN."
         @tier "internal"
-      RN_DOTENV { data : bytes! }
+      RN_DOTENV { value : { data : bytes! }! }
         @description "os/read-file: the repo .env."
         @tier "internal"
       RN_DOTENV_MISSING { error : string }
@@ -365,10 +365,10 @@ orbital OrbRunnersOrbital {
       RN_START {  }
         @description "Internal: the environment and token are known."
         @tier "internal"
-      RN_PID { pid : number! }
+      RN_PID { value : { pid : number! }! }
         @description "os/pid: this process, the $$ of the job name."
         @tier "internal"
-      RN_HOME { value : string? }
+      RN_HOME { value : { value : string? }! }
         @description "os/getenv: HOME."
         @tier "internal"
       RN_MINT {  }

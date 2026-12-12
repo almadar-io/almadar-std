@@ -16,7 +16,7 @@ orbital PanelLauncherOrbital {
 
   trait PanelLauncher -> @rebindable PanelLauncherView [client] {
     config {
-      contentTrait : trait
+      contentTrait : trait?
         @label "What does the panel hold?"
         @description "The trait the panel shows when it is open."
         @synonyms "panel content, body, assistant, chat"
@@ -25,7 +25,7 @@ orbital PanelLauncherOrbital {
         @label "Panel title"
         @description "Heading at the top of the open panel."
         @tier "presentation"
-      headingTrait : trait = none
+      headingTrait : trait?
         @label "What does a heading open show?"
         @description "The trait the panel shows when LAUNCHER_OPEN names a heading (set it to `contentTrait` when both are the same); the button and a heading-less open show `contentTrait`. One panel per page can then serve the button's content and every action that opens it."
         @tier "presentation"
@@ -137,11 +137,11 @@ orbital PanelLauncherOrbital {
       CLOSE -> closed
         (render-ui @config.panelSlot null)
         (when @config.button (render-ui floating @config.buttonView))
-        (emit LAUNCHER_CLOSED)
+        (emit LAUNCHER_CLOSED { heading: @entity.heading })
       LAUNCHER_CLOSE -> closed
         (render-ui @config.panelSlot null)
         (when @config.button (render-ui floating @config.buttonView))
-        (emit LAUNCHER_CLOSED)
+        (emit LAUNCHER_CLOSED { heading: @entity.heading })
     }
 
     emits {
@@ -159,8 +159,8 @@ orbital PanelLauncherOrbital {
       LAUNCHER_HINT_HUSHED -> external { hint : string! }
         @description "Tell the composer which line was dismissed, so it stops offering it."
         @tier "presentation"
-      LAUNCHER_CLOSED -> external
-        @description "The panel closed (its close button, Escape or LAUNCHER_CLOSE), so the content can reset."
+      LAUNCHER_CLOSED -> external { heading : string! }
+        @description "The panel closed (its close button, Escape or LAUNCHER_CLOSE), so the content can reset; heading is the `headings` key it was open under, so each content trait resets only its own panel."
         @tier "presentation"
     }
 

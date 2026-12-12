@@ -1,7 +1,7 @@
 app std-conversation [
   version: "0.1.0",
   locales: [en, ar, sl],
-  description: "std-conversation — the generic data mechanism of a chat conversation: the persisted message row and the coordinator that writes it. MessagePersistor owns every write to a conversation's messages: DO_CREATE persists a message stamped with the viewer's id and name and announces MESSAGE_SAVED, then MEMBERS_MENTIONED when the message mentions people; DO_DELETE removes a message (MESSAGE_DELETED); DO_PIN persists the pinned flag (MESSAGE_PINNED); DO_REACT persists the reaction set and its display roll-up and announces MESSAGE_REACTED with the reactor's emoji. Each persist failure surfaces as an error notification and its own failure event. The atom renders nothing and never reads: a consumer rebinds MessagePersistor onto its own message entity (the field names here are the contract) and listens its composer, viewer and reactor events into the DO_* inputs. With `stampTime` on, a created message also carries the dispatch's time in `timestamp`, so a conversation can be ordered and timed by it. ReadMarker owns the read state: MARK_READ { channel, channelName?, isDirect? } upserts the signed-in viewer's own ConversationMember row (id `<channel>:<viewer>`) with `lastReadAt` now and `unreadCount` 0 (and, when given, the conversation's name and kind, so a first read creates a complete membership) and announces READ_MARKED, which reaches every open window as a persist; a message is unread for a member when it is newer than their `lastReadAt` and someone else sent it, and read by everyone once every other member's `lastReadAt` has passed it, so unread counts and read receipts are derived from one fact and no write fans out per message. An anonymous viewer marks nothing. DirectMessageOpener: OPEN_DM { id, name } opens the direct message with a person, a conversation whose id is derived from its two people (dm-<lower id>-<higher id>, the same from either side), by upserting both memberships (each named for the other person, isDirect) and announcing DM_OPENED { channel, name, peer } once both are written. MemberAdder: ADD_MEMBER { channel, channelName, id, name } upserts that person's membership (MEMBER_ADDED). MemberRemover: REMOVE_MEMBER { id, channel, member } deletes that membership row (MEMBER_REMOVED), for removing a person or leaving. TokenMessagePersistor posts for a person with no account who holds a token: POST_BY_TOKEN { token, content, channel, threadRootId, once } asks the composed std-opaque-token resolver for the token's holder (TOKEN_POST_RESOLVE out, TOKEN_POST_HOLDER or TOKEN_POST_NO_HOLDER back), and writes the message with that holder's id and name as its sender and announces TOKEN_POST_SAVED, so a caller can never name the sender; with once the row's id is the thread and the holder, so a holder posts at most one message under a thread (a vote), and a second is refused as repeat (TOKEN_POST_REFUSED). ReactionToggle: REACT { id, emoji, reactions } toggles the viewer's emoji in the message's current \"emoji:userId\" entries (taking it back when already there) and emits REACT_REQUESTED { id, emoji, reactions, reactionSummary } for DO_REACT, the summary rolling each emoji up with its count. ThreadRollup: REPLY_SAVED { threadRootId } (wire MESSAGE_SAVED) recounts the thread's replies and writes replyCount and repliers (each name once) on its first message (THREAD_UPDATED); a channel message recounts nothing.",
+  description: "std-conversation — the generic data mechanism of a chat conversation: the persisted message row and the coordinator that writes it. MessagePersistor owns every write to a conversation's messages: DO_CREATE persists a signed-in viewer's message stamped with their id and name and announces MESSAGE_SAVED, then MEMBERS_MENTIONED when the message mentions people, and answers a signed-out viewer's send with MESSAGE_SAVE_FAILED (code denied) without writing; DO_DELETE removes a message (MESSAGE_DELETED); DO_PIN persists the pinned flag (MESSAGE_PINNED); DO_REACT persists the reaction set and its display roll-up and announces MESSAGE_REACTED with the reactor's emoji. Each persist failure surfaces as an error notification and its own failure event. The atom renders nothing and never reads: a consumer rebinds MessagePersistor onto its own message entity (the field names here are the contract) and listens its composer, viewer and reactor events into the DO_* inputs. With `stampTime` on, a created message also carries the dispatch's time in `timestamp`, so a conversation can be ordered and timed by it. ReadMarker owns the read state: MARK_READ { channel, channelName?, isDirect? } upserts the signed-in viewer's own ConversationMember row (id `<channel>:<viewer>`) with `lastReadAt` now and `unreadCount` 0 (and, when given, the conversation's name and kind, so a first read creates a complete membership) and announces READ_MARKED, which reaches every open window as a persist; a message is unread for a member when it is newer than their `lastReadAt` and someone else sent it, and read by everyone once every other member's `lastReadAt` has passed it, so unread counts and read receipts are derived from one fact and no write fans out per message. An anonymous viewer marks nothing. DirectMessageOpener: OPEN_DM { id, name } opens the direct message with a person, a conversation whose id is derived from its two people (dm-<lower id>-<higher id>, the same from either side), by upserting both memberships (each named for the other person, isDirect) and announcing DM_OPENED { channel, name, peer } once both are written. MemberAdder: ADD_MEMBER { channel, channelName, id, name } upserts that person's membership (MEMBER_ADDED); an anonymous viewer adds no one. MemberRemover: REMOVE_MEMBER { id, channel, member } deletes that membership row (MEMBER_REMOVED), for removing a person or leaving. TokenMessagePersistor posts for a person with no account who holds a token: POST_BY_TOKEN { token, content, channel, threadRootId, once } asks the composed std-opaque-token resolver for the token's holder (TOKEN_POST_RESOLVE out, TOKEN_POST_HOLDER or TOKEN_POST_NO_HOLDER back), and writes the message with that holder's id and name as its sender and announces TOKEN_POST_SAVED, so a caller can never name the sender; with once the row's id is the thread and the holder, so a holder posts at most one message under a thread (a vote), and a second is refused as repeat (TOKEN_POST_REFUSED). ReactionToggle: REACT { id, emoji, reactions } toggles the viewer's emoji in the message's current \"emoji:userId\" entries (taking it back when already there) and emits REACT_REQUESTED { id, emoji, reactions, reactionSummary } for DO_REACT, the summary rolling each emoji up with its count. ThreadRollup: REPLY_SAVED { threadRootId } (wire MESSAGE_SAVED) recounts the thread's replies and writes replyCount and repliers (each name once) on its first message (THREAD_UPDATED); a channel message recounts nothing.",
 ]
 type ConversationOutboxData = { content : string!, channel : string!, attachment : string, attachmentKind : string, attachmentMs : number, attachmentLevels : [number], mentions : [string], linkKind : string, linkId : string, linkLabel : string, linkHref : string, batch : string }
 type ConversationOutboxWrite = { id : string!, pendingId : string!, content : string!, channel : string!, attachment : string, attachmentKind : string, attachmentMs : number, attachmentLevels : [number], mentions : [string], linkKind : string, linkId : string, linkLabel : string, linkHref : string }
@@ -71,14 +71,19 @@ orbital ConversationOrbital {
 
     state idle {
       INIT -> idle
-      DO_CREATE -> idle when (not @config.stampTime)
+      DO_CREATE -> idle when (and (!= @user.role "anonymous") (not @config.stampTime))
         (persist create ConversationMessage (object/merge ?data { sender: @user.id, senderName: @user.name, threadRootId: (if (validate/required (default ?data.threadRootId "")) ?data.threadRootId null) }) {
           emit: { failure: ChatMessageSaveFailed, success: MESSAGE_SAVED }
         })
-      DO_CREATE -> idle when @config.stampTime
+      DO_CREATE -> idle when (and (!= @user.role "anonymous") @config.stampTime)
         (persist create ConversationMessage (object/merge ?data { sender: @user.id, senderName: @user.name, timestamp: @now, threadRootId: (if (validate/required (default ?data.threadRootId "")) ?data.threadRootId null) }) {
           emit: { failure: ChatMessageSaveFailed, success: MESSAGE_SAVED }
         })
+      DO_CREATE -> idle when (and (= @user.role "anonymous") @config.announceFailure)
+        (notify error "Sign in to send a message")
+        (emit MESSAGE_SAVE_FAILED { error: "Sign in to send a message", code: "denied" })
+      DO_CREATE -> idle when (and (= @user.role "anonymous") (not @config.announceFailure))
+        (emit MESSAGE_SAVE_FAILED { error: "Sign in to send a message", code: "denied" })
       DO_DELETE -> idle
         (persist delete ConversationMessage ?id {
           emit: { failure: ChatMessageDeleteFailed, success: MESSAGE_DELETED }
@@ -98,7 +103,7 @@ orbital ConversationOrbital {
       ChatMessageReacted -> idle
         (emit MESSAGE_REACTED { messageId: ?id, emoji: @entity.pendingReactionEmoji, userId: @user.id })
       MESSAGE_SAVED -> idle when (> (array/len (default ?mentions [])) 0)
-        (emit MEMBERS_MENTIONED { messageId: ?id, channel: (default ?channel ""), mentions: ?mentions, senderName: (default ?senderName ""), content: (default ?content "") })
+        (emit MEMBERS_MENTIONED { messageId: ?id, channel: (default ?channel ""), mentions: (default ?mentions []), senderName: (default ?senderName ""), content: (default ?content "") })
       ChatMessageSaveFailed -> idle when @config.announceFailure
         (notify error (if (validate/required ?error) (str/concat (i18n/t "messageNotSent") " — " ?error) (i18n/t "messageNotSent")))
         (emit MESSAGE_SAVE_FAILED { error: (default ?error ""), code: (default ?code "") })
@@ -146,7 +151,7 @@ orbital ConversationOrbital {
         @synonyms "stored, persisted, written"
         @tier "domain"
       MEMBERS_MENTIONED -> external {
-        messageId : string
+        messageId : string?
         channel : string
         mentions : [string]!
         senderName : string
@@ -168,7 +173,7 @@ orbital ConversationOrbital {
         @synonyms "pinned, unpinned, starred, highlighted"
         @tier "domain"
       MESSAGE_REACTED -> external {
-        messageId : string!
+        messageId : string?
         emoji : string
         userId : string
       }
@@ -243,8 +248,8 @@ orbital ConversationOrbital {
       DO_REACT {
         id : string!
         emoji : string!
-        reactions : [string]
-        reactionSummary : string
+        reactions : [string]!
+        reactionSummary : string!
       }
         @description "Initiates a change to a message's emoji reactions."
         @synonyms "react, toggle reaction, emoji reaction"
@@ -359,7 +364,7 @@ orbital ConversationOrbital {
         (emit OUTBOX_CHANGED { entries: @entity.entries })
       MESSAGE_SAVED -> idle when (and (not (and (!= @entity.sending "") (= (default ?id "") @entity.sending))) (not (and (!= (default ?id "") @entity.sending) (array/some @entity.entries (fn e (and (= @e.id (default ?id "")) (= @e.status "failed")))))))
       MESSAGE_SAVE_FAILED -> idle when (!= @entity.sending "")
-        (set @entity.entries (array/map @entity.entries (fn e (if (= @e.id @entity.sending) (object/merge @e (if (= ?code "duplicate-id") { status: "sent", error: "" } { status: "failed", error: ?error })) @e))))
+        (set @entity.entries (array/map @entity.entries (fn e (if (= @e.id @entity.sending) (if (= ?code "duplicate-id") (object/merge @e { status: "sent", error: "" }) (object/merge @e { status: "failed", error: ?error })) @e))))
         (set @entity.sending "")
         (emit OUTBOX_CHANGED { entries: @entity.entries })
         (emit OUTBOX_NEXT {})
@@ -600,7 +605,7 @@ orbital ConversationOrbital {
         (set @entity.dmChannel (if (< @user.id ?id) (str/concat "dm-" @user.id "-" ?id) (str/concat "dm-" ?id "-" @user.id)))
         (set @entity.dmSelfReady false)
         (set @entity.dmPeerReady false)
-        (persist upsert ConversationMember { id: (str/concat @entity.dmChannel ":" @user.id), channel: @entity.dmChannel, channelName: ?name, isDirect: true, member: @user.id, memberName: @user.name } {
+        (persist upsert ConversationMember { id: (str/concat @entity.dmChannel ":" @user.id), channel: @entity.dmChannel, channelName: ?name, isDirect: true, member: @user.id, memberName: (default @user.name "") } {
           emit: { failure: DM_OPEN_FAILED, success: DM_SELF_JOINED }
         })
         (persist upsert ConversationMember { id: (str/concat @entity.dmChannel ":" ?id), channel: @entity.dmChannel, channelName: (default @user.name ""), isDirect: true, member: ?id, memberName: ?name } {
@@ -612,7 +617,7 @@ orbital ConversationOrbital {
     state requesting {
       INIT -> idle
       DM_CHANNEL_READY -> opening
-        (persist upsert ConversationMember { id: (str/concat @entity.dmChannel ":" @user.id), channel: @entity.dmChannel, channelName: @entity.dmTargetName, isDirect: true, member: @user.id, memberName: @user.name } {
+        (persist upsert ConversationMember { id: (str/concat @entity.dmChannel ":" @user.id), channel: @entity.dmChannel, channelName: @entity.dmTargetName, isDirect: true, member: @user.id, memberName: (default @user.name "") } {
           emit: { failure: DM_OPEN_FAILED, success: DM_SELF_JOINED }
         })
         (persist upsert ConversationMember { id: (str/concat @entity.dmChannel ":" @entity.dmTarget), channel: @entity.dmChannel, channelName: (default @user.name ""), isDirect: true, member: @entity.dmTarget, memberName: @entity.dmTargetName } {
@@ -706,7 +711,7 @@ orbital ConversationOrbital {
 
     state idle {
       INIT -> idle
-      ADD_MEMBER -> idle when (and (validate/required ?channel) (validate/required ?id))
+      ADD_MEMBER -> idle when (and (validate/required ?channel) (validate/required ?id) (!= @user.role "anonymous"))
         (persist upsert ConversationMember { id: (str/concat ?channel ":" ?id), channel: ?channel, channelName: (default ?channelName ""), isDirect: false, channelPrivate: (default ?isPrivate false), member: ?id, memberName: (default ?name "") } {
           emit: { failure: MEMBER_ADD_FAILED, success: MEMBER_ADDED }
         })
@@ -878,8 +883,8 @@ orbital ConversationOrbital {
       REACT_REQUESTED -> external {
         id : string!
         emoji : string!
-        reactions : [string]
-        reactionSummary : string
+        reactions : [string]!
+        reactionSummary : string!
       }
         @description "A message's toggled reaction set and its roll-up are ready to persist (wire to DO_REACT)."
         @synonyms "reaction toggled, reaction changed"

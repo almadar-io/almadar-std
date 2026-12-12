@@ -79,7 +79,7 @@ orbital RasmMachineOrbital {
       RASM_BOOT -> describing
         (behavior/describe @config.subject { emit: { success: MACHINE_DESCRIBED, failure: MACHINE_DESCRIBE_FAILED } })
       MACHINE_DESCRIBED -> measuring
-        (let ((ts (array/filter ?result.machine.stateMachine.transitions (fn t (not (array/includes @config.omit @t.event))))))
+        (let ((ts (array/filter ?value.machine.stateMachine.transitions (fn t (not (array/includes @config.omit @t.event))))))
           (let ((keys (array/unique (array/map @ts (fn t (str/concat @t.from " " @t.to " " @t.event))))))
             (set @entity.groups (array/map (array/range 0 (array/len @keys)) (fn i
               (let ((k (array/nth @keys @i)))
@@ -93,15 +93,15 @@ orbital RasmMachineOrbital {
                             { event: @ev, guarded: (array/some @arms (fn a (!= @a.guard null))),
                               heads: (array/map (array/filter (default @arm.effects []) (fn fx (not (and (= (default (as (array/nth (json/nodes @fx) 1) string) "") "emit") (array/includes @config.quietEmits (default (as (array/nth (json/nodes @fx) 2) string) "")))))) (fn fx (default (as (array/nth (json/nodes @fx) 1) string) ""))),
                               notes: (array/map (array/filter (default @arm.effects []) (fn fx (not (and (= (default (as (array/nth (json/nodes @fx) 1) string) "") "emit") (array/includes @config.quietEmits (default (as (array/nth (json/nodes @fx) 2) string) "")))))) (fn fx (str/trim (str/concat (default (as (array/nth (json/nodes @fx) 1) string) "") " " (default (as (array/nth (json/nodes @fx) 2) string) ""))))) })))) })))))))))
-        (set @entity.states ?result.machine.stateMachine.states)
-        (set @entity.trans ?result.machine.stateMachine.transitions)
-        (set @entity.srcLines (if (= ?result.source null) [] (str/split ?result.source.text "\n")))
-        (set @entity.srcRanges (if (= ?result.source null) [] ?result.source.transitions))
-        (set @entity.maxLines (if (= ?result.source null) 0 (array/reduce (array/filter ?result.source.transitions (fn rg (let ((t (array/nth ?result.machine.stateMachine.transitions @rg.index))) (and (!= @t null) (not (array/includes @config.omit @t.event)))))) 0 (fn acc rg (math/max @acc (+ 1 (- @rg.end @rg.start)))))))
+        (set @entity.states ?value.machine.stateMachine.states)
+        (set @entity.trans ?value.machine.stateMachine.transitions)
+        (set @entity.srcLines (let ((src ?value.source)) (if (= @src null) [] (str/split @src.text "\n"))))
+        (set @entity.srcRanges (if (= ?value.source null) [] ?value.source.transitions))
+        (set @entity.maxLines (let ((src ?value.source)) (if (= @src null) 0 (array/reduce (array/filter @src.transitions (fn rg (let ((t (array/nth ?value.machine.stateMachine.transitions @rg.index))) (and (!= @t null) (not (array/includes @config.omit @t.event)))))) 0 (fn acc rg (math/max @acc (+ 1 (- @rg.end @rg.start))))))))
         (set @entity.firedLines [])
-        (set @entity.glyphs (default ?result.machine.glyphs {}))
-        (set @entity.active (let ((ini (array/find ?result.machine.stateMachine.states (fn s (= @s.isInitial true))))) (if (= @ini null) "" @ini.name)))
-        (set @entity.visited (let ((ini (array/find ?result.machine.stateMachine.states (fn s (= @s.isInitial true))))) (if (= @ini null) [] [@ini.name])))
+        (set @entity.glyphs (default ?value.machine.glyphs {}))
+        (set @entity.active (let ((ini (array/find ?value.machine.stateMachine.states (fn s (= @s.isInitial true))))) (if (= @ini null) "" @ini.name)))
+        (set @entity.visited (let ((ini (array/find ?value.machine.stateMachine.states (fn s (= @s.isInitial true))))) (if (= @ini null) [] [@ini.name])))
         (set @entity.widths {})
         (set @entity.error "")
         (set @entity.paints (+ @entity.paints 1))
@@ -112,7 +112,6 @@ orbital RasmMachineOrbital {
         (set @entity.looks ?looks)
       RASM_PLACE -> describing when (array/some ?placed (fn p (= @p.id @config.id)))
         (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) null @mine.rect)))
-      RASM_PLACE -> describing when (not (array/some ?placed (fn p (= @p.id @config.id))))
       RASM_DIRECTION -> describing
         (set @entity.direction ?direction)
       RASM_MOTION -> describing
@@ -152,7 +151,6 @@ orbital RasmMachineOrbital {
         (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) null @mine.rect)))
         (set @entity.paints (+ @entity.paints 1))
         (emit MACHINE_PAINT { n: @entity.paints })
-      RASM_PLACE -> measuring when (not (array/some ?placed (fn p (= @p.id @config.id))))
       RASM_DIRECTION -> measuring
         (set @entity.direction ?direction)
       RASM_MOTION -> measuring
@@ -180,7 +178,6 @@ orbital RasmMachineOrbital {
         (emit MACHINE_PAINT { n: @entity.paints })
       RASM_PLACE -> laying when (array/some ?placed (fn p (= @p.id @config.id)))
         (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) null @mine.rect)))
-      RASM_PLACE -> laying when (not (array/some ?placed (fn p (= @p.id @config.id))))
       RASM_DIRECTION -> laying
         (set @entity.direction ?direction)
       RASM_MOTION -> laying
@@ -204,7 +201,7 @@ orbital RasmMachineOrbital {
         (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) null @mine.rect)))
         (set @entity.paints (+ @entity.paints 1))
         (emit MACHINE_PAINT { n: @entity.paints })
-      RASM_PLACE -> showing when (not (and (array/some ?placed (fn p (= @p.id @config.id))) (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (or (= @entity.rect null) (!= @mine.rect.x @entity.rect.x) (!= @mine.rect.y @entity.rect.y) (!= @mine.rect.w @entity.rect.w) (!= @mine.rect.h @entity.rect.h)))))
+      RASM_PLACE -> showing when (and (array/some ?placed (fn p (= @p.id @config.id))) (not (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (or (= @entity.rect null) (!= @mine.rect.x @entity.rect.x) (!= @mine.rect.y @entity.rect.y) (!= @mine.rect.w @entity.rect.w) (!= @mine.rect.h @entity.rect.h)))))
       RASM_DIRECTION -> showing
         (set @entity.direction ?direction)
         (set @entity.paints (+ @entity.paints 1))
@@ -499,7 +496,7 @@ orbital RasmMachineOrbital {
         @description "Draw the machine at a scale and origin."
         @tier "internal"
       MACHINE_DESCRIBED -> internal {
-        result : DescribedSubject!
+        value : DescribedSubject!
       }
         @description "The describe answer, delivered to the trait itself."
         @tier "internal"
@@ -548,7 +545,7 @@ orbital RasmMachineOrbital {
     listens {
       RASM_BOOT { }
         @description "The surface mounted: describe the subject."
-      MACHINE_DESCRIBED { result : DescribedSubject! }
+      MACHINE_DESCRIBED { value : DescribedSubject! }
         @description "The description answered: group the transitions by pair of states, sit at the initial state and measure the names."
       MACHINE_DESCRIBE_FAILED { error : string! }
         @description "The description failed: keep the reason; nothing is painted."
@@ -605,7 +602,7 @@ orbital RasmMachineOrbital {
         @label "Left out"
         @description "Events whose transitions the drawing leaves out, named by the call site (a reset every state answers, say); the subject still takes them."
         @tier "presentation"
-      nowLabel : MessageKey
+      nowLabel : MessageKey!
         @label "Now label"
         @description "The catalog key of the badge on the current state."
         @tier "presentation"

@@ -43,7 +43,7 @@ describe('runsOn', () => {
     expect(getOperatorsRunningOn('server')).toEqual([
       'access-check', 'behavior/catalog', 'behavior/dependencies', 'behavior/describe', 'behavior/packages', 'behavior/resolve', 'behavior/source', 'call-service', 'cancel-call', 'credential-connect', 'credential-forget', 'credential-list', 'credential-mode', 'credential-remove', 'credential-rotate', 'credential-set', 'credential-status', 'credential-test', 'fetch', 'fetch-stream', 'ffi/call', 'identity/sign-in', 'identity/sign-out',
       'oauth-authorize', 'oauth-connection-forget', 'oauth-connection-status', ...OS_EFFECTS,
-      'persist', 'persist/read-named', 'program/close', 'program/compose', 'program/dispatch', 'program/eval', 'program/inputs', 'program/lazy', 'program/live', 'program/navigate', 'program/open', 'program/os-grants', 'program/print', 'program/prove', 'program/read', 'program/resolve-rows', 'program/self', 'program/step', 'program/tick', 'program/validate', 'random-bytes',
+      'persist', 'persist/read-named', 'program/close', 'program/compose', 'program/dispatch', 'program/eval', 'program/inputs', 'program/lazy', 'program/live', 'program/navigate', 'program/open', 'program/os-grants', 'program/print', 'program/prove', 'program/read', 'program/resolve-rows', 'program/self', 'program/step', 'program/tick', 'program/validate', 'random-bytes', 'store/sample',
     ].sort());
   });
 
@@ -222,7 +222,7 @@ describe('runsOn', () => {
   it('the client set is rendering, navigation, audio, sign-in, a guest ask relay, the server send and the browser device APIs', () => {
     expect(getOperatorsRunningOn('client')).toEqual([
       'audio/change-music', 'audio/clock', 'audio/play-sound', 'audio/schedule', 'audio/stop-music', 'audio/stop-sound', 'auth/consent', 'auth/sign-in', 'auth/sign-out',
-      'browser/beacon', 'browser/clipboard-read', 'browser/clipboard-write', 'browser/embed', 'browser/geolocation-current', 'browser/open-file-picker', 'browser/page-facts', 'browser/prompt', 'browser/push-subscribe', 'browser/read-file',
+      'browser/beacon', 'browser/camera-capture', 'browser/clipboard-read', 'browser/clipboard-write', 'browser/embed', 'browser/geolocation-current', 'browser/open-file-picker', 'browser/page-facts', 'browser/prompt', 'browser/push-subscribe', 'browser/read-file', 'browser/scan-code',
       'browser/tab-act', 'browser/tab-apply', 'browser/tab-apply-many', 'browser/tab-capture', 'browser/tab-close', 'browser/tab-list', 'browser/tab-navigate', 'browser/tab-open', 'browser/tab-query', 'browser/tab-unwatch', 'browser/tab-watch',
       'navigate', 'navigate-back', ...OS_CLIENT, 'program/host-ask', 'render-ui', 'send-server',
     ]);

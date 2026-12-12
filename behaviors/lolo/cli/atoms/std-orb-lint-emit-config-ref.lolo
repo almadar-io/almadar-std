@@ -28,7 +28,7 @@ orbital OrbLintEmitConfigRefOrbital {
     findings : [OrbFinding] = []
   }
 
-  trait OrbLintEmitConfigRef -> OrbLintEmitConfigRefRun [optimistic] {
+  trait OrbLintEmitConfigRef -> OrbLintEmitConfigRefRun {
     initial: ready
 
     state ready {
@@ -48,14 +48,14 @@ orbital OrbLintEmitConfigRefOrbital {
                             []
                             (let ((field (object/get (object/get @t "config" {}) @knob null)))
                               (let ((why (if (= @field null)
-                                             (str/concat "emits references `@config." @knob "` but `" @knob "` is not a declared config field on this trait.")
+                                             (str/concat (quote "emits references `@config.") @knob "` but `" @knob "` is not a declared config field on this trait.")
                                              (if (not (or (= (object/get @field "type" "") "string") (= (object/get @field "type" "") "event")))
-                                               (str/concat "emits references `@config." @knob "` but the `" @knob "` config field is not string-typed (or its call-site/default value isn't a string literal).")
+                                               (str/concat (quote "emits references `@config.") @knob "` but the `" @knob "` config field is not string-typed (or its call-site/default value isn't a string literal).")
                                                (if (not (object/has @field "default"))
-                                                 (str/concat "emits references `@config." @knob "` but the `" @knob "` config field has no declared default.")
+                                                 (str/concat (quote "emits references `@config.") @knob "` but the `" @knob "` config field has no declared default.")
                                                  (if (validate/string (object/get @field "default"))
                                                    ""
-                                                   (str/concat "emits references `@config." @knob "` but the `" @knob "` config field is not string-typed (or its call-site/default value isn't a string literal).")))))))
+                                                   (str/concat (quote "emits references `@config.") @knob "` but the `" @knob "` config field is not string-typed (or its call-site/default value isn't a string literal).")))))))
                                 (if (= @why "")
                                   []
                                   [{ code: @config.codes.emitConfigRefInvalid.code, path: (str/concat "orbitals[" @oi " (" (object/get @o "name") ")].traits[" @ti " (" (object/get @t "name") ")].emits(" @ev ")"), message: @why, suggestion: (str/concat "Declare `config { " @knob " : string = \"...\" }` on this trait, or reference an existing string-typed knob with a default."), severity: "error" }]))))))))))))))))))))

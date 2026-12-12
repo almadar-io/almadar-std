@@ -61,7 +61,7 @@ orbital OrbLintPageContentOwnerOrbital {
     findings : [OrbFinding] = []
   }
 
-  trait OrbLintPageContentOwner -> OrbLintPageContentOwnerRun [optimistic] {
+  trait OrbLintPageContentOwner -> OrbLintPageContentOwnerRun {
     initial: ready
 
     state ready {
@@ -151,7 +151,7 @@ orbital OrbLintPageContentOwnerOrbital {
                                       (if (= @ok "ambiguous")
                                         (let ((rivals (array/filter @on (fn x (not (array/includes @claimed @x))))))
                                           (if (> (array/len @rivals) 1)
-                                            [{ code: @config.codes.pageAmbiguousContentOwner.code, path: (str/concat "orbitals[" @oi "].pages[" @pj "]"), message: (str/concat "page \"" @path "\": " (str/join @rivals ", ") " each render a content body into slot 'main' and none composes the others — the page has no single content owner, so a shell that designates one turns the rest into second bodies"), suggestion: (str/concat "make one trait the page's composer — it embeds the others (<trait.X/> or @trait.X in its render) — and mount only it on the page; candidates: " (str/join @rivals ", ")), severity: "error" }]
+                                            [{ code: @config.codes.pageAmbiguousContentOwner.code, path: (str/concat "orbitals[" @oi "].pages[" @pj "]"), message: (str/concat "page \"" @path "\": " (str/join @rivals ", ") " each render a content body into slot 'main' and none composes the others — the page has no single content owner, so a shell that designates one turns the rest into second bodies"), suggestion: (str/concat (quote "make one trait the page's composer — it embeds the others (<trait.X/> or @trait.X in its render) — and mount only it on the page; candidates: ") (str/join @rivals ", ")), severity: "error" }]
                                             @nof))
                                         @nof)
                                       (if (or (= @ok "channel") (= @ok "ambiguous"))

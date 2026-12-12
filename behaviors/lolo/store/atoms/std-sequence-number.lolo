@@ -9,6 +9,20 @@ type SequenceCounterRow = { id : string!, next : number! }
 type SequenceAsk = { scope : string!, requestId : string!, label : string!, record : Map string SequenceCell? }
 
 orbital SequenceNumberOrbital {
+  entity SequenceRun [runtime] {
+    id : string!
+    scope : string @description "The scope of the request in flight." = ""
+    requestId : string @description "The request id of the request in flight; its answer carries it." = ""
+    label : string @description "The label the formatted number is prefixed with; empty for none." = ""
+    record : Map string SequenceCell? @description "The row the request in flight writes with its number; empty for none." = {}
+    recording : boolean @description "Whether the request in flight carries a record, so its number is written with the record in one batch." = false
+    attempts : number @description "How many times the request in flight has retried." = 0
+    seen : number @description "The number the request in flight is taking." = 0
+    formatted : string @description "The formatted number of the record batch in flight." = ""
+    recordId : string @description "The id of the record row the batch in flight creates." = ""
+    waiting : [SequenceAsk] @description "Requests that arrived while another was in flight, oldest first." = []
+  }
+
   entity SequenceCounter [persistent: sequence_counters] {
     @read none "A substrate atom: the composing program decides who reaches the trait that reads these rows, so this atom states no reader of its own."
     @create none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no creator of its own."
@@ -30,20 +44,6 @@ orbital SequenceNumberOrbital {
     @update none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no updater of its own."
     id : string! @description "The row's id: the record's own, or the claim id when the record carries none."
     number : string @description "The formatted number, when the numberField knob keeps its default." = ""
-  }
-
-  entity SequenceRun [runtime] {
-    id : string!
-    scope : string @description "The scope of the request in flight." = ""
-    requestId : string @description "The request id of the request in flight; its answer carries it." = ""
-    label : string @description "The label the formatted number is prefixed with; empty for none." = ""
-    record : Map string SequenceCell? @description "The row the request in flight writes with its number; empty for none." = {}
-    recording : boolean @description "Whether the request in flight carries a record, so its number is written with the record in one batch." = false
-    attempts : number @description "How many times the request in flight has retried." = 0
-    seen : number @description "The number the request in flight is taking." = 0
-    formatted : string @description "The formatted number of the record batch in flight." = ""
-    recordId : string @description "The id of the record row the batch in flight creates." = ""
-    waiting : [SequenceAsk] @description "Requests that arrived while another was in flight, oldest first." = []
   }
 
   trait SequenceNumber -> SequenceRun [server] {
@@ -109,7 +109,7 @@ orbital SequenceNumberOrbital {
       CounterRead -> recording when @entity.recording
         (let ((claimId (str/concat @entity.scope "-" ?data.next))
               (formatted (str/concat (if (= @entity.label "") "" (str/concat @entity.label "-")) (str/repeat "0" (math/max 0 (- @config.width (str/len (str/concat "" ?data.next))))) (str/concat "" ?data.next)))
-              (rowId (if (object/has @entity.record "id") (object/get @entity.record "id") (str/concat @entity.scope "-" ?data.next))))
+              (rowId (if (object/has @entity.record "id") (as (object/get @entity.record "id") string) (str/concat @entity.scope "-" ?data.next))))
           (do
             (set @entity.seen ?data.next)
             (set @entity.formatted @formatted)
@@ -126,7 +126,7 @@ orbital SequenceNumberOrbital {
       CounterUnread -> recording when (and (= ?code "not-found") @entity.recording)
         (let ((claimId (str/concat @entity.scope "-1"))
               (formatted (str/concat (if (= @entity.label "") "" (str/concat @entity.label "-")) (str/repeat "0" (math/max 0 (- @config.width 1))) "1"))
-              (rowId (if (object/has @entity.record "id") (object/get @entity.record "id") (str/concat @entity.scope "-1"))))
+              (rowId (if (object/has @entity.record "id") (as (object/get @entity.record "id") string) (str/concat @entity.scope "-1"))))
           (do
             (set @entity.seen 1)
             (set @entity.formatted @formatted)

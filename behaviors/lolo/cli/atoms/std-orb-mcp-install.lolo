@@ -1,7 +1,7 @@
 app std-orb-mcp-install [
   version: "1.0.0",
   inbound: ["cli-mcp-install"],
-  exec: [exe, "orb"],
+  exec: ["orb"],
   env: ["PATH", "HOME"],
   fs: { cwd: "**": [read, write, create] },
   description: "std-orb-mcp-install — the `orb mcp install --client claude|cursor|vscode` command. It registers the `orb` MCP server in the directory the command runs in (claude: .mcp.json, cursor: .cursor/mcp.json, vscode: .vscode/mcp.json): the entry runs `npx -y @almadar/orb mcp` (the vscode entry also carries type stdio) under `mcpServers` (claude, cursor) or `servers` (vscode). Every other entry and key of an existing config is kept; a config that is not a JSON object, or a servers key that is not an object, is left unchanged and answered with its path (status 500, exit 1); the parent directory is created when missing. A missing or unknown --client, or any further word, answers the usage (status 400, exit 2). On success the answer is `Registered `orb mcp` in <path>`; the installed language is then checked through std-cli (`orb list --global`) and a failure adds a warning line naming `npx -y @almadar/orb update --global`. The file is written as compact JSON followed by a newline."
@@ -41,7 +41,7 @@ orbital OrbMcpInstallOrbital {
     }
   }
 
-  trait OrbMcpInstall -> OrbMcpInstallRun [optimistic] {
+  trait OrbMcpInstall -> OrbMcpInstallRun {
     initial: ready
 
     state ready {
@@ -71,9 +71,9 @@ orbital OrbMcpInstallOrbital {
       INIT -> probing
       MCP_HOST_FAILED -> ready
         (emit MCP_INSTALL_ANSWERED { status: 500, body: (str/concat @entity.cwd "/" @entity.path ": " (default @payload.error "")) })
-      MCP_EXISTS -> reading when @payload.ok
+      MCP_EXISTS -> reading when @payload.value.ok
         (os/read-file { anchor: "cwd" path: @entity.path } { key: "config" emit: { success: MCP_READ, failure: MCP_HOST_FAILED } })
-      MCP_EXISTS -> writing when (not @payload.ok)
+      MCP_EXISTS -> writing when (not @payload.value.ok)
         (set @entity.config {})
         (emit MCP_MERGE { })
     }
@@ -82,10 +82,10 @@ orbital OrbMcpInstallOrbital {
       INIT -> reading
       MCP_HOST_FAILED -> ready
         (emit MCP_INSTALL_ANSWERED { status: 500, body: (str/concat @entity.cwd "/" @entity.path ": " (default @payload.error "")) })
-      MCP_READ -> ready when (not (and (json/valid (default (bytes/to-string @payload.data) "")) (str/startsWith (str/trim (default (bytes/to-string @payload.data) "")) "{") (!= (json/parse (default (bytes/to-string @payload.data) "") McpConfig) null)))
+      MCP_READ -> ready when (not (and (json/valid (default (bytes/to-string @payload.value.data) "")) (str/startsWith (str/trim (default (bytes/to-string @payload.value.data) "")) "{") (!= (json/parse (default (bytes/to-string @payload.value.data) "") McpConfig) null)))
         (emit MCP_INSTALL_ANSWERED { status: 500, body: (str/concat @entity.cwd "/" @entity.path) })
-      MCP_READ -> writing when (and (json/valid (default (bytes/to-string @payload.data) "")) (str/startsWith (str/trim (default (bytes/to-string @payload.data) "")) "{") (!= (json/parse (default (bytes/to-string @payload.data) "") McpConfig) null))
-        (set @entity.config (default (json/parse (default (bytes/to-string @payload.data) "") McpConfig) {}))
+      MCP_READ -> writing when (and (json/valid (default (bytes/to-string @payload.value.data) "")) (str/startsWith (str/trim (default (bytes/to-string @payload.value.data) "")) "{") (!= (json/parse (default (bytes/to-string @payload.value.data) "") McpConfig) null))
+        (set @entity.config (default (json/parse (default (bytes/to-string @payload.value.data) "") McpConfig) {}))
         (emit MCP_MERGE { })
     }
 
@@ -123,12 +123,12 @@ orbital OrbMcpInstallOrbital {
         @description "Internal: the command's answer, which the cli hook prints."
         @tier "internal"
       MCP_EXISTS {
-        ok : boolean!
+        value : { ok : boolean! }!
       }
         @description "os/exists: whether the client's config file is there."
         @tier "internal"
       MCP_READ {
-        data : bytes!
+        value : { data : bytes! }!
       }
         @description "os/read-file: the existing config."
         @tier "internal"

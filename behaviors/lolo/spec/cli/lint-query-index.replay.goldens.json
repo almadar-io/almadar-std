@@ -397,7 +397,8 @@
            },
            {
             "name": "weight",
-            "type": "number"
+            "type": "number",
+            "required": true
            },
            {
             "name": "tags",
@@ -529,7 +530,8 @@
            },
            {
             "name": "weight",
-            "type": "number"
+            "type": "number",
+            "required": true
            },
            {
             "name": "tags",
@@ -1786,7 +1788,8 @@
            },
            {
             "name": "weight",
-            "type": "number"
+            "type": "number",
+            "required": true
            },
            {
             "name": "tags",
@@ -1974,7 +1977,8 @@
            },
            {
             "name": "weight",
-            "type": "number"
+            "type": "number",
+            "required": true
            },
            {
             "name": "tags",
@@ -5165,7 +5169,8 @@
            },
            {
             "name": "weight",
-            "type": "number"
+            "type": "number",
+            "required": true
            },
            {
             "name": "tags",
@@ -7278,6 +7283,325 @@
           ]
          },
          "traits": []
+        }
+       ]
+      },
+      "scope": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "emits": [
+       {
+        "event": "LINT_FINISH",
+        "payload": {}
+       }
+      ]
+     },
+     "trait": "OrbLintQueryIndex"
+    },
+    {
+     "event": "LINT_FINISH",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "LINT_FOUND",
+        "payload": {
+         "rule": "query-index",
+         "findings": [],
+         "scope": ""
+        }
+       }
+      ]
+     },
+     "trait": "OrbLintQueryIndex"
+    }
+   ]
+  },
+  {
+   "id": "an-order-field-a-row-may-lack-is-refused",
+   "steps": [
+    {
+     "event": "LINT_INPUT",
+     "from": "ready",
+     "payload": {
+      "file": "a.lolo",
+      "raw": "",
+      "latin": true,
+      "program": {
+       "name": "app",
+       "orbitals": [
+        {
+         "name": "Graph",
+         "entity": {
+          "name": "Edge",
+          "persistence": "persistent",
+          "fields": [
+           {
+            "name": "id",
+            "type": "string",
+            "required": true
+           },
+           {
+            "name": "graphId",
+            "type": "string",
+            "required": true
+           },
+           {
+            "name": "rank",
+            "type": "number"
+           }
+          ],
+          "collection": "edges",
+          "indexes": [
+           {
+            "fields": [
+             "graphId"
+            ],
+            "orderBy": "rank"
+           }
+          ]
+         },
+         "traits": [
+          {
+           "name": "Browse",
+           "linkedEntity": "Edge",
+           "stateMachine": {
+            "states": [
+             {
+              "name": "idle",
+              "isInitial": true
+             }
+            ],
+            "transitions": [
+             {
+              "from": "idle",
+              "to": "idle",
+              "event": "INIT",
+              "effects": []
+             }
+            ]
+           }
+          }
+         ],
+         "pages": []
+        }
+       ]
+      },
+      "scope": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "emits": [
+       {
+        "event": "LINT_FINISH",
+        "payload": {}
+       }
+      ]
+     },
+     "trait": "OrbLintQueryIndex"
+    },
+    {
+     "event": "LINT_FINISH",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "LINT_FOUND",
+        "payload": {
+         "rule": "query-index",
+         "findings": [
+          {
+           "code": "ORB_INDEX_ORDER_FIELD_OPTIONAL",
+           "path": "orbitals[0 (Graph)].entity.indexes[0]",
+           "message": "index path orders by field rank, which entity Edge does not require and gives no default, so rows without it would be dropped by a store that orders by it",
+           "suggestion": "Make the field required (`!`) or give it a default, or order by a field every row holds",
+           "severity": "error"
+          }
+         ],
+         "scope": ""
+        }
+       }
+      ]
+     },
+     "trait": "OrbLintQueryIndex"
+    }
+   ]
+  },
+  {
+   "id": "control-a-required-order-field-is-accepted",
+   "steps": [
+    {
+     "event": "LINT_INPUT",
+     "from": "ready",
+     "payload": {
+      "file": "a.lolo",
+      "raw": "",
+      "latin": true,
+      "program": {
+       "name": "app",
+       "orbitals": [
+        {
+         "name": "Graph",
+         "entity": {
+          "name": "Edge",
+          "persistence": "persistent",
+          "fields": [
+           {
+            "name": "id",
+            "type": "string",
+            "required": true
+           },
+           {
+            "name": "graphId",
+            "type": "string",
+            "required": true
+           },
+           {
+            "name": "rank",
+            "type": "number",
+            "required": true
+           }
+          ],
+          "collection": "edges",
+          "indexes": [
+           {
+            "fields": [
+             "graphId"
+            ],
+            "orderBy": "rank"
+           }
+          ]
+         },
+         "traits": [
+          {
+           "name": "Browse",
+           "linkedEntity": "Edge",
+           "stateMachine": {
+            "states": [
+             {
+              "name": "idle",
+              "isInitial": true
+             }
+            ],
+            "transitions": [
+             {
+              "from": "idle",
+              "to": "idle",
+              "event": "INIT",
+              "effects": []
+             }
+            ]
+           }
+          }
+         ],
+         "pages": []
+        }
+       ]
+      },
+      "scope": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "emits": [
+       {
+        "event": "LINT_FINISH",
+        "payload": {}
+       }
+      ]
+     },
+     "trait": "OrbLintQueryIndex"
+    },
+    {
+     "event": "LINT_FINISH",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "LINT_FOUND",
+        "payload": {
+         "rule": "query-index",
+         "findings": [],
+         "scope": ""
+        }
+       }
+      ]
+     },
+     "trait": "OrbLintQueryIndex"
+    }
+   ]
+  },
+  {
+   "id": "control-an-order-field-with-a-default-is-accepted",
+   "steps": [
+    {
+     "event": "LINT_INPUT",
+     "from": "ready",
+     "payload": {
+      "file": "a.lolo",
+      "raw": "",
+      "latin": true,
+      "program": {
+       "name": "app",
+       "orbitals": [
+        {
+         "name": "Graph",
+         "entity": {
+          "name": "Edge",
+          "persistence": "persistent",
+          "fields": [
+           {
+            "name": "id",
+            "type": "string",
+            "required": true
+           },
+           {
+            "name": "graphId",
+            "type": "string",
+            "required": true
+           },
+           {
+            "name": "rank",
+            "type": "number",
+            "default": 0
+           }
+          ],
+          "collection": "edges",
+          "indexes": [
+           {
+            "fields": [
+             "graphId"
+            ],
+            "orderBy": "rank"
+           }
+          ]
+         },
+         "traits": [
+          {
+           "name": "Browse",
+           "linkedEntity": "Edge",
+           "stateMachine": {
+            "states": [
+             {
+              "name": "idle",
+              "isInitial": true
+             }
+            ],
+            "transitions": [
+             {
+              "from": "idle",
+              "to": "idle",
+              "event": "INIT",
+              "effects": []
+             }
+            ]
+           }
+          }
+         ],
+         "pages": []
         }
        ]
       },

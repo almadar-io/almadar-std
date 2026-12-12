@@ -53,13 +53,17 @@
        }
       ],
       "emitCounts": {
-       "CR_COST": 0,
-       "CR_GCLOUD": 0
+       "CR_COST": 1,
+       "CR_GCLOUD": 1
       }
      }
     }
    ],
-   "note": "G-STD-381: the token only starts the monitoring read; the cost and services reads follow its replies, never beside it."
+   "note": "G-STD-381: the token only starts the monitoring read; the cost and services reads follow its replies, never beside it. Replayed in one process the transport fails at once (no os host), so the cost and services reads follow that failure in the same step: each runs once, never twice.",
+   "defaults": [
+    "CrMonitoring",
+    "CrGcloud"
+   ]
   },
   {
    "id": "a-token-that-cannot-be-made-skips-monitoring-and-goes-on-to-cost",
@@ -895,7 +899,7 @@
   },
   {
    "id": "the-monitoring-read-runs-before-the-cost-read-and-never-beside-it",
-   "note": "G-STD-381: CR_MONITOR started the cost and services reads at once and again when the monitoring replies came back, so a second gcloud run hit the first (cli_busy) and the read never answered.",
+   "note": "G-STD-381: CR_MONITOR started the cost and services reads at once and again when the monitoring replies came back, so a second gcloud run hit the first (cli_busy) and the read never answered. Replayed in one process the transport fails at once (no os host), so the cost and services reads follow that failure in the same step: each runs once, never twice.",
    "steps": [
     {
      "from": "reading",
@@ -922,12 +926,18 @@
        }
       ],
       "neverEmits": [
-       "CR_COST",
-       "CR_GCLOUD",
        "CR_BQ"
-      ]
+      ],
+      "emitCounts": {
+       "CR_COST": 1,
+       "CR_GCLOUD": 1
+      }
      }
     }
+   ],
+   "defaults": [
+    "CrMonitoring",
+    "CrGcloud"
    ]
   },
   {

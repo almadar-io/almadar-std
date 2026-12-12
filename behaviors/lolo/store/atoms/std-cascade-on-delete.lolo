@@ -1,6 +1,6 @@
 app std-cascade-on-delete [
   version: "1.1.0",
-  description: "std-cascade-on-delete — relational `owns` cascade. Listens for a parent-deleted sentinel (`ParentDeleted` — rename via traitOverrides.events to the consumer's actual parent-deleted event), then deletes every dependent row whose `foreignKeyField` points at the deleted parent — via a self-driving loop (delete the head of the matching set, re-fetch until none remain; each fetch is filtered by the foreign key store-side and reads one row). Emits `CascadeRowDeleted` per row and `CascadeCompleted` when done."
+  description: "std-cascade-on-delete — relational `owns` cascade. Listens for a parent-deleted sentinel (`ParentDeleted` — rename via traitOverrides.events to the consumer's actual parent-deleted event), then deletes every dependent row whose `foreignKeyField` points at the deleted parent — via a self-driving loop (delete the head of the matching set, re-fetch until none remain; each fetch is filtered by the foreign key store-side and reads one row). Emits `CascadeRowDeleted` per row and `CascadeCompleted` when done. Off until `enabled: true`. Compose one trait per dependent entity: `uses std-cascade-on-delete`, then `trait Cascade = CascadeOnDelete.traits.CascadeOnDeleteGate -> CascadeLog { config { enabled: true, parentEntity: Parent, dependentEntity: Child, foreignKeyField: parentId } listens { *.ParentRemoved -> ParentDeleted } }`, where the parent trait emits the delete it applied with the parent row id in `data.id`."
 ]
 orbital CascadeOnDeleteOrbital {
     type ParentDeleted = Event { data : @entity @config.parentEntity } "Rename via traitOverrides.events to the upstream parent-deleted event (e.g. ContactDeleted). `data.id` carries the parent's primary key."
@@ -17,7 +17,9 @@ orbital CascadeOnDeleteOrbital {
 
   entity CascadeLog [persistent: cascade_logs] {
     @create none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no creator of its own."
-    @read none "This program declares no identity entity, so it has no signed-in viewer to scope reads to: every visitor may read these rows."
+    @read (or (= @user.roster false) (!= @user.role "anonymous"))
+    @update (or (= @user.roster false) (!= @user.role "anonymous"))
+    @delete (or (= @user.roster false) (!= @user.role "anonymous"))
     id : string!
     parentId : string @description "Identifier of the deleted parent the cascade is clearing dependents for." @synonyms "parent, source, origin" = ""
     parentEntity : string @description "Identifies the parent entity of the cascade." @synonyms "related entity, source entity, parent" = ""

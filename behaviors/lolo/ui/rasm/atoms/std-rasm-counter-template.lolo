@@ -1,0 +1,139 @@
+app std-rasm-counter-template [
+  version: "0.1.0",
+  description: "std-rasm-counter-template — a counter page template painted on the orbital canvas: a title at the top, a count area in the middle and a controls row under it. It places two slot ids with RASM_PLACE: the count (a std-rasm-stat-badge or std-rasm-text) and the controls (the increment, decrement and reset std-rasm-pressable atoms). Covers the counter-template pattern (title, size as `countHeight`, showReset is the owner's choice of controls); the entity and the three events are the pressables' own."
+]
+
+type RasmRect = { x : number!, y : number!, w : number!, h : number! }
+type RasmPlaced = { id : string!, rect : RasmRect!, rotate : number }
+type RasmCorners = { radius : [number]!, kind : "round" | "bevel" | "notch" | "scoop" }
+type RasmSpring = { stiffness : number!, damping : number! }
+type RasmMaterial = { wgsl : string!, params : [number]!, live : boolean! }
+type RasmShadow = { color : string!, blur : number!, offsetX : number, offsetY : number }
+type RasmKeyframe = { at : number!, opacity : number, offsetY : number }
+type RasmAnimation = { durationMs : number!, loop : boolean!, keyframes : [RasmKeyframe]! }
+type RasmText = { id : string!, key : MessageKey!, x : number!, y : number!, z : number!, align : string!, baseline : string!, color : string?, font : string?, spring : RasmSpring?, width : number?, wrap : boolean?, measure : boolean?, role : string?, animation : RasmAnimation?, maxWidth : number? }
+type RasmLook = { fill : string, stroke : string, strokeWidth : number, corners : RasmCorners, shadow : RasmShadow, material : RasmMaterial, textColor : string, font : string, spring : RasmSpring, decor : string }
+type RasmKey = { k : MessageKey! }
+
+orbital RasmCounterTemplateOrbital {
+  entity RasmCounterTemplateRun [runtime] {
+    id : string!
+    looks : Map string RasmLook @description "The announced look table." = {}
+    rect : RasmRect @description "The rect RASM_PLACE gave the atom." = { x: 0, y: 0, w: 0, h: 0 }
+    hasRect : boolean @description "True once RASM_PLACE gave the atom a rect." = false
+    dir : "ltr" | "rtl" @description "The reading direction the surface announced." = "ltr"
+    paints : number @description "Counts paints, so each paint in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
+  }
+
+  trait RasmCounterTemplate -> RasmCounterTemplateRun [client] {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      RASM_THEME -> ready
+        (set @entity.looks ?looks)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit COUNTER_TEMPLATE_PAINT { n: @entity.paints })
+      RASM_DIRECTION -> ready
+        (set @entity.dir ?direction)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit COUNTER_TEMPLATE_PAINT { n: @entity.paints })
+      RASM_PLACE -> ready when (array/some ?placed (fn p (= @p.id @config.id)))
+        (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) { x: 0, y: 0, w: 0, h: 0 } @mine.rect)))
+        (set @entity.hasRect true)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit COUNTER_TEMPLATE_PAINT { n: @entity.paints })
+      COUNTER_TEMPLATE_PAINT -> ready when @entity.hasRect
+        (let ((r @entity.rect) (rtl (= @entity.dir "rtl")) (surface (default (object/get @entity.looks @config.surfaceLook null) {})) (title (default (object/get @entity.looks @config.titleLook null) {})) (p @config.pad) (th @config.titleHeight))
+          (do
+            (emit RASM_PAINT {
+              id: @config.id,
+              z: @config.z,
+              texts: (if false [] (let ((out : [RasmText] (array/concat (if (validate/required @config.title) [{ id: (str/concat @config.id ":title"), key: (let ((kk (as { k: @config.title } RasmKey))) @kk.k), x: (+ @r.x (/ @r.w 2)), y: (+ @r.y @p), z: (+ @config.z 2), align: "center", baseline: "top", color: @title.textColor, font: @title.font, maxWidth: (math/max 1 (- @r.w (* 2 @p))) }] []) []))) @out)),
+              nodes: (if false [] (let ((out : [node] (array/concat [{ type: draw-shape, id: (str/concat @config.id ":plate"), shape: rect, anchor: "top-left", position: { x: @r.x, y: @r.y, z: (+ @config.z 0) }, width: (math/max 0 @r.w), height: (math/max 0 @r.h), fill: @surface.fill, stroke: @surface.stroke, strokeWidth: @surface.strokeWidth, corners: @surface.corners, shadow: @surface.shadow, material: @surface.material, spring: @surface.spring, hit: false }] []))) @out))
+            })
+            (emit RASM_PLACE { n: @entity.paints, placed: (let ((out : [RasmPlaced] (array/concat (if (!= @config.countSlot "") [{ id: @config.countSlot, rect: { x: (+ @r.x @p), y: (+ @r.y (+ @p @th)), w: (math/max 0 (- @r.w (* 2 @p))), h: (math/max 0 @config.countHeight) } }] []) (if (!= @config.controlsSlot "") [{ id: @config.controlsSlot, rect: { x: (+ @r.x @p), y: (+ @r.y (+ (+ @p @th) (+ @config.countHeight @p))), w: (math/max 0 (- @r.w (* 2 @p))), h: (math/max 0 @config.controlsHeight) } }] [])))) @out) })))
+      COUNTER_TEMPLATE_PAINT -> ready when (not @entity.hasRect)
+    }
+
+    emits {
+      COUNTER_TEMPLATE_PAINT -> internal {
+        n : number!
+      }
+        @description "Repaint from the stored rect, looks and state."
+        @tier "internal"
+      RASM_PAINT -> external {
+        id : string!
+        z : number!
+        nodes : [node]!
+        texts : [RasmText]!
+      }
+        @description "The atom's drawables and texts for the surface to collect."
+        @tier "primary"
+      RASM_PLACE -> external {
+        n : number!
+        placed : [RasmPlaced]!
+      }
+        @description "The rects of the slot ids this atom places inside its own rect."
+        @tier "primary"
+    }
+
+    listens {
+      RASM_THEME { name : string!  looks : Map string RasmLook! }
+        @description "Store the looks and repaint."
+      RASM_DIRECTION { direction : "ltr" | "rtl"! }
+        @description "The reading direction: start and end follow it."
+      RASM_PLACE { placed : [RasmPlaced]!  n : number }
+        @description "Take this atom's rect when it is placed."
+    }
+
+    config {
+      id : string = "counter-template"
+        @label "Id"
+        @description "The region and paint id of the atom and the prefix of its hit ids."
+        @tier "domain"
+      z : number = 0
+        @label "Z"
+        @description "Paint order on the surface; content paints above."
+        @tier "presentation"
+      surfaceLook : string = "panel/surface/idle"
+        @label "Surface look"
+        @description "The theme look key of the plate behind the content."
+        @tier "presentation"
+      titleLook : string = "text/title/idle"
+        @label "Title look"
+        @description "The theme look key of the title text."
+        @tier "presentation"
+      title : MessageKey
+        @label "Title"
+        @description "The catalog key of the title."
+        @tier "domain"
+      pad : number = 16
+        @label "Pad"
+        @description "The inset in px."
+        @tier "presentation"
+      titleHeight : number = 40
+        @label "Title height"
+        @description "The room in px the title takes."
+        @tier "presentation"
+      countHeight : number = 96
+        @label "Count height"
+        @description "The height in px of the count area."
+        @tier "presentation"
+      controlsHeight : number = 48
+        @label "Controls height"
+        @description "The height in px of the controls row."
+        @tier "presentation"
+      countSlot : string = ""
+        @label "Count slot"
+        @description "The id placed in the count area; empty places none."
+        @tier "domain"
+      controlsSlot : string = ""
+        @label "Controls slot"
+        @description "The id placed in the controls row; empty places none."
+        @tier "domain"
+    }
+  }
+
+  page boot as RasmCounterTemplateStart -> RasmCounterTemplate
+}

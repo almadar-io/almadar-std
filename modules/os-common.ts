@@ -89,6 +89,7 @@ export function osEffect(def: OsEffectDef): StdOperatorMeta {
           effect: {
             kind: 'custom' as const,
             produces: withKey(def.answer),
+            failure: 'os' as const,
             ...(def.events === undefined ? {} : { events: withKey(def.events) }),
             ...(def.unrouted === undefined ? {} : { unrouted: withKey(def.unrouted) }),
           },

@@ -1,17 +1,26 @@
 app std-api-keys [
   version: "1.0.0",
-  description: "std-api-keys — mints an API key. MINT_KEY carries the key row's own fields as name/value pairs (owner, label, creator: whatever the keyEntity requires); the atom draws 32 bytes from the host CSPRNG, derives the plaintext as the prefix plus the sha256 hex of the draw (64 hex characters), hashes it with scrypt (N 16384, r 8, p 1, 32 bytes) over the salt exactly as @almadar/auth hashes a presented bearer, persists the row with id = that hash and lastFour set, and answers API_KEY_MINTED {plaintext, keyHash, lastFour} once: the plaintext is never stored. The salt is a secret knob: the kernel resolves its value inside hash/scrypt, so the program never holds it. A missing or malformed salt, a failed draw or a failed write answers API_KEY_FAILED with the cause. Verification stays in @almadar/auth (apiKeyVerifier), which accepts every key minted here."
+  description: "std-api-keys — mints an API key. MINT_KEY carries the key row's own fields as name/value pairs (owner, label, creator: whatever the keyEntity requires); the atom draws 32 bytes from the host CSPRNG, derives the plaintext as the prefix plus the sha256 hex of the draw (64 hex characters), hashes it with scrypt (N 16384, r 8, p 1, 32 bytes) over the salt exactly as @almadar/auth hashes a presented bearer, persists the row with id = that hash and lastFour set, and answers API_KEY_MINTED {key, plaintext, keyHash, lastFour} once (key echoes the asker's tag from MINT_KEY, so each asker takes only its own answer): the plaintext is never stored. The salt is a secret knob: the kernel resolves its value inside hash/scrypt, so the program never holds it. A missing or malformed salt, a failed draw or a failed write answers API_KEY_FAILED with the cause. Verification stays in @almadar/auth (apiKeyVerifier), which accepts every key minted here."
 ]
 type KeyField = { name : string!, value : string! }
 orbital ApiKeysOrbital {
-    type MINT_KEY = Event { extra : [KeyField]! } "Mint one key: extra holds the key row's own fields as name/value pairs; id and lastFour are set by the atom."
+    type MINT_KEY = Event { key : string!, extra : [KeyField]! } "Mint one key: key is the asker's own tag, echoed on the answer; extra holds the key row's own fields as name/value pairs; id and lastFour are set by the atom."
 
-    type API_KEY_MINTED = Event { plaintext : string!, keyHash : string!, lastFour : string! } "A key was minted and its row persisted; plaintext is shown to its owner once and never stored."
+    type API_KEY_MINTED = Event { key : string!, plaintext : string!, keyHash : string!, lastFour : string! } "A key was minted and its row persisted; plaintext is shown to its owner once and never stored."
 
-    type API_KEY_FAILED = Event { code : string, message : string! } "No key was minted: the salt credential is missing or not hex, the draw failed or the row could not be written."
+    type API_KEY_FAILED = Event { key : string!, code : string?, message : string! } "No key was minted: the salt credential is missing or not hex, the draw failed or the row could not be written."
+
+  entity ApiKeyMint [runtime] {
+    id : string!
+    requestKey : string @description "The asker's tag of the mint in flight, echoed on its answer." = ""
+    extra : [KeyField] @description "The row fields of the mint in flight." = []
+    plaintext : string @description "The new key until API_KEY_MINTED carries it; cleared right after." = ""
+    keyHash : string @description "The new key's hash." = ""
+    lastFour : string @description "The new key's last four characters." = ""
+  }
 
   entity ApiKeyRecord [persistent: api_keys] {
-    @read none "This program declares no identity entity, so it has no signed-in viewer to scope reads to: every visitor may read these rows."
+    @read server "Looked up by the program's own traits to resolve a presented key before any viewer exists; no viewer reads the key rows."
     @create none "This program declares no identity entity: the API key store writes its records as the program, server side."
     id : string! @description "The key's scrypt hash: what a presented bearer is looked up by."
     lastFour : string @description "The key's last four characters, shown to tell keys apart; the key itself is never stored." = ""
@@ -21,21 +30,14 @@ orbital ApiKeysOrbital {
     expiresAt : instant @description "When the key stops working; absent means never."
   }
 
-  entity ApiKeyMint [runtime] {
-    id : string!
-    extra : [KeyField] @description "The row fields of the mint in flight." = []
-    plaintext : string @description "The new key until API_KEY_MINTED carries it; cleared right after." = ""
-    keyHash : string @description "The new key's hash." = ""
-    lastFour : string @description "The new key's last four characters." = ""
-  }
-
-  trait ApiKeyMinter -> ApiKeyMint [optimistic] {
+  trait ApiKeyMinter -> ApiKeyMint {
     initial: idle
 
     state idle {
       INIT -> idle
 
       MINT_KEY -> drawing
+        (set @entity.requestKey ?key)
         (set @entity.extra ?extra)
         (random-bytes 32 { emit: { success: SEED_DRAWN, failure: SEED_FAILED } })
     }
@@ -46,7 +48,7 @@ orbital ApiKeysOrbital {
       SEED_DRAWN -> saving
         (let ((digest (hash/sha 256 ?value "hex")))
           (if (= @digest null)
-            (emit API_KEY_FAILED { message: "The drawn seed could not be hashed" })
+            (emit API_KEY_FAILED { key: @entity.requestKey, message: "The drawn seed could not be hashed" })
             (let (
                 (plaintext (str/concat @config.prefix @digest))
                 (keyHash (hash/scrypt (str/concat @config.prefix @digest) @config.salt)))
@@ -60,24 +62,25 @@ orbital ApiKeysOrbital {
                     emit: { success: KEY_SAVED, failure: KEY_NOT_SAVED }
                   }))))))
       SEED_FAILED -> idle
-        (emit API_KEY_FAILED { message: ?error })
+        (emit API_KEY_FAILED { key: @entity.requestKey, message: ?error })
     }
 
     state saving {
       INIT -> idle
 
       SALT_UNUSABLE -> idle
-        (emit API_KEY_FAILED { message: "The API key salt credential is missing or is not non-empty hex" })
+        (emit API_KEY_FAILED { key: @entity.requestKey, message: "The API key salt credential is missing or is not non-empty hex" })
       KEY_SAVED -> idle
-        (emit API_KEY_MINTED { plaintext: @entity.plaintext, keyHash: @entity.keyHash, lastFour: @entity.lastFour })
+        (emit API_KEY_MINTED { key: @entity.requestKey, plaintext: @entity.plaintext, keyHash: @entity.keyHash, lastFour: @entity.lastFour })
         (set @entity.plaintext "")
       KEY_NOT_SAVED -> idle
         (set @entity.plaintext "")
-        (emit API_KEY_FAILED { code: ?code, message: ?error })
+        (emit API_KEY_FAILED { key: @entity.requestKey, code: ?code, message: ?error })
     }
 
     emits {
       API_KEY_MINTED -> external {
+        key : string!
         plaintext : string!
         keyHash : string!
         lastFour : string!
@@ -86,25 +89,26 @@ orbital ApiKeysOrbital {
         @synonyms "api key created, key minted, new api key"
         @tier "primary"
       API_KEY_FAILED -> external {
-        code : string
+        key : string!
+        code : string?
         message : string!
       }
         @description "No key was minted: the salt credential is missing or not hex, the CSPRNG draw failed, or the row could not be written."
         @synonyms "api key failed, mint failed"
         @tier "primary"
-      SEED_DRAWN {
+      SEED_DRAWN -> internal {
         value : string!
       }
         @description "Internal: 32 CSPRNG bytes, base64url."
-        @tier "secondary"
-      SEED_FAILED {
+        @tier "internal"
+      SEED_FAILED -> internal {
         error : string!
       }
         @description "Internal: the draw failed."
-        @tier "secondary"
-      SALT_UNUSABLE
+        @tier "internal"
+      SALT_UNUSABLE -> internal { }
         @description "Internal: the salt credential is missing or not hex, so no hash was made."
-        @tier "secondary"
+        @tier "internal"
       KEY_SAVED {
         id : string!
       }
@@ -120,9 +124,10 @@ orbital ApiKeysOrbital {
 
     listens {
       MINT_KEY {
+        key : string!
         extra : [KeyField]!
       }
-        @description "Mint one API key; extra holds the key row's own fields as name/value pairs."
+        @description "Mint one API key; key is the asker's tag, echoed on API_KEY_MINTED or API_KEY_FAILED so it takes only its own answer; extra holds the key row's own fields as name/value pairs."
         @synonyms "create api key, mint key, new api key"
     }
 

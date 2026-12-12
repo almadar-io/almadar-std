@@ -4,14 +4,14 @@ app std-orb-lint-client-entity-server-only [
   env: ["PATH"],
   exec: [exe],
   fs: { cwd: "**": [read], "/**": [read], "~/.orb/node_modules/**": [read] },
-  description: "std-orb-lint-client-entity-server-only — the `orb lint client-entity-server-only <file>` command. It resolves the file and, for every orbital whose every page is a protocol endpoint (the server's orbital, EXEC-ENDPOINT-5, which a client program leaves out), collects the entities it declares; it then reports each trait of any other orbital whose linkedEntity names one of them, at `orbitals.<Orbital>.traits.<Trait>` (status 500, exit 1): the client program would carry the trait without the entity it reads. An orbital with no pages, or with one route page, is not the server's. Clean answers `lint client-entity-server-only: clean` (status 200, exit 0). Anything but one file argument is the usage (status 400, exit 2); an unreadable or unlowerable file is status 500."
+  description: "std-orb-lint-client-entity-server-only — the `orb lint client-entity-server-only <file>` command. It resolves the file and, for every orbital whose every page is a protocol endpoint (the server's orbital, EXEC-ENDPOINT-5, which a client program leaves out), collects the entities it declares; it then reports each trait of any other orbital whose linkedEntity names one of them, at `orbitals.<Orbital>.traits.<Trait>` (status 500, exit 1): the client program would carry the trait without the entity it reads. An orbital with no pages, with a route page, or hosting a `[client]` trait is not the server's, and an entity such an orbital also declares is carried. Clean answers `lint client-entity-server-only: clean` (status 200, exit 0). Anything but one file argument is the usage (status 400, exit 2); an unreadable or unlowerable file is status 500."
 ]
 uses Spec from "almadar-std/lint-client-entity-server-only"
 type OrbCommandArgs = { argv : [string]!, cwd : string! }
 type OrbFinding = { code : string!, path : string!, message : string!, suggestion : string!, severity : "warning" | "error", validValues : [string], entity : string, field : string }
 type ServerOnlyEntity = { name : string }
 type ServerOnlyPage = { name : string, protocol : string }
-type ServerOnlyTrait = { name : string, linkedEntity : string }
+type ServerOnlyTrait = { name : string, linkedEntity : string, dispatch : string }
 type ServerOnlyOrbital = { name : string, entity : ServerOnlyEntity, auxiliaryEntities : [ServerOnlyEntity], pages : [ServerOnlyPage], traits : [ServerOnlyTrait] }
 type ClientEntityServerOnlyProgram = { orbitals : [ServerOnlyOrbital] }
 
@@ -27,7 +27,7 @@ orbital OrbLintClientEntityServerOnlyOrbital {
     findings : [OrbFinding] = []
   }
 
-  trait OrbLintClientEntityServerOnly -> OrbLintClientEntityServerOnlyRun [optimistic] {
+  trait OrbLintClientEntityServerOnly -> OrbLintClientEntityServerOnlyRun {
     initial: ready
 
     state ready {
@@ -35,12 +35,13 @@ orbital OrbLintClientEntityServerOnlyOrbital {
       LINT_INPUT -> ready
         (set @entity.scope @payload.scope)
         (set @entity.findings (let ((orbitals : [ServerOnlyOrbital] (default @payload.program.orbitals [])))
-          (let ((owners (array/flatten (array/map (array/filter @orbitals (fn orb (let ((pgs : [ServerOnlyPage] (default @orb.pages []))) (and (> (array/len @pgs) 0) (array/every @pgs (fn p (!= @p.protocol null))))))) (fn orb
+          (let ((carriedNames : [string] (array/flatten (array/map (array/filter @orbitals (fn orb (not (let ((pgs : [ServerOnlyPage] (default @orb.pages []))) (and (> (array/len @pgs) 0) (array/every @pgs (fn p (!= @p.protocol null))) (not (array/some (default @orb.traits []) (fn t (= (default @t.dispatch "") "client"))))))))) (fn orb (array/map (array/concat (if (= @orb.entity null) [] [@orb.entity]) (default @orb.auxiliaryEntities [])) (fn e (default @e.name "")))))))
+                (owners (array/flatten (array/map (array/filter @orbitals (fn orb (let ((pgs : [ServerOnlyPage] (default @orb.pages []))) (and (> (array/len @pgs) 0) (array/every @pgs (fn p (!= @p.protocol null))) (not (array/some (default @orb.traits []) (fn t (= (default @t.dispatch "") "client")))))))) (fn orb
                   (array/map (array/concat (if (= @orb.entity null) [] [@orb.entity]) (default @orb.auxiliaryEntities [])) (fn e
                     { entity: (default @e.name ""), orbital: (default @orb.name "") })))))))
-            (array/flatten (array/map (array/filter @orbitals (fn orb (not (let ((pgs : [ServerOnlyPage] (default @orb.pages []))) (and (> (array/len @pgs) 0) (array/every @pgs (fn p (!= @p.protocol null)))))))) (fn orb
+            (array/flatten (array/map (array/filter @orbitals (fn orb (not (let ((pgs : [ServerOnlyPage] (default @orb.pages []))) (and (> (array/len @pgs) 0) (array/every @pgs (fn p (!= @p.protocol null))) (not (array/some (default @orb.traits []) (fn t (= (default @t.dispatch "") "client"))))))))) (fn orb
               (array/flatten (array/map (default @orb.traits []) (fn t
-                (let ((owner (array/find @owners (fn o (and (!= @t.linkedEntity null) (= @o.entity @t.linkedEntity))))))
+                (let ((owner (array/find @owners (fn o (and (!= @t.linkedEntity null) (= @o.entity @t.linkedEntity) (not (array/includes @carriedNames @t.linkedEntity)))))))
                   (if (= @owner null)
                     []
                     [{ code: @config.codes.clientEntityServerOnly.code, path: (str/concat "orbitals." (default @orb.name "") ".traits." (default @t.name "")), message: (str/concat "Trait '" (default @t.name "") "' reads `" @owner.entity "`, the entity of '" @owner.orbital "', whose every page is a protocol endpoint: that orbital is the server's, so the client program carries this trait without the entity it reads (EXEC-ENDPOINT-5)"), suggestion: (str/concat "Give '" @owner.orbital "' a route page that renders its rows (for example a record detail page), or bind the trait to an entity owned by an orbital with a route page"), severity: "error" }])))))))))))

@@ -1,0 +1,202 @@
+{
+  "atom": "cli/atoms/std-orb-lint-primary-entity.lolo",
+  "trait": "OrbLintPrimaryEntity",
+  "cases": [
+    {
+      "id": "primary-unbound-later-entity-bound",
+      "steps": [
+        {
+          "event": "LINT_INPUT",
+          "from": "ready",
+          "payload": {
+            "file": "a.lolo",
+            "raw": "",
+            "latin": true,
+            "program": {
+              "name": "app",
+              "orbitals": [
+                {
+                  "name": "Scheduler",
+                  "entity": {
+                    "name": "Job"
+                  },
+                  "auxiliaryEntities": [
+                    {
+                      "name": "Run"
+                    }
+                  ],
+                  "traits": [
+                    {
+                      "linkedEntity": "Run"
+                    }
+                  ]
+                }
+              ]
+            },
+            "scope": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "LINT_FINISH",
+                "payload": {}
+              }
+            ]
+          }
+        },
+        {
+          "event": "LINT_FINISH",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FOUND",
+                "payload": {
+                  "rule": "primary-entity",
+                  "findings": [
+                    {
+                      "code": "ORB_T_PRIMARY_ENTITY_NOT_BOUND",
+                      "path": "orbitals[0].entity",
+                      "message": "Orbital 'Scheduler': its primary entity 'Job' is bound by no trait, while a trait binds 'Run'",
+                      "suggestion": "declare 'Run' before 'Job', or bind a trait to 'Job'",
+                      "severity": "error",
+                      "validValues": [],
+                      "entity": "",
+                      "field": ""
+                    }
+                  ],
+                  "scope": ""
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-primary-bound",
+      "steps": [
+        {
+          "event": "LINT_INPUT",
+          "from": "ready",
+          "payload": {
+            "file": "a.lolo",
+            "raw": "",
+            "latin": true,
+            "program": {
+              "name": "app",
+              "orbitals": [
+                {
+                  "name": "Scheduler",
+                  "entity": {
+                    "name": "Job"
+                  },
+                  "auxiliaryEntities": [
+                    {
+                      "name": "Run"
+                    }
+                  ],
+                  "traits": [
+                    {
+                      "linkedEntity": "Run"
+                    },
+                    {
+                      "linkedEntity": "Job"
+                    }
+                  ]
+                }
+              ]
+            },
+            "scope": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "LINT_FINISH",
+                "payload": {}
+              }
+            ]
+          }
+        },
+        {
+          "event": "LINT_FINISH",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FOUND",
+                "payload": {
+                  "rule": "primary-entity",
+                  "findings": [],
+                  "scope": ""
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-no-trait-bound-to-a-later-entity",
+      "steps": [
+        {
+          "event": "LINT_INPUT",
+          "from": "ready",
+          "payload": {
+            "file": "a.lolo",
+            "raw": "",
+            "latin": true,
+            "program": {
+              "name": "app",
+              "orbitals": [
+                {
+                  "name": "Scheduler",
+                  "entity": {
+                    "name": "Job"
+                  },
+                  "auxiliaryEntities": [
+                    {
+                      "name": "Run"
+                    }
+                  ],
+                  "traits": []
+                }
+              ]
+            },
+            "scope": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "LINT_FINISH",
+                "payload": {}
+              }
+            ]
+          }
+        },
+        {
+          "event": "LINT_FINISH",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FOUND",
+                "payload": {
+                  "rule": "primary-entity",
+                  "findings": [],
+                  "scope": ""
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

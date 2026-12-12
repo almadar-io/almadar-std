@@ -1,0 +1,188 @@
+app std-orb-lint-json-parse-default [
+  version: "1.0.0",
+  inbound: ["cli-lint-json-parse-default"],
+  env: ["PATH"],
+  exec: [exe],
+  fs: { cwd: "**": [read], "/**": [read], "~/.orb/node_modules/**": [read] },
+  description: "std-orb-lint-json-parse-default — the `orb lint json-parse-default <file>` command (G-CROSS-679). A typed `json/parse` fails the whole value, not the one field, when a field the type does not mark optional (`T?`) meets a null in the text (a provider that sends `\"usage\": null` on every chunk): the call answers null, and a `(default (json/parse text T) fallback)` then reads the failed parse as the fallback, so every such value is dropped silently. In every transition (guard and effects) of an inline trait, a `(default (json/parse S T) F)` where T is a record type with at least one top-level field that is not optional, and where the same transition holds no test of that parse against null (`(= (json/parse S T) null)` or `(!= (json/parse S T) null)`, either operand order, the same S and the same T) is a warning ORB_W_JSON_PARSE_DEFAULT_MASKS_FAILURE at the transition. A type whose fields are all optional cannot fail on a null, so it is not reported. The parse calls come from std-orb-lint-input's LINT_SITES (json/parse is one of its indexed heads). Clean answers `lint json-parse-default: clean` (status 200, exit 0); warnings fail the run like errors (status 500, exit 1). Anything but one file argument is the usage (status 400, exit 2); an unreadable or unlowerable file is status 500."
+]
+uses Spec from "almadar-std/lint-json-parse-default"
+type OrbCommandArgs = { argv : [string]!, cwd : string! }
+type OrbFinding = { code : string!, path : string!, message : string!, suggestion : string!, severity : "warning" | "error", validValues : [string], entity : string, field : string }
+type SiteVal = string | number | boolean | [SiteVal?] | Map string SiteVal?
+type SiteHit = { path : string, node : SiteVal?, at : number }
+type JpVal = string | number | boolean | [JpVal?] | Map string JpVal?
+type JpDefKind = { kind : string! }
+type JpDefField = { name : string!, fieldType : JpDefKind! }
+type JpDefTy = { kind : string!, fields : [JpDefField]! }
+type JpDef = { name : string!, type : JpDefTy! }
+type JpTransition = { guard : JpVal?, effects : [JpVal?] }
+type JpMachine = { transitions : [JpTransition] }
+type JpTrait = { name : string, stateMachine : JpMachine }
+type JpOrbital = { name : string, traits : [JpTrait] }
+type JpProgram = { orbitals : [JpOrbital]! }
+type JpGate = Map string boolean
+type JpFact = { kind : string, s : JpVal?, t : JpVal? }
+type JpRes = { f : [JpFact]! }
+type LintCodeDecl = { code : string!, category : string!, description : string! }
+type LintJsonParseDefaultCodes = { lintIndexMissing : LintCodeDecl , wJsonParseDefaultMasksFailure : LintCodeDecl }
+
+orbital OrbLintJsonParseDefaultOrbital {
+  uses Input from "std/behaviors/std-orb-lint-input"
+
+  entity OrbLintJsonParseDefaultRun [runtime] {
+    sCalls : Map string [SiteHit] = {}
+    sitesHeard : boolean = false
+    sitesScope : string = ""
+    id : string!
+    scope : string = ""
+    findings : [OrbFinding] = []
+  }
+
+  trait OrbLintJsonParseDefault -> OrbLintJsonParseDefaultRun {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      SITES_HEARD -> ready
+        (set @entity.sCalls @payload.calls)
+        (set @entity.sitesHeard true)
+        (set @entity.sitesScope @payload.scope)
+      LINT_INPUT -> ready
+        (set @entity.scope @payload.scope)
+        (set @entity.findings (if (and @entity.sitesHeard (= @entity.sitesScope @payload.scope))
+          (let ((orbitals : [JpOrbital] (object/get @payload.program "orbitals" [])) (nof : [OrbFinding] []) (nofa : [JpFact] []) (nokids : [JpTransition] []) (nor : JpRes { f: [] }) (gate (default (as (object/fromEntries (array/map (object/get @entity.sCalls "json/parse" []) (fn c [(str/replaceAll (default (array/first (str/split (default (array/first (str/split (object/get @c "path" "") ".effects[")) "") ".guard")) "") "." "~"), true]))) JpGate) {})))
+            (array/flatten (array/map (array/range 0 (array/len @orbitals)) (fn oi
+              (let ((orb (array/nth @orbitals @oi)))
+                (array/flatten (array/map (array/range 0 (array/len (object/get @orb "traits" []))) (fn ti
+                  (let ((td (array/nth (object/get @orb "traits" []) @ti)))
+                    (let ((trs (object/get (object/get @td "stateMachine" {}) "transitions" @nokids)))
+                      (array/flatten (array/map (array/range 0 (array/len @trs)) (fn tj
+                        (if (not (object/has @gate (str/concat "orbitals[" @oi "]~traits[" @ti "]~stateMachine~transitions[" @tj "]"))) @nof
+                          (let ((tr (array/nth @trs @tj)) (base (str/concat "orbitals[" @oi " (" (object/get @orb "name" "") ")].traits[" @ti " (" (object/get @td "name" "") ")].stateMachine.transitions[" @tj "]")))
+                            (let ((fres (tree/fold (array/concat (if (object/has @tr "guard") [(object/get @tr "guard")] []) (object/get @tr "effects" [])) (fn (n k)
+                                    (if (validate/array @n)
+                                      (let ((kr (array/map @k (fn q (if (= @q null) @nor @q)))))
+                                        (let ((kids (array/flatten (array/map @kr (fn q (object/get @q "f"))))) (op (let ((o0 (if (> (array/len @n) 0) (array/nth @n 0) null))) (if (validate/string @o0) @o0 ""))) (a1 (if (> (array/len @n) 1) (array/nth @n 1) null)) (a2 (if (> (array/len @n) 2) (array/nth @n 2) null)))
+                                          (if (and (= @op "default") (validate/array @a1) (> (array/len @a1) 2) (= (array/nth @a1 0) "json/parse"))
+                                            { f: (array/append @kids { kind: "dflt", s: (array/nth @a1 1), t: (array/nth @a1 2) }) }
+                                            (if (and (or (= @op "=") (= @op "!=")) (= (array/len @n) 3) (validate/array @a1) (> (array/len @a1) 2) (= (array/nth @a1 0) "json/parse") (= @a2 null))
+                                              { f: (array/append @kids { kind: "chk", s: (array/nth @a1 1), t: (array/nth @a1 2) }) }
+                                              (if (and (or (= @op "=") (= @op "!=")) (= (array/len @n) 3) (validate/array @a2) (> (array/len @a2) 2) (= (array/nth @a2 0) "json/parse") (= @a1 null))
+                                                { f: (array/append @kids { kind: "chk", s: (array/nth @a2 1), t: (array/nth @a2 2) }) }
+                                                { f: @kids })))))
+                                      @nor))
+                                    "JpVal")))
+                            (let ((facts : [JpFact] (if (= @fres null) @nofa (object/get @fres "f"))))
+                              (array/unique (array/map (array/filter (array/filter @facts (fn f (= (object/get @f "kind") "dflt"))) (fn d
+                                  (let ((df (json/parse (default (as (object/get @d "t") string) "") JpDef)))
+                                    (and (!= @df null) (= (object/get (object/get @df "type") "kind") "struct")
+                                         (array/some (object/get (object/get @df "type") "fields") (fn fl (!= (object/get (object/get @fl "fieldType") "kind") "optional")))
+                                         (not (array/some @facts (fn c (and (= (object/get @c "kind") "chk") (= (object/get @c "s") (object/get @d "s")) (= (object/get @c "t") (object/get @d "t"))))))))))
+                                (fn d { code: @config.codes.wJsonParseDefaultMasksFailure.code, path: @base, message: (str/concat "json/parse of " (object/get (default (json/parse (default (as (object/get @d "t") string) "") JpDef) { name: "", type: { kind: "", fields: [] } }) "name") " is read through default and this transition never tests the parse for null: a null in a field the type does not mark optional fails the whole value, and the default then reads it as the fallback"), suggestion: "Test the parse for null where the value is used (a separate arm or guard that reports the failure), or mark the fields the text may send as null optional with `?`.", severity: "warning" }))))))))))))))))))))
+[{ code: @config.codes.lintIndexMissing.code, path: "", message: "the lint input arrived without LINT_SITES, so this rule cannot check the program", suggestion: "std-orb-lint-input sends LINT_SITES before LINT_INPUT; this rule did not hear it", severity: "error" }]))
+        (set @entity.sitesHeard false)
+        (emit LINT_FINISH { })
+      LINT_FINISH -> ready
+        (emit LINT_FOUND { rule: "json-parse-default", scope: @entity.scope, findings: @entity.findings })
+    }
+
+    emits {
+      LINT_FOUND -> external { rule : string!  scope : string!  findings : [OrbFinding]! }
+        @description "This rule's findings for the file, offered to the lint-all umbrella."
+        @tier "internal"
+      LINT_FINISH { }
+        @description "Internal: answer with the verdict."
+        @tier "internal"
+    }
+
+    listens {
+      LINT_INPUT { file : string!  raw : string!  latin : boolean!  program : JpProgram!  scope : string! }
+        @description "The lint input: the file read, its language decided and the program lowered."
+      OrbLintInput.LINT_INPUT -> LINT_INPUT
+      SITES_HEARD { scope : string!  guardHeads : Map string [string]!  guardRoots : Map string [string]!  calls : Map string [SiteHit]!  trait : [SiteHit]!  entity : [SiteHit]! }
+        @description "std-orb-lint-input's LINT_SITES: guard heads and roots, the call hits by head and the @trait. and @entity. leaves."
+      OrbLintInput.LINT_SITES -> SITES_HEARD
+    }
+    config {
+      codes : LintJsonParseDefaultCodes = { lintIndexMissing: { code: "ORB_LINT_INDEX_MISSING", category: "lint", description: "The lint input arrived without a shared program fact the rule reads (the structural index, sites, units, embeds or entities), so the rule cannot check the program" }, wJsonParseDefaultMasksFailure: { code: "ORB_W_JSON_PARSE_DEFAULT_MASKS_FAILURE", category: "effect", description: "A typed json/parse read through default with no test of the parse for null: a null in a field the type does not mark optional fails the whole value and the default then reads it as the fallback" } }
+        @label "Emitted codes"
+        @description "The finding codes this rule emits, with their category and meaning; the registry is generated from this declaration."
+    }
+
+  }
+
+  trait OrbLintJsonParseDefaultCli -> OrbLintJsonParseDefaultRun [client] {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      LINT_CALLED -> ready when (let ((a (json/parse @payload.rawBody OrbCommandArgs))) (or (= @a null) (!= (array/len (object/get @a "argv")) 1)))
+        (emit LINT_ANSWERED { status: 400, body: "usage: orb lint json-parse-default <file>" })
+      LINT_CALLED -> waiting when (let ((a (json/parse @payload.rawBody OrbCommandArgs))) (and (!= @a null) (= (array/len (object/get @a "argv")) 1)))
+        (let ((a (json/parse @payload.rawBody OrbCommandArgs))) (if (= @a null) (emit LINT_ANSWERED { status: 400, body: "usage: orb lint json-parse-default <file>" }) (let ((f (array/first (object/get @a "argv")))) (if (= @f null) (emit LINT_ANSWERED { status: 400, body: "usage: orb lint json-parse-default <file>" }) (emit LINT_REQUEST { file: @f })))))
+    }
+
+    state waiting {
+      INIT -> waiting
+      LINT_FOUND -> ready when (and (= @payload.rule "json-parse-default") (= (array/len @payload.findings) 0))
+        (emit LINT_ANSWERED { status: 200, body: "lint json-parse-default: clean" })
+      LINT_FOUND -> ready when (and (= @payload.rule "json-parse-default") (> (array/len @payload.findings) 0))
+        (emit LINT_ANSWERED { status: 500, body: (str/join (array/map @payload.findings (fn x (str/concat "[" (object/get @x "code") "] " (object/get @x "path") ": " (object/get @x "message") (if (= (object/get @x "suggestion") "") "" (str/concat "\n  suggestion: " (object/get @x "suggestion")))))) "\n") })
+      LINT_INPUT_UNREAD -> ready
+        (emit LINT_ANSWERED { status: 500, body: "lint json-parse-default: the file could not be read or lowered" })
+    }
+
+    emits {
+      LINT_ANSWERED -> internal {
+        status : number!
+        body : string!
+      }
+        @description "Internal: the command's answer, which the cli hook prints."
+        @tier "internal"
+      LINT_REQUEST -> external { file : string! }
+        @description "Ask the lint input to read and lower this file."
+        @tier "internal"
+      LINT_FOUND -> external { rule : string!  scope : string!  findings : [OrbFinding]! }
+        @description "The rule trait's findings for the file."
+        @tier "internal"
+      LINT_INPUT_UNREAD -> external { file : string! }
+        @description "The lint input could not read or lower the file."
+        @tier "internal"
+    }
+
+    listens {
+      LINT_CALLED -> inbound "cli-lint-json-parse-default" answers LINT_ANSWERED {
+        headers : Map string string
+        rawBody : string!
+      }
+        @description "Run `orb lint json-parse-default` with its arguments and working directory."
+        @synonyms "orb lint json-parse-default"
+      OrbLintJsonParseDefault.LINT_FOUND -> LINT_FOUND
+      LINT_INPUT_UNREAD { file : string! }
+        @description "The lint input could not read or lower the file."
+      OrbLintInput.LINT_INPUT_UNREAD -> LINT_INPUT_UNREAD
+    }
+  }
+
+  trait Versions = Input.traits.Versions {
+  }
+  trait Packs = Input.traits.Packs {
+  }
+  trait OrbLintInput = Input.traits.OrbLintInput {
+    listens {
+      OrbLintJsonParseDefaultCli.LINT_REQUEST -> LINT_REQUEST
+      LANG_SCAN_ANSWERED { status : number!  body : string!  stderr : string! }
+        @description "std-orb-language's SCAN_ANSWERED: a failed scan answers 500 and never reaches LANGUAGE_PACKS_DONE."
+      LANGUAGE_PACK_VOCAB_HEARD { name : string!  text : string! }
+        @description "std-orb-language's LANGUAGE_PACK_VOCAB: a checked pack and its vocabulary text."
+      LANGUAGE_PACKS_DONE_HEARD { problem : string! }
+        @description "std-orb-language's LANGUAGE_PACKS_DONE: the scan finished."
+      Packs.SCAN_ANSWERED -> LANG_SCAN_ANSWERED
+      Packs.LANGUAGE_PACK_VOCAB -> LANGUAGE_PACK_VOCAB_HEARD
+      Packs.LANGUAGE_PACKS_DONE -> LANGUAGE_PACKS_DONE_HEARD
+    }
+  }
+
+  page boot as OrbLintJsonParseDefaultOrbitalStart -> OrbLintJsonParseDefault, OrbLintJsonParseDefaultCli, OrbLintInput, Packs, Versions
+}

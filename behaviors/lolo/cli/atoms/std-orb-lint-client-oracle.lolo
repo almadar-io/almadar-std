@@ -1,0 +1,143 @@
+app std-orb-lint-client-oracle [
+  version: "1.0.0",
+  inbound: ["cli-lint-client-oracle"],
+  env: ["PATH"],
+  exec: [exe],
+  fs: { cwd: "**": [read], "/**": [read], "~/.orb/node_modules/**": [read] },
+  description: "std-orb-lint-client-oracle — the `orb lint client-oracle <file>` command. It lowers the file (through std-orb-lint-input) and reports ORB_S_INTERNAL_TIER_INPUT: an event declared as an external input (`-> input`) whose tier is `internal` and that its trait does not also declare as an internal emit, so the tier can only come from the input declaration itself: plumbing for the program's own traits that any outside client may send. It is an error at `orbitals.<Orbital>.traits.<Trait>` (status 500, exit 1). Clean answers `lint client-oracle: clean` (status 200, exit 0). Anything but one file argument is the usage (status 400, exit 2); an unreadable or unlowerable file is status 500."
+]
+uses Spec from "almadar-std/lint-client-oracle"
+type OrbCommandArgs = { argv : [string]!, cwd : string! }
+type OrbFinding = { code : string!, path : string!, message : string!, suggestion : string!, severity : "warning" | "error", validValues : [string], entity : string, field : string }
+type CoEvent = { key : string, tier : string, input : boolean }
+type CoMachine = { events : [CoEvent] }
+type CoEmit = { event : string, tier : string }
+type CoTrait = { name : string, ref : string, emits : [CoEmit], stateMachine : CoMachine }
+type CoOrbital = { name : string, traits : [CoTrait] }
+type CoProgram = { orbitals : [CoOrbital] }
+
+type LintCodeDecl = { code : string!, category : string!, description : string! }
+type LintClientOracleCodes = { sInternalTierInput : LintCodeDecl }
+
+orbital OrbLintClientOracleOrbital {
+  uses Input from "std/behaviors/std-orb-lint-input"
+
+  entity OrbLintClientOracleRun [runtime] {
+    id : string!
+    scope : string = ""
+    findings : [OrbFinding] = []
+  }
+
+  trait OrbLintClientOracle -> OrbLintClientOracleRun {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      LINT_INPUT -> ready
+        (set @entity.scope @payload.scope)
+        (set @entity.findings (let ((orbitals : [CoOrbital] (object/get @payload.program "orbitals" [])) (nomach : CoMachine { events: [] }))
+          (array/flatten (array/map @orbitals (fn orb
+            (array/flatten (array/map (array/filter (object/get @orb "traits" []) (fn t (and (validate/object @t) (= (object/get @t "ref" null) null) (!= (object/get @t "stateMachine" null) null)))) (fn t
+              (array/map (array/filter (object/get (object/get @t "stateMachine" @nomach) "events" []) (fn e (and (= (object/get @e "input" false) true) (= (object/get @e "tier" "") "internal") (not (array/some (object/get @t "emits" []) (fn m (and (= (object/get @m "event" "") (object/get @e "key" "")) (= (object/get @m "tier" "") "internal"))))))))
+                (fn e { code: @config.codes.sInternalTierInput.code, path: (str/concat "orbitals." (object/get @orb "name" "") ".traits." (object/get @t "name" "")), message: (str/concat "Event '" (object/get @e "key" "") "' of trait '" (object/get @t "name" "") "' is declared an external input but is `@tier \"internal\"`: it is plumbing for the program's own traits, yet any outside client may send it"), suggestion: (str/concat "Declare '" (object/get @e "key" "") "' as a local listen (`EVENT { fields }`) and reach it by a composed route"), severity: "error" }))))))))))
+        (emit LINT_FINISH { })
+      LINT_FINISH -> ready
+        (emit LINT_FOUND { rule: "client-oracle", scope: @entity.scope, findings: @entity.findings })
+    }
+
+    emits {
+      LINT_FOUND -> external { rule : string!  scope : string!  findings : [OrbFinding]! }
+        @description "This rule's findings for the file, offered to the lint-all umbrella."
+        @tier "internal"
+      LINT_FINISH { }
+        @description "Internal: answer with the verdict."
+        @tier "internal"
+    }
+
+    listens {
+      LINT_INPUT { file : string!  raw : string!  latin : boolean!  program : CoProgram!  scope : string! }
+        @description "The lint input: the file read, its language decided and the program lowered."
+      OrbLintInput.LINT_INPUT -> LINT_INPUT
+    }
+    config {
+      codes : LintClientOracleCodes = { sInternalTierInput: { code: "ORB_S_INTERNAL_TIER_INPUT", category: "security", description: "An event is a declared external input yet tiered internal, so any client may send what the program meant as plumbing" } }
+        @label "Emitted codes"
+        @description "The finding codes this rule emits, with their category and meaning; the registry is generated from this declaration."
+    }
+
+  }
+
+  trait OrbLintClientOracleCli -> OrbLintClientOracleRun [client] {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      LINT_CALLED -> ready when (or (= (json/parse @payload.rawBody OrbCommandArgs) null) (!= (array/len (object/get (json/parse @payload.rawBody OrbCommandArgs) "argv")) 1))
+        (emit LINT_ANSWERED { status: 400, body: "usage: orb lint client-oracle <file>" })
+      LINT_CALLED -> waiting when (and (!= (json/parse @payload.rawBody OrbCommandArgs) null) (= (array/len (object/get (json/parse @payload.rawBody OrbCommandArgs) "argv")) 1))
+        (let ((argFile (array/first (object/get (json/parse @payload.rawBody OrbCommandArgs) "argv")))) (if (= @argFile null) (emit LINT_ANSWERED { status: 400, body: "usage: orb lint client-oracle <file>" }) (emit LINT_REQUEST { file: @argFile })))
+    }
+
+    state waiting {
+      INIT -> waiting
+      LINT_FOUND -> ready when (and (= @payload.rule "client-oracle") (= (array/len @payload.findings) 0))
+        (emit LINT_ANSWERED { status: 200, body: "lint client-oracle: clean" })
+      LINT_FOUND -> ready when (and (= @payload.rule "client-oracle") (> (array/len @payload.findings) 0))
+        (emit LINT_ANSWERED { status: 500, body: (str/join (array/map @payload.findings (fn x (str/concat "[" (object/get @x "code") "] " (object/get @x "path") ": " (object/get @x "message") (if (= (object/get @x "suggestion") "") "" (str/concat "\n  suggestion: " (object/get @x "suggestion")))))) "\n") })
+      LINT_INPUT_UNREAD -> ready
+        (emit LINT_ANSWERED { status: 500, body: "lint client-oracle: the file could not be read or lowered" })
+    }
+
+    emits {
+      LINT_ANSWERED -> internal {
+        status : number!
+        body : string!
+      }
+        @description "Internal: the command's answer, which the cli hook prints."
+        @tier "internal"
+      LINT_REQUEST -> external { file : string! }
+        @description "Ask the lint input to read and lower this file."
+        @tier "internal"
+      LINT_FOUND -> external { rule : string!  scope : string!  findings : [OrbFinding]! }
+        @description "The rule trait's findings for the file."
+        @tier "internal"
+      LINT_INPUT_UNREAD -> external { file : string! }
+        @description "The lint input could not read or lower the file."
+        @tier "internal"
+    }
+
+    listens {
+      LINT_CALLED -> inbound "cli-lint-client-oracle" answers LINT_ANSWERED {
+        headers : Map string string
+        rawBody : string!
+      }
+        @description "Run `orb lint client-oracle` with its arguments and working directory."
+        @synonyms "orb lint client-oracle"
+      OrbLintClientOracle.LINT_FOUND -> LINT_FOUND
+      LINT_INPUT_UNREAD { file : string! }
+        @description "The lint input could not read or lower the file."
+      OrbLintInput.LINT_INPUT_UNREAD -> LINT_INPUT_UNREAD
+    }
+  }
+
+  trait Versions = Input.traits.Versions {
+  }
+  trait Packs = Input.traits.Packs {
+  }
+  trait OrbLintInput = Input.traits.OrbLintInput {
+    listens {
+      OrbLintClientOracleCli.LINT_REQUEST -> LINT_REQUEST
+      LANG_SCAN_ANSWERED { status : number!  body : string!  stderr : string! }
+        @description "std-orb-language's SCAN_ANSWERED: a failed scan answers 500 and never reaches LANGUAGE_PACKS_DONE."
+      LANGUAGE_PACK_VOCAB_HEARD { name : string!  text : string! }
+        @description "std-orb-language's LANGUAGE_PACK_VOCAB: a checked pack and its vocabulary text."
+      LANGUAGE_PACKS_DONE_HEARD { problem : string! }
+        @description "std-orb-language's LANGUAGE_PACKS_DONE: the scan finished."
+      Packs.SCAN_ANSWERED -> LANG_SCAN_ANSWERED
+      Packs.LANGUAGE_PACK_VOCAB -> LANGUAGE_PACK_VOCAB_HEARD
+      Packs.LANGUAGE_PACKS_DONE -> LANGUAGE_PACKS_DONE_HEARD
+    }
+  }
+
+  page boot as OrbLintClientOracleOrbitalStart -> OrbLintClientOracle, OrbLintClientOracleCli, OrbLintInput, Packs, Versions
+}

@@ -636,6 +636,7 @@ export const CORE_OPERATORS: Record<string, StdOperatorMeta> = {
     example: '["persist", "create", "Task", { "title": "Buy milk" }, { "emit": { "success": "TASK_CREATED" } }]',
     effect: {
       kind: 'persist',
+      failure: 'persist',
       // Action-discriminated union. The compiler narrows at the call site
       // based on the action arg literal to pick the right branch when
       // checking the emit.success event's declared payload.
@@ -812,6 +813,7 @@ export const CORE_OPERATORS: Record<string, StdOperatorMeta> = {
     example: '["fetch", "Task", { "id": "t1", "emit": { "success": "TASK_LOADED" } }]',
     effect: {
       kind: 'fetch',
+      failure: 'fetch',
       produces: {
         kind: 'object',
         fields: {
@@ -957,7 +959,7 @@ export const CORE_OPERATORS: Record<string, StdOperatorMeta> = {
       },
     ],
     example: '["random-bytes", 32, { "emit": { "success": "STATE_DRAWN", "failure": "STATE_FAILED" } }]',
-    effect: { kind: 'random-bytes', produces: shape({ value: STRING }) },
+    effect: { kind: 'random-bytes', produces: shape({ value: STRING }), failure: 'host-keyed' },
   },
   'credential-status': {
     module: 'core',
@@ -980,7 +982,7 @@ export const CORE_OPERATORS: Record<string, StdOperatorMeta> = {
       },
     ],
     example: '["credential-status", { "credential": "@config.apiKey", "scope": "app" }, { "emit": { "success": "STATUS_KNOWN" } }]',
-    effect: { kind: 'credential-status', produces: shape({ connected: BOOLEAN, label: STRING }) },
+    effect: { kind: 'credential-status', produces: shape({ connected: BOOLEAN, label: STRING }), failure: 'host' },
   },
   'credential-forget': {
     module: 'core',
@@ -1003,7 +1005,7 @@ export const CORE_OPERATORS: Record<string, StdOperatorMeta> = {
       },
     ],
     example: '["credential-forget", "@config.googleToken", { "emit": { "success": "DISCONNECTED" } }]',
-    effect: { kind: 'credential-forget', produces: shape({ connected: BOOLEAN, label: STRING }) },
+    effect: { kind: 'credential-forget', produces: shape({ connected: BOOLEAN, label: STRING }), failure: 'host' },
   },
   'identity/sign-in': {
     module: 'core',
@@ -1027,7 +1029,7 @@ export const CORE_OPERATORS: Record<string, StdOperatorMeta> = {
       },
     ],
     example: '["identity/sign-in", "@payload.credential", { "emit": { "success": "SIGNED_IN", "failure": "SIGN_IN_FAILED" } }]',
-    effect: { kind: 'custom', produces: shape({ subject: STRING, session: STRING }) },
+    effect: { kind: 'custom', produces: shape({ subject: STRING, session: STRING }), failure: 'identity' },
   },
   'identity/sign-out': {
     module: 'core',
@@ -1050,7 +1052,7 @@ export const CORE_OPERATORS: Record<string, StdOperatorMeta> = {
       },
     ],
     example: '["identity/sign-out", { "emit": { "success": "SIGNED_OUT" } }]',
-    effect: { kind: 'custom', produces: shape({ subject: STRING, session: STRING }) },
+    effect: { kind: 'custom', produces: shape({ subject: STRING, session: STRING }), failure: 'identity' },
   },
   'theme/set': {
     module: 'core',
@@ -1073,7 +1075,7 @@ export const CORE_OPERATORS: Record<string, StdOperatorMeta> = {
       },
     ],
     example: '["theme/set", "@payload.value", { "emit": { "success": "THEME_SET", "failure": "THEME_REFUSED" } }]',
-    effect: { kind: 'custom', produces: shape({ theme: STRING }) },
+    effect: { kind: 'custom', produces: shape({ theme: STRING }), failure: 'kind' },
   },
   'theme/clear': {
     module: 'core',
@@ -1095,7 +1097,7 @@ export const CORE_OPERATORS: Record<string, StdOperatorMeta> = {
       },
     ],
     example: '["theme/clear", { "emit": { "success": "THEME_CLEARED" } }]',
-    effect: { kind: 'custom', produces: shape({ theme: STRING }) },
+    effect: { kind: 'custom', produces: shape({ theme: STRING }), failure: 'kind' },
   },
   'locale/set': {
     module: 'core',
@@ -1118,7 +1120,7 @@ export const CORE_OPERATORS: Record<string, StdOperatorMeta> = {
       },
     ],
     example: '["locale/set", "@payload.code", { "emit": { "success": "LOCALE_SET", "failure": "LOCALE_REFUSED" } }]',
-    effect: { kind: 'custom', produces: shape({ locale: STRING }) },
+    effect: { kind: 'custom', produces: shape({ locale: STRING }), failure: 'kind' },
   },
   'credential-connect': {
     module: 'core',
@@ -1193,7 +1195,7 @@ export const CORE_OPERATORS: Record<string, StdOperatorMeta> = {
       },
     ],
     example: '["credential-connect", { "credential": "@config.googleToken", "tokenEndpoint": "https://oauth2.googleapis.com/token", "grant": "authorization_code", "code": "@payload.code", "redirectUri": "https://app.example.com/cb", "clientId": "@config.googleClientId", "clientAuth": "body" }, { "emit": { "success": "CONNECTED", "failure": "CONNECT_FAILED" } }]',
-    effect: { kind: 'credential-connect', produces: shape({ connected: BOOLEAN, label: STRING }) },
+    effect: { kind: 'credential-connect', produces: shape({ connected: BOOLEAN, label: STRING }), failure: 'kind' },
   },
   'access-check': {
     module: 'core',
@@ -1225,7 +1227,7 @@ export const CORE_OPERATORS: Record<string, StdOperatorMeta> = {
       },
     ],
     example: '["access-check", { "entity": "Task", "action": "create", "row": { "ownerId": "u1" }, "identity": { "id": "u1" } }, { "emit": { "success": "CHECKED", "failure": "CHECK_FAILED" } }]',
-    effect: { kind: 'access-check', produces: shape({ allowed: BOOLEAN }) },
+    effect: { kind: 'access-check', produces: shape({ allowed: BOOLEAN }), failure: 'host' },
   },
   'credential-list': {
     module: 'core',
@@ -1248,7 +1250,7 @@ export const CORE_OPERATORS: Record<string, StdOperatorMeta> = {
       },
     ],
     example: '["credential-list", { "service": "llm" }, { "emit": { "success": "LISTED" } }]',
-    effect: { kind: 'credential-list', produces: shape({ enabled: BOOLEAN, entries: list(shape({ service: STRING, name: STRING, last4: STRING }, ['last4'])), env: list(shape({ name: STRING, last4: STRING }, ['last4'])), declared: list(openShape({ group: STRING, envVar: STRING, description: STRING })), services: list(shape({ name: STRING, backend: STRING, credentials: list(shape({ envVar: STRING, required: BOOLEAN, description: STRING })) }, ['backend'])) }) },
+    effect: { kind: 'credential-list', produces: shape({ enabled: BOOLEAN, entries: list(shape({ service: STRING, name: STRING, last4: STRING }, ['last4'])), env: list(shape({ name: STRING, last4: STRING }, ['last4'])), declared: list(openShape({ group: STRING, envVar: STRING, description: STRING })), services: list(shape({ name: STRING, backend: STRING, credentials: list(shape({ envVar: STRING, required: BOOLEAN, description: STRING })) }, ['backend'])) }), failure: 'credential-admin' },
   },
   'credential-set': {
     module: 'core',
@@ -1256,7 +1258,7 @@ export const CORE_OPERATORS: Record<string, StdOperatorMeta> = {
     minArity: 1,
     maxArity: 2,
     description:
-      "Store a credential value encrypted in the host's credential store; only a credential the named service or program group declares is accepted. Requires the caller's @user.role to be one of ALMADAR_CREDENTIAL_ADMIN_ROLES (default admin, owner); fails closed without one. The success payload is { saved }; the value is never echoed or logged.",
+      "Store a credential value encrypted in the host's credential store; only a credential the named service or program group declares is accepted. The kernel gates it only on the program grant `credentials: [admin]`; it checks no @user.role. Who may call it is the role check of the std-credential-admin atom, which a program holding that grant composes (orb lint credential-admin-composed). The success payload is { saved }; the value is never echoed or logged.",
     hasSideEffects: true,
     runsOn: 'server',
     closedCall: { request: true },
@@ -1271,7 +1273,7 @@ export const CORE_OPERATORS: Record<string, StdOperatorMeta> = {
       },
     ],
     example: '["credential-set", { "service": "KeysOrbital", "envVar": "ALMADAR_API_KEY_SALT", "value": "@payload.value" }, { "emit": { "success": "SAVED" } }]',
-    effect: { kind: 'credential-set', produces: shape({ saved: BOOLEAN }) },
+    effect: { kind: 'credential-set', produces: shape({ saved: BOOLEAN }), failure: 'credential-admin' },
   },
   'credential-remove': {
     module: 'core',
@@ -1279,13 +1281,13 @@ export const CORE_OPERATORS: Record<string, StdOperatorMeta> = {
     minArity: 1,
     maxArity: 2,
     description:
-      "Delete a stored credential row so resolution falls back to the environment; only a declared credential is accepted. Requires the caller's @user.role to be one of ALMADAR_CREDENTIAL_ADMIN_ROLES (default admin, owner); fails closed without one. The success payload is { removed }.",
+      "Delete a stored credential row so resolution falls back to the environment; only a declared credential is accepted. The kernel gates it only on the program grant `credentials: [admin]`; it checks no @user.role. Who may call it is the role check of the std-credential-admin atom, which a program holding that grant composes (orb lint credential-admin-composed). The success payload is { removed }.",
     hasSideEffects: true,
     runsOn: 'server',
     closedCall: { request: true },
     returnType: 'void',
     params: [
-      { name: 'request', type: shape({ service: STRING, envVar: STRING }), description: '{ service, envVar }' },
+      { name: 'request', type: shape({ service: STRING, envVar: STRING }, ['service']), description: '{ envVar, service? }: the stored row is named by envVar' },
       {
         name: 'options',
         type: HOST_CALL_ENVELOPE,
@@ -1294,7 +1296,7 @@ export const CORE_OPERATORS: Record<string, StdOperatorMeta> = {
       },
     ],
     example: '["credential-remove", { "service": "KeysOrbital", "envVar": "ALMADAR_API_KEY_SALT" }, { "emit": { "success": "REMOVED" } }]',
-    effect: { kind: 'credential-remove', produces: shape({ removed: BOOLEAN }) },
+    effect: { kind: 'credential-remove', produces: shape({ removed: BOOLEAN }), failure: 'credential-admin' },
   },
   'credential-test': {
     module: 'core',
@@ -1302,13 +1304,13 @@ export const CORE_OPERATORS: Record<string, StdOperatorMeta> = {
     minArity: 1,
     maxArity: 2,
     description:
-      "Credential presence check for a service or program group: the required declared credentials the store or the environment do not hold. Presence only, never a live probe. Requires the caller's @user.role to be one of ALMADAR_CREDENTIAL_ADMIN_ROLES (default admin, owner); fails closed without one. The success payload is { service, configured, missing, probed, ok, message }.",
+      "Credential presence check: whether the store or the environment holds a non-empty value for the credential envVar names. Presence only, never a live probe. The kernel gates it only on the program grant `credentials: [admin]`; it checks no @user.role. Who may call it is the role check of the std-credential-admin atom, which a program holding that grant composes (orb lint credential-admin-composed). The success payload is { held }.",
     hasSideEffects: true,
     runsOn: 'server',
     closedCall: { request: true },
     returnType: 'void',
     params: [
-      { name: 'request', type: shape({ service: STRING }), description: '{ service }' },
+      { name: 'request', type: shape({ envVar: STRING }), description: '{ envVar }' },
       {
         name: 'options',
         type: HOST_CALL_ENVELOPE,
@@ -1316,8 +1318,8 @@ export const CORE_OPERATORS: Record<string, StdOperatorMeta> = {
         optional: true,
       },
     ],
-    example: '["credential-test", { "service": "LlmOrbital" }, { "emit": { "success": "TESTED" } }]',
-    effect: { kind: 'credential-test', produces: shape({ service: STRING, configured: BOOLEAN, missing: list(STRING), probed: BOOLEAN, ok: BOOLEAN, message: STRING }) },
+    example: '["credential-test", { "envVar": "OPENAI_API_KEY" }, { "emit": { "success": "TESTED" } }]',
+    effect: { kind: 'credential-test', produces: shape({ held: BOOLEAN }), failure: 'credential-admin' },
   },
   'credential-mode': {
     module: 'core',
@@ -1325,13 +1327,13 @@ export const CORE_OPERATORS: Record<string, StdOperatorMeta> = {
     minArity: 1,
     maxArity: 2,
     description:
-      'Switch the host\'s integrations mode flag between "mock" and "real"; the host may refuse (mock under production). Requires the caller\'s @user.role to be one of ALMADAR_CREDENTIAL_ADMIN_ROLES (default admin, owner); fails closed without one. The success payload is { mode }.',
+      'Switch the host\'s integrations mode flag between "mock" and "real"; the host may refuse (mock under production). The kernel gates it only on the program grant `credentials: [admin]`; it checks no @user.role. Who may call it is the role check of the std-credential-admin atom, which a program holding that grant composes (orb lint credential-admin-composed). The success payload is { mode }.',
     hasSideEffects: true,
     runsOn: 'server',
     closedCall: { request: true },
     returnType: 'void',
     params: [
-      { name: 'request', type: shape({ mode: union(lit('mock'), lit('real')) }), description: '{ mode: "mock" | "real" }' },
+      { name: 'request', type: shape({ mode: union(lit('mock'), lit('real')) }, ['mode']), description: '{ mode?: "mock" | "real" }: with mode it switches, without it reads the mode' },
       {
         name: 'options',
         type: HOST_CALL_ENVELOPE,
@@ -1340,7 +1342,7 @@ export const CORE_OPERATORS: Record<string, StdOperatorMeta> = {
       },
     ],
     example: '["credential-mode", { "mode": "real" }, { "emit": { "success": "MODE_SET" } }]',
-    effect: { kind: 'credential-mode', produces: shape({ mode: STRING }) },
+    effect: { kind: 'credential-mode', produces: shape({ mode: STRING }), failure: 'credential-admin' },
   },
   'credential-rotate': {
     module: 'core',
@@ -1348,7 +1350,7 @@ export const CORE_OPERATORS: Record<string, StdOperatorMeta> = {
     minArity: 0,
     maxArity: 1,
     description:
-      "Re-encrypt every stored credential row under the current master key. It takes no request, only the optional options. Requires the caller's @user.role to be one of ALMADAR_CREDENTIAL_ADMIN_ROLES (default admin, owner); fails closed without one. The success payload is { rotated, alreadyCurrent, unreadable }.",
+      "Re-encrypt every stored credential row under the current master key. It takes no request, only the optional options. The kernel gates it only on the program grant `credentials: [admin]`; it checks no @user.role. Who may call it is the role check of the std-credential-admin atom, which a program holding that grant composes (orb lint credential-admin-composed). The success payload is { rotated, alreadyCurrent, unreadable }.",
     hasSideEffects: true,
     runsOn: 'server',
     closedCall: {},
@@ -1362,7 +1364,7 @@ export const CORE_OPERATORS: Record<string, StdOperatorMeta> = {
       },
     ],
     example: '["credential-rotate", { "emit": { "success": "ROTATED" } }]',
-    effect: { kind: 'credential-rotate', produces: shape({ rotated: NUMBER, alreadyCurrent: NUMBER, unreadable: NUMBER }) },
+    effect: { kind: 'credential-rotate', produces: shape({ rotated: NUMBER, alreadyCurrent: NUMBER, unreadable: NUMBER }), failure: 'credential-admin' },
   },
   'oauth-authorize': {
     module: 'core',

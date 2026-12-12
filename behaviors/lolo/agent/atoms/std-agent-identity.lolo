@@ -26,7 +26,7 @@ type AgentIdentityEmitted = { event : string!, payload : AgentIdentityNote }
 type AgentIdentityWire = { success : boolean, emittedEvents : [AgentIdentityEmitted], error : string }
 type AgentIdentityOutcome = { ok : boolean!, error : string }
 type AgentIdentityRows = { entity : string!, count : number! }
-type AgentIdentityIssue = { code : string!, message : string! }
+type AgentIdentityIssue = { code : string, message : string }
 type AgentIdentityDispatchIssue = { code : string, status : number }
 type AgentIdentityVerifyFailure = { error : string!, kind : string! }
 
@@ -59,21 +59,23 @@ orbital AgentIdentityOrbital {
                 (emit AGENT_IDENTITY_REFUSED { reason: "signing-key" })
                 (program/dispatch (str/concat @config.ownOrbital "." @config.signInTrait ".AGENT_SIGN_IN") { token: (str/concat @signingInput "." (str/replaceAll (str/replaceAll (str/replaceAll (bytes/to-base64 (default @signature (bytes/from-string ""))) "+" "-") "/" "_") "=" "")), session: (str/concat "agent-" (str/replaceAll (str/replaceAll (str/replaceAll (bytes/to-base64 (default @room (bytes/from-string ""))) "+" "-") "/" "_") "=" "")) } { orbital: @config.ownOrbital, targetTrait: @config.signInTrait, event: "AGENT_SIGN_IN", input: true, wire: true } { key: "agent-identity", emit: { success: AGENT_CREDENTIAL_ANSWERED, failure: AGENT_CREDENTIAL_FAILED } })))))
 
-      AGENT_CREDENTIAL_ANSWERED -> idle when (array/some (default @payload.result.emittedEvents []) (fn e (= @e.event "IDENTITY_BOUND")))
-        (let ((room (ecdsa/p256-sign @config.signingKey (str/concat "std-agent-identity session " @config.subject)))) (if (= @room null) (emit AGENT_IDENTITY_REFUSED { reason: "signing-key" }) (program/dispatch (str/concat @config.ownOrbital "." @config.ownTrait ".AGENT_WHO") {} { orbital: @config.ownOrbital, targetTrait: @config.ownTrait, event: "AGENT_WHO", clientId: (str/concat "agent-" (str/replaceAll (str/replaceAll (str/replaceAll (bytes/to-base64 (default @room (bytes/from-string ""))) "+" "-") "/" "_") "=" "")), input: true, wire: true } { key: "agent-who", emit: { success: AGENT_WHO_ANSWERED, failure: AGENT_CREDENTIAL_FAILED } })))
-      AGENT_CREDENTIAL_ANSWERED -> idle when (and (not (array/some (default @payload.result.emittedEvents []) (fn e (= @e.event "IDENTITY_BOUND")))) (array/some (default @payload.result.emittedEvents []) (fn e (= @e.event "IDENTITY_REFUSED"))))
-        (let ((refused (default (array/find (default @payload.result.emittedEvents []) (fn e (= @e.event "IDENTITY_REFUSED"))) { event: "", payload: {} })))
+      AGENT_CREDENTIAL_ANSWERED -> idle when (array/some (default @payload.value.emittedEvents []) (fn e (= @e.event "IDENTITY_BOUND")))
+        (let ((room (ecdsa/p256-sign @config.signingKey (str/concat "std-agent-identity session " @config.subject)))) (if (= @room null) (emit AGENT_IDENTITY_REFUSED { reason: "signing-key" }) (program/dispatch (str/concat @config.ownOrbital "..$MOUNT") {} { orbital: @config.ownOrbital, event: "$MOUNT", mount: [], clientId: (str/concat "agent-" (str/replaceAll (str/replaceAll (str/replaceAll (bytes/to-base64 (default @room (bytes/from-string ""))) "+" "-") "/" "_") "=" "")), wire: true, client: false } { key: "agent-session", emit: { success: AGENT_SESSION_MOUNTED, failure: AGENT_CREDENTIAL_FAILED } })))
+      AGENT_CREDENTIAL_ANSWERED -> idle when (and (not (array/some (default @payload.value.emittedEvents []) (fn e (= @e.event "IDENTITY_BOUND")))) (array/some (default @payload.value.emittedEvents []) (fn e (= @e.event "IDENTITY_REFUSED"))))
+        (let ((refused (default (array/find (default @payload.value.emittedEvents []) (fn e (= @e.event "IDENTITY_REFUSED"))) { event: "", payload: {} })))
           (emit AGENT_IDENTITY_REFUSED { reason: (default @refused.payload.reason "credential-refused") }))
-      AGENT_CREDENTIAL_ANSWERED -> idle when (not (array/some (default @payload.result.emittedEvents []) (fn e (array/includes ["IDENTITY_BOUND", "IDENTITY_REFUSED"] @e.event))))
+      AGENT_CREDENTIAL_ANSWERED -> idle when (not (array/some (default @payload.value.emittedEvents []) (fn e (array/includes ["IDENTITY_BOUND", "IDENTITY_REFUSED"] @e.event))))
         (emit AGENT_IDENTITY_REFUSED { reason: "credential-dispatch" })
+      AGENT_SESSION_MOUNTED -> idle
+        (let ((room (ecdsa/p256-sign @config.signingKey (str/concat "std-agent-identity session " @config.subject)))) (if (= @room null) (emit AGENT_IDENTITY_REFUSED { reason: "signing-key" }) (program/dispatch (str/concat @config.ownOrbital "." @config.ownTrait ".AGENT_WHO") {} { orbital: @config.ownOrbital, targetTrait: @config.ownTrait, event: "AGENT_WHO", clientId: (str/concat "agent-" (str/replaceAll (str/replaceAll (str/replaceAll (bytes/to-base64 (default @room (bytes/from-string ""))) "+" "-") "/" "_") "=" "")), input: true, wire: true, client: false } { key: "agent-who", emit: { success: AGENT_WHO_ANSWERED, failure: AGENT_CREDENTIAL_FAILED } })))
       AGENT_CREDENTIAL_FAILED -> idle
         (emit AGENT_IDENTITY_REFUSED { reason: "credential-dispatch" })
-      AGENT_WHO_ANSWERED -> idle when (array/some (default @payload.result.emittedEvents []) (fn e (= @e.event "AGENT_WHO_IS")))
-        (let ((who (default (array/find (default @payload.result.emittedEvents []) (fn e (= @e.event "AGENT_WHO_IS"))) { event: "", payload: {} })))
+      AGENT_WHO_ANSWERED -> idle when (array/some (default @payload.value.emittedEvents []) (fn e (= @e.event "AGENT_WHO_IS")))
+        (let ((who (default (array/find (default @payload.value.emittedEvents []) (fn e (= @e.event "AGENT_WHO_IS"))) { event: "", payload: {} })))
           (do
             (set @entity.role (default @who.payload.role ""))
             (emit AGENT_IDENTITY_READY { subject: (default @who.payload.subject ""), role: (default @who.payload.role "") })))
-      AGENT_WHO_ANSWERED -> idle when (not (array/some (default @payload.result.emittedEvents []) (fn e (= @e.event "AGENT_WHO_IS"))))
+      AGENT_WHO_ANSWERED -> idle when (not (array/some (default @payload.value.emittedEvents []) (fn e (= @e.event "AGENT_WHO_IS"))))
         (emit AGENT_IDENTITY_REFUSED { reason: "identity-who" })
       AGENT_WHO -> idle when (and (not @entity.asking) (!= @config.subject "") (= @user.id @config.subject))
         (emit AGENT_WHO_IS { subject: @user.id, role: (default @user.role "") })
@@ -97,7 +99,7 @@ orbital AgentIdentityOrbital {
             (emit AGENT_ACT_FAILED { callId: @payload.callId, error: "The assistant's signing key is not held." })
             (program/dispatch @payload.address @payload.arguments { orbital: (default (array/nth @parts 0) ""), targetTrait: (default (array/nth @parts 1) ""), event: (default (array/nth @parts 2) ""), clientId: (str/concat "agent-" (str/replaceAll (str/replaceAll (str/replaceAll (bytes/to-base64 (default @room (bytes/from-string ""))) "+" "-") "/" "_") "=" "")), input: true } { key: (str/concat "agent-act:" @payload.callId), emit: { success: AGENT_ACT_ANSWERED, failure: AGENT_ACT_REFUSED } })))
       AGENT_ACT_ANSWERED -> idle
-        (emit AGENT_ACTED { callId: (str/slice (default @payload.key "") 10 (str/len (default @payload.key ""))), ok: @payload.result.ok, error: (default @payload.result.error ""), content: (json/stringify @payload.result) })
+        (emit AGENT_ACTED { callId: (str/slice (default @payload.key "") 10 (str/len (default @payload.key ""))), ok: @payload.value.ok, error: (default @payload.value.error ""), content: (json/stringify @payload.value) })
       AGENT_ACT_REFUSED -> idle
         (emit AGENT_ACT_FAILED { callId: (str/slice (default @payload.key "") 10 (str/len (default @payload.key ""))), error: (default @payload.error "dispatch failed") })
 
@@ -108,12 +110,12 @@ orbital AgentIdentityOrbital {
         (let ((room (ecdsa/p256-sign @config.signingKey (str/concat "std-agent-identity session " @config.subject))))
           (if (= @room null)
             (emit AGENT_LOOK_FAILED { callId: @payload.callId, error: "The assistant's signing key is not held.", unknown: false })
-            (program/dispatch (str/concat @config.ownOrbital "." @config.ownTrait ".AGENT_READ") { entity: (default @payload.entity "") } { orbital: @config.ownOrbital, targetTrait: @config.ownTrait, event: "AGENT_READ", clientId: (str/concat "agent-" (str/replaceAll (str/replaceAll (str/replaceAll (bytes/to-base64 (default @room (bytes/from-string ""))) "+" "-") "/" "_") "=" "")), input: true, wire: true } { key: (str/concat "agent-look:" @payload.callId), emit: { success: AGENT_LOOK_ANSWERED, failure: AGENT_LOOK_REFUSED } })))
-      AGENT_LOOK_ANSWERED -> idle when (array/some (default @payload.result.emittedEvents []) (fn e (= @e.event "AGENT_ROWS_READ")))
-        (let ((read (default (array/find (default @payload.result.emittedEvents []) (fn e (= @e.event "AGENT_ROWS_READ"))) { event: "", payload: {} })))
+            (program/dispatch (str/concat @config.ownOrbital "." @config.ownTrait ".AGENT_READ") { entity: (default @payload.entity "") } { orbital: @config.ownOrbital, targetTrait: @config.ownTrait, event: "AGENT_READ", clientId: (str/concat "agent-" (str/replaceAll (str/replaceAll (str/replaceAll (bytes/to-base64 (default @room (bytes/from-string ""))) "+" "-") "/" "_") "=" "")), input: true, wire: true, client: false } { key: (str/concat "agent-look:" @payload.callId), emit: { success: AGENT_LOOK_ANSWERED, failure: AGENT_LOOK_REFUSED } })))
+      AGENT_LOOK_ANSWERED -> idle when (array/some (default @payload.value.emittedEvents []) (fn e (= @e.event "AGENT_ROWS_READ")))
+        (let ((read (default (array/find (default @payload.value.emittedEvents []) (fn e (= @e.event "AGENT_ROWS_READ"))) { event: "", payload: {} })))
           (emit AGENT_LOOKED { callId: (str/slice (default @payload.key "") 11 (str/len (default @payload.key ""))), entity: (default @read.payload.entity ""), count: (default @read.payload.count 0), content: (default @read.payload.content "") }))
-      AGENT_LOOK_ANSWERED -> idle when (not (array/some (default @payload.result.emittedEvents []) (fn e (= @e.event "AGENT_ROWS_READ"))))
-        (let ((refused (default (array/find (default @payload.result.emittedEvents []) (fn e (= @e.event "AGENT_READ_REFUSED"))) { event: "", payload: {} })))
+      AGENT_LOOK_ANSWERED -> idle when (not (array/some (default @payload.value.emittedEvents []) (fn e (= @e.event "AGENT_ROWS_READ"))))
+        (let ((refused (default (array/find (default @payload.value.emittedEvents []) (fn e (= @e.event "AGENT_READ_REFUSED"))) { event: "", payload: {} })))
           (emit AGENT_LOOK_FAILED { callId: (str/slice (default @payload.key "") 11 (str/len (default @payload.key ""))), error: (default @refused.payload.error "The read was not answered."), unknown: (default @refused.payload.unknown false) }))
       AGENT_LOOK_REFUSED -> idle
         (emit AGENT_LOOK_FAILED { callId: (str/slice (default @payload.key "") 11 (str/len (default @payload.key ""))), error: (default @payload.error "dispatch failed"), unknown: false })
@@ -123,7 +125,7 @@ orbital AgentIdentityOrbital {
       AGENT_READ -> idle when (not (and (not @entity.asking) (!= @config.subject "") (= @user.id @config.subject)))
         (emit AGENT_READ_REFUSED { error: "Only the agent's identity reads here.", unknown: false })
       AGENT_READ_DONE -> idle
-        (emit AGENT_ROWS_READ { entity: @payload.result.entity, count: @payload.result.count, content: (json/stringify @payload.result) })
+        (emit AGENT_ROWS_READ { entity: @payload.value.entity, count: @payload.value.count, content: (json/stringify @payload.value) })
       AGENT_READ_FAILED -> idle
         (emit AGENT_READ_REFUSED { error: (default @payload.error "The read failed."), unknown: (> (array/count (default @payload.errors []) (fn e (= @e.code "unknown-entity"))) 0) })
     }
@@ -200,7 +202,7 @@ orbital AgentIdentityOrbital {
         @description "Internal: the asking session is marked; sign and present the token in the next step."
         @tier "internal"
       AGENT_CREDENTIAL_ANSWERED {
-        result : AgentIdentityWire!
+        value : AgentIdentityWire!
         key : string
       }
         @description "Internal: AgentSignIn's dispatch answered; its emits carry the binder's outcome."
@@ -212,14 +214,20 @@ orbital AgentIdentityOrbital {
       }
         @description "Internal: the sign-in or who-am-I dispatch could not be made."
         @tier "internal"
+      AGENT_SESSION_MOUNTED {
+        value : AgentIdentityWire!
+        key : string
+      }
+        @description "Internal: the agent's own session was mounted, so its who-am-I and later inputs run in a session that exists."
+        @tier "internal"
       AGENT_WHO_ANSWERED {
-        result : AgentIdentityWire!
+        value : AgentIdentityWire!
         key : string
       }
         @description "Internal: the agent's session answered who it is signed in as."
         @tier "internal"
       AGENT_ACT_ANSWERED {
-        result : AgentIdentityOutcome!
+        value : AgentIdentityOutcome!
         key : string
       }
         @description "Internal: the input's dispatch in the agent's session answered."
@@ -232,7 +240,7 @@ orbital AgentIdentityOrbital {
         @description "Internal: the input could not be dispatched."
         @tier "internal"
       AGENT_LOOK_ANSWERED {
-        result : AgentIdentityWire!
+        value : AgentIdentityWire!
         key : string
       }
         @description "Internal: the agent's session answered the read."
@@ -245,7 +253,7 @@ orbital AgentIdentityOrbital {
         @description "Internal: the read could not be dispatched."
         @tier "internal"
       AGENT_READ_DONE {
-        result : AgentIdentityRows!
+        value : AgentIdentityRows!
       }
         @description "Internal: persist/read-named answered the rows."
         @tier "internal"

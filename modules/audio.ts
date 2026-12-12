@@ -92,6 +92,7 @@ export const AUDIO_OPERATORS: Record<string, StdOperatorMeta> = {
     effect: {
       kind: 'custom',
       produces: withKey(shape({})),
+      failure: 'substrate',
     },
     params: [
       { name: 'commands', type: list(AUDIO_COMMAND), description: 'The commands, applied in list order: start, stop or ramp records with exactly one key each' }
@@ -107,6 +108,7 @@ export const AUDIO_OPERATORS: Record<string, StdOperatorMeta> = {
     effect: {
       kind: 'custom',
       produces: AUDIO_CLOCK,
+      failure: 'substrate',
     },
     example: '["audio/clock", { "emit": { "success": "AUDIO_CLOCK", "failure": "AUDIO_UNAVAILABLE" } }]',
   },

@@ -92,6 +92,7 @@ export const HASH_OPERATORS: Record<string, StdOperatorMeta> = {
   },
   'hash/scrypt': {
     module: 'hash',
+    credentialSlots: [{ operand: 2 }],
     category: 'std-codec',
     evaluation: 'strict',
     minArity: 2,
@@ -108,6 +109,7 @@ export const HASH_OPERATORS: Record<string, StdOperatorMeta> = {
   },
   'hash/pbkdf2': {
     module: 'hash',
+    credentialSlots: [{ operand: 1 }],
     category: 'std-codec',
     evaluation: 'strict',
     minArity: 4,
@@ -126,6 +128,7 @@ export const HASH_OPERATORS: Record<string, StdOperatorMeta> = {
   },
   'hash/md5-credential': {
     module: 'hash',
+    credentialSlots: [{ operand: 1 }],
     category: 'std-codec',
     evaluation: 'strict',
     minArity: 3,
@@ -145,6 +148,7 @@ export const HASH_OPERATORS: Record<string, StdOperatorMeta> = {
 export const CREDENTIAL_VALUE_OPERATORS: Record<string, StdOperatorMeta> = {
   'credential/byte-length': {
     module: 'credential',
+    credentialSlots: [{ operand: 1 }],
     category: 'std-codec',
     evaluation: 'strict',
     minArity: 1,
@@ -163,6 +167,7 @@ export const CREDENTIAL_VALUE_OPERATORS: Record<string, StdOperatorMeta> = {
 export const HMAC_OPERATORS: Record<string, StdOperatorMeta> = {
   'hmac/sha': {
     module: 'hmac',
+    credentialSlots: [{ operand: 3, whenKeyForm: { operand: 2, literal: 'credential' } }],
     category: 'std-codec',
     evaluation: 'strict',
     minArity: 5,
@@ -230,6 +235,7 @@ export const ECDH_OPERATORS: Record<string, StdOperatorMeta> = {
     maxArity: 1,
     description: 'ECDH over P-256 (SEC 1, NIST SP 800-56A) with an ephemeral key generated inside the operator: answers the 65-byte uncompressed public key of that key and the 32-byte shared x coordinate with the peer. The ephemeral secret never leaves the operator: its randomness is fresh host entropy that is never journaled, the journal records only the public key and the shared secret the program sees, and a replay answers with them without running the operator. The peer is a SEC 1 point; one that is not on the curve, or an operand that is not canonical padded base64, answers null.',
     hasSideEffects: false,
+    drawsEntropy: true,
     returnType: nullable(shape({ public: BYTES, shared: BYTES })),
     params: [{ name: 'peer', type: BYTES, description: 'The peer public key, a SEC 1 point (65 bytes uncompressed)' }],
     example: '["ecdh/p256-ephemeral", "<peerPublic>"] // => { public: "<65 bytes>", shared: "<32 bytes>" }',
@@ -256,12 +262,14 @@ export const RSA_OPERATORS: Record<string, StdOperatorMeta> = {
   },
   'rsa/sign': {
     module: 'rsa',
+    credentialSlots: [{ operand: 1 }],
     category: 'std-codec',
     evaluation: 'strict',
     minArity: 2,
     maxArity: 2,
     description: 'Sign a message with RSASSA-PKCS1-v1_5 and SHA-256 (RFC 8017 section 8.2.1, what JWS RS256 needs); the private operation is blinded and the signature is as long as the modulus. The key argument is a credential slot: a secret-typed @config knob naming the credential that holds a PKCS#8 PEM private key of at least 2048 bits. The kernel resolves it into the evaluation, so the program never receives the key and the journal never records it; the blinding randomness is fresh host entropy that is never journaled (the journal records the signature, and a replay answers with it without signing again). The result is null when the credential is not held or is not such a key. Runs only in the kernel.',
     hasSideEffects: false,
+    drawsEntropy: true,
     returnType: nullable(BYTES),
     params: [
       { name: 'key', type: STRING, description: 'A secret-typed @config knob naming the credential that holds the PEM private key' },
@@ -335,6 +343,7 @@ export const ECDSA_OPERATORS: Record<string, StdOperatorMeta> = {
   },
   'ecdsa/p256-sign': {
     module: 'ecdsa',
+    credentialSlots: [{ operand: 1 }],
     category: 'std-codec',
     evaluation: 'strict',
     minArity: 2,
@@ -367,6 +376,7 @@ export const ECDSA_OPERATORS: Record<string, StdOperatorMeta> = {
   },
   'ecdsa/p384-sign': {
     module: 'ecdsa',
+    credentialSlots: [{ operand: 1 }],
     category: 'std-codec',
     evaluation: 'strict',
     minArity: 2,
@@ -401,6 +411,7 @@ export const ED25519_OPERATORS: Record<string, StdOperatorMeta> = {
   },
   'ed25519/sign': {
     module: 'ed25519',
+    credentialSlots: [{ operand: 1 }],
     category: 'std-codec',
     evaluation: 'strict',
     minArity: 2,
@@ -436,12 +447,14 @@ export const RSA_PSS_OPERATORS: Record<string, StdOperatorMeta> = {
   },
   'rsa-pss/sign': {
     module: 'rsa-pss',
+    credentialSlots: [{ operand: 1 }],
     category: 'std-codec',
     evaluation: 'strict',
     minArity: 2,
     maxArity: 2,
     description: 'Sign a message with RSASSA-PSS, SHA-256, MGF1-SHA-256 and a 32-byte salt (RFC 8017 section 8.1.1, what JWS PS256 needs); the private operation is blinded and the signature is as long as the modulus. The key argument is a credential slot: a secret-typed @config knob naming the credential that holds a PKCS#8 PEM private key of at least 2048 bits. The kernel resolves it into the evaluation, so the program never receives the key and the journal never records it; the salt and the blinding are fresh host entropy that is never journaled (the journal records the signature, and a replay answers with it without signing again). The result is null when the credential is not held or is not such a key. Runs only in the kernel.',
     hasSideEffects: false,
+    drawsEntropy: true,
     returnType: nullable(BYTES),
     params: [
       { name: 'key', type: STRING, description: 'A secret-typed @config knob naming the credential that holds the PEM private key' },
@@ -454,7 +467,7 @@ export const RSA_PSS_OPERATORS: Record<string, StdOperatorMeta> = {
 const BYTES_LIMIT: NonNullable<StdOperatorMeta['params']>[number] = {
   name: 'maxBytes',
   type: NUMBER,
-  description: 'The largest output accepted, in bytes; a larger output fails with kind invalid (the decompression-bomb guard)',
+  description: 'The largest output accepted, in bytes, a whole number from 0 to 4294967295 (a larger limit is not accepted and the call answers null); a larger output fails with kind invalid (the decompression-bomb guard)',
 };
 
 const CODEC_CODE = union(...['magic', 'method', 'flags', 'header-crc', 'truncated', 'block', 'crc', 'size', 'trailing', 'output-limit'].map(lit));

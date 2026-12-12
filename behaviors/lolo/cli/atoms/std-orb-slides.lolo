@@ -2,9 +2,8 @@ app std-orb-slides [
   version: "1.0.0",
   inbound: ["cli-slides"],
   exec: [env ORB_CHROME],
-  env: ["ORB_CHROME", "PATH", "HOME"],
   net: { "127.0.0.1:9334": [tcp] },
-  fs: { cwd: "**/*.json": [read], cwd: "**/*.pptx": [write, create], env HOME: ".almadar/slides/**": [read, write, create], env HOME: ".almadar": [create], env HOME: ".almadar/slides": [create] },
+  fs: { cwd: "**/*.json": [read], cwd: "**/*.pptx": [write, create], env HOME: ".almadar/slides/**": [read, write, create], env HOME: ".almadar": [create] },
   description: "std-orb-slides — the `orb slides export --url <deck> --frames <n> --out <file.pptx> [--notes <file.json>] [--width <px>] [--height <px>] [--wait <ms>] [--settle <ms>]` command. It keeps a copy of a running slide deck as a presentation file that Google Slides, Keynote and PowerPoint open, for the day the live deck cannot be shown. It opens the deck in a headless Chrome (std-chrome, the browser named by ORB_CHROME) at width by height (1920 by 1080 unless said), waits `wait` ms (8000) for the first paint, takes a picture, then presses the advance key (ArrowRight) and takes the next picture after `settle` ms (1700), until it holds `frames` pictures: one slide of the file per build of the deck, in order. With each picture it reads the links the frame shows (`linksScript`: every a[href] with an area, by default) and gives them to the slide as clickable areas, so a link button of the deck opens from the file too. `frames` is stated, never guessed: it is the deck's slides plus all their builds. `--out` and `--notes` are paths under the working directory. `--notes` names a JSON array of strings, the speaker notes of each frame in order (a frame past the end of the list has none). std-pptx writes the file; this command holds no file format of its own. It answers `wrote <n> slides to <file>` (status 200), usage (400) for a missing or malformed word, or the failing step's code and message (500); Chrome is stopped before any answer after it started."
 ]
 ;; @capabilities "export a running slide deck as a PowerPoint or Google Slides file"
@@ -116,10 +115,10 @@ orbital OrbSlidesOrbital {
       SLIDES_CALLED -> running
         (emit SLIDES_ANSWERED { status: 500, body: "busy: an export is already running" })
       SLIDES_ARGS_DONE -> running
-      SLIDES_NOTES_READ -> ready when (= (json/parse (default (bytes/to-string @payload.data) "") SlideNotes) null)
+      SLIDES_NOTES_READ -> ready when (= (json/parse (default (bytes/to-string @payload.value.data) "") SlideNotes) null)
         (emit SLIDES_ANSWERED { status: 400, body: (str/concat "the notes file must be a JSON array of strings: " @entity.notesPath) })
-      SLIDES_NOTES_READ -> running when (!= (json/parse (default (bytes/to-string @payload.data) "") SlideNotes) null)
-        (set @entity.notes (default (json/parse (default (bytes/to-string @payload.data) "") SlideNotes) []))
+      SLIDES_NOTES_READ -> running when (!= (json/parse (default (bytes/to-string @payload.value.data) "") SlideNotes) null)
+        (set @entity.notes (default (json/parse (default (bytes/to-string @payload.value.data) "") SlideNotes) []))
         (emit SLIDES_CHROME_START {})
       SLIDES_NOTES_FAILED -> ready
         (emit SLIDES_ANSWERED { status: 400, body: (str/concat "the notes file could not be read: " @entity.notesPath " (" @payload.error ")") })
@@ -286,11 +285,11 @@ orbital OrbSlidesOrbital {
         words : [string]!
       }
         @description "std-args's ARGS_PARSED."
-      SLIDES_NOTES_READ { data : bytes! }
+      SLIDES_NOTES_READ { value : { data : bytes! }! }
         @description "The notes file's bytes."
       SLIDES_NOTES_FAILED { error : string!  kind : string }
         @description "The notes file could not be read."
-      SLIDES_WROTE { bytes : number }
+      SLIDES_WROTE { value : { bytes : number }! }
         @description "The presentation file is written."
       SLIDES_WRITE_FAILED { error : string!  kind : string }
         @description "The presentation file could not be written."

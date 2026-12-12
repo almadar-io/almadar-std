@@ -13,9 +13,20 @@ type WorkflowInput = Map string string
 type WorkflowStored = { id : string, name : string, instructions : string, steps : [WorkflowStep] }
 
 orbital AgentWorkflowOrbital {
+  entity WorkflowView [runtime] {
+    id : string!
+    runId : string @description "The run in flight; empty when none is." = ""
+    task : string @description "The task text handed to the coordinator, sent again when the run resumes." = ""
+    heldIndex : number @description "The step the coordinator stopped before; the step total when the answer itself waits for approval." = -1
+    awaitingFinal : boolean @description "The run waits for approval of its answer, not of a step." = false
+    finalAnswer : string @description "The coordinator's answer held while it waits for approval." = ""
+    plan : [WorkflowPlanned] @description "The steps the agent does, in order, each with whether a person approves its result: the declared steps without the approval steps, an approval step marking the step before it." = []
+  }
+
   entity WorkflowRun [persistent: workflowRuns] {
     @read none "A binding stub: the app that binds its own entity here states the @read policy, and scopes it by ownerId (the member who started the run) when many members share one program; this atom is headless and writes these rows as the program."
     @create none "A binding stub: the app that binds its own entity here states the @create policy; this headless atom writes these rows as the program."
+    @update none "A binding stub: the app that binds its own entity here states the @update policy; this headless atom writes these rows as the program."
     @index { fields: ["workflowId"], orderBy: "startedAt:desc" }
     id : string! @description "The run id the caller chose (WORKFLOW_RUN runId)."
     ownerId : string! @description "Who started the run (the real @user of WORKFLOW_RUN). The binding organism scopes @read to it." @synonyms "user, owner, account"
@@ -29,16 +40,6 @@ orbital AgentWorkflowOrbital {
     error : string @description "Why the run failed or was denied." = ""
     startedAt : instant @description "When the run started."
     finishedAt : instant? @description "When the run ended." = null
-  }
-
-  entity WorkflowView [runtime] {
-    id : string!
-    runId : string @description "The run in flight; empty when none is." = ""
-    task : string @description "The task text handed to the coordinator, sent again when the run resumes." = ""
-    heldIndex : number @description "The step the coordinator stopped before; the step total when the answer itself waits for approval." = -1
-    awaitingFinal : boolean @description "The run waits for approval of its answer, not of a step." = false
-    finalAnswer : string @description "The coordinator's answer held while it waits for approval." = ""
-    plan : [WorkflowPlanned] @description "The steps the agent does, in order, each with whether a person approves its result: the declared steps without the approval steps, an approval step marking the step before it." = []
   }
 
   trait AgentWorkflow -> WorkflowView {

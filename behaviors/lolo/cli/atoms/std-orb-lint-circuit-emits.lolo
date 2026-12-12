@@ -38,7 +38,7 @@ orbital OrbLintCircuitEmitsOrbital {
     findings : [OrbFinding] = []
   }
 
-  trait OrbLintCircuitEmits -> OrbLintCircuitEmitsRun [optimistic] {
+  trait OrbLintCircuitEmits -> OrbLintCircuitEmitsRun {
     initial: ready
 
     state ready {
@@ -131,7 +131,7 @@ orbital OrbLintCircuitEmitsOrbital {
                                                                   (if (or @pf (and @mut @ef)) 0 1))))
  0)))))))
                                         (array/map (array/range 0 @cnt) (fn z
-                                          { code: @config.codes.circuitSelfEmitLoop.code, path: (str/concat @ep @ej "]"), message: (str/concat "'" @on "." @tn "': transition " (object/get @x "fs") "--[" (object/get @x "e") "]-->" (object/get @x "to") " re-emits its own trigger event '" (object/get @x "e") "' with a constant payload and a same-event arm is reachable at the target state — the runtime path loops forever re-entering this arm"), suggestion: "this arm re-emits its own trigger event and a same-event arm is reachable at the target state (this very arm, when it is a self-transition) with a constant payload — the runtime path loops forever re-entering this arm. Transition directly, emit a differently-named event, or make the payload derive from @payload / a mutated @entity so each hop makes progress.", severity: "error" })))))))))))))))))))))))))))))
+                                          { code: @config.codes.circuitSelfEmitLoop.code, path: (str/concat @ep @ej "]"), message: (str/concat "'" @on "." @tn "': transition " (object/get @x "fs") "--[" (object/get @x "e") "]-->" (object/get @x "to") " re-emits its own trigger event '" (object/get @x "e") "' with a constant payload and a same-event arm is reachable at the target state — the runtime path loops forever re-entering this arm"), suggestion: (quote "this arm re-emits its own trigger event and a same-event arm is reachable at the target state (this very arm, when it is a self-transition) with a constant payload — the runtime path loops forever re-entering this arm. Transition directly, emit a differently-named event, or make the payload derive from @payload / a mutated @entity so each hop makes progress."), severity: "error" })))))))))))))))))))))))))))))
         (emit LINT_FINISH { })
       PROPS_HEARD -> ready
         (set @entity.byPattern @payload.byPattern)

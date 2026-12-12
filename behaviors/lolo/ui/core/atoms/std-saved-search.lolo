@@ -4,6 +4,12 @@ app std-saved-search [
 ]
 type ItemAction = { label : string!, event : event, navigatesTo : string | SExpr, variant : primary | secondary | ghost | danger, icon : string, roles : [string], when : SExpr }
 orbital SavedSearchOrbital {
+    type GUARDED_DELETE = Event { entity : string!, id : string! } "Delete a row only when no dependent row points at it."
+
+    type DELETED = Event { id : string! } "The guarded row was deleted."
+
+    type DELETE_REFUSED = Event { id : string!, count : number! } "The guarded row was not deleted: dependent rows still point at it."
+
     type SavedSearchLoaded = Event { data : [SavedSearch], totalCount : number! } "Fired when the saved-search collection finishes loading"
 
     type SavedSearchLoadFailed = Event { error : string, code : string } "Fired when the saved-search collection fails to load"
@@ -16,16 +22,19 @@ orbital SavedSearchOrbital {
 
   entity SavedSearch [persistent: savedsearches] {
     @create none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no creator of its own."
-    @read none "This program declares no identity entity, so it has no signed-in viewer to scope reads to: every visitor may read these rows."
+    @read (or (= @user.roster false) (= (object/get @entity ownerId) @user.id))
+    @update (or (= @user.roster false) (= (object/get @entity ownerId) @user.id))
+    @delete (or (= @user.roster false) (= (object/get @entity ownerId) @user.id))
     id : string!
+    ownerId : @user? @description "Who saved the search; stamped from the signed-in viewer, empty when nobody is signed in." @synonyms "owner, account, saver" = null
     name : string! @description "A user-defined label for the saved search." @synonyms "title, label, search name"
-    query : string @description "The text of the search query." @synonyms "search, expression, criteria"
+    query : string? @description "The text of the search query." @synonyms "search, expression, criteria" = null
     filters : Map string string @description "Criteria used to define the search." @synonyms "criteria, conditions, constraints" = {}
     alertEnabled : boolean @description "Indicates whether alerts are enabled for this saved search." @synonyms "enabled, active, notification status" = false
     alertFrequency : "instant" | "daily" | "weekly" @description "How often alerts are triggered." @synonyms "frequency, interval, recurrence" = daily
     userId : string @description "Identifier of the user who created the saved search." @synonyms "creator, owner, user_id"
     lastNotifiedAt : datetime @description "Timestamp of the last notification sent." @synonyms "last_notification, notified_at, last_alert"
-    createdAt : string
+    createdAt : instant
     page : number @intrinsic @description "The page the list shows." = 1
   }
 
@@ -128,6 +137,12 @@ orbital SavedSearchOrbital {
         (persist update SavedSearch @entity {
           emit: { failure: SavedSearchLoadFailed, success: SavedSearchUpdated }
         })
+      DELETE -> browsing when @config.guardedDelete
+        (set @entity.id ?id)
+        ;; `persist delete` takes an ID, not a row — passing @entity handed the
+        ;; whole object to the id slot and failed at runtime while validating
+        ;; clean. Matches the corpus idiom (std-board, std-esign-flow, …).
+        (emit GUARDED_DELETE { entity: "SavedSearch", id: ?id })
       DELETE -> browsing
         (set @entity.id ?id)
         ;; `persist delete` takes an ID, not a row — passing @entity handed the
@@ -136,9 +151,13 @@ orbital SavedSearchOrbital {
         (persist delete SavedSearch ?id {
           emit: { failure: SavedSearchLoadFailed, success: SavedSearchDeleted }
         })
+      DELETED -> browsing
+        (emit SavedSearchDeleted { id: ?id })
+      DELETE_REFUSED -> browsing
+        (notify error "This cannot be deleted while other rows still point at it")
       ;; The page's live search, fed by whichever search/filter traits the
       ;; consumer wires in, so SAVE_CURRENT captures what the viewer sees.
-      TRACK_QUERY -> browsing
+      TRACK_QUERY -> browsing when (!= ?query null)
         (set @entity.query ?query)
       ;; One filter change at a time (std-filter's FILTER shape); an empty
       ;; value clears that filter, matching std-browse's REFETCH_FILTER.
@@ -149,6 +168,7 @@ orbital SavedSearchOrbital {
           name: (if (validate/required @entity.query) @entity.query @config.defaultSearchName)
           query: @entity.query
           filters: @entity.filters
+          ownerId: @user.id
           userId: @user.id
           createdAt: @now
         } {
@@ -253,7 +273,56 @@ orbital SavedSearchOrbital {
       RENAME -> editing
         (set @entity.name ?value)
       CHANGE_FREQUENCY -> editing
-        (set @entity.alertFrequency ?value)
+        (set @entity.alertFrequency (if (array/includes ["instant", "daily", "weekly"] @payload.value) @payload.value @entity.alertFrequency))
+        (render-ui main {
+          children: [{
+            children: [{ name: pencil, size: lg, type: icon }, {
+              content: "Edit saved search"
+              type: typography
+              variant: h3
+            }]
+            direction: horizontal
+            gap: sm
+            type: stack
+          }, { type: divider }, {
+            action: RENAME
+            placeholder: Name
+            label: "Saved search name"
+            type: input
+            value: @entity.name
+          }, {
+            action: CHANGE_FREQUENCY
+            aria-label: "Alert frequency"
+            options: [{ label: Instant, value: instant }, { label: Daily, value: daily }, { label: Weekly, value: weekly }]
+            placeholder: "Alert frequency"
+            type: select
+            value: @entity.alertFrequency
+          }, {
+            checked: @entity.alertEnabled
+            label: "Alerts enabled"
+            type: switch
+          }, {
+            children: [{
+              action: SAVE
+              icon: check
+              label: Save
+              type: button
+              variant: primary
+            }, {
+              action: CANCEL
+              icon: x
+              label: Cancel
+              type: button
+              variant: secondary
+            }]
+            direction: horizontal
+            gap: sm
+            type: stack
+          }]
+          direction: vertical
+          gap: md
+          type: stack
+        })
       SAVE -> browsing
         (persist update SavedSearch @entity {
           emit: { failure: SavedSearchLoadFailed, success: SavedSearchUpdated }
@@ -284,6 +353,12 @@ orbital SavedSearchOrbital {
     }
 
     emits {
+      GUARDED_DELETE -> external {
+        entity : string!
+        id : string!
+      }
+        @description "Asks the std-relation-guard trait composed for this entity to delete the row only when no dependent row points at it."
+        @tier "domain"
       TOGGLE_ALERT {
         id : string!
         enabled : boolean!
@@ -355,6 +430,17 @@ orbital SavedSearchOrbital {
     }
 
     listens {
+      DELETED {
+        id : string!
+      }
+        @description "The guard deleted the row."
+        @tier "domain"
+      DELETE_REFUSED {
+        id : string!
+        count : number!
+      }
+        @description "The guard refused the delete: dependent rows still point at the row."
+        @tier "domain"
       TOGGLE_ALERT {
         id : string!
         enabled : boolean!
@@ -395,7 +481,7 @@ orbital SavedSearchOrbital {
         @synonyms "dismiss, close, undo"
         @tier "domain"
       TRACK_QUERY {
-        query : string
+        query : string?
       }
         @description "The page's current search text changed."
         @synonyms "search changed, query changed, typed search"
@@ -448,6 +534,10 @@ orbital SavedSearchOrbital {
     }
 
     config {
+      guardedDelete : boolean = false
+        @label "Is a delete checked against dependent rows?"
+        @description "false deletes the row at once. true sends GUARDED_DELETE { entity, id } and deletes only when the std-relation-guard trait the app composes for this entity (writeEntity, dependentEntity, dependentKeyField) answers DELETED; DELETE_REFUSED shows an error. Set it for an entity other entities point at; a delete is restricted only where the app composes a guard."
+        @tier "policy"
       pageSize : number = 50
         @label "How many saved searches to fetch per page?"
         @description "Saved searches fetched from the server per page request; the list's own pager loads later pages through REFETCH_PAGE."

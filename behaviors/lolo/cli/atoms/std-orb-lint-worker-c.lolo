@@ -1,6 +1,6 @@
 app std-orb-lint-worker-c [
   version: "1.0.0",
-  fs: { cwd: "**": [read], "/**": [read], "~/.orb/node_modules/**": [read] },
+  fs: { cwd: "**": [read], "/**": [read] },
   description: "std-orb-lint-worker-c — one lint worker: the lint engine's collecting trait and producers over a subset of its rule traits, composed from std-orb-lint-engine. A host opens it as a guest session, hands it the file and the language packs it scanned (LintWorker.WORKER_GO) and hears WORKER_DONE { ok, error, found, final }. The rule traits listed here are this worker's share of the partition: every rule trait of the engine is in exactly one worker, with the rules it listens to."
 ]
 type OrbFinding = { code : string!, path : string!, message : string!, suggestion : string!, severity : "warning" | "error", validValues : [string], entity : string, field : string }
@@ -43,7 +43,7 @@ orbital OrbLintWorkerCOrbital {
 
   trait OrbLintEngine = Engine.traits.OrbLintEngine {
     config {
-      rules: ["entity-semantic-default", "entity-shape", "http-egress-entry", "inbound", "init-coverage", "page-empty-traits", "page-path-uniqueness", "client-tick-locality", "fetch-by-id-payload", "orbital-config-dead-knob", "sign-in-route", "route-init-params", "trait-id-uniqueness", "slot", "retired-effect-forms", "transition-refs", "engine-rule-count", "id-ledger", "program-eval", "listen-route-starves-required-field", "listen-source-never-produces", "entity-access", "filter-field-never-written", "derived-field-write", "field-path", "sigil-context", "time-unit", "binding-roots", "call-service", "circuit-client-bound", "circuit-item-actions", "composed-wiring", "effect-forms", "expectation-final", "icon-exists", "oauth", "orbital-ref-closure", "invariants", "rui-binding"]
+      rules: ["entity-semantic-default", "entity-shape", "http-egress-entry", "inbound", "init-coverage", "page-empty-traits", "page-path-uniqueness", "client-tick-locality", "control-set-without-render", "credential-step-client-reachable", "host-asks", "client-oracle", "fetch-by-id-payload", "orbital-config-dead-knob", "sign-in-route", "route-init-params", "trait-id-uniqueness", "slot", "retired-effect-forms", "transition-refs", "engine-rule-count", "id-ledger", "program-eval", "listen-route-starves-required-field", "listen-source-never-produces", "entity-access", "filter-field-never-written", "derived-field-write", "field-path", "sigil-context", "time-unit", "binding-roots", "call-service", "circuit-client-bound", "circuit-item-actions", "composed-wiring", "effect-forms", "expectation-final", "icon-exists", "oauth", "orbital-ref-closure", "invariants", "rui-binding", "nested-dispatch", "time-format"]
       finalRules: ["expectation-final"]
       programOnlyRules: ["engine-rule-count", "id-ledger", "orbital-ref-closure", "invariants", "orbital-config-dead-knob"]
     }
@@ -67,6 +67,10 @@ orbital OrbLintWorkerCOrbital {
       OrbLintPageEmptyTraits.LINT_FOUND -> LINT_FOUND
       OrbLintPagePathUniqueness.LINT_FOUND -> LINT_FOUND
       OrbLintClientTickLocality.LINT_FOUND -> LINT_FOUND
+      OrbLintControlSetWithoutRender.LINT_FOUND -> LINT_FOUND
+      OrbLintCredentialStepClientReachable.LINT_FOUND -> LINT_FOUND
+      OrbLintHostAsks.LINT_FOUND -> LINT_FOUND
+      OrbLintClientOracle.LINT_FOUND -> LINT_FOUND
       OrbLintFetchByIdPayload.LINT_FOUND -> LINT_FOUND
       OrbLintOrbitalConfigDeadKnob.LINT_FOUND -> LINT_FOUND
       OrbLintSignInRoute.LINT_FOUND -> LINT_FOUND
@@ -86,6 +90,7 @@ orbital OrbLintWorkerCOrbital {
       OrbLintFieldPath.LINT_FOUND -> LINT_FOUND
       OrbLintSigilContext.LINT_FOUND -> LINT_FOUND
       OrbLintTimeUnit.LINT_FOUND -> LINT_FOUND
+      OrbLintTimeFormat.LINT_FOUND -> LINT_FOUND
       OrbLintBindingRoots.LINT_FOUND -> LINT_FOUND
       OrbLintCallService.LINT_FOUND -> LINT_FOUND
       OrbLintCircuitClientBound.LINT_FOUND -> LINT_FOUND
@@ -94,6 +99,7 @@ orbital OrbLintWorkerCOrbital {
       OrbLintEffectForms.LINT_FOUND -> LINT_FOUND
       OrbLintExpectationFinal.LINT_FOUND -> LINT_FOUND
       OrbLintIconExists.LINT_FOUND -> LINT_FOUND
+      OrbLintNestedDispatch.LINT_FOUND -> LINT_FOUND
       OrbLintOauth.LINT_FOUND -> LINT_FOUND
       OrbLintOrbitalRefClosure.LINT_FOUND -> LINT_FOUND
       OrbLintInvariants.LINT_FOUND -> LINT_FOUND
@@ -109,7 +115,7 @@ orbital OrbLintWorkerCOrbital {
       Worker.PACKS_GIVEN -> PACKS_GIVEN
     }
   }
-  trait Worker = Worker0.traits.LintWorker {
+  trait Worker = Worker0.traits.LintWorker -> OrbLintWorkerCRun {
     listens {
       WORKER_GO -> input { file : string!  packs : [WorkerPack]!  coreRoot : string!  stdRoot : string! }
       WORKER_UNREAD { file : string!  error : string! }
@@ -137,6 +143,14 @@ orbital OrbLintWorkerCOrbital {
   trait OrbLintPagePathUniqueness = Engine.traits.OrbLintPagePathUniqueness {
   }
   trait OrbLintClientTickLocality = Engine.traits.OrbLintClientTickLocality {
+  }
+  trait OrbLintControlSetWithoutRender = Engine.traits.OrbLintControlSetWithoutRender {
+  }
+  trait OrbLintCredentialStepClientReachable = Engine.traits.OrbLintCredentialStepClientReachable {
+  }
+  trait OrbLintHostAsks = Engine.traits.OrbLintHostAsks {
+  }
+  trait OrbLintClientOracle = Engine.traits.OrbLintClientOracle {
   }
   trait OrbLintFetchByIdPayload = Engine.traits.OrbLintFetchByIdPayload {
   }
@@ -177,6 +191,8 @@ orbital OrbLintWorkerCOrbital {
   trait OrbLintSigilContext = Engine.traits.OrbLintSigilContext {
   }
   trait OrbLintTimeUnit = Engine.traits.OrbLintTimeUnit {
+  }
+  trait OrbLintTimeFormat = Engine.traits.OrbLintTimeFormat {
   }
   trait OrbEmbedChain = Engine.traits.OrbEmbedChain {
   }
@@ -224,6 +240,8 @@ orbital OrbLintWorkerCOrbital {
   }
   trait OrbLintIconExists = Engine.traits.OrbLintIconExists {
   }
+  trait OrbLintNestedDispatch = Engine.traits.OrbLintNestedDispatch {
+  }
   trait OrbLintOauth = Engine.traits.OrbLintOauth {
   }
   trait OrbLintOrbitalRefClosure = Engine.traits.OrbLintOrbitalRefClosure {
@@ -240,6 +258,7 @@ orbital OrbLintWorkerCOrbital {
     listens {
       HOST_CALLS_COLLECT { requestId : string!  orbitals : [HcOrbital]!  heads : [string]!  operators : [string]!  fields : [string]! }
       OrbLintOauth.HOST_CALLS_COLLECT -> HOST_CALLS_COLLECT
+      OrbLintNestedDispatch.HOST_CALLS_COLLECT -> HOST_CALLS_COLLECT
       LINT_OPERATOR_SHAPES_HEARD { operators : Map string HcShape! }
       LINT_OPERATOR_SHAPES_UNREAD_HEARD { error : string! }
       LINT_HOST_FACTS_HEARD { operators : Map string HcExtras! }
@@ -275,5 +294,5 @@ orbital OrbLintWorkerCOrbital {
     }
   }
 
-  page boot as OrbLintWorkerCOrbitalStart -> OrbLintEngine, Packs, Worker, OrbLintExpectationFinal, OrbLintInput, OrbLintEntitySemanticDefault, OrbLintEntityShape, OrbLintHttpEgressEntry, OrbLintInbound, OrbLintInitCoverage, OrbLintPageEmptyTraits, OrbLintPagePathUniqueness, OrbLintClientTickLocality, OrbLintFetchByIdPayload, OrbLintOrbitalConfigDeadKnob, OrbFiredEvents, OrbLintSignInRoute, OrbLintRouteInitParams, OrbLintTraitIdUniqueness, OrbLintSlot, OrbLintRetiredEffectForms, OrbLintTransitionRefs, OrbLintEngineRuleCount, OrbLintIdLedger, OrbLintProgramEval, OrbLintListenRouteStarvesRequiredField, OrbLintListenSourceNeverProduces, OrbLintEntityAccess, OrbLintFilterFieldNeverWritten, OrbLintDerivedFieldWrite, OrbLintFieldPath, OrbLintSigilContext, OrbLintTimeUnit, OrbEmbedChain, OrbEffectLeaves, OrbProducedProgram, OrbLintBindingRoots, OrbLintCallService, OrbLintCircuitClientBound, OrbLintCircuitItemActions, OrbLintComposedWiring, OrbLintEffectForms, OrbLintExprNodes, OrbLintIconExists, OrbLintOauth, OrbLintOrbitalRefClosure, OrbLintInvariants, OrbLintRuiBinding, OrbEmitConfigCallService, OrbEmitConfigOauth, HostCalls, ServiceRegistry, OrbValueLeaves, CallSiteInput, OrbProducedEvents
+  page boot as OrbLintWorkerCOrbitalStart -> OrbLintEngine, Packs, Worker, OrbLintExpectationFinal, OrbLintInput, OrbLintEntitySemanticDefault, OrbLintEntityShape, OrbLintHttpEgressEntry, OrbLintInbound, OrbLintInitCoverage, OrbLintPageEmptyTraits, OrbLintPagePathUniqueness, OrbLintClientTickLocality, OrbLintControlSetWithoutRender, OrbLintCredentialStepClientReachable, OrbLintHostAsks, OrbLintClientOracle, OrbLintFetchByIdPayload, OrbLintOrbitalConfigDeadKnob, OrbFiredEvents, OrbLintSignInRoute, OrbLintRouteInitParams, OrbLintTraitIdUniqueness, OrbLintSlot, OrbLintRetiredEffectForms, OrbLintTransitionRefs, OrbLintEngineRuleCount, OrbLintIdLedger, OrbLintProgramEval, OrbLintListenRouteStarvesRequiredField, OrbLintListenSourceNeverProduces, OrbLintEntityAccess, OrbLintFilterFieldNeverWritten, OrbLintDerivedFieldWrite, OrbLintFieldPath, OrbLintSigilContext, OrbLintTimeUnit, OrbLintTimeFormat, OrbEmbedChain, OrbEffectLeaves, OrbProducedProgram, OrbLintBindingRoots, OrbLintCallService, OrbLintCircuitClientBound, OrbLintCircuitItemActions, OrbLintComposedWiring, OrbLintEffectForms, OrbLintExprNodes, OrbLintIconExists, OrbLintNestedDispatch, OrbLintOauth, OrbLintOrbitalRefClosure, OrbLintInvariants, OrbLintRuiBinding, OrbEmitConfigCallService, OrbEmitConfigOauth, HostCalls, ServiceRegistry, OrbValueLeaves, CallSiteInput, OrbProducedEvents
 }

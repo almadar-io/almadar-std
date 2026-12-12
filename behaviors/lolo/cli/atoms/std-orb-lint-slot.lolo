@@ -60,7 +60,7 @@ orbital OrbLintSlotOrbital {
     findings : [OrbFinding] = []
   }
 
-  trait OrbLintSlot -> OrbLintSlotRun [optimistic] {
+  trait OrbLintSlot -> OrbLintSlotRun {
     initial: ready
 
     state ready {
@@ -80,7 +80,7 @@ orbital OrbLintSlotOrbital {
         (set @entity.patternsHeard true)
       LINT_INPUT -> ready
         (set @entity.scope @payload.scope)
-        (set @entity.findings (if (and @entity.embedded (= @entity.embedsScope @payload.scope)) (if (not @entity.patternsHeard) [{ code: @config.codes.lintIndexMissing.code, path: "", message: "the lint input arrived without the pattern registry (LINT_PATTERNS), so this rule cannot tell a layout-only pattern from a content one", suggestion: "std-orb-lint-input sends LINT_PATTERNS before LINT_INPUT; this rule did not hear it", severity: "error" }] (let ((patNames @entity.patternNames) (layoutNP @entity.layoutNodeProps) (orbitals : [SlotOrbital] (object/get @payload.program "orbitals" [])) (embC @entity.embConfig) (embG @entity.embGuards) (embE @entity.embEffects) (embPC @entity.embPageConfig) (embPG @entity.embPageGuards) (embPE @entity.embPageEffects))
+        (set @entity.findings (if (and @entity.embedded (= @entity.embedsScope @payload.scope)) (if (not @entity.patternsHeard) (let ((f : OrbFinding { code: @config.codes.lintIndexMissing.code, path: "", message: "the lint input arrived without the pattern registry (LINT_PATTERNS), so this rule cannot tell a layout-only pattern from a content one", suggestion: "std-orb-lint-input sends LINT_PATTERNS before LINT_INPUT; this rule did not hear it", severity: "error" })) [@f]) (let ((patNames @entity.patternNames) (layoutNP @entity.layoutNodeProps) (orbitals : [SlotOrbital] (object/get @payload.program "orbitals" [])) (embC @entity.embConfig) (embG @entity.embGuards) (embE @entity.embEffects) (embPC @entity.embPageConfig) (embPG @entity.embPageGuards) (embPE @entity.embPageEffects))
           
           (array/flatten (array/map (array/range 0 (array/len @orbitals)) (fn oi
             (let ((pgList (object/get (array/nth @orbitals @oi) "pages" [])) (orbTraits (object/get (array/nth @orbitals @oi) "traits" [])))
@@ -143,7 +143,7 @@ orbital OrbLintSlotOrbital {
                           (let ((keys (array/sort (array/unique (array/map @runR (fn r (str/concat (object/get @r "state") "|" (object/get @r "slot"))))))) (mainTrees (array/flatten (array/map @facts (fn f (array/flatten (array/map (object/get @f "arms") (fn a (array/map (array/filter (object/get @a "rend") (fn r (and (object/get @r "p") (= (object/get @r "s") "main")))) (fn r (object/get @r "n")))))))))) (nm : SlotContent { c: true }))
                             (array/flatten [
                               (if (and (= (array/len @anyPaint) 0) (> (array/len @trs) 0))
-                                [{ code: @config.codes.slotMainNotCovered.code, path: @where, message: "No trait on this page renders anything", suggestion: "Give a trait on this page a render-ui, or move its traits to a boot/protocol page", severity: "error" }] [])
+                                (let ((f : OrbFinding { code: @config.codes.slotMainNotCovered.code, path: @where, message: "No trait on this page renders anything", suggestion: "Give a trait on this page a render-ui, or move its traits to a boot/protocol page", severity: "error" })) [@f]) [])
                                                               (if (and (> (array/len @mainTrees) 0) (not (array/some @mainTrees (fn t (let ((fr (tree/fold @t (fn (n k)
                                     (let ((na (default (as @n SlotNodeList) [])) (no (default (as @n SlotObj) {})) (ka (default (as @k SlotContentList) [])) (ko (default (as @k SlotContentMap) {})))
                                     (if (validate/array @n)
@@ -156,11 +156,11 @@ orbital OrbLintSlotOrbital {
                                                 (if (= @lp null) @nm
                                                   { c: (array/some @lp (fn pk (let ((v (object/get @no @pk null))) (if (or (validate/object @v) (validate/array @v)) (if (and (validate/array @v) (= (array/len (default (as @v SlotNodeList) [])) 0)) false (object/get (default (object/get @ko @pk null) @nm) "c" true)) (!= @v null))))) })))))
                                         @nm)))) SlotExpr))) (if (= @fr null) true (object/get @fr "c" true)))))))
-                                  [{ code: @config.codes.slotMainOnlyContainers.code, path: @where, message: (str/concat "page '" (object/get (array/nth @pgList @pj) "path" "") "' paints only empty layout containers into 'main': nothing is shown"), suggestion: "Render at least one content pattern, or mount a trait that does", severity: "error" }] [])
+                                  (let ((f : OrbFinding { code: @config.codes.slotMainOnlyContainers.code, path: @where, message: (str/concat "page '" (object/get (array/nth @pgList @pj) "path" "") "' paints only empty layout containers into 'main': nothing is shown"), suggestion: "Render at least one content pattern, or mount a trait that does", severity: "error" })) [@f]) [])
                               (array/flatten (array/map @initSlots (fn sl
                                 (let ((names (array/unique (array/map (array/filter @initR (fn r (= (object/get @r "slot") @sl))) (fn r (object/get @r "tn"))))))
                                   (if (and (> (array/len @names) 1) (not (array/includes @config.sharedSlots @sl)))
-                                    [{ code: @config.codes.slotContention.code, path: @where, message: (str/concat "Slot '" @sl "' has contention: multiple traits render to it: [" (str/join (array/map @names (fn n (json/stringify @n))) ", ") "]"), suggestion: "Each slot should be owned by exactly one trait", severity: "error" }]
+                                    (let ((f : OrbFinding { code: @config.codes.slotContention.code, path: @where, message: (str/concat "Slot '" @sl "' has contention: multiple traits render to it: [" (str/join (array/map @names (fn n (json/stringify @n))) ", ") "]"), suggestion: "Each slot should be owned by exactly one trait", severity: "error" })) [@f])
                                     [])))))
                               (array/flatten (array/map @keys (fn k
                                 (let ((hits (array/filter @runR (fn r (= (str/concat (object/get @r "state") "|" (object/get @r "slot")) @k)))))
@@ -168,7 +168,7 @@ orbital OrbLintSlotOrbital {
                                   (if (= @h0 null) []
                                   (let ((names (array/sort (array/unique (array/map @hits (fn r (object/get @r "tn")))))))
                                     (if (and (> (array/len @names) 1) (not (array/includes @config.sharedSlots (object/get @h0 "slot"))))
-                                      [{ code: @config.codes.slotContentionRuntime.code, path: @where, message: (str/concat "Slot '" (object/get @h0 "slot") "' in state '" (object/get @h0 "state") "' has contention: traits [" (str/join (array/map @names (fn n (json/stringify @n))) ", ") "] all render to it."), suggestion: "Each slot should be owned by exactly one trait per state", severity: "error" }]
+                                      (let ((f : OrbFinding { code: @config.codes.slotContentionRuntime.code, path: @where, message: (str/concat "Slot '" (object/get @h0 "slot") "' in state '" (object/get @h0 "state") "' has contention: traits [" (str/join (array/map @names (fn n (json/stringify @n))) ", ") "] all render to it."), suggestion: "Each slot should be owned by exactly one trait per state", severity: "error" })) [@f])
                                       []))))))))
                               (array/map (array/unique (array/flatten (array/map @facts (fn f
                                   (let ((live (array/filter (object/get @f "arms") (fn a (not (object/get @a "dead"))))))
@@ -184,7 +184,7 @@ orbital OrbLintSlotOrbital {
                                                 (array/map (array/filter @paints (fn o (and (!= @o @b) (= (array/nth (array/sort [@o, @b]) 0) @o)))) (fn o
                                                   (str/concat "Overlays '" @o "' and '" @b "' open together in trait '" (object/get @f "tn") "' from state '" @st "'. Consider if nesting is intended."))))))))))))))))))))
                                 (fn m { code: @config.codes.slotInvalidNesting.code, path: @where, message: @m, suggestion: "Avoid nesting modals within modals", severity: "error" }))
-                            ]))))))))))))))))))) [{ code: @config.codes.lintIndexMissing.code, path: "", message: "the lint input arrived without the trait embeds (LINT_EMBEDS), so this rule cannot check the program", suggestion: "std-orb-lint-input sends LINT_EMBEDS before LINT_INPUT; this rule did not hear it", severity: "error" }]))
+                            ]))))))))))))))))))) (let ((f : OrbFinding { code: @config.codes.lintIndexMissing.code, path: "", message: "the lint input arrived without the trait embeds (LINT_EMBEDS), so this rule cannot check the program", suggestion: "std-orb-lint-input sends LINT_EMBEDS before LINT_INPUT; this rule did not hear it", severity: "error" })) [@f])))
         (set @entity.embedded false)
         (emit LINT_FINISH { })
       LINT_FINISH -> ready

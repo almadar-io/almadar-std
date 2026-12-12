@@ -1,15 +1,20 @@
 app std-api-key-verifier [
-  version: "1.0.0",
-  description: "std-api-key-verifier — decides whether a presented bearer is a live API key. VERIFY_KEY { requestId, token } (answers echo requestId; concurrent bearers queue FIFO) refuses a bearer without the key prefix (not-a-key), hashes the rest with scrypt (N 16384, r 8, p 1, 32 bytes, hex) over the salt credential exactly as std-api-keys minted it, and looks the row up by that hash: no row is unknown, a revoked row revoked, a row with an expiresAt that is not after now expired. A salt that is missing or not non-empty hex refuses salt. A live key answers API_KEY_VERIFIED { owner, claims }: the row's owner acts, and claims is the row's remaining fields (everything but id, owner, revoked, expiresAt) as name/value pairs. A row that names no owner refuses lookup. The key itself is never stored or emitted. The app binds its own key entity through composition (linkedEntity); there is no ALMADAR_API_KEY_ENTITY env."
+  version: "2.0.0",
+  description: "std-api-key-verifier — decides whether a presented bearer is a live API key. VERIFY_KEY { requestId, token } (answers echo requestId) refuses a bearer without the key prefix (not-a-key), hashes the rest with scrypt (N 16384, r 8, p 1, 32 bytes, hex) over the salt credential exactly as std-api-keys minted it, and looks the row up by that hash: no row is unknown, a revoked row revoked, a row with an expiresAt that is not after now expired. A salt that is missing or not non-empty hex refuses salt. A live key answers API_KEY_VERIFIED { owner, claims }: the row's owner acts, and claims is the row's remaining fields (everything but id, owner, revoked, expiresAt) as name/value pairs. A row that names no owner refuses lookup. The key itself is never stored or emitted. Each presented key is its own row: a composer keys VERIFY_KEY per its request (std-http-server and std-package-registry: key-<requestId>), the row holds that request's hash and requestId while its lookup is in flight, answers it once with its own requestId, and writes its fields back to their defaults so it ends (EXEC-STEP-1b) on every answer; a bearer that is not a key is refused at once and leaves nothing behind. A second VERIFY_KEY under a key in flight is refused busy, never queued. The app binds its own key entity through composition (linkedEntity); there is no ALMADAR_API_KEY_ENTITY env."
 ]
 uses Spec from "almadar-std/api-key-verifier"
 type KeyClaim = { name : string!, value : string! }
-type KeyJob = { requestId : number, token : string! }
 orbital ApiKeyVerifierOrbital {
   type VERIFY_KEY = Event { requestId : number, token : string! } "Verify one presented bearer."
 
+  entity ApiKeyCheck [runtime] {
+    id : string!
+    keyHash : string @description "The hash of the bearer this row is looking up; empty once answered." = ""
+    requestId : number @description "The request whose bearer this row verifies; echoed on the answer, 0 once answered." = 0
+  }
+
   entity ApiKeyRecord [persistent: api_keys] {
-    @read none "This program declares no identity entity, so it has no signed-in viewer to scope reads to: every visitor may read these rows."
+    @read server "Looked up by the program's own traits to resolve a presented key before any viewer exists; no viewer reads the key rows."
     @create none "The API key store writes its records as the program, server side; no viewer creates them."
     id : string! @description "The key's scrypt hash: what a presented bearer is looked up by."
     lastFour : string @description "The key's last four characters." = ""
@@ -19,72 +24,55 @@ orbital ApiKeyVerifierOrbital {
     expiresAt : instant @description "When the key stops working; absent means never."
   }
 
-  entity ApiKeyCheck [runtime] {
-    id : string!
-    keyHash : string @description "The hash of the bearer being verified." = ""
-    queue : [KeyJob] @description "Bearers that arrived while one was in flight, oldest first; each starts when the one before it is answered." = []
-    requestId : number @description "The request whose bearer is being verified; echoed on the answer." = 0
-  }
-
-  trait ApiKeyVerifier -> ApiKeyCheck [optimistic] {
+  trait ApiKeyVerifier -> ApiKeyCheck {
     initial: idle
 
     state idle {
       INIT -> idle
-
-      VERIFY_KEY -> idle when (< (array/len @entity.queue) @config.maxQueue)
-        (set @entity.queue (array/append @entity.queue { requestId: (default @payload.requestId 0), token: @payload.token }))
-        (emit KEY_PUMP {})
-      VERIFY_KEY -> idle when (>= (array/len @entity.queue) @config.maxQueue)
-        (emit API_KEY_REFUSED { requestId: (default @payload.requestId 0), reason: "busy", message: "too many API keys waiting" })
-      KEY_PUMP -> idle when (= (array/len @entity.queue) 0)
-      KEY_PUMP -> idle when (and (> (array/len @entity.queue) 0) (!= (str/slice (default (object/get (array/first @entity.queue) "token") "") 0 (str/len @config.prefix)) @config.prefix))
-        (emit API_KEY_REFUSED { requestId: (default (object/get (array/first @entity.queue) "requestId") 0), reason: "not-a-key", message: "not an API key" })
-        (set @entity.queue (array/slice @entity.queue 1))
-        (emit KEY_NEXT {})
-      KEY_NEXT -> idle
-        (emit KEY_PUMP {})
-      KEY_PUMP -> looking when (and (> (array/len @entity.queue) 0) (= (str/slice (default (object/get (array/first @entity.queue) "token") "") 0 (str/len @config.prefix)) @config.prefix))
-        (let ((tok (default (object/get (array/first @entity.queue) "token") "")) (rq (default (object/get (array/first @entity.queue) "requestId") 0)))
-          (do
-            (set @entity.requestId @rq)
-            (set @entity.queue (array/slice @entity.queue 1))
-            (let ((hashed (hash/scrypt @tok @config.salt)))
-              (if (= @hashed null)
-                (emit SALT_UNUSABLE {})
-                (do
-                  (set @entity.keyHash @hashed)
-                  (fetch ApiKeyRecord { id: @hashed, emit: { success: KEY_FOUND, failure: KEY_ABSENT } }))))))
+      VERIFY_KEY -> idle when (!= (str/slice (default @payload.token "") 0 (str/len @config.prefix)) @config.prefix)
+        (emit API_KEY_REFUSED { requestId: (default @payload.requestId 0), reason: "not-a-key", message: "not an API key" })
+      VERIFY_KEY -> looking when (= (str/slice (default @payload.token "") 0 (str/len @config.prefix)) @config.prefix)
+        (set @entity.requestId (default @payload.requestId 0))
+        (let ((hashed (hash/scrypt (default @payload.token "") @config.salt)))
+          (if (= @hashed null)
+            (emit SALT_UNUSABLE {})
+            (do
+              (set @entity.keyHash @hashed)
+              (fetch ApiKeyRecord { id: @hashed, emit: { success: KEY_FOUND, failure: KEY_ABSENT } }))))
     }
 
     state looking {
-      INIT -> idle
-
-      VERIFY_KEY -> looking when (< (array/len @entity.queue) @config.maxQueue)
-        (set @entity.queue (array/append @entity.queue { requestId: (default @payload.requestId 0), token: @payload.token }))
-      VERIFY_KEY -> looking when (>= (array/len @entity.queue) @config.maxQueue)
-        (emit API_KEY_REFUSED { requestId: (default @payload.requestId 0), reason: "busy", message: "too many API keys waiting" })
+      INIT -> looking
+      VERIFY_KEY -> looking
+        (emit API_KEY_REFUSED { requestId: (default @payload.requestId 0), reason: "busy", message: "a key under this request is already being verified" })
       SALT_UNUSABLE -> idle
         (emit API_KEY_REFUSED { requestId: @entity.requestId, reason: "salt", message: "the API key salt must be non-empty hex" })
-        (emit KEY_PUMP {})
+        (set @entity.requestId 0)
+        (set @entity.keyHash "")
       KEY_ABSENT -> idle when (= @payload.code "not-found")
         (emit API_KEY_REFUSED { requestId: @entity.requestId, reason: "unknown", message: "unknown API key" })
-        (emit KEY_PUMP {})
+        (set @entity.requestId 0)
+        (set @entity.keyHash "")
       KEY_ABSENT -> idle when (!= @payload.code "not-found")
         (emit API_KEY_REFUSED { requestId: @entity.requestId, reason: "lookup", message: @payload.error })
-        (emit KEY_PUMP {})
+        (set @entity.requestId 0)
+        (set @entity.keyHash "")
       KEY_FOUND -> idle when (= (default @payload.data.owner "") "")
         (emit API_KEY_REFUSED { requestId: @entity.requestId, reason: "lookup", message: (str/concat "the API key row " @entity.keyHash " names no owner") })
-        (emit KEY_PUMP {})
+        (set @entity.requestId 0)
+        (set @entity.keyHash "")
       KEY_FOUND -> idle when (and (!= (default @payload.data.owner "") "") (= @payload.data.revoked true))
         (emit API_KEY_REFUSED { requestId: @entity.requestId, reason: "revoked", message: "revoked API key" })
-        (emit KEY_PUMP {})
+        (set @entity.requestId 0)
+        (set @entity.keyHash "")
       KEY_FOUND -> idle when (and (!= (default @payload.data.owner "") "") (!= @payload.data.revoked true) (validate/required @payload.data.expiresAt) (>= (time/diff @now @payload.data.expiresAt "ms") 0))
         (emit API_KEY_REFUSED { requestId: @entity.requestId, reason: "expired", message: "expired API key" })
-        (emit KEY_PUMP {})
+        (set @entity.requestId 0)
+        (set @entity.keyHash "")
       KEY_FOUND -> idle when (and (!= (default @payload.data.owner "") "") (!= @payload.data.revoked true) (not (and (validate/required @payload.data.expiresAt) (>= (time/diff @now @payload.data.expiresAt "ms") 0))))
         (emit API_KEY_VERIFIED { requestId: @entity.requestId, owner: @payload.data.owner, claims: (array/map (object/entries (object/omit @payload.data ["id", "owner", "revoked", "expiresAt"])) (fn e { name: (array/nth @e 0), value: (str/concat (array/nth @e 1)) })) })
-        (emit KEY_PUMP {})
+        (set @entity.requestId 0)
+        (set @entity.keyHash "")
     }
 
     emits {
@@ -104,12 +92,6 @@ orbital ApiKeyVerifierOrbital {
         @description "The bearer was not accepted as an API key, and why."
         @synonyms "api key refused, key rejected"
         @tier "primary"
-      KEY_NEXT {}
-        @description "Internal: a refusal that needed no lookup is done; start the next queued bearer."
-        @tier "secondary"
-      KEY_PUMP {}
-        @description "Internal: start the oldest queued bearer."
-        @tier "secondary"
       SALT_UNUSABLE
         @description "Internal: the salt credential is missing or not hex, so no hash was made."
         @tier "secondary"
@@ -141,11 +123,6 @@ orbital ApiKeyVerifierOrbital {
         @description "Name of the credential holding the hex salt keys are hashed with; the same one std-api-keys minted them with."
         @synonyms "api key salt, hashing salt"
         @tier "infra"
-      maxQueue : number = 256
-        @label "Queue bound"
-        @description "How many bearers may wait behind the one in flight; one beyond it is refused with busy."
-        @synonyms "queue limit, backlog"
-        @tier "domain"
       prefix : string = "sk_live_"
         @label "Key prefix"
         @description "What every key starts with; a bearer without it is not a key."

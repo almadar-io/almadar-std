@@ -28,7 +28,7 @@ type RasmRingPos = { x : number!, y : number!, z : number! }
 type RasmRingBox = { id : string!, position : RasmRingPos!, width : number?, height : number?, corners : RasmCorners? }
 type RasmTextParams = Map string string
 type RasmTextRun = { from : number!, to : number!, color : string?, weight : number?, italic : boolean?, family : string?, hit : string?, href : string? }
-type RasmFont = { family : string!, file : string!, generic : "serif" | "sans-serif" | "monospace"! }
+type RasmFont = { family : string!, file : string!, italicFile : string?, generic : "serif" | "sans-serif" | "monospace"! }
 type RasmThemeLayer = { palette : Map string string!, fonts : Map string RasmFont! }
 type RasmPaintEntry = { id : string!, z : number!, nodes : [node]!, texts : [RasmText]! }
 type RasmOrigin = { x : number!, y : number!, origin : string! }
@@ -127,8 +127,8 @@ orbital RasmSurfaceOrbital {
         (set @entity.laidOut (or @entity.laidOut (= ?id @config.rootChild)))
       SURFACE_RESIZE -> ready
         (set @entity.sizedW ?width)
-        (let ((hit (array/filter @entity.breakpoints (fn b (<= @b.min ?width)))) (floor (let ((d (array/find @entity.breakpoints (fn b (= @b.name "desktop"))))) (if (= @d null) 0 @d.min)))) (when (and (> (array/len @hit) 0) (!= (object/get (array/last @hit) "name") @entity.breakpoint)) (do (set @entity.breakpoint (object/get (array/last @hit) "name")) (emit RASM_BREAKPOINT { name: (object/get (array/last @hit) "name"), width: ?width, chain: (array/reverse (array/map (array/filter @hit (fn b (or (< (object/get (array/last @hit) "min") @floor) (>= @b.min @floor)))) (fn b @b.name))) }))))
         (emit RASM_RESIZE { width: ?width, height: ?height })
+        (let ((hit (array/filter @entity.breakpoints (fn b (<= @b.min ?width)))) (floor (let ((d (array/find @entity.breakpoints (fn b (= @b.name "desktop"))))) (if (= @d null) 0 @d.min)))) (when (and (> (array/len @hit) 0) (!= (object/get (array/last @hit) "name") @entity.breakpoint)) (do (set @entity.breakpoint (object/get (array/last @hit) "name")) (emit RASM_BREAKPOINT { name: (object/get (array/last @hit) "name"), width: ?width, chain: (array/reverse (array/map (array/filter @hit (fn b (or (< (object/get (array/last @hit) "min") @floor) (>= @b.min @floor)))) (fn b @b.name))) }))))
       SURFACE_TEXT -> ready
         (emit RASM_TEXT { target: ?target, text: ?text, composing: ?composing })
       SURFACE_KEY -> ready when (and (= ?key "Tab") (not ?shift))
@@ -222,17 +222,17 @@ orbital RasmSurfaceOrbital {
         })
       POINTER_DOWN -> ready
         (emit RASM_POINTER { kind: "down", id: ?target, x: (- ?x (default ?originX 0)), y: (- ?y (default ?originY 0)), pageX: ?x, pageY: ?y, index: (default ?index -1) })
-        (when (> (array/len (default ?touches [])) 0) (emit RASM_TOUCHES { kind: "down", id: ?target, touches: ?touches }))
+        (let ((held : [RasmTouch]? ?touches)) (when (and (!= @held null) (> (array/len @held) 0)) (emit RASM_TOUCHES { kind: "down", id: ?target, touches: @held })))
       POINTER_UP -> ready
         (emit RASM_POINTER { kind: "up", id: ?target, x: (- ?x (default ?originX 0)), y: (- ?y (default ?originY 0)), pageX: ?x, pageY: ?y })
-        (when (> (array/len (default ?touches [])) 0) (emit RASM_TOUCHES { kind: "up", id: ?target, touches: ?touches }))
+        (let ((held : [RasmTouch]? ?touches)) (when (and (!= @held null) (> (array/len @held) 0)) (emit RASM_TOUCHES { kind: "up", id: ?target, touches: @held })))
       POINTER_ENTER -> ready
         (emit RASM_POINTER { kind: "enter", id: ?target, x: (- ?x (default ?originX 0)), y: (- ?y (default ?originY 0)), pageX: ?x, pageY: ?y })
       POINTER_LEAVE -> ready
         (emit RASM_POINTER { kind: "leave", id: ?target, x: (- ?x (default ?originX 0)), y: (- ?y (default ?originY 0)), pageX: ?x, pageY: ?y })
       POINTER_MOVE -> ready
         (emit RASM_POINTER { kind: "move", id: ?target, x: (- ?x (default ?originX 0)), y: (- ?y (default ?originY 0)), pageX: ?x, pageY: ?y })
-        (when (> (array/len (default ?touches [])) 0) (emit RASM_TOUCHES { kind: "move", id: ?target, touches: ?touches }))
+        (let ((held : [RasmTouch]? ?touches)) (when (and (!= @held null) (> (array/len @held) 0)) (emit RASM_TOUCHES { kind: "move", id: ?target, touches: @held })))
       SURFACE_ORIGINS -> ready
         (emit RASM_PAGE_ORIGINS { offsets: ?offsets })
       SURFACE_MEASURED -> ready
@@ -352,8 +352,8 @@ orbital RasmSurfaceOrbital {
         (set @entity.laidOut (or @entity.laidOut (= ?id @config.rootChild)))
       SURFACE_RESIZE -> dirty
         (set @entity.sizedW ?width)
-        (let ((hit (array/filter @entity.breakpoints (fn b (<= @b.min ?width)))) (floor (let ((d (array/find @entity.breakpoints (fn b (= @b.name "desktop"))))) (if (= @d null) 0 @d.min)))) (when (and (> (array/len @hit) 0) (!= (object/get (array/last @hit) "name") @entity.breakpoint)) (do (set @entity.breakpoint (object/get (array/last @hit) "name")) (emit RASM_BREAKPOINT { name: (object/get (array/last @hit) "name"), width: ?width, chain: (array/reverse (array/map (array/filter @hit (fn b (or (< (object/get (array/last @hit) "min") @floor) (>= @b.min @floor)))) (fn b @b.name))) }))))
         (emit RASM_RESIZE { width: ?width, height: ?height })
+        (let ((hit (array/filter @entity.breakpoints (fn b (<= @b.min ?width)))) (floor (let ((d (array/find @entity.breakpoints (fn b (= @b.name "desktop"))))) (if (= @d null) 0 @d.min)))) (when (and (> (array/len @hit) 0) (!= (object/get (array/last @hit) "name") @entity.breakpoint)) (do (set @entity.breakpoint (object/get (array/last @hit) "name")) (emit RASM_BREAKPOINT { name: (object/get (array/last @hit) "name"), width: ?width, chain: (array/reverse (array/map (array/filter @hit (fn b (or (< (object/get (array/last @hit) "min") @floor) (>= @b.min @floor)))) (fn b @b.name))) }))))
       SURFACE_TEXT -> dirty
         (emit RASM_TEXT { target: ?target, text: ?text, composing: ?composing })
       SURFACE_KEY -> dirty when (and (= ?key "Tab") (not ?shift))
@@ -447,17 +447,17 @@ orbital RasmSurfaceOrbital {
         })
       POINTER_DOWN -> dirty
         (emit RASM_POINTER { kind: "down", id: ?target, x: (- ?x (default ?originX 0)), y: (- ?y (default ?originY 0)), pageX: ?x, pageY: ?y, index: (default ?index -1) })
-        (when (> (array/len (default ?touches [])) 0) (emit RASM_TOUCHES { kind: "down", id: ?target, touches: ?touches }))
+        (let ((held : [RasmTouch]? ?touches)) (when (and (!= @held null) (> (array/len @held) 0)) (emit RASM_TOUCHES { kind: "down", id: ?target, touches: @held })))
       POINTER_UP -> dirty
         (emit RASM_POINTER { kind: "up", id: ?target, x: (- ?x (default ?originX 0)), y: (- ?y (default ?originY 0)), pageX: ?x, pageY: ?y })
-        (when (> (array/len (default ?touches [])) 0) (emit RASM_TOUCHES { kind: "up", id: ?target, touches: ?touches }))
+        (let ((held : [RasmTouch]? ?touches)) (when (and (!= @held null) (> (array/len @held) 0)) (emit RASM_TOUCHES { kind: "up", id: ?target, touches: @held })))
       POINTER_ENTER -> dirty
         (emit RASM_POINTER { kind: "enter", id: ?target, x: (- ?x (default ?originX 0)), y: (- ?y (default ?originY 0)), pageX: ?x, pageY: ?y })
       POINTER_LEAVE -> dirty
         (emit RASM_POINTER { kind: "leave", id: ?target, x: (- ?x (default ?originX 0)), y: (- ?y (default ?originY 0)), pageX: ?x, pageY: ?y })
       POINTER_MOVE -> dirty
         (emit RASM_POINTER { kind: "move", id: ?target, x: (- ?x (default ?originX 0)), y: (- ?y (default ?originY 0)), pageX: ?x, pageY: ?y })
-        (when (> (array/len (default ?touches [])) 0) (emit RASM_TOUCHES { kind: "move", id: ?target, touches: ?touches }))
+        (let ((held : [RasmTouch]? ?touches)) (when (and (!= @held null) (> (array/len @held) 0)) (emit RASM_TOUCHES { kind: "move", id: ?target, touches: @held })))
       SURFACE_ORIGINS -> dirty
         (emit RASM_PAGE_ORIGINS { offsets: ?offsets })
       SURFACE_MEASURED -> dirty

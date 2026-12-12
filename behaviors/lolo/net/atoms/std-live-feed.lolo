@@ -4,13 +4,14 @@ app std-live-feed [
 ]
 uses Spec from "almadar-std/live-feed"
 type LiveJson = string | number | boolean | [LiveJson?] | Map string LiveJson?
+type LiveItem = { event : string, payload : LiveJson, source : LiveJson, type : string, instance : string, programVersion : number, nextSeq : number, dispatch : LiveJson, orbitalName : string, request : LiveJson, response : LiveJson, id : string, reason : string }
 orbital LiveFeedOrbital {
   entity LiveStream [runtime] {
     id : string!
     requestId : number @description "The request id of this subscribed stream (the row's key is live-<requestId>); -1 while the row is free." = -1
   }
 
-  trait LiveFeed -> LiveStream [optimistic] {
+  trait LiveFeed -> LiveStream {
     initial: serving
 
     state serving {
@@ -23,14 +24,14 @@ orbital LiveFeedOrbital {
         (set @entity.requestId @payload.requestId)
         (program/live (object/merge (object/merge { kind: "trace", traits: @config.observedTraits } (if (= @config.instance "") {} { instance: @config.instance })) (if (= @config.seedEntityId "") {} { seedEntityId: @config.seedEntityId })) { key: (str/concat "live-" @payload.requestId), emit: { onMessage: LIVE_ITEM, failure: LIVE_FAILED } })
 
-      LIVE_ITEM -> serving when (and (= @config.feedKind "bus") (= @payload.type "dispatch") (>= @entity.requestId 0))
-        (emit SSE_SEND { requestId: @entity.requestId, id: (default @payload.id ""), data: (json/stringify { type: "dispatch", orbitalName: @payload.orbitalName, request: @payload.request, response: @payload.response, timestamp: @now }) })
-      LIVE_ITEM -> serving when (and (= @config.feedKind "bus") (!= @payload.type "dispatch") (>= @entity.requestId 0))
-        (emit SSE_SEND { requestId: @entity.requestId, id: (default @payload.id ""), data: (json/stringify (if (= @payload.payload null) { type: "bus", event: @payload.event, source: @payload.source, timestamp: @now } { type: "bus", event: @payload.event, payload: @payload.payload, source: @payload.source, timestamp: @now })) })
-      LIVE_ITEM -> serving when (and (= @config.feedKind "trace") (!= @payload.type "trace-disconnected") (>= @entity.requestId 0))
-        (emit SSE_SEND { requestId: @entity.requestId, data: (json/stringify (object/omit @payload ["key"])) })
-      LIVE_ITEM -> serving when (and (= @config.feedKind "trace") (= @payload.type "trace-disconnected") (>= @entity.requestId 0))
-        (emit SSE_SEND { requestId: @entity.requestId, data: (json/stringify (object/omit @payload ["key"])) })
+      LIVE_ITEM -> serving when (and (= @config.feedKind "bus") (= @payload.value.type "dispatch") (>= @entity.requestId 0))
+        (emit SSE_SEND { requestId: @entity.requestId, id: (default @payload.value.id ""), data: (json/stringify { type: "dispatch", orbitalName: @payload.value.orbitalName, request: @payload.value.request, response: @payload.value.response, timestamp: @now }) })
+      LIVE_ITEM -> serving when (and (= @config.feedKind "bus") (!= @payload.value.type "dispatch") (>= @entity.requestId 0))
+        (emit SSE_SEND { requestId: @entity.requestId, id: (default @payload.value.id ""), data: (json/stringify (if (= @payload.value.payload null) { type: "bus", event: @payload.value.event, source: @payload.value.source, timestamp: @now } { type: "bus", event: @payload.value.event, payload: @payload.value.payload, source: @payload.value.source, timestamp: @now })) })
+      LIVE_ITEM -> serving when (and (= @config.feedKind "trace") (!= @payload.value.type "trace-disconnected") (>= @entity.requestId 0))
+        (emit SSE_SEND { requestId: @entity.requestId, data: (json/stringify @payload.value) })
+      LIVE_ITEM -> serving when (and (= @config.feedKind "trace") (= @payload.value.type "trace-disconnected") (>= @entity.requestId 0))
+        (emit SSE_SEND { requestId: @entity.requestId, data: (json/stringify @payload.value) })
         (emit SSE_CLOSE { requestId: @entity.requestId })
         (set @entity.requestId -1)
         (cancel-call @payload.key)
@@ -67,20 +68,8 @@ orbital LiveFeedOrbital {
         since : string
       }
       LIVE_ITEM {
-        event : string
-        payload : LiveJson
-        source : LiveJson
-        type : string
-        instance : string
-        programVersion : number
-        nextSeq : number
-        dispatch : LiveJson
-        orbitalName : string
-        request : LiveJson
-        response : LiveJson
-        id : string
-        reason : string
-        key : string!
+        value : LiveItem!
+        key : string
       }
       LIVE_FAILED {
         error : string!

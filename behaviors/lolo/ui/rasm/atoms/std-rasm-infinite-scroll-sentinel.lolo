@@ -1,0 +1,65 @@
+app std-rasm-infinite-scroll-sentinel [
+  version: "0.1.0",
+  description: "std-rasm-infinite-scroll-sentinel — asks for the next page when a std-rasm-scroll nears its end. It paints nothing: it follows the RASM_SCROLLED reports of the scroller named by `scroller` and emits the load-more event once when the distance to the end (max minus offset) falls to `threshold` px or less while `hasMore` is on and no load is running; INFINITE_SCROLL_SENTINEL_STATE { id, hasMore, loading } from the data source clears the load and updates hasMore. The pointer-based IntersectionObserver of the React component is replaced by the scroll reports, so it needs a std-rasm-scroll."
+]
+
+orbital RasmInfiniteScrollSentinelOrbital {
+  entity RasmInfiniteScrollSentinelRun [runtime] {
+    id : string!
+    hasMore : boolean @description "Whether more rows exist to load." = true
+    loading : boolean @description "True from the load-more event until the data source answers." = false
+  }
+
+  trait RasmInfiniteScrollSentinel -> RasmInfiniteScrollSentinelRun [client] {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+        (set @entity.hasMore @config.hasMore)
+      RASM_SCROLLED -> ready when (and (= ?id @config.scroller) @entity.hasMore (not @entity.loading) (<= (- ?max ?offset) @config.threshold))
+        (set @entity.loading true)
+        (emit @config.loadMore { })
+      INFINITE_SCROLL_SENTINEL_STATE -> ready when (= ?id @config.id)
+        (set @entity.hasMore ?hasMore)
+        (set @entity.loading ?loading)
+    }
+
+    emits {
+      @config.loadMore -> external { }
+        @description "The scroller came within the threshold of its end."
+        @tier "domain"
+    }
+
+    listens {
+      RASM_SCROLLED { id : string!  offset : number!  max : number! }
+        @description "The scroller's offset and its largest offset; the sentinel asks for more near the end."
+      INFINITE_SCROLL_SENTINEL_STATE { id : string!  hasMore : boolean!  loading : boolean! }
+        @description "The data source's answer: whether more exists and whether a load is still running."
+    }
+
+    config {
+      id : string = "infinite-scroll-sentinel"
+        @label "Id"
+        @description "The sentinel's id for INFINITE_SCROLL_SENTINEL_STATE."
+        @tier "domain"
+      scroller : string = ""
+        @label "Scroller"
+        @description "The id of the std-rasm-scroll whose RASM_SCROLLED reports this sentinel follows."
+        @tier "domain"
+      threshold : number = 200
+        @label "Threshold"
+        @description "How close in px to the end of the scrolled content a report must be to ask for more."
+        @tier "presentation"
+      hasMore : boolean = true
+        @label "Has more"
+        @description "Before any INFINITE_SCROLL_SENTINEL_STATE: whether more rows exist to load."
+        @tier "domain"
+      loadMore : event = INFINITE_SCROLL_LOAD_MORE
+        @label "Load more event"
+        @description "The event emitted when the scroll position comes within `threshold` of the end while more exists and none is loading."
+        @tier "domain"
+    }
+  }
+
+  page boot as RasmInfiniteScrollSentinelStart -> RasmInfiniteScrollSentinel
+}

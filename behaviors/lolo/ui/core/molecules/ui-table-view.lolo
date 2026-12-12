@@ -11,6 +11,10 @@ orbital TableViewOrbital {
     label : string!
     event : event
   }
+  type TableViewGroupsItem = {
+    label : string!
+    items : [TableViewItem]!
+  }
   type TableViewColumnsItem = {
     key : string!
     field : string
@@ -108,7 +112,7 @@ orbital TableViewOrbital {
           isLoading: @config.isLoading
           skeleton: @config.skeleton
           error: @config.error
-          groupBy: @config.groupBy
+          groups: @config.groups
           pageSize: @config.pageSize
           look: @config.look
           relationsData: @config.relationsData
@@ -162,7 +166,7 @@ orbital TableViewOrbital {
           isLoading: @config.isLoading
           skeleton: @config.skeleton
           error: @config.error
-          groupBy: @config.groupBy
+          groups: @config.groups
           pageSize: @config.pageSize
           look: @config.look
           relationsData: @config.relationsData
@@ -218,7 +222,7 @@ orbital TableViewOrbital {
           isLoading: @config.isLoading
           skeleton: @config.skeleton
           error: @config.error
-          groupBy: @config.groupBy
+          groups: @config.groups
           pageSize: @config.pageSize
           look: @config.look
           relationsData: @config.relationsData
@@ -280,51 +284,51 @@ orbital TableViewOrbital {
     }
 
     config {
-      dragGroup : string
+      dragGroup : string?
         @label "Drag Group"
         @description "When set, items in this container are draggable and announce this group as their source"
         @tier "presentation"
-      accepts : string
+      accepts : string?
         @label "Accepts"
         @description "When set, the container accepts drops whose dragGroup matches this value (or '*' for any group)"
         @tier "presentation"
-      sortable : boolean
+      sortable : boolean?
         @label "Sortable"
         @description "Enable in-container reorder; items can be dragged to new positions among siblings"
         @tier "presentation"
-      dropEvent : string
+      dropEvent : string?
         @label "Drop Event"
         @description "Bus event fired on cross-container drop. Payload: { id, sourceGroup, targetGroup, newIndex }"
         @tier "presentation"
-      reorderEvent : string
+      reorderEvent : string?
         @label "Reorder Event"
         @description "Bus event fired on in-container reorder. Payload: { id, oldIndex, newIndex }"
         @tier "presentation"
-      positionEvent : string
+      positionEvent : string?
         @label "Position Event"
         @description "Bus event fired N times per drop (one per item in affected zones) so the trait can persist new positions for the WHOLE zone, not just the moved item. Payload: { id, position }"
         @tier "presentation"
-      dndItemIdField : string
+      dndItemIdField : string?
         @label "Dnd Item Id Field"
         @description "Row field used as the @dnd-kit draggable id (default 'id')"
         @tier "presentation"
-      dndRoot : boolean
+      dndRoot : boolean?
         @label "Dnd Root"
         @description "Mark this container as the DnD root for its subtree — descendant zones share one DndContext (cross-container drag). Use on an outer container whose own items are not draggable."
         @tier "presentation"
-      emptyIcon : icon
+      emptyIcon : icon?
         @label "Empty Icon"
         @description "Domain icon for the empty state."
         @tier "presentation"
-      emptyTitle : string
+      emptyTitle : string?
         @label "Empty Title"
         @description "Specific title ('No orders yet')."
         @tier "presentation"
-      emptyDescription : string
+      emptyDescription : string?
         @label "Empty Description"
         @description "What will appear here once rows exist."
         @tier "presentation"
-      emptyAction : TableViewEmptyAction
+      emptyAction : TableViewEmptyAction?
         @label "Empty Action"
         @description "Create-the-first-item action."
         @tier "presentation"
@@ -344,7 +348,7 @@ orbital TableViewOrbital {
         @label "Item Actions"
         @description "Per-row actions, collected under a trailing kebab overflow menu."
         @tier "presentation"
-      maxInlineActions : number
+      maxInlineActions : number?
         @label "Max Inline Actions"
         @description "maxInlineActions prop"
         @tier "presentation"
@@ -368,19 +372,19 @@ orbital TableViewOrbital {
         @label "Sort Event"
         @description "Event emitted on sortable-header click: UI:{sortEvent} with { column, direction }."
         @tier "presentation"
-      sortColumn : string
+      sortColumn : string?
         @label "Sort Column"
         @description "Current sort column (display hint for the active header arrow)."
         @tier "presentation"
-      sortDirection : "asc" | "desc"
+      sortDirection : ("asc" | "desc")?
         @label "Sort Direction"
         @description "Current sort direction (display hint)."
         @tier "presentation"
-      className : string
+      className : string?
         @label "Class Name"
         @description "Additional CSS classes applied to the table root."
         @tier "presentation"
-      emptyMessage : string
+      emptyMessage : string?
         @label "Empty Message"
         @description "Message shown when there are no rows."
         @tier "presentation"
@@ -392,13 +396,13 @@ orbital TableViewOrbital {
         @label "Skeleton"
         @description "Skeleton drawn while loading, and the shape an empty slot shows while this element's server render is in flight (`none` opts out)."
         @tier "presentation"
-      error : TableViewError
+      error : TableViewError?
         @label "Error"
         @description "Error state."
         @tier "presentation"
-      groupBy : string
-        @label "Group By"
-        @description "Group rows under section headers by a field value."
+      groups : [TableViewGroupsItem] = []
+        @label "Groups"
+        @description "Sections the caller built from the rows it holds, in first-seen order: each `{ label, items }` paints its label as a section header over its rows. Empty paints one flat list."
         @tier "presentation"
       pageSize : number = 0
         @label "Page Size"
@@ -412,77 +416,77 @@ orbital TableViewOrbital {
         @label "Relations Data"
         @description "Relation display data: { fieldName: [{value, label}] } — injected server-side by the runtime (relation-option injection) or bound by compiled codegen; resolves stored foreign ids to display names for a column whose field is relation-typed. Same contract DetailPanel takes."
         @tier "presentation"
-      enter : "none" | "fade" | "rise" | "scale" | "slide"
+      enter : ("none" | "fade" | "rise" | "scale" | "slide")?
         @label "Enter"
         @description "How this element animates in when it mounts (theme-styled); overrides the theme's default slot entry. `none` opts out."
         @tier "presentation"
-      enterDelay : number
+      enterDelay : number?
         @label "Enter Delay"
         @description "Stagger step for the entry: waits this many `--motion-enter-stagger` steps before animating."
         @tier "presentation"
-      ariaLabel : string
+      ariaLabel : string?
         @label "Aria-label"
         @description "Accessible name read by screen readers when the visible text is missing or not descriptive (e.g. an icon-only control)."
         @synonyms "aria-label"
         @tier "presentation"
-      ariaLabelledby : string
+      ariaLabelledby : string?
         @label "Aria-labelledby"
         @description "Id of the element whose text names this one."
         @synonyms "aria-labelledby"
         @tier "presentation"
-      ariaDescribedby : string
+      ariaDescribedby : string?
         @label "Aria-describedby"
         @description "Id of the element whose text describes this one (help text, error)."
         @synonyms "aria-describedby"
         @tier "presentation"
-      ariaLive : "off" | "polite" | "assertive"
+      ariaLive : ("off" | "polite" | "assertive")?
         @label "Aria-live"
         @description "Announce changes to this region: polite waits for a pause, assertive interrupts."
         @synonyms "aria-live"
         @tier "presentation"
-      ariaCurrent : "page" | "step" | "location" | "date" | "time" | "true" | "false"
+      ariaCurrent : ("page" | "step" | "location" | "date" | "time" | "true" | "false")?
         @label "Aria-current"
         @description "Marks the current item in a set: the current page, step, location, date or time."
         @synonyms "aria-current"
         @tier "presentation"
-      ariaPressed : "true" | "false" | "mixed"
+      ariaPressed : ("true" | "false" | "mixed")?
         @label "Aria-pressed"
         @description "Toggle-button state."
         @synonyms "aria-pressed"
         @tier "presentation"
-      ariaExpanded : boolean
+      ariaExpanded : boolean?
         @label "Aria-expanded"
         @description "Whether the element it controls is expanded."
         @synonyms "aria-expanded"
         @tier "presentation"
-      ariaSelected : boolean
+      ariaSelected : boolean?
         @label "Aria-selected"
         @description "Whether this item is selected (tabs, options, grid cells)."
         @synonyms "aria-selected"
         @tier "presentation"
-      ariaHidden : boolean
+      ariaHidden : boolean?
         @label "Aria-hidden"
         @description "Hide from assistive technology (decorative content only)."
         @synonyms "aria-hidden"
         @tier "presentation"
-      ariaBusy : boolean
+      ariaBusy : boolean?
         @label "Aria-busy"
         @description "This region is updating; assistive technology waits before announcing it."
         @synonyms "aria-busy"
         @tier "presentation"
-      role : "alert" | "alertdialog" | "application" | "article" | "banner" | "blockquote" | "button" | "caption" | "cell" | "checkbox" | "code" | "columnheader" | "combobox" | "complementary" | "contentinfo" | "definition" | "deletion" | "dialog" | "document" | "emphasis" | "feed" | "figure" | "form" | "generic" | "grid" | "gridcell" | "group" | "heading" | "img" | "insertion" | "link" | "list" | "listbox" | "listitem" | "log" | "main" | "marquee" | "math" | "menu" | "menubar" | "menuitem" | "menuitemcheckbox" | "menuitemradio" | "meter" | "navigation" | "none" | "note" | "option" | "paragraph" | "presentation" | "progressbar" | "radio" | "radiogroup" | "region" | "row" | "rowgroup" | "rowheader" | "scrollbar" | "search" | "searchbox" | "separator" | "slider" | "spinbutton" | "status" | "strong" | "subscript" | "superscript" | "switch" | "tab" | "table" | "tablist" | "tabpanel" | "term" | "textbox" | "time" | "timer" | "toolbar" | "tooltip" | "tree" | "treegrid" | "treeitem"
+      role : ("alert" | "alertdialog" | "application" | "article" | "banner" | "blockquote" | "button" | "caption" | "cell" | "checkbox" | "code" | "columnheader" | "combobox" | "complementary" | "contentinfo" | "definition" | "deletion" | "dialog" | "document" | "emphasis" | "feed" | "figure" | "form" | "generic" | "grid" | "gridcell" | "group" | "heading" | "img" | "insertion" | "link" | "list" | "listbox" | "listitem" | "log" | "main" | "marquee" | "math" | "menu" | "menubar" | "menuitem" | "menuitemcheckbox" | "menuitemradio" | "meter" | "navigation" | "none" | "note" | "option" | "paragraph" | "presentation" | "progressbar" | "radio" | "radiogroup" | "region" | "row" | "rowgroup" | "rowheader" | "scrollbar" | "search" | "searchbox" | "separator" | "slider" | "spinbutton" | "status" | "strong" | "subscript" | "superscript" | "switch" | "tab" | "table" | "tablist" | "tabpanel" | "term" | "textbox" | "time" | "timer" | "toolbar" | "tooltip" | "tree" | "treegrid" | "treeitem")?
         @label "Role"
         @description "WAI-ARIA role when the element's native semantics don't describe it."
         @tier "presentation"
-      lang : string
+      lang : string?
         @label "Lang"
         @description "Language of this element's content (BCP 47, e.g. ar, sl, en)."
         @tier "presentation"
-      dir : "ltr" | "rtl" | "auto"
+      dir : ("ltr" | "rtl" | "auto")?
         @label "Dir"
         @description "Text direction of this element's content."
         @tier "presentation"
-      tabIndex : number
+      tabIndex : number?
         @label "Tab Index"
         @description "0 puts the element in the Tab order; -1 makes it focusable only programmatically."
         @tier "presentation"

@@ -7,8 +7,8 @@ app std-chat-workspace [
 ;; @capabilities "slack-like chat, team chat workspace, channel rail, direct messages list, message feed, thread side panel, channel members, add people, pinned messages, message composer"
 
 type ChatTool = { icon : string!, label : string!, event : event!, tagKind : string }
-type ChatTagOption = { value : string!, label : string!, kind : string!, id : string!, badge : string, description : string, href : string }
-type ChatTag = { kind : string!, id : string!, label : string!, href : string }
+type ChatTagOption = { value : string!, label : string!, kind : string!, id : string!, badge : string, description : string, href : string, phone : string }
+type ChatTag = { kind : string!, id : string!, label : string!, href : string, phone : string }
 type FeedAction = { label : string!, event : event!, icon : string, variant : primary | secondary | ghost | danger }
 type DirectUnread = { channel : string!, unread : number! }
 
@@ -345,11 +345,10 @@ orbital ChatWorkspaceOrbital {
             look: borderless
             pageSize: 0
             gap: none
-            entity: (array/map @entity.channelRows (fn row (object/merge @row { label: (str/concat "# " (default @row.channelName "")), unread: (if (> (default @row.unreadCount 0) 0) (str/concat "" (default @row.unreadCount 0)) "") })))
+            entity: (array/sort (array/map @entity.channelRows (fn row (object/merge @row { label: (str/concat "# " (default @row.channelName "")), unread: (if (> (default @row.unreadCount 0) 0) (str/concat "" (default @row.unreadCount 0)) "") }))) "channelName" "asc")
             fields: [{ name: label, variant: h4 }, { name: unread, variant: badge }]
             itemClickEvent: CHANNEL_ROW
             selectedId: (default (object/get (default (array/find @entity.channelRows (fn r (= @r.channel @entity.openChannel))) {}) id) "")
-            sortBy: channelName
             surface: none
           } { type: typography, variant: caption, color: muted, content: @config.noChannels, className: "px-3 py-1" })]
         })
@@ -535,10 +534,9 @@ orbital ChatWorkspaceOrbital {
           look: borderless
           pageSize: 0
           gap: none
-          entity: (array/map (array/filter ?data (fn c (not (array/includes @entity.joinedIds @c.id)))) (fn c (object/merge @c { label: (str/concat "# " @c.name) })))
+          entity: (array/sort (array/map (array/filter ?data (fn c (not (array/includes @entity.joinedIds @c.id)))) (fn c (object/merge @c { label: (str/concat "# " @c.name) }))) "name" "asc")
           fields: [{ name: label, variant: h4 }, { name: description, variant: caption }]
           itemClickEvent: JOIN_ROW
-          sortBy: name
           surface: none
           emptyMessage: ""
         }] })
@@ -550,10 +548,9 @@ orbital ChatWorkspaceOrbital {
           look: borderless
           pageSize: 0
           gap: none
-          entity: (array/map (array/filter @entity.publicRows (fn c (not (array/includes ?channels @c.id)))) (fn c (object/merge @c { label: (str/concat "# " @c.name) })))
+          entity: (array/sort (array/map (array/filter @entity.publicRows (fn c (not (array/includes ?channels @c.id)))) (fn c (object/merge @c { label: (str/concat "# " @c.name) }))) "name" "asc")
           fields: [{ name: label, variant: h4 }, { name: description, variant: caption }]
           itemClickEvent: JOIN_ROW
-          sortBy: name
           surface: none
           emptyMessage: ""
         }] })
@@ -629,12 +626,11 @@ orbital ChatWorkspaceOrbital {
             look: borderless
             pageSize: 0
             gap: none
-            entity: (array/map (array/filter @entity.roster (fn person (or (default @entity.picking false) (= @config.directList "everyone") (= @entity.openPerson @person.id) (array/some @entity.directUnread (fn u (str/includes (str/concat @u.channel "-") (str/concat "-" @person.id "-"))))))) (fn person (object/merge @person { unread: (let ((n (array/sum (array/filter @entity.directUnread (fn u (= @u.channel (if (< @entity.viewer @person.id) (str/concat "dm-" @entity.viewer "-" @person.id) (str/concat "dm-" @person.id "-" @entity.viewer))))) "unread"))) (if (> @n 0) (str/concat "" @n) "")) })))
+            entity: (array/sort (array/map (array/filter @entity.roster (fn person (or (default @entity.picking false) (= @config.directList "everyone") (= @entity.openPerson @person.id) (array/some @entity.directUnread (fn u (str/includes (str/concat @u.channel "-") (str/concat "-" @person.id "-"))))))) (fn person (object/merge @person { unread: (let ((n (array/sum (array/filter @entity.directUnread (fn u (= @u.channel (if (< @entity.viewer @person.id) (str/concat "dm-" @entity.viewer "-" @person.id) (str/concat "dm-" @person.id "-" @entity.viewer))))) "unread"))) (if (> @n 0) (str/concat "" @n) "")) }))) "name" "asc")
             fields: [{ name: name, variant: avatar }, { name: name, variant: h4 }, { name: unread, variant: badge }]
             itemClickEvent: PERSON_ROW
             selectedId: @entity.openPerson
             surface: none
-            sortBy: name
             emptyIcon: (if (= @config.directList "everyone") "users" "message-square")
             emptyTitle: (if (= @config.directList "everyone") @config.noPeople @config.noConversations)
             emptyDescription: (if (= @config.directList "everyone") "" @config.noConversationsHint)
@@ -652,12 +648,11 @@ orbital ChatWorkspaceOrbital {
             look: borderless
             pageSize: 0
             gap: none
-            entity: (array/map (array/filter @entity.roster (fn person (or (default @entity.picking false) (= @config.directList "everyone") (= @entity.openPerson @person.id) (array/some ?rows (fn u (str/includes (str/concat @u.channel "-") (str/concat "-" @person.id "-"))))))) (fn person (object/merge @person { unread: (let ((n (array/sum (array/filter ?rows (fn u (= @u.channel (if (< @entity.viewer @person.id) (str/concat "dm-" @entity.viewer "-" @person.id) (str/concat "dm-" @person.id "-" @entity.viewer))))) "unread"))) (if (> @n 0) (str/concat "" @n) "")) })))
+            entity: (array/sort (array/map (array/filter @entity.roster (fn person (or (default @entity.picking false) (= @config.directList "everyone") (= @entity.openPerson @person.id) (array/some ?rows (fn u (str/includes (str/concat @u.channel "-") (str/concat "-" @person.id "-"))))))) (fn person (object/merge @person { unread: (let ((n (array/sum (array/filter ?rows (fn u (= @u.channel (if (< @entity.viewer @person.id) (str/concat "dm-" @entity.viewer "-" @person.id) (str/concat "dm-" @person.id "-" @entity.viewer))))) "unread"))) (if (> @n 0) (str/concat "" @n) "")) }))) "name" "asc")
             fields: [{ name: name, variant: avatar }, { name: name, variant: h4 }, { name: unread, variant: badge }]
             itemClickEvent: PERSON_ROW
             selectedId: @entity.openPerson
             surface: none
-            sortBy: name
             emptyIcon: (if (= @config.directList "everyone") "users" "message-square")
             emptyTitle: (if (= @config.directList "everyone") @config.noPeople @config.noConversations)
             emptyDescription: (if (= @config.directList "everyone") "" @config.noConversationsHint)
@@ -677,11 +672,10 @@ orbital ChatWorkspaceOrbital {
             look: borderless
             pageSize: 0
             gap: none
-            entity: @entity.roster
+            entity: (array/sort @entity.roster "name" "asc")
             fields: [{ name: name, variant: avatar }, { name: name, variant: h4 }]
             itemClickEvent: PERSON_ROW
             surface: none
-            sortBy: name
             emptyIcon: users
             emptyTitle: @config.noPeople
           }]
@@ -698,12 +692,11 @@ orbital ChatWorkspaceOrbital {
             look: borderless
             pageSize: 0
             gap: none
-            entity: (array/map (array/filter @entity.roster (fn person (or (= @config.directList "everyone") (= @entity.openPerson @person.id) (array/some @entity.directUnread (fn u (str/includes (str/concat @u.channel "-") (str/concat "-" @person.id "-"))))))) (fn person (object/merge @person { unread: (let ((n (array/sum (array/filter @entity.directUnread (fn u (= @u.channel (if (< @entity.viewer @person.id) (str/concat "dm-" @entity.viewer "-" @person.id) (str/concat "dm-" @person.id "-" @entity.viewer))))) "unread"))) (if (> @n 0) (str/concat "" @n) "")) })))
+            entity: (array/sort (array/map (array/filter @entity.roster (fn person (or (= @config.directList "everyone") (= @entity.openPerson @person.id) (array/some @entity.directUnread (fn u (str/includes (str/concat @u.channel "-") (str/concat "-" @person.id "-"))))))) (fn person (object/merge @person { unread: (let ((n (array/sum (array/filter @entity.directUnread (fn u (= @u.channel (if (< @entity.viewer @person.id) (str/concat "dm-" @entity.viewer "-" @person.id) (str/concat "dm-" @person.id "-" @entity.viewer))))) "unread"))) (if (> @n 0) (str/concat "" @n) "")) }))) "name" "asc")
             fields: [{ name: name, variant: avatar }, { name: name, variant: h4 }, { name: unread, variant: badge }]
             itemClickEvent: PERSON_ROW
             selectedId: @entity.openPerson
             surface: none
-            sortBy: name
             emptyIcon: message-square
             emptyTitle: @config.noConversations
             emptyDescription: @config.noConversationsHint
@@ -1047,12 +1040,9 @@ orbital ChatWorkspaceOrbital {
           type: data-list
           variant: feed
           itemClickEvent: THREAD_OPEN
-          entity: ?rows
+          entity: (array/sort ?rows "timestamp" "asc")
           pageSize: 0
-          sortBy: timestamp
-          sortDirection: asc
-          groupBy: timestamp
-          groupFormat: date
+          groups: (array/reduce (array/sort ?rows "timestamp" "asc") [] (fn (acc row) (let ((k (if (validate/required (object/get @row "timestamp")) (time/format-locale (object/get @row "timestamp") "date") ""))) (if (array/some (default @acc []) (fn g (= (object/get @g label) @k))) (array/map (default @acc []) (fn g (if (= (object/get @g label) @k) (object/set @g "items" (array/append (object/get @g items) @row)) @g))) (array/append (default @acc []) { label: @k, items: [@row] })))))
           senderField: sender
           senderLabelField: senderName
           senderAvatarField: senderAvatar
@@ -1308,7 +1298,7 @@ orbital ChatWorkspaceOrbital {
         (set @entity.tagScope ?tagKind)
         (set @entity.draft (str/concat (default @entity.draft "") (if (or (= (default @entity.draft "") "") (str/endsWith (default @entity.draft "") " ")) "" " ") (quote "@")))
         (emit SUGGEST { })
-      DRAFT_CHANGED -> ready
+      DRAFT_CHANGED -> ready when (!= ?value null)
         (set @entity.draft ?value)
         (emit SUGGEST { })
       SUGGEST -> ready
@@ -1351,8 +1341,8 @@ orbital ChatWorkspaceOrbital {
               (set @entity.draft (str/concat (if (> (array/len @hits) 0) (str/slice @d 0 (object/get (default (array/last @hits) { start: 0, end: 0, text: "" }) "start")) @d) (quote "@") @opt.label " "))
               (set @entity.suggestions [])
               (set @entity.tagScope "")
-              (set @entity.tags (array/concat (array/filter @entity.tags (fn t (!= @t.id @opt.id))) [{ kind: @opt.kind, id: @opt.id, label: @opt.label, href: (default @opt.href "") }]))
-              (emit TAG_PICKED { kind: @opt.kind, id: @opt.id, label: @opt.label })
+              (set @entity.tags (array/concat (array/filter @entity.tags (fn t (!= @t.id @opt.id))) [{ kind: @opt.kind, id: @opt.id, label: @opt.label, href: (default @opt.href ""), phone: (default @opt.phone "") }]))
+              (emit TAG_PICKED { kind: @opt.kind, id: @opt.id, label: @opt.label, phone: (default @opt.phone "") })
               (emit PAINT { }))))
       TAG_SUGGESTION_PICKED -> ready when (= (array/find @entity.tagPool (fn t (= @t.value ?value))) null)
       EMOJI_PICKED -> ready
@@ -1398,8 +1388,9 @@ orbital ChatWorkspaceOrbital {
         kind : string!
         id : string!
         label : string!
+        phone : string
       }
-        @description "The viewer named a record with @ in the draft: a person to mention, or a record to link; `kind` is the tag source's kind."
+        @description "The viewer named a record with @ in the draft: a person to mention, or a record to link; `kind` is the tag source's kind; `phone` is the record's phone number when its source has one, else empty."
         @synonyms "mention picked, tag picked, record tagged"
         @tier "domain"
       SUGGEST -> internal { }
@@ -1412,7 +1403,7 @@ orbital ChatWorkspaceOrbital {
 
     listens {
       DRAFT_CHANGED {
-        value : string
+        value : string?
       }
         @tier "presentation"
       EMOJI_PICKED {
@@ -1507,7 +1498,7 @@ orbital ChatWorkspaceOrbital {
         })
       INIT -> idle when (not @config.enabled)
       TagRowsLoaded -> idle
-        (emit TAGS_LOADED { kind: @config.kind, rows: (array/map ?data (fn r { value: (str/concat @config.kind ":" @r.id), label: (if (= @config.labelField "title") (default @r.title "") (default @r.name "")), kind: @config.kind, id: @r.id, badge: @config.badge, description: "", href: (if (= @config.hrefPrefix "") "" (str/concat @config.hrefPrefix @r.id)) })) })
+        (emit TAGS_LOADED { kind: @config.kind, rows: (array/map ?data (fn r { value: (str/concat @config.kind ":" @r.id), label: (if (= @config.labelField "title") (default @r.title "") (default @r.name "")), kind: @config.kind, id: @r.id, badge: @config.badge, description: "", href: (if (= @config.hrefPrefix "") "" (str/concat @config.hrefPrefix @r.id)), phone: (default (object/get @r "phone" "") "") })) })
       TagLoadFailed -> idle
         (notify error (str/concat (i18n/t "couldntLoadThe") " " @config.badge " " (i18n/t "recordsAtCanName")))
     }
@@ -1594,10 +1585,8 @@ orbital ChatWorkspaceOrbital {
             children: [{
               type: data-list
               variant: feed
-              entity: ?data
+              entity: (array/sort ?data "timestamp" "asc")
               pageSize: 0
-              sortBy: timestamp
-              sortDirection: asc
               senderField: sender
               senderLabelField: senderName
               senderAvatarField: senderAvatar
@@ -1613,10 +1602,11 @@ orbital ChatWorkspaceOrbital {
             children: [{ type: stack, direction: vertical, gap: none, className: "flex-1 min-w-0", children: [{ type: input-group, inputType: text, placeholder: @config.replyPlaceholder, value: @entity.threadDraft, onChange: REPLY_DRAFT, action: REPLY_SEND }] }, { type: button, variant: primary, size: sm, icon: send, label: "", "aria-label": @config.sendLabel, action: REPLY_SEND }]
           }]
         })
-      REPLY_DRAFT -> thread
+      REPLY_DRAFT -> thread when (!= ?value null)
         (set @entity.threadDraft ?value)
       REPLY_QUOTE -> thread
         (set @entity.threadDraft (str/concat "> " (default ?row.content "") " "))
+        (render-ui main { type: stack, direction: vertical, gap: none, className: "w-full max-w-sm shrink-0 min-h-0 bg-card border-s border-border p-4", children: [{ type: skeleton, spec: list, rows: 4 }] })
         (fetch WorkspaceMessage {
           limit: @config.maxRows
           emit: { failure: PanelLoadFailed, success: ThreadRowsLoaded }
@@ -1625,6 +1615,12 @@ orbital ChatWorkspaceOrbital {
       REPLY_SEND -> thread when (and (validate/required @entity.threadRoot) (!= (str/trim (default @entity.threadDraft "")) ""))
         (emit SEND_MESSAGE { data: { content: @entity.threadDraft, channel: @entity.activeChannel, threadRootId: @entity.threadRoot, isReply: true } })
         (set @entity.threadDraft "")
+        (render-ui main { type: stack, direction: vertical, gap: none, className: "w-full max-w-sm shrink-0 min-h-0 bg-card border-s border-border p-4", children: [{ type: skeleton, spec: list, rows: 4 }] })
+        (fetch WorkspaceMessage {
+          limit: @config.maxRows
+          emit: { failure: PanelLoadFailed, success: ThreadRowsLoaded }
+          filter: (or (= (object/get @entity id) @entity.threadRoot) (= (object/get @entity threadRootId) @entity.threadRoot))
+        })
       REPLY_SEND -> thread when (not (and (validate/required @entity.threadRoot) (!= (str/trim (default @entity.threadDraft "")) "")))
       REFRESH -> thread when (and (validate/required (default ?threadRootId "")) (= ?threadRootId @entity.threadRoot))
         (fetch WorkspaceMessage {
@@ -1683,10 +1679,8 @@ orbital ChatWorkspaceOrbital {
             children: [{
               type: data-list
               variant: feed
-              entity: ?data
+              entity: (array/sort ?data "timestamp" "asc")
               pageSize: 0
-              sortBy: timestamp
-              sortDirection: asc
               senderField: sender
               senderLabelField: senderName
               senderAvatarField: senderAvatar
@@ -1750,7 +1744,7 @@ orbital ChatWorkspaceOrbital {
       }
         @tier "presentation"
       REPLY_DRAFT {
-        value : string
+        value : string?
       }
         @tier "presentation"
       REPLY_QUOTE {
@@ -1845,8 +1839,7 @@ orbital ChatWorkspaceOrbital {
               variant: compact
               look: borderless
               pageSize: 0
-              entity: (array/reduce ?data [] (fn acc row (if (array/some @acc (fn x (= @x.member @row.member))) @acc (array/append @acc @row))))
-              sortBy: memberName
+              entity: (array/sort (array/reduce ?data [] (fn acc row (if (array/some @acc (fn x (= @x.member @row.member))) @acc (array/append @acc @row)))) "memberName" "asc")
               fields: [{ name: memberName, variant: avatar }, { name: memberName, variant: h4 }]
               itemClickEvent: MEMBER_ROW
               itemActions: [{ label: @config.removeLabel, event: MEMBER_REMOVE, icon: user-minus, variant: danger, when: (fn row (and @config.canRemove (!= (object/get @row member) @user.id))) }, { label: @config.leaveLabel, event: MEMBER_REMOVE, icon: log-out, when: (fn row (= (object/get @row member) @user.id)) }]
@@ -2066,7 +2059,7 @@ orbital ChatWorkspaceOrbital {
       QUERY_CHANGED -> open
         (set @entity.searchQuery (default ?value ""))
       SEARCH_RUN -> open when (!= (str/trim (default ?value "")) "")
-        (set @entity.searchQuery ?value)
+        (set @entity.searchQuery (default ?value ""))
         (fetch WorkspaceMessage {
           limit: @config.maxResults
           emit: { failure: SearchLoadFailed, success: SearchRowsLoaded }
@@ -2100,10 +2093,8 @@ orbital ChatWorkspaceOrbital {
             children: [{
               type: data-list
               variant: feed
-              entity: ?data
+              entity: (array/sort ?data "timestamp" "desc")
               pageSize: 0
-              sortBy: timestamp
-              sortDirection: desc
               senderField: sender
               senderLabelField: senderName
               senderAvatarField: senderAvatar
@@ -2244,8 +2235,7 @@ orbital ChatWorkspaceOrbital {
             variant: compact
             look: borderless
             pageSize: 0
-            entity: (array/filter ?data (fn person (and (!= @person.id @user.id) (not (array/includes @entity.pickMemberIds @person.id)))))
-            sortBy: name
+            entity: (array/sort (array/filter ?data (fn person (and (!= @person.id @user.id) (not (array/includes @entity.pickMemberIds @person.id))))) "name" "asc")
             fields: [{ name: name, variant: avatar }, { name: name, variant: h4 }]
             itemClickEvent: PERSON_ADD
           }]

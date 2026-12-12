@@ -8,10 +8,10 @@ orbital JoinAllOrbital {
     pendingKeys : [CallKey] @description "Keys started and not yet settled." = []
     failedKeys : [CallKey] @description "Keys that failed." = []
     succeeded : number @description "Keys that succeeded." = 0
-    firstError : string @description "The first failure's error." = ""
+    firstError : string? @description "The first failure's error." = ""
   }
 
-  trait JoinAll -> @rebindable JoinRun [optimistic] {
+  trait JoinAll -> @rebindable JoinRun {
     initial: idle
 
     state idle {
@@ -78,7 +78,7 @@ orbital JoinAllOrbital {
       JOIN_FAILED -> external {
         failed : [CallKey]!
         succeeded : number!
-        error : string
+        error : string?
       }
         @description "At least one key failed; error is the first failure's."
         @synonyms "some failed, aborted"

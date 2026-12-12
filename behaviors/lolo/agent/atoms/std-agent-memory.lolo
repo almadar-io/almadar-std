@@ -65,11 +65,11 @@ orbital AgentMemoryOrbital {
 
   entity AgentMemory [persistent: agentMemories] {
     @create none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no creator of its own."
-    @read (or (= @user.roster false) (!= @user.role "anonymous"))
+    @read (or (= @user.roster false) (= (object/get @entity ownerId) @user.id))
     @index { fields: ["ownerId"] }
     @index { fields: ["ownerId"], orderBy: "createdAt:desc" }
     id : string!
-    ownerId : string! @description "Whose memory this is (the real @user). The binding organism scopes @read to it." @synonyms "user, owner, account"
+    ownerId : @user! @description "Whose memory this is (the real @user). Reads are scoped to it." @synonyms "user, owner, account"
     content : string! @description "What is remembered." @synonyms "memory, note, fact"
     embedding : [number] @description "The content's embedding, for similarity recall." = []
     createdAt : instant! @description "When it was remembered." @synonyms "time, timestamp"
@@ -264,7 +264,7 @@ orbital AgentMemoryOrbital {
         instructions : string
         tools : [AgentTool]
         ephemeral : boolean
-        live : boolean
+        live : boolean?
       }
         @description "The conversation, with what the assistant remembers that is closest to its last turn. An ephemeral conversation is never recalled for: empty `context`, its own `instructions`, `tools` and `ephemeral` flag pass through. A `live` flag passes through when it was given."
         @synonyms "recalled, remembered, context ready"

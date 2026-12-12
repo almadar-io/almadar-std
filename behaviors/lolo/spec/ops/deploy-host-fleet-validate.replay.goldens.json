@@ -1,0 +1,216 @@
+{
+  "atom": "ops/atoms/std-deploy-host.lolo",
+  "trait": "FleetApp",
+  "note": "std-deploy-host's per-app fleet deploy: a prepared app is validated before it is resolved or uploaded, and the deploy is refused with the findings when validate fails (G-CROSS-1024).",
+  "cases": [
+    {
+      "id": "a prepared app is validated before it is resolved or uploaded",
+      "config": {},
+      "entity": {
+        "id": "shop",
+        "app": "shop",
+        "program": "/w/shop/app.lolo",
+        "stageDir": "/tmp/stage/shop"
+      },
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease",
+        "FleetApp"
+      ],
+      "steps": [
+        {
+          "trait": "FleetApp",
+          "from": "preparing",
+          "event": "FL_SH_DONE",
+          "payload": {
+            "stage": "shop|f-prep",
+            "exitCode": 0,
+            "signal": 0,
+            "stdout": "",
+            "stdoutBytes": "",
+            "stderr": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "validating",
+            "emits": [
+              {
+                "event": "FL_ORB_RUN",
+                "payload": {
+                  "stage": "shop|f-validate",
+                  "argv": [
+                    "validate",
+                    "/w/shop/app.lolo"
+                  ]
+                }
+              }
+            ],
+            "neverEmits": [
+              "FL_DEPLOY_APP"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "an app that fails validate is refused with the findings and uploads nothing",
+      "config": {},
+      "entity": {
+        "id": "shop",
+        "app": "shop",
+        "program": "/w/shop/app.lolo",
+        "stageDir": "/tmp/stage/shop"
+      },
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease",
+        "FleetApp"
+      ],
+      "steps": [
+        {
+          "trait": "FleetApp",
+          "from": "validating",
+          "event": "FL_ORB_DONE",
+          "payload": {
+            "stage": "shop|f-validate",
+            "exitCode": 1,
+            "signal": 0,
+            "stdout": "ORB_X_OPERATOR_NULL_OPERAND: a null operand",
+            "stdoutBytes": "",
+            "stderr": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "emits": [
+              {
+                "event": "FL_DONE",
+                "payload": {
+                  "app": "shop",
+                  "version": 0,
+                  "failures": [
+                    "validate: ORB_X_OPERATOR_NULL_OPERAND: a null operand"
+                  ]
+                }
+              }
+            ],
+            "neverEmits": [
+              "FL_DEPLOY_APP",
+              "FL_ORB_RUN"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: an app that validates is resolved next",
+      "config": {},
+      "entity": {
+        "id": "shop",
+        "app": "shop",
+        "program": "/w/shop/app.lolo",
+        "stageDir": "/tmp/stage/shop"
+      },
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease",
+        "FleetApp"
+      ],
+      "steps": [
+        {
+          "trait": "FleetApp",
+          "from": "validating",
+          "event": "FL_ORB_DONE",
+          "payload": {
+            "stage": "shop|f-validate",
+            "exitCode": 0,
+            "signal": 0,
+            "stdout": "",
+            "stdoutBytes": "",
+            "stderr": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "resolving",
+            "emits": [
+              {
+                "event": "FL_ORB_RUN",
+                "payload": {
+                  "stage": "shop|f-resolve"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: with validate off a prepared app goes straight to resolve",
+      "config": {
+        "validate": false
+      },
+      "entity": {
+        "id": "shop",
+        "app": "shop",
+        "program": "/w/shop/app.lolo",
+        "stageDir": "/tmp/stage/shop"
+      },
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease",
+        "FleetApp"
+      ],
+      "steps": [
+        {
+          "trait": "FleetApp",
+          "from": "preparing",
+          "event": "FL_SH_DONE",
+          "payload": {
+            "stage": "shop|f-prep",
+            "exitCode": 0,
+            "signal": 0,
+            "stdout": "",
+            "stdoutBytes": "",
+            "stderr": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "resolving",
+            "emits": [
+              {
+                "event": "FL_ORB_RUN",
+                "payload": {
+                  "stage": "shop|f-resolve"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

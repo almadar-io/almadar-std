@@ -1,0 +1,127 @@
+app std-rasm-learning-canvas [
+  version: "0.1.0",
+  description: "std-rasm-learning-canvas — a plain learning scene painted on the orbital canvas: a plate with a title and the drawables of `shapes` positioned from the scene origin. Covers the learning-canvas pattern (title, shapes); particles, projector, readouts, traces and the key maps are not realised (gap)."
+]
+
+type RasmRect = { x : number!, y : number!, w : number!, h : number! }
+type RasmPlaced = { id : string!, rect : RasmRect!, rotate : number }
+type RasmCorners = { radius : [number]!, kind : "round" | "bevel" | "notch" | "scoop" }
+type RasmSpring = { stiffness : number!, damping : number! }
+type RasmMaterial = { wgsl : string!, params : [number]!, live : boolean! }
+type RasmShadow = { color : string!, blur : number!, offsetX : number, offsetY : number }
+type RasmKeyframe = { at : number!, opacity : number, offsetY : number }
+type RasmAnimation = { durationMs : number!, loop : boolean!, keyframes : [RasmKeyframe]! }
+type RasmText = { id : string!, key : MessageKey!, x : number!, y : number!, z : number!, align : string!, baseline : string!, color : string?, font : string?, spring : RasmSpring?, width : number?, wrap : boolean?, measure : boolean?, role : string?, animation : RasmAnimation?, maxWidth : number? }
+type RasmLook = { fill : string, stroke : string, strokeWidth : number, corners : RasmCorners, shadow : RasmShadow, material : RasmMaterial, textColor : string, font : string, spring : RasmSpring, decor : string }
+type RasmKey = { k : MessageKey! }
+type SceneNode = { id : string!, x : number!, y : number!, r : number, label : MessageKey, tone : string }
+type SceneEdge = { from : string!, to : string! }
+type SceneBar = { id : string!, value : number!, label : MessageKey, tone : string }
+type ScenePoint = { x : number!, y : number! }
+
+orbital RasmLearningCanvasOrbital {
+  entity RasmLearningCanvasRun [runtime] {
+    id : string!
+    looks : Map string RasmLook @description "The announced look table." = {}
+    rect : RasmRect @description "The rect RASM_PLACE gave the atom." = { x: 0, y: 0, w: 0, h: 0 }
+    hasRect : boolean @description "True once RASM_PLACE gave the atom a rect." = false
+    dir : "ltr" | "rtl" @description "The reading direction the surface announced." = "ltr"
+    paints : number @description "Counts paints, so each paint in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
+  }
+
+  trait RasmLearningCanvas -> RasmLearningCanvasRun [client] {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      RASM_THEME -> ready
+        (set @entity.looks ?looks)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit LEARNING_CANVAS_PAINT { n: @entity.paints })
+      RASM_DIRECTION -> ready
+        (set @entity.dir ?direction)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit LEARNING_CANVAS_PAINT { n: @entity.paints })
+      RASM_PLACE -> ready when (array/some ?placed (fn p (= @p.id @config.id)))
+        (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) { x: 0, y: 0, w: 0, h: 0 } @mine.rect)))
+        (set @entity.hasRect true)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit LEARNING_CANVAS_PAINT { n: @entity.paints })
+      LEARNING_CANVAS_PAINT -> ready when @entity.hasRect
+        (let ((r @entity.rect) (rtl (= @entity.dir "rtl")) (sl (default (object/get @entity.looks @config.surfaceLook null) {})) (tl (default (object/get @entity.looks @config.titleLook null) {})) (ll (default (object/get @entity.looks @config.labelLook null) {})) (p @config.pad) (th (if (validate/required @config.title) @config.titleHeight 0)) (ox (+ @r.x @p)) (oy (+ @r.y (+ @p @th))) (sw (math/max 1 (- @r.w (* 2 @p)))) (sh (math/max 1 (- (- @r.h @th) (* 2 @p)))))
+          (emit RASM_PAINT {
+            id: @config.id,
+            z: @config.z,
+            texts: (let ((out : [RasmText] (array/concat (if (validate/required @config.title) [{ id: (str/concat @config.id ":title"), key: (let ((kk (as { k: @config.title } RasmKey))) @kk.k), x: (if @rtl (- (+ @r.x @r.w) @p) (+ @r.x @p)), y: (+ @r.y @p), z: (+ @config.z 2), align: (if @rtl "right" "left"), baseline: "top", color: @tl.textColor, font: @tl.font, maxWidth: @sw }] []) []))) @out),
+            nodes: (let ((out : [node] (array/concat [{ type: draw-shape, id: (str/concat @config.id ":plate"), shape: rect, anchor: "top-left", position: { x: @r.x, y: @r.y, z: @config.z }, width: @r.w, height: @r.h, fill: @sl.fill, stroke: @sl.stroke, strokeWidth: @sl.strokeWidth, corners: @sl.corners, shadow: @sl.shadow, material: @sl.material, spring: @sl.spring, hit: false }] [{ type: draw-group, id: (str/concat @config.id ":shapes"), position: { x: @ox, y: @oy }, items: @config.shapes }]))) @out)
+          }))
+      LEARNING_CANVAS_PAINT -> ready when (not @entity.hasRect)
+    }
+
+    emits {
+      LEARNING_CANVAS_PAINT -> internal {
+        n : number!
+      }
+        @description "Repaint from the stored rect, looks and state."
+        @tier "internal"
+      RASM_PAINT -> external {
+        id : string!
+        z : number!
+        nodes : [node]!
+        texts : [RasmText]!
+      }
+        @description "The atom's drawables and texts for the surface to collect."
+        @tier "primary"
+    }
+
+    listens {
+      RASM_THEME { name : string!  looks : Map string RasmLook! }
+        @description "Store the looks and repaint."
+      RASM_DIRECTION { direction : "ltr" | "rtl"! }
+        @description "The reading direction: start and end follow it."
+      RASM_PLACE { placed : [RasmPlaced]!  n : number }
+        @description "Take this atom's rect when it is placed."
+    }
+
+    config {
+      id : string = "learning-canvas"
+        @label "Id"
+        @description "The region and paint id of the atom and the prefix of its hit ids."
+        @tier "domain"
+      z : number = 0
+        @label "Z"
+        @description "Paint order on the surface; content paints above."
+        @tier "presentation"
+      surfaceLook : string = "panel/surface/idle"
+        @label "Surface look"
+        @description "The theme look key of the plate."
+        @tier "presentation"
+      titleLook : string = "text/title/idle"
+        @label "Title look"
+        @description "The theme look key of the title."
+        @tier "presentation"
+      labelLook : string = "text/caption/idle"
+        @label "Label look"
+        @description "The theme look key of the labels."
+        @tier "presentation"
+      title : MessageKey
+        @label "Title"
+        @description "The catalog key of the title above the scene."
+        @tier "domain"
+      shapes : [node] = []
+        @label "Shapes"
+        @description "Extra drawables positioned from the rect origin, painted over the scene."
+        @tier "domain"
+      titleHeight : number = 28
+        @label "Title height"
+        @description "The room in px the title takes."
+        @tier "presentation"
+      pad : number = 8
+        @label "Pad"
+        @description "The inset in px of the scene area."
+        @tier "presentation"
+    }
+  }
+
+  page boot as RasmLearningCanvasStart -> RasmLearningCanvas
+}

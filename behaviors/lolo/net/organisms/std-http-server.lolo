@@ -31,11 +31,16 @@ uses Binding from "std/behaviors/std-identity-binding"
 orbital HttpServerOrbital {
   entity HttpServerProgram [runtime] {
     id : string!
+    host : string @description "The address the stream is bound to." = ""
+    port : number @description "The port the stream is bound to." = 0
+    @invariant (>= @entity.port 0)
   }
 
   entity StreamTicket [persistent: stream_tickets] {
     @read server "Looked up by the HTTP server program's own traits to resolve a request's viewer, before any viewer exists."
     @create none "The ticket endpoint mints tickets for any caller that opens a stream, server side; the ticket itself is the credential."
+    @update none "The ticket endpoint mints tickets for any caller that opens a stream, server side; the ticket itself is the credential."
+    @delete none "The ticket endpoint mints tickets for any caller that opens a stream, server side; the ticket itself is the credential."
     id : string! @description "SHA-256 (hex) of the ticket; the ticket itself is never stored."
     clientId : string! @description "The client session the ticket was minted for; its identity is the stream's."
     expiresAt : instant! @description "When the ticket stops working."
@@ -44,6 +49,7 @@ orbital HttpServerOrbital {
   entity ViewerRow [persistent: viewer_rows] {
     @read server "Looked up by the HTTP server program's own traits to resolve a request's viewer, before any viewer exists."
     @create none "The HTTP server program's own traits record a request's viewer, server side, before any viewer exists."
+    @delete none "The HTTP server program's own traits record a request's viewer, server side, before any viewer exists."
     id : string! @description "The identity row's key: the verified subject."
     email : string @description "The person's email." = ""
     role : string @description "What the person may do in the app." = ""
@@ -93,6 +99,18 @@ orbital HttpServerOrbital {
     clientAnchor : "cwd" | "home" = "cwd"
       @label "Client anchor"
       @description "Where clientDir is resolved from: cwd, the working directory, or home, the user's home folder."
+      @tier "domain"
+    authIssuer : string = ""
+      @label "Auth issuer"
+      @description "The sign-in issuer the web client reads from /__/auth.json, with authApp and googleClientId; empty serves none."
+      @tier "domain"
+    authApp : string = ""
+      @label "Auth app"
+      @description "The app id written to /__/auth.json."
+      @tier "domain"
+    googleClientId : string = ""
+      @label "Google client id"
+      @description "The Google web client id written to /__/auth.json."
       @tier "domain"
     authDeclaration : boolean = true
       @label "Sign-in declaration"
@@ -170,7 +188,7 @@ orbital HttpServerOrbital {
       @tier "policy"
   }
 
-  trait Http1Listener = H1.traits.Http1Listener {
+  trait Http1Listener = H1.traits.Http1Listener -> HttpServerProgram {
     config {
       host: @config.host
       port: @config.port
@@ -268,7 +286,7 @@ orbital HttpServerOrbital {
       windowSeconds: 900
     }
     listens {
-      ServerRouter.RATE_REQUEST -> REQUEST
+      ServerRouter.RATE_REQUEST -> REQUEST per (str/concat "ip-" (default @payload.ip ""))
     }
   }
 
@@ -332,6 +350,9 @@ orbital HttpServerOrbital {
     config {
       clientDir: @config.clientDir
       clientAnchor: @config.clientAnchor
+      authIssuer: @config.authIssuer
+      authApp: @config.authApp
+      googleClientId: @config.googleClientId
       authDeclaration: @config.authDeclaration
     }
     listens {
@@ -359,6 +380,16 @@ orbital HttpServerOrbital {
 
 
   trait ServerBearer = Bearer.traits.BearerVerifier {
+    listens {
+      ApiKeys.API_KEY_VERIFIED -> API_KEY_VERIFIED per (str/concat "bv-" (default @payload.requestId 0))
+      ApiKeys.API_KEY_REFUSED -> API_KEY_REFUSED per (str/concat "bv-" (default @payload.requestId 0))
+      ServerRouter.BEARER_VERIFY -> BEARER_VERIFY per (str/concat "bv-" (default @payload.requestId 0))
+      ServerBinding.BEARER_VERIFY -> BEARER_VERIFY per (str/concat "bv-" (default @payload.requestId 0))
+      ServerBearerKeys.BEARER_KEYS_GIVEN -> BEARER_KEYS_GIVEN per @payload.key
+    }
+  }
+
+  trait ServerBearerKeys = Bearer.traits.BearerKeys {
     config {
       issuerFromEnv: true
       jwksPath: @config.keysPath
@@ -366,10 +397,7 @@ orbital HttpServerOrbital {
       jwksMethod: @config.keysMethod
     }
     listens {
-      ApiKeys.API_KEY_VERIFIED -> API_KEY_VERIFIED
-      ApiKeys.API_KEY_REFUSED -> API_KEY_REFUSED
-      ServerRouter.BEARER_VERIFY -> BEARER_VERIFY
-      ServerBinding.BEARER_VERIFY -> BEARER_VERIFY
+      ServerBearer.BEARER_KEYS_ASK -> BEARER_KEYS_ASK
       BearerX509.X509_PARSED -> X509_PARSED
       BearerX509.X509_REFUSED -> X509_REFUSED
       BearerHttp.HTTP_REPLIED -> JWKS_RAW
@@ -391,7 +419,7 @@ orbital HttpServerOrbital {
       serverName: @config.keysHost
     }
     listens {
-      ServerBearer.BV_GET -> HTTP_SEND
+      ServerBearerKeys.BV_GET -> HTTP_SEND
       BearerHttpFrame.FRAME_EVENT -> HC_FRAME_EVENT
       BearerHttpFrame.FRAME_DRAINED -> HC_DRAINED
       BearerHttpFrame.FRAME_FAILED -> HC_FRAME_FAILED
@@ -400,24 +428,24 @@ orbital HttpServerOrbital {
 
   trait BearerX509 = X509.traits.X509Parse {
     listens {
-      ServerBearer.X509_PARSE -> X509_PARSE
+      ServerBearerKeys.X509_PARSE -> X509_PARSE
     }
   }
 
   trait ApiKeys = KeyVerifier.traits.ApiKeyVerifier {
     listens {
-      ServerBearer.VERIFY_KEY -> VERIFY_KEY
+      ServerBearer.VERIFY_KEY -> VERIFY_KEY per (str/concat "key-" (default @payload.requestId 0))
     }
   }
 
   trait StreamTicketer = Ticket.traits.StreamTicketer {
     listens {
-      ServerRouter.STREAM_OPEN_REQUESTED -> TAKE_TICKET
-      ServerRouter.MINT_REQUESTED -> MINT_TICKET
-      TicketMint.TOKEN_MINTED -> TOKEN_MINTED
-      TicketMint.TOKEN_REFUSED -> TOKEN_REFUSED
-      TicketTake.TOKEN_RESOLVED -> TOKEN_RESOLVED
-      TicketTake.TOKEN_REFUSED -> TOKEN_REFUSED
+      ServerRouter.STREAM_OPEN_REQUESTED -> TAKE_TICKET per (str/concat "take-" @payload.ticket)
+      ServerRouter.MINT_REQUESTED -> MINT_TICKET per (str/concat "mint-" (default @payload.requestId 0))
+      TicketMint.TOKEN_MINTED -> TOKEN_MINTED per @payload.key
+      TicketMint.TOKEN_REFUSED -> TOKEN_REFUSED per @payload.key
+      TicketTake.TOKEN_RESOLVED -> TOKEN_RESOLVED per @payload.key
+      TicketTake.TOKEN_REFUSED -> TOKEN_REFUSED per @payload.key
     }
   }
 
@@ -445,5 +473,5 @@ orbital HttpServerOrbital {
     }
   }
 
-  page http { host: @config.host, port: @config.port, path: "/", origin: @config.origin, originFromEnv: @config.originFromEnv } as Api -> BootGuard, BootCreds, BootCheck, Http1Listener, Http1, ServerPolicy, ServerRateLimiter, ServerRouterFront, ServerRouter, ServerRouterTicket, ServerDispatch, ServerStatic, ServerCompress, CompressPolicy, CompressGzip, CompressBrotli, StreamTicketer, TicketMint, TicketTake, ServerSse, ServerLiveFeed, ServerBearer, ServerBinding, ApiKeys, BearerX509, BearerHttp, BearerHttpFrame
+  page http { host: @config.host, port: @config.port, path: "/", origin: @config.origin, originFromEnv: @config.originFromEnv } as Api -> BootGuard, BootCreds, BootCheck, Http1Listener, Http1, ServerPolicy, ServerRateLimiter, ServerRouterFront, ServerRouter, ServerRouterTicket, ServerDispatch, ServerStatic, ServerCompress, CompressPolicy, CompressGzip, CompressBrotli, StreamTicketer, TicketMint, TicketTake, ServerSse, ServerLiveFeed, ServerBearer, ServerBearerKeys, ServerBinding, ApiKeys, BearerX509, BearerHttp, BearerHttpFrame
 }

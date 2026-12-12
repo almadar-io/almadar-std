@@ -311,6 +311,122 @@
           }
         }
       ]
+    },
+    {
+      "id": "a-signed-out-reviewer-decides-because-review-link-updates-are-open-to-anyone",
+      "note": "EXEC-FIELD-4: a signed-in issuer's mint writes the link; the reviewer, a signed-out viewer in their own session, decides on it, which `@update anyone` on ReviewLink opens.",
+      "now": 1700000000000,
+      "defaults": [
+        "LinkResolve"
+      ],
+      "steps": [
+        {
+          "trait": "LinkMint",
+          "from": "drawing",
+          "event": "TOKEN_DRAWN",
+          "session": "issuer",
+          "identity": {
+            "id": "u1",
+            "role": "member"
+          },
+          "entity": {
+            "key": "asset-1",
+            "fields": [
+              {
+                "name": "targetId",
+                "value": "asset-1"
+              },
+              {
+                "name": "status",
+                "value": "open"
+              }
+            ],
+            "ttlMs": 0
+          },
+          "payload": {
+            "value": "tok"
+          },
+          "expect": {
+            "fired": true,
+            "effects": [
+              {
+                "type": "persist",
+                "status": "executed",
+                "arg0": "create"
+              }
+            ]
+          }
+        },
+        {
+          "trait": "ReviewLinkGuest",
+          "from": "open",
+          "event": "APPROVE",
+          "session": "reviewer",
+          "entity": {
+            "openHash": "1a7674eb4ee78df7e1ac439a93c3fa8e3c945784d4dec9fd8e3011738b2f1d62",
+            "pendingTargetId": "asset-1",
+            "viewOpen": true,
+            "draftName": "Ana Novak"
+          },
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "effects": [
+              {
+                "type": "persist",
+                "status": "executed",
+                "arg0": "update",
+                "arg1": "ReviewLink"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-signed-out-viewer-may-not-mint-a-link-its-create-is-not-open-to-anyone",
+      "note": "ReviewLink states `@create (!= @user.role \"anonymous\")`, not `anyone`. The atom alone only expects its [identity] entity, so it keeps no roster and EXEC-FIELD-4's own refusal does not apply: the predicate refuses the signed-out viewer's create, the persist fails denied and no link is saved.",
+      "now": 1700000000000,
+      "steps": [
+        {
+          "trait": "LinkMint",
+          "from": "drawing",
+          "event": "TOKEN_DRAWN",
+          "session": "reviewer",
+          "entity": {
+            "key": "asset-1",
+            "fields": [
+              {
+                "name": "targetId",
+                "value": "asset-1"
+              },
+              {
+                "name": "status",
+                "value": "open"
+              }
+            ],
+            "ttlMs": 0
+          },
+          "payload": {
+            "value": "tok"
+          },
+          "expect": {
+            "fired": true,
+            "effects": [
+              {
+                "type": "persist",
+                "status": "failed",
+                "arg0": "create",
+                "error": "@Create denied: the declared access policy for `ReviewLink` rejected this row",
+                "code": "denied"
+              }
+            ],
+            "emitCounts": {
+              "TOKEN_SAVED": 0
+            }
+          }
+        }
+      ]
     }
   ]
 }

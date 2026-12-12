@@ -1,6 +1,7 @@
 app std-agent-assistant [
   locales: [en, ar, sl],
   version: "2.0.0",
+  kernel: { "guest": [spawn] },
   description: "std-agent-assistant — an in-app assistant that operates the running app for the signed-in user. Each section's floating button opens it in a side panel docked beside the page (std-panel-launcher; a side sheet on small screens), where the conversation shows every step the assistant takes live as it works; /assistant is the same conversation as a full page, in the app's own shell (pass `appName` and `navItems`); past conversations and what the assistant remembers open in place from its toolbar (Back returns to the chat), on either surface. One request flows down a chain of std agent atoms on the bus: the conversation (std-agent-session) SENDs → CONVERSE → std-agent-context bounds it → std-agent-memory adds what it recalls → std-agent-tool-loop answers it through std-llm's tool loop, firing only the inputs and reading only the entities its `tools` allow, as the signed-in user → ASSISTANT_REPLIED goes back to the conversation, to memory (remembered) and to std-agent-trace (the run record). A tool declared `confirm: true` (`{ event: …, roles: […], confirm: true }`) runs only after the person presses Confirm on the card the conversation shows above its input; Cancel tells the assistant no (AssistantChatKeeper relays the answer to the loop, as it does SEND). By default the tools are the program's own declarations: every `-> external` input (its @description is the tool text) and a read over every persisted entity that declares who reads it (`@read`, or an `@read none` waiver), so composing building blocks composes the assistant's abilities. Any section's page gets the assistant with two traits, `XAssistant = AgentSession.traits.AgentConversation` and a std-panel-launcher dock: the conversation speaks the ASSISTANT_* contract from any orbital, so the assistant needs no per-section wiring. Import the orbital once per app: `orbital Assistant = Agent.orbitals.AgentAssistantOrbital { config { instructions: \"…\" } }`. The conversation, memory and run records live in AgentRecordsOrbital; retarget them onto your own owner-scoped entities (`ownerId` a relation to your [identity] roster, with @read/@create) with `entities { AgentMessage: …, AgentMemory: …, AgentRun: …, AgentChat: … }`. The conversation is kept across pages and reloads (each person's most recently used conversation is the current one);",
   net: { "api.openai.com:443": [tcp], "openrouter.ai:443": [tcp] },
 ]
@@ -147,9 +148,9 @@ orbital AgentAssistantOrbital {
       @label "What a memory keeps"
       @description "exchange keeps what the person asked and what the assistant answered; request keeps only what the person asked, so a similar later request recalls the topic and not an old answer to repeat."
       @tier "policy"
-    links : [AgentLink] = [{ label: (i18n/t "runHistory"), href: "/assistant/runs" }]
+    links : [AgentLink] = []
       @label "Links above the conversation"
-      @description "Related pages, e.g. the assistant's run history."
+      @description "Related pages, e.g. the assistant's run history. None by default: a link names a page of the composing app, so a composer that holds the run-history page adds it here."
       @tier "presentation"
     appName : string = (i18n/t "assistant")
       @label "App name in the assistant page's header"
@@ -254,20 +255,12 @@ orbital AgentAssistantOrbital {
       AssistantThread.REQUEST_CONTEXT -> COMPACT
       *.ASSISTANT_EPHEMERAL_SEND -> COMPACT
       AssistantLlm.LLM_SUMMARIZE_RESULT -> ContextSummarized
-      AssistantLlm.LLM_FAILED -> ContextSummarizeFailed
+      AssistantLlm.LLM_FAILED -> ContextSummarizeFailed when (= ?key "agent-context")
       AssistantLlm.LLM_USAGE_REPORTED -> UsageReported
-      ContextSummarized {
-        summary : string!
-        keyPoints : [string]!
-      }
-      ContextSummarizeFailed {
-        code : string
-        message : string!
-      }
     }
   }
 
-  trait AssistantContextView = Context.traits.AgentContextView -> AgentContextWindow {
+  trait AssistantContextView = Context.traits.AgentContextView -> AgentAssistant {
     listens {
       AssistantContext.CONTEXT_NOTICE -> CONTEXT_NOTICE
     }
@@ -410,15 +403,6 @@ orbital AgentAssistantOrbital {
       *.ASSISTANT_MEMORIES_REQUESTED -> LIST
       AssistantLlm.LLM_EMBED_RESULT -> MemoryEmbedded
       AssistantLlm.LLM_FAILED -> MemoryEmbedFailed
-      MemoryEmbedded {
-        embeddings : [[number]]
-        key : string
-      }
-      MemoryEmbedFailed {
-        code : string
-        message : string!
-        key : string
-      }
     }
   }
 
@@ -431,15 +415,6 @@ orbital AgentAssistantOrbital {
       AssistantMemory.RECALLED -> ExchangeRecalled
       AssistantLlm.LLM_EMBED_RESULT -> MemoryEmbedded
       AssistantLlm.LLM_FAILED -> MemoryEmbedFailed
-      MemoryEmbedded {
-        embeddings : [[number]]
-        key : string
-      }
-      MemoryEmbedFailed {
-        code : string
-        message : string!
-        key : string
-      }
     }
   }
 
@@ -476,25 +451,6 @@ orbital AgentAssistantOrbital {
       AssistantLlm.LLM_CALL_TOOLS_RESULT -> ToolsReplied
       AssistantLlm.LLM_FAILED -> ToolsFailed
       AssistantLlm.LLM_CANCELLED -> ToolsCancelled
-      ToolsRequested {
-        session : string!
-        calls : [ToolCall]!
-      }
-      ToolsStep {
-        activity : AgentActivity!
-      }
-      ToolsReplied {
-        reply : string!
-        steps : [AgentActivity]!
-        usage : AgentUsage!
-      }
-      ToolsFailed {
-        code : string
-        message : string!
-      }
-      ToolsCancelled {
-        key : string!
-      }
     }
   }
 
@@ -542,24 +498,29 @@ orbital AgentRecordsOrbital {
 
   entity AgentRun [persistent: agentRuns] {
     @create none "A program that holds these rows signs no one in, so any visitor may create them."
-    @read (or (= @user.roster false) (!= @user.role "anonymous"))
+    @read (or (= @user.roster false) (= (object/get @entity ownerId) @user.id))
     id : string!
+    ownerId : @user!
   }
   entity AgentMessage [persistent: agentMessages] {
     @create none "A program that holds these rows signs no one in, so any visitor may create them."
-    @read (or (= @user.roster false) (!= @user.role "anonymous"))
+    @read (or (= @user.roster false) (= (object/get @entity ownerId) @user.id))
     id : string!
+    ownerId : @user!
   }
   entity AgentMemory [persistent: agentMemories] {
     @create none "A program that holds these rows signs no one in, so any visitor may create them."
-    @read (or (= @user.roster false) (!= @user.role "anonymous"))
+    @read (or (= @user.roster false) (= (object/get @entity ownerId) @user.id))
     id : string!
+    ownerId : @user!
   }
   entity AgentChat [persistent: agentChats] {
     @create none "A program that holds these rows signs no one in, so any visitor may create them."
-    @read (or (= @user.roster false) (!= @user.role "anonymous"))
+    @read (or (= @user.roster false) (= (object/get @entity ownerId) @user.id))
+    @update (or (= @user.roster false) (= (object/get @entity ownerId) @user.id))
+    @delete (or (= @user.roster false) (= (object/get @entity ownerId) @user.id))
     id : string!
-    ownerId : string!
+    ownerId : @user!
     title : string = ""
     startedAt : instant
     lastActiveAt : instant!

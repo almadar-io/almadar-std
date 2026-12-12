@@ -80,11 +80,11 @@ orbital LogShipOrbital {
         (os/getenv "ORB_BOX" { key: "box" emit: { success: SHIP_BOX, failure: SHIP_BOX_UNREAD } })
         (os/read-file (str/concat @config.dir @config.stateFile) { emit: { success: SHIP_STATE_READ, failure: SHIP_STATE_MISSING } })
       SHIP_BOX -> ready
-        (set @entity.box (default ?value ""))
+        (set @entity.box (default ?value.value ""))
         (emit SHIP_PASS {})
       SHIP_BOX_UNREAD -> ready
       SHIP_STATE_READ -> ready
-        (set @entity.shipped (default (json/parse (default (bytes/to-string ?data) "{}") LogShipped) {}))
+        (set @entity.shipped (default (json/parse (default (bytes/to-string ?value.data) "{}") LogShipped) {}))
         (set @entity.ready true)
         (emit SHIP_PASS {})
       SHIP_STATE_MISSING -> ready
@@ -97,7 +97,7 @@ orbital LogShipOrbital {
         (os/glob (str/concat @config.dir "*/*.jsonl") { emit: { success: SHIP_GLOBBED, failure: SHIP_UNGLOBBED } })
       SHIP_PASS -> ready when (not (and @entity.ready (not @entity.shipping) (not @entity.cleaning) (!= @entity.box "")))
       SHIP_GLOBBED -> ready
-        (set @entity.files (array/sort (array/filter (array/map ?paths (fn p (let ((ps (str/split @p "/"))) (str/join (array/slice @ps (math/max 0 (- (array/len @ps) 2))) "/"))))
+        (set @entity.files (array/sort (array/filter (array/map ?value.paths (fn p (let ((ps (str/split @p "/"))) (str/join (array/slice @ps (math/max 0 (- (array/len @ps) 2))) "/"))))
           (fn rel (and (= (array/len (str/split @rel "/")) 2) (!= (time/parse (str/replace (default (array/nth (str/split @rel "/") 1) "") ".jsonl" "")) null))))))
         (emit SHIP_FILE { index: 0 })
       SHIP_UNGLOBBED -> ready
@@ -116,16 +116,16 @@ orbital LogShipOrbital {
         (when (= (array/len @entity.problems) 0) (set @entity.lastError ""))
         (when (!= @entity.cleanedDay (time/format @now "YYYY-MM-DD")) (emit SHIP_CLEAN { token: "" }))
       SHIP_OPENED -> ready
-        (set @entity.fd ?fd)
-        (os/seek ?fd @entity.offset "set" { emit: { success: SHIP_SOUGHT, failure: SHIP_FILE_FAILED } })
+        (set @entity.fd ?value.fd)
+        (os/seek ?value.fd @entity.offset "set" { emit: { success: SHIP_SOUGHT, failure: SHIP_FILE_FAILED } })
       SHIP_SOUGHT -> ready
         (os/read @entity.fd @config.pieceBytes { emit: { success: SHIP_READ, failure: SHIP_FILE_FAILED } })
-      SHIP_READ -> ready when (= (bytes/length ?data) 0)
+      SHIP_READ -> ready when (= (bytes/length ?value.data) 0)
         (emit SHIP_FILE_DONE {})
-      SHIP_READ -> ready when (> (bytes/length ?data) 0)
-        (set @entity.length (bytes/length ?data))
-        (set @entity.last (or ?eof (< (bytes/length ?data) @config.pieceBytes)))
-        (let ((rel (default (array/nth @entity.files @entity.index) "")) (gz (as (gzip/compress ?data) LogShipBytes)))
+      SHIP_READ -> ready when (> (bytes/length ?value.data) 0)
+        (set @entity.length (bytes/length ?value.data))
+        (set @entity.last (or ?value.eof (< (bytes/length ?value.data) @config.pieceBytes)))
+        (let ((rel (default (array/nth @entity.files @entity.index) "")) (gz (as (gzip/compress ?value.data) LogShipBytes)))
           (if (= @gz null)
             (do
               (set @entity.problems (array/append @entity.problems (str/concat @rel ": gzip failed")))
@@ -228,27 +228,27 @@ orbital LogShipOrbital {
       }
         @description "An operator reads whether log shipping is current at /api/hooks/log-ship; verified is the kernel's constant-time check of x-fleet-key against the ORB_FLEET_KEY credential."
         @synonyms "log shipping status, is log shipping current, log archive status"
-      SHIP_BOX { value : string }
+      SHIP_BOX { value : { value : string }! }
         @tier "internal"
       SHIP_BOX_UNREAD { error : string, kind : string, key : string }
         @tier "internal"
-      SHIP_STATE_READ { data : bytes! }
+      SHIP_STATE_READ { value : { data : bytes! }! }
         @tier "internal"
       SHIP_STATE_MISSING { error : string, kind : string }
         @tier "internal"
-      SHIP_GLOBBED { paths : [string]! }
+      SHIP_GLOBBED { value : { paths : [string]! }! }
         @tier "internal"
       SHIP_UNGLOBBED { error : string!, kind : string }
         @tier "internal"
-      SHIP_OPENED { fd : number! }
+      SHIP_OPENED { value : { fd : number! }! }
         @tier "internal"
-      SHIP_SOUGHT { offset : number }
+      SHIP_SOUGHT { value : { offset : number }! }
         @tier "internal"
-      SHIP_READ { data : bytes!, eof : boolean! }
+      SHIP_READ { value : { data : bytes!  eof : boolean! }! }
         @tier "internal"
       SHIP_FILE_FAILED { error : string!, kind : string }
         @tier "internal"
-      SHIP_STATE_WRITTEN { bytes : number }
+      SHIP_STATE_WRITTEN { value : { bytes : number }! }
         @tier "internal"
       SHIP_STATE_UNWRITTEN { error : string!, kind : string }
         @tier "internal"

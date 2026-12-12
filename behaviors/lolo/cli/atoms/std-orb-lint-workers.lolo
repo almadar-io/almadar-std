@@ -49,7 +49,7 @@ orbital OrbLintWorkersOrbital {
     }
   }
 
-  trait OrbLintWorkers -> OrbLintWorkersRun [optimistic] {
+  trait OrbLintWorkers -> OrbLintWorkersRun {
     initial: ready
 
     state ready {
@@ -65,7 +65,7 @@ orbital OrbLintWorkersOrbital {
     state locating {
       INIT -> locating
       LW_CWD -> scanning
-        (emit LW_SCAN { cwd: @payload.path })
+        (emit LW_SCAN { cwd: @payload.value.path })
       LW_FAILED -> ready
         (emit LINT_INPUT_UNREAD { file: @entity.file, error: (default @payload.error "the working directory could not be read") })
     }
@@ -93,11 +93,11 @@ orbital OrbLintWorkersOrbital {
         (emit LW_OPEN_NEXT { i: (+ @payload.i 1) })
       LW_OPEN_NEXT -> running when (>= @payload.i (array/len @config.workers))
       LW_RESOLVED -> running
-        (program/open @payload.result { grants: @config.grants, program: true } { key: (str/concat "open-" (default @payload.key "")) emit: { success: LW_OPENED, failure: LW_FAILED } })
+        (program/open @payload.value { grants: @config.grants, program: true } { key: (str/concat "open-" (default @payload.key "")) emit: { success: LW_OPENED, failure: LW_FAILED } })
       LW_OPENED -> running
-        (set @entity.guests (array/append @entity.guests @payload.result.guest))
-        (program/live { kind: "guest", guest: @payload.result.guest } { key: (str/concat "lint-worker-live-" @payload.result.guest) emit: { onMessage: LW_GUEST_EVENT, failure: LW_FAILED } })
-        (program/dispatch "Worker.WORKER_GO" { file: @entity.file, packs: @entity.packs, coreRoot: @entity.coreRoot, stdRoot: @entity.stdRoot } { guest: @payload.result.guest key: (str/concat "lint-worker-go-" @payload.result.guest) emit: { success: LW_DISPATCHED, failure: LW_FAILED } })
+        (set @entity.guests (array/append @entity.guests @payload.value.guest))
+        (program/live { kind: "guest", guest: @payload.value.guest } { key: (str/concat "lint-worker-live-" @payload.value.guest) emit: { onMessage: LW_GUEST_EVENT, failure: LW_FAILED } })
+        (program/dispatch "Worker.WORKER_GO" { file: @entity.file, packs: @entity.packs, coreRoot: @entity.coreRoot, stdRoot: @entity.stdRoot } { guest: @payload.value.guest key: (str/concat "lint-worker-go-" @payload.value.guest) emit: { success: LW_DISPATCHED, failure: LW_FAILED } })
       LW_DISPATCHED -> running
       LW_GUEST_EVENT -> running when (not (array/some (default @payload.emitted []) (fn e (= (object/get @e "event" "") "WORKER_DONE"))))
       LW_GUEST_EVENT -> running when (array/some (default @payload.emitted []) (fn e (= (object/get @e "event" "") "WORKER_DONE")))
@@ -145,13 +145,13 @@ orbital OrbLintWorkersOrbital {
       LW_SETTLE { }
         @description "Internal: a worker answered; settle when all have."
         @tier "internal"
-      LW_CWD { path : string! }
+      LW_CWD { value : { path : string! }! }
         @description "Internal: the working directory, resolved."
         @tier "internal"
-      LW_RESOLVED { result : SExpr!, key : string }
+      LW_RESOLVED { value : SExpr!, key : string }
         @description "Internal: a worker program, resolved."
         @tier "internal"
-      LW_OPENED { result : LwOpened! }
+      LW_OPENED { value : LwOpened! }
         @description "Internal: a worker's guest session is open."
         @tier "internal"
       LW_DISPATCHED { key : string }

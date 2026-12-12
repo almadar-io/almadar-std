@@ -30,6 +30,7 @@ export const OPERATOR_CATEGORIES = [
   'std-csv',
   'std-time',
   'std-format',
+  'std-entity',
   'std-i18n',
   'std-prob',
   'std-os',
@@ -264,6 +265,7 @@ export const STD_MODULES = [
   'time',
   'validate',
   'format',
+  'entity',
   'i18n',
   'prob',
   'os',
@@ -327,6 +329,7 @@ export const STD_OPERATOR_CATEGORIES = [
   'std-time',
   'std-validate',
   'std-format',
+  'std-entity',
   'std-i18n',
   'std-prob',
   'std-os',
@@ -407,7 +410,7 @@ export type OperatorTypeRef =
   /** The constraint "a record": a struct, a `Map K V` or an entity row. Only valid as a variable `bound`. */
   | { kind: 'record' }
   /** A function type: a lambda parameter `(T) -> U`, or the value of `fn`. */
-  | { kind: 'fn'; params: OperatorTypeRef[]; returns: OperatorTypeRef }
+  | { kind: 'fn'; params: OperatorTypeRef[]; returns: OperatorTypeRef; exact?: boolean }
   /** An argument naming a field of record variable `of` (a dot path through nested records). */
   /** `value`: the type every field the key names must have (`array/groupBy`'s key is text). */
   | { kind: 'keyOf'; of: string; value?: OperatorTypeRef }
@@ -423,6 +426,21 @@ export type OperatorTypeRef =
   | { kind: 'shape' }
   /** A structural fold's childResults over the record `of` (the call's shape): every field of `of` declared the shape, a list of it or a map of it, with the shape replaced by `result`. */
   | { kind: 'childrenOf'; of: string; result: string };
+
+/** The failure answers an effect's `emit.failure` can carry; each names one shape in the kernel's emit contract. */
+export type OperatorFailureName =
+  | 'os'
+  | 'tab'
+  | 'model'
+  | 'host'
+  | 'host-keyed'
+  | 'identity'
+  | 'kind'
+  | 'camera'
+  | 'credential-admin'
+  | 'persist'
+  | 'fetch'
+  | 'substrate';
 
 /**
  * Effect-specific metadata (Schema v2).
@@ -468,6 +486,8 @@ export interface OperatorEffectMeta {
   events?: OperatorTypeRef;
   /** What the effect puts onto the bus when called with no `onMessage` route, where that differs from `produces`. */
   unrouted?: OperatorTypeRef;
+  /** The answer the effect puts onto the bus when it fails (`emit.failure`), by the name of its shape. */
+  failure?: OperatorFailureName;
   /** Effect-specific config keys and their declared types. */
   config?: Record<string, OperatorTypeRef>;
 }
@@ -483,6 +503,12 @@ export const OPERATOR_VISUAL_FORMS = [
 
 export type OperatorVisualForm = (typeof OPERATOR_VISUAL_FORMS)[number];
 
+/** An operand that names a credential: `operand` is the index in the call form, the operator name at 0; with `whenKeyForm` it is one only when the literal at that other operand is `literal`. */
+export interface CredentialSlotMeta {
+  operand: number;
+  whenKeyForm?: { operand: number; literal: string };
+}
+
 export interface StdOperatorMeta extends OperatorMeta {
   /** The std module this operator belongs to */
   module: StdModule;
@@ -494,6 +520,8 @@ export interface StdOperatorMeta extends OperatorMeta {
     optional?: boolean;
     defaultValue?: unknown;
   }[];
+  /** The orb release each option first exists in, keyed `<param>/<key>[/<key>…]` (E1, `ORB_X_OPERATOR_OPTION_NEWER`). */
+  optionSince?: Record<string, string>;
   /** Example usage */
   example?: string;
   exampleSource?: 'module';
@@ -516,12 +544,16 @@ export interface StdOperatorMeta extends OperatorMeta {
   pure?: true;
   /** The answer also follows from the viewer's locale and the program's message catalogs (the `i18n/*` readers). */
   readsLocale?: true;
+  /** Two evaluations inside one dispatch can differ: the operator draws entropy (the `prob/*` stream, sealed-entropy random draws, signing that salts). `@now` and `time/*` read the dispatch's one stamp and do not. */
+  drawsEntropy?: true;
   /**
    * Position of the argument naming the target entity (0-indexed), on a data
    * effect: the effect runs where that entity's rows live, so a `runsOn: server`
    * data effect on a client-resident entity runs on the client.
    */
   entityArgPosition?: number;
+  /** The operands that take a credential the kernel resolves itself (EXEC-SECRET); pinned to the kernel's `CREDENTIAL_OPERATORS` by the `runs_on_drift` test. */
+  credentialSlots?: CredentialSlotMeta[];
   /** The regex (shared dialect) a value must match: the one definition a `validate/<semantic type>` operator reads; owned by @almadar/core `SEMANTIC_STRING_PATTERNS`. */
   pattern?: string;
   /** Compile-time operator (resolved during .lolo lowering, not at runtime) */

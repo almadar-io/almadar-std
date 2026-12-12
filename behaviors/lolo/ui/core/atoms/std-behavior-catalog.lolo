@@ -1,7 +1,7 @@
 app std-behavior-catalog [
   version: "1.5.0",
   locales: [en, ar, sl],
-  description: "std-behavior-catalog — two traits: BehaviorCatalogData lists, searches, selects and emits (no UI), BehaviorCatalog is the cards view that draws from the data trait's CATALOG_SHOWN and sends the person's actions back through CATALOG_SEARCH, CATALOG_PICK, CATALOG_TOGGLE, CATALOG_DESCRIBE and CATALOG_RETRY (a page that only needs the data composes just BehaviorCatalogData). Browse the installed behaviors under the `scope` registry folders (`behavior/catalog`), search them by meaning (a plain listing carries no vectors and a host never attaches them, so a search refuses with a toast naming that unless the rows it lists carry a description vector, which only std-catalog-vectors attaches; a search lists the current topic's registry folder, or the whole scope, embeds the query with std-llm (LLM_EMBED) and ranks by cosine similarity to each behavior's description; results under `minScore` drop out), open one's knobs and events (`behavior/describe`), and pick one: PICKED { behavior, trait, value } carries the behavior name, its first trait as a value ready to bind, and the whole behavior as a value ready to embed or store. With `pick: toggle` each card carries an on/off switch instead: TOGGLED { behavior, checked, topic, value } per change, and SELECTION { behaviors } seeds which are on. After listing it emits CATALOG_TOPICS { topics } (each package and topic once, with its count), and SCOPE { paths } replaces the scope knob's registry folders at run time (the catalog lists them again; a SCOPE naming exactly the folders it already lists, in the same order, and carrying no fingerprints or the same ones, is ignored and reads nothing; fingerprints are one opaque string per folder that changes when the folder's files do), With prefetch, listing (the start, CATALOG_LOAD or a SCOPE) lists every behavior once and announces the whole tree as CATALOG_TREE, so opening a topic reads nothing. TOPIC { package, topic } narrows the rows and search results to that topic (an empty topic lists everything). Pick for block libraries, plugin pickers, plugin on/off settings and any page that lets users choose a building block.",
+  description: "std-behavior-catalog — two traits: BehaviorCatalogData lists, searches, selects and emits (no UI), BehaviorCatalog is the cards view that draws from the data trait's CATALOG_SHOWN and sends the person's actions back through CATALOG_SEARCH, CATALOG_PICK, CATALOG_TOGGLE, CATALOG_DESCRIBE and CATALOG_RETRY (a page that only needs the data composes just BehaviorCatalogData). Browse the installed behaviors under the `scope` registry folders (`behavior/catalog`), search them by meaning (a plain listing carries no vectors and a host never attaches them, so a search asks std-catalog-vectors for the current topic's registry folder, or the whole scope, with its vectors (CATALOG_VECTORS_ASK answered by CATALOG_VECTORS_ROWS or CATALOG_VECTORS_REFUSED, wired by the composer), embeds the query with std-llm (LLM_EMBED) and has std-catalog-rank rank the rows by cosine similarity to each behavior's description; results under `minScore` drop out, and a refusal shows as a toast), open one's knobs and events (`behavior/describe`), and pick one: PICKED { behavior, trait, value } carries the behavior name, its first trait as a value ready to bind, and the whole behavior as a value ready to embed or store. With `pick: toggle` each card carries an on/off switch instead: TOGGLED { behavior, checked, topic, value } per change, and SELECTION { behaviors } seeds which are on. After listing it emits CATALOG_TOPICS { topics } (each package and topic once, with its count), and SCOPE { paths } replaces the scope knob's registry folders at run time (the catalog lists them again; a SCOPE naming exactly the folders it already lists, in the same order, and carrying no fingerprints or the same ones, is ignored and reads nothing; fingerprints are one opaque string per folder that changes when the folder's files do), With prefetch, listing (the start, CATALOG_LOAD or a SCOPE) lists every behavior once and announces the whole tree as CATALOG_TREE, so opening a topic reads nothing. TOPIC { package, topic } narrows the rows and search results to that topic (an empty topic lists everything). Pick for block libraries, plugin pickers, plugin on/off settings and any page that lets users choose a building block.",
   net: { "openrouter.ai:443": [tcp] },
 ]
 ;; @capabilities "browse installed behaviors, search behaviors by meaning, describe a behavior's knobs and events, pick a behavior to bind"
@@ -16,6 +16,16 @@ type BehaviorCatalogHit = {
   traits : [trait]
   value : behavior!
   vectors : Map string [number]
+}
+type BehaviorCatalogRankedHit = {
+  behavior : string!
+  package : string!
+  description : string!
+  topic : string!
+  level : string!
+  traits : [trait]
+  value : behavior!
+  score : number!
 }
 type BehaviorCatalogRow = {
   behavior : string!
@@ -67,6 +77,8 @@ uses Frame from "std/behaviors/std-http-frame"
 
 uses Delay from "std/behaviors/std-delay"
 
+uses Rank from "std/behaviors/std-catalog-rank"
+
 orbital BehaviorCatalogOrbital {
 
   entity BehaviorCatalogView [runtime, shared] {
@@ -95,6 +107,12 @@ orbital BehaviorCatalogOrbital {
       CatEmbedRequest.HTTP_RESULT -> LLM_EMBED_WIRE_RESULT
       CatEmbedRequest.HTTP_REQUEST_FAILED -> LLM_EMBED_WIRE_FAILED
       CatEmbedRequest.HTTP_REQUEST_REFUSED -> LLM_EMBED_WIRE_REFUSED
+    }
+  }
+
+  trait CatRank = Rank.traits.CatalogRank {
+    listens {
+      BehaviorCatalogData.CAT_RANK -> CATALOG_RANK
     }
   }
 
@@ -189,18 +207,18 @@ orbital BehaviorCatalogOrbital {
     state loading {
       SCOPE -> loading when (and (or (!= ?paths @entity.paths) (and (object/has @payload fingerprints) (!= ?fingerprints @entity.fingerprints))) (not @config.prefetch))
         (set @entity.paths ?paths)
-        (set @entity.fingerprints (if (object/has @payload fingerprints) ?fingerprints []))
+        (set @entity.fingerprints (default ?fingerprints []))
         (set @entity.status loading)
         (set @entity.loadingMessage "Loading the catalog")
         (emit CATALOG_SHOWN {})
-        (behavior/catalog { paths: ?paths } { emit: { success: LISTED, failure: LIST_FAILED } })
+        (behavior/catalog { paths: ?paths } { key: "behavior-catalog-list", emit: { success: LISTED, failure: LIST_FAILED } })
       SCOPE -> loading when (and (or (!= ?paths @entity.paths) (and (object/has @payload fingerprints) (!= ?fingerprints @entity.fingerprints))) @config.prefetch)
         (set @entity.paths ?paths)
-        (set @entity.fingerprints (if (object/has @payload fingerprints) ?fingerprints []))
+        (set @entity.fingerprints (default ?fingerprints []))
         (set @entity.status loading)
         (set @entity.loadingMessage "Loading the catalog")
         (emit CATALOG_SHOWN {})
-        (behavior/catalog { paths: ?paths } { traits: false emit: { success: LISTED, failure: LIST_FAILED } })
+        (behavior/catalog { paths: ?paths } { traits: false key: "behavior-catalog-list", emit: { success: LISTED, failure: LIST_FAILED } })
       INIT -> loading when (and @config.loadOnInit @config.prefetch)
         (set @entity.topicPackage @config.startPackage)
         (set @entity.topic @config.startTopic)
@@ -209,6 +227,7 @@ orbital BehaviorCatalogOrbital {
         (emit CATALOG_SHOWN {})
         (behavior/catalog { paths: (if (> (array/len @entity.paths) 0) @entity.paths @config.scope) } {
           traits: false
+          key: "behavior-catalog-list"
           emit: { success: LISTED, failure: LIST_FAILED }
         })
       INIT -> loading when (and @config.loadOnInit (not @config.prefetch))
@@ -218,6 +237,7 @@ orbital BehaviorCatalogOrbital {
         (set @entity.loadingMessage "Loading the catalog")
         (emit CATALOG_SHOWN {})
         (behavior/catalog { paths: (if (> (array/len @entity.paths) 0) @entity.paths @config.scope) } {
+          key: "behavior-catalog-list"
           emit: { success: LISTED, failure: LIST_FAILED }
         })
       INIT -> loading when (not @config.loadOnInit)
@@ -233,6 +253,7 @@ orbital BehaviorCatalogOrbital {
         (emit CATALOG_SHOWN {})
         (behavior/catalog { paths: (if (> (array/len @entity.paths) 0) @entity.paths @config.scope) } {
           traits: false
+          key: "behavior-catalog-list"
           emit: { success: LISTED, failure: LIST_FAILED }
         })
       CATALOG_LOAD -> loading when (not @config.prefetch)
@@ -242,6 +263,7 @@ orbital BehaviorCatalogOrbital {
         (set @entity.loadingMessage "Loading the catalog")
         (emit CATALOG_SHOWN {})
         (behavior/catalog { paths: (if (> (array/len @entity.paths) 0) @entity.paths @config.scope) } {
+          key: "behavior-catalog-list"
           emit: { success: LISTED, failure: LIST_FAILED }
         })
       SELECTION -> loading
@@ -252,13 +274,13 @@ orbital BehaviorCatalogOrbital {
         (set @entity.topicPackage ?package)
         (set @entity.topic ?topic)
       LISTED -> ready
-        (set @entity.entries ?result)
-        (set @entity.rows (array/map (array/filter ?result (fn e (or (= @entity.topic "") (and (= @e.package @entity.topicPackage) (= @e.topic @entity.topic))))) (fn e { behavior: @e.behavior, package: @e.package, description: @e.description, topic: @e.topic, level: @e.level, score: 0, trait: (array/first (default @e.traits [])), value: @e.value })))
+        (set @entity.entries ?value)
+        (set @entity.rows (array/map (array/filter ?value (fn e (or (= @entity.topic "") (and (= @e.package @entity.topicPackage) (= @e.topic @entity.topic))))) (fn e { behavior: @e.behavior, package: @e.package, description: @e.description, topic: @e.topic, level: @e.level, score: 0, trait: (array/first (default @e.traits [])), value: @e.value })))
         (set @entity.status ready)
         (emit CATALOG_SETTLED {})
-        (set @entity.topics (array/map (array/unique (array/map ?result (fn e { package: @e.package, topic: @e.topic }))) (fn t { package: @t.package, topic: @t.topic, count: (array/count ?result (fn e (and (= @e.package @t.package) (= @e.topic @t.topic)))) })))
+        (set @entity.topics (array/map (array/unique (array/map ?value (fn e { package: @e.package, topic: @e.topic }))) (fn t { package: @t.package, topic: @t.topic, count: (array/count ?value (fn e (and (= @e.package @t.package) (= @e.topic @t.topic)))) })))
         (emit CATALOG_TOPICS { topics: @entity.topics })
-        (when @config.prefetch (emit CATALOG_TREE { data: (array/map ?result (fn e { package: @e.package, topic: @e.topic, behavior: @e.behavior, kind: @e.level, value: @e.value })) }))
+        (when @config.prefetch (emit CATALOG_TREE { data: (array/map ?value (fn e { package: @e.package, topic: @e.topic, behavior: @e.behavior, kind: @e.level, value: @e.value })) }))
         (emit CATALOG_SHOWN {})
       LIST_FAILED -> failed
         (set @entity.error ?error)
@@ -270,18 +292,18 @@ orbital BehaviorCatalogOrbital {
     state ready {
       SCOPE -> loading when (and (or (!= ?paths @entity.paths) (and (object/has @payload fingerprints) (!= ?fingerprints @entity.fingerprints))) (not @config.prefetch))
         (set @entity.paths ?paths)
-        (set @entity.fingerprints (if (object/has @payload fingerprints) ?fingerprints []))
+        (set @entity.fingerprints (default ?fingerprints []))
         (set @entity.status loading)
         (set @entity.loadingMessage "Loading the catalog")
         (emit CATALOG_SHOWN {})
-        (behavior/catalog { paths: ?paths } { emit: { success: LISTED, failure: LIST_FAILED } })
+        (behavior/catalog { paths: ?paths } { key: "behavior-catalog-list", emit: { success: LISTED, failure: LIST_FAILED } })
       SCOPE -> loading when (and (or (!= ?paths @entity.paths) (and (object/has @payload fingerprints) (!= ?fingerprints @entity.fingerprints))) @config.prefetch)
         (set @entity.paths ?paths)
-        (set @entity.fingerprints (if (object/has @payload fingerprints) ?fingerprints []))
+        (set @entity.fingerprints (default ?fingerprints []))
         (set @entity.status loading)
         (set @entity.loadingMessage "Loading the catalog")
         (emit CATALOG_SHOWN {})
-        (behavior/catalog { paths: ?paths } { traits: false emit: { success: LISTED, failure: LIST_FAILED } })
+        (behavior/catalog { paths: ?paths } { traits: false key: "behavior-catalog-list", emit: { success: LISTED, failure: LIST_FAILED } })
       INIT -> ready
         (emit CATALOG_TOPICS { topics: @entity.topics })
         (emit CATALOG_SHOWN {})
@@ -298,9 +320,7 @@ orbital BehaviorCatalogOrbital {
       SEARCH -> searching when (!= ?searchTerm "")
         (set @entity.query ?searchTerm)
         (set @entity.status searching)
-        (behavior/catalog { paths: (if (= @entity.topic "") (if (> (array/len @entity.paths) 0) @entity.paths @config.scope) (let ((inTopic (array/find @entity.entries (fn e (and (= @e.package @entity.topicPackage) (= @e.topic @entity.topic)))))) (if (= @inTopic null) (if (> (array/len @entity.paths) 0) @entity.paths @config.scope) [(str/concat (default (array/first (str/split @inTopic.behavior "/")) "") "/" @entity.topic)]))) } {
-          emit: { success: SEARCH_LISTED, failure: SEARCH_LIST_FAILED }
-        })
+        (emit CATALOG_VECTORS_ASK { exposure: [], traits: true, paths: (if (= @entity.topic "") (if (> (array/len @entity.paths) 0) @entity.paths @config.scope) (let ((inTopic (array/find @entity.entries (fn e (and (= @e.package @entity.topicPackage) (= @e.topic @entity.topic)))))) (if (= @inTopic null) (if (> (array/len @entity.paths) 0) @entity.paths @config.scope) [(str/concat (default (array/first (str/split @inTopic.behavior "/")) "") "/" @entity.topic)]))) })
       PICK -> ready
         (emit PICKED { behavior: ?behavior, description: (default ?description ""), trait: (default ?trait ""), value: ?value })
       TOGGLE -> ready when ?checked
@@ -325,44 +345,47 @@ orbital BehaviorCatalogOrbital {
     state searching {
       SCOPE -> loading when (and (or (!= ?paths @entity.paths) (and (object/has @payload fingerprints) (!= ?fingerprints @entity.fingerprints))) (not @config.prefetch))
         (set @entity.paths ?paths)
-        (set @entity.fingerprints (if (object/has @payload fingerprints) ?fingerprints []))
+        (set @entity.fingerprints (default ?fingerprints []))
         (set @entity.status loading)
         (set @entity.loadingMessage "Loading the catalog")
         (emit CATALOG_SHOWN {})
-        (behavior/catalog { paths: ?paths } { emit: { success: LISTED, failure: LIST_FAILED } })
+        (behavior/catalog { paths: ?paths } { key: "behavior-catalog-list", emit: { success: LISTED, failure: LIST_FAILED } })
       SCOPE -> loading when (and (or (!= ?paths @entity.paths) (and (object/has @payload fingerprints) (!= ?fingerprints @entity.fingerprints))) @config.prefetch)
         (set @entity.paths ?paths)
-        (set @entity.fingerprints (if (object/has @payload fingerprints) ?fingerprints []))
+        (set @entity.fingerprints (default ?fingerprints []))
         (set @entity.status loading)
         (set @entity.loadingMessage "Loading the catalog")
         (emit CATALOG_SHOWN {})
-        (behavior/catalog { paths: ?paths } { traits: false emit: { success: LISTED, failure: LIST_FAILED } })
-      SEARCH_LISTED -> ready when (> (array/len (array/filter ?result (fn e (not (object/has (default @e.vectors {}) description))))) 0)
-        (set @entity.error "The listed behaviors carry no embedding vectors: a plain behavior/catalog listing has none, and a search needs rows from std-catalog-vectors")
-        (set @entity.status ready)
-        (emit CATALOG_SETTLED {})
-        (render-ui toast { type: alert, variant: error, message: (i18n/t "searchNoVectors") })
-        (emit CATALOG_SHOWN {})
-      SEARCH_LISTED -> searching when (= (array/len (array/filter ?result (fn e (not (object/has (default @e.vectors {}) description))))) 0)
-        (set @entity.searchHits ?result)
+        (behavior/catalog { paths: ?paths } { traits: false key: "behavior-catalog-list", emit: { success: LISTED, failure: LIST_FAILED } })
+      CATALOG_VECTORS_ROWS -> searching
+        (set @entity.searchHits (array/filter ?rows (fn e (or (= @entity.topic "") (and (= @e.package @entity.topicPackage) (= @e.topic @entity.topic))))))
         (emit LLM_EMBED { texts: (array/prepend [] @entity.query) })
-      SEARCH_LIST_FAILED -> ready
-        (set @entity.error ?error)
+      CATALOG_VECTORS_REFUSED -> ready
+        (set @entity.error ?detail)
         (set @entity.status ready)
         (emit CATALOG_SETTLED {})
-        (render-ui toast { type: alert, variant: error, message: (str/concat "Search failed: " ?error) })
+        (render-ui toast { type: alert, variant: error, message: (str/concat "Search failed: " ?detail) })
         (emit CATALOG_SHOWN {})
       INIT -> loading
         (set @entity.status loading)
         (set @entity.loadingMessage "Loading the catalog")
         (emit CATALOG_SHOWN {})
         (behavior/catalog { paths: (if (> (array/len @entity.paths) 0) @entity.paths @config.scope) } {
+          key: "behavior-catalog-list"
           emit: { success: LISTED, failure: LIST_FAILED }
         })
-      EMBEDDED -> ready when (> (array/len ?embeddings) 0)
-        (set @entity.rows (array/sort (array/flatten (array/map @entity.searchHits (fn e (let ((c (let ((vs (default @e.vectors {}))) (if (object/has @vs description) (array/cosine (object/get @vs description) (array/first ?embeddings)) 0)))) (if (== @c null) [] (if (and (>= @c @config.minScore) (or (= @entity.topic "") (and (= @e.package @entity.topicPackage) (= @e.topic @entity.topic)))) [{ behavior: @e.behavior, package: @e.package, description: @e.description, topic: @e.topic, level: @e.level, score: (default @c 0), trait: (array/first (default @e.traits [])), value: @e.value }] [])))))) score desc))
+      EMBEDDED -> searching when (> (array/len ?embeddings) 0)
+        (emit CAT_RANK { rows: @entity.searchHits, queryVector: (array/first ?embeddings), minScore: @config.minScore })
+      CAT_RANKED -> ready
+        (set @entity.rows (array/map ?rows (fn e { behavior: @e.behavior, package: @e.package, description: @e.description, topic: @e.topic, level: @e.level, score: @e.score, trait: (array/first (default @e.traits [])), value: @e.value })))
         (set @entity.status ready)
         (emit CATALOG_SETTLED {})
+        (emit CATALOG_SHOWN {})
+      CAT_RANK_REFUSED -> ready
+        (set @entity.error ?detail)
+        (set @entity.status ready)
+        (emit CATALOG_SETTLED {})
+        (render-ui toast { type: alert, variant: error, message: (str/concat "Search failed: " ?detail) })
         (emit CATALOG_SHOWN {})
       EMBEDDED -> ready when (= (array/len ?embeddings) 0)
         (set @entity.error "The model returned no embedding")
@@ -381,27 +404,28 @@ orbital BehaviorCatalogOrbital {
     state describing {
       SCOPE -> loading when (and (or (!= ?paths @entity.paths) (and (object/has @payload fingerprints) (!= ?fingerprints @entity.fingerprints))) (not @config.prefetch))
         (set @entity.paths ?paths)
-        (set @entity.fingerprints (if (object/has @payload fingerprints) ?fingerprints []))
+        (set @entity.fingerprints (default ?fingerprints []))
         (set @entity.status loading)
         (set @entity.loadingMessage "Loading the catalog")
         (emit CATALOG_SHOWN {})
-        (behavior/catalog { paths: ?paths } { emit: { success: LISTED, failure: LIST_FAILED } })
+        (behavior/catalog { paths: ?paths } { key: "behavior-catalog-list", emit: { success: LISTED, failure: LIST_FAILED } })
       SCOPE -> loading when (and (or (!= ?paths @entity.paths) (and (object/has @payload fingerprints) (!= ?fingerprints @entity.fingerprints))) @config.prefetch)
         (set @entity.paths ?paths)
-        (set @entity.fingerprints (if (object/has @payload fingerprints) ?fingerprints []))
+        (set @entity.fingerprints (default ?fingerprints []))
         (set @entity.status loading)
         (set @entity.loadingMessage "Loading the catalog")
         (emit CATALOG_SHOWN {})
-        (behavior/catalog { paths: ?paths } { traits: false emit: { success: LISTED, failure: LIST_FAILED } })
+        (behavior/catalog { paths: ?paths } { traits: false key: "behavior-catalog-list", emit: { success: LISTED, failure: LIST_FAILED } })
       INIT -> loading
         (set @entity.status loading)
         (set @entity.loadingMessage "Loading the catalog")
         (emit CATALOG_SHOWN {})
         (behavior/catalog { paths: (if (> (array/len @entity.paths) 0) @entity.paths @config.scope) } {
+          key: "behavior-catalog-list"
           emit: { success: LISTED, failure: LIST_FAILED }
         })
       DESCRIBED -> ready
-        (set @entity.knobs (object/get ?result knobs []))
+        (set @entity.knobs (object/get ?value knobs []))
         (set @entity.status ready)
         (emit CATALOG_SETTLED {})
         (emit CATALOG_SHOWN {})
@@ -417,18 +441,18 @@ orbital BehaviorCatalogOrbital {
     state failed {
       SCOPE -> loading when (not @config.prefetch)
         (set @entity.paths ?paths)
-        (set @entity.fingerprints (if (object/has @payload fingerprints) ?fingerprints []))
+        (set @entity.fingerprints (default ?fingerprints []))
         (set @entity.status loading)
         (set @entity.loadingMessage "Loading the catalog")
         (emit CATALOG_SHOWN {})
-        (behavior/catalog { paths: ?paths } { emit: { success: LISTED, failure: LIST_FAILED } })
+        (behavior/catalog { paths: ?paths } { key: "behavior-catalog-list", emit: { success: LISTED, failure: LIST_FAILED } })
       SCOPE -> loading when @config.prefetch
         (set @entity.paths ?paths)
-        (set @entity.fingerprints (if (object/has @payload fingerprints) ?fingerprints []))
+        (set @entity.fingerprints (default ?fingerprints []))
         (set @entity.status loading)
         (set @entity.loadingMessage "Loading the catalog")
         (emit CATALOG_SHOWN {})
-        (behavior/catalog { paths: ?paths } { traits: false emit: { success: LISTED, failure: LIST_FAILED } })
+        (behavior/catalog { paths: ?paths } { traits: false key: "behavior-catalog-list", emit: { success: LISTED, failure: LIST_FAILED } })
       INIT -> failed
         (emit CATALOG_SHOWN {})
       RETRY -> loading
@@ -436,6 +460,7 @@ orbital BehaviorCatalogOrbital {
         (set @entity.loadingMessage "Loading the catalog")
         (emit CATALOG_SHOWN {})
         (behavior/catalog { paths: (if (> (array/len @entity.paths) 0) @entity.paths @config.scope) } {
+          key: "behavior-catalog-list"
           emit: { success: LISTED, failure: LIST_FAILED }
         })
     }
@@ -445,13 +470,13 @@ orbital BehaviorCatalogOrbital {
         behavior : string!
         description : string
         trait : trait
-        value : behavior
+        value : behavior?
       }
       TOGGLED -> external {
         behavior : string!
         checked : boolean!
         topic : string!
-        value : behavior
+        value : behavior?
       }
       CATALOG_SHOWN
       CATALOG_SETTLED
@@ -469,19 +494,24 @@ orbital BehaviorCatalogOrbital {
         @synonyms "catalog topics, behavior categories, topic counts"
         @tier "primary"
       LISTED {
-        result : [BehaviorCatalogHit]!
+        value : [BehaviorCatalogHit]!
       }
       LIST_FAILED {
         error : string!
       }
-      SEARCH_LISTED {
-        result : [BehaviorCatalogHit]!
+      CATALOG_VECTORS_ASK -> external {
+        paths : [string]!
+        exposure : [string]!
+        traits : boolean!
       }
-        @description "behavior/catalog with vectors over the search's folder."
+        @description "Ask std-catalog-vectors for the search's folder with its description vectors; its CATALOG_VECTORS_ROWS or CATALOG_VECTORS_REFUSED answers."
         @tier "internal"
-      SEARCH_LIST_FAILED {
-        error : string!
+      CAT_RANK {
+        rows : [BehaviorCatalogHit]!
+        queryVector : [number]!
+        minScore : number!
       }
+        @description "Internal: ask std-catalog-rank to rank the search's rows against the query's vector."
         @tier "internal"
       LLM_EMBED -> external {
         texts : [string]!
@@ -489,7 +519,7 @@ orbital BehaviorCatalogOrbital {
         @description "Ask std-llm to embed the search query."
         @tier "internal"
       DESCRIBED {
-        result : BehaviorCatalogDescription!
+        value : BehaviorCatalogDescription!
       }
       DESCRIBE_FAILED {
         error : string!
@@ -504,6 +534,25 @@ orbital BehaviorCatalogOrbital {
       BehaviorCatalog.CATALOG_RETRY -> RETRY
       BehaviorCatalogLlm.LLM_EMBED_RESULT -> EMBEDDED
       BehaviorCatalogLlm.LLM_FAILED -> SEARCH_FAILED
+      CatRank.CATALOG_RANKED -> CAT_RANKED
+      CatRank.CATALOG_RANK_REFUSED -> CAT_RANK_REFUSED
+      CAT_RANKED {
+        rows : [BehaviorCatalogRankedHit]!
+      }
+      CAT_RANK_REFUSED {
+        code : string!
+        detail : string!
+      }
+      CATALOG_VECTORS_ROWS {
+        rows : [BehaviorCatalogHit]!
+        model : string!
+      }
+        @description "std-catalog-vectors' answer to the search's ask: the folder's behaviors with their vectors."
+      CATALOG_VECTORS_REFUSED {
+        code : string!
+        detail : string!
+      }
+        @description "std-catalog-vectors' refusal of the search's ask."
       EMBEDDED {
         embeddings : [[number]]!
       }
@@ -724,16 +773,16 @@ orbital BehaviorCatalogOrbital {
         @tier "internal"
       CATALOG_PICK {
         behavior : string!
-        description : string
-        trait : string
-        value : behavior
+        description : string?
+        trait : string?
+        value : behavior?
       }
         @tier "internal"
       CATALOG_TOGGLE {
         behavior : string!
         checked : boolean!
-        topic : string
-        value : behavior
+        topic : string?
+        value : behavior?
       }
         @tier "internal"
       CATALOG_DESCRIBE {
@@ -770,5 +819,5 @@ orbital BehaviorCatalogOrbital {
     }
   }
 
-  page "/behavior-catalog" as BehaviorCatalogPage -> BehaviorCatalogData, BehaviorCatalog, BehaviorCatalogLlm, CatEmbedWait, CatEmbedRequest, CatEmbedRequestDelay, CatEmbedRequestDeadline, CatEmbedHttp, CatEmbedHttpFrame
+  page "/behavior-catalog" as BehaviorCatalogPage -> BehaviorCatalogData, BehaviorCatalog, BehaviorCatalogLlm, CatRank, CatEmbedWait, CatEmbedRequest, CatEmbedRequestDelay, CatEmbedRequestDeadline, CatEmbedHttp, CatEmbedHttpFrame
 }

@@ -72,7 +72,7 @@ orbital TransitionVectorsOrbital {
         (set @entity.packagePrefixes ?prefixes)
         (behavior/packages { key: "packages" emit: { success: TV_PACKAGES, failure: TV_PACKAGES_FAILED } })
       TV_PACKAGES -> idle
-        (emit TV_INDEX { roots: (array/map (array/filter ?result (fn q (array/includes @entity.packagePrefixes @q.prefix))) (fn p (str/concat (if (str/endsWith @p.root "/") (str/slice @p.root 0 (- (str/len @p.root) 1)) @p.root) "/behaviors/lolo"))), rebuild: @entity.rebuildPackages })
+        (emit TV_INDEX { roots: (array/map (array/filter ?value (fn q (array/includes @entity.packagePrefixes @q.prefix))) (fn p (str/concat (if (str/endsWith @p.root "/") (str/slice @p.root 0 (- (str/len @p.root) 1)) @p.root) "/behaviors/lolo"))), rebuild: @entity.rebuildPackages })
       TV_PACKAGES_FAILED -> idle
         (emit TV_REFUSED { code: "TV_PACKAGES_UNREAD", detail: (default ?error "") })
       TV_INDEX -> loading when (not ?rebuild)
@@ -90,10 +90,10 @@ orbital TransitionVectorsOrbital {
 
     state loading {
       INIT -> idle
-      TV_CACHE_READ -> sourcing when (let ((c (json/parse (default (bytes/to-string ?data) "") TvCache))) (and (!= @c null) (= (object/get @c "roots" []) @entity.roots)))
-        (set @entity.entries (let ((c (json/parse (default (bytes/to-string ?data) "") TvCache))) (if (= @c null) [] @c.entries)))
+      TV_CACHE_READ -> sourcing when (let ((c (json/parse (default (bytes/to-string ?value.data) "") TvCache))) (and (!= @c null) (= (object/get @c "roots" []) @entity.roots)))
+        (set @entity.entries (let ((c (json/parse (default (bytes/to-string ?value.data) "") TvCache))) (if (= @c null) [] @c.entries)))
         (emit TV_SOURCES { paths: [] })
-      TV_CACHE_READ -> listing when (let ((c (json/parse (default (bytes/to-string ?data) "") TvCache))) (or (= @c null) (!= (object/get @c "roots" []) @entity.roots)))
+      TV_CACHE_READ -> listing when (let ((c (json/parse (default (bytes/to-string ?value.data) "") TvCache))) (or (= @c null) (!= (object/get @c "roots" []) @entity.roots)))
         (emit TV_LIST { stage: "list", argv: (array/concat @config.listArgs @entity.roots) })
       TV_CACHE_MISSING -> listing
         (emit TV_LIST { stage: "list", argv: (array/concat @config.listArgs @entity.roots) })
@@ -121,7 +121,7 @@ orbital TransitionVectorsOrbital {
     state reading {
       INIT -> idle
       TV_FILE_READ -> reading
-        (emit TV_OUTLINE { key: (default (array/nth @entity.files @entity.cursor) ""), path: (default (array/nth @entity.files @entity.cursor) ""), text: (default (bytes/to-string ?data) "") })
+        (emit TV_OUTLINE { key: (default (array/nth @entity.files @entity.cursor) ""), path: (default (array/nth @entity.files @entity.cursor) ""), text: (default (bytes/to-string ?value.data) "") })
       TV_FILE_FAILED -> reading
         (emit TV_STEP { })
       TRANSITIONS -> reading when (= ?key (default (array/nth @entity.files @entity.cursor) ""))
@@ -187,7 +187,7 @@ orbital TransitionVectorsOrbital {
         (set @entity.packagePrefixes ?prefixes)
         (behavior/packages { key: "packages" emit: { success: TV_PACKAGES, failure: TV_PACKAGES_FAILED } })
       TV_PACKAGES -> ready
-        (emit TV_INDEX { roots: (array/map (array/filter ?result (fn q (array/includes @entity.packagePrefixes @q.prefix))) (fn p (str/concat (if (str/endsWith @p.root "/") (str/slice @p.root 0 (- (str/len @p.root) 1)) @p.root) "/behaviors/lolo"))), rebuild: @entity.rebuildPackages })
+        (emit TV_INDEX { roots: (array/map (array/filter ?value (fn q (array/includes @entity.packagePrefixes @q.prefix))) (fn p (str/concat (if (str/endsWith @p.root "/") (str/slice @p.root 0 (- (str/len @p.root) 1)) @p.root) "/behaviors/lolo"))), rebuild: @entity.rebuildPackages })
       TV_PACKAGES_FAILED -> ready
         (emit TV_REFUSED { code: "TV_PACKAGES_UNREAD", detail: (default ?error "") })
       TV_INDEX -> loading when (not ?rebuild)
@@ -247,7 +247,7 @@ orbital TransitionVectorsOrbital {
         @tier "internal"
       TV_INDEX -> internal { roots : [string]!  rebuild : boolean! }
         @tier "internal"
-      TV_PACKAGES -> internal { result : [TvPackage]! }
+      TV_PACKAGES -> internal { value : [TvPackage]! }
         @tier "internal"
       TV_PACKAGES_FAILED -> internal { error : string }
         @tier "internal"
@@ -256,7 +256,7 @@ orbital TransitionVectorsOrbital {
       TV_NEXT -> internal { }
         @tier "internal"
       TV_CACHE_READ -> internal {
-        data : bytes!
+        value : { data : bytes! }!
       }
         @tier "internal"
       TV_CACHE_MISSING -> internal {
@@ -270,7 +270,7 @@ orbital TransitionVectorsOrbital {
       }
         @tier "internal"
       TV_FILE_READ -> internal {
-        data : bytes!
+        value : { data : bytes! }!
       }
         @tier "internal"
       TV_FILE_FAILED -> internal {

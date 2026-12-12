@@ -1,5 +1,5 @@
 
-  trait LoloSource -> LoloSourceRun [optimistic] {
+  trait LoloSource -> LoloSourceRun {
     initial: ready
 
     config {
@@ -31,10 +31,10 @@
         (emit SOURCE_RENDER_FAILED { error: "a render is already in progress" })
       SRC_TABLE_FAILED -> ready
         (emit SOURCE_RENDER_FAILED { error: (str/concat "the operator table is not readable: " (default @payload.error "")) })
-      SRC_STD -> ready when (= (let ((man (json/parse (default (bytes/to-string @payload.data) "") SrcManifest))) (if (= @man null) "" (let ((lang (object/get @man "orbLanguage"))) (if (= @lang null) "" (default (object/get @lang "operators") ""))))) "")
+      SRC_STD -> ready when (= (let ((man (json/parse (default (bytes/to-string @payload.value.data) "") SrcManifest))) (if (= @man null) "" (let ((lang (object/get @man "orbLanguage"))) (if (= @lang null) "" (default (object/get @lang "operators") ""))))) "")
         (emit SOURCE_RENDER_FAILED { error: "the installed @almadar/std declares no orbLanguage operators" })
-      SRC_STD -> table when (!= (let ((man (json/parse (default (bytes/to-string @payload.data) "") SrcManifest))) (if (= @man null) "" (let ((lang (object/get @man "orbLanguage"))) (if (= @lang null) "" (default (object/get @lang "operators") ""))))) "")
-        (os/read-file { anchor: "cwd" path: (str/concat "node_modules/@almadar/std/" (let ((man (json/parse (default (bytes/to-string @payload.data) "") SrcManifest))) (if (= @man null) "" (let ((lang (object/get @man "orbLanguage"))) (if (= @lang null) "" (default (object/get @lang "operators") "")))))) } { key: "operators" emit: { success: SRC_OPERATORS, failure: SRC_TABLE_FAILED } })
+      SRC_STD -> table when (!= (let ((man (json/parse (default (bytes/to-string @payload.value.data) "") SrcManifest))) (if (= @man null) "" (let ((lang (object/get @man "orbLanguage"))) (if (= @lang null) "" (default (object/get @lang "operators") ""))))) "")
+        (os/read-file { anchor: "cwd" path: (str/concat "node_modules/@almadar/std/" (let ((man (json/parse (default (bytes/to-string @payload.value.data) "") SrcManifest))) (if (= @man null) "" (let ((lang (object/get @man "orbLanguage"))) (if (= @lang null) "" (default (object/get @lang "operators") "")))))) } { key: "operators" emit: { success: SRC_OPERATORS, failure: SRC_TABLE_FAILED } })
     }
 
     state table {
@@ -43,13 +43,13 @@
         (emit SOURCE_RENDER_FAILED { error: "a render is already in progress" })
       SRC_TABLE_FAILED -> ready
         (emit SOURCE_RENDER_FAILED { error: (str/concat "the operator table is not readable: " (default @payload.error "")) })
-      SRC_OPERATORS -> ready when (= (json/parse (default (bytes/to-string @payload.data) "") SrcOperatorTable) null)
+      SRC_OPERATORS -> ready when (= (json/parse (default (bytes/to-string @payload.value.data) "") SrcOperatorTable) null)
         (emit SOURCE_RENDER_FAILED { error: "the operator table is not valid JSON" })
-      SRC_OPERATORS -> reading when (and (!= (json/parse (default (bytes/to-string @payload.data) "") SrcOperatorTable) null) @entity.typed)
-        (set @entity.operatorNames (let ((tbl (json/parse (default (bytes/to-string @payload.data) "") SrcOperatorTable))) (default (object/keys (object/get @tbl "operators")) [])))
+      SRC_OPERATORS -> reading when (and (!= (json/parse (default (bytes/to-string @payload.value.data) "") SrcOperatorTable) null) @entity.typed)
+        (set @entity.operatorNames (let ((tbl (json/parse (default (bytes/to-string @payload.value.data) "") SrcOperatorTable))) (default (object/keys (object/get @tbl "operators")) [])))
         (program/read @entity.source { inspect: true, path: @entity.path } { emit: { success: LOLO_INSPECTED, failure: LOLO_READ_FAILED } })
-      SRC_OPERATORS -> reading when (and (!= (json/parse (default (bytes/to-string @payload.data) "") SrcOperatorTable) null) (not @entity.typed))
-        (set @entity.operatorNames (let ((tbl (json/parse (default (bytes/to-string @payload.data) "") SrcOperatorTable))) (default (object/keys (object/get @tbl "operators")) [])))
+      SRC_OPERATORS -> reading when (and (!= (json/parse (default (bytes/to-string @payload.value.data) "") SrcOperatorTable) null) (not @entity.typed))
+        (set @entity.operatorNames (let ((tbl (json/parse (default (bytes/to-string @payload.value.data) "") SrcOperatorTable))) (default (object/keys (object/get @tbl "operators")) [])))
         (program/read @entity.source { emit: { success: LOLO_READ, failure: LOLO_READ_FAILED } })
     }
 
@@ -59,23 +59,23 @@
         (emit SOURCE_RENDER_FAILED { error: "a render is already in progress" })
       LOLO_READ_FAILED -> ready
         (emit SOURCE_RENDER_FAILED { error: (default @payload.error "the source could not be read") })
-      LOLO_READ -> rendering when (not (array/some (object/get @payload.result "orbitals") (fn co (array/some (object/get @co "traits") (fn ct (!= (object/get @ct "ref" null) null))))))
-        (set @entity.program @payload.result)
+      LOLO_READ -> rendering when (not (array/some (object/get @payload.value "orbitals") (fn co (array/some (object/get @co "traits") (fn ct (!= (object/get @ct "ref" null) null))))))
+        (set @entity.program @payload.value)
         (emit SRC_PREPARE { })
-      LOLO_READ -> reading when (and (array/some (object/get @payload.result "orbitals") (fn co (array/some (object/get @co "traits") (fn ct (!= (object/get @ct "ref" null) null))))) (!= @entity.path ""))
+      LOLO_READ -> reading when (and (array/some (object/get @payload.value "orbitals") (fn co (array/some (object/get @co "traits") (fn ct (!= (object/get @ct "ref" null) null))))) (!= @entity.path ""))
         (program/read @entity.source { resolve: true, text: false, path: @entity.path } { emit: { success: LOLO_RESOLVED, failure: LOLO_READ_FAILED } })
-      LOLO_READ -> ready when (and (array/some (object/get @payload.result "orbitals") (fn co (array/some (object/get @co "traits") (fn ct (!= (object/get @ct "ref" null) null))))) (= @entity.path ""))
+      LOLO_READ -> ready when (and (array/some (object/get @payload.value "orbitals") (fn co (array/some (object/get @co "traits") (fn ct (!= (object/get @ct "ref" null) null))))) (= @entity.path ""))
         (emit SOURCE_RENDER_FAILED { error: "a program that composes behaviors renders from its composed program, which needs the source's absolute path" })
       LOLO_RESOLVED -> rendering
-        (set @entity.program @payload.result.program)
+        (set @entity.program @payload.value.program)
         (emit SRC_PREPARE { })
       LOLO_INSPECTED -> rendering
-        (set @entity.program (if (array/some (object/get @payload.result.authoredProgram "orbitals") (fn co (array/some (object/get @co "traits") (fn ct (!= (object/get @ct "ref" null) null))))) @payload.result.program @payload.result.authoredProgram))
-        (set @entity.types @payload.result.types)
-        (set @entity.expected @payload.result.expected)
-        (set @entity.narrowed (default @payload.result.narrowed []))
-        (set @entity.boxed (default @payload.result.boxed {}))
-        (set @entity.models @payload.result.models)
+        (set @entity.program (if (array/some (object/get @payload.value.authoredProgram "orbitals") (fn co (array/some (object/get @co "traits") (fn ct (!= (object/get @ct "ref" null) null))))) @payload.value.program @payload.value.authoredProgram))
+        (set @entity.types @payload.value.types)
+        (set @entity.expected @payload.value.expected)
+        (set @entity.narrowed (default @payload.value.narrowed []))
+        (set @entity.boxed (default @payload.value.boxed {}))
+        (set @entity.models @payload.value.models)
         (emit SRC_PREPARE { })
     }
 
@@ -127,22 +127,22 @@
       LOLO_TO_SOURCE -> input { source : string!  path : string?  orbitals : [string]? }
         @description "Render this .lolo program text as native code. With the absolute path of the file the reader also answers the checker's type of every node, which typed targets need. orbitals names the orbitals of the program to render (all when absent); a name the program does not have fails the render."
         @synonyms "lolo to source, show as code"
-      SRC_STD { data : bytes! }
+      SRC_STD { value : { data : bytes! }! }
         @description "Internal: the installed @almadar/std manifest."
         @tier "internal"
-      SRC_OPERATORS { data : bytes! }
+      SRC_OPERATORS { value : { data : bytes! }! }
         @description "Internal: the installed operator table."
         @tier "internal"
       SRC_TABLE_FAILED { error : string }
         @description "Internal: a table file could not be read."
         @tier "internal"
-      LOLO_READ { result : SrcProgram! }
+      LOLO_READ { value : SrcProgram! }
         @description "Internal: the program read by program/read."
         @tier "internal"
-      LOLO_RESOLVED { result : SrcResolved! }
+      LOLO_RESOLVED { value : SrcResolved! }
         @description "Internal: the composed program, read by program/read with resolve, of a program that composes behaviors."
         @tier "internal"
-      LOLO_INSPECTED { result : SrcInspect! }
+      LOLO_INSPECTED { value : SrcInspect! }
         @description "Internal: the program and its types read by program/read with inspect."
         @tier "internal"
       LOLO_READ_FAILED { error : string }

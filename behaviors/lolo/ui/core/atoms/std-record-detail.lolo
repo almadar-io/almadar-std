@@ -20,13 +20,27 @@ orbital RecordItemOrbital {
   type RecordValue = string | number | boolean | [RecordValue?] | Map string RecordValue?
   type RecordRow = Map string RecordValue?
 
+  type IncludeRows = Event { rows : [RecordItem]! } "The fetched rows, handed to the relation includes the app composes (std-relation-include)."
+
+
+  type RowsIncluded = Event { rows : [RecordItem]! } "The fetched rows with their related rows attached; the last include of the chain answers it."
+
+
   type RecordItemLoaded = Event { data : RecordItem!, totalCount : number } "Fired when the single record finishes loading; payload.data holds the record. totalCount is accepted so a fetch emitter shared with collection atoms still validates."
 
+
+  type RecordItemLoadedFetched = Event { data : RecordItem!, totalCount : number } "Internal: the rows as the store read them, before any relation is attached."
+
   type RecordItemSlugLoaded = Event { data : [RecordItem]!, totalCount : number } "Fired when a slug-routed record finishes loading. The fetch filters on the slug field, so the payload is a collection — (array/first ?data) is the record, and an empty array means no record matches the address."
+
+
+  type RecordItemSlugLoadedFetched = Event { data : [RecordItem]!, totalCount : number } "Internal: the rows as the store read them, before any relation is attached."
 
   type RecordItemLoadFailed = Event { error : string, code : string } "Fired when the record fails to load; drives the error state so a failed load shows an alert with a retry instead of an empty page."
 
   entity RecordItem [runtime] {
+    fetchedTotal : number @intrinsic @description "Scratch: the unsliced total of the rows being passed through the relation includes." = 0
+    includeFor : string @intrinsic @description "Scratch: the load whose rows are passing through the relation includes." = ""
     id : string!
     name : string! @description "The record's title or identifier." @synonyms "title, label, heading" @mock "Brand guidelines v2, Welcome checklist, Quarterly planning pack, Supplier agreement, Launch retrospective, Onboarding handbook"
     description : string @description "A textual explanation or summary of the record." @synonyms "summary, details, notes" @mock "Latest approved version for the whole team, Steps every new colleague completes in the first week, Targets and owners for the coming quarter, Signed terms with the main supplier, What went well and what to change next time"
@@ -35,7 +49,7 @@ orbital RecordItemOrbital {
     content : string @description "The record's rich-text body as HTML, edited in place by the document look." @synonyms "body, text, document, article body" = ""
     coverUrl : string @intrinsic @description "The document look's cover/hero image URL, stamped from the loaded row's coverField." = ""
     iconName : string @intrinsic @description "The document look's icon name, stamped from the loaded row's iconField." = ""
-    loadedRow : RecordRow @intrinsic @description "The full row exactly as last fetched (relations hydrated when config.include asks). The details drawer binds it, and hosts that need it (e.g. a settings modal) stash it from RecordItemLoaded — the document panel itself takes only scalar props and emits scalar payloads ({ id, title })." = {}
+    loadedRow : RecordRow @intrinsic @description "The full row exactly as last fetched (relations attached when config.relationsIncluded passes the load through std-relation-include). The details drawer binds it, and hosts that need it (e.g. a settings modal) stash it from RecordItemLoaded — the document panel itself takes only scalar props and emits scalar payloads ({ id, title })." = {}
     openTab : string @intrinsic @description "The id of the tab the surface was opened at (INIT tab); empty = the first tab." = ""
     openDraft : string @intrinsic @description "Set from the navigate payload when the surface was opened on a record that was JUST minted blank; read once the row loads to decide whether the document body opens authoring (draft) or read-only. Absent on a refresh or a normal open, so the draft entry never repeats." @synonyms "new document, just created, draft open" = ""
     createdAt : string
@@ -56,9 +70,8 @@ orbital RecordItemOrbital {
         (set @entity.openDraft (default ?draft ""))
         (set @entity.openTab (default ?tab ""))
         (fetch RecordItem {
-          emit: { failure: RecordItemLoadFailed, success: RecordItemLoaded }
+          emit: { failure: RecordItemLoadFailed, success: RecordItemLoadedFetched }
           id: ?id
-          include: @config.include
         })
         (render-ui main @config.loadingContent)
       ;; Slug-routed open (/things/:slug): no id on the payload, so fetch by
@@ -70,9 +83,8 @@ orbital RecordItemOrbital {
         (set @entity.openTab (default ?tab ""))
         (fetch RecordItem {
           limit: @config.maxRows
-          filter: (= (object/get @entity @config.slugField) ?slug)
-          emit: { failure: RecordItemLoadFailed, success: RecordItemSlugLoaded }
-          include: @config.include
+          filter: (and (validate/required @config.slugField) (= (object/get @entity @config.slugField) ?slug))
+          emit: { failure: RecordItemLoadFailed, success: RecordItemSlugLoadedFetched }
         })
         (render-ui main @config.loadingContent)
       ;; Fallback: an init-opened surface whose INIT carried neither key —
@@ -83,9 +95,8 @@ orbital RecordItemOrbital {
         (set @entity.openDraft (default ?draft ""))
         (set @entity.openTab (default ?tab ""))
         (fetch RecordItem {
-          emit: { failure: RecordItemLoadFailed, success: RecordItemLoaded }
+          emit: { failure: RecordItemLoadFailed, success: RecordItemLoadedFetched }
           id: ?id
-          include: @config.include
         })
         (render-ui main @config.loadingContent)
       ;; Event-opened overlay (openOn: event): stays blank until OPEN_VIEW,
@@ -108,9 +119,8 @@ orbital RecordItemOrbital {
       OPEN_VIEW -> loading when (or (= (default ?kind "") "") (= ?kind @config.recordKind))
         (set @entity.id ?id)
         (fetch RecordItem {
-          emit: { failure: RecordItemLoadFailed, success: RecordItemLoaded }
+          emit: { failure: RecordItemLoadFailed, success: RecordItemLoadedFetched }
           id: ?id
-          include: @config.include
         })
         (render-ui main @config.loadingContent)
     }
@@ -121,9 +131,8 @@ orbital RecordItemOrbital {
         (set @entity.openDraft (default ?draft ""))
         (set @entity.openTab (default ?tab ""))
         (fetch RecordItem {
-          emit: { failure: RecordItemLoadFailed, success: RecordItemLoaded }
+          emit: { failure: RecordItemLoadFailed, success: RecordItemLoadedFetched }
           id: ?id
-          include: @config.include
         })
         ;; Skeleton, not a blank frame: the hand-authored detail traits this
         ;; atom replaces rendered nothing until the record arrived.
@@ -134,15 +143,22 @@ orbital RecordItemOrbital {
         (set @entity.openTab (default ?tab ""))
         (fetch RecordItem {
           limit: @config.maxRows
-          filter: (= (object/get @entity @config.slugField) ?slug)
-          emit: { failure: RecordItemLoadFailed, success: RecordItemSlugLoaded }
-          include: @config.include
+          filter: (and (validate/required @config.slugField) (= (object/get @entity @config.slugField) ?slug))
+          emit: { failure: RecordItemLoadFailed, success: RecordItemSlugLoadedFetched }
         })
         (render-ui main @config.loadingContent)
       ;; A record minted blank by a document-first create arrives with
       ;; draft=1 and lands straight in the editor — a distinct target state,
       ;; not a flag on the render, so the machine stays honest about being
       ;; in an editing session.
+      RecordItemLoadedFetched -> loading when @config.relationsIncluded
+        (set @entity.fetchedTotal (default ?totalCount 0))
+        (set @entity.includeFor "RecordItemLoaded")
+        (emit IncludeRows { rows: [?data] })
+      RecordItemLoadedFetched -> loading
+        (emit RecordItemLoaded { data: ?data, totalCount: (default ?totalCount 0) })
+      RowsIncluded -> loading when (and @config.relationsIncluded (= @entity.includeFor "RecordItemLoaded"))
+        (emit RecordItemLoaded { data: (default (array/first ?rows) {}), totalCount: @entity.fetchedTotal })
       RecordItemLoaded -> editing when (and (validate/object ?data) (= @config.detailLook document) (= (default (object/get @entity openDraft) "") "1"))
         ;; the typed empty base copies the fetched row into loadedRow's Map type
         (set @entity.loadedRow (default (as ?data RecordRow) @entity.loadedRow))
@@ -150,7 +166,7 @@ orbital RecordItemOrbital {
         (set @entity.name (if (> (array/len @config.titleFields) 0) (str/join (array/map @config.titleFields (fn f (default (object/get ?data @f) ""))) " ") (default (object/get ?data @config.titleField) "")))
         (when @config.namesCrumb (if @config.crumbKeyWhen (emit CRUMB_LABEL { label: (default @entity.name ""), labelKey: @config.crumbKey, parents: @config.crumbParents, tab: (if @config.crumbTab @entity.openTab "") }) (emit CRUMB_LABEL { label: (default @entity.name ""), parents: @config.crumbParents, tab: (if @config.crumbTab @entity.openTab "") })))
         ;; an absent subtitle shows nothing: no subtitle field or an empty related value gives ""
-        (set @entity.description (if (= @config.subtitleRelation null) (if (validate/required @config.subtitleField) (default (object/get ?data @config.subtitleField) "") "") (let ((rel (object/get ?data @config.subtitleRelation))) (if (and (validate/required @rel) (validate/required @config.subtitleRelatedField)) (default (as (object/get @rel @config.subtitleRelatedField) string) "") ""))))
+        (set @entity.description (if (= @config.subtitleRelation null) (if (validate/required @config.subtitleField) (default (object/get ?data @config.subtitleField) "") "") (let ((rel (object/get ?data @config.subtitleRelation))) (if (and (validate/required @rel) (validate/required @config.subtitleRelatedField)) (default (as (object/get (default (as @rel RecordRow) {}) @config.subtitleRelatedField) string) "") ""))))
         (set @entity.content (if (validate/required @config.contentField) (default (object/get ?data @config.contentField) "") ""))
         (set @entity.coverUrl (if (validate/required @config.coverField) (default (object/get ?data @config.coverField) "") ""))
         (set @entity.iconName (if (validate/required @config.iconField) (default (object/get ?data @config.iconField) "") ""))
@@ -162,7 +178,7 @@ orbital RecordItemOrbital {
         (set @entity.name (if (> (array/len @config.titleFields) 0) (str/join (array/map @config.titleFields (fn f (default (object/get ?data @f) ""))) " ") (default (object/get ?data @config.titleField) "")))
         (when @config.namesCrumb (if @config.crumbKeyWhen (emit CRUMB_LABEL { label: (default @entity.name ""), labelKey: @config.crumbKey, parents: @config.crumbParents, tab: (if @config.crumbTab @entity.openTab "") }) (emit CRUMB_LABEL { label: (default @entity.name ""), parents: @config.crumbParents, tab: (if @config.crumbTab @entity.openTab "") })))
         ;; an absent subtitle shows nothing: no subtitle field or an empty related value gives ""
-        (set @entity.description (if (= @config.subtitleRelation null) (if (validate/required @config.subtitleField) (default (object/get ?data @config.subtitleField) "") "") (let ((rel (object/get ?data @config.subtitleRelation))) (if (and (validate/required @rel) (validate/required @config.subtitleRelatedField)) (default (as (object/get @rel @config.subtitleRelatedField) string) "") ""))))
+        (set @entity.description (if (= @config.subtitleRelation null) (if (validate/required @config.subtitleField) (default (object/get ?data @config.subtitleField) "") "") (let ((rel (object/get ?data @config.subtitleRelation))) (if (and (validate/required @rel) (validate/required @config.subtitleRelatedField)) (default (as (object/get (default (as @rel RecordRow) {}) @config.subtitleRelatedField) string) "") ""))))
         (set @entity.content (if (validate/required @config.contentField) (default (object/get ?data @config.contentField) "") ""))
         (set @entity.coverUrl (if (validate/required @config.coverField) (default (object/get ?data @config.coverField) "") ""))
         (set @entity.iconName (if (validate/required @config.iconField) (default (object/get ?data @config.iconField) "") ""))
@@ -173,13 +189,21 @@ orbital RecordItemOrbital {
             (if (= @config.detailLook page)
               (render-ui main @config.pageBodyContent)
               (render-ui main @config.bodyContent))))
+      RecordItemSlugLoadedFetched -> loading when @config.relationsIncluded
+        (set @entity.fetchedTotal (default ?totalCount 0))
+        (set @entity.includeFor "RecordItemSlugLoaded")
+        (emit IncludeRows { rows: ?data })
+      RecordItemSlugLoadedFetched -> loading
+        (emit RecordItemSlugLoaded { data: ?data, totalCount: (default ?totalCount 0) })
+      RowsIncluded -> loading when (and @config.relationsIncluded (= @entity.includeFor "RecordItemSlugLoaded"))
+        (emit RecordItemSlugLoaded { data: ?rows, totalCount: @entity.fetchedTotal })
       RecordItemSlugLoaded -> editing when (and (> (array/len ?data) 0) (validate/object (array/first ?data)) (= @config.detailLook document) (= (default (object/get @entity openDraft) "") "1"))
         (set @entity.loadedRow (default (as (array/first ?data) RecordRow) @entity.loadedRow))
         (set @entity.id (object/get (array/first ?data) id))
         (set @entity.name (if (> (array/len @config.titleFields) 0) (str/join (array/map @config.titleFields (fn f (default (object/get (array/first ?data) @f) ""))) " ") (default (object/get (array/first ?data) @config.titleField) "")))
         (when @config.namesCrumb (if @config.crumbKeyWhen (emit CRUMB_LABEL { label: (default @entity.name ""), labelKey: @config.crumbKey, parents: @config.crumbParents, tab: (if @config.crumbTab @entity.openTab "") }) (emit CRUMB_LABEL { label: (default @entity.name ""), parents: @config.crumbParents, tab: (if @config.crumbTab @entity.openTab "") })))
         ;; an absent subtitle shows nothing: no subtitle field or an empty related value gives ""
-        (set @entity.description (if (= @config.subtitleRelation null) (if (validate/required @config.subtitleField) (default (object/get (array/first ?data) @config.subtitleField) "") "") (let ((rel (object/get (array/first ?data) @config.subtitleRelation))) (if (and (validate/required @rel) (validate/required @config.subtitleRelatedField)) (default (as (object/get @rel @config.subtitleRelatedField) string) "") ""))))
+        (set @entity.description (if (= @config.subtitleRelation null) (if (validate/required @config.subtitleField) (default (object/get (array/first ?data) @config.subtitleField) "") "") (let ((rel (object/get (array/first ?data) @config.subtitleRelation))) (if (and (validate/required @rel) (validate/required @config.subtitleRelatedField)) (default (as (object/get (default (as @rel RecordRow) {}) @config.subtitleRelatedField) string) "") ""))))
         (set @entity.content (if (validate/required @config.contentField) (default (object/get (array/first ?data) @config.contentField) "") ""))
         (set @entity.coverUrl (if (validate/required @config.coverField) (default (object/get (array/first ?data) @config.coverField) "") ""))
         (set @entity.iconName (if (validate/required @config.iconField) (default (object/get (array/first ?data) @config.iconField) "") ""))
@@ -190,7 +214,7 @@ orbital RecordItemOrbital {
         (set @entity.name (if (> (array/len @config.titleFields) 0) (str/join (array/map @config.titleFields (fn f (default (object/get (array/first ?data) @f) ""))) " ") (default (object/get (array/first ?data) @config.titleField) "")))
         (when @config.namesCrumb (if @config.crumbKeyWhen (emit CRUMB_LABEL { label: (default @entity.name ""), labelKey: @config.crumbKey, parents: @config.crumbParents, tab: (if @config.crumbTab @entity.openTab "") }) (emit CRUMB_LABEL { label: (default @entity.name ""), parents: @config.crumbParents, tab: (if @config.crumbTab @entity.openTab "") })))
         ;; an absent subtitle shows nothing: no subtitle field or an empty related value gives ""
-        (set @entity.description (if (= @config.subtitleRelation null) (if (validate/required @config.subtitleField) (default (object/get (array/first ?data) @config.subtitleField) "") "") (let ((rel (object/get (array/first ?data) @config.subtitleRelation))) (if (and (validate/required @rel) (validate/required @config.subtitleRelatedField)) (default (as (object/get @rel @config.subtitleRelatedField) string) "") ""))))
+        (set @entity.description (if (= @config.subtitleRelation null) (if (validate/required @config.subtitleField) (default (object/get (array/first ?data) @config.subtitleField) "") "") (let ((rel (object/get (array/first ?data) @config.subtitleRelation))) (if (and (validate/required @rel) (validate/required @config.subtitleRelatedField)) (default (as (object/get (default (as @rel RecordRow) {}) @config.subtitleRelatedField) string) "") ""))))
         (set @entity.content (if (validate/required @config.contentField) (default (object/get (array/first ?data) @config.contentField) "") ""))
         (set @entity.coverUrl (if (validate/required @config.coverField) (default (object/get (array/first ?data) @config.coverField) "") ""))
         (set @entity.iconName (if (validate/required @config.iconField) (default (object/get (array/first ?data) @config.iconField) "") ""))
@@ -227,9 +251,8 @@ orbital RecordItemOrbital {
         (set @entity.openDraft (default ?draft ""))
         (set @entity.openTab (default ?tab ""))
         (fetch RecordItem {
-          emit: { failure: RecordItemLoadFailed, success: RecordItemLoaded }
+          emit: { failure: RecordItemLoadFailed, success: RecordItemLoadedFetched }
           id: ?id
-          include: @config.include
         })
         (render-ui main @config.loadingContent)
       INIT -> loading when (and (= (default ?id "") "") (!= (default ?slug "") "") (validate/required @config.slugField) (!= ?slug @entity.slug))
@@ -238,9 +261,8 @@ orbital RecordItemOrbital {
         (set @entity.openTab (default ?tab ""))
         (fetch RecordItem {
           limit: @config.maxRows
-          filter: (= (object/get @entity @config.slugField) ?slug)
-          emit: { failure: RecordItemLoadFailed, success: RecordItemSlugLoaded }
-          include: @config.include
+          filter: (and (validate/required @config.slugField) (= (object/get @entity @config.slugField) ?slug))
+          emit: { failure: RecordItemLoadFailed, success: RecordItemSlugLoadedFetched }
         })
         (render-ui main @config.loadingContent)
       CONTENT_CHANGE -> editing
@@ -272,9 +294,8 @@ orbital RecordItemOrbital {
         (set @entity.openDraft (default ?draft ""))
         (set @entity.openTab (default ?tab ""))
         (fetch RecordItem {
-          emit: { failure: RecordItemLoadFailed, success: RecordItemLoaded }
+          emit: { failure: RecordItemLoadFailed, success: RecordItemLoadedFetched }
           id: ?id
-          include: @config.include
         })
       INIT -> loading when (and (= (default ?id "") "") (!= (default ?slug "") "") (validate/required @config.slugField))
         (set @entity.slug ?slug)
@@ -282,10 +303,17 @@ orbital RecordItemOrbital {
         (set @entity.openTab (default ?tab ""))
         (fetch RecordItem {
           limit: @config.maxRows
-          filter: (= (object/get @entity @config.slugField) ?slug)
-          emit: { failure: RecordItemLoadFailed, success: RecordItemSlugLoaded }
-          include: @config.include
+          filter: (and (validate/required @config.slugField) (= (object/get @entity @config.slugField) ?slug))
+          emit: { failure: RecordItemLoadFailed, success: RecordItemSlugLoadedFetched }
         })
+      RecordItemLoadedFetched -> viewing when @config.relationsIncluded
+        (set @entity.fetchedTotal (default ?totalCount 0))
+        (set @entity.includeFor "RecordItemLoaded")
+        (emit IncludeRows { rows: [?data] })
+      RecordItemLoadedFetched -> viewing
+        (emit RecordItemLoaded { data: ?data, totalCount: (default ?totalCount 0) })
+      RowsIncluded -> viewing when (and @config.relationsIncluded (= @entity.includeFor "RecordItemLoaded"))
+        (emit RecordItemLoaded { data: (default (array/first ?rows) {}), totalCount: @entity.fetchedTotal })
       RecordItemLoaded -> viewing when (validate/object ?data)
         ;; the typed empty base copies the fetched row into loadedRow's Map type
         (set @entity.loadedRow (default (as ?data RecordRow) @entity.loadedRow))
@@ -293,7 +321,7 @@ orbital RecordItemOrbital {
         (set @entity.name (if (> (array/len @config.titleFields) 0) (str/join (array/map @config.titleFields (fn f (default (object/get ?data @f) ""))) " ") (default (object/get ?data @config.titleField) "")))
         (when @config.namesCrumb (if @config.crumbKeyWhen (emit CRUMB_LABEL { label: (default @entity.name ""), labelKey: @config.crumbKey, parents: @config.crumbParents, tab: (if @config.crumbTab @entity.openTab "") }) (emit CRUMB_LABEL { label: (default @entity.name ""), parents: @config.crumbParents, tab: (if @config.crumbTab @entity.openTab "") })))
         ;; an absent subtitle shows nothing: no subtitle field or an empty related value gives ""
-        (set @entity.description (if (= @config.subtitleRelation null) (if (validate/required @config.subtitleField) (default (object/get ?data @config.subtitleField) "") "") (let ((rel (object/get ?data @config.subtitleRelation))) (if (and (validate/required @rel) (validate/required @config.subtitleRelatedField)) (default (as (object/get @rel @config.subtitleRelatedField) string) "") ""))))
+        (set @entity.description (if (= @config.subtitleRelation null) (if (validate/required @config.subtitleField) (default (object/get ?data @config.subtitleField) "") "") (let ((rel (object/get ?data @config.subtitleRelation))) (if (and (validate/required @rel) (validate/required @config.subtitleRelatedField)) (default (as (object/get (default (as @rel RecordRow) {}) @config.subtitleRelatedField) string) "") ""))))
         (set @entity.content (if (validate/required @config.contentField) (default (object/get ?data @config.contentField) "") ""))
         (set @entity.coverUrl (if (validate/required @config.coverField) (default (object/get ?data @config.coverField) "") ""))
         (set @entity.iconName (if (validate/required @config.iconField) (default (object/get ?data @config.iconField) "") ""))
@@ -304,13 +332,21 @@ orbital RecordItemOrbital {
             (if (= @config.detailLook page)
               (render-ui main @config.pageBodyContent)
               (render-ui main @config.bodyContent))))
+      RecordItemSlugLoadedFetched -> viewing when @config.relationsIncluded
+        (set @entity.fetchedTotal (default ?totalCount 0))
+        (set @entity.includeFor "RecordItemSlugLoaded")
+        (emit IncludeRows { rows: ?data })
+      RecordItemSlugLoadedFetched -> viewing
+        (emit RecordItemSlugLoaded { data: ?data, totalCount: (default ?totalCount 0) })
+      RowsIncluded -> viewing when (and @config.relationsIncluded (= @entity.includeFor "RecordItemSlugLoaded"))
+        (emit RecordItemSlugLoaded { data: ?rows, totalCount: @entity.fetchedTotal })
       RecordItemSlugLoaded -> viewing when (and (> (array/len ?data) 0) (validate/object (array/first ?data)))
         (set @entity.loadedRow (default (as (array/first ?data) RecordRow) @entity.loadedRow))
         (set @entity.id (object/get (array/first ?data) id))
         (set @entity.name (if (> (array/len @config.titleFields) 0) (str/join (array/map @config.titleFields (fn f (default (object/get (array/first ?data) @f) ""))) " ") (default (object/get (array/first ?data) @config.titleField) "")))
         (when @config.namesCrumb (if @config.crumbKeyWhen (emit CRUMB_LABEL { label: (default @entity.name ""), labelKey: @config.crumbKey, parents: @config.crumbParents, tab: (if @config.crumbTab @entity.openTab "") }) (emit CRUMB_LABEL { label: (default @entity.name ""), parents: @config.crumbParents, tab: (if @config.crumbTab @entity.openTab "") })))
         ;; an absent subtitle shows nothing: no subtitle field or an empty related value gives ""
-        (set @entity.description (if (= @config.subtitleRelation null) (if (validate/required @config.subtitleField) (default (object/get (array/first ?data) @config.subtitleField) "") "") (let ((rel (object/get (array/first ?data) @config.subtitleRelation))) (if (and (validate/required @rel) (validate/required @config.subtitleRelatedField)) (default (as (object/get @rel @config.subtitleRelatedField) string) "") ""))))
+        (set @entity.description (if (= @config.subtitleRelation null) (if (validate/required @config.subtitleField) (default (object/get (array/first ?data) @config.subtitleField) "") "") (let ((rel (object/get (array/first ?data) @config.subtitleRelation))) (if (and (validate/required @rel) (validate/required @config.subtitleRelatedField)) (default (as (object/get (default (as @rel RecordRow) {}) @config.subtitleRelatedField) string) "") ""))))
         (set @entity.content (if (validate/required @config.contentField) (default (object/get (array/first ?data) @config.contentField) "") ""))
         (set @entity.coverUrl (if (validate/required @config.coverField) (default (object/get (array/first ?data) @config.coverField) "") ""))
         (set @entity.iconName (if (validate/required @config.iconField) (default (object/get (array/first ?data) @config.iconField) "") ""))
@@ -340,9 +376,8 @@ orbital RecordItemOrbital {
       OPEN_VIEW -> loading when (or (= (default ?kind "") "") (= ?kind @config.recordKind))
         (set @entity.id ?id)
         (fetch RecordItem {
-          emit: { failure: RecordItemLoadFailed, success: RecordItemLoaded }
+          emit: { failure: RecordItemLoadFailed, success: RecordItemLoadedFetched }
           id: ?id
-          include: @config.include
         })
       CLOSE_VIEW -> idle
         (render-ui main null)
@@ -354,9 +389,8 @@ orbital RecordItemOrbital {
         (set @entity.openDraft (default ?draft ""))
         (set @entity.openTab (default ?tab ""))
         (fetch RecordItem {
-          emit: { failure: RecordItemLoadFailed, success: RecordItemLoaded }
+          emit: { failure: RecordItemLoadFailed, success: RecordItemLoadedFetched }
           id: ?id
-          include: @config.include
         })
         (render-ui main @config.loadingContent)
       INIT -> loading when (and (= (default ?id "") "") (!= (default ?slug "") "") (validate/required @config.slugField))
@@ -365,9 +399,8 @@ orbital RecordItemOrbital {
         (set @entity.openTab (default ?tab ""))
         (fetch RecordItem {
           limit: @config.maxRows
-          filter: (= (object/get @entity @config.slugField) ?slug)
-          emit: { failure: RecordItemLoadFailed, success: RecordItemSlugLoaded }
-          include: @config.include
+          filter: (and (validate/required @config.slugField) (= (object/get @entity @config.slugField) ?slug))
+          emit: { failure: RecordItemLoadFailed, success: RecordItemSlugLoadedFetched }
         })
         (render-ui main @config.loadingContent)
       ;; The hand-authored traits sent a failed load back to `loading` with no
@@ -375,14 +408,24 @@ orbital RecordItemOrbital {
       ;; way out.
       RETRY -> loading
         (fetch RecordItem {
-          emit: { failure: RecordItemLoadFailed, success: RecordItemLoaded }
+          emit: { failure: RecordItemLoadFailed, success: RecordItemLoadedFetched }
           id: @entity.id
-          include: @config.include
         })
         (render-ui main @config.loadingContent)
     }
 
     emits {
+      IncludeRows -> external {
+        rows : [RecordItem]!
+      }
+      RecordItemLoadedFetched {
+        data : RecordItem!
+        totalCount : number
+      }
+      RecordItemSlugLoadedFetched {
+        data : [RecordItem]!
+        totalCount : number
+      }
       CRUMB_LABEL -> external {
         label : string
         labelKey : MessageKey?
@@ -420,7 +463,7 @@ orbital RecordItemOrbital {
         @tier "domain"
       CONTENT_SAVED -> external {
         id : string!
-        content : string
+        content : string!
       }
         @description "The document look's autosave stream: fired at every typing pause while editing, and once more on Done. This atom never persists — the composing organism routes CONTENT_SAVED into a QUIET persist (one that does not refetch or repaint this surface, or the editor unmounts mid-keystroke)."
         @synonyms "autosave, saved, persist content, draft saved"
@@ -450,6 +493,17 @@ orbital RecordItemOrbital {
     }
 
     listens {
+      RowsIncluded {
+        rows : [RecordItem]!
+      }
+      RecordItemLoadedFetched {
+        data : RecordItem!
+        totalCount : number
+      }
+      RecordItemSlugLoadedFetched {
+        data : [RecordItem]!
+        totalCount : number
+      }
       INIT {
         id : string
         slug : string
@@ -580,7 +634,7 @@ orbital RecordItemOrbital {
         @description "For records whose name is split across fields (firstName + lastName): the listed fields' values joined with spaces become the title, and override titleField. Empty = titleField alone, the default."
         @synonyms "full name, name parts, composite title, first and last name"
         @tier "presentation"
-      subtitleField : field @entity string
+      subtitleField : (field @entity string)?
         @label "Which field is the subtitle?"
         @description "Name of the field shown under the title (e.g. company, category). Leave unset for no subtitle at all — the right choice for the document look, whose metadata lives in the properties strip, not a second line."
         @synonyms "subtitle field, secondary field, subheading, no subtitle"
@@ -591,16 +645,16 @@ orbital RecordItemOrbital {
         @tier "presentation"
       subtitleRelation : (field @entity (@entity @config.subtitleEntity))? = null
         @label "Subtitle through a relation"
-        @description "A relation field whose related row supplies the subtitle (list it in include so it is hydrated). When set it replaces subtitleField."
+        @description "A relation field whose related row supplies the subtitle (attach it with a std-relation-include trait). When set it replaces subtitleField."
         @tier "presentation"
       subtitleRelatedField : (field (@entity @config.subtitleEntity) string)?
         @label "Related subtitle field"
         @description "Field of the related row shown as the subtitle when subtitleRelation is set."
         @tier "presentation"
-      include : [string] = []
-        @label "Which relation fields to hydrate?"
-        @description "Entity relation field names to hydrate on fetch, so panel fields can use dot-paths like owner.name. Empty = no hydration, the default."
-        @synonyms "relation hydration, populate relations, joined fields"
+      relationsIncluded : boolean = false
+        @label "Do the loaded rows pass through relation includes?"
+        @description "false paints the record as the store read it. true hands every load to IncludeRows { rows } (the one record, in a list) and paints what RowsIncluded { rows } answers, so related rows reach the panel fields and the line-item and thread looks. Wire it in the app: compose std-relation-include's RelationInclude trait once per relation (relatedEntity, foreignKeyField, attachAs, toMany) with listens { *.IncludeRows -> IncludeRows }, chain a second relation by listening to the first's RowsIncluded, and route the last RowsIncluded back to this trait. The kernel attaches no relation on its own."
+        @synonyms "relation hydration, populate relations, joined fields, hydrate relations"
         @tier "internal"
       namesCrumb : boolean = false
         @label "Name the breadcrumb after the record?"
@@ -647,17 +701,17 @@ orbital RecordItemOrbital {
         @description "How the record itself is arranged inside the panel/modal/page frame, so not every app reads as an admin form. panel = labelled field grid (default); profile = a person or member: avatar + cover hero (avatarField, coverField); showcase = image-first product or listing with a gallery (mediaField); workflow = a lifecycle stepper over the record (stageField, stages); map = a place: location map hero (latitudeField, longitudeField); ledger = an invoice/order document: line items then totals (lineItemsField, lineItemColumns, totals); conversation = a ticket or thread: the messages beside the record facts (threadField); workspace = a hub record with tabs (tabs). Regions with no data simply do not render. A region fed by a separate trait (replies with their composer, editable order lines, activity history) is composed by overriding the body and passing detail-panel's threadContent / lineItemsContent / activityContent."
         @synonyms "record style, profile page, product page, listing page, invoice view, ticket view, timeline view, tabbed record, location page"
         @tier "presentation"
-      avatarField : field @entity string
+      avatarField : (field @entity string)?
         @label "Which field is the avatar?"
         @description "Name of the image field shown as the profile look's avatar; the title supplies initials when it is empty."
         @synonyms "photo field, avatar field, picture field"
         @tier "presentation"
-      mediaField : field @entity
+      mediaField : (field @entity)?
         @label "Which field holds the images?"
         @description "Name of the field the showcase look leads with: one image URL, a list of URLs, or a list of { src, caption }."
         @synonyms "gallery field, photos field, images field, media field"
         @tier "presentation"
-      stageField : field @entity string
+      stageField : (field @entity string)?
         @label "Which field is the lifecycle stage?"
         @description "Name of the field holding the record's current stage; the workflow look marks it on the stepper."
         @synonyms "stage field, status field, phase field, step field"
@@ -667,17 +721,17 @@ orbital RecordItemOrbital {
         @description "The workflow look's stepper: one { value, label } per stage, value matching stageField's enum."
         @synonyms "lifecycle, pipeline stages, steps, phases"
         @tier "presentation"
-      latitudeField : field @entity number
+      latitudeField : (field @entity number)?
         @label "Which field is the latitude?"
         @description "Name of the latitude field the map look pins."
         @tier "presentation"
-      longitudeField : field @entity number
+      longitudeField : (field @entity number)?
         @label "Which field is the longitude?"
         @description "Name of the longitude field the map look pins."
         @tier "presentation"
-      lineItemsField : field @entity
+      lineItemsField : (field @entity)?
         @label "Which relation holds the line items?"
-        @description "Name of the hydrated relation (list it in include) whose rows the ledger look tables."
+        @description "Name of the hydrated relation (attach it with a std-relation-include trait) whose rows the ledger look tables."
         @synonyms "line items field, order lines, invoice lines, child rows"
         @tier "presentation"
       lineItemColumns : [LineItemColumn] = []
@@ -689,9 +743,9 @@ orbital RecordItemOrbital {
         @description "Record fields shown under the line items in order (e.g. subtotal, tax, total); the last is emphasised."
         @synonyms "totals, subtotal, grand total, amount due"
         @tier "presentation"
-      threadField : field @entity
+      threadField : (field @entity)?
         @label "Which relation holds the thread?"
-        @description "Name of the hydrated relation (list it in include) whose messages the conversation look shows."
+        @description "Name of the hydrated relation (attach it with a std-relation-include trait) whose messages the conversation look shows."
         @synonyms "messages field, replies field, comments field, thread field"
         @tier "presentation"
       tabs : [RecordTab] = []
@@ -699,22 +753,22 @@ orbital RecordItemOrbital {
         @description "The workspace look's tabs after Overview: each lists field names, or composes a related trait as content (e.g. a company's deals list). A tab declared with the id overview replaces the renderer's own Overview tab and leads, so a record whose first tab is its real content declares that tab as overview and has no extra Overview."
         @synonyms "tabs, record tabs, sub pages, related lists"
         @tier "presentation"
-      contentField : field @entity string
+      contentField : (field @entity string)?
         @label "Which field holds the document body?"
         @description "Name of the field on the loaded record that carries the rich-text HTML body the document look renders and edits (e.g. content, body, articleText)."
         @synonyms "body field, content field, document field"
         @tier "presentation"
-      coverField : field @entity string
+      coverField : (field @entity string)?
         @label "Which field is the cover image?"
         @description "Name of the image-typed field on the loaded record painted as the hero banner of the document look and of the profile record look (e.g. coverImage, heroImage). Unset = no banner, the default."
         @synonyms "cover field, hero image field, banner field"
         @tier "presentation"
-      slugField : field @entity string
+      slugField : (field @entity string)?
         @label "Which field is the address key?"
         @description "Name of the field on the record matched against the address key when the surface opens by slug instead of id (e.g. slug). Unset = id-only opening; an address key without it reaches the same error alert as a missing id."
         @synonyms "slug field, permalink field, url key field"
         @tier "presentation"
-      iconField : field @entity string
+      iconField : (field @entity string)?
         @label "Which field is the document icon?"
         @description "Name of the field on the loaded record whose icon name renders beside the document title (e.g. icon). Unset = no icon, the default."
         @synonyms "icon field, glyph field"
@@ -1004,14 +1058,14 @@ orbital RecordItemOrbital {
       ;; navigation must never strand an open drawer over the next page
       INIT -> idle
         (render-ui drawer null)
-      META_CHANGE -> showing
+      META_CHANGE -> showing when (!= ?id null)
         (emit META_SAVED { id: ?id, patch: ?patch })
     }
 
     emits {
       META_SAVED -> external {
         id : string!
-        patch : RecordItem
+        patch : RecordItem?
       }
         @description "A property in the settings rail committed in place; patch carries the row id plus the one changed field, ready to hand straight to a persist update. Quiet contract: the host persists without refetching or repainting the open document."
         @synonyms "property saved, metadata changed, field committed, update property"
@@ -1047,7 +1101,7 @@ orbital RecordItemOrbital {
         @synonyms "dismiss, close drawer, hide details"
         @tier "presentation"
       META_CHANGE {
-        id : string
+        id : string?
         patch : RecordItem
       }
         @description "A property in the rail committed (switch toggled, select changed, text blurred)."

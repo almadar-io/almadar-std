@@ -9,6 +9,10 @@ uses Keyed from "std/behaviors/std-cli-keyed"
 type FleetAuthSpec = { issuer : string!, googleClientId : string!, app : string? }
 type FleetAppSpec = { name : string!, program : string!, site : string, clientBuild : string, clientDir : string, staticDir : string, dataDir : string, env : Map string string, firestoreDatabase : string, database : string, clientOrigin : string, auth : FleetAuthSpec? }
 type StackReload = { service : string!, argv : [string]! }
+type StackMount = { file : string!, service : string! }
+type SampleTarget = { entity : string!, field : string! }
+type SampledMisfit = { entity : string!, id : string!, reason : string! }
+type SampleAnswer = { misfits : [SampledMisfit]! }
 type FleetResult = { app : string!, version : number!, ok : boolean!, failures : [string]! }
 
 orbital DeployHostOrbital {
@@ -21,6 +25,7 @@ orbital DeployHostOrbital {
     version : number @description "The release a rollback points at." = 0
     image : string @description "The image a runtime deploy starts." = ""
     prevImage : string @description "The ORB_IMAGE the stack ran before a runtime deploy." = ""
+    stackChanged : [string] @description "The stack files the last runtime deploy's rsync changed, relative to <root>/stack." = []
     reason : string @description "Why the exclusive call is being undone." = ""
     envName : string = ""
     runtimeEnv : (Map string string)? @description "The stack env lines a runtime deploy writes." = {}
@@ -70,6 +75,9 @@ orbital DeployHostOrbital {
     dataDir : string @description "The local folder whose files go to <root>/data/<app>/ before the release is linked; empty for none." = ""
     owner : string @description "DeployHost's owner knob, carried with the run: the data folder is handed to it." = ""
     database : string @description "The Postgres database and role ensured before the release is numbered; empty for none." = ""
+    storedProgram : string @description "The app.orb of the release current held, read before the new release is checked against it; empty when there was none." = ""
+    sampleSize : number @description "DeployHost's sampleSize knob, carried with the run: the rows sampled per entity from the store." = 200
+    sampleTargets : [SampleTarget] @description "The persistent fields whose declared type or values changed since the release current held (row/fits `changed`), each checked against a sample of the stored values before the release goes live." = []
   }
 
   entity ClientReleaseRun [runtime] {
@@ -128,7 +136,7 @@ orbital DeployHostOrbital {
     }
   }
 
-  trait HostRemote -> DeployHostRun [optimistic] {
+  trait HostRemote -> DeployHostRun {
     initial: ready
 
     state ready {
@@ -155,7 +163,7 @@ orbital DeployHostOrbital {
     }
   }
 
-  trait AppRelease -> AppReleaseRun [optimistic] {
+  trait AppRelease -> AppReleaseRun {
     initial: idle
 
     state idle {
@@ -169,6 +177,7 @@ orbital DeployHostOrbital {
         (set @entity.dataDir @payload.dataDir)
         (set @entity.owner @payload.owner)
         (set @entity.database (default @payload.database ""))
+        (set @entity.sampleSize (default @payload.sampleSize 200))
         (set @entity.version 0)
         (emit AR_REMOTE { stage: (str/concat @payload.app "|number"), host: @payload.host, cmd: (str/concat "mkdir -p '" (str/join (str/split (str/concat @payload.root "/apps/" @payload.app "/releases") "'") "'\\''") "' && cd '" (str/join (str/split (str/concat @payload.root "/apps/" @payload.app) "'") "'\\''") "' && ls -1 releases | grep -E '^[0-9]+$' | sort -n | tail -n 1; true") })
       AR_START -> ensuring when (!= (default @payload.database "") "")
@@ -180,6 +189,7 @@ orbital DeployHostOrbital {
         (set @entity.dataDir @payload.dataDir)
         (set @entity.owner @payload.owner)
         (set @entity.database (default @payload.database ""))
+        (set @entity.sampleSize (default @payload.sampleSize 200))
         (set @entity.version 0)
         (emit AR_REMOTE { stage: (str/concat @payload.app "|database"), host: @payload.host, cmd: (str/concat "cd '" (str/join (str/split (str/concat @payload.root "/stack") "'") "'\\''") "' && for i in $(seq 1 30); do docker compose exec -T postgres pg_isready -U postgres -q && break; sleep 2; done && PW0=$(grep '^POSTGRES_PASSWORD=' .env | cut -d= -f2-) && PW=$(printf '%s' \"$PW0\" | sed \"s/'/''/g\") && PP=$(printf '%s' \"$PW0\" | sed 's/[\\\\:]/\\\\&/g') && { docker compose exec -T postgres psql -U postgres -tAc \"SELECT 1 FROM pg_roles WHERE rolname='" @payload.database "'\" | grep -q 1 || printf \"CREATE ROLE " @payload.database " LOGIN PASSWORD '%s';
 \" \"$PW\" | docker compose exec -T postgres psql -U postgres -v ON_ERROR_STOP=1; } && { docker compose exec -T postgres psql -U postgres -tAc \"SELECT 1 FROM pg_database WHERE datname='" @payload.database "'\" | grep -q 1 || docker compose exec -T postgres psql -U postgres -v ON_ERROR_STOP=1 -c \"CREATE DATABASE " @payload.database " OWNER " @payload.database "\"; } && docker compose exec -T postgres psql -U postgres -d postgres -v ON_ERROR_STOP=1 -c \"CREATE EXTENSION IF NOT EXISTS pg_stat_statements\" && " (str/join (array/map (default @payload.extensions []) (fn ax (str/concat "docker compose exec -T postgres psql -U postgres -d " @payload.database " -v ON_ERROR_STOP=1 -c \"CREATE EXTENSION IF NOT EXISTS " @ax "\" && "))) "") "mkdir -p pgpass.d && { for i in $(seq 1 100); do mkdir pgpass.d/.lock 2>/dev/null && break; sleep 0.2; done; touch pgpass.d/pgpass; grep -v '^postgres:5432:" @payload.database ":' pgpass.d/pgpass > pgpass.d/pgpass.next; printf 'postgres:5432:" @payload.database ":" @payload.database ":%s\\n' \"$PP\" >> pgpass.d/pgpass.next; chmod 600 pgpass.d/pgpass.next; [ -z '" (str/join (str/split @payload.owner "'") "'\\''") "' ] || chown '" (str/join (str/split @payload.owner "'") "'\\''") "' pgpass.d/pgpass.next; mv pgpass.d/pgpass.next pgpass.d/pgpass; rmdir pgpass.d/.lock; }") })
@@ -234,10 +244,8 @@ orbital DeployHostOrbital {
 
     state uploading {
       INIT -> uploading
-      AR_RSYNC_DONE -> linking when (and (= @payload.exitCode 0) (= @entity.dataDir ""))
-        (emit AR_REMOTE { stage: (str/concat @entity.app "|link"), host: @entity.host, cmd: (str/concat "cd '" (str/join (str/split (str/concat @entity.root "/apps/" @entity.app) "'") "'\\''") "' && if [ -d current ] && [ ! -L current ]; then mkdir -p releases && rm -rf releases/0 && mv current releases/0; fi && ln -sfn 'releases/" @entity.version "' current.next && perl -e 'rename shift, shift or exit 1' current.next current && { cd releases && ls -1 | sort -rn | tail -n +" (+ (if (< @entity.keep 1) 1 @entity.keep) 1) " | while read -r d; do rm -rf -- \"$d\"; done; true; }") })
-      AR_RSYNC_DONE -> dataFolder when (and (= @payload.exitCode 0) (!= @entity.dataDir ""))
-        (emit AR_REMOTE { stage: (str/concat @entity.app "|data-folder"), host: @entity.host, cmd: (str/concat "mkdir -p '" (str/join (str/split (str/concat @entity.root "/data/" @entity.app) "'") "'\\''") "'") })
+      AR_RSYNC_DONE -> fitStored when (= @payload.exitCode 0)
+        (emit AR_REMOTE { stage: (str/concat @entity.app "|stored"), host: @entity.host, cmd: (str/concat "cat '" (str/join (str/split (str/concat @entity.root "/apps/" @entity.app "/current/app.orb") "'") "'\\''") "' 2>/dev/null; true") })
       AR_RSYNC_DONE -> idle when (!= @payload.exitCode 0)
         (emit AR_FAILED { app: @entity.app, step: "rsync", error: @payload.stderr })
         (set @entity.app "")
@@ -246,7 +254,7 @@ orbital DeployHostOrbital {
         (set @entity.host "")
         (set @entity.root "")
         (set @entity.keep 0)
-      AR_RSYNC_FAILED -> idle
+      AR_RSYNC_FAILED -> idle when (= @payload.stage (str/concat @entity.app "|rsync"))
         (emit AR_FAILED { app: @entity.app, step: "rsync", error: @payload.error })
         (set @entity.app "")
         (set @entity.localDir "")
@@ -254,6 +262,145 @@ orbital DeployHostOrbital {
         (set @entity.host "")
         (set @entity.root "")
         (set @entity.keep 0)
+    }
+
+    state fitStored {
+      INIT -> fitStored
+      AR_REMOTE_DONE -> linking when (and (= @payload.exitCode 0) (= @entity.dataDir "") (= (str/trim @payload.stdout) ""))
+        (emit AR_REMOTE { stage: (str/concat @entity.app "|link"), host: @entity.host, cmd: (str/concat "cd '" (str/join (str/split (str/concat @entity.root "/apps/" @entity.app) "'") "'\\''") "' && if [ -d current ] && [ ! -L current ]; then mkdir -p releases && rm -rf releases/0 && mv current releases/0; fi && ln -sfn 'releases/" @entity.version "' current.next && perl -e 'rename shift, shift or exit 1' current.next current && { cd releases && ls -1 | sort -rn | tail -n +" (+ (if (< @entity.keep 1) 1 @entity.keep) 1) " | while read -r d; do rm -rf -- \"$d\"; done; true; }") })
+      AR_REMOTE_DONE -> dataFolder when (and (= @payload.exitCode 0) (!= @entity.dataDir "") (= (str/trim @payload.stdout) ""))
+        (emit AR_REMOTE { stage: (str/concat @entity.app "|data-folder"), host: @entity.host, cmd: (str/concat "mkdir -p '" (str/join (str/split (str/concat @entity.root "/data/" @entity.app) "'") "'\\''") "'") })
+      AR_REMOTE_DONE -> fitDeclared when (and (= @payload.exitCode 0) (!= (str/trim @payload.stdout) ""))
+        (set @entity.storedProgram @payload.stdout)
+        (emit AR_REMOTE { stage: (str/concat @entity.app "|declared"), host: @entity.host, cmd: (str/concat "cat '" (str/join (str/split (str/concat @entity.root "/apps/" @entity.app "/releases/" @entity.version "/app.orb") "'") "'\\''") "' 2>/dev/null; true") })
+      AR_REMOTE_DONE -> idle when (!= @payload.exitCode 0)
+        (emit AR_FAILED { app: @entity.app, step: "fit", error: @payload.stderr })
+        (set @entity.app "")
+        (set @entity.localDir "")
+        (set @entity.version 0)
+        (set @entity.host "")
+        (set @entity.root "")
+        (set @entity.keep 0)
+        (set @entity.storedProgram "")
+      AR_REMOTE_FAILED -> idle
+        (emit AR_FAILED { app: @entity.app, step: "fit", error: @payload.error })
+        (set @entity.app "")
+        (set @entity.localDir "")
+        (set @entity.version 0)
+        (set @entity.host "")
+        (set @entity.root "")
+        (set @entity.keep 0)
+        (set @entity.storedProgram "")
+    }
+
+    state fitDeclared {
+      INIT -> fitDeclared
+      AR_REMOTE_DONE -> sampling when (and (= @payload.exitCode 0) (and (!= (str/trim @payload.stdout) "") (and (!= (row/fits @entity.storedProgram @payload.stdout) null) (= (object/get (row/fits @entity.storedProgram @payload.stdout) "fits") true))))
+        (set @entity.sampleTargets (array/map (object/get (row/fits @entity.storedProgram @payload.stdout) "changed") (fn c (let ((tg : SampleTarget { entity: @c.entity, field: @c.field })) @tg))))
+        (emit AR_SAMPLE_PLAN { app: @entity.app })
+      AR_REMOTE_DONE -> idle when (and (= @payload.exitCode 0) (= (str/trim @payload.stdout) ""))
+        (emit AR_FAILED { app: @entity.app, step: "fit", error: "the new release's app.orb reads empty, so it cannot be checked against the stored rows" })
+        (set @entity.app "")
+        (set @entity.localDir "")
+        (set @entity.version 0)
+        (set @entity.host "")
+        (set @entity.root "")
+        (set @entity.keep 0)
+        (set @entity.storedProgram "")
+      AR_REMOTE_DONE -> idle when (and (= @payload.exitCode 0) (!= (str/trim @payload.stdout) "") (= (row/fits @entity.storedProgram @payload.stdout) null))
+        (emit AR_FAILED { app: @entity.app, step: "fit", error: "the stored or the new program text could not be read, so its fit with the stored rows is unknown" })
+        (set @entity.app "")
+        (set @entity.localDir "")
+        (set @entity.version 0)
+        (set @entity.host "")
+        (set @entity.root "")
+        (set @entity.keep 0)
+        (set @entity.storedProgram "")
+      AR_REMOTE_DONE -> idle when (and (= @payload.exitCode 0) (!= (str/trim @payload.stdout) "") (and (!= (row/fits @entity.storedProgram @payload.stdout) null) (= (object/get (row/fits @entity.storedProgram @payload.stdout) "fits") false)))
+        (emit AR_FAILED { app: @entity.app, step: "fit", error: (str/concat "the new program does not fit the stored rows: " (str/join (array/map (object/get (row/fits @entity.storedProgram @payload.stdout) "misfits") (fn m (str/concat @m.entity "." @m.field " " @m.reason))) "; ")) })
+        (set @entity.app "")
+        (set @entity.localDir "")
+        (set @entity.version 0)
+        (set @entity.host "")
+        (set @entity.root "")
+        (set @entity.keep 0)
+        (set @entity.storedProgram "")
+      AR_REMOTE_DONE -> idle when (!= @payload.exitCode 0)
+        (emit AR_FAILED { app: @entity.app, step: "fit", error: @payload.stderr })
+        (set @entity.app "")
+        (set @entity.localDir "")
+        (set @entity.version 0)
+        (set @entity.host "")
+        (set @entity.root "")
+        (set @entity.keep 0)
+        (set @entity.storedProgram "")
+      AR_REMOTE_FAILED -> idle
+        (emit AR_FAILED { app: @entity.app, step: "fit", error: @payload.error })
+        (set @entity.app "")
+        (set @entity.localDir "")
+        (set @entity.version 0)
+        (set @entity.host "")
+        (set @entity.root "")
+        (set @entity.keep 0)
+        (set @entity.storedProgram "")
+    }
+
+    state sampling {
+      INIT -> sampling
+      AR_SAMPLE_PLAN -> linking when (and (= (array/len @entity.sampleTargets) 0) (= @entity.dataDir ""))
+        (emit AR_REMOTE { stage: (str/concat @entity.app "|link"), host: @entity.host, cmd: (str/concat "cd '" (str/join (str/split (str/concat @entity.root "/apps/" @entity.app) "'") "'\\''") "' && if [ -d current ] && [ ! -L current ]; then mkdir -p releases && rm -rf releases/0 && mv current releases/0; fi && ln -sfn 'releases/" @entity.version "' current.next && perl -e 'rename shift, shift or exit 1' current.next current && { cd releases && ls -1 | sort -rn | tail -n +" (+ (if (< @entity.keep 1) 1 @entity.keep) 1) " | while read -r d; do rm -rf -- \"$d\"; done; true; }") })
+      AR_SAMPLE_PLAN -> dataFolder when (and (= (array/len @entity.sampleTargets) 0) (!= @entity.dataDir ""))
+        (emit AR_REMOTE { stage: (str/concat @entity.app "|data-folder"), host: @entity.host, cmd: (str/concat "mkdir -p '" (str/join (str/split (str/concat @entity.root "/data/" @entity.app) "'") "'\\''") "'") })
+      AR_SAMPLE_PLAN -> sampleReading when (> (array/len @entity.sampleTargets) 0)
+        (emit AR_REMOTE { stage: (str/concat @entity.app "|sample"), host: @entity.host, cmd: (str/concat "cd '" (str/join (str/split (str/concat @entity.root "/apps/" @entity.app) "'") "'\\''") "' && orb store-sample --size " @entity.sampleSize " --app '" @entity.app "' -- current/app.orb" (str/join (array/map @entity.sampleTargets (fn t (str/concat " '" (str/join (str/split (str/concat @t.entity "." @t.field) "'") "'\\''") "'"))) "")) })
+    }
+
+    state sampleReading {
+      INIT -> sampleReading
+      AR_REMOTE_DONE -> linking when (and (= @payload.exitCode 0) (!= (json/parse @payload.stdout SampleAnswer) null) (= (array/len (object/get (json/parse @payload.stdout SampleAnswer) "misfits")) 0) (= @entity.dataDir ""))
+        (emit AR_REMOTE { stage: (str/concat @entity.app "|link"), host: @entity.host, cmd: (str/concat "cd '" (str/join (str/split (str/concat @entity.root "/apps/" @entity.app) "'") "'\\''") "' && if [ -d current ] && [ ! -L current ]; then mkdir -p releases && rm -rf releases/0 && mv current releases/0; fi && ln -sfn 'releases/" @entity.version "' current.next && perl -e 'rename shift, shift or exit 1' current.next current && { cd releases && ls -1 | sort -rn | tail -n +" (+ (if (< @entity.keep 1) 1 @entity.keep) 1) " | while read -r d; do rm -rf -- \"$d\"; done; true; }") })
+      AR_REMOTE_DONE -> dataFolder when (and (= @payload.exitCode 0) (!= (json/parse @payload.stdout SampleAnswer) null) (= (array/len (object/get (json/parse @payload.stdout SampleAnswer) "misfits")) 0) (!= @entity.dataDir ""))
+        (emit AR_REMOTE { stage: (str/concat @entity.app "|data-folder"), host: @entity.host, cmd: (str/concat "mkdir -p '" (str/join (str/split (str/concat @entity.root "/data/" @entity.app) "'") "'\\''") "'") })
+      AR_REMOTE_DONE -> idle when (and (= @payload.exitCode 0) (!= (json/parse @payload.stdout SampleAnswer) null) (> (array/len (object/get (json/parse @payload.stdout SampleAnswer) "misfits")) 0))
+        (emit AR_FAILED { app: @entity.app, step: "fit", error: (str/concat "the stored rows do not fit the new declaration: " (str/join (array/map (object/get (json/parse @payload.stdout SampleAnswer) "misfits") (fn m (str/concat @m.entity " " @m.id ": " @m.reason))) "; ") "; declare a migration") })
+        (set @entity.app "")
+        (set @entity.localDir "")
+        (set @entity.version 0)
+        (set @entity.host "")
+        (set @entity.root "")
+        (set @entity.keep 0)
+        (set @entity.storedProgram "")
+        (set @entity.sampleTargets [])
+      AR_REMOTE_DONE -> idle when (and (= @payload.exitCode 0) (= (json/parse @payload.stdout SampleAnswer) null))
+        (emit AR_FAILED { app: @entity.app, step: "fit", error: "the stored-row sample could not be read, so the new declaration is not checked against the rows; declare a migration or fix the read" })
+        (set @entity.app "")
+        (set @entity.localDir "")
+        (set @entity.version 0)
+        (set @entity.host "")
+        (set @entity.root "")
+        (set @entity.keep 0)
+        (set @entity.storedProgram "")
+        (set @entity.sampleTargets [])
+      AR_REMOTE_DONE -> idle when (!= @payload.exitCode 0)
+        (emit AR_FAILED { app: @entity.app, step: "fit", error: (str/concat "the stored rows could not be sampled: " @payload.stderr) })
+        (set @entity.app "")
+        (set @entity.localDir "")
+        (set @entity.version 0)
+        (set @entity.host "")
+        (set @entity.root "")
+        (set @entity.keep 0)
+        (set @entity.storedProgram "")
+        (set @entity.sampleTargets [])
+      AR_REMOTE_FAILED -> idle
+        (emit AR_FAILED { app: @entity.app, step: "fit", error: (str/concat "the stored rows could not be sampled: " @payload.error) })
+        (set @entity.app "")
+        (set @entity.localDir "")
+        (set @entity.version 0)
+        (set @entity.host "")
+        (set @entity.root "")
+        (set @entity.keep 0)
+        (set @entity.storedProgram "")
+        (set @entity.sampleTargets [])
     }
 
     state dataFolder {
@@ -292,7 +439,7 @@ orbital DeployHostOrbital {
         (set @entity.host "")
         (set @entity.root "")
         (set @entity.keep 0)
-      AR_RSYNC_FAILED -> idle
+      AR_RSYNC_FAILED -> idle when (= @payload.stage (str/concat @entity.app "|data"))
         (emit AR_FAILED { app: @entity.app, step: "data", error: @payload.error })
         (set @entity.app "")
         (set @entity.localDir "")
@@ -361,10 +508,14 @@ orbital DeployHostOrbital {
         @tier "internal"
       AR_REMOTE -> internal { stage : string!  cmd : string!  host : string! }
         @tier "internal"
+      AR_SAMPLE_PLAN -> internal { app : string! }
+        @tier "internal"
     }
 
     listens {
-      AR_START { app : string!  localDir : string!  host : string!  root : string!  keep : number!  dataDir : string!  owner : string!  database : string? extensions : [string]? }
+      AR_SAMPLE_PLAN { app : string! }
+        @tier "internal"
+      AR_START { app : string!  localDir : string!  host : string!  root : string!  keep : number!  dataDir : string!  owner : string!  database : string? extensions : [string]? sampleSize : number? }
         @tier "internal"
       AR_RSYNC_DONE { stage : string!  exitCode : number!  signal : number!  stdout : string!  stdoutBytes : bytes!  stderr : string! }
         @tier "internal"
@@ -375,16 +526,16 @@ orbital DeployHostOrbital {
       AR_REMOTE_FAILED { stage : string!  error : string!  code : string! }
         @tier "internal"
       DeployHost.DH_APP_START -> AR_START per @payload.app
-      HostRsync.CLI_DONE -> AR_RSYNC_DONE per (default (array/first (str/split @payload.stage "|")) "") when (not (str/startsWith @payload.stage "#"))
-      HostRsync.CLI_FAILED -> AR_RSYNC_FAILED per (default (array/first (str/split @payload.stage "|")) "") when (not (str/startsWith @payload.stage "#"))
-      HostSsh.CLI_DONE -> AR_REMOTE_DONE per (default (array/first (str/split @payload.stage "|")) "") when (not (str/startsWith @payload.stage "#"))
-      HostSsh.CLI_FAILED -> AR_REMOTE_FAILED per (default (array/first (str/split @payload.stage "|")) "") when (not (str/startsWith @payload.stage "#"))
-      HostSh.CLI_DONE -> AR_REMOTE_DONE per (default (array/first (str/split @payload.stage "|")) "") when (not (str/startsWith @payload.stage "#"))
-      HostSh.CLI_FAILED -> AR_REMOTE_FAILED per (default (array/first (str/split @payload.stage "|")) "") when (not (str/startsWith @payload.stage "#"))
+      HostRsync.CLI_DONE -> AR_RSYNC_DONE per (default (array/first (str/split @payload.stage "|")) "") when (and (!= (default (array/first (str/split @payload.stage "|")) "") "") (not (str/startsWith @payload.stage "#")))
+      HostRsync.CLI_FAILED -> AR_RSYNC_FAILED per (default (array/first (str/split @payload.stage "|")) "") when (and (!= (default (array/first (str/split @payload.stage "|")) "") "") (not (str/startsWith @payload.stage "#")))
+      HostSsh.CLI_DONE -> AR_REMOTE_DONE per (default (array/first (str/split @payload.stage "|")) "") when (and (!= (default (array/first (str/split @payload.stage "|")) "") "") (not (str/startsWith @payload.stage "#")))
+      HostSsh.CLI_FAILED -> AR_REMOTE_FAILED per (default (array/first (str/split @payload.stage "|")) "") when (and (!= (default (array/first (str/split @payload.stage "|")) "") "") (not (str/startsWith @payload.stage "#")))
+      HostSh.CLI_DONE -> AR_REMOTE_DONE per (default (array/first (str/split @payload.stage "|")) "") when (and (!= (default (array/first (str/split @payload.stage "|")) "") "") (not (str/startsWith @payload.stage "#")))
+      HostSh.CLI_FAILED -> AR_REMOTE_FAILED per (default (array/first (str/split @payload.stage "|")) "") when (and (!= (default (array/first (str/split @payload.stage "|")) "") "") (not (str/startsWith @payload.stage "#")))
     }
   }
 
-  trait DeployHost -> DeployHostRun [optimistic] {
+  trait DeployHost -> DeployHostRun {
     initial: idle
 
     config {
@@ -422,6 +573,11 @@ orbital DeployHostOrbital {
         @description "How many releases an app deploy leaves per app (the newest ones), and how many docker image tags a runtime deploy leaves (at least 2: the running one and the one before it)."
         @synonyms "retention"
         @tier "domain"
+      sampleSize : number = 200
+        @label "Rows sampled"
+        @description "How many stored rows per entity a deploy reads, through the app's own store on the server, to check a field whose declared type changed against the values it holds. A value that does not fit the new type refuses the release; a failed read refuses it too."
+        @synonyms "store sample, migration check"
+        @tier "policy"
       pruneBuildCache : boolean = false
         @label "Clear build cache"
         @description "After a healthy runtime deploy, also delete docker's whole build cache on the server (docker builder prune -af), so cached layers from earlier builds do not pile up; the next build starts cold."
@@ -455,6 +611,11 @@ orbital DeployHostOrbital {
         @description "The uid:gid the orb runs as on the server; a runtime deploy makes every ownedDirs folder and hands it to that user before it starts the stack. Empty leaves ownership alone."
         @synonyms "run as user, file owner, uid"
         @tier "infra"
+      stackMounts : [StackMount] = []
+        @label "Stack files per service"
+        @description "Which stack service reads which stack file (a path relative to <root>/stack, as rsync names it). A runtime deploy runs docker compose up -d, which recreates a service whose compose config changed, and then recreates only the services whose listed file the deploy's rsync changed, so a bind-mounted file such as the CDN's Cdnfile is read again. A service not listed is recreated only when its compose config changed."
+        @synonyms "bind mounts, mounted files, recreate on change"
+        @tier "infra"
       appExtensions : [string] = []
         @description "Postgres extensions ensured, as the superuser, in every app database this host creates, after the database and role (DH_APP_START carries them to the release); the stack's postgres image must carry them, for example vector from the pgvector image."
       reloads : [StackReload] = []
@@ -487,7 +648,7 @@ orbital DeployHostOrbital {
         (emit DH_APP_FAILED { app: @payload.app, step: "busy", error: "a deploy of this app is in flight" })
       DEPLOY_APP -> idle when (and (!= @config.host "") (validate/pattern @payload.app "^[A-Za-z0-9_-][A-Za-z0-9._-]*$") (or (= (default ?database "") "") (validate/pattern (default ?database "") "^[a-z_][a-z0-9_]{0,62}$")) (not (array/includes @entity.apps @payload.app)))
         (set @entity.apps (array/append @entity.apps @payload.app))
-        (emit DH_APP_START { app: @payload.app, localDir: @payload.localDir, host: @config.host, root: @config.root, keep: @config.keep, dataDir: (default ?dataDir ""), owner: @config.owner, database: (default ?database ""), extensions: @config.appExtensions })
+        (emit DH_APP_START { app: @payload.app, localDir: @payload.localDir, host: @config.host, root: @config.root, keep: @config.keep, dataDir: (default ?dataDir ""), owner: @config.owner, database: (default ?database ""), extensions: @config.appExtensions, sampleSize: @config.sampleSize })
       PUBLISH_CLIENT -> idle when (= @config.host "")
         (emit CLIENT_RELEASE_FAILED { app: @payload.app, step: "config", error: "the host knob is empty" })
       PUBLISH_CLIENT -> idle when (and (!= @config.host "") (not (validate/pattern @payload.app "^[A-Za-z0-9_-][A-Za-z0-9._-]*$")))
@@ -570,8 +731,11 @@ orbital DeployHostOrbital {
         (emit DEPLOY_FAILED { app: "", step: "busy", error: (str/concat "a " @entity.op " call is in flight") })
 
       DH_RSYNC_DONE -> running when (and (= @payload.stage "#runtime|context") (= @payload.exitCode 0))
-        (emit DH_RSYNC_RUN { stage: "#runtime|stack", argv: ["-a", "--exclude", ".env", "--", (str/concat @entity.localPath "/"), (str/concat (if (= @config.host "local") "" (str/concat @config.host ":")) @config.root "/stack/")] })
+        (emit DH_REMOTE { host: @config.host, stage: "#runtime|keep", cmd: (str/concat "cd '" (str/join (str/split @config.root "'") "'\\''") "' && mkdir -p stack && rm -rf stack.prev && rsync -a --exclude .env stack/ stack.prev/") })
+      DH_REMOTE_DONE -> running when (and (= @payload.stage "#runtime|keep") (= @payload.exitCode 0))
+        (emit DH_RSYNC_RUN { stage: "#runtime|stack", argv: ["-a", "--out-format=%n", "--exclude", ".env", "--", (str/concat @entity.localPath "/"), (str/concat (if (= @config.host "local") "" (str/concat @config.host ":")) @config.root "/stack/")] })
       DH_RSYNC_DONE -> running when (and (= @payload.stage "#runtime|stack") (= @payload.exitCode 0))
+        (set @entity.stackChanged (array/filter (str/split @payload.stdout "\n") (fn l (!= @l ""))))
         (emit DH_REMOTE { host: @config.host, stage: "#runtime|build", cmd: (str/concat "cd '" (str/join (str/split (str/concat @config.root "/build") "'") "'\\''") "' && docker build -t '" @entity.image "' -t '" @config.image ":latest' . >&2 && cd .. && if [ -d build/central ]; then rm -rf central.next && cp -R build/central central.next && rm -rf central.prev && { [ ! -d central ] || mv central central.prev; } && mv central.next central; fi && cd stack && ln -sfn .. srv && touch .env && chmod 600 .env && { grep -E '^ORB_IMAGE=' .env | cut -d= -f2- || true; }") })
       DH_RSYNC_DONE -> running when (and (= @payload.stage "#binary|rsync") (= @payload.exitCode 0))
         (emit DH_REMOTE { host: @config.host, stage: "#binary|swap", cmd: (str/concat "cd '" (str/join (str/split (str/concat @config.root "/bin") "'") "'\\''") "' && { test ! -e orb || cp -p orb orb.prev; } && mv -f orb.new orb") })
@@ -579,19 +743,19 @@ orbital DeployHostOrbital {
         (emit DEPLOY_FAILED { app: "", step: "rsync", error: @payload.stderr })
         (set @entity.op "")
         (set @entity.localPath "")
-      DH_RSYNC_FAILED -> idle
+      DH_RSYNC_FAILED -> idle when (array/includes ["#runtime|context", "#runtime|stack", "#binary|rsync"] @payload.stage)
         (emit DEPLOY_FAILED { app: "", step: "rsync", error: @payload.error })
         (set @entity.op "")
         (set @entity.localPath "")
 
       DH_REMOTE_DONE -> running when (and (= @payload.stage "#runtime|build") (= @payload.exitCode 0))
         (set @entity.prevImage (str/trim @payload.stdout))
-        (emit DH_REMOTE { host: @config.host, stage: "#runtime|start", cmd: (str/concat "cd '" (str/join (str/split (str/concat @config.root "/stack") "'") "'\\''") "' && " (if (or (= @config.owner "") (= (array/len @config.ownedDirs) 0)) "" (let ((dirs (str/join (array/map @config.ownedDirs (fn d (str/concat "'../" (str/join (str/split @d "'") "'\\''") "'"))) " "))) (str/concat "mkdir -p " @dirs " && chown -R '" (str/join (str/split @config.owner "'") "'\\''") "' " @dirs " && "))) (if (= (array/len (object/keys (default @entity.runtimeEnv {}))) 0) "{ grep -v '^ORB_IMAGE=' .env > .env.next || true; }" (str/concat "cp -p .env .env.prev && { grep -v -E '^(ORB_IMAGE|" (str/join (object/keys (default @entity.runtimeEnv {})) "|") ")=' .env > .env.next || true; } && printf '%s\\n' " (str/join (array/map (object/keys (default @entity.runtimeEnv {})) (fn k (str/concat "'" @k "=" (object/get (default @entity.runtimeEnv {}) @k) "'"))) " ") " >> .env.next")) " && echo 'ORB_IMAGE=" @entity.image "' >> .env.next && chmod 600 .env.next && mv .env.next .env && docker compose up -d" (str/join (array/map @config.reloads (fn r (str/concat " && docker compose exec -T '" (str/join (str/split @r.service "'") "'\\''") "' " (str/join (array/map @r.argv (fn a (str/concat "'" (str/join (str/split @a "'") "'\\''") "'"))) " ")))) "")) })
+        (emit DH_REMOTE { host: @config.host, stage: "#runtime|start", cmd: (str/concat "cd '" (str/join (str/split (str/concat @config.root "/stack") "'") "'\\''") "' && " (if (or (= @config.owner "") (= (array/len @config.ownedDirs) 0)) "" (let ((dirs (str/join (array/map @config.ownedDirs (fn d (str/concat "'../" (str/join (str/split @d "'") "'\\''") "'"))) " "))) (str/concat "mkdir -p " @dirs " && chown -R '" (str/join (str/split @config.owner "'") "'\\''") "' " @dirs " && "))) (if (= (array/len (object/keys (default @entity.runtimeEnv {}))) 0) "{ grep -v '^ORB_IMAGE=' .env > .env.next || true; }" (str/concat "cp -p .env .env.prev && { grep -v -E '^(ORB_IMAGE|" (str/join (object/keys (default @entity.runtimeEnv {})) "|") ")=' .env > .env.next || true; } && printf '%s\\n' " (str/join (array/map (object/keys (default @entity.runtimeEnv {})) (fn k (str/concat "'" @k "=" (object/get (default @entity.runtimeEnv {}) @k) "'"))) " ") " >> .env.next")) " && echo 'ORB_IMAGE=" @entity.image "' >> .env.next && chmod 600 .env.next && mv .env.next .env && docker compose up -d" (let ((touched (array/unique (array/map (array/filter @config.stackMounts (fn m (array/includes @entity.stackChanged @m.file))) (fn m @m.service))))) (if (= (array/len @touched) 0) "" (str/concat " && docker compose up -d --force-recreate --no-deps " (str/join (array/map @touched (fn v (str/concat "'" (str/join (str/split @v "'") "'\\''") "'"))) " ")))) (str/join (array/map @config.reloads (fn r (str/concat " && docker compose exec -T '" (str/join (str/split @r.service "'") "'\\''") "' " (str/join (array/map @r.argv (fn a (str/concat "'" (str/join (str/split @a "'") "'\\''") "'"))) " ")))) "")) })
       DH_REMOTE_DONE -> running when (and (= @payload.stage "#runtime|start") (= @payload.exitCode 0))
         (emit DH_CURL_RUN { stage: "#runtime|health", argv: ["-fsS", "--max-time", "10", "--retry", "30", "--retry-delay", "2", "--retry-connrefused", "--retry-all-errors", "--", @config.healthUrl] })
       DH_REMOTE_DONE -> running when (and (= @payload.stage "#runtime|start") (!= @payload.exitCode 0) (!= @entity.prevImage ""))
         (set @entity.reason @payload.stderr)
-        (emit DH_REMOTE { host: @config.host, stage: "#runtime|undo", cmd: (str/concat "cd '" (str/join (str/split (str/concat @config.root "/stack") "'") "'\\''") "' && { [ ! -d ../central.prev ] || { rm -rf ../central && mv ../central.prev ../central; }; } && " (if (= (array/len (object/keys (default @entity.runtimeEnv {}))) 0) "" "{ [ ! -f .env.prev ] || mv .env.prev .env; } && ") "{ grep -v '^ORB_IMAGE=' .env > .env.next || true; } && echo 'ORB_IMAGE=" @entity.prevImage "' >> .env.next && chmod 600 .env.next && mv .env.next .env && docker compose up -d") })
+        (emit DH_REMOTE { host: @config.host, stage: "#runtime|undo", cmd: (str/concat "cd '" (str/join (str/split (str/concat @config.root "/stack") "'") "'\\''") "' && { [ ! -d ../central.prev ] || { rm -rf ../central && mv ../central.prev ../central; }; } && { [ ! -d ../stack.prev ] || rsync -a --exclude .env ../stack.prev/ ./; } && " (if (= (array/len (object/keys (default @entity.runtimeEnv {}))) 0) "" "{ [ ! -f .env.prev ] || mv .env.prev .env; } && ") "{ grep -v '^ORB_IMAGE=' .env > .env.next || true; } && echo 'ORB_IMAGE=" @entity.prevImage "' >> .env.next && chmod 600 .env.next && mv .env.next .env && docker compose up -d" (let ((touched (array/unique (array/map (array/filter @config.stackMounts (fn m (array/includes @entity.stackChanged @m.file))) (fn m @m.service))))) (if (= (array/len @touched) 0) "" (str/concat " && docker compose up -d --force-recreate --no-deps " (str/join (array/map @touched (fn v (str/concat "'" (str/join (str/split @v "'") "'\\''") "'"))) " "))))) })
       DH_REMOTE_DONE -> idle when (and (= @payload.stage "#runtime|prune") (= @payload.exitCode 0))
         (emit RUNTIME_DEPLOYED { image: @entity.image })
         (set @entity.op "")
@@ -668,7 +832,7 @@ orbital DeployHostOrbital {
         (set @entity.envName "")
         (set @entity.envApply false)
       DH_REMOTE_DONE -> idle when (and (!= @payload.exitCode 0) (not (and (= @payload.stage "#runtime|start") (!= @entity.prevImage ""))) (not (= @payload.stage "#runtime|prune")) (not (= @payload.stage "#binary|restart")))
-        (emit DEPLOY_FAILED { app: @entity.app, step: (default (array/nth (str/split @payload.stage "|") 1) "remote"), error: @payload.stderr })
+        (emit DEPLOY_FAILED { app: @entity.app, step: (default (array/nth (str/split @payload.stage "|") 1) "remote"), error: (if (= @payload.stage "#runtime|undo") (str/concat "start: " @entity.reason " | undo: " @payload.stderr) @payload.stderr) })
         (set @entity.op "")
         (set @entity.app "")
         (set @entity.localPath "")
@@ -694,7 +858,7 @@ orbital DeployHostOrbital {
         (emit DH_REMOTE { host: @config.host, stage: "#runtime|prune", cmd: (str/concat "docker images '" @config.image "' --format '{{.Tag}}' | grep -E '^[0-9]+$' | sort -rn | tail -n +" (+ (if (< @config.keep 2) 2 @config.keep) 1) " | while read -r t; do docker rmi '" @config.image ":'\"$t\" >/dev/null || true; done; " (if @config.pruneBuildCache "docker builder prune -af >/dev/null 2>&1; " "") "true") })
       DH_CURL_DONE -> running when (and (= @payload.stage "#runtime|health") (!= @payload.exitCode 0) (!= @entity.prevImage ""))
         (set @entity.reason (default @payload.stderr "health check failed"))
-        (emit DH_REMOTE { host: @config.host, stage: "#runtime|undo", cmd: (str/concat "cd '" (str/join (str/split (str/concat @config.root "/stack") "'") "'\\''") "' && { [ ! -d ../central.prev ] || { rm -rf ../central && mv ../central.prev ../central; }; } && " (if (= (array/len (object/keys (default @entity.runtimeEnv {}))) 0) "" "{ [ ! -f .env.prev ] || mv .env.prev .env; } && ") "{ grep -v '^ORB_IMAGE=' .env > .env.next || true; } && echo 'ORB_IMAGE=" @entity.prevImage "' >> .env.next && chmod 600 .env.next && mv .env.next .env && docker compose up -d") })
+        (emit DH_REMOTE { host: @config.host, stage: "#runtime|undo", cmd: (str/concat "cd '" (str/join (str/split (str/concat @config.root "/stack") "'") "'\\''") "' && { [ ! -d ../central.prev ] || { rm -rf ../central && mv ../central.prev ../central; }; } && { [ ! -d ../stack.prev ] || rsync -a --exclude .env ../stack.prev/ ./; } && " (if (= (array/len (object/keys (default @entity.runtimeEnv {}))) 0) "" "{ [ ! -f .env.prev ] || mv .env.prev .env; } && ") "{ grep -v '^ORB_IMAGE=' .env > .env.next || true; } && echo 'ORB_IMAGE=" @entity.prevImage "' >> .env.next && chmod 600 .env.next && mv .env.next .env && docker compose up -d" (let ((touched (array/unique (array/map (array/filter @config.stackMounts (fn m (array/includes @entity.stackChanged @m.file))) (fn m @m.service))))) (if (= (array/len @touched) 0) "" (str/concat " && docker compose up -d --force-recreate --no-deps " (str/join (array/map @touched (fn v (str/concat "'" (str/join (str/split @v "'") "'\\''") "'"))) " "))))) })
       DH_CURL_DONE -> idle when (and (= @payload.stage "#runtime|health") (!= @payload.exitCode 0) (= @entity.prevImage ""))
         (emit DEPLOY_FAILED { app: "", step: "health", error: (default @payload.stderr "health check failed") })
         (set @entity.op "")
@@ -798,7 +962,7 @@ orbital DeployHostOrbital {
       DH_APP_FAILED -> internal { app : string!  step : string!  error : string! }
         @description "An app deploy failed: DEPLOY_FAILED for an app, never empty, so a per-app listener can key on it."
         @tier "internal"
-      DH_APP_START -> internal { app : string!  localDir : string!  host : string!  root : string!  keep : number!  dataDir : string!  owner : string!  database : string! extensions : [string]! }
+      DH_APP_START -> internal { app : string!  localDir : string!  host : string!  root : string!  keep : number!  dataDir : string!  owner : string!  database : string! extensions : [string]! sampleSize : number! }
         @tier "internal"
       DH_RSYNC_RUN -> internal { stage : string!  argv : [string]! }
         @tier "internal"
@@ -925,7 +1089,7 @@ orbital DeployHostOrbital {
     }
   }
 
-  trait ClientRelease -> ClientReleaseRun [optimistic] {
+  trait ClientRelease -> ClientReleaseRun {
     initial: idle
 
     state idle {
@@ -952,9 +1116,9 @@ orbital DeployHostOrbital {
       CR_REMOTE_DONE -> uploading when (and (= @payload.exitCode 0) (= @entity.shellDir ""))
         (set @entity.version (+ (default (str/to-number (str/trim @payload.stdout)) 0) 1))
         (emit CR_RSYNC_RUN { stage: (str/concat @entity.app "|rsync"), argv: ["-a", "--delete", "--", (str/concat @entity.dir "/"), (str/concat (if (= @entity.host "local") "" (str/concat @entity.host ":")) @entity.root "/public/" @entity.app "/releases/" (+ (default (str/to-number (str/trim @payload.stdout)) 0) 1) "/")] })
-      CR_REMOTE_DONE -> sharing when (and (= @payload.exitCode 0) (!= @entity.shellDir ""))
+      CR_REMOTE_DONE -> compressing when (and (= @payload.exitCode 0) (!= @entity.shellDir ""))
         (set @entity.version (+ (default (str/to-number (str/trim @payload.stdout)) 0) 1))
-        (emit CR_RSYNC_RUN { stage: (str/concat @entity.app "|shell"), argv: ["-a", "--ignore-existing", "--", (str/concat @entity.shellDir "/"), (str/concat (if (= @entity.host "local") "" (str/concat @entity.host ":")) @entity.root "/public/_shell/")] })
+        (emit CR_SH_RUN { stage: (str/concat @entity.app "|brotli"), argv: ["-c", "command -v brotli >/dev/null 2>&1 || { echo 'brotli is not installed on the build machine' >&2; exit 127; }; find \"$1\" -type f \\( -name '*.wasm' -o -name '*.js' \\) -exec brotli -q 11 -k -f {} +", "sh", @entity.shellDir] })
       CR_REMOTE_DONE -> idle when (!= @payload.exitCode 0)
         (emit CR_FAILED { app: @entity.app, step: "number", error: @payload.stderr })
         (set @entity.app "")
@@ -970,6 +1134,38 @@ orbital DeployHostOrbital {
         (set @entity.shellDir "")
       CR_REMOTE_FAILED -> idle
         (emit CR_FAILED { app: @entity.app, step: "number", error: @payload.error })
+        (set @entity.app "")
+        (set @entity.dir "")
+        (set @entity.version 0)
+        (set @entity.host "")
+        (set @entity.root "")
+        (set @entity.keep 0)
+        (set @entity.authIssuer "")
+        (set @entity.authApp "")
+        (set @entity.googleClientId "")
+        (set @entity.firebaseInit "")
+        (set @entity.shellDir "")
+    }
+
+    state compressing {
+      INIT -> compressing
+      CR_REMOTE_DONE -> sharing when (= @payload.exitCode 0)
+        (emit CR_RSYNC_RUN { stage: (str/concat @entity.app "|shell"), argv: ["-a", "--ignore-existing", "--", (str/concat @entity.shellDir "/"), (str/concat (if (= @entity.host "local") "" (str/concat @entity.host ":")) @entity.root "/public/_shell/")] })
+      CR_REMOTE_DONE -> idle when (!= @payload.exitCode 0)
+        (emit CR_FAILED { app: @entity.app, step: "shell", error: @payload.stderr })
+        (set @entity.app "")
+        (set @entity.dir "")
+        (set @entity.version 0)
+        (set @entity.host "")
+        (set @entity.root "")
+        (set @entity.keep 0)
+        (set @entity.authIssuer "")
+        (set @entity.authApp "")
+        (set @entity.googleClientId "")
+        (set @entity.firebaseInit "")
+        (set @entity.shellDir "")
+      CR_REMOTE_FAILED -> idle
+        (emit CR_FAILED { app: @entity.app, step: "shell", error: @payload.error })
         (set @entity.app "")
         (set @entity.dir "")
         (set @entity.version 0)
@@ -1117,12 +1313,12 @@ orbital DeployHostOrbital {
       CR_REMOTE_FAILED { stage : string!  error : string!  code : string! }
         @tier "internal"
       DeployHost.DH_CLIENT_START -> CR_START per @payload.app
-      ClientRsync.CLI_DONE -> CR_RSYNC_DONE per (default (array/first (str/split @payload.stage "|")) "")
-      ClientRsync.CLI_FAILED -> CR_RSYNC_FAILED per (default (array/first (str/split @payload.stage "|")) "")
-      ClientSsh.CLI_DONE -> CR_REMOTE_DONE per (default (array/first (str/split @payload.stage "|")) "")
-      ClientSsh.CLI_FAILED -> CR_REMOTE_FAILED per (default (array/first (str/split @payload.stage "|")) "")
-      ClientSh.CLI_DONE -> CR_REMOTE_DONE per (default (array/first (str/split @payload.stage "|")) "")
-      ClientSh.CLI_FAILED -> CR_REMOTE_FAILED per (default (array/first (str/split @payload.stage "|")) "")
+      ClientRsync.CLI_DONE -> CR_RSYNC_DONE per (default (array/first (str/split @payload.stage "|")) "") when (!= (default (array/first (str/split @payload.stage "|")) "") "")
+      ClientRsync.CLI_FAILED -> CR_RSYNC_FAILED per (default (array/first (str/split @payload.stage "|")) "") when (!= (default (array/first (str/split @payload.stage "|")) "") "")
+      ClientSsh.CLI_DONE -> CR_REMOTE_DONE per (default (array/first (str/split @payload.stage "|")) "") when (!= (default (array/first (str/split @payload.stage "|")) "") "")
+      ClientSsh.CLI_FAILED -> CR_REMOTE_FAILED per (default (array/first (str/split @payload.stage "|")) "") when (!= (default (array/first (str/split @payload.stage "|")) "") "")
+      ClientSh.CLI_DONE -> CR_REMOTE_DONE per (default (array/first (str/split @payload.stage "|")) "") when (!= (default (array/first (str/split @payload.stage "|")) "") "")
+      ClientSh.CLI_FAILED -> CR_REMOTE_FAILED per (default (array/first (str/split @payload.stage "|")) "") when (!= (default (array/first (str/split @payload.stage "|")) "") "")
     }
   }
 
@@ -1146,7 +1342,7 @@ orbital DeployHostOrbital {
     }
   }
 
-  trait FleetPlan -> FleetPlanRun [optimistic] {
+  trait FleetPlan -> FleetPlanRun {
     initial: idle
 
     state idle {
@@ -1227,8 +1423,19 @@ orbital DeployHostOrbital {
     }
   }
 
-  trait FleetApp -> FleetRun [optimistic] {
+  trait FleetApp -> FleetRun {
     initial: idle
+
+    config {
+      validate : boolean = true
+        @label "Validate before upload"
+        @description "Run orb validate on the app's program before anything is uploaded, and refuse the app's deploy (FL_DONE with a validate failure carrying the findings) on any error."
+        @tier "policy"
+      publishIndexes : boolean = true
+        @label "Publish store indexes"
+        @description "Build each app's store indexes file and ask the composer to publish it (INDEXES_PUBLISH) when the app names a Firestore database. Off: no index step runs and nothing is published."
+        @tier "policy"
+    }
 
     state idle {
       INIT -> idle
@@ -1264,7 +1471,7 @@ orbital DeployHostOrbital {
         (set @entity.origin @payload.origin)
         (set @entity.shellOrigin @payload.shellOrigin)
         (set @entity.client @payload.client)
-        (set @entity.pending (+ 1 (if @payload.client 1 0) (if (= @payload.firestoreDatabase "") 0 1)))
+        (set @entity.pending (+ 1 (if @payload.client 1 0) (if (and @config.publishIndexes (!= @payload.firestoreDatabase "")) 1 0)))
         (set @entity.failures [])
         (set @entity.version 0)
         (emit FL_SH_RUN { stage: (str/concat @payload.name "|f-prep"), argv: ["-c", "rm -rf \"$1\" && mkdir -p \"$1/release\" \"$1/client\" && printf '%s' \"$2\" > \"$1/release/app.env\"", "sh", @payload.stageDir, (str/join (array/map (object/entries (default @payload.env {})) (fn e (str/concat (array/nth @e 0) "=" (let ((v (array/nth @e 1))) (if (or (str/includes @v "\n") (str/includes @v "\r") (str/startsWith @v "\"") (!= (str/trim @v) @v)) (json/stringify @v) @v)) "\n"))) "")] })
@@ -1282,12 +1489,24 @@ orbital DeployHostOrbital {
 
     state preparing {
       INIT -> preparing
-      FL_SH_DONE -> resolving when (and (= @payload.stage (str/concat @entity.app "|f-prep")) (= @payload.exitCode 0))
+      FL_SH_DONE -> validating when (and (= @payload.stage (str/concat @entity.app "|f-prep")) (= @payload.exitCode 0) @config.validate)
+        (emit FL_ORB_RUN { stage: (str/concat @entity.app "|f-validate"), argv: ["validate", @entity.program] })
+      FL_SH_DONE -> resolving when (and (= @payload.stage (str/concat @entity.app "|f-prep")) (= @payload.exitCode 0) (not @config.validate))
         (emit FL_ORB_RUN { stage: (str/concat @entity.app "|f-resolve"), argv: ["resolve", @entity.program, "-o", (str/concat @entity.stageDir "/release/app.orb")] })
       FL_SH_DONE -> idle when (and (= @payload.stage (str/concat @entity.app "|f-prep")) (!= @payload.exitCode 0))
         (emit FL_DONE { app: @entity.app, version: 0, failures: [(str/concat "prepare: " (if (= (str/trim @payload.stderr) "") @payload.stdout @payload.stderr))] })
       FL_SH_FAILED -> idle
         (emit FL_DONE { app: @entity.app, version: 0, failures: [(str/concat "prepare: " @payload.error)] })
+    }
+
+    state validating {
+      INIT -> validating
+      FL_ORB_DONE -> resolving when (and (= @payload.stage (str/concat @entity.app "|f-validate")) (= @payload.exitCode 0))
+        (emit FL_ORB_RUN { stage: (str/concat @entity.app "|f-resolve"), argv: ["resolve", @entity.program, "-o", (str/concat @entity.stageDir "/release/app.orb")] })
+      FL_ORB_DONE -> idle when (and (= @payload.stage (str/concat @entity.app "|f-validate")) (!= @payload.exitCode 0))
+        (emit FL_DONE { app: @entity.app, version: 0, failures: [(str/concat "validate: " (if (= (str/trim @payload.stdout) "") @payload.stderr @payload.stdout))] })
+      FL_ORB_FAILED -> idle
+        (emit FL_DONE { app: @entity.app, version: 0, failures: [(str/concat "validate: " @payload.error)] })
     }
 
     state resolving {
@@ -1296,7 +1515,7 @@ orbital DeployHostOrbital {
         (emit FL_DEPLOY_APP { app: @entity.app, localDir: (str/concat @entity.stageDir "/release"), dataDir: @entity.dataDir, database: @entity.database })
         (when @entity.client
           (emit FL_ORB_RUN { stage: (str/concat @entity.app "|f-client"), argv: (array/concat ["compile", @entity.program, "--mode", "client", "--web-client"] (if (= @entity.shellOrigin "") [] ["--shell-origin", @entity.shellOrigin]) ["-o", (str/concat @entity.stageDir "/client")]), env: { ORB_PUBLIC_ORIGIN: @entity.origin } }))
-        (when (!= @entity.firestoreDatabase "")
+        (when (and @config.publishIndexes (!= @entity.firestoreDatabase ""))
           (emit FL_ORB_RUN { stage: (str/concat @entity.app "|f-indexes"), argv: ["firestore-indexes", (str/concat @entity.stageDir "/release/app.orb"), "--out", (str/concat @entity.stageDir "/firestore.indexes.json")] }))
       FL_ORB_DONE -> idle when (and (= @payload.stage (str/concat @entity.app "|f-resolve")) (!= @payload.exitCode 0))
         (emit FL_DONE { app: @entity.app, version: 0, failures: [(str/concat "resolve: " (if (= (str/trim @payload.stderr) "") @payload.stdout @payload.stderr))] })
@@ -1318,7 +1537,7 @@ orbital DeployHostOrbital {
         (emit FL_DONE { app: @entity.app, version: @entity.version, failures: (array/append @entity.failures (str/concat "server " @payload.step ": " @payload.error)) })
 
       FL_ORB_DONE -> shipping when (and (= @payload.stage (str/concat @entity.app "|f-client")) (= @payload.exitCode 0))
-        (emit FL_SH_RUN { stage: (str/concat @entity.app "|f-static"), argv: ["-c", "[ -z \"$2\" ] || cp -R \"$2\"/. \"$1/client/web-client/\"", "sh", @entity.stageDir, @entity.staticDir] })
+        (emit FL_SH_RUN { stage: (str/concat @entity.app "|f-static"), argv: ["-c", "{ [ -z \"$2\" ] || cp -R \"$2\"/. \"$1/client/web-client/\"; } && { [ -z \"$3\" ] || [ ! -e \"$1/client/web-client/__/firebase/init.json\" ] || { echo \"__/firebase/init.json would replace the sign-in config Firebase Hosting serves for site $3: remove it from the app's static folder\" >&2; exit 1; }; }", "sh", @entity.stageDir, @entity.staticDir, @entity.site] })
       FL_SH_DONE -> shipping when (and (= @payload.stage (str/concat @entity.app "|f-static")) (= @payload.exitCode 0))
         (emit CLIENT_PUBLISH { app: @entity.app, site: @entity.site, dir: (str/concat @entity.stageDir "/client/web-client"), shellDir: (if (= @entity.shellOrigin "") "" (str/concat @entity.stageDir "/client/web-shell")), authIssuer: @entity.authIssuer, googleClientId: @entity.googleClientId, authApp: @entity.authApp })
       FL_ORB_DONE -> shipping when (and (= @payload.stage (str/concat @entity.app "|f-indexes")) (= @payload.exitCode 0))
@@ -1393,12 +1612,12 @@ orbital DeployHostOrbital {
       FL_PART_FAILED { app : string!  error : string! }
         @tier "internal"
       FleetPlan.FL_APP_START -> FL_START per @payload.name
-      FleetSh.CLI_DONE -> FL_SH_DONE per (default (array/first (str/split @payload.stage "|")) "")
-      FleetSh.CLI_FAILED -> FL_SH_FAILED per (default (array/first (str/split @payload.stage "|")) "")
-      FleetOrb.CLI_DONE -> FL_ORB_DONE per (default (array/first (str/split @payload.stage "|")) "")
-      FleetOrb.CLI_FAILED -> FL_ORB_FAILED per (default (array/first (str/split @payload.stage "|")) "")
+      FleetSh.CLI_DONE -> FL_SH_DONE per (default (array/first (str/split @payload.stage "|")) "") when (!= (default (array/first (str/split @payload.stage "|")) "") "")
+      FleetSh.CLI_FAILED -> FL_SH_FAILED per (default (array/first (str/split @payload.stage "|")) "") when (!= (default (array/first (str/split @payload.stage "|")) "") "")
+      FleetOrb.CLI_DONE -> FL_ORB_DONE per (default (array/first (str/split @payload.stage "|")) "") when (!= (default (array/first (str/split @payload.stage "|")) "") "")
+      FleetOrb.CLI_FAILED -> FL_ORB_FAILED per (default (array/first (str/split @payload.stage "|")) "") when (!= (default (array/first (str/split @payload.stage "|")) "") "")
       DeployHost.APP_DEPLOYED -> FL_SERVER_DONE per @payload.app
-      DeployHost.DH_APP_FAILED -> FL_SERVER_FAILED per @payload.app
+      DeployHost.DH_APP_FAILED -> FL_SERVER_FAILED per @payload.app when (!= @payload.app "")
       FleetPlan.FL_PART_OK -> FL_PART_DONE per @payload.app
       FleetPlan.FL_PART_BAD -> FL_PART_FAILED per @payload.app
     }

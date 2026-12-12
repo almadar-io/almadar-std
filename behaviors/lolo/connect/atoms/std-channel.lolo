@@ -1,0 +1,157 @@
+app std-channel [
+  version: "0.1.0",
+  locales: [en, ar, sl],
+  description: "std-channel — the generic data mechanism of a conversation container: ChannelPersistor writes a channel row (a channel a viewer creates, then the creator's own membership so the channel is visible to them) and the row of a direct message the opener asks for. The composing program declares the Channel entity with its read, create, update and delete policies and the ChannelMember entity the creator joins; std-conversation owns the messages and the memberships."
+]
+
+;; @capabilities "create a channel and join its creator, write the conversation row of a direct message"
+
+orbital ChannelOrbital {
+  expects entity ChannelMember {
+    id : string!
+    channel : string
+    channelName : string
+    isDirect : boolean
+    channelPrivate : boolean
+    member : string
+    memberName : string
+  }
+
+  entity Channel [persistent: channels] {
+    @read none "A substrate atom: the composing program states who may read a channel."
+    @create none "A substrate atom: the composing program states who may create a channel."
+    @update none "A substrate atom: the composing program states who may change a channel."
+    @delete none "A substrate atom: the composing program states who may delete a channel."
+    id : string!
+    name : string! @description "The identifier or title of the conversation." @synonyms "title, label, identifier"
+    description : string @description "A textual explanation of the conversation." @synonyms "explanation, details, notes" = ""
+    memberCount : number @description "The number of members in the conversation." @synonyms "size, count, participants, users" = 0
+    isPrivate : boolean @description "Whether the conversation is visible only to its members." @synonyms "visibility, restricted, confidential" = false
+    isDirect : boolean @description "True when this conversation is a one-to-one direct message rather than a group channel." @synonyms "dm, direct message, one to one, private conversation" = false
+    archived : boolean @description "True when this channel has been retired and should not accept new messages." @synonyms "closed, retired, inactive, hidden" = false
+    readerRoles : [string] @description "Roles that may see this channel as a public channel without joining it; empty means every role." @synonyms "public readers, visible to roles" = []
+    pendingId : string @intrinsic @description "Unique identifier for a write still being processed." = ""
+  }
+
+  trait ChannelPersistor -> @rebindable Channel {
+    initial: idle
+
+    config {
+      workspaceId : string = ""
+        @label "Which workspace should new channels belong to?"
+        @tier "domain"
+      readerRoles : [string] = []
+        @label "Which roles can see a new public channel without joining it?"
+        @tier "policy"
+    }
+
+    state idle {
+      INIT -> idle
+      DO_CREATE -> idle
+        (persist create Channel (if (> (array/len @config.readerRoles) 0)
+          (object/merge (if (!= @config.workspaceId "")
+            (object/merge ?data { workspaceId: @config.workspaceId })
+            ?data) { readerRoles: @config.readerRoles })
+          (if (!= @config.workspaceId "")
+            (object/merge ?data { workspaceId: @config.workspaceId })
+            ?data)) {
+          emit: { failure: ChannelCreateFailed, success: CHANNEL_CREATED }
+        })
+      ChannelCreateFailed -> idle
+        (notify error (if (validate/required ?error) (str/concat (i18n/t "couldntCreateChannel") " — " ?error) (i18n/t "couldntCreateChannel")))
+      CHANNEL_CREATED -> idle when (and (validate/required ?id) (validate/required ?name))
+        (persist upsert ChannelMember { id: (str/concat (default ?id "") ":" @user.id), channel: ?id, channelName: ?name, isDirect: false, channelPrivate: (default ?isPrivate false), member: @user.id, memberName: @user.name } {
+          emit: { failure: CreatorMembershipCreateFailed, success: CREATOR_MEMBERSHIP_ADDED }
+        })
+      CreatorMembershipCreateFailed -> idle
+        (notify error (if (validate/required ?error) (str/concat (i18n/t "channelCreatedNotAdded") " — " ?error) (i18n/t "channelCreatedNotAdded")))
+      DM_CHANNEL_REQUESTED -> idle
+        (persist upsert Channel (if (!= @config.workspaceId "")
+          { id: ?channel, name: ?name, isDirect: true, workspaceId: @config.workspaceId }
+          { id: ?channel, name: ?name, isDirect: true }) {
+          emit: { failure: DmChannelWriteFailed, success: DM_CHANNEL_READY }
+        })
+      DmChannelWriteFailed -> idle
+        (emit DM_CHANNEL_FAILED { error: (default ?error ""), code: (default ?code "") })
+    }
+
+    emits {
+      DM_CHANNEL_READY -> external {
+        id : string
+      }
+        @description "A direct message's conversation row is written, so its memberships may follow."
+        @synonyms "dm channel ready, direct channel created"
+        @tier "internal"
+      DM_CHANNEL_FAILED -> external {
+        error : string
+        code : string
+      }
+        @description "A direct message's conversation row failed to persist."
+        @synonyms "error, failure, dm channel failed"
+        @tier "internal"
+      CHANNEL_CREATED -> external {
+        id : string
+        name : string
+        isPrivate : boolean
+      }
+        @description "Signals a new channel has been created."
+        @synonyms "new channel, channel added, channel setup"
+        @tier "domain"
+      CREATOR_MEMBERSHIP_ADDED -> external {
+        id : string
+      }
+        @description "The channel creator's own membership row was persisted, making the new channel visible to them."
+        @synonyms "membership added, creator joined, channel visible"
+        @tier "domain"
+      ChannelCreateFailed -> external {
+        error : string
+        code : string
+      }
+        @description "The channel failed to persist."
+        @synonyms "error, failure, create failed"
+        @tier "internal"
+      CreatorMembershipCreateFailed -> external {
+        error : string
+        code : string
+      }
+        @description "The channel creator's own membership row failed to persist."
+        @synonyms "error, failure, membership failed"
+        @tier "internal"
+    }
+
+    listens {
+      DO_CREATE -> input {
+        data : @entity!
+      }
+        @description "Initiates the creation of a new item."
+        @synonyms "create, add, new, initiate"
+        @tier "domain"
+      DM_CHANNEL_REQUESTED {
+        channel : string!
+        name : string!
+        isDirect : boolean
+      }
+      DmChannelWriteFailed {
+        error : string
+        code : string
+      }
+        @description "A direct message's conversation row failed to persist."
+        @synonyms "error, failure, dm channel failed"
+        @tier "internal"
+      ChannelCreateFailed {
+        error : string
+        code : string
+      }
+        @description "The channel failed to persist."
+        @synonyms "error, failure, create failed"
+        @tier "internal"
+      CreatorMembershipCreateFailed {
+        error : string
+        code : string
+      }
+        @description "The channel creator's own membership row failed to persist."
+        @synonyms "error, failure, membership failed"
+        @tier "internal"
+    }
+  }
+}

@@ -40,7 +40,7 @@ orbital LogRetentionOrbital {
       RETENTION_GLOBBED -> ready
         (set @entity.removed [])
         (set @entity.problems [])
-        (set @entity.doomed (array/filter (array/map ?paths (fn p (let ((ps (str/split @p "/"))) (str/join (array/slice @ps (math/max 0 (- (array/len @ps) 2))) "/"))))
+        (set @entity.doomed (array/filter (array/map ?value.paths (fn p (let ((ps (str/split @p "/"))) (str/join (array/slice @ps (math/max 0 (- (array/len @ps) 2))) "/"))))
           (fn rel (let ((parts (str/split @rel "/")))
             (let ((rule (array/find @config.keep (fn r (= @r.level (default (array/nth @parts 0) "")))))
                   (day (time/parse (str/replace (default (array/nth @parts 1) "") ".jsonl" ""))))
@@ -81,7 +81,7 @@ orbital LogRetentionOrbital {
     }
 
     listens {
-      RETENTION_GLOBBED { paths : [string]! }
+      RETENTION_GLOBBED { value : { paths : [string]! }! }
         @description "The log files."
         @tier "internal"
       RETENTION_UNGLOBBED { error : string!, kind : string }

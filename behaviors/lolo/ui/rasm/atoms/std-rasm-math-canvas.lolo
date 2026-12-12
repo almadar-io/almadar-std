@@ -1,0 +1,171 @@
+app std-rasm-math-canvas [
+  version: "0.1.0",
+  description: "std-rasm-math-canvas — a coordinate plane painted on the orbital canvas: a plate with a title, an optional grid and axes over the range xMin..xMax, yMin..yMax, points in plot units, and extra drawables over it. Covers the math-canvas pattern for grid, axes, points and shapes; curves, vectors, regions, bars, guides, angles, hops, tick labels and the aspect mode are not realised (gap: a function curve needs a sampled `points` list from the owner)."
+]
+
+type RasmRect = { x : number!, y : number!, w : number!, h : number! }
+type RasmPlaced = { id : string!, rect : RasmRect!, rotate : number }
+type RasmCorners = { radius : [number]!, kind : "round" | "bevel" | "notch" | "scoop" }
+type RasmSpring = { stiffness : number!, damping : number! }
+type RasmMaterial = { wgsl : string!, params : [number]!, live : boolean! }
+type RasmShadow = { color : string!, blur : number!, offsetX : number, offsetY : number }
+type RasmKeyframe = { at : number!, opacity : number, offsetY : number }
+type RasmAnimation = { durationMs : number!, loop : boolean!, keyframes : [RasmKeyframe]! }
+type RasmText = { id : string!, key : MessageKey!, x : number!, y : number!, z : number!, align : string!, baseline : string!, color : string?, font : string?, spring : RasmSpring?, width : number?, wrap : boolean?, measure : boolean?, role : string?, animation : RasmAnimation?, maxWidth : number? }
+type RasmLook = { fill : string, stroke : string, strokeWidth : number, corners : RasmCorners, shadow : RasmShadow, material : RasmMaterial, textColor : string, font : string, spring : RasmSpring, decor : string }
+type RasmKey = { k : MessageKey! }
+type SceneNode = { id : string!, x : number!, y : number!, r : number, label : MessageKey, tone : string }
+type SceneEdge = { from : string!, to : string! }
+type SceneBar = { id : string!, value : number!, label : MessageKey, tone : string }
+type ScenePoint = { x : number!, y : number! }
+
+orbital RasmMathCanvasOrbital {
+  entity RasmMathCanvasRun [runtime] {
+    id : string!
+    looks : Map string RasmLook @description "The announced look table." = {}
+    rect : RasmRect @description "The rect RASM_PLACE gave the atom." = { x: 0, y: 0, w: 0, h: 0 }
+    hasRect : boolean @description "True once RASM_PLACE gave the atom a rect." = false
+    dir : "ltr" | "rtl" @description "The reading direction the surface announced." = "ltr"
+    paints : number @description "Counts paints, so each paint in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
+  }
+
+  trait RasmMathCanvas -> RasmMathCanvasRun [client] {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      RASM_THEME -> ready
+        (set @entity.looks ?looks)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit MATH_CANVAS_PAINT { n: @entity.paints })
+      RASM_DIRECTION -> ready
+        (set @entity.dir ?direction)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit MATH_CANVAS_PAINT { n: @entity.paints })
+      RASM_PLACE -> ready when (array/some ?placed (fn p (= @p.id @config.id)))
+        (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) { x: 0, y: 0, w: 0, h: 0 } @mine.rect)))
+        (set @entity.hasRect true)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit MATH_CANVAS_PAINT { n: @entity.paints })
+      MATH_CANVAS_PAINT -> ready when @entity.hasRect
+        (let ((r @entity.rect) (rtl (= @entity.dir "rtl")) (sl (default (object/get @entity.looks @config.surfaceLook null) {})) (tl (default (object/get @entity.looks @config.titleLook null) {})) (ll (default (object/get @entity.looks @config.labelLook null) {})) (p @config.pad) (th (if (validate/required @config.title) @config.titleHeight 0)) (ox (+ @r.x @p)) (oy (+ @r.y (+ @p @th))) (sw (math/max 1 (- @r.w (* 2 @p)))) (sh (math/max 1 (- (- @r.h @th) (* 2 @p)))) (r @entity.rect) (rtl (= @entity.dir "rtl")) (sl (default (object/get @entity.looks @config.surfaceLook null) {})) (tl (default (object/get @entity.looks @config.titleLook null) {})) (ll (default (object/get @entity.looks @config.labelLook null) {})) (p @config.pad) (th (if (validate/required @config.title) @config.titleHeight 0)) (ox (+ @r.x @p)) (oy (+ @r.y (+ @p @th))) (sw (math/max 1 (- @r.w (* 2 @p)))) (sh (math/max 1 (- (- @r.h @th) (* 2 @p)))) (gl (default (object/get @entity.looks @config.gridLook null) {})) (al (default (object/get @entity.looks @config.axisLook null) {})) (dx (math/max 0.000001 (- @config.xMax @config.xMin))) (dy (math/max 0.000001 (- @config.yMax @config.yMin))) (ax (+ @ox (* (default (/ (- 0 @config.xMin) @dx) 0) @sw))) (ay (+ @oy (- @sh (* (default (/ (- 0 @config.yMin) @dy) 0) @sh)))))
+          (emit RASM_PAINT {
+            id: @config.id,
+            z: @config.z,
+            texts: (let ((out : [RasmText] (array/concat (if (validate/required @config.title) [{ id: (str/concat @config.id ":title"), key: (let ((kk (as { k: @config.title } RasmKey))) @kk.k), x: (if @rtl (- (+ @r.x @r.w) @p) (+ @r.x @p)), y: (+ @r.y @p), z: (+ @config.z 2), align: (if @rtl "right" "left"), baseline: "top", color: @tl.textColor, font: @tl.font, maxWidth: @sw }] []) []))) @out),
+            nodes: (let ((out : [node] (array/concat [{ type: draw-shape, id: (str/concat @config.id ":plate"), shape: rect, anchor: "top-left", position: { x: @r.x, y: @r.y, z: @config.z }, width: @r.w, height: @r.h, fill: @sl.fill, stroke: @sl.stroke, strokeWidth: @sl.strokeWidth, corners: @sl.corners, shadow: @sl.shadow, material: @sl.material, spring: @sl.spring, hit: false }] (if @config.showGrid (array/map (array/range (math/max 0 (default (math/floor (default (/ @dx @config.gridStep) 0)) 0))) (fn i { type: draw-shape, id: (str/concat @config.id ":gx:" @i), shape: rect, anchor: "top-left", position: { x: (+ @ox (* (default (/ (* (+ @i 1) @config.gridStep) @dx) 0) @sw)), y: @oy, z: (+ @config.z 1) }, width: 1, height: @sh, fill: @gl.stroke, hit: false })) []) (if @config.showGrid (array/map (array/range (math/max 0 (default (math/floor (default (/ @dy @config.gridStep) 0)) 0))) (fn i { type: draw-shape, id: (str/concat @config.id ":gy:" @i), shape: rect, anchor: "top-left", position: { x: @ox, y: (+ @oy (* (default (/ (* (+ @i 1) @config.gridStep) @dy) 0) @sh)), z: (+ @config.z 1) }, width: @sw, height: 1, fill: @gl.stroke, hit: false })) []) (if @config.showAxes [{ type: draw-shape, id: (str/concat @config.id ":axis:x"), shape: rect, anchor: "top-left", position: { x: @ox, y: @ay, z: (+ @config.z 2) }, width: @sw, height: 1.5, fill: @al.stroke, hit: false }, { type: draw-shape, id: (str/concat @config.id ":axis:y"), shape: rect, anchor: "top-left", position: { x: @ax, y: @oy, z: (+ @config.z 2) }, width: 1.5, height: @sh, fill: @al.stroke, hit: false }] []) (array/map (array/range (array/len @config.points)) (fn i (let ((pt (array/nth @config.points @i))) { type: draw-shape, id: (str/concat @config.id ":point:" @i), shape: ellipse, anchor: "top-left", position: { x: (- (+ @ox (* (default (/ (- @pt.x @config.xMin) @dx) 0) @sw)) @config.pointRadius), y: (- (+ @oy (- @sh (* (default (/ (- @pt.y @config.yMin) @dy) 0) @sh))) @config.pointRadius), z: (+ @config.z 3) }, width: (* 2 @config.pointRadius), height: (* 2 @config.pointRadius), fill: @al.stroke, hit: false }))) [{ type: draw-group, id: (str/concat @config.id ":shapes"), position: { x: @ox, y: @oy }, items: @config.shapes }]))) @out)
+          }))
+      MATH_CANVAS_PAINT -> ready when (not @entity.hasRect)
+    }
+
+    emits {
+      MATH_CANVAS_PAINT -> internal {
+        n : number!
+      }
+        @description "Repaint from the stored rect, looks and state."
+        @tier "internal"
+      RASM_PAINT -> external {
+        id : string!
+        z : number!
+        nodes : [node]!
+        texts : [RasmText]!
+      }
+        @description "The atom's drawables and texts for the surface to collect."
+        @tier "primary"
+    }
+
+    listens {
+      RASM_THEME { name : string!  looks : Map string RasmLook! }
+        @description "Store the looks and repaint."
+      RASM_DIRECTION { direction : "ltr" | "rtl"! }
+        @description "The reading direction: start and end follow it."
+      RASM_PLACE { placed : [RasmPlaced]!  n : number }
+        @description "Take this atom's rect when it is placed."
+    }
+
+    config {
+      id : string = "math-canvas"
+        @label "Id"
+        @description "The region and paint id of the atom and the prefix of its hit ids."
+        @tier "domain"
+      z : number = 0
+        @label "Z"
+        @description "Paint order on the surface; content paints above."
+        @tier "presentation"
+      surfaceLook : string = "panel/surface/idle"
+        @label "Surface look"
+        @description "The theme look key of the plate."
+        @tier "presentation"
+      titleLook : string = "text/title/idle"
+        @label "Title look"
+        @description "The theme look key of the title."
+        @tier "presentation"
+      labelLook : string = "text/caption/idle"
+        @label "Label look"
+        @description "The theme look key of the labels."
+        @tier "presentation"
+      gridLook : string = "panel/divider/idle"
+        @label "Grid look"
+        @description "The theme look key of the grid lines."
+        @tier "presentation"
+      axisLook : string = "diagram/edge/idle"
+        @label "Axis look"
+        @description "The theme look key of the axes and points."
+        @tier "presentation"
+      title : MessageKey
+        @label "Title"
+        @description "The catalog key of the title above the scene."
+        @tier "domain"
+      shapes : [node] = []
+        @label "Shapes"
+        @description "Extra drawables positioned from the rect origin, painted over the scene."
+        @tier "domain"
+      titleHeight : number = 28
+        @label "Title height"
+        @description "The room in px the title takes."
+        @tier "presentation"
+      pad : number = 8
+        @label "Pad"
+        @description "The inset in px of the scene area."
+        @tier "presentation"
+      xMin : number = -10
+        @label "X min"
+        @description "The x at the scene start."
+        @tier "domain"
+      xMax : number = 10
+        @label "X max"
+        @description "The x at the scene end."
+        @tier "domain"
+      yMin : number = -10
+        @label "Y min"
+        @description "The y at the scene foot."
+        @tier "domain"
+      yMax : number = 10
+        @label "Y max"
+        @description "The y at the scene top."
+        @tier "domain"
+      showAxes : boolean = true
+        @label "Show axes"
+        @description "Paint the axes."
+        @tier "presentation"
+      showGrid : boolean = true
+        @label "Show grid"
+        @description "Paint the grid."
+        @tier "presentation"
+      gridStep : number = 1
+        @label "Grid step"
+        @description "The grid spacing in units."
+        @tier "presentation"
+      points : [ScenePoint] = []
+        @label "Points"
+        @description "Points in plot units."
+        @tier "domain"
+      pointRadius : number = 4
+        @label "Point radius"
+        @description "The radius in px of a point."
+        @tier "presentation"
+    }
+  }
+
+  page boot as RasmMathCanvasStart -> RasmMathCanvas
+}

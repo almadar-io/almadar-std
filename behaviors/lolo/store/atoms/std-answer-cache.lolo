@@ -1,6 +1,6 @@
 app std-answer-cache [
   version: "1.0.0",
-  description: "std-answer-cache — the browser's last answer to a keyed ask, shown at once while the host answers again (stale-while-revalidate). Composed beside an asker, it hears the ask (ASKED { key }) and the host's answer (ANSWERED, the answer's own payload with its key). On an ask it reads the answer last kept under that key from the kv store (config.store, IndexedDB in a browser) and, when one is kept and no newer answer to that key has arrived meanwhile, emits it as CACHED_ANSWER, which the call site names as the answer event so the asker paints it as it would the host's. The host's answer still arrives, is painted over it, and is kept for the next visit. The store is emptied on config.clearOn (sign-out), so one browser never shows a viewer another viewer's answers. A kv failure is a miss: it never blocks or fails the ask.",
+  description: "std-answer-cache — the browser's last answer to a keyed ask, shown at once while the host answers again (stale-while-revalidate). Composed beside an asker, it hears the ask (ASKED { key }) and the host's answer (ANSWERED, the answer's own payload with its key). On an ask it reads the answer last kept under that key from the kv store (config.store, IndexedDB in a browser) and, when one is kept and no newer answer to that key has arrived meanwhile, emits it as CACHED_ANSWER, which the call site names as the answer event so the asker paints it as it would the host's. The host's answer still arrives, is painted over it, and is kept for the next visit. The store is emptied on config.clearOn (sign-out), so one browser never shows a viewer another viewer's answers. A kv failure is a miss: it never blocks or fails the ask. The kept key is the asker's key (with the viewer's id), and the device store is keyed by the program's name alone, so an answer whose text depends on the viewer's locale carries the locale in its own key (for example `sl:<key>`): one language never paints another's answer.",
   kv: { answers: [read, write] }
 ]
 
@@ -21,9 +21,9 @@ orbital AnswerCacheOrbital {
         (set @entity.fresh (array/filter @entity.fresh (fn k (!= @k ?key))))
         (kv/get @config.store (str/concat (default @user.id "") ":" ?key) { key: ?key, emit: { success: CACHE_READ, failure: CACHE_MISSED } })
       ASKED -> idle when (not (validate/string ?key))
-      CACHE_READ -> idle when (and ?found (not (array/includes @entity.fresh ?key)))
-        (emit CACHED_ANSWER ?value)
-      CACHE_READ -> idle when (not (and ?found (not (array/includes @entity.fresh ?key))))
+      CACHE_READ -> idle when (and ?value.found (!= ?value.value null) (not (array/includes @entity.fresh ?key)))
+        (emit CACHED_ANSWER ?value.value)
+      CACHE_READ -> idle when (not (and ?value.found (!= ?value.value null) (not (array/includes @entity.fresh ?key))))
       CACHE_MISSED -> idle
       ANSWERED -> idle when (validate/string ?key)
         (set @entity.fresh (array/append (array/filter @entity.fresh (fn k (!= @k ?key))) ?key))
@@ -32,9 +32,9 @@ orbital AnswerCacheOrbital {
       CACHE_KEPT -> idle
       CLEAR -> idle
         (kv/scan @config.store "" { emit: { success: CACHE_LISTED, failure: CACHE_MISSED } })
-      CACHE_LISTED -> idle when (> (array/len ?entries) 0)
-        (kv/batch @config.store (array/map ?entries (fn e { op: "delete", key: (object/get @e key "") })) { emit: { success: CACHE_KEPT, failure: CACHE_MISSED } })
-      CACHE_LISTED -> idle when (= (array/len ?entries) 0)
+      CACHE_LISTED -> idle when (> (array/len ?value.entries) 0)
+        (kv/batch @config.store (array/map ?value.entries (fn e { op: "delete", key: (object/get @e key "") })) { emit: { success: CACHE_KEPT, failure: CACHE_MISSED } })
+      CACHE_LISTED -> idle when (= (array/len ?value.entries) 0)
     }
 
     config {
@@ -60,8 +60,7 @@ orbital AnswerCacheOrbital {
       }
         @description "Empty the store: the call site maps the sign-out event here."
       CACHE_READ {
-        found : boolean!
-        value : a
+        value : { found : boolean!  value : a }!
         key : string
       }
       CACHE_MISSED {
@@ -71,7 +70,7 @@ orbital AnswerCacheOrbital {
       CACHE_KEPT {
       }
       CACHE_LISTED {
-        entries : [{ key : string!, value : a }]!
+        value : { entries : [{ key : string!, value : a }]! }!
       }
     }
   }

@@ -1,0 +1,284 @@
+{
+  "atom": "store/atoms/std-seed-instances.lolo",
+  "trait": "SeedInstances",
+  "cases": [
+    {
+      "id": "declared instances are written in order; an id-less instance takes Entity Id N counting only the entity's id-less ones",
+      "steps": [
+        {
+          "from": "reading",
+          "event": "SeedProgramRead",
+          "payload": {
+            "value": {
+              "orbitals": [
+                {
+                  "entity": {
+                    "name": "Person",
+                    "instances": [
+                      {
+                        "name": "Ann"
+                      },
+                      {
+                        "id": "P-7",
+                        "name": "Bo"
+                      },
+                      {
+                        "name": "Cy"
+                      }
+                    ]
+                  },
+                  "auxiliaryEntities": [
+                    "Other",
+                    {
+                      "name": "Tag",
+                      "instances": [
+                        {
+                          "label": "x"
+                        }
+                      ]
+                    },
+                    {
+                      "name": "Empty",
+                      "instances": []
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          "expect": {
+            "state": "writing",
+            "emits": [
+              {
+                "event": "InstanceSeeding",
+                "payload": {
+                  "entity": "Person",
+                  "id": "Person Id 1"
+                }
+              },
+              {
+                "event": "InstanceSeeding",
+                "payload": {
+                  "entity": "Person",
+                  "id": "P-7"
+                }
+              },
+              {
+                "event": "InstanceSeeding",
+                "payload": {
+                  "entity": "Person",
+                  "id": "Person Id 2"
+                }
+              },
+              {
+                "event": "InstanceSeeding",
+                "payload": {
+                  "entity": "Tag",
+                  "id": "Tag Id 1"
+                }
+              },
+              {
+                "event": "InstancesSeeded",
+                "payload": {
+                  "written": 4,
+                  "skipped": 0,
+                  "failed": 0
+                }
+              }
+            ],
+            "emitCounts": {
+              "InstanceSeeding": 4,
+              "InstancesSeeded": 1
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a program that declares no instances seeds nothing",
+      "steps": [
+        {
+          "from": "reading",
+          "event": "SeedProgramRead",
+          "payload": {
+            "value": {
+              "orbitals": [
+                {
+                  "entity": {
+                    "name": "Note",
+                    "instances": []
+                  }
+                },
+                {
+                  "entity": "Other"
+                }
+              ]
+            }
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "InstancesSeeded",
+                "payload": {
+                  "written": 0,
+                  "skipped": 0,
+                  "failed": 0
+                }
+              }
+            ],
+            "neverEmits": [
+              "InstanceSeeding"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a taken id is skipped and the next instance is still written",
+      "steps": [
+        {
+          "from": "writing",
+          "event": "SeedRowRefused",
+          "payload": {
+            "error": "duplicate id",
+            "code": "duplicate-id"
+          },
+          "entity": {
+            "queue": [
+              {
+                "entity": "Note",
+                "row": {
+                  "id": "n1"
+                }
+              },
+              {
+                "entity": "Note",
+                "row": {
+                  "id": "n2"
+                }
+              }
+            ],
+            "written": 0,
+            "skipped": 0,
+            "failed": 0
+          },
+          "expect": {
+            "state": "writing",
+            "emits": [
+              {
+                "event": "InstanceSeeding",
+                "payload": {
+                  "entity": "Note",
+                  "id": "n2"
+                }
+              },
+              {
+                "event": "InstancesSeeded",
+                "payload": {
+                  "written": 1,
+                  "skipped": 1,
+                  "failed": 0
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a taken id on the last instance ends the run with it counted as skipped",
+      "steps": [
+        {
+          "from": "writing",
+          "event": "SeedRowRefused",
+          "payload": {
+            "error": "duplicate id",
+            "code": "duplicate-id"
+          },
+          "entity": {
+            "queue": [
+              {
+                "entity": "Note",
+                "row": {
+                  "id": "n1"
+                }
+              }
+            ],
+            "written": 2,
+            "skipped": 0,
+            "failed": 0
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "InstancesSeeded",
+                "payload": {
+                  "written": 2,
+                  "skipped": 1,
+                  "failed": 0
+                }
+              }
+            ],
+            "neverEmits": [
+              "InstanceSeeding"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control a refusal that is not duplicate-id counts as failed, not skipped, and the run goes on",
+      "steps": [
+        {
+          "from": "writing",
+          "event": "SeedRowRefused",
+          "payload": {
+            "error": "denied",
+            "code": "denied"
+          },
+          "entity": {
+            "queue": [
+              {
+                "entity": "Note",
+                "row": {
+                  "id": "n1"
+                }
+              },
+              {
+                "entity": "Note",
+                "row": {
+                  "id": "n2"
+                }
+              }
+            ],
+            "written": 0,
+            "skipped": 0,
+            "failed": 0
+          },
+          "expect": {
+            "state": "writing",
+            "emits": [
+              {
+                "event": "InstanceSeeding",
+                "payload": {
+                  "entity": "Note",
+                  "id": "n2"
+                }
+              },
+              {
+                "event": "InstancesSeeded",
+                "payload": {
+                  "written": 1,
+                  "skipped": 0,
+                  "failed": 1
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

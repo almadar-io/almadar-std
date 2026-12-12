@@ -1,7 +1,7 @@
 app std-agent-file-tools [
   version: "1.0.0",
   exec: ["pdftotext"],
-  description: "std-agent-file-tools — the file tools an agent loop offers over one workspace directory. Each tool is a declared input the loop dispatches; the atom hears the loop's TOOL_PENDING for the call id and answers that call with TOOL_RESULT or TOOL_FAILED. READ_FILE { path } answers the file's text; a path ending in .pdf (any case) goes through std-pdf-text and answers the pages in order, each under a `--- page N ---` marker line and joined by a blank line, and a PDF with no text answers TOOL_FAILED. A file that is not valid UTF-8 text and is not a PDF answers TOOL_FAILED `binary file`. WRITE_FILE { path, content } writes text and answers `written`. SEARCH_FILE { path, text } answers every line holding the text as `N: line` (line numbers from 1), or that no line holds it. READ_LINES { path, from, to } answers lines from..to the same way, stopping at the last line. EDIT_FILE { path, oldText, newText } replaces oldText when it is found exactly once and answers `edited <path>`; missing or found more than once answers TOOL_FAILED with the count and writes nothing, so a large file changes by one exact text instead of being rewritten whole. SCOPE_SET { paths } (from the composer, not a tool) limits WRITE_FILE and EDIT_FILE to those files: a path outside answers TOOL_FAILED before any file is touched; reads, searches and listings stay open, and an empty list lifts the limit. LIST_FILES { path } answers a JSON array of { name, kind, size } for the directory's entries. GLOB { pattern } answers a JSON array of the matching paths relative to the root. Every path is relative to the rootDir knob, a directory under the working directory ending with /; an absolute path, or one that climbs out of the root with .., answers TOOL_FAILED before any file is touched. The fs grant for the root and the exec grant for pdftotext on a PDF path are the composer's to declare; nothing is truncated."
+  description: "std-agent-file-tools — the file tools an agent loop offers over one workspace directory. Each tool is a declared input the loop dispatches; the atom reads the call id from the key the loop dispatches the input with and answers that call with TOOL_RESULT or TOOL_FAILED. READ_FILE { path } answers the file's text; a path ending in .pdf (any case) goes through std-pdf-text and answers the pages in order, each under a `--- page N ---` marker line and joined by a blank line, and a PDF with no text answers TOOL_FAILED. A file that is not valid UTF-8 text and is not a PDF answers TOOL_FAILED `binary file`. WRITE_FILE { path, content } writes text and answers `written`. SEARCH_FILE { path, text } answers every line holding the text as `N: line` (line numbers from 1), or that no line holds it. READ_LINES { path, from, to } answers lines from..to the same way, stopping at the last line. EDIT_FILE { path, oldText, newText } replaces oldText when it is found exactly once and answers `edited <path>`; missing or found more than once answers TOOL_FAILED with the count and writes nothing, so a large file changes by one exact text instead of being rewritten whole. SCOPE_SET { paths } (from the composer, not a tool) limits WRITE_FILE and EDIT_FILE to those files: a path outside answers TOOL_FAILED before any file is touched; reads, searches and listings stay open, and an empty list lifts the limit. LIST_FILES { path } answers a JSON array of { name, kind, size } for the directory's entries. GLOB { pattern } answers a JSON array of the matching paths relative to the root. Every path is relative to the rootDir knob, a directory under the working directory ending with /; an absolute path, or one that climbs out of the root with .., answers TOOL_FAILED before any file is touched. The fs grant for the root and the exec grant for pdftotext on a PDF path are the composer's to declare; nothing is truncated."
 ]
 ;; @capabilities "read, write, list and glob files under a workspace directory as agent tools, read the text of a PDF page by page"
 uses Spec from "almadar-std/agent-file-tools"
@@ -59,9 +59,13 @@ orbital AgentFileToolsOrbital {
     }
   }
 
-  trait AgentFileTools -> AgentFileCall [optimistic] {
+  trait AgentFileTools -> AgentFileCall {
     config {
-      rootDir : string
+      callKeyPrefix : string = "tool-call:"
+        @label "Call key prefix"
+        @description "The start of the key std-agent-tool-loop gives every call it dispatches; the call id is what follows it, so the tool answers the call it was dispatched for without waiting for the loop's announcement."
+        @tier "policy"
+      rootDir : string!
         @label "Workspace root"
         @description "A directory under the working directory, ending with /, that every tool path is relative to; empty is the working directory itself. The composer sets it and grants the fs access it names."
         @tier "policy"
@@ -78,42 +82,44 @@ orbital AgentFileToolsOrbital {
 
     state ready {
       INIT -> ready
-      TOOL_PENDING -> ready
-        (set @entity.callId @payload.callId)
       SCOPE_SET -> ready
         (set @entity.scope (array/map @payload.paths (fn p (default (os/path-normalize @p) ""))))
 
       READ_FILE -> ready when (or (os/path-is-absolute @payload.path) (== (os/path-normalize @payload.path) "..") (str/startsWith (os/path-normalize @payload.path) "../"))
+        (set @entity.callId (str/slice @payload.key (str/len @config.callKeyPrefix)))
         (emit TOOL_FAILED { callId: @entity.callId, error: "the path is outside the workspace" })
       READ_FILE -> ready when (and (not (or (os/path-is-absolute @payload.path) (== (os/path-normalize @payload.path) "..") (str/startsWith (os/path-normalize @payload.path) "../"))) (and @config.readsInScope (> (array/len @entity.scope) 0) (not (array/some @entity.scope (fn s (or (= (os/path-normalize @payload.path) @s) (= (os/path-dir @s) "") (= (os/path-dir @s) ".") (= (os/path-normalize @payload.path) (os/path-dir @s)) (str/startsWith (os/path-normalize @payload.path) (str/concat (os/path-dir @s) "/"))))))))
+        (set @entity.callId (str/slice @payload.key (str/len @config.callKeyPrefix)))
         (emit TOOL_FAILED { callId: @entity.callId, error: "the path is outside the folder this run works in" })
       READ_FILE -> ready when (and (not (or (os/path-is-absolute @payload.path) (== (os/path-normalize @payload.path) "..") (str/startsWith (os/path-normalize @payload.path) "../"))) (not (and @config.readsInScope (> (array/len @entity.scope) 0) (not (array/some @entity.scope (fn s (or (= (os/path-normalize @payload.path) @s) (= (os/path-dir @s) "") (= (os/path-dir @s) ".") (= (os/path-normalize @payload.path) (os/path-dir @s)) (str/startsWith (os/path-normalize @payload.path) (str/concat (os/path-dir @s) "/")))))))) (str/endsWith (str/lower @payload.path) ".pdf"))
+        (set @entity.callId (str/slice @payload.key (str/len @config.callKeyPrefix)))
         (os/realpath { anchor: "cwd", path: (str/concat @config.rootDir @payload.path) } { emit: { success: PDF_PATH, failure: FILE_FAILED } })
       READ_FILE -> ready when (and (not (or (os/path-is-absolute @payload.path) (== (os/path-normalize @payload.path) "..") (str/startsWith (os/path-normalize @payload.path) "../"))) (not (and @config.readsInScope (> (array/len @entity.scope) 0) (not (array/some @entity.scope (fn s (or (= (os/path-normalize @payload.path) @s) (= (os/path-dir @s) "") (= (os/path-dir @s) ".") (= (os/path-normalize @payload.path) (os/path-dir @s)) (str/startsWith (os/path-normalize @payload.path) (str/concat (os/path-dir @s) "/")))))))) (not (str/endsWith (str/lower @payload.path) ".pdf")))
+        (set @entity.callId (str/slice @payload.key (str/len @config.callKeyPrefix)))
         (set @entity.op read)
         (set @entity.path @payload.path)
         (os/read-file { anchor: "cwd", path: (str/concat @config.rootDir @payload.path) } { emit: { success: FILE_READ, failure: FILE_FAILED } })
-      FILE_READ -> ready when (== (bytes/to-string @payload.data) null)
+      FILE_READ -> ready when (== (bytes/to-string @payload.value.data) null)
         (emit TOOL_FAILED { callId: @entity.callId, error: "binary file" })
-      FILE_READ -> ready when (and (!= (bytes/to-string @payload.data) null) (= @entity.op "read") (or (= @config.maxReadChars 0) (<= (str/len (default (bytes/to-string @payload.data) "")) @config.maxReadChars)))
-        (emit TOOL_RESULT { callId: @entity.callId, result: (default (bytes/to-string @payload.data) "") })
-      FILE_READ -> ready when (and (!= (bytes/to-string @payload.data) null) (= @entity.op "read") (> @config.maxReadChars 0) (> (str/len (default (bytes/to-string @payload.data) "")) @config.maxReadChars))
-        (emit TOOL_FAILED { callId: @entity.callId, error: (str/concat @entity.path " has " (str/len (default (bytes/to-string @payload.data) "")) " characters, more than read_file returns (" @config.maxReadChars "): find what you need with search_file, then read the lines around it with read_lines") })
-      FILE_READ -> ready when (and (!= (bytes/to-string @payload.data) null) (= @entity.op "search"))
-        (let ((lines (str/split (default (bytes/to-string @payload.data) "") "\n"))
+      FILE_READ -> ready when (and (!= (bytes/to-string @payload.value.data) null) (= @entity.op "read") (or (= @config.maxReadChars 0) (<= (str/len (default (bytes/to-string @payload.value.data) "")) @config.maxReadChars)))
+        (emit TOOL_RESULT { callId: @entity.callId, result: (default (bytes/to-string @payload.value.data) "") })
+      FILE_READ -> ready when (and (!= (bytes/to-string @payload.value.data) null) (= @entity.op "read") (> @config.maxReadChars 0) (> (str/len (default (bytes/to-string @payload.value.data) "")) @config.maxReadChars))
+        (emit TOOL_FAILED { callId: @entity.callId, error: (str/concat @entity.path " has " (str/len (default (bytes/to-string @payload.value.data) "")) " characters, more than read_file returns (" @config.maxReadChars "): find what you need with search_file, then read the lines around it with read_lines") })
+      FILE_READ -> ready when (and (!= (bytes/to-string @payload.value.data) null) (= @entity.op "search"))
+        (let ((lines (str/split (default (bytes/to-string @payload.value.data) "") "\n"))
               (hits (array/filter (array/range (array/len @lines)) (fn i (str/includes (default (array/nth @lines @i) "") @entity.needle)))))
           (emit TOOL_RESULT { callId: @entity.callId, result: (if (= (array/len @hits) 0) (str/concat "no line of " @entity.path " holds \"" @entity.needle "\"") (str/join (array/map @hits (fn i (str/concat (+ @i 1) ": " (default (array/nth @lines @i) "")))) "\n")) }))
-      FILE_READ -> ready when (and (!= (bytes/to-string @payload.data) null) (= @entity.op "lines"))
-        (let ((lines (str/split (default (bytes/to-string @payload.data) "") "\n")))
+      FILE_READ -> ready when (and (!= (bytes/to-string @payload.value.data) null) (= @entity.op "lines"))
+        (let ((lines (str/split (default (bytes/to-string @payload.value.data) "") "\n")))
           (emit TOOL_RESULT { callId: @entity.callId, result: (str/join (array/map (array/range (if (< @entity.fromLine 1) 0 (- @entity.fromLine 1)) (if (< @entity.toLine (array/len @lines)) @entity.toLine (array/len @lines))) (fn i (str/concat (+ @i 1) ": " (default (array/nth @lines @i) "")))) "\n") }))
-      FILE_READ -> ready when (and (!= (bytes/to-string @payload.data) null) (= @entity.op "edit") (= (array/len (str/split (default (bytes/to-string @payload.data) "") @entity.oldText)) 2))
-        (os/write-file { anchor: "cwd", path: (str/concat @config.rootDir @entity.path) } (bytes/from-string (str/join (str/split (default (bytes/to-string @payload.data) "") @entity.oldText) @entity.newText)) { emit: { success: FILE_WROTE, failure: FILE_FAILED } })
-      FILE_READ -> ready when (and (!= (bytes/to-string @payload.data) null) (= @entity.op "edit") (= (array/len (str/split (default (bytes/to-string @payload.data) "") @entity.oldText)) 1))
+      FILE_READ -> ready when (and (!= (bytes/to-string @payload.value.data) null) (= @entity.op "edit") (= (array/len (str/split (default (bytes/to-string @payload.value.data) "") @entity.oldText)) 2))
+        (os/write-file { anchor: "cwd", path: (str/concat @config.rootDir @entity.path) } (bytes/from-string (str/join (str/split (default (bytes/to-string @payload.value.data) "") @entity.oldText) @entity.newText)) { emit: { success: FILE_WROTE, failure: FILE_FAILED } })
+      FILE_READ -> ready when (and (!= (bytes/to-string @payload.value.data) null) (= @entity.op "edit") (= (array/len (str/split (default (bytes/to-string @payload.value.data) "") @entity.oldText)) 1))
         (emit TOOL_FAILED { callId: @entity.callId, error: (str/concat "the text to replace is not in " @entity.path) })
-      FILE_READ -> ready when (and (!= (bytes/to-string @payload.data) null) (= @entity.op "edit") (> (array/len (str/split (default (bytes/to-string @payload.data) "") @entity.oldText)) 2))
-        (emit TOOL_FAILED { callId: @entity.callId, error: (str/concat "the text to replace is in " @entity.path " " (- (array/len (str/split (default (bytes/to-string @payload.data) "") @entity.oldText)) 1) " times; include more of the surrounding lines so it is found once") })
+      FILE_READ -> ready when (and (!= (bytes/to-string @payload.value.data) null) (= @entity.op "edit") (> (array/len (str/split (default (bytes/to-string @payload.value.data) "") @entity.oldText)) 2))
+        (emit TOOL_FAILED { callId: @entity.callId, error: (str/concat "the text to replace is in " @entity.path " " (- (array/len (str/split (default (bytes/to-string @payload.value.data) "") @entity.oldText)) 1) " times; include more of the surrounding lines so it is found once") })
       PDF_PATH -> ready
-        (emit PDF_REQUEST { key: @entity.callId, path: @payload.path })
+        (emit PDF_REQUEST { key: @entity.callId, path: @payload.value.path })
       PDF_TEXT -> ready
         (emit TOOL_RESULT { callId: @entity.callId, result: (str/join (array/map @payload.pages (fn pg (str/concat "--- page " @pg.page " ---\n" @pg.text))) "\n") })
       PDF_NO_TEXT -> ready
@@ -122,10 +128,13 @@ orbital AgentFileToolsOrbital {
         (emit TOOL_FAILED { callId: @entity.callId, error: (str/concat @payload.code ": " @payload.error) })
 
       WRITE_FILE -> ready when (or (os/path-is-absolute @payload.path) (== (os/path-normalize @payload.path) "..") (str/startsWith (os/path-normalize @payload.path) "../"))
+        (set @entity.callId (str/slice @payload.key (str/len @config.callKeyPrefix)))
         (emit TOOL_FAILED { callId: @entity.callId, error: "the path is outside the workspace" })
       WRITE_FILE -> ready when (and (not (or (os/path-is-absolute @payload.path) (== (os/path-normalize @payload.path) "..") (str/startsWith (os/path-normalize @payload.path) "../"))) (not (or (= (array/len @entity.scope) 0) (array/includes @entity.scope (default (os/path-normalize @payload.path) "")))))
+        (set @entity.callId (str/slice @payload.key (str/len @config.callKeyPrefix)))
         (emit TOOL_FAILED { callId: @entity.callId, error: (str/concat @payload.path " is outside the files this change may touch") })
       WRITE_FILE -> ready when (and (not (or (os/path-is-absolute @payload.path) (== (os/path-normalize @payload.path) "..") (str/startsWith (os/path-normalize @payload.path) "../"))) (or (= (array/len @entity.scope) 0) (array/includes @entity.scope (default (os/path-normalize @payload.path) ""))))
+        (set @entity.callId (str/slice @payload.key (str/len @config.callKeyPrefix)))
         (set @entity.op read)
         (os/write-file { anchor: "cwd", path: (str/concat @config.rootDir @payload.path) } (bytes/from-string @payload.content) { emit: { success: FILE_WROTE, failure: FILE_FAILED } })
       FILE_WROTE -> ready when (!= @entity.op "edit")
@@ -134,20 +143,26 @@ orbital AgentFileToolsOrbital {
         (emit TOOL_RESULT { callId: @entity.callId, result: (str/concat "edited " @entity.path) })
 
       SEARCH_FILE -> ready when (or (os/path-is-absolute @payload.path) (== (os/path-normalize @payload.path) "..") (str/startsWith (os/path-normalize @payload.path) "../"))
+        (set @entity.callId (str/slice @payload.key (str/len @config.callKeyPrefix)))
         (emit TOOL_FAILED { callId: @entity.callId, error: "the path is outside the workspace" })
       SEARCH_FILE -> ready when (and (not (or (os/path-is-absolute @payload.path) (== (os/path-normalize @payload.path) "..") (str/startsWith (os/path-normalize @payload.path) "../"))) (and @config.readsInScope (> (array/len @entity.scope) 0) (not (array/some @entity.scope (fn s (or (= (os/path-normalize @payload.path) @s) (= (os/path-dir @s) "") (= (os/path-dir @s) ".") (= (os/path-normalize @payload.path) (os/path-dir @s)) (str/startsWith (os/path-normalize @payload.path) (str/concat (os/path-dir @s) "/"))))))))
+        (set @entity.callId (str/slice @payload.key (str/len @config.callKeyPrefix)))
         (emit TOOL_FAILED { callId: @entity.callId, error: "the path is outside the folder this run works in" })
       SEARCH_FILE -> ready when (and (not (or (os/path-is-absolute @payload.path) (== (os/path-normalize @payload.path) "..") (str/startsWith (os/path-normalize @payload.path) "../"))) (not (and @config.readsInScope (> (array/len @entity.scope) 0) (not (array/some @entity.scope (fn s (or (= (os/path-normalize @payload.path) @s) (= (os/path-dir @s) "") (= (os/path-dir @s) ".") (= (os/path-normalize @payload.path) (os/path-dir @s)) (str/startsWith (os/path-normalize @payload.path) (str/concat (os/path-dir @s) "/")))))))))
+        (set @entity.callId (str/slice @payload.key (str/len @config.callKeyPrefix)))
         (set @entity.op search)
         (set @entity.path @payload.path)
         (set @entity.needle @payload.text)
         (os/read-file { anchor: "cwd", path: (str/concat @config.rootDir @payload.path) } { emit: { success: FILE_READ, failure: FILE_FAILED } })
 
       READ_LINES -> ready when (or (os/path-is-absolute @payload.path) (== (os/path-normalize @payload.path) "..") (str/startsWith (os/path-normalize @payload.path) "../"))
+        (set @entity.callId (str/slice @payload.key (str/len @config.callKeyPrefix)))
         (emit TOOL_FAILED { callId: @entity.callId, error: "the path is outside the workspace" })
       READ_LINES -> ready when (and (not (or (os/path-is-absolute @payload.path) (== (os/path-normalize @payload.path) "..") (str/startsWith (os/path-normalize @payload.path) "../"))) (and @config.readsInScope (> (array/len @entity.scope) 0) (not (array/some @entity.scope (fn s (or (= (os/path-normalize @payload.path) @s) (= (os/path-dir @s) "") (= (os/path-dir @s) ".") (= (os/path-normalize @payload.path) (os/path-dir @s)) (str/startsWith (os/path-normalize @payload.path) (str/concat (os/path-dir @s) "/"))))))))
+        (set @entity.callId (str/slice @payload.key (str/len @config.callKeyPrefix)))
         (emit TOOL_FAILED { callId: @entity.callId, error: "the path is outside the folder this run works in" })
       READ_LINES -> ready when (and (not (or (os/path-is-absolute @payload.path) (== (os/path-normalize @payload.path) "..") (str/startsWith (os/path-normalize @payload.path) "../"))) (not (and @config.readsInScope (> (array/len @entity.scope) 0) (not (array/some @entity.scope (fn s (or (= (os/path-normalize @payload.path) @s) (= (os/path-dir @s) "") (= (os/path-dir @s) ".") (= (os/path-normalize @payload.path) (os/path-dir @s)) (str/startsWith (os/path-normalize @payload.path) (str/concat (os/path-dir @s) "/")))))))))
+        (set @entity.callId (str/slice @payload.key (str/len @config.callKeyPrefix)))
         (set @entity.op lines)
         (set @entity.path @payload.path)
         (set @entity.fromLine @payload.from)
@@ -155,10 +170,13 @@ orbital AgentFileToolsOrbital {
         (os/read-file { anchor: "cwd", path: (str/concat @config.rootDir @payload.path) } { emit: { success: FILE_READ, failure: FILE_FAILED } })
 
       EDIT_FILE -> ready when (or (os/path-is-absolute @payload.path) (== (os/path-normalize @payload.path) "..") (str/startsWith (os/path-normalize @payload.path) "../"))
+        (set @entity.callId (str/slice @payload.key (str/len @config.callKeyPrefix)))
         (emit TOOL_FAILED { callId: @entity.callId, error: "the path is outside the workspace" })
       EDIT_FILE -> ready when (and (not (or (os/path-is-absolute @payload.path) (== (os/path-normalize @payload.path) "..") (str/startsWith (os/path-normalize @payload.path) "../"))) (not (or (= (array/len @entity.scope) 0) (array/includes @entity.scope (default (os/path-normalize @payload.path) "")))))
+        (set @entity.callId (str/slice @payload.key (str/len @config.callKeyPrefix)))
         (emit TOOL_FAILED { callId: @entity.callId, error: (str/concat @payload.path " is outside the files this change may touch") })
       EDIT_FILE -> ready when (and (not (or (os/path-is-absolute @payload.path) (== (os/path-normalize @payload.path) "..") (str/startsWith (os/path-normalize @payload.path) "../"))) (or (= (array/len @entity.scope) 0) (array/includes @entity.scope (default (os/path-normalize @payload.path) ""))))
+        (set @entity.callId (str/slice @payload.key (str/len @config.callKeyPrefix)))
         (set @entity.op edit)
         (set @entity.path @payload.path)
         (set @entity.oldText @payload.oldText)
@@ -166,14 +184,17 @@ orbital AgentFileToolsOrbital {
         (os/read-file { anchor: "cwd", path: (str/concat @config.rootDir @payload.path) } { emit: { success: FILE_READ, failure: FILE_FAILED } })
 
       LIST_FILES -> ready when (or (os/path-is-absolute @payload.path) (== (os/path-normalize @payload.path) "..") (str/startsWith (os/path-normalize @payload.path) "../"))
+        (set @entity.callId (str/slice @payload.key (str/len @config.callKeyPrefix)))
         (emit TOOL_FAILED { callId: @entity.callId, error: "the path is outside the workspace" })
       LIST_FILES -> ready when (and (not (or (os/path-is-absolute @payload.path) (== (os/path-normalize @payload.path) "..") (str/startsWith (os/path-normalize @payload.path) "../"))) (and @config.readsInScope (> (array/len @entity.scope) 0) (not (array/some @entity.scope (fn s (or (= (os/path-normalize @payload.path) @s) (= (os/path-dir @s) "") (= (os/path-dir @s) ".") (= (os/path-normalize @payload.path) (os/path-dir @s)) (str/startsWith (os/path-normalize @payload.path) (str/concat (os/path-dir @s) "/"))))))))
+        (set @entity.callId (str/slice @payload.key (str/len @config.callKeyPrefix)))
         (emit TOOL_FAILED { callId: @entity.callId, error: "the path is outside the folder this run works in" })
       LIST_FILES -> ready when (and (not (or (os/path-is-absolute @payload.path) (== (os/path-normalize @payload.path) "..") (str/startsWith (os/path-normalize @payload.path) "../"))) (not (and @config.readsInScope (> (array/len @entity.scope) 0) (not (array/some @entity.scope (fn s (or (= (os/path-normalize @payload.path) @s) (= (os/path-dir @s) "") (= (os/path-dir @s) ".") (= (os/path-normalize @payload.path) (os/path-dir @s)) (str/startsWith (os/path-normalize @payload.path) (str/concat (os/path-dir @s) "/")))))))))
+        (set @entity.callId (str/slice @payload.key (str/len @config.callKeyPrefix)))
         (set @entity.dir @payload.path)
         (os/list-dir { anchor: "cwd", path: (str/concat @config.rootDir @payload.path) } { emit: { success: DIR_LISTED, failure: FILE_FAILED } })
       DIR_LISTED -> ready
-        (set @entity.entries @payload.entries)
+        (set @entity.entries @payload.value.entries)
         (set @entity.sized [])
         (emit LIST_NEXT { })
       LIST_NEXT -> ready when (< (array/len @entity.sized) (array/len @entity.entries))
@@ -181,19 +202,22 @@ orbital AgentFileToolsOrbital {
           (os/stat { anchor: "cwd", path: (str/concat @config.rootDir (os/path-join @entity.dir @cur.name)) } { emit: { success: ENTRY_STAT, failure: FILE_FAILED } }))
       ENTRY_STAT -> ready
         (let ((cur (default (array/nth @entity.entries (array/len @entity.sized)) { name: "", kind: "" })))
-          (set @entity.sized (array/append @entity.sized { name: @cur.name, kind: @cur.kind, size: @payload.size })))
+          (set @entity.sized (array/append @entity.sized { name: @cur.name, kind: @cur.kind, size: @payload.value.size })))
         (emit LIST_NEXT { })
       LIST_NEXT -> ready when (>= (array/len @entity.sized) (array/len @entity.entries))
         (emit TOOL_RESULT { callId: @entity.callId, result: (json/stringify @entity.sized) })
 
       GLOB -> ready when (or (os/path-is-absolute @payload.pattern) (== (os/path-normalize @payload.pattern) "..") (str/startsWith (os/path-normalize @payload.pattern) "../"))
+        (set @entity.callId (str/slice @payload.key (str/len @config.callKeyPrefix)))
         (emit TOOL_FAILED { callId: @entity.callId, error: "the pattern is outside the workspace" })
       GLOB -> ready when (and (not (or (os/path-is-absolute @payload.pattern) (== (os/path-normalize @payload.pattern) "..") (str/startsWith (os/path-normalize @payload.pattern) "../"))) (and @config.readsInScope (> (array/len @entity.scope) 0) (not (array/some @entity.scope (fn s (or (= (os/path-normalize @payload.pattern) @s) (= (os/path-dir @s) "") (= (os/path-dir @s) ".") (= (os/path-normalize @payload.pattern) (os/path-dir @s)) (str/startsWith (os/path-normalize @payload.pattern) (str/concat (os/path-dir @s) "/"))))))))
+        (set @entity.callId (str/slice @payload.key (str/len @config.callKeyPrefix)))
         (emit TOOL_FAILED { callId: @entity.callId, error: "the path is outside the folder this run works in" })
       GLOB -> ready when (and (not (or (os/path-is-absolute @payload.pattern) (== (os/path-normalize @payload.pattern) "..") (str/startsWith (os/path-normalize @payload.pattern) "../"))) (not (and @config.readsInScope (> (array/len @entity.scope) 0) (not (array/some @entity.scope (fn s (or (= (os/path-normalize @payload.pattern) @s) (= (os/path-dir @s) "") (= (os/path-dir @s) ".") (= (os/path-normalize @payload.pattern) (os/path-dir @s)) (str/startsWith (os/path-normalize @payload.pattern) (str/concat (os/path-dir @s) "/")))))))))
+        (set @entity.callId (str/slice @payload.key (str/len @config.callKeyPrefix)))
         (os/glob { anchor: "cwd", path: (str/concat @config.rootDir @payload.pattern) } { emit: { success: GLOBBED, failure: FILE_FAILED } })
       GLOBBED -> ready
-        (emit TOOL_RESULT { callId: @entity.callId, result: (json/stringify (array/map @payload.paths (fn m (os/path-relative @config.rootDir @m)))) })
+        (emit TOOL_RESULT { callId: @entity.callId, result: (json/stringify (array/map @payload.value.paths (fn m (os/path-relative @config.rootDir @m)))) })
 
       FILE_FAILED -> ready
         (emit TOOL_FAILED { callId: @entity.callId, error: (default @payload.error "the file operation failed") })
@@ -219,7 +243,7 @@ orbital AgentFileToolsOrbital {
         @description "Internal: ask std-pdf-text to read the PDF at the resolved path."
         @tier "internal"
       FILE_READ -> internal {
-        data : bytes!
+        value : { data : bytes! }!
       }
         @description "Internal: the os/read-file answer."
         @tier "internal"
@@ -228,12 +252,12 @@ orbital AgentFileToolsOrbital {
         @description "Internal: the os/write-file answer."
         @tier "internal"
       PDF_PATH -> internal {
-        path : string!
+        value : { path : string! }!
       }
         @description "Internal: the os/realpath answer for a PDF path."
         @tier "internal"
       DIR_LISTED -> internal {
-        entries : [DirEntry]!
+        value : { entries : [DirEntry]! }!
       }
         @description "Internal: the os/list-dir answer."
         @tier "internal"
@@ -242,12 +266,12 @@ orbital AgentFileToolsOrbital {
         @description "Internal: size the next listed entry, or answer when all are sized."
         @tier "internal"
       ENTRY_STAT -> internal {
-        size : number!
+        value : { size : number! }!
       }
         @description "Internal: the os/stat answer for one listed entry."
         @tier "internal"
       GLOBBED -> internal {
-        paths : [string]!
+        value : { paths : [string]! }!
       }
         @description "Internal: the os/glob answer."
         @tier "internal"
@@ -260,22 +284,26 @@ orbital AgentFileToolsOrbital {
 
     listens {
       READ_FILE -> input {
+        key : CallKey @description "The loop's key for the call, filled by std-agent-tool-loop: `tool-call:` followed by the call id"
         path : string!
       }
         @description "Read a text file under the workspace root, or the pages of a PDF."
         @synonyms "open file, show file, read pdf"
       WRITE_FILE -> input {
+        key : CallKey @description "The loop's key for the call, filled by std-agent-tool-loop: `tool-call:` followed by the call id"
         path : string!
         content : string!
       }
         @description "Write a text file under the workspace root, replacing it whole."
         @synonyms "edit file, save file"
       LIST_FILES -> input {
+        key : CallKey @description "The loop's key for the call, filled by std-agent-tool-loop: `tool-call:` followed by the call id"
         path : string!
       }
         @description "List the entries of a directory under the workspace root with name, kind and size."
         @synonyms "list directory, ls"
       GLOB -> input {
+        key : CallKey @description "The loop's key for the call, filled by std-agent-tool-loop: `tool-call:` followed by the call id"
         pattern : string!
       }
         @description "List the paths under the workspace root that match a glob pattern."
@@ -285,12 +313,14 @@ orbital AgentFileToolsOrbital {
       }
         @description "Limit writes and edits to these workspace files (relative to the root); an empty list lifts the limit. Reads stay open."
       SEARCH_FILE -> input {
+        key : CallKey @description "The loop's key for the call, filled by std-agent-tool-loop: `tool-call:` followed by the call id"
         path : string!
         text : string!
       }
         @description "List every line of a file under the workspace root that holds the text, each with its line number counted from 1."
         @synonyms "grep, find text, search file"
       READ_LINES -> input {
+        key : CallKey @description "The loop's key for the call, filled by std-agent-tool-loop: `tool-call:` followed by the call id"
         path : string!
         from : number!
         to : number!
@@ -298,17 +328,13 @@ orbital AgentFileToolsOrbital {
         @description "Read lines from..to of a file under the workspace root (counted from 1, both included), each with its line number."
         @synonyms "read part of a file, show lines"
       EDIT_FILE -> input {
+        key : CallKey @description "The loop's key for the call, filled by std-agent-tool-loop: `tool-call:` followed by the call id"
         path : string!
         oldText : string!
         newText : string!
       }
         @description "Replace one exact text in a file under the workspace root. The text must be found exactly once: when it is missing or found more than once nothing is written and the reason is answered."
         @synonyms "replace text, change a line, patch file"
-      *.TOOL_PENDING -> TOOL_PENDING
-      TOOL_PENDING {
-        callId : string!
-        tool : string!
-      }
       PdfText.PDF_TEXT -> PDF_TEXT
       PdfText.PDF_NO_TEXT -> PDF_NO_TEXT
       PdfText.PDF_FAILED -> PDF_FAILED

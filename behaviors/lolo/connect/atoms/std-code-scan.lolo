@@ -1,0 +1,59 @@
+app std-code-scan [
+  version: "1.0.0",
+  description: "std-code-scan — read one QR code or barcode through the device camera. SCAN_CODE { facing, formats } asks the host (browser/scan-code) to scan with the front (user) or back (environment) camera for the listed formats; the answer arrives flat as CODE_SCANNED { text, format }, SCAN_FAILED { error, kind: unavailable, denied or failed } or SCAN_CANCELLED when the person closes the camera without a code. A host with no detector answers SCAN_FAILED unavailable. Client work: the trait holds only its own busy flag."
+]
+orbital CodeScanOrbital {
+  entity CodeScanRun [runtime] {
+    id : string!
+    busy : boolean @description "True from SCAN_CODE until the host answers." = false
+    facing : "user" | "environment" @description "The camera the last request asked for." = environment
+  }
+
+  trait CodeScan -> CodeScanRun [client] {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      SCAN_CODE -> scanning
+        (set @entity.busy true)
+        (set @entity.facing ?facing)
+        (browser/scan-code { facing: ?facing, formats: ?formats, emit: { success: CODE_SCANNED, failure: SCAN_FAILED, cancelled: SCAN_CANCELLED } })
+    }
+
+    state scanning {
+      SCAN_CODE -> scanning
+      CODE_SCANNED -> idle
+        (set @entity.busy false)
+      SCAN_FAILED -> idle
+        (set @entity.busy false)
+      SCAN_CANCELLED -> idle
+        (set @entity.busy false)
+    }
+
+    emits {
+      CODE_SCANNED -> external {
+        text : string!
+        format : string!
+      }
+        @description "The camera read one code: its text and format"
+        @tier "essential"
+      SCAN_FAILED -> external {
+        error : string!
+        kind : "unavailable" | "denied" | "failed"!
+      }
+        @description "No camera or detector, permission refused, or the scan broke"
+        @tier "secondary"
+      SCAN_CANCELLED -> external {
+      }
+        @description "The person closed the camera without a code"
+        @tier "secondary"
+    }
+
+    listens {
+      SCAN_CODE {
+        facing : "user" | "environment"!
+        formats : [string]!
+      }
+    }
+  }
+}

@@ -1,0 +1,116 @@
+app std-rasm-skeleton [
+  version: "0.1.0",
+  description: "std-rasm-skeleton — a loading placeholder on the Rasm canvas: grey bars in the look skeleton/bar/idle laid out for the chosen variant across the placed rect, pulsing in opacity on the canvas clock. Text, header, detail, form, list and card variants stack `rows` bars (the last shorter); table, grid and stats variants lay `rows` by `columns` cells. It paints no text and takes no pointer."
+]
+
+type RasmRect = { x : number!, y : number!, w : number!, h : number! }
+type RasmPlaced = { id : string!, rect : RasmRect!, rotate : number }
+type RasmCorners = { radius : [number]!, kind : "round" | "bevel" | "notch" | "scoop" }
+type RasmSpring = { stiffness : number!, damping : number! }
+type RasmMaterial = { wgsl : string!, params : [number]!, live : boolean! }
+type RasmShadow = { color : string!, blur : number!, offsetX : number, offsetY : number }
+type RasmKeyframe = { at : number!, opacity : number, offsetY : number }
+type RasmAnimation = { durationMs : number!, loop : boolean!, keyframes : [RasmKeyframe]! }
+type RasmText = { id : string!, key : MessageKey!, x : number!, y : number!, z : number!, align : string!, baseline : string!, color : string?, font : string?, spring : RasmSpring?, width : number?, wrap : boolean?, measure : boolean?, role : string?, animation : RasmAnimation? }
+type RasmLook = { fill : string, stroke : string, strokeWidth : number, corners : RasmCorners, shadow : RasmShadow, material : RasmMaterial, textColor : string, font : string, spring : RasmSpring, decor : string }
+
+orbital RasmSkeletonOrbital {
+  entity RasmSkeletonRun [runtime] {
+    id : string!
+    looks : Map string RasmLook @description "The announced look table." = {}
+    rect : RasmRect? @description "The rect RASM_PLACE gave this control, null until placed." = null
+    dir : "ltr" | "rtl" @description "The reading direction the surface announced." = "ltr"
+    paints : number @description "Counts paints, so each paint in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
+  }
+
+  trait RasmSkeleton -> RasmSkeletonRun [client] {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      RASM_THEME -> ready
+        (set @entity.looks ?looks)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit SKELETON_PAINT { n: @entity.paints })
+      RASM_DIRECTION -> ready
+        (set @entity.dir ?direction)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit SKELETON_PAINT { n: @entity.paints })
+      RASM_PLACE -> ready when (array/some ?placed (fn p (= @p.id @config.id)))
+        (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) null @mine.rect)))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit SKELETON_PAINT { n: @entity.paints })
+      SKELETON_PAINT -> ready when (!= @entity.rect null)
+        (let ((r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 })) (bl (default (object/get @entity.looks "skeleton/bar/idle" null) {})) (rtl (= @entity.dir "rtl")) (pulse { durationMs: @config.shimmerMs, loop: true, keyframes: [{ at: 0, opacity: 1, offsetY: 0 }, { at: 0.5, opacity: 0.45, offsetY: 0 }, { at: 1, opacity: 1, offsetY: 0 }] }))
+          (let ((n (math/max 1 @config.rows)) (cols (math/max 1 @config.columns)) (cellLayout (or (= @config.variant "table") (= @config.variant "grid") (= @config.variant "stats"))))
+            (let ((lh (/ (- @r.h (* (- @n 1) @config.gap)) @n)) (cw (/ (- @r.w (* (- @cols 1) @config.gap)) @cols)))
+              (emit RASM_PAINT {
+                id: @config.id,
+                z: @config.z,
+                texts: [],
+                nodes: (if @cellLayout
+                  (array/flatten (array/map (array/range @n) (fn i (array/map (array/range @cols) (fn j { type: draw-shape, id: (str/concat @config.id ":bar:" (str/concat @i ":" @j)), shape: rect, anchor: "top-left", position: { x: (if @rtl (- (- (+ @r.x @r.w) (* (+ @j 1) @cw)) (* @j @config.gap)) (+ @r.x (* @j (+ @cw @config.gap)))), y: (+ @r.y (* @i (+ @lh @config.gap))), z: @config.z }, width: @cw, height: @lh, fill: @bl.fill, corners: @bl.corners, animation: @pulse, hit: false })))))
+                  (array/map (array/range @n) (fn i { type: draw-shape, id: (str/concat @config.id ":bar:" @i), shape: rect, anchor: "top-left", position: { x: @r.x, y: (+ @r.y (* @i (+ @lh @config.gap))), z: @config.z }, width: (if (= @i (- @n 1)) (* @r.w 0.6) @r.w), height: @lh, fill: @bl.fill, corners: @bl.corners, animation: @pulse, hit: false })))
+              }))))
+      SKELETON_PAINT -> ready when (= @entity.rect null)
+    }
+
+    emits {
+      SKELETON_PAINT -> internal {
+        n : number!
+      }
+        @description "Repaint from the stored rect, looks and state."
+        @tier "internal"
+      RASM_PAINT -> external {
+        id : string!
+        z : number!
+        nodes : [node]!
+        texts : [RasmText]!
+      }
+        @description "The control's drawables and texts for the surface to collect."
+        @tier "primary"
+    }
+
+    listens {
+      RASM_THEME { name : string!  looks : Map string RasmLook! }
+        @description "Store the looks and repaint."
+      RASM_DIRECTION { direction : "ltr" | "rtl"! }
+        @description "The reading direction; the layout mirrors under rtl."
+      RASM_PLACE { placed : [RasmPlaced]!  n : number }
+        @description "Take the control's rect when it is placed."
+    }
+
+    config {
+      id : string = "skeleton"
+        @label "Id"
+        @description "The control's RASM_PLACE key and paint id."
+        @tier "presentation"
+      z : number = 0
+        @label "Z"
+        @description "Paint order on the surface."
+        @tier "presentation"
+      variant : "header" | "table" | "list" | "grid" | "detail" | "stats" | "form" | "card" | "text" = "text"
+        @label "Variant"
+        @description "The loading layout: text, header, detail, form, list and card lay bars in lines (the last shorter); table, grid and stats lay cells in rows and columns. No variant paints a media block or a round mark."
+        @tier "presentation"
+      rows : number = 5
+        @label "Rows"
+        @description "The line or row count."
+        @tier "presentation"
+      columns : number = 4
+        @label "Columns"
+        @description "The column count of a table, grid or stats layout."
+        @tier "presentation"
+      gap : number = 10
+        @label "Gap"
+        @description "The space in px between bars."
+        @tier "presentation"
+      shimmerMs : number = 1400
+        @label "Shimmer"
+        @description "The period in ms of the pulse that fades the bars in and out."
+        @tier "presentation"
+    }
+  }
+
+  page boot as RasmSkeletonStart -> RasmSkeleton
+}

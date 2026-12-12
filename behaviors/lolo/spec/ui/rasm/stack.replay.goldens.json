@@ -6034,6 +6034,172 @@
           }
         }
       ]
+    },
+    {
+      "id": "a-theme-while-a-paint-is-queued-only-records-the-looks",
+      "config": {
+        "id": "s"
+      },
+      "entity": {
+        "id": "s",
+        "paintDue": true,
+        "paints": 1
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "RASM_THEME",
+          "payload": {
+            "name": "n",
+            "looks": {}
+          },
+          "expect": {
+            "state": "ready",
+            "emits": [],
+            "entity": {
+              "paintDue": true,
+              "paints": 1
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-theme-with-no-paint-queued-queues-one",
+      "config": {
+        "id": "s"
+      },
+      "entity": {
+        "id": "s",
+        "paintDue": false,
+        "paints": 1
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "RASM_THEME",
+          "payload": {
+            "name": "n",
+            "looks": {}
+          },
+          "expect": {
+            "state": "ready",
+            "emits": [
+              {
+                "event": "STACK_PAINT",
+                "payload": {
+                  "n": 2
+                }
+              }
+            ],
+            "entity": {
+              "paints": 2
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "the-queued-paint-clears-the-flag-so-the-next-change-queues-again",
+      "config": {
+        "id": "s"
+      },
+      "entity": {
+        "id": "s",
+        "paintDue": true,
+        "paints": 2
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "STACK_PAINT",
+          "payload": {
+            "n": 2
+          },
+          "expect": {
+            "state": "ready",
+            "entity": {
+              "paintDue": false
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-vertical-stack-with-fixed-children-and-no-cross-keeps-every-child-inside-the-stack",
+      "config": {
+        "id": "hero",
+        "axis": "vertical",
+        "gap": 12,
+        "padding": 20,
+        "look": "",
+        "z": 1,
+        "children": [
+          {
+            "id": "a",
+            "size": "fixed",
+            "main": 52
+          },
+          {
+            "id": "b",
+            "size": "fixed",
+            "main": 52
+          }
+        ]
+      },
+      "entity": {
+        "id": "hero"
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "RASM_PLACE",
+          "payload": {
+            "placed": [
+              {
+                "id": "hero",
+                "rect": {
+                  "x": 0,
+                  "y": 0,
+                  "w": 390,
+                  "h": 300
+                }
+              }
+            ]
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "RASM_PLACE",
+                "payload": {
+                  "placed": [
+                    {
+                      "id": "a",
+                      "rect": {
+                        "x": 20,
+                        "y": 20,
+                        "w": 350,
+                        "h": 52
+                      },
+                      "origin": "hero"
+                    },
+                    {
+                      "id": "b",
+                      "rect": {
+                        "x": 20,
+                        "y": 84,
+                        "w": 350,
+                        "h": 52
+                      },
+                      "origin": "hero"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
     }
   ]
 }

@@ -335,6 +335,56 @@
       ]
     },
     {
+      "id": "a failed hosting deploy that wrote its error to stdout answers that text",
+      "config": {
+        "project": "proj"
+      },
+      "defaults": [
+        "FirebaseDeploy",
+        "HostingPublish",
+        "IndexesPublish",
+        "FbCli",
+        "FbSh"
+      ],
+      "steps": [
+        {
+          "trait": "HostingPublish",
+          "from": "deploying",
+          "entity": {
+            "id": "shop",
+            "app": "shop",
+            "site": "shop-site",
+            "dir": "/w/shop/client/web-client",
+            "project": "proj"
+          },
+          "event": "HP_FB_DONE",
+          "payload": {
+            "stage": "shop|h-deploy",
+            "exitCode": 1,
+            "signal": 0,
+            "stdout": "Error: HTTP 403 quota",
+            "stdoutBytes": "",
+            "stderr": ""
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "HP_FAILED"
+              },
+              {
+                "event": "CLIENT_PUBLISH_FAILED",
+                "payload": {
+                  "app": "shop",
+                  "error": "deploy: Error: HTTP 403 quota"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
       "id": "indexes are configured for their database and deployed",
       "config": {
         "project": "proj"

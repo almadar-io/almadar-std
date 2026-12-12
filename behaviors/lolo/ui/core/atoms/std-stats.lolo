@@ -37,15 +37,15 @@ orbital StatsItemOrbital {
   ;; An empty or missing list counts every row.
     type MetricSpec = { label : string!, caption : string, value : number, icon : string, format : "number" | "currency" | "percent", variant : "default" | "primary" | "success" | "warning" | "error" | "info", prefix : string, suffix : string, max : number, target : number, trend : number, trendPolarity : "higher-is-better" | "lower-is-better", trendFormat : "absolute" | "percent", sparklineData : [number], clickEvent : string, aggregation : "count" | "sum" | "avg" | "min" | "max" | "variance" | "distinct", field : field (@entity @config.rowEntity) number, distinctField : field (@entity @config.rowEntity) (string | number)?, where : [MetricWhere], baselineWhere : [MetricWhere] }
 
+  entity StatsItem [runtime] {
+    id : string!
+    cards : [StatCard] @intrinsic @description "A collection of statistical cards to display." @synonyms "statistics, items, displays" = []
+  }
+
   entity StatsRow [runtime] {
     id : string!
     label : string
     value : number
-  }
-
-  entity StatsItem [runtime] {
-    id : string!
-    cards : [StatCard] @intrinsic @description "A collection of statistical cards to display." @synonyms "statistics, items, displays" = []
   }
 
   trait StatsItemStats -> @rebindable StatsItem   [client]{
@@ -267,9 +267,10 @@ orbital StatsItemOrbital {
               size: sm
               type: trend-indicator
               value: @card.trend
+              direction: (if (= @card.trend null) null (if (> @card.trend 0) up (if (< @card.trend 0) down flat)))
             }, {
               className: flex-1
-              color: auto
+              color: (let ((s (default @card.sparklineData []))) (if (< (array/len @s) 2) primary (if (>= (array/nth @s (- (array/len @s) 1)) (array/nth @s 0)) success error)))
               data: @card.sparklineData
               fill: true
               height: 24
@@ -351,6 +352,7 @@ orbital StatsItemOrbital {
                 size: md
                 type: trend-indicator
                 value: @card.trend
+                direction: (if (= @card.trend null) null (if (> @card.trend 0) up (if (< @card.trend 0) down flat)))
               }]
               className: "relative z-10 w-full max-w-2xl mx-auto text-center"
               direction: vertical
@@ -358,7 +360,7 @@ orbital StatsItemOrbital {
               type: stack
             }, {
               className: "absolute inset-x-0 bottom-0 w-full opacity-10 pointer-events-none"
-              color: auto
+              color: (let ((s (default @card.sparklineData []))) (if (< (array/len @s) 2) primary (if (>= (array/nth @s (- (array/len @s) 1)) (array/nth @s 0)) success error)))
               data: @card.sparklineData
               fill: true
               height: 96
@@ -406,7 +408,7 @@ orbital StatsItemOrbital {
             type: stack
           }, {
             className: w-full
-            color: auto
+            color: (let ((s (default @card.sparklineData []))) (if (< (array/len @s) 2) primary (if (>= (array/nth @s (- (array/len @s) 1)) (array/nth @s 0)) success error)))
             data: @card.sparklineData
             fill: true
             height: 64
@@ -440,6 +442,7 @@ orbital StatsItemOrbital {
               size: sm
               type: trend-indicator
               value: @card.trend
+              direction: (if (= @card.trend null) null (if (> @card.trend 0) up (if (< @card.trend 0) down flat)))
             }]
             direction: horizontal
             gap: sm

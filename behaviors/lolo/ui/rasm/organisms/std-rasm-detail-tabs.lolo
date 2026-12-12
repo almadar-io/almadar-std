@@ -1,0 +1,139 @@
+app std-rasm-detail-tabs [
+  version: "0.1.0",
+  description: "std-rasm-detail-tabs — the workspace detail look on one orbital canvas: a tab strip over two std-rasm-detail-panel faces, Overview and Details, only the active tab's face drawn. It composes std-rasm-tabbed-container (RASM_VISIBLE swaps the faces; the strip's `active` knob is the tab open from the start, and RASM_ITEM_ACTIVE { id: \"tabs\", active } opens another from outside, which is the `activeTab` of the detail-panel pattern) with two std-rasm-detail-panel traits whose rows a call site overrides. A tab declared with id `overview` replaces the built-in overview: the Overview face is this organism's own and no second one is added. RASM_TAB_CHANGED { id } leaves the strip.",
+  locales: [en, ar, sl]
+]
+
+uses ThemeAtom from "std/behaviors/std-rasm-theme"
+uses SurfaceAtom from "std/behaviors/std-rasm-surface"
+uses StackAtom from "std/behaviors/std-rasm-stack"
+uses TabsAtom from "std/behaviors/std-rasm-tabbed-container"
+uses DetailAtom from "std/behaviors/std-rasm-detail-panel"
+
+orbital RasmDetailTabs {
+  entity RasmDetailTabsView [runtime] {
+    id : string!
+  }
+
+  trait Theme = ThemeAtom.traits.RasmTheme {
+    listens {
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Surface.RASM_BOOT -> RASM_BOOT
+    }
+  }
+
+  trait Surface = SurfaceAtom.traits.RasmSurface {
+    config {
+      id: "rasm"
+      width: 720
+      height: 520
+      rootChild: "detail"
+      rootRect: { x: 40, y: 40, w: 640, h: 440 }
+      fill: true
+      margin: 24
+      align: "center"
+    }
+    listens {
+      DetailStack.RASM_PLACE -> RASM_PLACE
+      BodyLayer.RASM_PLACE -> RASM_PLACE
+      DetailStack.RASM_ORIGIN -> RASM_ORIGIN
+      BodyLayer.RASM_ORIGIN -> RASM_ORIGIN
+      DetailStack.RASM_EXTENT -> RASM_EXTENT
+      BodyLayer.RASM_EXTENT -> RASM_EXTENT
+      Theme.RASM_THEME -> RASM_THEME
+      DetailStack.RASM_PAINT -> RASM_PAINT
+      BodyLayer.RASM_PAINT -> RASM_PAINT
+      Tabs.RASM_PAINT -> RASM_PAINT
+      Tabs.RASM_VISIBLE -> RASM_VISIBLE
+      OverviewFace.RASM_PAINT -> RASM_PAINT
+      DetailsFace.RASM_PAINT -> RASM_PAINT
+      Surface.RASM_RESIZE -> RASM_RESIZE
+    }
+  }
+
+  trait DetailStack = StackAtom.traits.RasmStack {
+    config {
+      id: "detail"
+      axis: "vertical"
+      gap: 8
+      padding: 16
+      look: "panel/surface/idle"
+      fallbackLook: "stack/panel/idle"
+      z: 1
+      children: [{ id: "tabs", size: "fixed", main: 44 }, { id: "body", size: "fill" }]
+    }
+    listens {
+      Surface.RASM_PAGE_ORIGINS -> RASM_PAGE_ORIGINS
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Surface.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_MEASURED -> RASM_MEASURED
+    }
+  }
+
+  trait BodyLayer = StackAtom.traits.RasmStack {
+    config {
+      id: "body"
+      axis: "layer"
+      gap: 0
+      padding: 0
+      look: ""
+      z: 1
+      children: [{ id: "overview", size: "fill" }, { id: "details", size: "fill" }]
+    }
+    listens {
+      Surface.RASM_PAGE_ORIGINS -> RASM_PAGE_ORIGINS
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      DetailStack.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_MEASURED -> RASM_MEASURED
+    }
+  }
+
+  trait Tabs = TabsAtom.traits.RasmTabbedContainer {
+    config {
+      id: "tabs"
+      items: [{ id: "overview", label: "overview" }, { id: "details", label: "details" }]
+      active: "overview"
+      panels: { overview: ["overview"], details: ["details"] }
+      z: 2
+    }
+    listens {
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      DetailStack.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_POINTER -> RASM_POINTER
+    }
+  }
+
+  trait OverviewFace = DetailAtom.traits.RasmDetailPanel {
+    config {
+      id: "overview"
+      title: "overview-title"
+      z: 2
+    }
+    listens {
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      BodyLayer.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_POINTER -> RASM_POINTER
+    }
+  }
+
+  trait DetailsFace = DetailAtom.traits.RasmDetailPanel {
+    config {
+      id: "details"
+      title: "details-title"
+      z: 2
+    }
+    listens {
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      BodyLayer.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_POINTER -> RASM_POINTER
+    }
+  }
+
+  page "/rasm-detail-tabs" as RasmDetailTabsPage -> Theme, Surface, DetailStack, BodyLayer, Tabs, OverviewFace, DetailsFace
+}

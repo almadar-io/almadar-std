@@ -5,6 +5,30 @@ app std-form-advanced [
 ]
 type FieldSpec = { name : string!, label : string, variant : string, icon : string, format : string, key : string, header : string }
 orbital FormEntryOrbital {
+    type FormRelationOption = {
+      value : string!
+      label : string!
+      description : string
+      disabled : boolean
+      scope : string
+    }
+
+    type FormRelationField = {
+      field : string!
+      entity : string!
+      labelField : string!
+    }
+
+    type FormOptionCell = string | number | boolean | [FormOptionCell?] | Map string FormOptionCell?
+
+    type FormOptionRow = Map string FormOptionCell?
+
+    type FormOptionsLoaded = Event { data : [FormOptionRow]!, key : string! } "Internal: the rows of one relation field's target entity; key is the field name."
+
+    type FormOptionsFailed = Event { error : string, code : string, key : string! } "Internal: the rows of one relation field's target entity could not be read."
+
+    type FormAskNext = Event { remaining : number }
+
     type FormEntryLoaded = Event { data : [FormEntry]! } "Fired when FormEntry finishes loading"
 
     type FormEntryLoadFailed = Event { error : string } "Fired when FormEntry fails to load"
@@ -25,6 +49,9 @@ orbital FormEntryOrbital {
     birthDate : datetime @description "Date of birth." @synonyms "dob, date of birth, birthday"
     priority : "low" | "medium" | "high" | "critical" @description "Indicates the level of importance or urgency." @synonyms "level, importance, urgency" = medium
     categoryId : string @description "Identifies the related category record." @synonyms "category, type, group" = ""
+    relationsData : Map string [FormRelationOption] @intrinsic @description "The options of each relation field, field name to options, filled by FormOptionsLoaded (one read per relation field)." = {}
+    relationPlan : [FormRelationField] @intrinsic @description "Scratch: the relation fields the form picks from, config.relationFields when given, else the entity's relation fields." = []
+    askQueue : [FormRelationField] @intrinsic @description "Scratch: relation fields whose options have not been asked for yet." = []
   }
 
   trait FormEntryFormAdvanced -> @rebindable FormEntry {
@@ -32,6 +59,10 @@ orbital FormEntryOrbital {
 
     state editing {
       INIT -> editing
+        (set @entity.relationsData @config.relationsData)
+        (set @entity.relationPlan (if (> (array/len @config.relationFields) 0) @config.relationFields (array/map (entity/relations "FormEntry") (fn r { field: @r.field, entity: @r.entity, labelField: (if (= @r.display "") "id" @r.display) }))))
+        (set @entity.askQueue @entity.relationPlan)
+        (emit FormAskNext { remaining: (array/len @entity.askQueue) })
         (fetch FormEntry {
           limit: @config.maxRows
           emit: { failure: FormEntryLoadFailed, success: FormEntryLoaded }
@@ -56,6 +87,7 @@ orbital FormEntryOrbital {
             cancelLabel: @config.cancelLabel
             fields: @config.fields
             mode: create
+            relationsData: @entity.relationsData
             showCancel: @config.showCancel
             submitEvent: SUBMIT
             submitLabel: @config.submitLabel
@@ -65,6 +97,53 @@ orbital FormEntryOrbital {
           gap: lg
           type: stack
         })
+      FormOptionsLoaded -> editing
+        (let ((rf : FormRelationField (default (array/find @entity.relationPlan (fn r (= @r.field ?key))) { field: "", entity: "", labelField: "" }))
+              (scopeField (object/get @config.relationScopes ?key "")))
+          (set @entity.relationsData (object/set @entity.relationsData ?key (array/map ?data (fn d
+            (let ((id (default (as (object/get @d "id" "") string) ""))
+                  (text (default (as (object/get @d @rf.labelField "") string) ""))
+                  (scope (default (as (object/get @d @scopeField "") string) ""))
+                  (option { value: @id, label: (if (= @text "") @id @text) }))
+              (if (= @scope "") @option (object/set @option "scope" @scope))))))))
+        (render-ui main {
+          children: [{
+            align: center
+            children: [{ name: @config.icon, size: xl, type: icon }, {
+              content: @config.title
+              type: typography
+              variant: h2
+            }]
+            direction: horizontal
+            gap: sm
+            type: stack
+          }, { type: divider }, {
+            cancelEvent: CANCEL
+            cancelLabel: @config.cancelLabel
+            fields: @config.fields
+            mode: create
+            relationsData: @entity.relationsData
+            showCancel: @config.showCancel
+            submitEvent: SUBMIT
+            submitLabel: @config.submitLabel
+            type: form-section
+          }]
+          direction: vertical
+          gap: lg
+          type: stack
+        })
+      FormOptionsFailed -> editing
+        (notify error (str/concat (i18n/t "saveFailed") " " (default ?error "")))
+      FormAskNext -> editing when (> (array/len @entity.askQueue) 0)
+        (let ((head : FormRelationField (default (array/first @entity.askQueue) { field: "", entity: "", labelField: "" })))
+          (fetch FormEntry {
+            entityName: @head.entity
+            key: @head.field
+            limit: @config.maxRows
+            emit: { failure: FormOptionsFailed, success: FormOptionsLoaded }
+          }))
+        (set @entity.askQueue (array/drop @entity.askQueue 1))
+        (emit FormAskNext { remaining: (array/len @entity.askQueue) })
       CANCEL -> editing
         (fetch FormEntry {
           limit: @config.maxRows
@@ -86,6 +165,7 @@ orbital FormEntryOrbital {
             cancelLabel: @config.cancelLabel
             fields: @config.fields
             mode: create
+            relationsData: @entity.relationsData
             showCancel: @config.showCancel
             submitEvent: SUBMIT
             submitLabel: @config.submitLabel
@@ -153,6 +233,7 @@ orbital FormEntryOrbital {
             cancelLabel: @config.cancelLabel
             fields: @config.fields
             mode: create
+            relationsData: @entity.relationsData
             showCancel: @config.showCancel
             submitEvent: SUBMIT
             submitLabel: @config.submitLabel
@@ -187,6 +268,7 @@ orbital FormEntryOrbital {
             cancelLabel: @config.cancelLabel
             fields: @config.fields
             mode: create
+            relationsData: @entity.relationsData
             showCancel: @config.showCancel
             submitEvent: SUBMIT
             submitLabel: @config.submitLabel
@@ -204,6 +286,21 @@ orbital FormEntryOrbital {
     }
 
     emits {
+      FormOptionsLoaded {
+        data : [FormOptionRow]!
+        key : string!
+      }
+        @tier "internal"
+      FormOptionsFailed {
+        error : string
+        code : string
+        key : string!
+      }
+        @tier "internal"
+      FormAskNext {
+        remaining : number
+      }
+        @tier "internal"
       FormEntryLoaded
         @description "Signals successful loading of form entry data."
         @synonyms "loaded, initialized, populated"
@@ -223,6 +320,18 @@ orbital FormEntryOrbital {
     }
 
     listens {
+      FormOptionsLoaded {
+        data : [FormOptionRow]!
+        key : string!
+      }
+      FormOptionsFailed {
+        error : string
+        code : string
+        key : string!
+      }
+      FormAskNext {
+        remaining : number
+      }
       SUBMIT {
         data : @entity!
       }
@@ -249,6 +358,18 @@ orbital FormEntryOrbital {
     }
 
     config {
+      relationFields : [FormRelationField] = []
+        @label "Which relation fields does the form pick from?"
+        @description "Which relation fields the form picks from, one entry per field: `field`, `entity` (the entity it points at) and `labelField` (the field of that entity naming each option). Empty takes every relation field the entity declares, read with entity/relations and labelled by the relation's `@display` field (the record id when it declares none). On INIT the form reads the rows of each entry's `entity` itself, one `fetch` with `entityName` keyed by the field, and repaints with them as that field's options."
+        @tier "domain"
+      relationScopes : Map string string = {}
+        @label "Which field of a related row does each relation option carry?"
+        @description "A relation field to the field of its related row that each of its options carries as `scope`."
+        @tier "presentation"
+      relationsData : Map string [FormRelationOption] = {}
+        @label "Which options are authored for a relation field?"
+        @description "Options written in the app, field name to [{ value, label }], the form's starting options; the rows read for a field replace its options."
+        @tier "domain"
       title : string = (i18n/t "form")
         @label "Form title"
         @description "Heading shown above the form"
@@ -292,11 +413,11 @@ orbital FormEntryOrbital {
         @label "Form fields"
         @description "Inputs to render; each entry follows the form-section field schema"
         @tier "presentation"
-      submitLabel : string
+      submitLabel : string?
         @label "Submit button"
         @description "Label on the submit button; unset keeps the translated Save"
         @tier "presentation"
-      cancelLabel : string
+      cancelLabel : string?
         @label "Cancel button"
         @description "Label on the cancel button; unset keeps the translated Cancel"
         @tier "presentation"

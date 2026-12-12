@@ -1,0 +1,123 @@
+{
+ "atom": "../ui/rasm/atoms/std-rasm-video-embed.lolo",
+ "trait": "RasmVideoEmbed",
+ "cases": [
+  {
+   "id": "a-host-error-moves-to-failed-and-reports-it",
+   "config": {
+    "id": "v",
+    "videoId": "abc",
+    "noVideoLabel": "v.none",
+    "apiUnavailableMessage": "v.a",
+    "invalidVideoMessage": "v.b",
+    "playbackFailedMessage": "v.c",
+    "notFoundMessage": "v.d",
+    "notEmbeddableMessage": "v.e"
+   },
+   "entity": {
+    "id": "x"
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_VIDEO_STATE",
+     "payload": {
+      "id": "v",
+      "state": "not-found"
+     },
+     "expect": {
+      "state": "failed",
+      "emits": [
+       {
+        "event": "RASM_VIDEO_ERROR",
+        "payload": {
+         "code": "not-found"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "from": "failed",
+     "event": "RASM_VIDEO_STATE",
+     "payload": {
+      "id": "v",
+      "state": "ready"
+     },
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "RASM_VIDEO_READY",
+        "payload": {}
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-release-asks-the-host-to-play",
+   "config": {
+    "id": "v",
+    "videoId": "abc",
+    "start": 5,
+    "autoplay": true,
+    "controls": true
+   },
+   "entity": {
+    "id": "x"
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_POINTER",
+     "payload": {
+      "kind": "up",
+      "id": "v:hit",
+      "x": 5,
+      "y": 5
+     },
+     "expect": {
+      "state": "ready",
+      "emits": [
+       {
+        "event": "RASM_VIDEO_PLAY",
+        "payload": {
+         "videoId": "abc",
+         "src": "",
+         "start": 5,
+         "autoplay": true,
+         "controls": true
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-another-embed-state-is-ignored",
+   "config": {
+    "id": "v"
+   },
+   "entity": {
+    "id": "x"
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_VIDEO_STATE",
+     "payload": {
+      "id": "w",
+      "state": "invalid"
+     },
+     "expect": {
+      "state": "ready",
+      "emits": []
+     }
+    }
+   ]
+  }
+ ]
+}

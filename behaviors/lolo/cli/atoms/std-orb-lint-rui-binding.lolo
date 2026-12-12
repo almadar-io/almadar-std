@@ -43,7 +43,7 @@ orbital OrbLintRuiBindingOrbital {
     indexScope : string = ""
   }
 
-  trait OrbLintRuiBinding -> OrbLintRuiBindingRun [optimistic] {
+  trait OrbLintRuiBinding -> OrbLintRuiBindingRun {
     initial: ready
 
     state ready {
@@ -57,7 +57,7 @@ orbital OrbLintRuiBindingOrbital {
         (set @entity.evProps (object/mapValues @payload.patterns (fn e (let ((ps (object/get @e "props" {}))) (array/filter (object/keys @ps) (fn pn (array/includes @config.eventKinds (object/get (object/get @ps @pn {}) "kind" ""))))))))
       LINT_INPUT -> ready
         (set @entity.scope @payload.scope)
-        (set @entity.findings (if (not (and @entity.indexed (= @entity.indexScope @payload.scope))) [{ code: @config.codes.lintIndexMissing.code, path: "", message: "the lint input arrived without the structural index (LINT_INDEX), so this rule cannot check the program", suggestion: "std-orb-lint-input sends LINT_INDEX before LINT_INPUT; this rule did not hear it", severity: "error" }] (let ((orbitals : [EfOrbitalRB] (object/get @payload.program "orbitals" [])) (evp @entity.evProps) (pnm @entity.propNames) (heads : Map string [string] @entity.heads) (noe : [EfEntity] []) (noS : [string] []) (noSt : [EfStale] []) (noPat : [EfVal?] []) (noSh : [EfSetHit] []) (noL : [EfVal?] []) (noF : [OrbFinding] [])
+        (set @entity.findings (if (not (and @entity.indexed (= @entity.indexScope @payload.scope))) (let ((fa : [OrbFinding] [{ code: @config.codes.lintIndexMissing.code, path: "", message: "the lint input arrived without the structural index (LINT_INDEX), so this rule cannot check the program", suggestion: "std-orb-lint-input sends LINT_INDEX before LINT_INPUT; this rule did not hear it", severity: "error" }])) @fa) (let ((orbitals : [EfOrbitalRB] (object/get @payload.program "orbitals" [])) (evp @entity.evProps) (pnm @entity.propNames) (heads : Map string [string] @entity.heads) (noe : [EfEntity] []) (noS : [string] []) (noSt : [EfStale] []) (noPat : [EfVal?] []) (noSh : [EfSetHit] []) (noL : [EfVal?] []) (noF : [OrbFinding] [])
  (allEnts (array/flatten (array/map @orbitals (fn o (array/concat
       (let ((en (object/get @o "entity" null))) (if (and (validate/object @en) (validate/string (object/get @en "name" null))) [@en] @noe))
       (array/filter (object/get @o "auxiliaryEntities" @noe) (fn x (and (validate/object @x) (validate/string (object/get @x "name" null))))))))))
@@ -117,7 +117,7 @@ orbital OrbLintRuiBindingOrbital {
     @noSh)) EfVal))) (if (validate/array @h2) @h2 @noSh))) (fn h
       (let ((fname (object/get @h "f")) (v (object/get @h "v")))
         (let ((fd (array/find @fields (fn f (= (object/get (if (validate/object @f) @f {}) "name" "") @fname)))))
-          (let ((fdO (if (validate/object @fd) @fd {})) (sp (str/concat @ep ".set(@entity." @fname ")")))
+          (let ((fdO (if (validate/object @fd) @fd {})) (sp (str/concat @ep (quote ".set(@entity.") @fname ")")))
             (if (and (!= @fd null) (let ((r (tree/fold @fdO (fn (n kk)
   (if (validate/object @n)
     (let ((ty (let ((t0 (object/get @n "type" null))) (if (validate/string @t0) @t0 ""))))

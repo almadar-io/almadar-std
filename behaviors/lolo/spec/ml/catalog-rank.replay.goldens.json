@@ -1,0 +1,754 @@
+{
+  "atom": "ml/atoms/std-catalog-rank.lolo",
+  "trait": "CatalogRank",
+  "note": "the one ranking by meaning; rows carry their vectors, the query vector comes from the caller",
+  "cases": [
+    {
+      "id": "rows come back best first by cosine similarity to the query with their scores",
+      "steps": [
+        {
+          "from": "idle",
+          "event": "CATALOG_RANK",
+          "payload": {
+            "rows": [
+              {
+                "behavior": "a",
+                "package": "almadar-std",
+                "topic": "ml",
+                "level": "atom",
+                "description": "d a",
+                "traits": [],
+                "value": {
+                  "behavior": "a"
+                },
+                "vectors": {
+                  "description": [
+                    0,
+                    1
+                  ]
+                }
+              },
+              {
+                "behavior": "b",
+                "package": "almadar-std",
+                "topic": "ml",
+                "level": "atom",
+                "description": "d b",
+                "traits": [],
+                "value": {
+                  "behavior": "b"
+                },
+                "vectors": {
+                  "description": [
+                    1,
+                    0
+                  ]
+                }
+              },
+              {
+                "behavior": "c",
+                "package": "almadar-std",
+                "topic": "ml",
+                "level": "atom",
+                "description": "d c",
+                "traits": [],
+                "value": {
+                  "behavior": "c"
+                },
+                "vectors": {
+                  "description": [
+                    1,
+                    1
+                  ]
+                }
+              }
+            ],
+            "queryVector": [
+              1,
+              0
+            ]
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "CATALOG_RANKED",
+                "payload": {
+                  "rows": [
+                    {
+                      "behavior": "b",
+                      "package": "almadar-std",
+                      "topic": "ml",
+                      "level": "atom",
+                      "description": "d b",
+                      "traits": [],
+                      "value": {
+                        "behavior": "b"
+                      },
+                      "score": 1
+                    },
+                    {
+                      "behavior": "c",
+                      "package": "almadar-std",
+                      "topic": "ml",
+                      "level": "atom",
+                      "description": "d c",
+                      "traits": [],
+                      "value": {
+                        "behavior": "c"
+                      },
+                      "score": 0.7071067811865475
+                    },
+                    {
+                      "behavior": "a",
+                      "package": "almadar-std",
+                      "topic": "ml",
+                      "level": "atom",
+                      "description": "d a",
+                      "traits": [],
+                      "value": {
+                        "behavior": "a"
+                      },
+                      "score": 0
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "take keeps only the best rows",
+      "steps": [
+        {
+          "from": "idle",
+          "event": "CATALOG_RANK",
+          "payload": {
+            "rows": [
+              {
+                "behavior": "a",
+                "package": "almadar-std",
+                "topic": "ml",
+                "level": "atom",
+                "description": "d a",
+                "traits": [],
+                "value": {
+                  "behavior": "a"
+                },
+                "vectors": {
+                  "description": [
+                    0,
+                    1
+                  ]
+                }
+              },
+              {
+                "behavior": "b",
+                "package": "almadar-std",
+                "topic": "ml",
+                "level": "atom",
+                "description": "d b",
+                "traits": [],
+                "value": {
+                  "behavior": "b"
+                },
+                "vectors": {
+                  "description": [
+                    1,
+                    0
+                  ]
+                }
+              },
+              {
+                "behavior": "c",
+                "package": "almadar-std",
+                "topic": "ml",
+                "level": "atom",
+                "description": "d c",
+                "traits": [],
+                "value": {
+                  "behavior": "c"
+                },
+                "vectors": {
+                  "description": [
+                    1,
+                    1
+                  ]
+                }
+              }
+            ],
+            "queryVector": [
+              1,
+              0
+            ],
+            "take": 1
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "CATALOG_RANKED",
+                "payload": {
+                  "rows": [
+                    {
+                      "behavior": "b",
+                      "package": "almadar-std",
+                      "topic": "ml",
+                      "level": "atom",
+                      "description": "d b",
+                      "traits": [],
+                      "value": {
+                        "behavior": "b"
+                      },
+                      "score": 1
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control minScore drops the rows under it even when take allows more",
+      "steps": [
+        {
+          "from": "idle",
+          "event": "CATALOG_RANK",
+          "payload": {
+            "rows": [
+              {
+                "behavior": "a",
+                "package": "almadar-std",
+                "topic": "ml",
+                "level": "atom",
+                "description": "d a",
+                "traits": [],
+                "value": {
+                  "behavior": "a"
+                },
+                "vectors": {
+                  "description": [
+                    0,
+                    1
+                  ]
+                }
+              },
+              {
+                "behavior": "b",
+                "package": "almadar-std",
+                "topic": "ml",
+                "level": "atom",
+                "description": "d b",
+                "traits": [],
+                "value": {
+                  "behavior": "b"
+                },
+                "vectors": {
+                  "description": [
+                    1,
+                    0
+                  ]
+                }
+              },
+              {
+                "behavior": "c",
+                "package": "almadar-std",
+                "topic": "ml",
+                "level": "atom",
+                "description": "d c",
+                "traits": [],
+                "value": {
+                  "behavior": "c"
+                },
+                "vectors": {
+                  "description": [
+                    1,
+                    1
+                  ]
+                }
+              }
+            ],
+            "queryVector": [
+              1,
+              0
+            ],
+            "take": 5,
+            "minScore": 0.5
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "CATALOG_RANKED",
+                "payload": {
+                  "rows": [
+                    {
+                      "behavior": "b",
+                      "package": "almadar-std",
+                      "topic": "ml",
+                      "level": "atom",
+                      "description": "d b",
+                      "traits": [],
+                      "value": {
+                        "behavior": "b"
+                      },
+                      "score": 1
+                    },
+                    {
+                      "behavior": "c",
+                      "package": "almadar-std",
+                      "topic": "ml",
+                      "level": "atom",
+                      "description": "d c",
+                      "traits": [],
+                      "value": {
+                        "behavior": "c"
+                      },
+                      "score": 0.7071067811865475
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control rows of equal score keep the order they arrived in",
+      "steps": [
+        {
+          "from": "idle",
+          "event": "CATALOG_RANK",
+          "payload": {
+            "rows": [
+              {
+                "behavior": "x",
+                "package": "almadar-std",
+                "topic": "ml",
+                "level": "atom",
+                "description": "d x",
+                "traits": [],
+                "value": {
+                  "behavior": "x"
+                },
+                "vectors": {
+                  "description": [
+                    1,
+                    0
+                  ]
+                }
+              },
+              {
+                "behavior": "y",
+                "package": "almadar-std",
+                "topic": "ml",
+                "level": "atom",
+                "description": "d y",
+                "traits": [],
+                "value": {
+                  "behavior": "y"
+                },
+                "vectors": {
+                  "description": [
+                    1,
+                    0
+                  ]
+                }
+              },
+              {
+                "behavior": "z",
+                "package": "almadar-std",
+                "topic": "ml",
+                "level": "atom",
+                "description": "d z",
+                "traits": [],
+                "value": {
+                  "behavior": "z"
+                },
+                "vectors": {
+                  "description": [
+                    1,
+                    0
+                  ]
+                }
+              }
+            ],
+            "queryVector": [
+              1,
+              0
+            ]
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "CATALOG_RANKED",
+                "payload": {
+                  "rows": [
+                    {
+                      "behavior": "x",
+                      "package": "almadar-std",
+                      "topic": "ml",
+                      "level": "atom",
+                      "description": "d x",
+                      "traits": [],
+                      "value": {
+                        "behavior": "x"
+                      },
+                      "score": 1
+                    },
+                    {
+                      "behavior": "y",
+                      "package": "almadar-std",
+                      "topic": "ml",
+                      "level": "atom",
+                      "description": "d y",
+                      "traits": [],
+                      "value": {
+                        "behavior": "y"
+                      },
+                      "score": 1
+                    },
+                    {
+                      "behavior": "z",
+                      "package": "almadar-std",
+                      "topic": "ml",
+                      "level": "atom",
+                      "description": "d z",
+                      "traits": [],
+                      "value": {
+                        "behavior": "z"
+                      },
+                      "score": 1
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control the same equal rows in the other order come back in that order",
+      "steps": [
+        {
+          "from": "idle",
+          "event": "CATALOG_RANK",
+          "payload": {
+            "rows": [
+              {
+                "behavior": "z",
+                "package": "almadar-std",
+                "topic": "ml",
+                "level": "atom",
+                "description": "d z",
+                "traits": [],
+                "value": {
+                  "behavior": "z"
+                },
+                "vectors": {
+                  "description": [
+                    1,
+                    0
+                  ]
+                }
+              },
+              {
+                "behavior": "y",
+                "package": "almadar-std",
+                "topic": "ml",
+                "level": "atom",
+                "description": "d y",
+                "traits": [],
+                "value": {
+                  "behavior": "y"
+                },
+                "vectors": {
+                  "description": [
+                    1,
+                    0
+                  ]
+                }
+              },
+              {
+                "behavior": "x",
+                "package": "almadar-std",
+                "topic": "ml",
+                "level": "atom",
+                "description": "d x",
+                "traits": [],
+                "value": {
+                  "behavior": "x"
+                },
+                "vectors": {
+                  "description": [
+                    1,
+                    0
+                  ]
+                }
+              }
+            ],
+            "queryVector": [
+              1,
+              0
+            ]
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "CATALOG_RANKED",
+                "payload": {
+                  "rows": [
+                    {
+                      "behavior": "z",
+                      "package": "almadar-std",
+                      "topic": "ml",
+                      "level": "atom",
+                      "description": "d z",
+                      "traits": [],
+                      "value": {
+                        "behavior": "z"
+                      },
+                      "score": 1
+                    },
+                    {
+                      "behavior": "y",
+                      "package": "almadar-std",
+                      "topic": "ml",
+                      "level": "atom",
+                      "description": "d y",
+                      "traits": [],
+                      "value": {
+                        "behavior": "y"
+                      },
+                      "score": 1
+                    },
+                    {
+                      "behavior": "x",
+                      "package": "almadar-std",
+                      "topic": "ml",
+                      "level": "atom",
+                      "description": "d x",
+                      "traits": [],
+                      "value": {
+                        "behavior": "x"
+                      },
+                      "score": 1
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a row with no description vector refuses and names it, never ranking without it",
+      "steps": [
+        {
+          "from": "idle",
+          "event": "CATALOG_RANK",
+          "payload": {
+            "rows": [
+              {
+                "behavior": "a",
+                "package": "almadar-std",
+                "topic": "ml",
+                "level": "atom",
+                "description": "d a",
+                "traits": [],
+                "value": {
+                  "behavior": "a"
+                },
+                "vectors": {
+                  "description": [
+                    1,
+                    0
+                  ]
+                }
+              },
+              {
+                "behavior": "nov",
+                "package": "almadar-std",
+                "topic": "ml",
+                "level": "atom",
+                "description": "d nov",
+                "traits": [],
+                "value": {
+                  "behavior": "nov"
+                },
+                "vectors": {}
+              }
+            ],
+            "queryVector": [
+              1,
+              0
+            ]
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "CATALOG_RANK_REFUSED",
+                "payload": {
+                  "code": "ORB_VECTOR_ROW_UNEMBEDDED",
+                  "detail": "candidate nov has no embedding vector: a plain behavior/catalog listing carries none, and a ranking by meaning needs rows from std-catalog-vectors"
+                }
+              }
+            ],
+            "neverEmits": [
+              "CATALOG_RANKED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a query with no vector refuses",
+      "steps": [
+        {
+          "from": "idle",
+          "event": "CATALOG_RANK",
+          "payload": {
+            "rows": [
+              {
+                "behavior": "a",
+                "package": "almadar-std",
+                "topic": "ml",
+                "level": "atom",
+                "description": "d a",
+                "traits": [],
+                "value": {
+                  "behavior": "a"
+                },
+                "vectors": {
+                  "description": [
+                    0,
+                    1
+                  ]
+                }
+              },
+              {
+                "behavior": "b",
+                "package": "almadar-std",
+                "topic": "ml",
+                "level": "atom",
+                "description": "d b",
+                "traits": [],
+                "value": {
+                  "behavior": "b"
+                },
+                "vectors": {
+                  "description": [
+                    1,
+                    0
+                  ]
+                }
+              },
+              {
+                "behavior": "c",
+                "package": "almadar-std",
+                "topic": "ml",
+                "level": "atom",
+                "description": "d c",
+                "traits": [],
+                "value": {
+                  "behavior": "c"
+                },
+                "vectors": {
+                  "description": [
+                    1,
+                    1
+                  ]
+                }
+              }
+            ],
+            "queryVector": []
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "CATALOG_RANK_REFUSED",
+                "payload": {
+                  "code": "ORB_VECTOR_QUERY_UNEMBEDDED",
+                  "detail": "no vector for the search query"
+                }
+              }
+            ],
+            "neverEmits": [
+              "CATALOG_RANKED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a row embedded with other dimensions than the query refuses and names it",
+      "steps": [
+        {
+          "from": "idle",
+          "event": "CATALOG_RANK",
+          "payload": {
+            "rows": [
+              {
+                "behavior": "a",
+                "package": "almadar-std",
+                "topic": "ml",
+                "level": "atom",
+                "description": "d a",
+                "traits": [],
+                "value": {
+                  "behavior": "a"
+                },
+                "vectors": {
+                  "description": [
+                    1,
+                    0
+                  ]
+                }
+              },
+              {
+                "behavior": "wide",
+                "package": "almadar-std",
+                "topic": "ml",
+                "level": "atom",
+                "description": "d wide",
+                "traits": [],
+                "value": {
+                  "behavior": "wide"
+                },
+                "vectors": {
+                  "description": [
+                    1,
+                    0,
+                    0
+                  ]
+                }
+              }
+            ],
+            "queryVector": [
+              1,
+              0
+            ]
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "CATALOG_RANK_REFUSED",
+                "payload": {
+                  "code": "ORB_VECTOR_DIMS_MISMATCH",
+                  "detail": "candidate wide was embedded with other dimensions than the query (2)"
+                }
+              }
+            ],
+            "neverEmits": [
+              "CATALOG_RANKED"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

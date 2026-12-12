@@ -51,7 +51,7 @@ orbital OrbLintSexprBindingOrbital {
     findings : [OrbFinding] = []
   }
 
-  trait OrbLintSexprBinding -> OrbLintSexprBindingRun [optimistic] {
+  trait OrbLintSexprBinding -> OrbLintSexprBindingRun {
     initial: ready
 
     state ready {
@@ -150,16 +150,16 @@ orbital OrbLintSexprBindingOrbital {
                       (let ((parts (str/split (str/slice @s 1) ".")))
                         (let ((root (array/first @parts)))
                           (if (or (= @root null) (= @root ""))
-                            [{ code: @config.codes.sexprInvalidBinding.code, path: @p, message: (str/concat "Invalid binding: '" @s "'"), suggestion: "Bindings should be @root.field format", severity: "error" }]
+                            [(let ((fd : OrbFinding { code: @config.codes.sexprInvalidBinding.code, path: @p, message: (str/concat "Invalid binding: '" @s "'"), suggestion: "Bindings should be @root.field format", severity: "error" })) @fd)]
                             (array/concat
                               (let ((c0 (str/slice @root 0 1)))
                                 (if (and (!= (str/lower @c0) @c0) (> (array/len @known) 0) (not (object/has @knownIdx @root)) (not (array/includes @bnd @root)))
-                                  [{ code: @config.codes.sexprUnknownEntity.code, path: @p, message: (str/concat "Entity '" @root "' in binding may not exist"), suggestion: "Ensure the entity is defined in the schema", severity: "error" }]
+                                  [(let ((fd : OrbFinding { code: @config.codes.sexprUnknownEntity.code, path: @p, message: (str/concat "Entity '" @root "' in binding may not exist"), suggestion: "Ensure the entity is defined in the schema", severity: "error" })) @fd)]
                                   @nof))
                               (if (and (or (= @root "state") (= @root "now")) (> (array/len @parts) 1))
-                                [{ code: @config.codes.bindingStateNoPath.code, path: @p, message: (str/concat (quote "@") @root " should not have a path"), suggestion: (str/concat "Use " (quote "@") @root " without path"), severity: "error" }]
+                                [(let ((fd : OrbFinding { code: @config.codes.bindingStateNoPath.code, path: @p, message: (str/concat (quote "@") @root " should not have a path"), suggestion: (str/concat "Use " (quote "@") @root " without path"), severity: "error" })) @fd)]
                                 @nof)))))))))))))))
-[{ code: @config.codes.lintIndexMissing.code, path: "", message: "the lint input arrived without LINT_ENTITIES, so this rule cannot check the program", suggestion: "std-orb-lint-input sends LINT_ENTITIES before LINT_INPUT; this rule did not hear it", severity: "error" }]))
+[(let ((fd : OrbFinding { code: @config.codes.lintIndexMissing.code, path: "", message: "the lint input arrived without LINT_ENTITIES, so this rule cannot check the program", suggestion: "std-orb-lint-input sends LINT_ENTITIES before LINT_INPUT; this rule did not hear it", severity: "error" })) @fd)]))
         (set @entity.entitiesHeard false)
         (emit LINT_FINISH { })
 

@@ -1,0 +1,182 @@
+app std-rasm-page-header [
+  version: "0.1.0",
+  description: "std-rasm-page-header — a page heading painted on the orbital canvas: an optional back arrow, a title with an optional icon and a subtitle, and slot ids placed with RASM_PLACE for the breadcrumbs (a row above), the actions (the title row end) and the tabs (a row below). Releasing the back arrow emits backEvent. Covers the page-header pattern (title, icon, subtitle, showBack, backEvent, breadcrumbs, actions and tabs as slot ids); `status` is a std-rasm-stat-badge the owner places, and `activeTab`/`onTabChange` belong to the tabs atom."
+]
+
+type RasmRect = { x : number!, y : number!, w : number!, h : number! }
+type RasmPlaced = { id : string!, rect : RasmRect!, rotate : number }
+type RasmCorners = { radius : [number]!, kind : "round" | "bevel" | "notch" | "scoop" }
+type RasmSpring = { stiffness : number!, damping : number! }
+type RasmMaterial = { wgsl : string!, params : [number]!, live : boolean! }
+type RasmShadow = { color : string!, blur : number!, offsetX : number, offsetY : number }
+type RasmKeyframe = { at : number!, opacity : number, offsetY : number }
+type RasmAnimation = { durationMs : number!, loop : boolean!, keyframes : [RasmKeyframe]! }
+type RasmText = { id : string!, key : MessageKey!, x : number!, y : number!, z : number!, align : string!, baseline : string!, color : string?, font : string?, spring : RasmSpring?, width : number?, wrap : boolean?, measure : boolean?, role : string?, animation : RasmAnimation?, maxWidth : number? }
+type RasmLook = { fill : string, stroke : string, strokeWidth : number, corners : RasmCorners, shadow : RasmShadow, material : RasmMaterial, textColor : string, font : string, spring : RasmSpring, decor : string }
+type RasmKey = { k : MessageKey! }
+
+orbital RasmPageHeaderOrbital {
+  entity RasmPageHeaderRun [runtime] {
+    id : string!
+    looks : Map string RasmLook @description "The announced look table." = {}
+    rect : RasmRect @description "The rect RASM_PLACE gave the atom." = { x: 0, y: 0, w: 0, h: 0 }
+    hasRect : boolean @description "True once RASM_PLACE gave the atom a rect." = false
+    dir : "ltr" | "rtl" @description "The reading direction the surface announced." = "ltr"
+    paints : number @description "Counts paints, so each paint in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
+  }
+
+  trait RasmPageHeader -> RasmPageHeaderRun [client] {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      RASM_THEME -> ready
+        (set @entity.looks ?looks)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit PAGE_HEADER_PAINT { n: @entity.paints })
+      RASM_DIRECTION -> ready
+        (set @entity.dir ?direction)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit PAGE_HEADER_PAINT { n: @entity.paints })
+      RASM_PLACE -> ready when (array/some ?placed (fn p (= @p.id @config.id)))
+        (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) { x: 0, y: 0, w: 0, h: 0 } @mine.rect)))
+        (set @entity.hasRect true)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit PAGE_HEADER_PAINT { n: @entity.paints })
+      RASM_POINTER -> ready when (and (= ?kind "up") (= ?id (str/concat @config.id ":back")) @config.showBack)
+        (emit @config.backEvent { })
+      PAGE_HEADER_PAINT -> ready when @entity.hasRect
+        (let ((r @entity.rect) (rtl (= @entity.dir "rtl")) (surface (default (object/get @entity.looks @config.surfaceLook null) {})) (title (default (object/get @entity.looks @config.titleLook null) {})) (body (default (object/get @entity.looks @config.bodyLook null) {})) (p @config.pad) (ch (if (!= @config.crumbsSlot "") @config.crumbsHeight 0)) (th (if (!= @config.tabsSlot "") @config.tabsHeight 0)) (bw (if @config.showBack 40 0)) (iw (if (!= @config.icon "") 32 0)) (tx (if @rtl (- (+ @r.x @r.w) (+ @p (+ @bw @iw))) (+ @r.x (+ @p (+ @bw @iw))))) (ty (+ @r.y (+ @p @ch))))
+          (do
+            (emit RASM_PAINT {
+              id: @config.id,
+              z: @config.z,
+              texts: (if false [] (let ((out : [RasmText] (array/concat (if (validate/required @config.title) [{ id: (str/concat @config.id ":title"), key: (let ((kk (as { k: @config.title } RasmKey))) @kk.k), x: @tx, y: @ty, z: (+ @config.z 2), align: (if @rtl "right" "left"), baseline: "top", color: @title.textColor, font: @title.font, maxWidth: (math/max 1 (- @r.w (+ (* 2 @p) (+ @bw (+ @iw @config.actionsWidth))))) }] []) (if (validate/required @config.subtitle) [{ id: (str/concat @config.id ":subtitle"), key: (let ((kk (as { k: @config.subtitle } RasmKey))) @kk.k), x: @tx, y: (+ @ty (- @config.titleHeight 28)), z: (+ @config.z 2), align: (if @rtl "right" "left"), baseline: "top", color: @body.textColor, font: @body.font, maxWidth: (math/max 1 (- @r.w (+ (* 2 @p) (+ @bw @iw)))) }] [])))) @out)),
+              nodes: (if false [] (let ((out : [node] (array/concat (if @config.surface [{ type: draw-shape, id: (str/concat @config.id ":plate"), shape: rect, anchor: "top-left", position: { x: @r.x, y: @r.y, z: (+ @config.z 0) }, width: (math/max 0 @r.w), height: (math/max 0 @r.h), fill: @surface.fill, stroke: @surface.stroke, strokeWidth: @surface.strokeWidth, corners: @surface.corners, shadow: @surface.shadow, material: @surface.material, spring: @surface.spring, hit: false }] []) (if @config.showBack [{ type: draw-shape, id: (str/concat @config.id ":back"), shape: rect, anchor: "top-left", position: { x: (if @rtl (- (+ @r.x @r.w) (+ @p 32)) (+ @r.x @p)), y: @ty, z: (+ @config.z 4) }, width: 32, height: 32, fill: "rgba(0,0,0,0)", hit: true, semantic: { role: "button", labelledBy: (str/concat @config.id ":title"), disabled: false, order: (if (= @config.order 0) null @config.order), focused: false } }, { type: draw-shape, id: (str/concat @config.id ":back:mark"), shape: "path", anchor: "top-left", position: { x: (if @rtl (- (+ @r.x @r.w) (+ @p 24)) (+ @r.x @p)), y: (+ @ty 4), z: (+ @config.z 5) }, d: (if @rtl "M9 6 L15 12 L9 18" "M15 6 L9 12 L15 18"), scale: 1, fill: "rgba(0,0,0,0)", stroke: @title.textColor, strokeWidth: 1.8, hit: false }] []) (if (!= @config.icon "") [{ type: draw-shape, id: (str/concat @config.id ":icon"), shape: "path", anchor: "top-left", position: { x: (if @rtl (- (+ @r.x @r.w) (+ (+ @p @bw) 24)) (+ @r.x (+ @p @bw))), y: (+ @ty 4), z: (+ @config.z 3) }, d: @config.icon, scale: 1, fill: "rgba(0,0,0,0)", stroke: @title.textColor, strokeWidth: 1.8, hit: false }] [])))) @out))
+            })
+            (emit RASM_PLACE { n: @entity.paints, placed: (let ((out : [RasmPlaced] (array/concat (if (!= @config.crumbsSlot "") [{ id: @config.crumbsSlot, rect: { x: (+ @r.x @p), y: (+ @r.y 6), w: (math/max 0 (- @r.w (* 2 @p))), h: (math/max 0 @config.crumbsHeight) } }] []) (if (!= @config.actionsSlot "") [{ id: @config.actionsSlot, rect: { x: (if @rtl (+ @r.x @p) (- (+ @r.x @r.w) (+ @p @config.actionsWidth))), y: @ty, w: (math/max 0 @config.actionsWidth), h: (math/max 0 40) } }] []) (if (!= @config.tabsSlot "") [{ id: @config.tabsSlot, rect: { x: (+ @r.x @p), y: (- (+ @r.y @r.h) @config.tabsHeight), w: (math/max 0 (- @r.w (* 2 @p))), h: (math/max 0 @config.tabsHeight) } }] [])))) @out) })))
+      PAGE_HEADER_PAINT -> ready when (not @entity.hasRect)
+    }
+
+    emits {
+      PAGE_HEADER_PAINT -> internal {
+        n : number!
+      }
+        @description "Repaint from the stored rect, looks and state."
+        @tier "internal"
+      RASM_PAINT -> external {
+        id : string!
+        z : number!
+        nodes : [node]!
+        texts : [RasmText]!
+      }
+        @description "The atom's drawables and texts for the surface to collect."
+        @tier "primary"
+      @config.backEvent -> external { }
+        @description "The back arrow was released."
+        @tier "domain"
+      RASM_PLACE -> external {
+        n : number!
+        placed : [RasmPlaced]!
+      }
+        @description "The rects of the slot ids this atom places inside its own rect."
+        @tier "primary"
+    }
+
+    listens {
+      RASM_THEME { name : string!  looks : Map string RasmLook! }
+        @description "Store the looks and repaint."
+      RASM_DIRECTION { direction : "ltr" | "rtl"! }
+        @description "The reading direction: start and end follow it."
+      RASM_PLACE { placed : [RasmPlaced]!  n : number }
+        @description "Take this atom's rect when it is placed."
+      RASM_POINTER { kind : "down" | "up" | "enter" | "leave" | "move"!  id : string!  x : number!  y : number! }
+        @description "A pointer event from the surface; the atom acts on the ids it painted."
+    }
+
+    config {
+      id : string = "page-header"
+        @label "Id"
+        @description "The region and paint id of the atom and the prefix of its hit ids."
+        @tier "domain"
+      z : number = 0
+        @label "Z"
+        @description "Paint order on the surface; content paints above."
+        @tier "presentation"
+      surfaceLook : string = "panel/surface/idle"
+        @label "Surface look"
+        @description "The theme look key of the plate behind the content."
+        @tier "presentation"
+      titleLook : string = "text/title/idle"
+        @label "Title look"
+        @description "The theme look key of the title text."
+        @tier "presentation"
+      bodyLook : string = "text/body/idle"
+        @label "Body look"
+        @description "The theme look key of the body text."
+        @tier "presentation"
+      title : MessageKey
+        @label "Title"
+        @description "The catalog key of the title."
+        @tier "domain"
+      subtitle : MessageKey
+        @label "Subtitle"
+        @description "The catalog key of the line under the title."
+        @tier "domain"
+      icon : string = ""
+        @label "Icon"
+        @description "An SVG path on a 24-unit grid before the title."
+        @tier "presentation"
+      showBack : boolean = false
+        @label "Show back"
+        @description "Paint a back arrow at the reading start."
+        @tier "presentation"
+      backEvent : event = BACK
+        @label "Back event"
+        @description "The event emitted when the back arrow is released."
+        @tier "domain"
+      surface : boolean = false
+        @label "Surface"
+        @description "Paint a plate behind the heading."
+        @tier "presentation"
+      pad : number = 16
+        @label "Pad"
+        @description "The inset in px."
+        @tier "presentation"
+      crumbsHeight : number = 28
+        @label "Crumbs height"
+        @description "The height in px of the breadcrumbs row when its slot is set."
+        @tier "presentation"
+      titleHeight : number = 56
+        @label "Title height"
+        @description "The height in px of the title row."
+        @tier "presentation"
+      tabsHeight : number = 44
+        @label "Tabs height"
+        @description "The height in px of the tabs row when its slot is set."
+        @tier "presentation"
+      actionsWidth : number = 280
+        @label "Actions width"
+        @description "The width in px of the actions slot."
+        @tier "presentation"
+      crumbsSlot : string = ""
+        @label "Crumbs slot"
+        @description "The id placed in the breadcrumbs row; empty places none."
+        @tier "domain"
+      actionsSlot : string = ""
+        @label "Actions slot"
+        @description "The id placed at the title row end; empty places none."
+        @tier "domain"
+      tabsSlot : string = ""
+        @label "Tabs slot"
+        @description "The id placed in the tabs row; empty places none."
+        @tier "domain"
+      order : number = 0
+        @label "Order"
+        @description "Where the atom sits in the reading and tab order. 0 takes it from the layout; any other value is an explicit place on the scale every Rasm control uses."
+        @tier "domain"
+    }
+  }
+
+  page boot as RasmPageHeaderStart -> RasmPageHeader
+}

@@ -1,0 +1,115 @@
+app std-rasm-loading-state [
+  version: "0.1.0",
+  description: "std-rasm-loading-state — a loading state on the Rasm canvas: a ground over the placed rect that blocks the pointer (the fill of the look `groundLook` names, surface/ground/idle by default), a ring turning once per `periodMs` on the canvas clock above the centre, and the `message` key as a status line under it, both in the colour and font of the look `textLook` names (text/body/idle by default). A look the theme does not announce paints nothing for its part."
+]
+
+type RasmRect = { x : number!, y : number!, w : number!, h : number! }
+type RasmPlaced = { id : string!, rect : RasmRect!, rotate : number }
+type RasmCorners = { radius : [number]!, kind : "round" | "bevel" | "notch" | "scoop" }
+type RasmSpring = { stiffness : number!, damping : number! }
+type RasmMaterial = { wgsl : string!, params : [number]!, live : boolean! }
+type RasmShadow = { color : string!, blur : number!, offsetX : number, offsetY : number }
+type RasmKeyframe = { at : number!, opacity : number, offsetY : number }
+type RasmAnimation = { durationMs : number!, loop : boolean!, keyframes : [RasmKeyframe]! }
+type RasmText = { id : string!, key : MessageKey!, x : number!, y : number!, z : number!, align : string!, baseline : string!, color : string?, font : string?, spring : RasmSpring?, width : number?, wrap : boolean?, measure : boolean?, role : string?, animation : RasmAnimation? }
+type RasmLook = { fill : string, stroke : string, strokeWidth : number, corners : RasmCorners, shadow : RasmShadow, material : RasmMaterial, textColor : string, font : string, spring : RasmSpring, decor : string }
+
+orbital RasmLoadingStateOrbital {
+  entity RasmLoadingStateRun [runtime] {
+    id : string!
+    looks : Map string RasmLook @description "The announced look table." = {}
+    rect : RasmRect? @description "The rect RASM_PLACE gave this control, null until placed." = null
+    paints : number @description "Counts paints, so each paint in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
+  }
+
+  trait RasmLoadingState -> RasmLoadingStateRun [client] {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      RASM_THEME -> ready
+        (set @entity.looks ?looks)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit LOADING_STATE_PAINT { n: @entity.paints })
+      RASM_PLACE -> ready when (array/some ?placed (fn p (= @p.id @config.id)))
+        (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) null @mine.rect)))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit LOADING_STATE_PAINT { n: @entity.paints })
+      LOADING_STATE_PAINT -> ready when (!= @entity.rect null)
+        (let ((r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 })) (gr (default (object/get @entity.looks @config.groundLook null) {})) (rg (default (object/get @entity.looks @config.textLook null) {})) (msg : MessageKey? @config.message))
+          (let ((d (math/max 1 (math/min @config.ringSize (math/min @r.w @r.h)))) (cx (+ @r.x (/ @r.w 2))) (cy (- (+ @r.y (/ @r.h 2)) @config.messageGap)))
+            (let ((rad (- (/ @d 2) (/ @config.ringWidth 2))))
+              (emit RASM_PAINT {
+                id: @config.id,
+                z: @config.z,
+                texts: (if (!= @msg null) [{ id: (str/concat @config.id ":message"), key: @msg, x: @cx, y: (+ @cy (+ (/ @d 2) @config.messageGap)), z: (+ @config.z 1), align: "center", baseline: "top", color: @rg.textColor, font: @rg.font, width: (math/max 1 (- @r.w 32)), wrap: true, role: "status" }] []),
+                nodes: [{ type: draw-shape, id: (str/concat @config.id ":ground"), shape: rect, anchor: "top-left", position: { x: @r.x, y: @r.y, z: @config.z }, width: @r.w, height: @r.h, fill: @gr.fill, hit: true }, { type: draw-group, id: (str/concat @config.id ":spin"), position: { x: @cx, y: @cy }, animation: { durationMs: @config.periodMs, loop: true, keyframes: [{ at: 0, rotate: 0 }, { at: 1, rotate: 6.2831853 }] }, items: [{ type: draw-shape, id: (str/concat @config.id ":ring"), shape: path, anchor: "top-left", position: { x: (- 0 @rad), y: (- 0 @rad), z: (+ @config.z 1) }, d: (str/concat "M " @rad " 0 A " @rad " " @rad " 0 1 1 " (- @rad 0.01) " 0"), scale: 1, fill: "rgba(0,0,0,0)", stroke: @rg.textColor, strokeWidth: @config.ringWidth, hit: false }] }]
+              }))))
+      LOADING_STATE_PAINT -> ready when (= @entity.rect null)
+    }
+
+    emits {
+      LOADING_STATE_PAINT -> internal {
+        n : number!
+      }
+        @description "Repaint from the stored rect and looks."
+        @tier "internal"
+      RASM_PAINT -> external {
+        id : string!
+        z : number!
+        nodes : [node]!
+        texts : [RasmText]!
+      }
+        @description "The loading state's drawables and text for the surface to collect."
+        @tier "primary"
+    }
+
+    listens {
+      RASM_THEME { name : string!  looks : Map string RasmLook! }
+        @description "Store the looks and repaint."
+      RASM_PLACE { placed : [RasmPlaced]!  n : number }
+        @description "Take the loading state's rect when it is placed."
+    }
+
+    config {
+      id : string = "loading-state"
+        @label "Id"
+        @description "The control's RASM_PLACE key and paint id."
+        @tier "presentation"
+      z : number = 0
+        @label "Z"
+        @description "Paint order on the surface."
+        @tier "presentation"
+      groundLook : string = "surface/ground/idle"
+        @label "Ground look"
+        @description "The announced look whose fill paints the ground over the rect."
+        @tier "presentation"
+      textLook : string = "text/body/idle"
+        @label "Text look"
+        @description "The announced look whose text colour and font paint the message and the ring."
+        @tier "presentation"
+      ringSize : number = 48
+        @label "Ring size"
+        @description "The outer diameter of the ring in px, at most the shorter side of the rect."
+        @tier "presentation"
+      ringWidth : number = 4
+        @label "Ring width"
+        @description "The stroke width of the ring in px."
+        @tier "presentation"
+      messageGap : number = 12
+        @label "Message gap"
+        @description "The space in px between the ring and the message, which also lifts the pair off the centre."
+        @tier "presentation"
+      periodMs : number = 900
+        @label "Period"
+        @description "The time of one turn in ms."
+        @tier "presentation"
+      message : MessageKey? = null
+        @label "Message"
+        @description "The catalog key of the status line under the ring and announced as the busy status; null shows none."
+        @tier "domain"
+    }
+  }
+
+  page boot as RasmLoadingStateStart -> RasmLoadingState
+}

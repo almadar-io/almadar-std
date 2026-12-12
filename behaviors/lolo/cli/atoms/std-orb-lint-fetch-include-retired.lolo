@@ -1,0 +1,143 @@
+app std-orb-lint-fetch-include-retired [
+  version: "1.0.0",
+  inbound: ["cli-lint-fetch-include-retired"],
+  env: ["PATH"],
+  exec: [exe],
+  fs: { cwd: "**": [read], "/**": [read], "~/.orb/node_modules/**": [read] },
+  description: "std-orb-lint-fetch-include-retired — the `orb lint fetch-include-retired <file>` command. The kernel no longer populates relations: a `fetch` with an `include:` option is ORB_FETCH_INCLUDE_RETIRED (error, at the effect). Include related rows explicitly with std-relation-include (RelationInclude, one trait per relation). Clean answers `lint fetch-include-retired: clean` (status 200, exit 0); findings are status 500, exit 1. Anything but one file argument is the usage (status 400, exit 2); an unreadable or unlowerable file is status 500."
+]
+uses Spec from "almadar-std/lint-fetch-include-retired"
+type OrbCommandArgs = { argv : [string]!, cwd : string! }
+type OrbFinding = { code : string!, path : string!, message : string!, suggestion : string!, severity : "warning" | "error", validValues : [string], entity : string, field : string }
+type XVal = string | number | boolean | [XVal?] | Map string XVal?
+type XCall = { path : string!, node : [XVal?]! }
+type XOpts = Map string XVal?
+type XIndex = Map string [XCall]
+type FiProgram = { name : string }
+
+type LintCodeDecl = { code : string!, category : string!, description : string! }
+type LintFetchIncludeRetiredCodes = { retired : LintCodeDecl }
+
+orbital OrbLintFetchIncludeRetiredOrbital {
+  uses Input from "std/behaviors/std-orb-lint-input"
+
+  entity OrbLintFetchIncludeRetiredRun [runtime] {
+    id : string!
+    scope : string = ""
+    findings : [OrbFinding] = []
+  }
+
+  trait OrbLintFetchIncludeRetired -> OrbLintFetchIncludeRetiredRun {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      LINT_INPUT -> ready
+        (set @entity.scope @payload.scope)
+        (set @entity.findings (let ((hits (object/get (default (as (tree/index @payload.program ["fetch"]) XIndex) {}) "fetch" [])))
+          (array/flatten (array/map @hits (fn c
+            (let ((opts (default (as (array/nth (object/get @c "node" []) 2) XOpts) {})))
+              (if (object/has @opts "include")
+                [{ code: @config.codes.retired.code, path: (object/get @c "path" ""), message: (str/concat "`fetch` with `include:` reads relations the kernel no longer populates: the related rows are never attached"), suggestion: "Compose std-relation-include (RelationInclude, one trait per relation) and route the fetched rows through IncludeRows", severity: "error" }]
+                [])))))))
+        (emit LINT_FINISH { })
+      LINT_FINISH -> ready
+        (emit LINT_FOUND { rule: "fetch-include-retired", scope: @entity.scope, findings: @entity.findings })
+    }
+
+    emits {
+      LINT_FOUND -> external { rule : string!  scope : string!  findings : [OrbFinding]! }
+        @description "This rule's findings for the file, offered to the lint-all umbrella."
+        @tier "internal"
+      LINT_FINISH { }
+        @description "Internal: answer with the verdict."
+        @tier "internal"
+    }
+
+    listens {
+      LINT_INPUT { file : string!  raw : string!  latin : boolean!  program : FiProgram!  scope : string! }
+        @description "The lint input: the file read, its language decided and the program lowered."
+      OrbLintInput.LINT_INPUT -> LINT_INPUT
+    }
+    config {
+      codes : LintFetchIncludeRetiredCodes = { retired: { code: "ORB_FETCH_INCLUDE_RETIRED", category: "effect", description: "A fetch with an include option, which the kernel no longer honours" } }
+        @label "Emitted codes"
+        @description "The finding codes this rule emits, with their category and meaning; the registry is generated from this declaration."
+    }
+
+  }
+
+  trait OrbLintFetchIncludeRetiredCli -> OrbLintFetchIncludeRetiredRun [client] {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      LINT_CALLED -> ready when (or (= (json/parse @payload.rawBody OrbCommandArgs) null) (!= (array/len (object/get (json/parse @payload.rawBody OrbCommandArgs) "argv")) 1))
+        (emit LINT_ANSWERED { status: 400, body: "usage: orb lint fetch-include-retired <file>" })
+      LINT_CALLED -> waiting when (and (!= (json/parse @payload.rawBody OrbCommandArgs) null) (= (array/len (object/get (json/parse @payload.rawBody OrbCommandArgs) "argv")) 1))
+        (let ((argFile (array/first (object/get (json/parse @payload.rawBody OrbCommandArgs) "argv")))) (if (= @argFile null) (emit LINT_ANSWERED { status: 400, body: "usage: orb lint fetch-include-retired <file>" }) (emit LINT_REQUEST { file: @argFile })))
+    }
+
+    state waiting {
+      INIT -> waiting
+      LINT_FOUND -> ready when (and (= @payload.rule "fetch-include-retired") (= (array/len @payload.findings) 0))
+        (emit LINT_ANSWERED { status: 200, body: "lint fetch-include-retired: clean" })
+      LINT_FOUND -> ready when (and (= @payload.rule "fetch-include-retired") (> (array/len @payload.findings) 0))
+        (emit LINT_ANSWERED { status: 500, body: (str/join (array/map @payload.findings (fn x (str/concat "[" (object/get @x "code") "] " (object/get @x "path") ": " (object/get @x "message") (if (= (object/get @x "suggestion") "") "" (str/concat "\n  suggestion: " (object/get @x "suggestion")))))) "\n") })
+      LINT_INPUT_UNREAD -> ready
+        (emit LINT_ANSWERED { status: 500, body: "lint fetch-include-retired: the file could not be read or lowered" })
+    }
+
+    emits {
+      LINT_ANSWERED -> internal {
+        status : number!
+        body : string!
+      }
+        @description "Internal: the command's answer, which the cli hook prints."
+        @tier "internal"
+      LINT_REQUEST -> external { file : string! }
+        @description "Ask the lint input to read and lower this file."
+        @tier "internal"
+      LINT_FOUND -> external { rule : string!  scope : string!  findings : [OrbFinding]! }
+        @description "The rule trait's findings for the file."
+        @tier "internal"
+      LINT_INPUT_UNREAD -> external { file : string! }
+        @description "The lint input could not read or lower the file."
+        @tier "internal"
+    }
+
+    listens {
+      LINT_CALLED -> inbound "cli-lint-fetch-include-retired" answers LINT_ANSWERED {
+        headers : Map string string
+        rawBody : string!
+      }
+        @description "Run `orb lint fetch-include-retired` with its arguments and working directory."
+        @synonyms "orb lint fetch-include-retired"
+      OrbLintFetchIncludeRetired.LINT_FOUND -> LINT_FOUND
+      LINT_INPUT_UNREAD { file : string! }
+        @description "The lint input could not read or lower the file."
+      OrbLintInput.LINT_INPUT_UNREAD -> LINT_INPUT_UNREAD
+    }
+  }
+
+  trait Versions = Input.traits.Versions {
+  }
+  trait Packs = Input.traits.Packs {
+  }
+  trait OrbLintInput = Input.traits.OrbLintInput {
+    listens {
+      OrbLintFetchIncludeRetiredCli.LINT_REQUEST -> LINT_REQUEST
+      LANG_SCAN_ANSWERED { status : number!  body : string!  stderr : string! }
+        @description "std-orb-language's SCAN_ANSWERED: a failed scan answers 500 and never reaches LANGUAGE_PACKS_DONE."
+      LANGUAGE_PACK_VOCAB_HEARD { name : string!  text : string! }
+        @description "std-orb-language's LANGUAGE_PACK_VOCAB: a checked pack and its vocabulary text."
+      LANGUAGE_PACKS_DONE_HEARD { problem : string! }
+        @description "std-orb-language's LANGUAGE_PACKS_DONE: the scan finished."
+      Packs.SCAN_ANSWERED -> LANG_SCAN_ANSWERED
+      Packs.LANGUAGE_PACK_VOCAB -> LANGUAGE_PACK_VOCAB_HEARD
+      Packs.LANGUAGE_PACKS_DONE -> LANGUAGE_PACKS_DONE_HEARD
+    }
+  }
+
+  page boot as OrbLintFetchIncludeRetiredOrbitalStart -> OrbLintFetchIncludeRetired, OrbLintFetchIncludeRetiredCli, OrbLintInput, Packs, Versions
+}

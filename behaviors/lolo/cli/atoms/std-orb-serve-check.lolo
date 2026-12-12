@@ -75,7 +75,7 @@ orbital OrbServeCheckOrbital {
     }
   }
 
-  trait OrbServeCheck -> OrbServeCheckRun [optimistic] {
+  trait OrbServeCheck -> OrbServeCheckRun {
     initial: ready
 
     state ready {
@@ -107,10 +107,10 @@ orbital OrbServeCheckOrbital {
       SC_HOST_FAILED -> ready
         (emit SERVE_CHECK_ANSWERED { status: 500, body: (str/concat "FAIL  host: " (default @payload.error "")) })
       SC_ORBBIN -> starting when (!= @entity.port "")
-        (set @entity.orbBin (if (= (default @payload.value "") "") "orb" @payload.value))
+        (set @entity.orbBin (if (= (default @payload.value.value "") "") "orb" @payload.value.value))
         (emit SC_START { })
       SC_ORBBIN -> starting when (= @entity.port "")
-        (set @entity.orbBin (if (= (default @payload.value "") "") "orb" @payload.value))
+        (set @entity.orbBin (if (= (default @payload.value.value "") "") "orb" @payload.value.value))
         (emit SC_PY_RUN { stage: "port" argv: ["-c", "import socket; s=socket.socket(); s.bind((chr(49)+chr(50)+chr(55)+chr(46)+chr(48)+chr(46)+chr(48)+chr(46)+chr(49),0)); print(s.getsockname()[1])"] })
       SC_PY_DONE -> starting when (and (= @payload.stage "port") (= @payload.exitCode 0))
         (set @entity.port (str/trim @payload.stdout))
@@ -223,7 +223,7 @@ orbital OrbServeCheckOrbital {
       }
         @description "Internal: the command's answer, which the cli hook prints."
         @tier "internal"
-      SC_ORBBIN { value : string }
+      SC_ORBBIN { value : { value : string }! }
         @description "os/getenv: ORB_BIN."
         @tier "internal"
       SC_HOST_FAILED { error : string }

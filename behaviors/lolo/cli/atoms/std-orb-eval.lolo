@@ -13,19 +13,19 @@ orbital OrbEvalOrbital {
     id : string!
   }
 
-  trait ExprEvaluator -> EvalRun [optimistic] {
+  trait ExprEvaluator -> EvalRun {
     initial: idle
 
     state idle {
       INIT -> idle
       EXPR_EVAL_START -> evaluating
-        (program/step (quasiquote { name: "evalprog" version: "1.0.0" orbitals: [{ name: "EvalOrbital" entity: { name: "EvalRow" persistence: "runtime" fields: [{ name: "id" type: "string" required: true }] } traits: [{ name: "Eval" linkedEntity: "EvalRow" emits: [{ event: "EVALUATED", payloadSchema: [{ name: "value", type: "string" }] }] stateMachine: { states: [{ name: "idle" isInitial: true }] events: [{ key: "INIT" name: "Initialize" }, { key: "EVAL" name: "Eval" }] transitions: [{ from: "idle" to: "idle" event: "INIT" }, { from: "idle" to: "idle" event: "EVAL" effects: [["emit", "EVALUATED", { value: ["json/stringify", (unquote @payload.expr)] }]] }] } }] pages: [{ name: "Eval" path: "/eval" traits: [{ ref: "Eval" }] }] }] schemaVersion: 1 }) [(object/merge { orbital: "EvalOrbital" trait: "Eval" from: "idle" event: "EVAL" payload: (default @payload.payload (json/parse "{}" EvalJson)) entity: (object/merge { id: "e" } (default @payload.entity (json/parse "{}" EvalJson))) } (if @payload.hasIdentity { identity: @payload.identity } (json/parse "{}" EvalJson)))] { emit: { success: EXPR_EVAL_STEPPED, failure: EXPR_EVAL_REFUSED } })
+        (program/step (quasiquote { name: "evalprog" version: "1.0.0" orbitals: [{ name: "EvalOrbital" entity: { name: "EvalRow" persistence: "runtime" fields: [{ name: "id" type: "string" required: true }] } traits: [{ name: "Eval" linkedEntity: "EvalRow" emits: [{ event: "EVALUATED", payloadSchema: [{ name: "value", type: "string" }] }] stateMachine: { states: [{ name: "idle" isInitial: true }] events: [{ key: "INIT" name: "Initialize" }, { key: "EVAL" name: "Eval" }] transitions: [{ from: "idle" to: "idle" event: "INIT" }, { from: "idle" to: "idle" event: "EVAL" effects: [["emit", "EVALUATED", { value: ["json/stringify", (unquote @payload.expr)] }]] }] } }] pages: [{ name: "Eval" path: "/eval" traits: [{ ref: "Eval" }] }] }] schemaVersion: 1 }) [(object/merge { orbital: "EvalOrbital" trait: "Eval" from: "idle" event: "EVAL" payload: (default @payload.payload (json/parse "{}" EvalJson)) entity: (object/merge { id: "e" } (default @payload.entity {})) } (if @payload.hasIdentity { identity: @payload.identity } (json/parse "{}" EvalJson)))] { emit: { success: EXPR_EVAL_STEPPED, failure: EXPR_EVAL_REFUSED } })
     }
 
     state evaluating {
       INIT -> evaluating
       EXPR_EVAL_STEPPED -> idle
-        (let ((pl (array/first @payload.result)))
+        (let ((pl (array/first @payload.value)))
           (if (= @pl null)
             (emit EXPR_EVAL_FAILED { error: "the evaluator answered no result" })
             (let ((fail (default (object/get (object/get @pl "result" {}) "failure") "")) (em (array/first (default (object/get (object/get @pl "result" {}) "emitted") []))))
@@ -56,7 +56,7 @@ orbital OrbEvalOrbital {
         @description "The expression could not be evaluated."
         @tier "primary"
       EXPR_EVAL_STEPPED {
-        result : [EvalPlayed]!
+        value : [EvalPlayed]!
       }
         @description "program/step: the played request."
         @tier "internal"

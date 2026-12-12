@@ -1,0 +1,289 @@
+app std-relation-guard [
+  version: "1.0.0",
+  description: "std-relation-guard — referential checks an app states explicitly, one trait per relation. CheckReference { row } fetches the related entity's rows named by the row's foreign-key field (one id or a list) and answers ReferenceValid { row } when every id names a stored row, else ReferenceBroken { row, missing } listing the ids that name none; a row whose foreign key is empty answers valid unless `required` is on. CheckRestrict { id } fetches the dependent rows whose foreign key is that id and answers RestrictClear { id } when there are none, else RestrictBlocked { id, count } so the caller refuses the delete. The check-only events write nothing; the caller decides what a broken reference or a blocked delete does. The write barrier: GUARDED_WRITE { entity, row } runs the reference check and persists the row (a create when it has no id, an upsert when it has one) only when every reference is valid, answering WRITTEN { row } or WRITE_REFUSED { row, missing }; GUARDED_DELETE { entity, id } runs the restrict check and deletes the row only when no dependent remains, answering DELETED { id } or DELETE_REFUSED { id, count }. `entity` names the entity written or deleted and must equal the trait's `writeEntity` (another entity's event is left to its own trait); an app routes its create, update and delete events through these two instead of writing directly. Compose: `uses std-relation-guard`, then `trait G = RelationGuard.traits.RelationGuard -> Entity { config { writeEntity, relatedEntity, foreignKeyField, dependentEntity, dependentKeyField } listens { ... } }`, one per relation. Cascade is std-cascade-on-delete.",
+  egress: []
+]
+;; @capabilities "referential check before write, restrict delete while dependents exist, explicit per relation"
+
+type GuardCell = string | number | boolean | [GuardCell?] | Map string GuardCell?
+type GuardRow = Map string GuardCell?
+type GuardIds = [string]
+
+orbital RelationGuardOrbital {
+  type CheckReference = Event { row : Map string GuardCell? } "Rename via traitOverrides.events to the event a create or update of the owning row raises before it is written."
+
+  type CheckRestrict = Event { id : string! } "Rename via traitOverrides.events to the event a delete of the parent raises before it is applied."
+
+  type ReferenceLoaded = Event { data : [GuardRow]! } "Internal: the related rows the held row points at."
+
+  type DependentsLoaded = Event { data : [GuardRow]! } "Internal: the dependent rows of the parent being deleted."
+
+  type GuardFailed = Event { error : string, code : string } "Internal: a guard fetch failed."
+
+  type GUARDED_WRITE = Event { entity : string!, row : Map string GuardCell? } "Write a row only when every reference its foreign key holds names a stored row."
+
+  type GUARDED_DELETE = Event { entity : string!, id : string! } "Delete a row only when no dependent row points at it."
+
+  type WriteCommitted = Event { } "Internal: the guarded write was stored."
+
+  type DeleteCommitted = Event { } "Internal: the guarded delete was applied."
+
+  type CommitFailed = Event { error : string, code : string } "Internal: the guarded write or delete was refused by the store."
+
+  type WRITTEN = Event { row : Map string GuardCell? } "The guarded row was written."
+
+  type WRITE_REFUSED = Event { row : Map string GuardCell?, missing : [string]! } "The guarded row was not written: the ids its foreign key holds that name no stored row."
+
+  type DELETED = Event { id : string! } "The guarded row was deleted."
+
+  type DELETE_REFUSED = Event { id : string!, count : number! } "The guarded row was not deleted: dependent rows still point at it."
+
+  type ReferenceValid = Event { row : Map string GuardCell? } "Every id the row's foreign key holds names a stored row."
+
+  type ReferenceBroken = Event { row : Map string GuardCell?, missing : [string]! } "The ids the row's foreign key holds that name no stored row."
+
+  type RestrictClear = Event { id : string! } "The parent has no dependent rows."
+
+  type RestrictBlocked = Event { id : string!, count : number! } "The parent still has dependent rows."
+
+  entity RelationGuardRun [runtime] {
+    id : string!
+    held : Map string GuardCell? @intrinsic @description "Scratch: the row being checked." = {}
+    wanted : [string] @intrinsic @description "Scratch: the ids the held row points at." = []
+    parentId : string @intrinsic @description "Scratch: the parent whose delete is being checked." = ""
+    writing : boolean @intrinsic @description "Scratch: the reference check in flight guards a write." = false
+    deleting : boolean @intrinsic @description "Scratch: the restrict check in flight guards a delete." = false
+  }
+
+  trait RelationGuard -> RelationGuardRun {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      GUARDED_WRITE -> checking when (and @config.checkReferences (= ?entity @config.writeEntity))
+        (set @entity.writing true)
+        (set @entity.deleting false)
+        (set @entity.held (default ?row {}))
+        (set @entity.wanted (array/unique (array/filter (let ((fk (object/get (default ?row {}) @config.foreignKeyField ""))) (if (validate/array @fk) (default (as @fk GuardIds) []) (if (validate/string @fk) [(default (as @fk string) "")] []))) (fn x (!= @x "")))))
+        (emit WantedKnown { })
+      GUARDED_DELETE -> restricting when (= ?entity @config.writeEntity)
+        (set @entity.deleting true)
+        (set @entity.writing false)
+        (set @entity.parentId ?id)
+        (fetch @config.dependentEntity {
+          emit: { failure: GuardFailed, success: DependentsLoaded }
+          filter: (= (object/get @entity @config.dependentKeyField) @entity.parentId)
+          limit: 1
+        })
+      CheckReference -> checking when @config.checkReferences
+        (set @entity.writing false)
+        (set @entity.deleting false)
+        (set @entity.held (default ?row {}))
+        (set @entity.wanted (array/unique (array/filter (let ((fk (object/get (default ?row {}) @config.foreignKeyField ""))) (if (validate/array @fk) (default (as @fk GuardIds) []) (if (validate/string @fk) [(default (as @fk string) "")] []))) (fn x (!= @x "")))))
+        (emit WantedKnown { })
+      CheckRestrict -> restricting
+        (set @entity.parentId ?id)
+        (fetch @config.dependentEntity {
+          emit: { failure: GuardFailed, success: DependentsLoaded }
+          filter: (= (object/get @entity @config.dependentKeyField) @entity.parentId)
+          limit: 1
+        })
+      GuardFailed -> idle
+        (notify error (if (validate/required ?error) (str/concat "Couldn't check the relation — " ?error) "Couldn't check the relation"))
+    }
+
+    state checking {
+      INIT -> checking
+      WantedKnown -> checking when (> (array/len @entity.wanted) 0)
+        (fetch @config.relatedEntity {
+          emit: { failure: GuardFailed, success: ReferenceLoaded }
+          filter: (array/includes @entity.wanted (object/get @entity id))
+          limit: (array/len @entity.wanted)
+        })
+      WantedKnown -> idle when (and @entity.writing @config.required)
+        (set @entity.writing false)
+        (emit WRITE_REFUSED { row: @entity.held, missing: [] })
+      WantedKnown -> committing when (and @entity.writing (validate/required (object/get @entity.held "id" "")))
+        (persist batch [["upsert" @config.writeEntity @entity.held]] {
+          emit: { success: WriteCommitted, failure: CommitFailed }
+        })
+      WantedKnown -> committing when @entity.writing
+        (persist batch [["create" @config.writeEntity @entity.held]] {
+          emit: { success: WriteCommitted, failure: CommitFailed }
+        })
+      WantedKnown -> idle when @config.required
+        (emit ReferenceBroken { row: @entity.held, missing: [] })
+      WantedKnown -> idle
+        (emit ReferenceValid { row: @entity.held })
+      ReferenceLoaded -> committing when (and @entity.writing (validate/required (object/get @entity.held "id" "")) (= (array/len (array/filter @entity.wanted (fn w (not (array/some ?data (fn d (= (default (as (object/get @d "id" "") string) "") @w))))))) 0))
+        (persist batch [["upsert" @config.writeEntity @entity.held]] {
+          emit: { success: WriteCommitted, failure: CommitFailed }
+        })
+      ReferenceLoaded -> committing when (and @entity.writing (= (array/len (array/filter @entity.wanted (fn w (not (array/some ?data (fn d (= (default (as (object/get @d "id" "") string) "") @w))))))) 0))
+        (persist batch [["create" @config.writeEntity @entity.held]] {
+          emit: { success: WriteCommitted, failure: CommitFailed }
+        })
+      ReferenceLoaded -> idle when @entity.writing
+        (set @entity.writing false)
+        (emit WRITE_REFUSED { row: @entity.held, missing: (array/filter @entity.wanted (fn w (not (array/some ?data (fn d (= (default (as (object/get @d "id" "") string) "") @w)))))) })
+      ReferenceLoaded -> idle when (= (array/len (array/filter @entity.wanted (fn w (not (array/some ?data (fn d (= (default (as (object/get @d "id" "") string) "") @w))))))) 0)
+        (emit ReferenceValid { row: @entity.held })
+      ReferenceLoaded -> idle
+        (emit ReferenceBroken { row: @entity.held, missing: (array/filter @entity.wanted (fn w (not (array/some ?data (fn d (= (default (as (object/get @d "id" "") string) "") @w)))))) })
+      GuardFailed -> idle
+        (notify error (if (validate/required ?error) (str/concat "Couldn't check the relation — " ?error) "Couldn't check the relation"))
+    }
+
+    state restricting {
+      INIT -> restricting
+      DependentsLoaded -> committing when (and @entity.deleting (= (array/len ?data) 0))
+        (persist batch [["delete" @config.writeEntity @entity.parentId]] {
+          emit: { success: DeleteCommitted, failure: CommitFailed }
+        })
+      DependentsLoaded -> idle when @entity.deleting
+        (set @entity.deleting false)
+        (emit DELETE_REFUSED { id: @entity.parentId, count: (array/len ?data) })
+      DependentsLoaded -> idle when (= (array/len ?data) 0)
+        (emit RestrictClear { id: @entity.parentId })
+      DependentsLoaded -> idle
+        (emit RestrictBlocked { id: @entity.parentId, count: (array/len ?data) })
+      GuardFailed -> idle
+        (notify error (if (validate/required ?error) (str/concat "Couldn't check the relation — " ?error) "Couldn't check the relation"))
+    }
+
+    state committing {
+      INIT -> committing
+      WriteCommitted -> idle
+        (set @entity.writing false)
+        (emit WRITTEN { row: @entity.held })
+      DeleteCommitted -> idle
+        (set @entity.deleting false)
+        (emit DELETED { id: @entity.parentId })
+      CommitFailed -> idle
+        (set @entity.writing false)
+        (set @entity.deleting false)
+        (notify error (if (validate/required ?error) (str/concat "Couldn't save the change — " ?error) "Couldn't save the change"))
+    }
+
+    emits {
+      WRITTEN -> external {
+        row : Map string GuardCell?
+      }
+      WRITE_REFUSED -> external {
+        row : Map string GuardCell?
+        missing : [string]!
+      }
+      DELETED -> external {
+        id : string!
+      }
+      DELETE_REFUSED -> external {
+        id : string!
+        count : number!
+      }
+      WriteCommitted {
+      }
+      DeleteCommitted {
+      }
+      CommitFailed {
+        error : string
+        code : string
+      }
+      ReferenceValid -> external {
+        row : Map string GuardCell?
+      }
+      ReferenceBroken -> external {
+        row : Map string GuardCell?
+        missing : [string]!
+      }
+      RestrictClear -> external {
+        id : string!
+      }
+      RestrictBlocked -> external {
+        id : string!
+        count : number!
+      }
+      WantedKnown {
+      }
+      ReferenceLoaded {
+        data : [GuardRow]!
+      }
+      DependentsLoaded {
+        data : [GuardRow]!
+      }
+      GuardFailed {
+        error : string
+        code : string
+      }
+    }
+
+    listens {
+      GUARDED_WRITE {
+        entity : string!
+        row : Map string GuardCell?
+      }
+      GUARDED_DELETE {
+        entity : string!
+        id : string!
+      }
+      WriteCommitted {
+      }
+      DeleteCommitted {
+      }
+      CommitFailed {
+        error : string
+        code : string
+      }
+      CheckReference {
+        row : Map string GuardCell?
+      }
+      CheckRestrict {
+        id : string!
+      }
+      WantedKnown {
+      }
+      ReferenceLoaded {
+        data : [GuardRow]!
+      }
+      DependentsLoaded {
+        data : [GuardRow]!
+      }
+      GuardFailed {
+        error : string
+        code : string
+      }
+    }
+
+    config {
+      relatedEntity : entity = RelationGuardRun
+        @label "Related entity"
+        @description "Entity the foreign key points at."
+        @tier "internal"
+      foreignKeyField : string = relatedId
+        @label "Foreign-key field"
+        @description "Field of the checked row that holds the related id (or a list of ids)."
+        @tier "internal"
+      required : boolean = false
+        @label "Reference required"
+        @description "A row whose foreign key is empty is broken instead of valid."
+        @tier "internal"
+      writeEntity : entity = RelationGuardRun
+        @label "Guarded entity"
+        @description "Entity a GUARDED_WRITE writes and a GUARDED_DELETE deletes; an event naming another entity is left to the trait composed for it."
+        @tier "internal"
+      dependentEntity : entity = RelationGuardRun
+        @label "Dependent entity"
+        @description "Entity whose rows point at the parent being deleted."
+        @tier "internal"
+      dependentKeyField : string = parentId
+        @label "Dependent foreign-key field"
+        @description "Field of the dependent rows that holds the parent id."
+        @tier "internal"
+      checkReferences : boolean = true
+        @label "Check references on write"
+        @description "Whether a GUARDED_WRITE checks that the row's foreign keys point at existing rows; false composes the guard for deletes only."
+        @tier "internal"
+    }
+  }
+
+  page "/relation-guard" as RelationGuardPage -> RelationGuard
+}

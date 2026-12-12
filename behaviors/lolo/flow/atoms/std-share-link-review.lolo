@@ -19,72 +19,6 @@ orbital ShareLinkReviewOrbital {
     id : string!
   }
 
-  entity ReviewLink [persistent: review_links] {
-    @read server "A link is found only by the hash of its unguessable token, on the server; no visitor lists links."
-    @create server "A colleague's link is minted by ColleagueGate's program-session step, after it resolved the holder's token and kept to its scope."
-    @create (!= @user.role "anonymous")
-    @update none "Only the link's server trait writes it, addressed by the hash of a token only the link's holder has."
-    @delete (!= @user.role "anonymous")
-    id : string!
-    targetId : string! @description "The item under review (an asset, a draft)." @synonyms "asset, item, document" @mock "Asset Id 1, Asset Id 2, Asset Id 3, Asset Id 4"
-    title : string @description "What the reviewer is asked to approve." @synonyms "name, subject" = ""
-    mediaUrl : string @description "Where the item's image or video is served from; blank for a text-only item." @synonyms "file url, preview" = ""
-    mediaType : "image" | "video" | "none" @description "What mediaUrl is." @synonyms "kind" = none
-    status : "open" | "approved" | "changes-requested" | "revoked" @description "Where the review stands." @synonyms "state, decision" = open
-    expiresAt : instant @description "When the link stops working." @synonyms "expiry, valid until" @mock "+3d, +7d, +14d, +30d"
-    issuedBy : string @description "Who issued the link." @synonyms "owner, sender" = ""
-    reviewerName : string @description "The name the reviewer gave." @synonyms "approver, client contact" = ""
-    decisionNote : string @description "The reviewer's note." @synonyms "comment, feedback" = ""
-    decidedAt : instant @description "When the reviewer decided." @synonyms "approved at, answered at" @mock "-1d, -2d, -4d, -6d"
-    linkKind : "item" | "hub" @description "Whether the link opens one item or a hub listing the requests of a scope." @synonyms "link type" = item
-    scopeId : string @description "The scope the link opens (a client, a project); every request the link reaches belongs to it." @synonyms "hub, client id, owner scope" = ""
-    issuerName : string @description "The name of the person who issued a hub link; the hub's intro line names them." @synonyms "sender, account manager" = ""
-    holderEmail : string @description "The e-mail a colleague link was sent to; empty on a link the team issued." @synonyms "invitee, colleague" = ""
-    invitedBy : string @description "The name of the link holder who invited a colleague; empty on a link the team issued." = ""
-  }
-
-  entity ReviewRequest [persistent: review_requests] {
-    @read server "A request is read only by a server step that resolved the link's token and keeps to its scope."
-    @create server "A program's boot step writes the sample requests of a hub before anyone signs in."
-    @create (!= @user.role "anonymous")
-    @update none "Only the link's server trait writes a request, after resolving the token and checking its scope."
-    @delete (!= @user.role "anonymous")
-    id : string!
-    scopeId : string! @description "The scope the request belongs to (a client); a link reaches only the requests of its own scope." @synonyms "hub, client id" @mock "Client Id 1, Client Id 1, Client Id 2, Client Id 3"
-    itemId : string! @description "The item the request is about; its versions are requests with the same itemId." @synonyms "asset, post, document" @mock "Asset Id 1, Asset Id 2, Asset Id 3, Asset Id 4"
-    parentId : string @description "The record this review request belongs to (for example a task); blank when it belongs to none." @synonyms "parent, owner record" = ""
-    version : number @description "Which version of the item the request asks about." @synonyms "revision" = 1
-    kind : string @description "What the team calls this kind of request (for example creative, post, form); the hub shows it as a badge." @synonyms "type, category" = ""
-    title : string @description "What the person is asked to look at." @synonyms "name, subject" = ""
-    description : string @description "One line saying what is wanted." @synonyms "summary, ask" = ""
-    status : "waiting" | "done" | "upcoming" @description "Which hub group it sits in: waiting for the holder, done, or coming up." @synonyms "state, group" = waiting
-    decision : "none" | "approved" | "changes-requested" @description "How the holder answered." @synonyms "answer, outcome" = none
-    dueAt : instant @description "When the answer is wanted." @synonyms "due date, deadline" @mock "+2d, +4d, +7d, +10d"
-    body : string @description "The item's text (a post's copy); blank when it has none." @synonyms "text, copy, content" = ""
-    mediaUrl : string @description "The item's image or video; blank when it has none." @synonyms "image, file url" = ""
-    mediaType : "image" | "video" | "none" @description "What mediaUrl is." = none
-    publishAt : instant @description "When the item goes out once approved (a post)." @synonyms "publish time, schedule" @mock "+5d, +9d, +14d"
-    openPath : string @description "A path prefix (for example /questionnaire/) the hub's Open goes to as prefix + token + / + itemId; blank opens the generic review page." @synonyms "open page, own page" = ""
-    files : [ReviewFile] @description "The files of a set the request holds (a banner set); empty for a request with one file or none, which uses mediaUrl. Each file is its own tile with its own comments." @synonyms "file set, attachments, banner set" = []
-  }
-
-  entity ReviewDecision [persistent: review_decisions] {
-    @read server "A decision is read only by a server step that resolved the link's token and keeps to its scope."
-    @create none "Written only by the link's server trait, after it resolved the token and kept the request inside the token's scope; a decision is read only by such a step."
-    @update none "A decision is history: it is never changed."
-    @delete none "A decision is history: it is never removed."
-    id : string!
-    scopeId : string! @description "The scope of the request decided." = ""
-    itemId : string! @description "The item decided." = ""
-    requestId : string! @description "The request (the version) decided." = ""
-    version : number @description "The version decided." = 1
-    decision : "approved" | "changes-requested"! @description "What the holder decided." @synonyms "answer" = approved
-    reviewerName : string! @description "The name the holder typed." @synonyms "approver" = ""
-    note : string @description "The holder's note." @synonyms "comment, feedback" = ""
-    tokenId : string! @description "The id of the token the decision came in on, so a colleague's decision is told from the first holder's." = ""
-    decidedAt : instant @description "When it was decided." @mock "-1d, -2d, -4d, -6d"
-  }
-
   entity ReviewLinkDraft [runtime] {
     id : string!
     pendingTargetId : string @description "The item the link in hand is for." = ""
@@ -125,6 +59,72 @@ orbital ShareLinkReviewOrbital {
     viewFileId : string @description "The file of the set open for commenting; blank shows the tiles." = ""
     moment : string @description "The moment a hub shortcut asked the page to open at: comment, changes or approve; blank when none." = ""
     historyId : string @description "The decision-history row whose drawer is open; blank when none." = ""
+  }
+
+  entity ReviewLink [persistent: review_links] {
+    @read server "A link is found only by the hash of its unguessable token, on the server; no visitor lists links."
+    @create server "A colleague's link is minted by ColleagueGate's program-session step, after it resolved the holder's token and kept to its scope."
+    @create (!= @user.role "anonymous")
+    @update anyone
+    @delete (!= @user.role "anonymous")
+    id : string!
+    targetId : string! @description "The item under review (an asset, a draft)." @synonyms "asset, item, document" @mock "Asset Id 1, Asset Id 2, Asset Id 3, Asset Id 4"
+    title : string @description "What the reviewer is asked to approve." @synonyms "name, subject" = ""
+    mediaUrl : string @description "Where the item's image or video is served from; blank for a text-only item." @synonyms "file url, preview" = ""
+    mediaType : "image" | "video" | "none" @description "What mediaUrl is." @synonyms "kind" = none
+    status : "open" | "approved" | "changes-requested" | "revoked" @description "Where the review stands." @synonyms "state, decision" = open
+    expiresAt : instant @description "When the link stops working." @synonyms "expiry, valid until" @mock "+3d, +7d, +14d, +30d"
+    issuedBy : string @description "Who issued the link." @synonyms "owner, sender" = ""
+    reviewerName : string @description "The name the reviewer gave." @synonyms "approver, client contact" = ""
+    decisionNote : string @description "The reviewer's note." @synonyms "comment, feedback" = ""
+    decidedAt : instant @description "When the reviewer decided." @synonyms "approved at, answered at" @mock "-1d, -2d, -4d, -6d"
+    linkKind : "item" | "hub" @description "Whether the link opens one item or a hub listing the requests of a scope." @synonyms "link type" = item
+    scopeId : string @description "The scope the link opens (a client, a project); every request the link reaches belongs to it." @synonyms "hub, client id, owner scope" = ""
+    issuerName : string @description "The name of the person who issued a hub link; the hub's intro line names them." @synonyms "sender, account manager" = ""
+    holderEmail : string @description "The e-mail a colleague link was sent to; empty on a link the team issued." @synonyms "invitee, colleague" = ""
+    invitedBy : string @description "The name of the link holder who invited a colleague; empty on a link the team issued." = ""
+  }
+
+  entity ReviewRequest [persistent: review_requests] {
+    @read server "A request is read only by a server step that resolved the link's token and keeps to its scope."
+    @create server "A program's boot step writes the sample requests of a hub before anyone signs in."
+    @create (!= @user.role "anonymous")
+    @update none "Only the link's server trait writes a request, after resolving the token and checking its scope."
+    @delete (!= @user.role "anonymous")
+    id : string!
+    scopeId : string! @description "The scope the request belongs to (a client); a link reaches only the requests of its own scope." @synonyms "hub, client id" @mock "Client Id 1, Client Id 1, Client Id 2, Client Id 3"
+    itemId : string! @description "The item the request is about; its versions are requests with the same itemId." @synonyms "asset, post, document" @mock "Asset Id 1, Asset Id 2, Asset Id 3, Asset Id 4"
+    parentId : string @description "The record this review request belongs to (for example a task); blank when it belongs to none." @synonyms "parent, owner record" = ""
+    version : number @description "Which version of the item the request asks about." @synonyms "revision" = 1
+    kind : string @description "What the team calls this kind of request (for example creative, post, form); the hub shows it as a badge." @synonyms "type, category" = ""
+    title : string @description "What the person is asked to look at." @synonyms "name, subject" = ""
+    description : string @description "One line saying what is wanted." @synonyms "summary, ask" = ""
+    status : "waiting" | "done" | "upcoming" @description "Which hub group it sits in: waiting for the holder, done, or coming up." @synonyms "state, group" = waiting
+    decision : "none" | "approved" | "changes-requested" @description "How the holder answered." @synonyms "answer, outcome" = none
+    dueAt : instant? @description "When the answer is wanted." @synonyms "due date, deadline" @mock "+2d, +4d, +7d, +10d"
+    body : string @description "The item's text (a post's copy); blank when it has none." @synonyms "text, copy, content" = ""
+    mediaUrl : string @description "The item's image or video; blank when it has none." @synonyms "image, file url" = ""
+    mediaType : "image" | "video" | "none" @description "What mediaUrl is." = none
+    publishAt : instant? @description "When the item goes out once approved (a post)." @synonyms "publish time, schedule" @mock "+5d, +9d, +14d"
+    openPath : string @description "A path prefix (for example /questionnaire/) the hub's Open goes to as prefix + token + / + itemId; blank opens the generic review page." @synonyms "open page, own page" = ""
+    files : [ReviewFile] @description "The files of a set the request holds (a banner set); empty for a request with one file or none, which uses mediaUrl. Each file is its own tile with its own comments." @synonyms "file set, attachments, banner set" = []
+  }
+
+  entity ReviewDecision [persistent: review_decisions] {
+    @read server "A decision is read only by a server step that resolved the link's token and keeps to its scope."
+    @create none "Written only by the link's server trait, after it resolved the token and kept the request inside the token's scope; a decision is read only by such a step."
+    @update none "A decision is history: it is never changed."
+    @delete none "A decision is history: it is never removed."
+    id : string!
+    scopeId : string! @description "The scope of the request decided." = ""
+    itemId : string! @description "The item decided." = ""
+    requestId : string! @description "The request (the version) decided." = ""
+    version : number @description "The version decided." = 1
+    decision : "approved" | "changes-requested"! @description "What the holder decided." @synonyms "answer" = approved
+    reviewerName : string! @description "The name the holder typed." @synonyms "approver" = ""
+    note : string @description "The holder's note." @synonyms "comment, feedback" = ""
+    tokenId : string! @description "The id of the token the decision came in on, so a colleague's decision is told from the first holder's." = ""
+    decidedAt : instant @description "When it was decided." @mock "-1d, -2d, -4d, -6d"
   }
 
   ;; Issues one link per request; the plain token leaves only in LINK_ISSUED.
@@ -571,6 +571,7 @@ orbital ShareLinkReviewOrbital {
         (emit LINK_PIN_ADD { subject: @entity.viewSubject, tokenId: @entity.openHash, authorName: @entity.draftName, body: @entity.pinBody, x: @entity.pinX, y: @entity.pinY, timeSec: @entity.pinTime })
         (set @entity.pinOpen false)
         (set @entity.pinBody "")
+        (emit PAINT {})
       PIN_SAVE -> open
         (notify warning (i18n/t "nameAndCommentRequired"))
       PIN_CANCEL -> open
@@ -1068,6 +1069,28 @@ orbital ShareLinkReviewOrbital {
     }
   }
 
+  entity ReviewPin [persistent: review_pins] {
+    @create none "Pins are written by the share-link server steps (ReviewLinkPins), never by a viewer."
+    @update none "Pins are written by the share-link server steps (ReviewLinkPins), never by a viewer."
+    @read server "Pins are read only by server steps that resolved a link's token or by the client desk's server trait; no visitor lists them."
+    id : string!
+    subject : string! @description "What the pin is about, as REVIEW_OPEN named it (for example a behavior and its version)." @synonyms "review subject, prototype, version" @mock "Dashboard redesign v3, Onboarding flow v2, Pricing page v5, Mobile checkout v1"
+    route : string! @description "The route of the reviewed view the pin was left on." @synonyms "page, screen, path" = ""
+    x : number! @description "Horizontal position of the pin, as a percentage of the view's width." = 0
+    y : number! @description "Vertical position of the pin, as a percentage of the view's height." = 0
+    kind : "feedback" | "question"! @description "Whether the pin is feedback or a question." @synonyms "type, category" = feedback
+    body : string! @description "The text the reviewer wrote." @synonyms "comment, text, message" = ""
+    authorId : string! @description "Who wrote it: the signed-in viewer's id, or for a link holder the id of the link's token." @synonyms "author, reviewer, user id" = ""
+    authorKind : "user" | "link"! @description "Which kind of author wrote it: a signed-in viewer, or a link holder with no account (typed name and the id of the link's token)." @synonyms "author type, reviewer kind" = user
+    tokenId : string @description "For a link holder, the id of the link's token (its SHA-256); empty for a signed-in viewer." = ""
+    timeSec : number @description "For a pin on a video, the second it was left at; 0 on an image." @synonyms "timestamp, video time" = 0
+    resolvedBy : string @description "The name of whoever resolved the pin; empty while it is open." @synonyms "resolver" = ""
+    authorName : string! @description "The author's display name." @synonyms "author name, reviewer name" = ""
+    status : "open" | "resolved"! @description "Whether the pin still needs an answer." @synonyms "state, resolved" = open
+    parentId : string! @description "The pin a reply answers; empty on a pin itself." @synonyms "thread, reply to" = ""
+    createdAt : string! @description "When it was written." = ""
+  }
+
   entity ColleagueRun [runtime] {
     id : string!
     email : string @description "The colleague's e-mail of the invitation in flight." = ""
@@ -1253,6 +1276,8 @@ orbital ShareLinkReviewOrbital {
     days : number @description "The days of the hub link to issue." = 0
     managerName : string @description "The name of the person the hub link to issue is from." = ""
     key : string @description "The caller's key of the scope check in flight, echoed on its answer." = ""
+    queuedKeys : [string] @description "The keys of the scope checks that arrived while one was in flight, oldest first; one per key, the latest token." = []
+    queuedTokens : [string] @description "The token of each queued key, in the same order." = []
   }
 
   ;; The one resolver another page composes: turns a link token into who and what it names (the link id, its hub scope, the colleague's address), through LinkResolve's hash check, and refuses a link that is revoked, expired, unknown or not a hub link.
@@ -1270,10 +1295,34 @@ orbital ShareLinkReviewOrbital {
 
     state asking {
       INIT -> idle
+      SCOPE_ASK -> asking when (validate/required ?token)
+        (let ((at (array/indexOf @entity.queuedKeys (default ?key "")))) (do
+          (set @entity.queuedKeys (array/append (if (>= @at 0) (array/remove @entity.queuedKeys @at) @entity.queuedKeys) (default ?key "")))
+          (set @entity.queuedTokens (array/append (if (>= @at 0) (array/remove @entity.queuedTokens @at) @entity.queuedTokens) ?token))))
+      SCOPE_ASK -> asking
+        (emit LINK_SCOPE_REFUSED { key: (default ?key ""), code: "unknown" })
+      SCOPE_RESOLVED -> asking when (and (= ?key @entity.key) (= ?row.status "open") (= (default ?row.linkKind "item") "hub") (> (array/len @entity.queuedKeys) 0))
+        (emit LINK_SCOPE_FOUND { key: @entity.key, linkId: ?id, scopeId: (default ?row.scopeId ""), holderEmail: (default ?row.holderEmail ""), invitedBy: (default ?row.invitedBy "") })
+        (set @entity.key (array/first @entity.queuedKeys))
+        (emit LINK_SCOPE_RESOLVE { key: (array/first @entity.queuedKeys), token: (default (array/first @entity.queuedTokens) "") })
+        (set @entity.queuedKeys (array/drop @entity.queuedKeys 1))
+        (set @entity.queuedTokens (array/drop @entity.queuedTokens 1))
       SCOPE_RESOLVED -> idle when (and (= ?key @entity.key) (= ?row.status "open") (= (default ?row.linkKind "item") "hub"))
         (emit LINK_SCOPE_FOUND { key: @entity.key, linkId: ?id, scopeId: (default ?row.scopeId ""), holderEmail: (default ?row.holderEmail ""), invitedBy: (default ?row.invitedBy "") })
+      SCOPE_RESOLVED -> asking when (and (= ?key @entity.key) (> (array/len @entity.queuedKeys) 0))
+        (emit LINK_SCOPE_REFUSED { key: @entity.key, code: (if (= ?row.status "open") "scope" "closed") })
+        (set @entity.key (array/first @entity.queuedKeys))
+        (emit LINK_SCOPE_RESOLVE { key: (array/first @entity.queuedKeys), token: (default (array/first @entity.queuedTokens) "") })
+        (set @entity.queuedKeys (array/drop @entity.queuedKeys 1))
+        (set @entity.queuedTokens (array/drop @entity.queuedTokens 1))
       SCOPE_RESOLVED -> idle when (= ?key @entity.key)
         (emit LINK_SCOPE_REFUSED { key: @entity.key, code: (if (= ?row.status "open") "scope" "closed") })
+      SCOPE_REFUSED -> asking when (and (= ?key @entity.key) (> (array/len @entity.queuedKeys) 0))
+        (emit LINK_SCOPE_REFUSED { key: @entity.key, code: ?code })
+        (set @entity.key (array/first @entity.queuedKeys))
+        (emit LINK_SCOPE_RESOLVE { key: (array/first @entity.queuedKeys), token: (default (array/first @entity.queuedTokens) "") })
+        (set @entity.queuedKeys (array/drop @entity.queuedKeys 1))
+        (set @entity.queuedTokens (array/drop @entity.queuedTokens 1))
       SCOPE_REFUSED -> idle when (= ?key @entity.key)
         (emit LINK_SCOPE_REFUSED { key: @entity.key, code: ?code })
     }
@@ -1481,7 +1530,7 @@ orbital ShareLinkReviewOrbital {
   }
 
   ;; One pin model: the link holder's pins are std-review-pins ReviewPin rows (author kind link: typed name and token id).
-  trait LinkPins = Pins.traits.ReviewLinkPins {
+  trait LinkPins = Pins.traits.ReviewLinkPins -> ReviewPin {
     listens {
       ReviewLinkGuest.LINK_PINS_ASK -> LINK_PINS_ASK
       ReviewLinkGuest.LINK_PIN_ADD -> LINK_PIN_ADD

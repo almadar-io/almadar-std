@@ -122,7 +122,7 @@ orbital OrbGapsOrbital {
     }
   }
 
-  trait OrbGaps -> OrbGapsRun [optimistic] {
+  trait OrbGaps -> OrbGapsRun {
     initial: ready
 
     state ready {
@@ -250,9 +250,9 @@ orbital OrbGapsOrbital {
           path: (object/get (default (if (>= @entity.cursor 0) (array/nth @entity.work @entity.cursor) null) { path: "", nested: false }) "path"),
           nested: (object/get (default (if (>= @entity.cursor 0) (array/nth @entity.work @entity.cursor) null) { path: "", nested: false }) "nested"),
           dirOk: true,
-          hasLedger: (array/some @payload.entries (fn e (= (object/get @e "name") "Almadar_Gaps.md"))),
-          hasPy: (array/some @payload.entries (fn e (= (object/get @e "name") "pyproject.toml"))),
-          hasModules: (array/some @payload.entries (fn e (= (object/get @e "name") ".gitmodules"))) }))
+          hasLedger: (array/some @payload.value.entries (fn e (= (object/get @e "name") "Almadar_Gaps.md"))),
+          hasPy: (array/some @payload.value.entries (fn e (= (object/get @e "name") "pyproject.toml"))),
+          hasModules: (array/some @payload.value.entries (fn e (= (object/get @e "name") ".gitmodules"))) }))
         (emit GAPS_PROBE_GM { })
       GAPS_DIR_MISSING -> probing
         (set @entity.probes (array/append @entity.probes { path: (object/get (default (if (>= @entity.cursor 0) (array/nth @entity.work @entity.cursor) null) { path: "", nested: false }) "path"), nested: (object/get (default (if (>= @entity.cursor 0) (array/nth @entity.work @entity.cursor) null) { path: "", nested: false }) "nested"), dirOk: false, hasLedger: false, hasPy: false, hasModules: false }))
@@ -261,11 +261,11 @@ orbital OrbGapsOrbital {
         (os/read-file { anchor: "cwd" path: (str/concat (object/get (default (if (>= @entity.cursor 0) (array/nth @entity.work @entity.cursor) null) { path: "", nested: false }) "path") "/.gitmodules") } { key: "modules" emit: { success: GAPS_GM_TEXT, failure: GAPS_GM_FAIL } })
       GAPS_PROBE_GM -> probing when (not (object/get (default (array/last @entity.probes) { path: "", nested: false, dirOk: false, hasLedger: false, hasPy: false, hasModules: false }) "hasModules"))
         (emit GAPS_PROBE_LEDGER { })
-      GAPS_GM_TEXT -> probing when (= (bytes/to-string @payload.data) null)
+      GAPS_GM_TEXT -> probing when (= (bytes/to-string @payload.value.data) null)
         (emit GAPS_GM_FAIL { error: "the .gitmodules is not text" })
-      GAPS_GM_TEXT -> probing when (!= (bytes/to-string @payload.data) null)
+      GAPS_GM_TEXT -> probing when (!= (bytes/to-string @payload.value.data) null)
         (set @entity.work (array/concat @entity.work (array/map
-          (array/filter (str/split (default (bytes/to-string @payload.data) "") "\n") (fn l (validate/pattern @l "^\\s*path\\s*=")))
+          (array/filter (str/split (default (bytes/to-string @payload.value.data) "") "\n") (fn l (validate/pattern @l "^\\s*path\\s*=")))
           (fn l { path: (os/path-normalize (os/path-join (object/get (default (if (>= @entity.cursor 0) (array/nth @entity.work @entity.cursor) null) { path: "", nested: false }) "path") (str/trim (str/replace-pattern @l "^\\s*path\\s*=" "")))), nested: (!= (object/get (default (if (>= @entity.cursor 0) (array/nth @entity.work @entity.cursor) null) { path: "", nested: false }) "path") ".") }))))
         (emit GAPS_PROBE_LEDGER { })
       GAPS_GM_FAIL -> probing
@@ -274,10 +274,10 @@ orbital OrbGapsOrbital {
         (os/read-file { anchor: "cwd" path: (str/concat (object/get (default (if (>= @entity.cursor 0) (array/nth @entity.work @entity.cursor) null) { path: "", nested: false }) "path") "/Almadar_Gaps.md") } { key: "ledger" emit: { success: GAPS_PL_READ, failure: GAPS_PL_FAIL } })
       GAPS_PROBE_LEDGER -> probing when (not (object/get (default (array/last @entity.probes) { path: "", nested: false, dirOk: false, hasLedger: false, hasPy: false, hasModules: false }) "hasLedger"))
         (emit GAPS_PROBE_NEXT { })
-      GAPS_PL_READ -> probing when (= (bytes/to-string @payload.data) null)
+      GAPS_PL_READ -> probing when (= (bytes/to-string @payload.value.data) null)
         (emit GAPS_PL_FAIL { error: "the ledger is not text" })
-      GAPS_PL_READ -> probing when (!= (bytes/to-string @payload.data) null)
-        (set @entity.reads (array/append @entity.reads { path: (os/path-normalize (os/path-join (object/get (default (if (>= @entity.cursor 0) (array/nth @entity.work @entity.cursor) null) { path: "", nested: false }) "path") "Almadar_Gaps.md")), ok: true, text: (default (bytes/to-string @payload.data) "") }))
+      GAPS_PL_READ -> probing when (!= (bytes/to-string @payload.value.data) null)
+        (set @entity.reads (array/append @entity.reads { path: (os/path-normalize (os/path-join (object/get (default (if (>= @entity.cursor 0) (array/nth @entity.work @entity.cursor) null) { path: "", nested: false }) "path") "Almadar_Gaps.md")), ok: true, text: (default (bytes/to-string @payload.value.data) "") }))
         (emit GAPS_PROBE_NEXT { })
       GAPS_PL_FAIL -> probing
         (emit GAPS_PROBE_NEXT { })
@@ -304,10 +304,10 @@ orbital OrbGapsOrbital {
       INIT -> reading
       GAPS_READ -> reading when (< @entity.cursor (array/len @entity.queue))
         (os/read-file { anchor: "cwd" path: (default (if (>= @entity.cursor 0) (array/nth @entity.queue @entity.cursor) null) "") } { key: "ledger" emit: { success: GAPS_FILE_READ, failure: GAPS_FILE_UNREAD } })
-      GAPS_FILE_READ -> reading when (= (bytes/to-string @payload.data) null)
+      GAPS_FILE_READ -> reading when (= (bytes/to-string @payload.value.data) null)
         (emit GAPS_FILE_UNREAD { error: "the file is not text" })
-      GAPS_FILE_READ -> reading when (!= (bytes/to-string @payload.data) null)
-        (set @entity.reads (array/append @entity.reads { path: (default (if (>= @entity.cursor 0) (array/nth @entity.queue @entity.cursor) null) ""), ok: true, text: (default (bytes/to-string @payload.data) "") }))
+      GAPS_FILE_READ -> reading when (!= (bytes/to-string @payload.value.data) null)
+        (set @entity.reads (array/append @entity.reads { path: (default (if (>= @entity.cursor 0) (array/nth @entity.queue @entity.cursor) null) ""), ok: true, text: (default (bytes/to-string @payload.value.data) "") }))
         (set @entity.cursor (+ @entity.cursor 1))
         (emit GAPS_READ_NEXT { })
       GAPS_FILE_UNREAD -> reading
@@ -792,7 +792,7 @@ orbital OrbGapsOrbital {
         @description "Internal: continue with the next file."
         @tier "internal"
       GAPS_FILE_READ {
-        data : bytes!
+        value : { data : bytes! }!
       }
         @description "A file read."
         @tier "internal"
@@ -829,7 +829,7 @@ orbital OrbGapsOrbital {
         @description "Internal: read the candidate's ledger."
         @tier "internal"
       GAPS_DIR {
-        entries : [GapDirEntry]!
+        value : { entries : [GapDirEntry]! }!
       }
         @description "A directory listed."
         @tier "internal"
@@ -839,7 +839,7 @@ orbital OrbGapsOrbital {
         @description "A directory that could not be listed."
         @tier "internal"
       GAPS_GM_TEXT {
-        data : bytes!
+        value : { data : bytes! }!
       }
         @description "A .gitmodules read."
         @tier "internal"
@@ -849,7 +849,7 @@ orbital OrbGapsOrbital {
         @description "A .gitmodules that could not be read."
         @tier "internal"
       GAPS_PL_READ {
-        data : bytes!
+        value : { data : bytes! }!
       }
         @description "A candidate's ledger read."
         @tier "internal"
@@ -925,7 +925,7 @@ orbital OrbGapsOrbital {
         @description "A directory made."
         @tier "internal"
       GAPS_W_WROTE {
-        bytes : number!
+        value : { bytes : number! }!
       }
         @description "A file written."
         @tier "internal"
@@ -940,7 +940,7 @@ orbital OrbGapsOrbital {
       planHeading : string = "## P-017 "
         @label "Plans heading"
         @description "The heading prefix of the Plans section whose causes the ledger tags name."
-      causeSections : [string] = ["### Kernel", "### Language front", "### Hosts", "### Tooling", "### std, apps, release"]
+      causeSections : [string] = ["### Kernel", "### Language front", "### Hosts", "### Tooling", "### std, apps, release", "### Recurring classes"]
         @label "Cause subsections"
         @description "Heading prefixes of the subsections that list the causes as bullets."
       freeTags : [string] = ["one-off", "periphery"]

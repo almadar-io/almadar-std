@@ -23,7 +23,7 @@ orbital OrbLintServiceDefOrbital {
     findings : [OrbFinding] = []
   }
 
-  trait OrbLintServiceDef -> OrbLintServiceDefRun [optimistic] {
+  trait OrbLintServiceDef -> OrbLintServiceDefRun {
     initial: ready
 
     state ready {
@@ -74,7 +74,7 @@ orbital OrbLintServiceDefOrbital {
                             (if (= @nm null) []
                               (if (array/includes (array/slice @names 0 @k) @nm)
                                 [{ c: "ORB_GEN_DUPLICATE", p: "", m: (str/concat "Duplicate service name '" @nm "'") }] []))))
-                        (fn f { code: (object/get @f "c"), path: (str/concat @p (object/get @f "p")), message: (object/get @f "m"), suggestion: "", severity: "error" })))))))))))))
+                        (fn f (let ((out : OrbFinding { code: (object/get @f "c"), path: (str/concat @p (object/get @f "p")), message: (object/get @f "m"), suggestion: "", severity: "error" })) @out))))))))))))))
         (emit LINT_FINISH { })
       LINT_FINISH -> ready
         (emit LINT_FOUND { rule: "service-def", scope: @entity.scope, findings: @entity.findings })

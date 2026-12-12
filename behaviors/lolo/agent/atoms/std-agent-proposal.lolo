@@ -140,6 +140,11 @@ orbital AgentProposalOrbital {
       @description "The item keys to show, each `{ name, label, variant }`."
       @synonyms "columns, fields, attributes"
       @tier "domain"
+    paint : boolean = true
+      @label "Paint the proposal panel?"
+      @description "On, the workflow draws its panel into panelSlot. Off, it paints nothing and emits PROPOSAL_SHOWN (state, input, summary, items, error) and PROPOSAL_CLEARED for a composer to paint, for a page with no render-ui slot such as one painted with ui/rasm."
+      @synonyms "headless proposal, emit instead of paint, rasm proposal"
+      @tier "presentation"
     showInputForm : boolean = true
       @label "Show a start form?"
       @description "On, the idle panel lets the person type what the agent works from. Off, the panel renders nothing until the app starts it with PROPOSAL_REQUESTED."
@@ -233,6 +238,9 @@ orbital AgentProposalOrbital {
       slot : slot = @config.panelSlot
         @label "Where the panel renders"
         @tier "internal"
+      painting : boolean = @config.paint
+        @label "Paint the proposal panel?"
+        @tier "presentation"
       withInputForm : boolean = @config.showInputForm
         @label "Show a start form?"
         @tier "presentation"
@@ -247,21 +255,27 @@ orbital AgentProposalOrbital {
       INIT -> idle when @config.withInputForm
         (set @entity.runContext (if @config.scopeToPage (default ?id "") ""))
         (set @entity.phase "form")
-        (emit AGENT_PROPOSAL_SCENE { scene: @entity })
+        (when @config.painting (emit AGENT_PROPOSAL_SCENE { scene: @entity }))
+        (when (and (not @config.painting) (!= @entity.phase "closed")) (emit PROPOSAL_SHOWN { state: (if (= @entity.phase "form") "idle" @entity.phase), input: @entity.input, summary: @entity.summary, items: @entity.items, error: @entity.error }))
+        (when (and (not @config.painting) (= @entity.phase "closed")) (emit PROPOSAL_CLEARED {}))
       INIT -> idle when (not @config.withInputForm)
         (set @entity.runContext (if @config.scopeToPage (default ?id "") ""))
       INPUT_CHANGED -> idle
-        (set @entity.input ?value)
+        (set @entity.input (default ?value ""))
       CLOSE -> idle
         (set @entity.phase "closed")
-        (emit AGENT_PROPOSAL_SCENE { scene: @entity })
+        (when @config.painting (emit AGENT_PROPOSAL_SCENE { scene: @entity }))
+        (when (and (not @config.painting) (!= @entity.phase "closed")) (emit PROPOSAL_SHOWN { state: (if (= @entity.phase "form") "idle" @entity.phase), input: @entity.input, summary: @entity.summary, items: @entity.items, error: @entity.error }))
+        (when (and (not @config.painting) (= @entity.phase "closed")) (emit PROPOSAL_CLEARED {}))
       START_TYPED -> working when (!= (default @entity.input "") "")
         (set @entity.context "")
         (set @entity.request (str/concat @config.framing "\n\n" @entity.input))
         (set @entity.feedback "")
         (emit PROPOSAL_RUN_REQUESTED { messages: [{ role: user, content: @entity.request }] })
         (set @entity.phase "working")
-        (emit AGENT_PROPOSAL_SCENE { scene: @entity })
+        (when @config.painting (emit AGENT_PROPOSAL_SCENE { scene: @entity }))
+        (when (and (not @config.painting) (!= @entity.phase "closed")) (emit PROPOSAL_SHOWN { state: (if (= @entity.phase "form") "idle" @entity.phase), input: @entity.input, summary: @entity.summary, items: @entity.items, error: @entity.error }))
+        (when (and (not @config.painting) (= @entity.phase "closed")) (emit PROPOSAL_CLEARED {}))
       PROPOSAL_REQUESTED -> working
         (set @entity.input ?input)
         (set @entity.context (default ?context ""))
@@ -269,58 +283,80 @@ orbital AgentProposalOrbital {
         (set @entity.feedback "")
         (emit PROPOSAL_RUN_REQUESTED { messages: [{ role: user, content: @entity.request }] })
         (set @entity.phase "working")
-        (emit AGENT_PROPOSAL_SCENE { scene: @entity })
+        (when @config.painting (emit AGENT_PROPOSAL_SCENE { scene: @entity }))
+        (when (and (not @config.painting) (!= @entity.phase "closed")) (emit PROPOSAL_SHOWN { state: (if (= @entity.phase "form") "idle" @entity.phase), input: @entity.input, summary: @entity.summary, items: @entity.items, error: @entity.error }))
+        (when (and (not @config.painting) (= @entity.phase "closed")) (emit PROPOSAL_CLEARED {}))
     }
 
     state working {
       INIT -> idle when @config.withInputForm
         (set @entity.runContext (if @config.scopeToPage (default ?id "") ""))
         (set @entity.phase "form")
-        (emit AGENT_PROPOSAL_SCENE { scene: @entity })
+        (when @config.painting (emit AGENT_PROPOSAL_SCENE { scene: @entity }))
+        (when (and (not @config.painting) (!= @entity.phase "closed")) (emit PROPOSAL_SHOWN { state: (if (= @entity.phase "form") "idle" @entity.phase), input: @entity.input, summary: @entity.summary, items: @entity.items, error: @entity.error }))
+        (when (and (not @config.painting) (= @entity.phase "closed")) (emit PROPOSAL_CLEARED {}))
       INIT -> idle when (not @config.withInputForm)
         (set @entity.runContext (if @config.scopeToPage (default ?id "") ""))
         (set @entity.phase "closed")
-        (emit AGENT_PROPOSAL_SCENE { scene: @entity })
+        (when @config.painting (emit AGENT_PROPOSAL_SCENE { scene: @entity }))
+        (when (and (not @config.painting) (!= @entity.phase "closed")) (emit PROPOSAL_SHOWN { state: (if (= @entity.phase "form") "idle" @entity.phase), input: @entity.input, summary: @entity.summary, items: @entity.items, error: @entity.error }))
+        (when (and (not @config.painting) (= @entity.phase "closed")) (emit PROPOSAL_CLEARED {}))
       PROPOSE -> review
         (set @entity.summary (default ?summary ""))
         (set @entity.items ?items)
         (set @entity.phase "review")
-        (emit AGENT_PROPOSAL_SCENE { scene: @entity })
+        (when @config.painting (emit AGENT_PROPOSAL_SCENE { scene: @entity }))
+        (when (and (not @config.painting) (!= @entity.phase "closed")) (emit PROPOSAL_SHOWN { state: (if (= @entity.phase "form") "idle" @entity.phase), input: @entity.input, summary: @entity.summary, items: @entity.items, error: @entity.error }))
+        (when (and (not @config.painting) (= @entity.phase "closed")) (emit PROPOSAL_CLEARED {}))
       PROPOSAL_LOOP_REPLIED -> failed
         (set @entity.error "The agent finished without making a proposal.")
         (set @entity.phase "failed")
-        (emit AGENT_PROPOSAL_SCENE { scene: @entity })
+        (when @config.painting (emit AGENT_PROPOSAL_SCENE { scene: @entity }))
+        (when (and (not @config.painting) (!= @entity.phase "closed")) (emit PROPOSAL_SHOWN { state: (if (= @entity.phase "form") "idle" @entity.phase), input: @entity.input, summary: @entity.summary, items: @entity.items, error: @entity.error }))
+        (when (and (not @config.painting) (= @entity.phase "closed")) (emit PROPOSAL_CLEARED {}))
       PROPOSAL_LOOP_FAILED -> failed
         (set @entity.error ?error)
         (set @entity.phase "failed")
-        (emit AGENT_PROPOSAL_SCENE { scene: @entity })
+        (when @config.painting (emit AGENT_PROPOSAL_SCENE { scene: @entity }))
+        (when (and (not @config.painting) (!= @entity.phase "closed")) (emit PROPOSAL_SHOWN { state: (if (= @entity.phase "form") "idle" @entity.phase), input: @entity.input, summary: @entity.summary, items: @entity.items, error: @entity.error }))
+        (when (and (not @config.painting) (= @entity.phase "closed")) (emit PROPOSAL_CLEARED {}))
       CANCEL -> idle when (== @config.slot main)
         (emit PROPOSAL_CANCELLED {})
       CANCEL -> idle when (!= @config.slot main)
         (emit PROPOSAL_CANCELLED {})
         (set @entity.phase "closed")
-        (emit AGENT_PROPOSAL_SCENE { scene: @entity })
+        (when @config.painting (emit AGENT_PROPOSAL_SCENE { scene: @entity }))
+        (when (and (not @config.painting) (!= @entity.phase "closed")) (emit PROPOSAL_SHOWN { state: (if (= @entity.phase "form") "idle" @entity.phase), input: @entity.input, summary: @entity.summary, items: @entity.items, error: @entity.error }))
+        (when (and (not @config.painting) (= @entity.phase "closed")) (emit PROPOSAL_CLEARED {}))
       CLOSE -> idle
         (emit PROPOSAL_CANCELLED {})
         (set @entity.phase "closed")
-        (emit AGENT_PROPOSAL_SCENE { scene: @entity })
+        (when @config.painting (emit AGENT_PROPOSAL_SCENE { scene: @entity }))
+        (when (and (not @config.painting) (!= @entity.phase "closed")) (emit PROPOSAL_SHOWN { state: (if (= @entity.phase "form") "idle" @entity.phase), input: @entity.input, summary: @entity.summary, items: @entity.items, error: @entity.error }))
+        (when (and (not @config.painting) (= @entity.phase "closed")) (emit PROPOSAL_CLEARED {}))
     }
 
     state review {
       INIT -> idle when @config.withInputForm
         (set @entity.runContext (if @config.scopeToPage (default ?id "") ""))
         (set @entity.phase "form")
-        (emit AGENT_PROPOSAL_SCENE { scene: @entity })
+        (when @config.painting (emit AGENT_PROPOSAL_SCENE { scene: @entity }))
+        (when (and (not @config.painting) (!= @entity.phase "closed")) (emit PROPOSAL_SHOWN { state: (if (= @entity.phase "form") "idle" @entity.phase), input: @entity.input, summary: @entity.summary, items: @entity.items, error: @entity.error }))
+        (when (and (not @config.painting) (= @entity.phase "closed")) (emit PROPOSAL_CLEARED {}))
       INIT -> idle when (not @config.withInputForm)
         (set @entity.runContext (if @config.scopeToPage (default ?id "") ""))
         (set @entity.phase "closed")
-        (emit AGENT_PROPOSAL_SCENE { scene: @entity })
+        (when @config.painting (emit AGENT_PROPOSAL_SCENE { scene: @entity }))
+        (when (and (not @config.painting) (!= @entity.phase "closed")) (emit PROPOSAL_SHOWN { state: (if (= @entity.phase "form") "idle" @entity.phase), input: @entity.input, summary: @entity.summary, items: @entity.items, error: @entity.error }))
+        (when (and (not @config.painting) (= @entity.phase "closed")) (emit PROPOSAL_CLEARED {}))
       FEEDBACK_CHANGED -> review
-        (set @entity.feedback ?value)
+        (set @entity.feedback (default ?value ""))
       ITEM_PICK -> review
         (set @entity.feedback (str/concat @entity.feedback (if (= @entity.feedback "") "" "\n") (str/join (array/filter (object/values (default (array/nth @entity.items (default (str/to-number ?id) 0)) {})) (fn v (!= @v ""))) " · ") ": "))
         (set @entity.phase "review")
-        (emit AGENT_PROPOSAL_SCENE { scene: @entity })
+        (when @config.painting (emit AGENT_PROPOSAL_SCENE { scene: @entity }))
+        (when (and (not @config.painting) (!= @entity.phase "closed")) (emit PROPOSAL_SHOWN { state: (if (= @entity.phase "form") "idle" @entity.phase), input: @entity.input, summary: @entity.summary, items: @entity.items, error: @entity.error }))
+        (when (and (not @config.painting) (= @entity.phase "closed")) (emit PROPOSAL_CLEARED {}))
       PROPOSE -> review
         (set @entity.summary (default ?summary ""))
         (set @entity.items ?items)
@@ -329,7 +365,9 @@ orbital AgentProposalOrbital {
       APPROVE -> idle when (!= @config.slot main)
         (emit PROPOSAL_APPROVED { proposal: { summary: @entity.summary, items: @entity.items }, runContext: @entity.runContext })
         (set @entity.phase "closed")
-        (emit AGENT_PROPOSAL_SCENE { scene: @entity })
+        (when @config.painting (emit AGENT_PROPOSAL_SCENE { scene: @entity }))
+        (when (and (not @config.painting) (!= @entity.phase "closed")) (emit PROPOSAL_SHOWN { state: (if (= @entity.phase "form") "idle" @entity.phase), input: @entity.input, summary: @entity.summary, items: @entity.items, error: @entity.error }))
+        (when (and (not @config.painting) (= @entity.phase "closed")) (emit PROPOSAL_CLEARED {}))
       REVISE -> working when (!= (default @entity.feedback "") "")
         (set @entity.request (str/concat @entity.request "\n\nYour earlier proposal:\n" (json/stringify { summary: @entity.summary, items: @entity.items }) "\n\nRevise it: " @entity.feedback))
         (emit PROPOSAL_RUN_REQUESTED { messages: [{ role: user, content: @entity.request }] })
@@ -341,22 +379,30 @@ orbital AgentProposalOrbital {
       DISCARD -> idle when (!= @config.slot main)
         (emit PROPOSAL_DISCARDED {})
         (set @entity.phase "closed")
-        (emit AGENT_PROPOSAL_SCENE { scene: @entity })
+        (when @config.painting (emit AGENT_PROPOSAL_SCENE { scene: @entity }))
+        (when (and (not @config.painting) (!= @entity.phase "closed")) (emit PROPOSAL_SHOWN { state: (if (= @entity.phase "form") "idle" @entity.phase), input: @entity.input, summary: @entity.summary, items: @entity.items, error: @entity.error }))
+        (when (and (not @config.painting) (= @entity.phase "closed")) (emit PROPOSAL_CLEARED {}))
       CLOSE -> idle
         (emit PROPOSAL_DISCARDED {})
         (set @entity.phase "closed")
-        (emit AGENT_PROPOSAL_SCENE { scene: @entity })
+        (when @config.painting (emit AGENT_PROPOSAL_SCENE { scene: @entity }))
+        (when (and (not @config.painting) (!= @entity.phase "closed")) (emit PROPOSAL_SHOWN { state: (if (= @entity.phase "form") "idle" @entity.phase), input: @entity.input, summary: @entity.summary, items: @entity.items, error: @entity.error }))
+        (when (and (not @config.painting) (= @entity.phase "closed")) (emit PROPOSAL_CLEARED {}))
     }
 
     state failed {
       INIT -> idle when @config.withInputForm
         (set @entity.runContext (if @config.scopeToPage (default ?id "") ""))
         (set @entity.phase "form")
-        (emit AGENT_PROPOSAL_SCENE { scene: @entity })
+        (when @config.painting (emit AGENT_PROPOSAL_SCENE { scene: @entity }))
+        (when (and (not @config.painting) (!= @entity.phase "closed")) (emit PROPOSAL_SHOWN { state: (if (= @entity.phase "form") "idle" @entity.phase), input: @entity.input, summary: @entity.summary, items: @entity.items, error: @entity.error }))
+        (when (and (not @config.painting) (= @entity.phase "closed")) (emit PROPOSAL_CLEARED {}))
       INIT -> idle when (not @config.withInputForm)
         (set @entity.runContext (if @config.scopeToPage (default ?id "") ""))
         (set @entity.phase "closed")
-        (emit AGENT_PROPOSAL_SCENE { scene: @entity })
+        (when @config.painting (emit AGENT_PROPOSAL_SCENE { scene: @entity }))
+        (when (and (not @config.painting) (!= @entity.phase "closed")) (emit PROPOSAL_SHOWN { state: (if (= @entity.phase "form") "idle" @entity.phase), input: @entity.input, summary: @entity.summary, items: @entity.items, error: @entity.error }))
+        (when (and (not @config.painting) (= @entity.phase "closed")) (emit PROPOSAL_CLEARED {}))
       RETRY -> working
         (emit PROPOSAL_RUN_REQUESTED { messages: [{ role: user, content: @entity.request }] })
       DISCARD -> idle when (== @config.slot main)
@@ -364,11 +410,15 @@ orbital AgentProposalOrbital {
       DISCARD -> idle when (!= @config.slot main)
         (emit PROPOSAL_DISCARDED {})
         (set @entity.phase "closed")
-        (emit AGENT_PROPOSAL_SCENE { scene: @entity })
+        (when @config.painting (emit AGENT_PROPOSAL_SCENE { scene: @entity }))
+        (when (and (not @config.painting) (!= @entity.phase "closed")) (emit PROPOSAL_SHOWN { state: (if (= @entity.phase "form") "idle" @entity.phase), input: @entity.input, summary: @entity.summary, items: @entity.items, error: @entity.error }))
+        (when (and (not @config.painting) (= @entity.phase "closed")) (emit PROPOSAL_CLEARED {}))
       CLOSE -> idle
         (emit PROPOSAL_DISCARDED {})
         (set @entity.phase "closed")
-        (emit AGENT_PROPOSAL_SCENE { scene: @entity })
+        (when @config.painting (emit AGENT_PROPOSAL_SCENE { scene: @entity }))
+        (when (and (not @config.painting) (!= @entity.phase "closed")) (emit PROPOSAL_SHOWN { state: (if (= @entity.phase "form") "idle" @entity.phase), input: @entity.input, summary: @entity.summary, items: @entity.items, error: @entity.error }))
+        (when (and (not @config.painting) (= @entity.phase "closed")) (emit PROPOSAL_CLEARED {}))
     }
 
     emits {
@@ -395,6 +445,19 @@ orbital AgentProposalOrbital {
         @description "The agent was asked to work out (or revise) a proposal."
         @synonyms "run started, working"
         @tier "domain"
+      PROPOSAL_SHOWN -> external {
+        state : string!
+        input : string
+        summary : string
+        items : [Map string string]
+        error : string
+      }
+        @description "With paint off: the proposal panel moved to this state, with the input, summary, items and error it shows; the composer paints it."
+        @tier "presentation"
+      PROPOSAL_CLEARED -> external {
+      }
+        @description "With paint off: the proposal panel was closed."
+        @tier "presentation"
       AGENT_PROPOSAL_SCENE -> external {
         scene : AgentProposalSceneView!
       }
@@ -448,7 +511,7 @@ orbital AgentProposalOrbital {
       }
         @description "The agent's run ended."
       PROPOSAL_LOOP_FAILED {
-        error : string
+        error : string!
       }
         @description "The agent's run failed."
       CANCEL {
@@ -769,12 +832,12 @@ orbital AgentProposalOrbital {
 
     emits {
       INPUT_CHANGED_PICKED -> external {
-        value : string
+        value : string?
       }
         @description "The start form text changed. The model handles it."
         @tier "presentation"
       FEEDBACK_CHANGED_PICKED -> external {
-        value : string
+        value : string?
       }
         @description "The feedback text changed. The model handles it."
         @tier "presentation"

@@ -1,0 +1,470 @@
+{
+  "atom": "cli/atoms/std-orb-lint-relation-options-unbound.lolo",
+  "trait": "OrbLintRelationOptionsUnbound",
+  "note": "A form field over a relation needs a relationsData binding for it. Cases: none, a bound expression, a literal map holding the field, a literal map without it.",
+  "cases": [
+    {
+      "id": "a-form-with-no-relation-options-is-refused",
+      "steps": [
+        {
+          "event": "LINT_INPUT",
+          "from": "ready",
+          "payload": {
+            "file": "a.lolo",
+            "raw": "",
+            "latin": true,
+            "program": {
+              "name": "app",
+              "orbitals": [
+                {
+                  "name": "A",
+                  "entity": {
+                    "name": "Child",
+                    "fields": [
+                      {
+                        "name": "id",
+                        "type": "string"
+                      },
+                      {
+                        "name": "parent",
+                        "type": "relation",
+                        "relation": {
+                          "entity": "Parent"
+                        }
+                      },
+                      {
+                        "name": "note",
+                        "type": "string"
+                      }
+                    ]
+                  },
+                  "traits": [
+                    {
+                      "name": "T",
+                      "linkedEntity": "Child",
+                      "stateMachine": {
+                        "states": [
+                          {
+                            "name": "idle",
+                            "isInitial": true
+                          }
+                        ],
+                        "transitions": [
+                          {
+                            "from": "idle",
+                            "to": "idle",
+                            "event": "INIT",
+                            "effects": [
+                              [
+                                "render-ui",
+                                "main",
+                                {
+                                  "type": "form",
+                                  "entity": "Child",
+                                  "fields": [
+                                    {
+                                      "name": "parent"
+                                    },
+                                    {
+                                      "name": "note"
+                                    }
+                                  ]
+                                }
+                              ]
+                            ]
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            "scope": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "LINT_FINISH",
+                "payload": {}
+              }
+            ]
+          },
+          "trait": "OrbLintRelationOptionsUnbound"
+        },
+        {
+          "event": "LINT_FINISH",
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FOUND",
+                "payload": {
+                  "rule": "relation-options-unbound",
+                  "findings": [
+                    {
+                      "code": "ORB_RUI_RELATION_OPTIONS_UNBOUND",
+                      "path": "orbitals[0].traits[0].stateMachine.transitions[0].effects[0]",
+                      "message": "Form field 'parent' of 'Child' is a relation but the form binds no options for it: the kernel offers none",
+                      "suggestion": "Compose std-relation-include (RelationOptions, relatedEntity: the field's target), raise RELATION_OPTIONS_ASK, and bind `relationsData.parent` to the options it answers",
+                      "severity": "error",
+                      "entity": "Child",
+                      "field": "parent"
+                    }
+                  ],
+                  "scope": ""
+                }
+              }
+            ]
+          },
+          "trait": "OrbLintRelationOptionsUnbound"
+        }
+      ]
+    },
+    {
+      "id": "a-form-bound-to-an-options-expression-is-clean",
+      "steps": [
+        {
+          "event": "LINT_INPUT",
+          "from": "ready",
+          "payload": {
+            "file": "a.lolo",
+            "raw": "",
+            "latin": true,
+            "program": {
+              "name": "app",
+              "orbitals": [
+                {
+                  "name": "A",
+                  "entity": {
+                    "name": "Child",
+                    "fields": [
+                      {
+                        "name": "id",
+                        "type": "string"
+                      },
+                      {
+                        "name": "parent",
+                        "type": "relation",
+                        "relation": {
+                          "entity": "Parent"
+                        }
+                      },
+                      {
+                        "name": "note",
+                        "type": "string"
+                      }
+                    ]
+                  },
+                  "traits": [
+                    {
+                      "name": "T",
+                      "linkedEntity": "Child",
+                      "stateMachine": {
+                        "states": [
+                          {
+                            "name": "idle",
+                            "isInitial": true
+                          }
+                        ],
+                        "transitions": [
+                          {
+                            "from": "idle",
+                            "to": "idle",
+                            "event": "INIT",
+                            "effects": [
+                              [
+                                "render-ui",
+                                "main",
+                                {
+                                  "type": "form",
+                                  "entity": "Child",
+                                  "fields": [
+                                    {
+                                      "name": "parent"
+                                    },
+                                    {
+                                      "name": "note"
+                                    }
+                                  ],
+                                  "relationsData": "@entity.options"
+                                }
+                              ]
+                            ]
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            "scope": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "LINT_FINISH",
+                "payload": {}
+              }
+            ]
+          },
+          "trait": "OrbLintRelationOptionsUnbound"
+        },
+        {
+          "event": "LINT_FINISH",
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FOUND",
+                "payload": {
+                  "rule": "relation-options-unbound",
+                  "findings": [],
+                  "scope": ""
+                }
+              }
+            ]
+          },
+          "trait": "OrbLintRelationOptionsUnbound"
+        }
+      ]
+    },
+    {
+      "id": "a-form-with-a-literal-map-holding-the-field-is-clean",
+      "steps": [
+        {
+          "event": "LINT_INPUT",
+          "from": "ready",
+          "payload": {
+            "file": "a.lolo",
+            "raw": "",
+            "latin": true,
+            "program": {
+              "name": "app",
+              "orbitals": [
+                {
+                  "name": "A",
+                  "entity": {
+                    "name": "Child",
+                    "fields": [
+                      {
+                        "name": "id",
+                        "type": "string"
+                      },
+                      {
+                        "name": "parent",
+                        "type": "relation",
+                        "relation": {
+                          "entity": "Parent"
+                        }
+                      },
+                      {
+                        "name": "note",
+                        "type": "string"
+                      }
+                    ]
+                  },
+                  "traits": [
+                    {
+                      "name": "T",
+                      "linkedEntity": "Child",
+                      "stateMachine": {
+                        "states": [
+                          {
+                            "name": "idle",
+                            "isInitial": true
+                          }
+                        ],
+                        "transitions": [
+                          {
+                            "from": "idle",
+                            "to": "idle",
+                            "event": "INIT",
+                            "effects": [
+                              [
+                                "render-ui",
+                                "main",
+                                {
+                                  "type": "form",
+                                  "entity": "Child",
+                                  "fields": [
+                                    {
+                                      "name": "parent"
+                                    },
+                                    {
+                                      "name": "note"
+                                    }
+                                  ],
+                                  "relationsData": {
+                                    "parent": []
+                                  }
+                                }
+                              ]
+                            ]
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            "scope": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "LINT_FINISH",
+                "payload": {}
+              }
+            ]
+          },
+          "trait": "OrbLintRelationOptionsUnbound"
+        },
+        {
+          "event": "LINT_FINISH",
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FOUND",
+                "payload": {
+                  "rule": "relation-options-unbound",
+                  "findings": [],
+                  "scope": ""
+                }
+              }
+            ]
+          },
+          "trait": "OrbLintRelationOptionsUnbound"
+        }
+      ]
+    },
+    {
+      "id": "a-literal-map-without-the-field-is-refused",
+      "steps": [
+        {
+          "event": "LINT_INPUT",
+          "from": "ready",
+          "payload": {
+            "file": "a.lolo",
+            "raw": "",
+            "latin": true,
+            "program": {
+              "name": "app",
+              "orbitals": [
+                {
+                  "name": "A",
+                  "entity": {
+                    "name": "Child",
+                    "fields": [
+                      {
+                        "name": "id",
+                        "type": "string"
+                      },
+                      {
+                        "name": "parent",
+                        "type": "relation",
+                        "relation": {
+                          "entity": "Parent"
+                        }
+                      },
+                      {
+                        "name": "note",
+                        "type": "string"
+                      }
+                    ]
+                  },
+                  "traits": [
+                    {
+                      "name": "T",
+                      "linkedEntity": "Child",
+                      "stateMachine": {
+                        "states": [
+                          {
+                            "name": "idle",
+                            "isInitial": true
+                          }
+                        ],
+                        "transitions": [
+                          {
+                            "from": "idle",
+                            "to": "idle",
+                            "event": "INIT",
+                            "effects": [
+                              [
+                                "render-ui",
+                                "main",
+                                {
+                                  "type": "form",
+                                  "entity": "Child",
+                                  "fields": [
+                                    {
+                                      "name": "parent"
+                                    },
+                                    {
+                                      "name": "note"
+                                    }
+                                  ],
+                                  "relationsData": {
+                                    "other": []
+                                  }
+                                }
+                              ]
+                            ]
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            "scope": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "LINT_FINISH",
+                "payload": {}
+              }
+            ]
+          },
+          "trait": "OrbLintRelationOptionsUnbound"
+        },
+        {
+          "event": "LINT_FINISH",
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FOUND",
+                "payload": {
+                  "rule": "relation-options-unbound",
+                  "findings": [
+                    {
+                      "code": "ORB_RUI_RELATION_OPTIONS_UNBOUND",
+                      "path": "orbitals[0].traits[0].stateMachine.transitions[0].effects[0]",
+                      "message": "Form field 'parent' of 'Child' is a relation but the form binds no options for it: the kernel offers none",
+                      "suggestion": "Compose std-relation-include (RelationOptions, relatedEntity: the field's target), raise RELATION_OPTIONS_ASK, and bind `relationsData.parent` to the options it answers",
+                      "severity": "error",
+                      "entity": "Child",
+                      "field": "parent"
+                    }
+                  ],
+                  "scope": ""
+                }
+              }
+            ]
+          },
+          "trait": "OrbLintRelationOptionsUnbound"
+        }
+      ]
+    }
+  ]
+}

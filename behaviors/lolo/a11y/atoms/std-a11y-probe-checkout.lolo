@@ -190,8 +190,7 @@ orbital CheckoutOrbital {
     state ending {
       INIT -> idle
       CHECKOUT_END -> returning
-        (set @entity.findings (array/concat @entity.findings (if @entity.complete (array/concat
-          (if (array/some @config.reviewPatterns (fn p (let ((m (str/find-pattern (str/lower @entity.pageText) @p))) (and (!= @m null) (> (array/len @m) 0))))) [] [(let ((d (array/find @config.catalog (fn r (= @r.key "checkout-no-review"))))) {
+        (set @entity.findings (if (and @entity.complete (not (array/some @config.reviewPatterns (fn p (let ((m (str/find-pattern (str/lower @entity.pageText) @p))) (and (!= @m null) (> (array/len @m) 0))))))) (array/append @entity.findings (let ((d (array/find @config.catalog (fn r (= @r.key "checkout-no-review"))))) {
             id: (str/concat @entity.pageUrl "#checkout-no-review"),
             pageUrl: @entity.pageUrl,
             rule: "checkout-no-review",
@@ -204,8 +203,8 @@ orbital CheckoutOrbital {
             snippet: "",
             evidence: "",
             count: 1
-          })])
-          (array/map (array/filter @entity.frames (fn f (array/some @config.captchaPatterns (fn p (let ((m (str/find-pattern (str/lower @f) @p))) (and (!= @m null) (> (array/len @m) 0))))))) (fn f (let ((d (array/find @config.catalog (fn r (= @r.key "captcha"))))) {
+          })) @entity.findings))
+        (set @entity.findings (if @entity.complete (array/reduce (array/filter @entity.frames (fn f (array/some @config.captchaPatterns (fn p (let ((m (str/find-pattern (str/lower @f) @p))) (and (!= @m null) (> (array/len @m) 0))))))) @entity.findings (fn (acc f) (array/append @acc (let ((d (array/find @config.catalog (fn r (= @r.key "captcha"))))) {
             id: (str/concat @entity.pageUrl "#captcha#" @f),
             pageUrl: @entity.pageUrl,
             rule: "captcha",
@@ -218,7 +217,7 @@ orbital CheckoutOrbital {
             snippet: @f,
             evidence: "",
             count: 1
-          })))) [])))
+          })))) @entity.findings))
         (emit PAGE_NAVIGATE { key: (str/concat @entity.runKey ":back"), url: @entity.startUrl })
     }
 

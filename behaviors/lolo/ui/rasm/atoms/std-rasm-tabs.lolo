@@ -1,0 +1,198 @@
+app std-rasm-tabs [
+  version: "0.1.0",
+  description: "std-rasm-tabs — a tab strip painted on the orbital canvas: one cell per item, the active one marked by a rule under it (or by the active look). Releasing a cell makes it active and emits itemEvent with its id; RASM_ITEM_ACTIVE sets it from outside. Covers the tabs pattern (items, defaultActiveTab as `active`, tabChangeEvent as `itemEvent`, orientation); the tab panel content is the owner's, shown with RASM_VISIBLE (std-rasm-tabbed-container does that)."
+]
+
+type RasmRect = { x : number!, y : number!, w : number!, h : number! }
+type RasmPlaced = { id : string!, rect : RasmRect!, rotate : number }
+type RasmCorners = { radius : [number]!, kind : "round" | "bevel" | "notch" | "scoop" }
+type RasmSpring = { stiffness : number!, damping : number! }
+type RasmMaterial = { wgsl : string!, params : [number]!, live : boolean! }
+type RasmShadow = { color : string!, blur : number!, offsetX : number, offsetY : number }
+type RasmKeyframe = { at : number!, opacity : number, offsetY : number }
+type RasmAnimation = { durationMs : number!, loop : boolean!, keyframes : [RasmKeyframe]! }
+type RasmText = { id : string!, key : MessageKey!, x : number!, y : number!, z : number!, align : string!, baseline : string!, color : string?, font : string?, spring : RasmSpring?, width : number?, wrap : boolean?, measure : boolean?, role : string?, animation : RasmAnimation?, maxWidth : number? }
+type RasmLook = { fill : string, stroke : string, strokeWidth : number, corners : RasmCorners, shadow : RasmShadow, material : RasmMaterial, textColor : string, font : string, spring : RasmSpring, decor : string }
+type RasmKey = { k : MessageKey! }
+type RasmNavItem = { id : string!, label : MessageKey!, detail : MessageKey, icon : string, href : string, disabled : boolean, tone : string }
+
+orbital RasmTabsOrbital {
+  entity RasmTabsRun [runtime] {
+    id : string!
+    looks : Map string RasmLook @description "The announced look table." = {}
+    rect : RasmRect @description "The rect RASM_PLACE gave the atom." = { x: 0, y: 0, w: 0, h: 0 }
+    hasRect : boolean @description "True once RASM_PLACE gave the atom a rect." = false
+    dir : "ltr" | "rtl" @description "The reading direction the surface announced." = "ltr"
+    paints : number @description "Counts paints, so each paint in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
+    active : string @description "The id of the active item." = ""
+  }
+
+  trait RasmTabs -> RasmTabsRun [client] {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+        (set @entity.active @config.active)
+      RASM_THEME -> ready
+        (set @entity.looks ?looks)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit TABS_PAINT { n: @entity.paints })
+      RASM_DIRECTION -> ready
+        (set @entity.dir ?direction)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit TABS_PAINT { n: @entity.paints })
+      RASM_PLACE -> ready when (array/some ?placed (fn p (= @p.id @config.id)))
+        (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) { x: 0, y: 0, w: 0, h: 0 } @mine.rect)))
+        (set @entity.hasRect true)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit TABS_PAINT { n: @entity.paints })
+      RASM_POINTER -> ready when (and (= ?kind "up") (array/some (let ((xs : [RasmNavItem] @config.items)) @xs) (fn it (and (not (default @it.disabled false)) (= ?id (str/concat @config.id ":item:" @it.id))))))
+        (let ((hit (array/find (let ((xs : [RasmNavItem] @config.items)) @xs) (fn it (= ?id (str/concat @config.id ":item:" @it.id))))))
+          (do
+            (set @entity.active @hit.id)
+            (set @entity.paints (+ @entity.paints 1))
+            (emit TABS_PAINT { n: @entity.paints })
+            (emit @config.itemEvent { id: @hit.id })
+            (when (!= @hit.href "") (navigate @hit.href))))
+      RASM_ITEM_ACTIVE -> ready when (= ?id @config.id)
+        (set @entity.active ?active)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit TABS_PAINT { n: @entity.paints })
+      TABS_PAINT -> ready when @entity.hasRect
+        (let ((r @entity.rect) (rtl (= @entity.dir "rtl")) (sl (default (object/get @entity.looks @config.surfaceLook null) {})) (il (default (object/get @entity.looks @config.itemLook null) {})) (al (default (object/get @entity.looks @config.activeLook null) {})) (items : [RasmNavItem] @config.items) (cnt (array/len @items)) (n (math/max 1 @cnt)) (cols (if (> @config.columns 0) @config.columns (if (= @config.orientation "horizontal") @n 1))) (rows (default (math/ceil (default (/ @n @cols) 1)) 1)) (hdr 0) (bodyY (+ @r.y @hdr)) (bodyH (math/max 0 (- @r.h @hdr))) (cw (if (> @config.itemWidth 0) @config.itemWidth (default (/ @r.w @cols) 0))) (ch (if (> @config.itemHeight 0) @config.itemHeight (default (/ @bodyH @rows) 0))) (pad @config.pad) (ctr (= @config.labelAlign "center")))
+          (emit RASM_PAINT {
+            id: @config.id,
+            z: @config.z,
+            texts: (let ((out : [RasmText] (array/concat (array/flatten (array/map (array/range @cnt) (fn i
+          (let ((it (array/nth @items @i)) (col (default (math/mod @i @cols) 0)) (row (default (math/floor (default (/ @i @cols) 0)) 0)) (dis (default @it.disabled false))
+            (off (if (or (= @config.justify "end") (and (= @config.justify "between") (> @i 0))) (- @r.w (* (- @cnt @i) @cw)) (* @col @cw)))
+            (cx (if @rtl (- (+ @r.x @r.w) (+ @off @cw)) (+ @r.x @off))) (cy (+ @bodyY (* @row @ch)))
+            (act (= @entity.active @it.id)) (lk (if (or (and @act (= @config.indicator "fill")) (= @it.tone "primary")) @al @il)) (tx (if @ctr (+ @cx (/ @cw 2)) (if @rtl (- (+ @cx @cw) (+ @pad 0)) (+ @cx (+ @pad 0))))) (tal (if @ctr "center" (if @rtl "right" "left"))))
+            (array/concat [{ id: (str/concat @config.id ":label:" @it.id), key: (let ((kk (as { k: @it.label } RasmKey))) @kk.k), x: @tx, y: (+ @cy (/ @ch 2)), z: (+ @config.z 2), align: @tal, baseline: "middle", color: (if @act @al.textColor @lk.textColor), font: @lk.font, maxWidth: (math/max 1 (- @cw (* 2 @pad))) }]
+              []))))) []))) @out),
+            nodes: (let ((out : [node] (array/concat (if @config.surface [{ type: draw-shape, id: (str/concat @config.id ":plate"), shape: rect, anchor: "top-left", position: { x: @r.x, y: @r.y, z: @config.z }, width: @r.w, height: @r.h, fill: @sl.fill, stroke: @sl.stroke, strokeWidth: @sl.strokeWidth, corners: @sl.corners, shadow: @sl.shadow, material: @sl.material, spring: @sl.spring, hit: false }] []) (array/flatten (array/map (array/range @cnt) (fn i
+          (let ((it (array/nth @items @i)) (col (default (math/mod @i @cols) 0)) (row (default (math/floor (default (/ @i @cols) 0)) 0)) (dis (default @it.disabled false))
+            (off (if (or (= @config.justify "end") (and (= @config.justify "between") (> @i 0))) (- @r.w (* (- @cnt @i) @cw)) (* @col @cw)))
+            (cx (if @rtl (- (+ @r.x @r.w) (+ @off @cw)) (+ @r.x @off))) (cy (+ @bodyY (* @row @ch)))
+            (act (= @entity.active @it.id)) (lk (if (or (and @act (= @config.indicator "fill")) (= @it.tone "primary")) @al @il)))
+            (let ((cell : [node] (array/concat [{ type: draw-shape, id: (str/concat @config.id ":item:" @it.id), shape: rect, anchor: "top-left", position: { x: @cx, y: @cy, z: (+ @config.z 1) }, width: @cw, height: @ch, fill: @lk.fill, stroke: @lk.stroke, strokeWidth: @lk.strokeWidth, corners: @lk.corners, shadow: @lk.shadow, material: @lk.material, spring: @lk.spring, hit: (not @dis), semantic: { role: @config.itemRole, labelledBy: (str/concat @config.id ":label:" @it.id), disabled: @dis, order: (if (= @config.order 0) null @config.order), focused: false } }] (if (and @act (= @config.indicator "underline")) [{ type: draw-shape, id: (str/concat @config.id ":rule:" @it.id), shape: rect, anchor: "top-left", position: { x: @cx, y: (- (+ @cy @ch) 2), z: (+ @config.z 2) }, width: @cw, height: 2, fill: @al.stroke, hit: false }] [])))) @cell)))))))) @out)
+          }))
+      TABS_PAINT -> ready when (not @entity.hasRect)
+    }
+
+    emits {
+      TABS_PAINT -> internal {
+        n : number!
+      }
+        @description "Repaint from the stored rect, looks and state."
+        @tier "internal"
+      RASM_PAINT -> external {
+        id : string!
+        z : number!
+        nodes : [node]!
+        texts : [RasmText]!
+      }
+        @description "The atom's drawables and texts for the surface to collect."
+        @tier "primary"
+      @config.itemEvent -> external {
+        id : string!
+      }
+        @description "The event emitted with { id } when a tab is released over itself."
+        @tier "domain"
+    }
+
+    listens {
+      RASM_THEME { name : string!  looks : Map string RasmLook! }
+        @description "Store the looks and repaint."
+      RASM_DIRECTION { direction : "ltr" | "rtl"! }
+        @description "The reading direction: start and end follow it."
+      RASM_PLACE { placed : [RasmPlaced]!  n : number }
+        @description "Take this atom's rect when it is placed."
+      RASM_POINTER { kind : "down" | "up" | "enter" | "leave" | "move"!  id : string!  x : number!  y : number! }
+        @description "A pointer event from the surface; the atom acts on the ids it painted."
+      RASM_ITEM_ACTIVE { id : string!  active : string! }
+        @description "Make the item `active` the active one when `id` is this atom's id."
+    }
+
+    config {
+      id : string = "tabs"
+        @label "Id"
+        @description "The region and paint id of the atom and the prefix of its hit ids."
+        @tier "domain"
+      z : number = 0
+        @label "Z"
+        @description "Paint order on the surface; content paints above."
+        @tier "presentation"
+      surfaceLook : string = "panel/surface/idle"
+        @label "Surface look"
+        @description "The theme look key of the plate behind the items."
+        @tier "presentation"
+      itemLook : string = "pressable/secondary/idle"
+        @label "Item look"
+        @description "The theme look key of an idle item: its fill, stroke, corners, text colour and font."
+        @tier "presentation"
+      activeLook : string = "pressable/primary/idle"
+        @label "Active look"
+        @description "The theme look key of the active item."
+        @tier "presentation"
+      items : [RasmNavItem] = []
+        @label "Items"
+        @description "The items from the reading start: an id, a message key label, an optional detail line, an SVG path icon, an address and whether it is disabled."
+        @tier "domain"
+      active : string = ""
+        @label "Active"
+        @description "The id of the item active from the start."
+        @tier "domain"
+      itemEvent : event = RASM_TAB_CHANGED
+        @label "Item event"
+        @description "The event emitted with { id } when a tab is released over itself."
+        @tier "domain"
+      orientation : "horizontal" | "vertical" = "horizontal"
+        @label "Orientation"
+        @description "Whether the items run along the reading direction or down the rect; with `columns` above 0 they wrap in a grid."
+        @tier "presentation"
+      columns : number = 0
+        @label "Columns"
+        @description "The number of columns of a grid layout; 0 puts a horizontal list in one row and a vertical list in one column."
+        @tier "presentation"
+      itemWidth : number = 0
+        @label "Item width"
+        @description "The width in px of one item; 0 shares the rect width between the columns."
+        @tier "presentation"
+      itemHeight : number = 0
+        @label "Item height"
+        @description "The height in px of one item; 0 shares the rect height between the rows."
+        @tier "presentation"
+      justify : "fill" | "start" | "end" | "between" = "fill"
+        @label "Justify"
+        @description "Where a single row sits: filling the rect, packed at the start, packed at the end, or the first at the start and the rest at the end."
+        @tier "presentation"
+      labelAlign : "start" | "center" = "center"
+        @label "Label align"
+        @description "Whether an item label sits centred or at the reading start of its cell."
+        @tier "presentation"
+      indicator : "fill" | "underline" | "text" = "underline"
+        @label "Indicator"
+        @description "How the active item shows: its cell wears the active look, it gets a rule under it, or only its text takes the active colour."
+        @tier "presentation"
+      itemRole : string = "tab"
+        @label "Item role"
+        @description "The accessible role of an item for assistive technology."
+        @tier "presentation"
+      pad : number = 12
+        @label "Pad"
+        @description "The inset in px of an item label from its cell edge."
+        @tier "presentation"
+      surface : boolean = false
+        @label "Surface"
+        @description "Paint the plate behind the items."
+        @tier "presentation"
+      order : number = 0
+        @label "Order"
+        @description "Where the atom sits in the reading and tab order. 0 takes it from the layout; any other value is an explicit place on the scale every Rasm control uses."
+        @tier "domain"
+    }
+  }
+
+  page boot as RasmTabsStart -> RasmTabs
+}

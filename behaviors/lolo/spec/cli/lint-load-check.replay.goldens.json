@@ -1,0 +1,360 @@
+{
+ "atom": "cli/atoms/std-orb-lint-load-check.lolo",
+ "trait": "OrbLintLoadCheck",
+ "note": "The kernel's check at load (program/read { resolve, text: false, loadCheck }, the runtime's load_check::check) answered as validate errors under rule load-check; the host answers are given as the LINT_CHECKED payload.",
+ "cases": [
+  {
+   "id": "a load-check finding of the program is a validate error with the kernel's code, path and message, and the code's declared meaning as its suggestion",
+   "steps": [
+    {
+     "trait": "OrbLintLoadCheck",
+     "event": "LINT_CALL_SITES",
+     "from": "ready",
+     "payload": {
+      "file": "shop.lolo",
+      "program": {
+       "name": "App",
+       "orbitals": []
+      },
+      "kept": [],
+      "references": []
+     },
+     "expect": {
+      "effects": [
+       {
+        "type": "os/realpath"
+       }
+      ],
+      "state": "reading"
+     }
+    },
+    {
+     "trait": "OrbLintLoadCheck",
+     "event": "LINT_CWD",
+     "from": "reading",
+     "payload": {
+      "value": {
+       "path": "/w"
+      }
+     },
+     "expect": {
+      "effects": [
+       {
+        "type": "program/read"
+       }
+      ],
+      "state": "checking"
+     }
+    },
+    {
+     "trait": "OrbLintLoadCheck",
+     "event": "LINT_CHECKED",
+     "from": "checking",
+     "payload": {
+      "value": {
+       "loadCheck": [
+        {
+         "program": "shop",
+         "findings": [
+          {
+           "code": "ORB_LOAD_EFFECT_UNPARSEABLE",
+           "path": "Main.Flow.transitions[0].effects[0]",
+           "message": "`emit` with these operands is not an effect the kernel can read; the step would skip it"
+          }
+         ]
+        }
+       ]
+      }
+     },
+     "expect": {
+      "state": "ready"
+     }
+    },
+    {
+     "trait": "OrbLintLoadCheck",
+     "event": "LINT_FINISH",
+     "from": "ready",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "LINT_FOUND",
+        "payload": {
+         "rule": "load-check",
+         "scope": "",
+         "findings": [
+          {
+           "code": "ORB_LOAD_EFFECT_UNPARSEABLE",
+           "path": "Main.Flow.transitions[0].effects[0]",
+           "message": "`emit` with these operands is not an effect the kernel can read; the step would skip it",
+           "suggestion": "An effect the step cannot read, so it would be skipped without a word (a literal null is no effect and is not one)",
+           "severity": "error"
+          }
+         ]
+        }
+       }
+      ],
+      "state": "ready"
+     }
+    }
+   ]
+  },
+  {
+   "id": "the findings of every lazy child join the program's, in the kernel's order",
+   "steps": [
+    {
+     "trait": "OrbLintLoadCheck",
+     "event": "LINT_CALL_SITES",
+     "from": "ready",
+     "payload": {
+      "file": "/abs/shop.lolo",
+      "program": {
+       "name": "App",
+       "orbitals": []
+      },
+      "kept": [],
+      "references": []
+     },
+     "expect": {
+      "effects": [
+       {
+        "type": "os/realpath"
+       }
+      ],
+      "state": "reading"
+     }
+    },
+    {
+     "trait": "OrbLintLoadCheck",
+     "event": "LINT_CWD",
+     "from": "reading",
+     "payload": {
+      "value": {
+       "path": "/w"
+      }
+     },
+     "expect": {
+      "effects": [
+       {
+        "type": "program/read"
+       }
+      ],
+      "state": "checking"
+     }
+    },
+    {
+     "trait": "OrbLintLoadCheck",
+     "event": "LINT_CHECKED",
+     "from": "checking",
+     "payload": {
+      "value": {
+       "loadCheck": [
+        {
+         "program": "shop",
+         "findings": []
+        },
+        {
+         "program": "shop-admin",
+         "findings": [
+          {
+           "code": "ORB_LOAD_DEFAULT_MISFIT",
+           "path": "Admin.Job.fields[1]",
+           "message": "the default is absent at `.id`, where the field is object"
+          }
+         ]
+        }
+       ]
+      }
+     },
+     "expect": {
+      "state": "ready"
+     }
+    },
+    {
+     "trait": "OrbLintLoadCheck",
+     "event": "LINT_FINISH",
+     "from": "ready",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "LINT_FOUND",
+        "payload": {
+         "rule": "load-check",
+         "scope": "",
+         "findings": [
+          {
+           "code": "ORB_LOAD_DEFAULT_MISFIT",
+           "path": "Admin.Job.fields[1]",
+           "message": "the default is absent at `.id`, where the field is object",
+           "suggestion": "A field default that does not fit its field's type (a @now default fits a timestamp field of any name)",
+           "severity": "error"
+          }
+         ]
+        }
+       }
+      ],
+      "state": "ready"
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: a clean program answers no finding",
+   "steps": [
+    {
+     "trait": "OrbLintLoadCheck",
+     "event": "LINT_CALL_SITES",
+     "from": "ready",
+     "payload": {
+      "file": "shop.lolo",
+      "program": {
+       "name": "App",
+       "orbitals": []
+      },
+      "kept": [],
+      "references": []
+     },
+     "expect": {
+      "effects": [
+       {
+        "type": "os/realpath"
+       }
+      ],
+      "state": "reading"
+     }
+    },
+    {
+     "trait": "OrbLintLoadCheck",
+     "event": "LINT_CWD",
+     "from": "reading",
+     "payload": {
+      "value": {
+       "path": "/w"
+      }
+     },
+     "expect": {
+      "effects": [
+       {
+        "type": "program/read"
+       }
+      ],
+      "state": "checking"
+     }
+    },
+    {
+     "trait": "OrbLintLoadCheck",
+     "event": "LINT_CHECKED",
+     "from": "checking",
+     "payload": {
+      "value": {
+       "loadCheck": [
+        {
+         "program": "shop",
+         "findings": []
+        }
+       ]
+      }
+     },
+     "expect": {
+      "state": "ready"
+     }
+    },
+    {
+     "trait": "OrbLintLoadCheck",
+     "event": "LINT_FINISH",
+     "from": "ready",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "LINT_FOUND",
+        "payload": {
+         "rule": "load-check",
+         "scope": "",
+         "findings": []
+        }
+       }
+      ],
+      "state": "ready"
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: a file the kernel cannot resolve answers no finding here (validate reports that failure itself)",
+   "steps": [
+    {
+     "trait": "OrbLintLoadCheck",
+     "event": "LINT_CALL_SITES",
+     "from": "ready",
+     "payload": {
+      "file": "shop.lolo",
+      "program": {
+       "name": "App",
+       "orbitals": []
+      },
+      "kept": [],
+      "references": []
+     },
+     "expect": {
+      "effects": [
+       {
+        "type": "os/realpath"
+       }
+      ],
+      "state": "reading"
+     }
+    },
+    {
+     "trait": "OrbLintLoadCheck",
+     "event": "LINT_CWD",
+     "from": "reading",
+     "payload": {
+      "value": {
+       "path": "/w"
+      }
+     },
+     "expect": {
+      "effects": [
+       {
+        "type": "program/read"
+       }
+      ],
+      "state": "checking"
+     }
+    },
+    {
+     "trait": "OrbLintLoadCheck",
+     "event": "LINT_LOAD_FAILED",
+     "from": "checking",
+     "payload": {
+      "error": "cannot resolve"
+     },
+     "expect": {
+      "state": "ready"
+     }
+    },
+    {
+     "trait": "OrbLintLoadCheck",
+     "event": "LINT_FINISH",
+     "from": "ready",
+     "payload": {},
+     "expect": {
+      "emits": [
+       {
+        "event": "LINT_FOUND",
+        "payload": {
+         "rule": "load-check",
+         "scope": "",
+         "findings": []
+        }
+       }
+      ],
+      "state": "ready"
+     }
+    }
+   ]
+  }
+ ]
+}

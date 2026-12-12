@@ -1,0 +1,89 @@
+{
+  "atom": "auth/atoms/std-data-erasure.lolo",
+  "trait": "ErasureWorkflow",
+  "note": "The erasure scan marks a due request executed through its own server-only flag and leaves status to the viewer; a cancelled request is never scanned and an executed one cannot be cancelled. The refusal of a cancel on an executed row is the field rule on status (EXEC-FIELD-1) over a stored row, which a replay cannot seed.",
+  "cases": [
+    {
+      "id": "the-scan-marks-executed-without-touching-status",
+      "now": 1700000000000,
+      "config": {
+        "enabled": true
+      },
+      "steps": [
+        {
+          "event": "ExecScanLoaded",
+          "from": "idle",
+          "payload": {
+            "data": [
+              {
+                "id": "e1",
+                "subjectId": "u1",
+                "targetEntity": "Customer",
+                "status": "grace"
+              }
+            ]
+          },
+          "expect": {
+            "state": "execScanning",
+            "effects": [
+              {
+                "type": "persist",
+                "arg0": "update",
+                "arg1": "ErasureRequest",
+                "arg2": {
+                  "executed": true,
+                  "executedAt": "@now",
+                  "id": "@entity.id"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-an-empty-scan-executes-nothing",
+      "config": {
+        "enabled": true
+      },
+      "steps": [
+        {
+          "event": "ExecScanLoaded",
+          "from": "idle",
+          "payload": {
+            "data": []
+          },
+          "expect": {
+            "state": "idle"
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-cancel-writes-status-alone-and-never-the-executed-flag",
+      "steps": [
+        {
+          "event": "CANCEL_ERASURE",
+          "from": "browsing",
+          "payload": {
+            "id": "e1"
+          },
+          "expect": {
+            "state": "browsing",
+            "effects": [
+              {
+                "type": "persist",
+                "arg0": "update",
+                "arg1": "ErasureRequest",
+                "arg2": {
+                  "id": "@payload.id",
+                  "status": "cancelled"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

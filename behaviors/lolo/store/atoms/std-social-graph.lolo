@@ -17,9 +17,12 @@ type SocialContactRows = [SocialContactRow]
 type SocialProfileRow = { memberId : string!, displayName : string, bio : string, updatedAt : instant }
 type SocialProfileRows = [SocialProfileRow]
 orbital SocialGraphOrbital {
+  expects entity Learner [identity]
+
   entity NodePresence [persistent: node_presence] {
     @create none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no creator of its own."
-    @read none "This program declares no identity entity, so it has no signed-in viewer to scope reads to: every visitor may read these rows."
+    @update none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no updater of its own."
+    @read (or (= @user.roster false) (!= @user.role "anonymous"))
     id : string!
     nodeKey : string @description "The node the member was on, as kind:id." @synonyms "topic key, node" = ""
     memberId : string @description "The member who was there." @synonyms "learner, user" = ""
@@ -35,7 +38,9 @@ orbital SocialGraphOrbital {
 
   entity PeerToken [persistent: peer_tokens] {
     @create none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no creator of its own."
-    @read none "This program declares no identity entity, so it has no signed-in viewer to scope reads to: every visitor may read these rows."
+    @update none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no updater of its own."
+    @delete none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no deleter of its own."
+    @read (or (= @user.roster false) (!= @user.role "anonymous"))
     id : string!
     peerId : string @description "The member the token stands for." @synonyms "peer, target" = ""
     issuedTo : string @description "The member the token was issued to." @synonyms "holder, caller" = ""
@@ -45,7 +50,8 @@ orbital SocialGraphOrbital {
 
   entity SocialConnection [persistent: social_connections] {
     @create none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no creator of its own."
-    @read none "This program declares no identity entity, so it has no signed-in viewer to scope reads to: every visitor may read these rows."
+    @update none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no updater of its own."
+    @read (or (= @user.roster false) (!= @user.role "anonymous"))
     id : string!
     callerId : string @description "The member who opened the connection." @synonyms "opener, caller" = ""
     peerId : string @description "The member on the other side." @synonyms "peer, other member" = ""
@@ -96,13 +102,14 @@ orbital SocialGraphOrbital {
 
   entity SocialMessage [persistent: social_messages] {
     @create none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no creator of its own."
-    @read none "This program declares no identity entity, so it has no signed-in viewer to scope reads to: every visitor may read these rows."
+    @update none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no updater of its own."
+    @read (or (= @user.roster false) (!= @user.role "anonymous"))
     @index { fields: ["connectionId"], orderBy: "sentAt:desc" }
     id : string!
     connectionId : SocialConnection? @description "The connection the message belongs to." @synonyms "conversation" = null
     senderId : string @description "The member who sent it." @synonyms "from, author" = ""
     content : string @description "The text." @synonyms "body, text" = ""
-    sentAt : instant @description "When it was sent." @synonyms "sent time"
+    sentAt : instant! @description "When it was sent." @synonyms "sent time"
     badgeId : string @description "The badge active when it was sent." @synonyms "topic" = ""
     flagged : boolean @description "True when moderation scored it as off topic." @synonyms "off topic, moderated" = false
     moderationScore : number @description "Relevance from 0 to 1; 1 until scored." @synonyms "relevance" = 1
@@ -111,16 +118,17 @@ orbital SocialGraphOrbital {
 
   entity Contact [persistent: social_contacts] {
     @create none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no creator of its own."
-    @read none "This program declares no identity entity, so it has no signed-in viewer to scope reads to: every visitor may read these rows."
+    @read (or (= @user.roster false) (= @user.program true) (= @entity.ownerId @user.id) (and (!= @entity.contactId "") (= @entity.contactId @user.id)))
+    @update none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no updater of its own."
     id : string!
-    ownerId : string @description "The member whose contact this is." @synonyms "owner, address book owner" = ""
-    contactId : string @description "The other member's id; empty until an invite is accepted." @synonyms "contact member, friend id" = ""
+    ownerId : Learner @description "The member whose contact this is." @synonyms "owner, address book owner" = ""
+    contactId : Learner @update server "written by the invite accept step, which runs as the program session" @description "The other member's id; empty until an invite is accepted." @synonyms "contact member, friend id" = ""
     name : string @description "The name the owner gave the contact." @synonyms "contact name" = ""
     email : string @description "Where the invite was sent." @synonyms "contact email" = ""
     inviteToken : string @description "The one-use token that accepts the invite." @synonyms "invite code" = ""
-    status : "invited" | "active" | "removed" = invited
+    status : "invited" | "active" | "removed" @update server "written by the invite accept step, which runs as the program session" = invited
     createdAt : instant @description "When the contact was added." @synonyms "added time"
-    acceptedAt : instant @description "When the invite was accepted; absent until then." @synonyms "accepted time"
+    acceptedAt : instant @update server "written by the invite accept step, which runs as the program session" @description "When the invite was accepted; absent until then." @synonyms "accepted time"
     reqOwner : string @intrinsic = ""
     reqName : string @intrinsic = ""
     reqEmail : string @intrinsic = ""
@@ -138,7 +146,8 @@ orbital SocialGraphOrbital {
 
   entity Follow [persistent: social_follows] {
     @create none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no creator of its own."
-    @read none "This program declares no identity entity, so it has no signed-in viewer to scope reads to: every visitor may read these rows."
+    @read (or (= @user.roster false) (!= @user.role "anonymous"))
+    @update none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no updater of its own."
     id : string!
     followerId : string @description "The member who follows." @synonyms "follower" = ""
     followedId : string @description "The member being followed." @synonyms "followed, followee" = ""
@@ -147,7 +156,8 @@ orbital SocialGraphOrbital {
 
   entity PublicProfile [persistent: social_public_profiles] {
     @create none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no creator of its own."
-    @read none "This program declares no identity entity, so it has no signed-in viewer to scope reads to: every visitor may read these rows."
+    @read (or (= @user.roster false) (!= @user.role "anonymous"))
+    @update none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no updater of its own."
     id : string!
     memberId : string @description "The member the profile belongs to." @synonyms "owner, member" = ""
     displayName : string @description "The name shown on the profile." @synonyms "shown name" = ""
@@ -280,7 +290,7 @@ orbital SocialGraphOrbital {
       TokensStored
         @tier "internal"
       PeerFailed {
-        error : string
+        error : string!
       }
         @tier "internal"
     }
@@ -313,7 +323,7 @@ orbital SocialGraphOrbital {
       }
       TokensStored
       PeerFailed {
-        error : string
+        error : string!
       }
     }
 
@@ -438,9 +448,9 @@ orbital SocialGraphOrbital {
         (fetch SocialPending { filter: (= (object/get @entity id) ?key), limit: 1, emit: { success: PendingLoaded, failure: ConnFailed } })
       PendingDeleted -> idle
       TokenDeleted -> idle
-      PendingStored -> idle when (= ?kind "badges")
+      PendingStored -> idle when (and (= ?kind "badges") (!= ?originKind null) (!= ?originId null))
         (emit SOCIAL_BADGES_REQUESTED { key: (as ?id CallKey), originKind: ?originKind, originId: ?originId })
-      PendingStored -> idle when (= ?kind "moderation")
+      PendingStored -> idle when (and (= ?kind "moderation") (!= ?messageId null) (!= ?content null) (!= ?badgeLabel null))
         (emit SOCIAL_MODERATION_REQUESTED { key: (as ?id CallKey), messageId: ?messageId, content: ?content, badgeLabel: ?badgeLabel })
       ConnFailed -> idle
         (emit SOCIAL_CONNECTION_FAILED { error: ?error, askKey: @entity.reqAskKey })
@@ -705,11 +715,11 @@ orbital SocialGraphOrbital {
       PendingStored {
         id : string!
         kind : string
-        originKind : string
-        originId : string
-        messageId : string
-        content : string
-        badgeLabel : string
+        originKind : string?
+        originId : string?
+        messageId : string?
+        content : string?
+        badgeLabel : string?
       }
         @tier "internal"
       PendingLoaded {
@@ -748,7 +758,7 @@ orbital SocialGraphOrbital {
         @tier "internal"
       MessagesLoaded {
         data : [SocialMessage]!
-        totalCount : number
+        totalCount : number!
       }
         @tier "internal"
       BadgeStored
@@ -850,11 +860,11 @@ orbital SocialGraphOrbital {
       PendingStored {
         id : string!
         kind : string
-        originKind : string
-        originId : string
-        messageId : string
-        content : string
-        badgeLabel : string
+        originKind : string?
+        originId : string?
+        messageId : string?
+        content : string?
+        badgeLabel : string?
       }
       PendingLoaded {
         data : [SocialPending]!
@@ -881,7 +891,7 @@ orbital SocialGraphOrbital {
       ConnReady
       MessagesLoaded {
         data : [SocialMessage]!
-        totalCount : number
+        totalCount : number!
       }
       BadgeStored
       MessageCreated {
@@ -926,6 +936,90 @@ orbital SocialGraphOrbital {
     }
   }
 
+  trait SocialInviteAccept -> Contact {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+
+      SOCIAL_ACCEPT_INVITE -> acceptLoading
+        (set @entity.reqKey ?key)
+        (set @entity.reqMember ?memberId)
+        (set @entity.reqToken ?inviteToken)
+        (fetch Contact { filter: (and (= (object/get @entity inviteToken) ?inviteToken) (= (object/get @entity status) "invited")), limit: 1, emit: { success: InviteLoaded, failure: PeopleFailed } })
+    }
+
+    state acceptLoading {
+      INIT -> idle
+      InviteLoaded -> idle when (= (array/len ?data) 0)
+        (emit SOCIAL_PEOPLE_FAILED { key: @entity.reqKey, error: "unknown-or-used-invite-token" })
+      InviteLoaded -> idle when (and (> (array/len ?data) 0) (= (object/get (array/first ?data) ownerId "") @entity.reqMember))
+        (emit SOCIAL_PEOPLE_FAILED { key: @entity.reqKey, error: "cannot-accept-own-invite" })
+      InviteLoaded -> accepting when (and (> (array/len ?data) 0) (!= (object/get (array/first ?data) ownerId "") @entity.reqMember))
+        (set @entity.reqRow (str/concat "mirror:" (object/get (array/first ?data) id "")))
+        (persist batch [["update" "Contact" (object/get (array/first ?data) id "") { contactId: @entity.reqMember, status: "active", acceptedAt: @now }] ["create" "Contact" { id: (str/concat "mirror:" (object/get (array/first ?data) id "")), ownerId: @entity.reqMember, contactId: (object/get (array/first ?data) ownerId ""), name: "", email: "", inviteToken: "", status: "active", createdAt: @now, acceptedAt: @now }]] { emit: { success: InviteAccepted, failure: PeopleFailed } })
+      PeopleFailed -> idle
+        (emit SOCIAL_PEOPLE_FAILED { key: @entity.reqKey, error: (default ?error "") })
+    }
+
+    state accepting {
+      INIT -> idle
+      InviteAccepted -> idle
+        (emit SOCIAL_ACCEPT_INVITE_RESULT { key: @entity.reqKey, contactRowId: @entity.reqRow })
+      PeopleFailed -> idle
+        (emit SOCIAL_PEOPLE_FAILED { key: @entity.reqKey, error: (default ?error "") })
+    }
+
+    emits {
+      SOCIAL_ACCEPT_INVITE_RESULT -> external {
+        key : string!
+        contactRowId : string!
+      }
+        @description "The invite was accepted: the accepting member's own contact row, which mirrors the inviter."
+        @synonyms "invite accepted, contacts linked"
+        @tier "primary"
+      SOCIAL_PEOPLE_FAILED -> external {
+        key : string!
+        error : string
+      }
+        @description "A contact, follow or profile request failed: the store failed, or the reason is unknown-or-used-invite-token, cannot-accept-own-invite, contact-not-found or cannot follow yourself."
+        @synonyms "people failure, invite refused"
+        @tier "primary"
+      InviteLoaded {
+        data : [Contact]!
+      }
+        @tier "internal"
+      InviteAccepted
+        @tier "internal"
+      PeopleFailed {
+        error : string
+      }
+        @tier "internal"
+    }
+
+    listens {
+      SOCIAL_ACCEPT_INVITE -> input {
+        memberId : string!
+        inviteToken : string!
+        key : string!
+      }
+        @description "Accept an invite as a member: both sides become active contacts. An unknown or used token answers SOCIAL_PEOPLE_FAILED."
+        @synonyms "accept invite, join contact"
+        @tier "domain"
+      InviteLoaded {
+        data : [Contact]!
+      }
+      InviteAccepted
+      PeopleFailed {
+        error : string
+      }
+    }
+
+    config {
+      stepOwner : "viewer" | "program" | "row" = program
+    }
+  }
+
   trait SocialPeople -> Contact {
     initial: idle
 
@@ -938,12 +1032,6 @@ orbital SocialGraphOrbital {
         (set @entity.reqName ?name)
         (set @entity.reqEmail (if (= ?email null) "" ?email))
         (random-bytes @config.tokenBytes { key: "social-invite-token", emit: { success: InviteTokenDrawn, failure: PeopleFailed } })
-
-      SOCIAL_ACCEPT_INVITE -> acceptLoading
-        (set @entity.reqKey ?key)
-        (set @entity.reqMember ?memberId)
-        (set @entity.reqToken ?inviteToken)
-        (fetch Contact { filter: (and (= (object/get @entity inviteToken) ?inviteToken) (= (object/get @entity status) "invited")), limit: 1, emit: { success: InviteLoaded, failure: PeopleFailed } })
 
       SOCIAL_CONTACTS -> contactsLoading
         (set @entity.reqKey ?key)
@@ -990,7 +1078,7 @@ orbital SocialGraphOrbital {
         (set @entity.reqToken ?value)
         (persist create Contact { ownerId: @entity.reqOwner, contactId: "", name: @entity.reqName, email: @entity.reqEmail, inviteToken: ?value, status: "invited", createdAt: @now } { emit: { success: ContactCreated, failure: PeopleFailed } })
       PeopleFailed -> idle
-        (emit SOCIAL_PEOPLE_FAILED { key: @entity.reqKey, error: ?error })
+        (emit SOCIAL_PEOPLE_FAILED { key: @entity.reqKey, error: (default ?error "") })
     }
 
     state inviting {
@@ -998,28 +1086,7 @@ orbital SocialGraphOrbital {
       ContactCreated -> idle
         (emit SOCIAL_INVITE_RESULT { key: @entity.reqKey, contactId: ?id, inviteToken: @entity.reqToken })
       PeopleFailed -> idle
-        (emit SOCIAL_PEOPLE_FAILED { key: @entity.reqKey, error: ?error })
-    }
-
-    state acceptLoading {
-      INIT -> idle
-      InviteLoaded -> idle when (= (array/len ?data) 0)
-        (emit SOCIAL_PEOPLE_FAILED { key: @entity.reqKey, error: "unknown-or-used-invite-token" })
-      InviteLoaded -> idle when (and (> (array/len ?data) 0) (= (object/get (array/first ?data) ownerId "") @entity.reqMember))
-        (emit SOCIAL_PEOPLE_FAILED { key: @entity.reqKey, error: "cannot-accept-own-invite" })
-      InviteLoaded -> accepting when (and (> (array/len ?data) 0) (!= (object/get (array/first ?data) ownerId "") @entity.reqMember))
-        (set @entity.reqRow (str/concat "mirror:" (object/get (array/first ?data) id "")))
-        (persist batch [["update" "Contact" (object/get (array/first ?data) id "") { contactId: @entity.reqMember, status: "active", acceptedAt: @now }] ["create" "Contact" { id: (str/concat "mirror:" (object/get (array/first ?data) id "")), ownerId: @entity.reqMember, contactId: (object/get (array/first ?data) ownerId ""), name: "", email: "", inviteToken: "", status: "active", createdAt: @now, acceptedAt: @now }]] { emit: { success: InviteAccepted, failure: PeopleFailed } })
-      PeopleFailed -> idle
-        (emit SOCIAL_PEOPLE_FAILED { key: @entity.reqKey, error: ?error })
-    }
-
-    state accepting {
-      INIT -> idle
-      InviteAccepted -> idle
-        (emit SOCIAL_ACCEPT_INVITE_RESULT { key: @entity.reqKey, contactRowId: @entity.reqRow })
-      PeopleFailed -> idle
-        (emit SOCIAL_PEOPLE_FAILED { key: @entity.reqKey, error: ?error })
+        (emit SOCIAL_PEOPLE_FAILED { key: @entity.reqKey, error: (default ?error "") })
     }
 
     state contactsLoading {
@@ -1027,7 +1094,7 @@ orbital SocialGraphOrbital {
       ContactsLoaded -> idle
         (emit SOCIAL_CONTACTS_RESULT { key: @entity.reqKey, contacts: (array/map ?data (fn c { id: (object/get @c id ""), ownerId: (object/get @c ownerId ""), contactId: (object/get @c contactId ""), name: (object/get @c name ""), email: (object/get @c email ""), status: (object/get @c status "invited"), createdAt: (object/get @c createdAt @config.epoch), acceptedAt: (object/get @c acceptedAt @config.epoch) })) })
       PeopleFailed -> idle
-        (emit SOCIAL_PEOPLE_FAILED { key: @entity.reqKey, error: ?error })
+        (emit SOCIAL_PEOPLE_FAILED { key: @entity.reqKey, error: (default ?error "") })
     }
 
     state removeLoading {
@@ -1037,7 +1104,7 @@ orbital SocialGraphOrbital {
       RemoveLoaded -> writing when (and (> (array/len ?data) 0) (= (object/get (array/first ?data) ownerId "") @entity.reqOwner))
         (persist update Contact { id: @entity.reqRow, status: "removed" } { emit: { success: ContactRemoved, failure: PeopleFailed } })
       PeopleFailed -> idle
-        (emit SOCIAL_PEOPLE_FAILED { key: @entity.reqKey, error: ?error })
+        (emit SOCIAL_PEOPLE_FAILED { key: @entity.reqKey, error: (default ?error "") })
     }
 
     state followingLoading {
@@ -1045,7 +1112,7 @@ orbital SocialGraphOrbital {
       FollowingLoaded -> idle
         (emit SOCIAL_FOLLOWING_RESULT { key: @entity.reqKey, followedIds: (array/map ?data (fn f (object/get @f followedId ""))) })
       PeopleFailed -> idle
-        (emit SOCIAL_PEOPLE_FAILED { key: @entity.reqKey, error: ?error })
+        (emit SOCIAL_PEOPLE_FAILED { key: @entity.reqKey, error: (default ?error "") })
     }
 
     state followersLoading {
@@ -1053,7 +1120,7 @@ orbital SocialGraphOrbital {
       FollowersLoaded -> idle
         (emit SOCIAL_FOLLOWERS_RESULT { key: @entity.reqKey, followerIds: (array/map ?data (fn f (object/get @f followerId ""))) })
       PeopleFailed -> idle
-        (emit SOCIAL_PEOPLE_FAILED { key: @entity.reqKey, error: ?error })
+        (emit SOCIAL_PEOPLE_FAILED { key: @entity.reqKey, error: (default ?error "") })
     }
 
     state profilesLoading {
@@ -1061,7 +1128,7 @@ orbital SocialGraphOrbital {
       ProfilesLoaded -> idle
         (emit SOCIAL_PROFILES_RESULT { key: @entity.reqKey, profiles: (array/take (array/map (array/filter ?data (fn p (or (= @entity.reqSearch "") (str/includes (str/lower (object/get @p displayName "")) @entity.reqSearch) (str/includes (str/lower (object/get @p bio "")) @entity.reqSearch)))) (fn p { memberId: (object/get @p memberId ""), displayName: (object/get @p displayName ""), bio: (object/get @p bio ""), updatedAt: (object/get @p updatedAt @config.epoch) })) @entity.reqLimit) })
       PeopleFailed -> idle
-        (emit SOCIAL_PEOPLE_FAILED { key: @entity.reqKey, error: ?error })
+        (emit SOCIAL_PEOPLE_FAILED { key: @entity.reqKey, error: (default ?error "") })
     }
 
     state writing {
@@ -1075,7 +1142,7 @@ orbital SocialGraphOrbital {
       ContactRemoved -> idle
         (emit SOCIAL_REMOVE_CONTACT_RESULT { key: @entity.reqKey })
       PeopleFailed -> idle
-        (emit SOCIAL_PEOPLE_FAILED { key: @entity.reqKey, error: ?error })
+        (emit SOCIAL_PEOPLE_FAILED { key: @entity.reqKey, error: (default ?error "") })
     }
 
     emits {
@@ -1086,13 +1153,6 @@ orbital SocialGraphOrbital {
       }
         @description "An invited contact was stored: its row id and the one-use token that accepts the invite."
         @synonyms "invite created, contact invited"
-        @tier "primary"
-      SOCIAL_ACCEPT_INVITE_RESULT -> external {
-        key : string!
-        contactRowId : string!
-      }
-        @description "The invite was accepted: the accepting member's own contact row, which mirrors the inviter."
-        @synonyms "invite accepted, contacts linked"
         @tier "primary"
       SOCIAL_CONTACTS_RESULT -> external {
         key : string!
@@ -1161,12 +1221,6 @@ orbital SocialGraphOrbital {
         id : string!
       }
         @tier "internal"
-      InviteLoaded {
-        data : [Contact]!
-      }
-        @tier "internal"
-      InviteAccepted
-        @tier "internal"
       ContactsLoaded {
         data : [Contact]!
       }
@@ -1210,14 +1264,6 @@ orbital SocialGraphOrbital {
       }
         @description "Add an invited contact for the owner and answer SOCIAL_INVITE_RESULT with a fresh invite token."
         @synonyms "invite contact, add contact"
-        @tier "domain"
-      SOCIAL_ACCEPT_INVITE -> input {
-        memberId : string!
-        inviteToken : string!
-        key : string!
-      }
-        @description "Accept an invite as a member: both sides become active contacts. An unknown or used token answers SOCIAL_PEOPLE_FAILED."
-        @synonyms "accept invite, join contact"
         @tier "domain"
       SOCIAL_CONTACTS -> input {
         ownerId : string!
@@ -1288,10 +1334,6 @@ orbital SocialGraphOrbital {
       ContactCreated {
         id : string!
       }
-      InviteLoaded {
-        data : [Contact]!
-      }
-      InviteAccepted
       ContactsLoaded {
         data : [Contact]!
       }
@@ -1333,5 +1375,5 @@ orbital SocialGraphOrbital {
     }
   }
 
-  page boot as SocialGraphStart -> SocialPresence, SocialConnections, SocialPeople
+  page boot as SocialGraphStart -> SocialPresence, SocialConnections, SocialPeople, SocialInviteAccept
 }

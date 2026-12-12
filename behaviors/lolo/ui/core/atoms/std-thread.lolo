@@ -12,14 +12,19 @@ orbital ThreadPostOrbital {
   ;; Forward relation: array of child ThreadPost IDs whose parentId === this.id.
   ;; Lowers to `type: "relation", cardinality: "many"` (orbital-lolo lower.rs).
   ;; @rebindable rewrites the target to the rebound entity in variant atoms.
-  ;; `(fetch ThreadPost { include: ["replies"] })` triggers @almadar/runtime's
-  ;; populateRelations to hydrate each ID into the full row inline so the
-  ;; variant's bodyContent can render `@reply.authorName` etc. without
-  ;; per-reply lookups.
+  ;; With config.relationsIncluded the loaded posts pass through a composed
+  ;; std-relation-include (foreignKeyField replies) so each ID is attached as
+  ;; the full row and the variant's bodyContent can render `@reply.authorName`.
   ;; Master-detail focus: SELECT sets this to the clicked row so split-pane
   ;; variants (email-threaded) can bind @entity.focusedRow.<field> in their
   ;; detail pane. Unused by list/bubble variants.
+    type IncludeRows = Event { rows : [ThreadPost]! } "The fetched rows, handed to the relation includes the app composes (std-relation-include)."
+
+    type RowsIncluded = Event { rows : [ThreadPost]! } "The fetched rows with their related rows attached; the last include of the chain answers it."
+
     type ThreadPostLoaded = Event { data : [ThreadPost]!, totalCount : number! } "Fired when the thread-post collection finishes loading"
+
+    type ThreadPostLoadedFetched = Event { data : [ThreadPost]!, totalCount : number! } "Internal: the rows as the store read them, before any relation is attached."
 
     type ThreadPostLoadFailed = Event { error : string, code : string } "Fired when the thread-post collection fails to load"
 
@@ -37,9 +42,10 @@ orbital ThreadPostOrbital {
 
     type SetThreadRoot = Event { rootId : string! } "Fired to scope every ThreadPost fetch, and new-reply threadRootId stamping, to the descendants of one document root"
 
-    type ThreadPostRow = { id : string!, parentId : string?, threadRootId : string, authorId : string, authorName : string, content : string, createdAt : string, voteCount : number, replyCount : number }
+    type ThreadPostRow = { id : string!, parentId : string?, threadRootId : string, authorId : string, authorName : string?, content : string, createdAt : instant, voteCount : number, replyCount : number, replies : [ThreadPostRow] }
 
   entity ThreadPost [persistent: threadposts] {
+    fetchedTotal : number @intrinsic @description "Scratch: the unsliced total of the rows being passed through the relation includes." = 0
     @read (or (= @user.roster false) (and (= @user.permissions null) (!= @user.role "anonymous")) (array/includes (default @user.permissions []) "comments:view"))
     @create (or (= @user.roster false) (and (= @user.permissions null) (!= @user.role "anonymous")) (array/includes (default @user.permissions []) "comments:create"))
     @update (or (= @user.roster false) (and (= @user.permissions null) (!= @user.role "anonymous")) (array/includes (default @user.permissions []) "comments:edit"))
@@ -49,16 +55,16 @@ orbital ThreadPostOrbital {
     threadRootId : string! @description "Identifier of the top-level thread this post belongs to." @synonyms "rootId, topLevelId, parentThreadId" @mock "ThreadPost Id 1, ThreadPost Id 1, ThreadPost Id 3, ThreadPost Id 3, ThreadPost Id 3, ThreadPost Id 6"
     taskId : string? @description "Identifier of the task this post is a comment on; none when the thread root is not a task." @synonyms "task, commented task, task link" = null
     authorId : string! @description "Unique identifier for the post's author." @synonyms "user id, creator id, author" @mock "Person Id 1, Person Id 2, Person Id 3, Person Id 4, Person Id 5, Person Id 6"
-    authorName : string! @description "The name of the post's author." @synonyms "author, username, poster" @mock "Maja Kovač, Luka Novak, Tina Horvat, Jure Zupan, Nina Petek, Matej Kranjc"
+    authorName : string? @description "The name of the post's author." @synonyms "author, username, poster" @mock "Maja Kovač, Luka Novak, Tina Horvat, Jure Zupan, Nina Petek, Matej Kranjc"
     authorAvatarUrl : string @description "Picture URL of the post's author, stamped when the post is created; blank shows the author's initials." @synonyms "author picture, author photo, avatar" = ""
     content : string! @description "The main text content of the post." @synonyms "text, message, body" @mock "Can we move the review to Thursday?, Looks good to me. Sending it on., I attached the updated layout., Waiting on the client for the final copy., Thanks, I will pick this up in the morning., Approved on our side."
-    createdAt : string
+    createdAt : instant
     voteCount : number @description "The number of votes associated with this item." @synonyms "votes, rating, score" = 0
     replyCount : number @description "The number of replies to this post." @synonyms "count, number of replies, child posts" = 0
     replies : [ThreadPost] @description "A list of child ThreadPost entities." @synonyms "children, descendants, sub-posts"
     focusedRow : ThreadPostRow @intrinsic @description "The currently selected or active row within the thread." @synonyms "selection, active, current"
     replyDraft : string @intrinsic @description "Reply text being composed." = ""
-    replyParentId : string @intrinsic @description "Post the reply being composed answers." = ""
+    replyParentId : string? @intrinsic @description "Post the reply being composed answers." = ""
     replyRootId : string @intrinsic @description "Thread root the reply being composed belongs to." = ""
     lastReplyId : string @intrinsic @description "Reply just created, added to its parent post's replies." = ""
     threadPage : number @intrinsic @description "The page the list shows." = 1
@@ -71,13 +77,19 @@ orbital ThreadPostOrbital {
       INIT -> loading
         (set @entity.threadPage 1)
         (fetch ThreadPost {
-          emit: { failure: ThreadPostLoadFailed, success: ThreadPostLoaded }
+          emit: { failure: ThreadPostLoadFailed, success: ThreadPostLoadedFetched }
           filter: (and (or (= (default @entity.replyRootId @config.threadRootId) "") (= (object/get @entity threadRootId) (default @entity.replyRootId @config.threadRootId))) (= (default (object/get @entity parentId) "") ""))
-          include: (replies)
           limit: @config.pageSize
           offset: 0
         })
         (render-ui main { type: skeleton, variant: list, rows: 6 })
+      ThreadPostLoadedFetched -> loading when @config.relationsIncluded
+        (set @entity.fetchedTotal (default ?totalCount 0))
+        (emit IncludeRows { rows: ?data })
+      ThreadPostLoadedFetched -> loading
+        (emit ThreadPostLoaded { data: ?data, totalCount: (default ?totalCount 0) })
+      RowsIncluded -> loading when @config.relationsIncluded
+        (emit ThreadPostLoaded { data: ?rows, totalCount: @entity.fetchedTotal })
       ThreadPostLoaded -> browsing when (> ?totalCount @config.pageSize)
         (render-ui main <Stack direction={vertical} gap={md}>
           {@config.bodyContent}
@@ -97,9 +109,8 @@ orbital ThreadPostOrbital {
         (set @entity.replyRootId ?rootId)
         (set @entity.threadPage 1)
         (fetch ThreadPost {
-          emit: { failure: ThreadPostLoadFailed, success: ThreadPostLoaded }
+          emit: { failure: ThreadPostLoadFailed, success: ThreadPostLoadedFetched }
           filter: (and (or (= ?rootId "") (= (object/get @entity threadRootId) ?rootId)) (= (default (object/get @entity parentId) "") ""))
-          include: (replies)
           limit: @config.pageSize
           offset: 0
         })
@@ -110,22 +121,27 @@ orbital ThreadPostOrbital {
       REFETCH_PAGE -> loading
         (set @entity.threadPage ?page)
         (fetch ThreadPost {
-          emit: { failure: ThreadPostLoadFailed, success: ThreadPostLoaded }
+          emit: { failure: ThreadPostLoadFailed, success: ThreadPostLoadedFetched }
           filter: (and (or (= (default @entity.replyRootId @config.threadRootId) "") (= (object/get @entity threadRootId) (default @entity.replyRootId @config.threadRootId))) (= (default (object/get @entity parentId) "") ""))
-          include: (replies)
           limit: @config.pageSize
           offset: (* (- ?page 1) @config.pageSize)
         })
       INIT -> loading
         (set @entity.threadPage 1)
         (fetch ThreadPost {
-          emit: { failure: ThreadPostLoadFailed, success: ThreadPostLoaded }
+          emit: { failure: ThreadPostLoadFailed, success: ThreadPostLoadedFetched }
           filter: (and (or (= (default @entity.replyRootId @config.threadRootId) "") (= (object/get @entity threadRootId) (default @entity.replyRootId @config.threadRootId))) (= (default (object/get @entity parentId) "") ""))
-          include: (replies)
           limit: @config.pageSize
           offset: 0
         })
         (render-ui main { type: skeleton, variant: list, rows: 6 })
+      ThreadPostLoadedFetched -> browsing when @config.relationsIncluded
+        (set @entity.fetchedTotal (default ?totalCount 0))
+        (emit IncludeRows { rows: ?data })
+      ThreadPostLoadedFetched -> browsing
+        (emit ThreadPostLoaded { data: ?data, totalCount: (default ?totalCount 0) })
+      RowsIncluded -> browsing when @config.relationsIncluded
+        (emit ThreadPostLoaded { data: ?rows, totalCount: @entity.fetchedTotal })
       ThreadPostLoaded -> browsing when (> ?totalCount @config.pageSize)
         (render-ui main <Stack direction={vertical} gap={md}>
           {@config.bodyContent}
@@ -153,7 +169,7 @@ orbital ThreadPostOrbital {
         })
       ;; Reply with no text yet (e.g. an email "Reply" button) opens the composer.
       REPLY -> replying when (= (default ?content "") "")
-        (set @entity.replyParentId (default ?parentNodeId ?parentId))
+        (set @entity.replyParentId (default (default ?parentNodeId ?parentId) ""))
         (render-ui main {
           children: [{
             content: (i18n/t "writeReply")
@@ -202,14 +218,14 @@ orbital ThreadPostOrbital {
           id: ?parentId
           emit: { failure: ReplyParentLoadFailed, success: ReplyParentLoaded }
         })
+        (render-ui main { type: skeleton, variant: list, rows: 6 })
       ThreadPostCreated -> browsing when (= (default ?parentId "") "")
         (set @entity.replyDraft "")
         (set @entity.replyParentId "")
         (set @entity.threadPage 1)
         (fetch ThreadPost {
-          emit: { failure: ThreadPostLoadFailed, success: ThreadPostLoaded }
+          emit: { failure: ThreadPostLoadFailed, success: ThreadPostLoadedFetched }
           filter: (and (or (= ?threadRootId "") (= (object/get @entity threadRootId) ?threadRootId)) (= (default (object/get @entity parentId) "") ""))
-          include: (replies)
           limit: @config.pageSize
           offset: 0
         })
@@ -226,18 +242,16 @@ orbital ThreadPostOrbital {
         (notify error (if (validate/required ?error) (str/concat (i18n/t "couldntAttachReply") " — " ?error) (i18n/t "couldntAttachReply")))
         (set @entity.threadPage 1)
         (fetch ThreadPost {
-          emit: { failure: ThreadPostLoadFailed, success: ThreadPostLoaded }
+          emit: { failure: ThreadPostLoadFailed, success: ThreadPostLoadedFetched }
           filter: (and (or (= (default @entity.replyRootId @config.threadRootId) "") (= (object/get @entity threadRootId) (default @entity.replyRootId @config.threadRootId))) (= (default (object/get @entity parentId) "") ""))
-          include: (replies)
           limit: @config.pageSize
           offset: 0
         })
       ReplyParentUpdated -> browsing
         (set @entity.threadPage 1)
         (fetch ThreadPost {
-          emit: { failure: ThreadPostLoadFailed, success: ThreadPostLoaded }
+          emit: { failure: ThreadPostLoadFailed, success: ThreadPostLoadedFetched }
           filter: (and (or (= ?threadRootId "") (= (object/get @entity threadRootId) ?threadRootId)) (= (default (object/get @entity parentId) "") ""))
-          include: (replies)
           limit: @config.pageSize
           offset: 0
         })
@@ -248,9 +262,8 @@ orbital ThreadPostOrbital {
         (set @entity.focusedRow ?row)
         (set @entity.threadPage 1)
         (fetch ThreadPost {
-          emit: { failure: ThreadPostLoadFailed, success: ThreadPostLoaded }
+          emit: { failure: ThreadPostLoadFailed, success: ThreadPostLoadedFetched }
           filter: (and (or (= ?row.threadRootId "") (= (object/get @entity threadRootId) ?row.threadRootId)) (= (default (object/get @entity parentId) "") ""))
-          include: (replies)
           limit: @config.pageSize
           offset: 0
         })
@@ -277,9 +290,8 @@ orbital ThreadPostOrbital {
         (set @entity.replyParentId "")
         (set @entity.threadPage 1)
         (fetch ThreadPost {
-          emit: { failure: ThreadPostLoadFailed, success: ThreadPostLoaded }
+          emit: { failure: ThreadPostLoadFailed, success: ThreadPostLoadedFetched }
           filter: (and (or (= (default @entity.replyRootId @config.threadRootId) "") (= (object/get @entity threadRootId) (default @entity.replyRootId @config.threadRootId))) (= (default (object/get @entity parentId) "") ""))
-          include: (replies)
           limit: @config.pageSize
           offset: 0
         })
@@ -304,9 +316,8 @@ orbital ThreadPostOrbital {
         (set @entity.replyRootId ?rootId)
         (set @entity.threadPage 1)
         (fetch ThreadPost {
-          emit: { failure: ThreadPostLoadFailed, success: ThreadPostLoaded }
+          emit: { failure: ThreadPostLoadFailed, success: ThreadPostLoadedFetched }
           filter: (and (or (= ?rootId "") (= (object/get @entity threadRootId) ?rootId)) (= (default (object/get @entity parentId) "") ""))
-          include: (replies)
           limit: @config.pageSize
           offset: 0
         })
@@ -317,9 +328,8 @@ orbital ThreadPostOrbital {
       INIT -> loading
         (set @entity.threadPage 1)
         (fetch ThreadPost {
-          emit: { failure: ThreadPostLoadFailed, success: ThreadPostLoaded }
+          emit: { failure: ThreadPostLoadFailed, success: ThreadPostLoadedFetched }
           filter: (and (or (= (default @entity.replyRootId @config.threadRootId) "") (= (object/get @entity threadRootId) (default @entity.replyRootId @config.threadRootId))) (= (default (object/get @entity parentId) "") ""))
-          include: (replies)
           limit: @config.pageSize
           offset: 0
         })
@@ -344,9 +354,8 @@ orbital ThreadPostOrbital {
         (set @entity.replyParentId "")
         (set @entity.threadPage 1)
         (fetch ThreadPost {
-          emit: { failure: ThreadPostLoadFailed, success: ThreadPostLoaded }
+          emit: { failure: ThreadPostLoadFailed, success: ThreadPostLoadedFetched }
           filter: (and (or (= (default @entity.replyRootId @config.threadRootId) "") (= (object/get @entity threadRootId) (default @entity.replyRootId @config.threadRootId))) (= (default (object/get @entity parentId) "") ""))
-          include: (replies)
           limit: @config.pageSize
           offset: 0
         })
@@ -361,14 +370,14 @@ orbital ThreadPostOrbital {
           id: ?parentId
           emit: { failure: ReplyParentLoadFailed, success: ReplyParentLoaded }
         })
+        (render-ui main { type: skeleton, variant: list, rows: 6 })
       ThreadPostCreated -> browsing when (= (default ?parentId "") "")
         (set @entity.replyDraft "")
         (set @entity.replyParentId "")
         (set @entity.threadPage 1)
         (fetch ThreadPost {
-          emit: { failure: ThreadPostLoadFailed, success: ThreadPostLoaded }
+          emit: { failure: ThreadPostLoadFailed, success: ThreadPostLoadedFetched }
           filter: (and (or (= ?threadRootId "") (= (object/get @entity threadRootId) ?threadRootId)) (= (default (object/get @entity parentId) "") ""))
-          include: (replies)
           limit: @config.pageSize
           offset: 0
         })
@@ -383,9 +392,8 @@ orbital ThreadPostOrbital {
         (set @entity.replyRootId ?rootId)
         (set @entity.threadPage 1)
         (fetch ThreadPost {
-          emit: { failure: ThreadPostLoadFailed, success: ThreadPostLoaded }
+          emit: { failure: ThreadPostLoadFailed, success: ThreadPostLoadedFetched }
           filter: (and (or (= ?rootId "") (= (object/get @entity threadRootId) ?rootId)) (= (default (object/get @entity parentId) "") ""))
-          include: (replies)
           limit: @config.pageSize
           offset: 0
         })
@@ -396,9 +404,8 @@ orbital ThreadPostOrbital {
       INIT -> loading
         (set @entity.threadPage 1)
         (fetch ThreadPost {
-          emit: { failure: ThreadPostLoadFailed, success: ThreadPostLoaded }
+          emit: { failure: ThreadPostLoadFailed, success: ThreadPostLoadedFetched }
           filter: (and (or (= (default @entity.replyRootId @config.threadRootId) "") (= (object/get @entity threadRootId) (default @entity.replyRootId @config.threadRootId))) (= (default (object/get @entity parentId) "") ""))
-          include: (replies)
           limit: @config.pageSize
           offset: 0
         })
@@ -407,9 +414,8 @@ orbital ThreadPostOrbital {
         (set @entity.replyRootId ?rootId)
         (set @entity.threadPage 1)
         (fetch ThreadPost {
-          emit: { failure: ThreadPostLoadFailed, success: ThreadPostLoaded }
+          emit: { failure: ThreadPostLoadFailed, success: ThreadPostLoadedFetched }
           filter: (and (or (= ?rootId "") (= (object/get @entity threadRootId) ?rootId)) (= (default (object/get @entity parentId) "") ""))
-          include: (replies)
           limit: @config.pageSize
           offset: 0
         })
@@ -417,6 +423,13 @@ orbital ThreadPostOrbital {
     }
 
     emits {
+      IncludeRows -> external {
+        rows : [ThreadPost]!
+      }
+      ThreadPostLoadedFetched {
+        data : [ThreadPost]!
+        totalCount : number!
+      }
       SELECT -> external {
         id : string
         row : ThreadPostRow!
@@ -484,6 +497,13 @@ orbital ThreadPostOrbital {
     }
 
     listens {
+      RowsIncluded {
+        rows : [ThreadPost]!
+      }
+      ThreadPostLoadedFetched {
+        data : [ThreadPost]!
+        totalCount : number!
+      }
       REFETCH_PAGE {
         page : number!
       }
@@ -563,6 +583,11 @@ orbital ThreadPostOrbital {
     }
 
     config {
+      relationsIncluded : boolean = false
+        @label "Do the loaded posts pass through relation includes?"
+        @description "false paints the posts as the store read them, each carrying its replies as ids. true hands every load to IncludeRows { rows } and paints what RowsIncluded { rows } answers. Wire it in the app: compose std-relation-include's RelationInclude trait on ThreadPost with relatedEntity ThreadPost, foreignKeyField replies, attachAs replies, toMany true and listens { *.IncludeRows -> IncludeRows }, and route its RowsIncluded back to this trait, so the replies reach the post as rows. The kernel attaches no relation on its own."
+        @synonyms "relation hydration, populate replies, nested replies"
+        @tier "internal"
       pageSize : number = 20
         @label "How many thread post rows to fetch per page?"
         @description "Thread post rows fetched from the server per page request; the list's own pager loads later pages through REFETCH_PAGE."
@@ -680,7 +705,7 @@ orbital ThreadPostOrbital {
     }
   }
 
-  trait ThreadReplyGate = RoleGate.traits.RoleGate [optimistic] {
+  trait ThreadReplyGate = RoleGate.traits.RoleGate {
     config {
       roles: @config.replyRoles
       viewerRole: @config.viewerRole

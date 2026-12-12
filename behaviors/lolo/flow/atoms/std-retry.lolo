@@ -12,7 +12,7 @@ orbital RetryOrbital {
     dueAt : instant? @description "The instant at which the next attempt starts; null when none is scheduled." = null
   }
 
-  trait Retry -> @rebindable RetryRun [optimistic] {
+  trait Retry -> @rebindable RetryRun {
     initial: idle
 
     state idle {
@@ -86,7 +86,7 @@ orbital RetryOrbital {
         key : CallKey!
         attempt : number!
         delayMs : number!
-        error : string
+        error : string?
       }
         @description "An attempt failed and another is scheduled after delayMs."
         @synonyms "backing off, will retry"
@@ -101,7 +101,7 @@ orbital RetryOrbital {
       GAVE_UP -> external {
         key : CallKey!
         attempts : number!
-        error : string
+        error : string?
       }
         @description "The last allowed attempt failed."
         @synonyms "exhausted, failed for good"

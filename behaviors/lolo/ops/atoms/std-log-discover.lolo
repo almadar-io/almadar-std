@@ -1,7 +1,6 @@
 app std-log-discover [
   version: "1.0.0",
   net: { "127.0.0.1:8088": [tcp], "127.0.0.1:4790": [tcp] },
-  env: ["HOME"],
   fs: { env HOME: ".almadar/rows/**": [read, write, remove, create], env HOME: ".almadar/rows/": [create] },
   description: "std-log-discover — Discover over the logs of several boxes, each answering std-log-search's log-search hook: the local box (127.0.0.1:8088), this Mac's launchpad (127.0.0.1:4790) and, when its host is set, the remote box, each read by its own std-http-client whose credential knob puts the box's fleet key in the x-fleet-key header (the program never holds it). A search is a lolo predicate over @line (time, level, namespace, message, app, release, box, data), a time window (a preset of the last 15 minutes, hour, day or week, or the range a histogram bar narrows it to) and the levels to read. Run starts a job on every box, one after another (the boxes' clients share one call frame), then polls them, waiting pollMs between rounds on the composed std-delay, until each is done or failed; the board then shows each box's status, the total, a histogram whose bars sum every box's counts over the window (a click on a bar narrows the window to it and runs again), the top values of level, namespace, app, release and box with their counts (a click adds `(= @line.<field> \"<value>\")` to the query with and, and runs), and the newest hitsShown kept lines of all boxes, newest first, each opening to its whole JSON; Load older runs the same search for the window up to the oldest line shown and appends what it finds. Live tail runs the search again tailMs after each run ends, over the preset window ending now, until it is turned off. Saves keep a search (name, query, preset, levels) as a LogSavedSearch row in the LogSavedRows store, a std-row-store-file under $HOME/.almadar/rows/, so they survive a restart; a saved search opens and runs by name (LD_OPEN_SAVED, which a composer's route can send for a link) and can be deleted."
 ]
@@ -45,7 +44,9 @@ orbital LogDiscoverOrbital {
 
   entity LogSavedSearch [persistent: log_saved_searches, store: LogSavedRows] {
     @create none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no creator of its own."
-    @read none "This atom declares no identity entity, so it has no signed-in viewer to scope reads to; the composing program gates its pages (the launchpad requires sign-in)."
+    @update none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no updater of its own."
+    @delete none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no deleter of its own."
+    @read (or (= @user.roster false) (!= @user.role "anonymous"))
     id : string!
     name : string!
     query : string!
@@ -288,18 +289,18 @@ orbital LogDiscoverOrbital {
     }
 
     listens {
-      LD_RUN -> input { query : string!  preset : "15m" | "1h" | "24h" | "7d"!  levels : [string]!  from : instant?  to : instant?  append : boolean! }
+      LD_RUN { query : string!  preset : "15m" | "1h" | "24h" | "7d"!  levels : [string]!  from : instant?  to : instant?  append : boolean! }
         @description "Run a search: a lolo predicate over @line, the preset window ending now (or from..to), the levels read."
         @synonyms "search logs, run log query, discover"
-      LD_TAIL -> input { on : boolean! }
+      LD_TAIL { on : boolean! }
         @description "Turn live tail on or off."
-      LD_SAVE -> input { name : string! }
+      LD_SAVE { name : string! }
         @description "Save the current search under a name."
-      LD_OPEN_SAVED -> input { name : string! }
+      LD_OPEN_SAVED { name : string! }
         @description "Open and run a saved search by name."
-      LD_DELETE_SAVED -> input { name : string! }
+      LD_DELETE_SAVED { name : string! }
         @description "Delete a saved search."
-      LD_LIST_SAVED -> input { }
+      LD_LIST_SAVED { }
         @description "List the saved searches."
       LogDiscover.LD_RUN_SELF -> LD_RUN
       LogDiscoverView.LD_RUN -> LD_RUN

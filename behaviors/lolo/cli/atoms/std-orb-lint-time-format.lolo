@@ -1,0 +1,155 @@
+app std-orb-lint-time-format [
+  version: "1.0.0",
+  inbound: ["cli-lint-time-format"],
+  env: ["PATH"],
+  exec: [exe],
+  fs: { cwd: "**": [read], "/**": [read], "~/.orb/node_modules/**": [read] },
+  description: "std-orb-lint-time-format — the `orb lint time-format <file>` command (G-CROSS-1008). A `time/format` call whose pattern is a string literal is read against the pattern language the kernel's evaluator speaks (YYYY, YY, MMMM, MMM, MM, M, DD, D, dddd, ddd, HH, H, mm, m, ss and s, scanned left to right, longest first). Every other ASCII letter is copied to the output as itself, except `T` and `Z`, the ISO 8601 date-time letters the evaluator's own date-time text uses; so `yyyy-MM-dd` (the letters of another pattern language) formats as `yyyy-12-dd`. Each such pattern is a warning ORB_OP_TIME_FORMAT_UNKNOWN_LETTERS naming the letters and the call's path; a pattern that is not a literal (a binding, a config knob) is not read. The calls come from std-orb-lint-input's LINT_SITES (`time/format` is one of its indexed heads). Clean answers `lint time-format: clean` (status 200, exit 0); warnings fail the run like errors (status 500, exit 1). Anything but one file argument is the usage (status 400, exit 2); an unreadable or unlowerable file is status 500."
+]
+uses Spec from "almadar-std/lint-time-format"
+type OrbCommandArgs = { argv : [string]!, cwd : string! }
+type OrbFinding = { code : string!, path : string!, message : string!, suggestion : string!, severity : "warning" | "error", validValues : [string], entity : string, field : string }
+type SiteVal = string | number | boolean | [SiteVal?] | Map string SiteVal?
+type SiteHit = { path : string, node : SiteVal?, at : number }
+type TfProgram = { name : string }
+type LintCodeDecl = { code : string!, category : string!, description : string! }
+type LintTimeFormatCodes = { lintIndexMissing : LintCodeDecl , opTimeFormatUnknownLetters : LintCodeDecl }
+
+orbital OrbLintTimeFormatOrbital {
+  uses Input from "std/behaviors/std-orb-lint-input"
+
+  entity OrbLintTimeFormatRun [runtime] {
+    sCalls : Map string [SiteHit] = {}
+    sitesHeard : boolean = false
+    sitesScope : string = ""
+    id : string!
+    scope : string = ""
+    findings : [OrbFinding] = []
+  }
+
+  trait OrbLintTimeFormat -> OrbLintTimeFormatRun {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      SITES_HEARD -> ready
+        (set @entity.sCalls @payload.calls)
+        (set @entity.sitesHeard true)
+        (set @entity.sitesScope @payload.scope)
+      LINT_INPUT -> ready
+        (set @entity.scope @payload.scope)
+        (set @entity.findings (if (and @entity.sitesHeard (= @entity.sitesScope @payload.scope))
+          (array/flatten (array/map (object/get @entity.sCalls "time/format" []) (fn c
+            (let ((n (object/get @c "node" null)))
+              (if (and (validate/array @n) (>= (array/len @n) 3) (validate/string (array/nth @n 2)) (not (str/startsWith (array/nth @n 2) (quote "@"))))
+                (let ((p : string (default (as (array/nth @n 2) string) "")))
+                  (let ((letters (array/unique (array/map (str/find-pattern (str/replace-pattern @p "YYYY|MMMM|dddd|MMM|ddd|YY|MM|DD|HH|mm|ss|M|D|H|m|s" "_") "[A-SU-Ya-z]") (fn m (object/get @m "text"))))))
+                    (if (= (array/len @letters) 0) []
+                      [{ code: @config.codes.opTimeFormatUnknownLetters.code, path: (object/get @c "path" ""), message: (str/concat "time/format pattern \"" @p "\" holds the letter(s) " (str/join @letters ", ") ", which are not tokens of the pattern language, so they are copied to the output as themselves"), suggestion: "Write the pattern with the tokens YYYY YY MMMM MMM MM M DD D dddd ddd HH H mm m ss s (for example YYYY-MM-DD).", severity: "warning" }])))
+                [])))))
+[{ code: @config.codes.lintIndexMissing.code, path: "", message: "the lint input arrived without LINT_SITES, so this rule cannot check the program", suggestion: "std-orb-lint-input sends LINT_SITES before LINT_INPUT; this rule did not hear it", severity: "error" }]))
+        (set @entity.sitesHeard false)
+        (emit LINT_FINISH { })
+      LINT_FINISH -> ready
+        (emit LINT_FOUND { rule: "time-format", scope: @entity.scope, findings: @entity.findings })
+    }
+
+    emits {
+      LINT_FOUND -> external { rule : string!  scope : string!  findings : [OrbFinding]! }
+        @description "This rule's findings for the file, offered to the lint-all umbrella."
+        @tier "internal"
+      LINT_FINISH { }
+        @description "Internal: answer with the verdict."
+        @tier "internal"
+    }
+
+    listens {
+      LINT_INPUT { file : string!  raw : string!  latin : boolean!  program : TfProgram!  scope : string! }
+        @description "The lint input: the file read, its language decided and the program lowered."
+      OrbLintInput.LINT_INPUT -> LINT_INPUT
+      SITES_HEARD { scope : string!  guardHeads : Map string [string]!  guardRoots : Map string [string]!  calls : Map string [SiteHit]!  trait : [SiteHit]!  entity : [SiteHit]! }
+        @description "std-orb-lint-input's LINT_SITES: guard heads and roots, the call hits by head and the @trait. and @entity. leaves."
+      OrbLintInput.LINT_SITES -> SITES_HEARD
+    }
+    config {
+      codes : LintTimeFormatCodes = { lintIndexMissing: { code: "ORB_LINT_INDEX_MISSING", category: "lint", description: "The lint input arrived without a shared program fact the rule reads (the structural index, sites, units, embeds or entities), so the rule cannot check the program" }, opTimeFormatUnknownLetters: { code: "ORB_OP_TIME_FORMAT_UNKNOWN_LETTERS", category: "operator", description: "A time/format literal pattern holds a letter that is not a token of the pattern language (and not the ISO letters T and Z), so the letter is copied to the output as itself" } }
+        @label "Emitted codes"
+        @description "The finding codes this rule emits, with their category and meaning; the registry is generated from this declaration."
+    }
+
+  }
+
+  trait OrbLintTimeFormatCli -> OrbLintTimeFormatRun [client] {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      LINT_CALLED -> ready when (let ((a (json/parse @payload.rawBody OrbCommandArgs))) (or (= @a null) (!= (array/len (object/get @a "argv")) 1)))
+        (emit LINT_ANSWERED { status: 400, body: "usage: orb lint time-format <file>" })
+      LINT_CALLED -> waiting when (let ((a (json/parse @payload.rawBody OrbCommandArgs))) (and (!= @a null) (= (array/len (object/get @a "argv")) 1)))
+        (let ((a (json/parse @payload.rawBody OrbCommandArgs))) (if (= @a null) (emit LINT_ANSWERED { status: 400, body: "usage: orb lint time-format <file>" }) (let ((f (array/first (object/get @a "argv")))) (if (= @f null) (emit LINT_ANSWERED { status: 400, body: "usage: orb lint time-format <file>" }) (emit LINT_REQUEST { file: @f })))))
+    }
+
+    state waiting {
+      INIT -> waiting
+      LINT_FOUND -> ready when (and (= @payload.rule "time-format") (= (array/len @payload.findings) 0))
+        (emit LINT_ANSWERED { status: 200, body: "lint time-format: clean" })
+      LINT_FOUND -> ready when (and (= @payload.rule "time-format") (> (array/len @payload.findings) 0))
+        (emit LINT_ANSWERED { status: 500, body: (str/join (array/map @payload.findings (fn x (str/concat "[" (object/get @x "code") "] " (object/get @x "path") ": " (object/get @x "message") (if (= (object/get @x "suggestion") "") "" (str/concat "\n  suggestion: " (object/get @x "suggestion")))))) "\n") })
+      LINT_INPUT_UNREAD -> ready
+        (emit LINT_ANSWERED { status: 500, body: "lint time-format: the file could not be read or lowered" })
+    }
+
+    emits {
+      LINT_ANSWERED -> internal {
+        status : number!
+        body : string!
+      }
+        @description "Internal: the command's answer, which the cli hook prints."
+        @tier "internal"
+      LINT_REQUEST -> external { file : string! }
+        @description "Ask the lint input to read and lower this file."
+        @tier "internal"
+      LINT_FOUND -> external { rule : string!  scope : string!  findings : [OrbFinding]! }
+        @description "The rule trait's findings for the file."
+        @tier "internal"
+      LINT_INPUT_UNREAD -> external { file : string! }
+        @description "The lint input could not read or lower the file."
+        @tier "internal"
+    }
+
+    listens {
+      LINT_CALLED -> inbound "cli-lint-time-format" answers LINT_ANSWERED {
+        headers : Map string string
+        rawBody : string!
+      }
+        @description "Run `orb lint time-format` with its arguments and working directory."
+        @synonyms "orb lint time-format"
+      OrbLintTimeFormat.LINT_FOUND -> LINT_FOUND
+      LINT_INPUT_UNREAD { file : string! }
+        @description "The lint input could not read or lower the file."
+      OrbLintInput.LINT_INPUT_UNREAD -> LINT_INPUT_UNREAD
+    }
+  }
+
+  trait Versions = Input.traits.Versions {
+  }
+  trait Packs = Input.traits.Packs {
+  }
+  trait OrbLintInput = Input.traits.OrbLintInput {
+    listens {
+      OrbLintTimeFormatCli.LINT_REQUEST -> LINT_REQUEST
+      LANG_SCAN_ANSWERED { status : number!  body : string!  stderr : string! }
+        @description "std-orb-language's SCAN_ANSWERED: a failed scan answers 500 and never reaches LANGUAGE_PACKS_DONE."
+      LANGUAGE_PACK_VOCAB_HEARD { name : string!  text : string! }
+        @description "std-orb-language's LANGUAGE_PACK_VOCAB: a checked pack and its vocabulary text."
+      LANGUAGE_PACKS_DONE_HEARD { problem : string! }
+        @description "std-orb-language's LANGUAGE_PACKS_DONE: the scan finished."
+      Packs.SCAN_ANSWERED -> LANG_SCAN_ANSWERED
+      Packs.LANGUAGE_PACK_VOCAB -> LANGUAGE_PACK_VOCAB_HEARD
+      Packs.LANGUAGE_PACKS_DONE -> LANGUAGE_PACKS_DONE_HEARD
+    }
+  }
+
+  page boot as OrbLintTimeFormatOrbitalStart -> OrbLintTimeFormat, OrbLintTimeFormatCli, OrbLintInput, Packs, Versions
+}

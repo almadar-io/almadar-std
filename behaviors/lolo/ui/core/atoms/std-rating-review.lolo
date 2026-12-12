@@ -19,18 +19,6 @@ orbital RatingReviewOrbital {
 
     type ReviewSaveFailed = Event { error : string, code : string } "Fired when persist fails"
 
-  entity Review [persistent: reviews] {
-    @create none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no creator of its own."
-    @read none "This program declares no identity entity, so it has no signed-in viewer to scope reads to: every visitor may read these rows."
-    id : string!
-    rating : number @description "The star rating the reviewer gave." @synonyms "stars, score, value"
-    comment : string @description "The reviewer's written comment." @synonyms "text, body, content"
-    authorName : string @description "Display name of the reviewer." @synonyms "author, reviewer, name"
-    avatarIcon : string @description "Icon shown beside the reviewer's name." @synonyms "avatar, icon"
-    createdAt : string
-    helpful : number @description "How many readers marked the review helpful." @synonyms "helpful count, upvotes" = 0
-  }
-
   entity ReviewView [runtime] {
     id : string!
     reviews : [ReviewRow] @description "A list of individual review entries." @synonyms "reviews, entries, items" = []
@@ -44,7 +32,19 @@ orbital RatingReviewOrbital {
     errorMessage : string @description "Text displayed when an error occurs during review submission." @synonyms "error text, error message, failure message" = ""
   }
 
-  trait RatingReviewBoard -> ReviewView [optimistic] {
+  entity Review [persistent: reviews] {
+    @create none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no creator of its own."
+    @read (or (= @user.roster false) (!= @user.role "anonymous"))
+    id : string!
+    rating : number @description "The star rating the reviewer gave." @synonyms "stars, score, value"
+    comment : string @description "The reviewer's written comment." @synonyms "text, body, content"
+    authorName : string @description "Display name of the reviewer." @synonyms "author, reviewer, name"
+    avatarIcon : string @description "Icon shown beside the reviewer's name." @synonyms "avatar, icon"
+    createdAt : string
+    helpful : number @description "How many readers marked the review helpful." @synonyms "helpful count, upvotes" = 0
+  }
+
+  trait RatingReviewBoard -> ReviewView {
     initial: loading
 
     state loading {
@@ -1495,7 +1495,7 @@ orbital RatingReviewOrbital {
     }
   }
 
-  trait RatingReviewSubmit -> ReviewView [optimistic] {
+  trait RatingReviewSubmit -> ReviewView {
     initial: composing
 
     state composing {

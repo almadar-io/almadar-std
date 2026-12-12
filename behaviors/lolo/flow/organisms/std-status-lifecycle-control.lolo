@@ -27,7 +27,7 @@ orbital StatusLifecycleControlOrbital {
             children: (array/map (array/filter @config.transitions (fn t (== (object/get @t from) @config.currentStatus))) (fn t {
               action: TRANSITION_REQUESTED
               actionPayload: { to: (object/get @t to) }
-              label: (object/get @t label)
+              label: (if (= (array/len @config.transitionLabels) 0) (object/get @t label) (default (array/nth @config.transitionLabels (array/findIndex @config.transitions (fn x (and (= (object/get @x from) (object/get @t from)) (= (object/get @x to) (object/get @t to)))))) (object/get @t label)))
               type: button
               variant: secondary
             }))
@@ -53,7 +53,7 @@ orbital StatusLifecycleControlOrbital {
         @synonyms "status change, workflow transition, stage change"
         @tier "primary"
       TRANSITION_REQUESTED {
-        to : string
+        to : string!
       }
         @description "A legal-transition button was clicked."
         @synonyms "transition clicked, move selected"
@@ -62,7 +62,7 @@ orbital StatusLifecycleControlOrbital {
 
     listens {
       TRANSITION_REQUESTED {
-        to : string
+        to : string!
       }
         @description "A legal-transition button was clicked."
         @synonyms "transition clicked, move selected"
@@ -83,6 +83,11 @@ orbital StatusLifecycleControlOrbital {
         @description "Legal transitions as { from, to, event, label } — pass the SAME table given to the paired StatusMachine trait's config.transitions so the rendered buttons never offer a move the atom would reject."
         @synonyms "edges, allowed moves, status flow, workflow transitions"
         @tier "domain"
+      transitionLabels : [string] = []
+        @label "What do the move buttons say?"
+        @description "The button text of each move, in the order of the transitions table; empty uses each transition's own label. A render-time list, so a call site passes (i18n/t ...) entries here while the paired StatusMachine's guard table stays untranslated."
+        @synonyms "move labels, status button text, translated labels"
+        @tier "presentation"
     }
   }
 

@@ -648,6 +648,46 @@
           }
         }
       ]
+    },
+    {
+      "id": "list-with-a-limit-asks-at-most-that-many-documents",
+      "steps": [
+        {
+          "event": "COUCH_LIST",
+          "payload": {
+            "db": "stocks"
+          },
+          "from": "idle",
+          "entity": {
+            "id": "c",
+            "listLimit": 2
+          },
+          "expect": {
+            "state": "listing",
+            "emits": [
+              {
+                "event": "COUCH_HTTP_SEND",
+                "payload": {
+                  "key": "list",
+                  "method": "GET",
+                  "target": "/stocks/_all_docs?include_docs=true&limit=2",
+                  "headers": [
+                    {
+                      "name": "accept",
+                      "value": "application/json"
+                    }
+                  ],
+                  "body": "",
+                  "stream": "none"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "defaults": [
+        "CouchHttp"
+      ]
     }
   ]
 }

@@ -1,6 +1,6 @@
 app std-orb-lint-worker-d [
   version: "1.0.0",
-  fs: { cwd: "**": [read], "/**": [read], "~/.orb/node_modules/**": [read] },
+  fs: { cwd: "**": [read], "/**": [read] },
   description: "std-orb-lint-worker-d — one lint worker: the lint engine's collecting trait and producers over a subset of its rule traits, composed from std-orb-lint-engine. A host opens it as a guest session, hands it the file and the language packs it scanned (LintWorker.WORKER_GO) and hears WORKER_DONE { ok, error, found, final }. The rule traits listed here are this worker's share of the partition: every rule trait of the engine is in exactly one worker, with the rules it listens to."
 ]
 type OrbFinding = { code : string!, path : string!, message : string!, suggestion : string!, severity : "warning" | "error", validValues : [string], entity : string, field : string }
@@ -47,7 +47,7 @@ orbital OrbLintWorkerDOrbital {
 
   trait OrbLintEngine = Engine.traits.OrbLintEngine {
     config {
-      rules: ["cross-duplicate-entity", "entity-browser-storage", "entity-locale-instances", "entity-persistence", "identity-unique", "event-id-uniqueness", "id-refs", "page-path", "listen-wildcard-unkeyed", "contrast", "listen-redundant-embed-route", "store-binding", "untyped-array", "schema-header", "missing-orbital-name", "egress-scheme-unused", "tick-requires-runtime", "loop-invariant-parse", "orbital-ref-extend", "nav-target-final", "inbound-answer-foreign", "expectation-field-undeclared", "expectation-provider-mismatch", "expectation-config-knob", "expectation-event-unfired", "expectation-persistent-unwritten", "icon-format", "render-ui-pattern", "binding-fields", "binding-traits", "circuit-emits", "dispatch-contract", "emit-declaration", "entity-mutation", "guest-view-not-client", "host-effects", "page-content-owner", "viewer-stranded", "slot-tick", "trait-mounts", "trait-refs"]
+      rules: ["cross-duplicate-entity", "entity-browser-storage", "entity-locale-instances", "entity-persistence", "identity-unique", "event-id-uniqueness", "id-refs", "page-path", "listen-wildcard-unkeyed", "contrast", "listen-redundant-embed-route", "store-binding", "untyped-array", "schema-header", "missing-orbital-name", "egress-scheme-unused", "tick-requires-runtime", "loop-invariant-parse", "orbital-ref-extend", "nav-target-final", "inbound-answer-foreign", "expectation-field-undeclared", "expectation-provider-mismatch", "expectation-config-knob", "expectation-event-unfired", "expectation-persistent-unwritten", "icon-format", "render-ui-pattern", "binding-fields", "binding-traits", "circuit-emits", "dispatch-contract", "emit-declaration", "entity-mutation", "guest-view-not-client", "persist-relation-delete", "fetch-include-retired", "relation-options-unbound", "entity-instances-unseeded", "host-effects", "page-content-owner", "viewer-stranded", "slot-tick", "trait-mounts", "trait-refs"]
       finalRules: ["nav-target-final"]
       programOnlyRules: ["orbital-ref-extend", "nav-target-final", "store-binding"]
     }
@@ -98,6 +98,10 @@ orbital OrbLintWorkerDOrbital {
       OrbLintEmitDeclaration.LINT_FOUND -> LINT_FOUND
       OrbLintEntityMutation.LINT_FOUND -> LINT_FOUND
       OrbLintGuestViewNotClient.LINT_FOUND -> LINT_FOUND
+      OrbLintPersistRelationDelete.LINT_FOUND -> LINT_FOUND
+      OrbLintFetchIncludeRetired.LINT_FOUND -> LINT_FOUND
+      OrbLintRelationOptionsUnbound.LINT_FOUND -> LINT_FOUND
+      OrbLintEntityInstancesUnseeded.LINT_FOUND -> LINT_FOUND
       OrbLintHostEffects.LINT_FOUND -> LINT_FOUND
       OrbLintPageContentOwner.LINT_FOUND -> LINT_FOUND
       OrbLintViewerStranded.LINT_FOUND -> LINT_FOUND
@@ -115,7 +119,7 @@ orbital OrbLintWorkerDOrbital {
       Worker.PACKS_GIVEN -> PACKS_GIVEN
     }
   }
-  trait Worker = Worker0.traits.LintWorker {
+  trait Worker = Worker0.traits.LintWorker -> OrbLintWorkerDRun {
     listens {
       WORKER_GO -> input { file : string!  packs : [WorkerPack]!  coreRoot : string!  stdRoot : string! }
       WORKER_UNREAD { file : string!  error : string! }
@@ -228,6 +232,14 @@ orbital OrbLintWorkerDOrbital {
   }
   trait OrbLintGuestViewNotClient = Engine.traits.OrbLintGuestViewNotClient {
   }
+  trait OrbLintPersistRelationDelete = Engine.traits.OrbLintPersistRelationDelete {
+  }
+  trait OrbLintFetchIncludeRetired = Engine.traits.OrbLintFetchIncludeRetired {
+  }
+  trait OrbLintRelationOptionsUnbound = Engine.traits.OrbLintRelationOptionsUnbound {
+  }
+  trait OrbLintEntityInstancesUnseeded = Engine.traits.OrbLintEntityInstancesUnseeded {
+  }
   trait OrbLintHostEffects = Engine.traits.OrbLintHostEffects {
   }
   trait OrbLintPageContentOwner = Engine.traits.OrbLintPageContentOwner {
@@ -297,5 +309,5 @@ orbital OrbLintWorkerDOrbital {
     }
   }
 
-  page boot as OrbLintWorkerDOrbitalStart -> OrbLintEngine, Packs, Worker, OrbLintInput, OrbLintCrossDuplicateEntity, OrbLintEntityBrowserStorage, OrbLintEntityLocaleInstances, OrbLintEntityPersistence, OrbLintIdentityUnique, OrbLintEventIdUniqueness, OrbLintIdRefs, OrbLintPagePath, OrbLintListenWildcardUnkeyed, OrbLintContrast, OrbLintListenRedundantEmbedRoute, OrbFiredEvents, OrbLintStoreBinding, OrbLintUntypedArray, OrbLintSchemaHeader, OrbLintMissingOrbitalName, OrbLintEgressSchemeUnused, OrbLintTickRequiresRuntime, OrbLintLoopInvariantParse, OrbLintOrbitalRefExtend, OrbLintNavTarget, OrbLintInboundAnswerForeign, OrbLintExpectationFieldUndeclared, OrbLintExpectationProviderMismatch, OrbLintExpectationConfigKnob, OrbLintExpectationEventUnfired, OrbLintExpectationPersistentUnwritten, OrbLintIconFormat, OrbLintRenderUiPattern, OrbEmbedChain, OrbEffectLeaves, OrbProducedProgram, OrbLintBindingFields, OrbLintBindingTraits, OrbLintCircuitEmits, OrbLintDispatchContract, OrbLintEmitDeclaration, OrbLintEntityMutation, OrbLintExprNodes, OrbLintGuestViewNotClient, OrbLintHostEffects, OrbLintPageContentOwner, OrbLintViewerStranded, OrbLintSlotTick, OrbLintTraitMounts, OrbLintTraitMountsMachine, OrbLintTraitRefs, OrbEmitConfigHostEffects, HostCalls, ServiceRegistry, OrbValueLeaves, CallSiteInput, OrbProducedEvents
+  page boot as OrbLintWorkerDOrbitalStart -> OrbLintEngine, Packs, Worker, OrbLintInput, OrbLintCrossDuplicateEntity, OrbLintEntityBrowserStorage, OrbLintEntityLocaleInstances, OrbLintEntityPersistence, OrbLintIdentityUnique, OrbLintEventIdUniqueness, OrbLintIdRefs, OrbLintPagePath, OrbLintListenWildcardUnkeyed, OrbLintContrast, OrbLintListenRedundantEmbedRoute, OrbFiredEvents, OrbLintStoreBinding, OrbLintUntypedArray, OrbLintSchemaHeader, OrbLintMissingOrbitalName, OrbLintEgressSchemeUnused, OrbLintTickRequiresRuntime, OrbLintLoopInvariantParse, OrbLintOrbitalRefExtend, OrbLintNavTarget, OrbLintInboundAnswerForeign, OrbLintExpectationFieldUndeclared, OrbLintExpectationProviderMismatch, OrbLintExpectationConfigKnob, OrbLintExpectationEventUnfired, OrbLintExpectationPersistentUnwritten, OrbLintIconFormat, OrbLintRenderUiPattern, OrbEmbedChain, OrbEffectLeaves, OrbProducedProgram, OrbLintBindingFields, OrbLintBindingTraits, OrbLintCircuitEmits, OrbLintDispatchContract, OrbLintEmitDeclaration, OrbLintEntityMutation, OrbLintExprNodes, OrbLintGuestViewNotClient, OrbLintPersistRelationDelete, OrbLintFetchIncludeRetired, OrbLintRelationOptionsUnbound, OrbLintEntityInstancesUnseeded, OrbLintHostEffects, OrbLintPageContentOwner, OrbLintViewerStranded, OrbLintSlotTick, OrbLintTraitMounts, OrbLintTraitMountsMachine, OrbLintTraitRefs, OrbEmitConfigHostEffects, HostCalls, ServiceRegistry, OrbValueLeaves, CallSiteInput, OrbProducedEvents
 }

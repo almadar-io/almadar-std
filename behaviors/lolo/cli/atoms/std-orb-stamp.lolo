@@ -22,7 +22,7 @@ orbital OrbStampOrbital {
     }
   }
 
-  trait OrbStamp -> StampRun [optimistic] {
+  trait OrbStamp -> StampRun {
     initial: ready
 
     state ready {
@@ -89,13 +89,13 @@ orbital OrbStampOrbital {
         @description "std-args's ARGS_PARSED."
       ArgsCli.ARGS_PARSED -> STAMP_ARGS_DONE
       StampEngine.STAMP_ANSWERED -> STAMP_DONE
-      STAMP_DONE { status : number!  body : string!  stderr : string }
+      STAMP_DONE { status : number!  body : string!  stderr : string! }
         @description "Internal: the engine's answer, relayed to the hook by its handler."
         @tier "internal"
     }
   }
 
-  trait StampEngine -> StampRun [optimistic] {
+  trait StampEngine -> StampRun {
     initial: idle
 
     state idle {
@@ -115,7 +115,7 @@ orbital OrbStampOrbital {
       STAMP_STAMPED -> idle when @entity.written
         (emit STAMP_ANSWERED { status: 200, body: "" })
       STAMP_STAMPED -> idle when (not @entity.written)
-        (emit STAMP_ANSWERED { status: 200, body: (object/get @payload.result "text") })
+        (emit STAMP_ANSWERED { status: 200, body: (object/get @payload.value "text") })
       STAMP_REFUSED -> idle
         (emit STAMP_ANSWERED { status: 500, body: "", stderr: (str/concat "Error: " (default @payload.error "")) })
     }
@@ -134,7 +134,7 @@ orbital OrbStampOrbital {
         @description "The program could not be read, stamped or written."
         @tier "internal"
       STAMP_STAMPED {
-        result : StampedAnswer!
+        value : StampedAnswer!
       }
         @description "program/read: the stamped program's text."
         @tier "internal"

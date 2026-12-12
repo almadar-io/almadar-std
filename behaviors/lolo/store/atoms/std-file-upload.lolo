@@ -12,6 +12,7 @@ orbital FileUploadOrbital {
     fileName : string @intrinsic @description "The name of the file being uploaded, held until storage answers." = ""
     fileType : string @intrinsic @description "The content type of the file being uploaded." = ""
     fileSize : number @intrinsic @description "The byte size of the file being uploaded." = 0
+    uploadKey : string @intrinsic @description "The object key of the in-flight upload, so only storage's answer for this key is taken as its own; empty when idle." = ""
     pendingFile : file? @intrinsic @description "The chosen file, held while its random key is drawn (randomKey on)." = null
   }
 
@@ -38,7 +39,8 @@ orbital FileUploadOrbital {
         (set @entity.fileName (default (object/get (array/first ?files) "name") ""))
         (set @entity.fileType (object/get (array/first ?files) "type" ""))
         (set @entity.fileSize (object/get (array/first ?files) "size" 0))
-        (emit STORAGE_UPLOAD { bucket: @config.bucket, acl: @config.acl, file: (array/first ?files), maxSize: @config.maxSize })
+        (set @entity.uploadKey (str/concat @config.keyPrefix (time/epoch-ms (time/now)) "-" (str/replace-pattern (default (object/get (array/first ?files) "name") "") "[^\\p{L}\\p{N}._-]" "_")))
+        (emit STORAGE_UPLOAD { bucket: @config.bucket, acl: @config.acl, key: @entity.uploadKey, file: (array/first ?files), maxSize: @config.maxSize })
         (when (not @config.headless) (render-ui main <Stack direction={vertical} gap={md}>
           {@config.uploadingTrait}
         </Stack>))
@@ -50,7 +52,8 @@ orbital FileUploadOrbital {
           {@config.formTrait}
         </Stack>))
       UPLOAD_KEY_DRAWN -> uploading when (!= @entity.pendingFile null)
-        (emit STORAGE_UPLOAD { bucket: @config.bucket, acl: @config.acl, key: (str/concat @config.keyPrefix ?value "-" (str/replace-pattern @entity.fileName "[^\\p{L}\\p{N}._-]" "_")), file: @entity.pendingFile, maxSize: @config.maxSize })
+        (set @entity.uploadKey (str/concat @config.keyPrefix ?value "-" (str/replace-pattern @entity.fileName "[^\\p{L}\\p{N}._-]" "_")))
+        (emit STORAGE_UPLOAD { bucket: @config.bucket, acl: @config.acl, key: @entity.uploadKey, file: @entity.pendingFile, maxSize: @config.maxSize })
         (set @entity.pendingFile null)
       UPLOAD_KEY_FAILED -> ready
         (set @entity.pendingFile null)
@@ -62,22 +65,24 @@ orbital FileUploadOrbital {
         (when (not @config.headless) (render-ui main <Stack direction={vertical} gap={md}>
           {@config.formTrait}
         </Stack>))
-      FILE_STORED -> ready
+      FILE_STORED -> ready when (and (!= @entity.uploadKey "") (= ?key @entity.uploadKey))
+        (set @entity.uploadKey "")
         (notify success @config.storedMessage)
         (emit FILE_UPLOADED { key: ?key, url: (default ?url ""), name: @entity.fileName, size: (default ?size @entity.fileSize), mimeType: @entity.fileType })
-      FILE_STORE_FAILED -> ready
+      FILE_STORE_FAILED -> ready when (and (!= @entity.uploadKey "") (= (default ?key "") @entity.uploadKey))
+        (set @entity.uploadKey "")
         (notify error @config.failedMessage)
     }
 
     emits {
       STORAGE_UPLOAD -> external {
         acl : string
-        bucket : string
+        bucket : string?
         file : file
         key : string
         maxSize : number
       }
-        @description "Ask the storage atom to store the chosen file; key is set only when randomKey is on."
+        @description "Ask the storage atom to store the chosen file under the key this atom chose, so storage's answer names the upload it belongs to."
         @tier "secondary"
       UPLOAD_KEY_DRAWN {
         value : string!
@@ -92,7 +97,7 @@ orbital FileUploadOrbital {
       FILE_UPLOADED -> external {
         key : string!
         url : string
-        name : string
+        name : string!
         size : number
         mimeType : string
       }
@@ -119,8 +124,9 @@ orbital FileUploadOrbital {
       FILE_STORE_FAILED {
         code : string
         message : string!
+        key : string
       }
-        @description "The file could not be stored."
+        @description "The file could not be stored; key is the object key of the failed ask, empty when storage had none."
         @synonyms "error, failure, upload problem"
         @tier "internal"
     }
@@ -131,15 +137,15 @@ orbital FileUploadOrbital {
         @description "On: the atom draws nothing in any state, so a trait that drives the upload (UPLOAD in, STORAGE_UPLOAD and FILE_UPLOADED out) owns the screen; off draws the form and the uploading view as usual."
         @synonyms "no ui, invisible, driven upload, background upload"
         @tier "presentation"
-      formTrait : trait
+      formTrait : trait?
         @label "Form trait"
         @description "Trait rendered as the upload form"
         @tier "presentation"
-      uploadingTrait : trait
+      uploadingTrait : trait?
         @label "Uploading trait"
         @description "Trait rendered while the file is being stored"
         @tier "presentation"
-      bucket : string
+      bucket : string?
         @label "Bucket"
         @description "Target bucket for the file."
         @tier "domain"
@@ -153,11 +159,11 @@ orbital FileUploadOrbital {
         @tier "domain"
       randomKey : boolean = false
         @label "Random key"
-        @description "Store the file under keyPrefix + a random value + its sanitised name, so a public link is unguessable; off keeps storage's own key."
+        @description "Store the file under keyPrefix + a random value + its sanitised name, so a public link is unguessable; off stores it under keyPrefix + the upload time in epoch ms + its sanitised name."
         @tier "domain"
       keyPrefix : string = ""
         @label "Key prefix"
-        @description "Prefix of the stored key when randomKey is on."
+        @description "Prefix of the stored key."
         @tier "domain"
       storedMessage : string = (i18n/t "stored")
         @label "Stored message"

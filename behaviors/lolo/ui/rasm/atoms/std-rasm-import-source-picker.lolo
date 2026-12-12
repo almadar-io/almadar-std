@@ -1,0 +1,199 @@
+app std-rasm-import-source-picker [
+  version: "0.1.0",
+  description: "std-rasm-import-source-picker — a list of import sources on the Rasm canvas: a title, one row per source with a label and a meta line; a release over a row emits the select event with { id, selected }. The file chooser of the React component is a host ask the call site makes."
+]
+
+type RasmRect = { x : number!, y : number!, w : number!, h : number! }
+type RasmPlaced = { id : string!, rect : RasmRect!, rotate : number }
+type RasmCorners = { radius : [number]!, kind : "round" | "bevel" | "notch" | "scoop" }
+type RasmSpring = { stiffness : number!, damping : number! }
+type RasmMaterial = { wgsl : string!, params : [number]!, live : boolean! }
+type RasmShadow = { color : string!, blur : number!, offsetX : number, offsetY : number }
+type RasmKeyframe = { at : number!, opacity : number, offsetY : number }
+type RasmAnimation = { durationMs : number!, loop : boolean!, keyframes : [RasmKeyframe]! }
+type RasmText = { id : string!, key : MessageKey!, x : number!, y : number!, z : number!, align : string!, baseline : string!, color : string?, font : string?, spring : RasmSpring?, width : number?, wrap : boolean?, measure : boolean?, role : string?, animation : RasmAnimation? }
+type RasmLook = { fill : string, stroke : string, strokeWidth : number, corners : RasmCorners, shadow : RasmShadow, material : RasmMaterial, textColor : string, font : string, spring : RasmSpring, decor : string }
+type RasmRowItem = { id : string!, label : MessageKey?, text : string, depth : number, meta : MessageKey?, body : MessageKey?, disabled : boolean, group : string? }
+
+orbital RasmImportSourcePickerOrbital {
+  entity RasmImportSourcePickerRun [runtime] {
+    id : string!
+    looks : Map string RasmLook @description "The announced look table." = {}
+    rect : RasmRect? @description "The rect RASM_PLACE gave this control, null until placed." = null
+    dir : "ltr" | "rtl" @description "The reading direction the surface announced." = "ltr"
+    selected : [string] @description "The ids currently selected." = []
+    paints : number @description "Counts paints, so each paint in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
+  }
+
+  trait RasmImportSourcePicker -> RasmImportSourcePickerRun [client] {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+        (set @entity.selected @config.selected)
+      RASM_THEME -> ready
+        (set @entity.looks ?looks)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit IMPORT_SOURCE_PICKER_PAINT { n: @entity.paints })
+      RASM_DIRECTION -> ready
+        (set @entity.dir ?direction)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit IMPORT_SOURCE_PICKER_PAINT { n: @entity.paints })
+      RASM_PLACE -> ready when (array/some ?placed (fn p (= @p.id @config.id)))
+        (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) null @mine.rect)))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit IMPORT_SOURCE_PICKER_PAINT { n: @entity.paints })
+      RASM_POINTER -> ready when (and (= ?kind "up") (array/some @config.items (fn it (and (= (str/concat @config.id ":row:" @it.id) ?id) (not (default @it.disabled false))))))
+        (let ((it (array/find @config.items (fn i (= (str/concat @config.id ":row:" @i.id) ?id)))))
+          (do
+            (set @entity.selected (if @config.sticky (if @config.multiple (if (array/includes @entity.selected @it.id) (array/filter @entity.selected (fn s (!= @s @it.id))) (array/concat @entity.selected [@it.id])) (if (and @config.deselectable (array/includes @entity.selected @it.id)) [] [@it.id])) @entity.selected))
+            (emit @config.select { id: @it.id, selected: (if @config.multiple (if (array/includes @entity.selected @it.id) (array/filter @entity.selected (fn s (!= @s @it.id))) (array/concat @entity.selected [@it.id])) (if (and @config.deselectable (array/includes @entity.selected @it.id)) [] [@it.id])) })
+            (set @entity.paints (+ @entity.paints 1))
+            (emit IMPORT_SOURCE_PICKER_PAINT { n: @entity.paints })))
+      RASM_ACTIVATE -> ready when (array/some @config.items (fn it (and (= (str/concat @config.id ":row:" @it.id) ?id) (not (default @it.disabled false)))))
+        (let ((it (array/find @config.items (fn i (= (str/concat @config.id ":row:" @i.id) ?id)))))
+          (do
+            (set @entity.selected (if @config.sticky (if @config.multiple (if (array/includes @entity.selected @it.id) (array/filter @entity.selected (fn s (!= @s @it.id))) (array/concat @entity.selected [@it.id])) (if (and @config.deselectable (array/includes @entity.selected @it.id)) [] [@it.id])) @entity.selected))
+            (emit @config.select { id: @it.id, selected: (if @config.multiple (if (array/includes @entity.selected @it.id) (array/filter @entity.selected (fn s (!= @s @it.id))) (array/concat @entity.selected [@it.id])) (if (and @config.deselectable (array/includes @entity.selected @it.id)) [] [@it.id])) })
+            (set @entity.paints (+ @entity.paints 1))
+            (emit IMPORT_SOURCE_PICKER_PAINT { n: @entity.paints })))
+      IMPORT_SOURCE_PICKER_PAINT -> ready when (!= @entity.rect null)
+        (let ((r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 })) (fr (default (object/get @entity.looks "import-source-picker/frame/idle" null) {})) (rtl (= @entity.dir "rtl")) (tt : MessageKey? @config.title))
+          (let ((hdr (if (!= @tt null) @config.headerHeight 0)) (n (array/len @config.items)))
+            (emit RASM_PAINT {
+              id: @config.id,
+              z: @config.z,
+              texts: (array/concat (if (!= @tt null) [{ id: (str/concat @config.id ":title"), key: @tt, x: (if @rtl (- (+ @r.x @r.w) @config.padding) (+ @r.x @config.padding)), y: (+ @r.y (/ @hdr 2)), z: (+ @config.z 2), align: (if @rtl "right" "left"), baseline: "middle", color: @fr.textColor, font: @fr.font }] []) (array/flatten (array/map (array/range @n) (fn i (let ((it (array/nth @config.items @i)))
+                (let ((sel (array/includes @entity.selected @it.id))
+                      (vert (= @config.orientation "vertical"))
+                      (itemW (/ @r.w (math/max 1 (array/len @config.items))))
+                      (shift (if @config.expandable (* @config.bodyHeight (array/len (array/filter (array/slice @config.items 0 @i) (fn p (array/includes @entity.selected @p.id))))) 0)))
+                  (let ((x (if @vert @r.x (if @rtl (- (+ @r.x @r.w) (* (+ @i 1) @itemW)) (+ @r.x (* @i @itemW)))))
+                        (y (if @vert (+ (+ @r.y @hdr) (+ (* @i @config.rowHeight) @shift)) (+ @r.y @hdr)))
+                        (w (if @vert @r.w @itemW))
+                        (rl (default (object/get @entity.looks (str/concat "import-source-picker/row/" (if @sel "selected" "idle")) null) {})))
+                    (let ((tx (if @rtl (- (- (+ @x @w) @config.padding) (* (default @it.depth 0) @config.indent)) (+ (+ @x @config.padding) (* (default @it.depth 0) @config.indent)))) (al (if @rtl "right" "left")) (mx (if @rtl (+ @x @config.padding) (- (+ @x @w) @config.padding))) (mal (if @rtl "left" "right")) (lb : MessageKey? @it.label) (m : MessageKey? @it.meta) (b : MessageKey? @it.body))
+                      (array/concat (if (!= @lb null) [{ id: (str/concat @config.id ":label:" @it.id), key: @lb, x: @tx, y: (+ @y (/ @config.rowHeight 2)), z: (+ @config.z 2), align: @al, baseline: "middle", color: @rl.textColor, font: @rl.font }] []) (if (and (!= @m null) @vert) [{ id: (str/concat @config.id ":meta:" @it.id), key: @m, x: @mx, y: (+ @y (/ @config.rowHeight 2)), z: (+ @config.z 2), align: @mal, baseline: "middle", color: @rl.textColor, font: @rl.font }] []) (if (and (!= @b null) @config.expandable @sel) [{ id: (str/concat @config.id ":body:" @it.id), key: @b, x: @tx, y: (+ @y @config.rowHeight), z: (+ @config.z 2), align: @al, baseline: "top", color: @rl.textColor, font: @rl.font, width: (math/max 1 (- @w (* 2 @config.padding))), wrap: true }] [])))))))))),
+              nodes: (array/concat [{ type: draw-shape, id: (str/concat @config.id ":frame"), shape: rect, anchor: "top-left", position: { x: @r.x, y: @r.y, z: @config.z }, width: @r.w, height: @r.h, fill: @fr.fill, stroke: @fr.stroke, strokeWidth: @fr.strokeWidth, corners: @fr.corners, shadow: @fr.shadow, material: @fr.material, spring: @fr.spring, hit: false }] (array/flatten (array/map (array/range @n) (fn i (let ((it (array/nth @config.items @i)))
+                (let ((sel (array/includes @entity.selected @it.id))
+                      (vert (= @config.orientation "vertical"))
+                      (itemW (/ @r.w (math/max 1 (array/len @config.items))))
+                      (shift (if @config.expandable (* @config.bodyHeight (array/len (array/filter (array/slice @config.items 0 @i) (fn p (array/includes @entity.selected @p.id))))) 0)))
+                  (let ((x (if @vert @r.x (if @rtl (- (+ @r.x @r.w) (* (+ @i 1) @itemW)) (+ @r.x (* @i @itemW)))))
+                        (y (if @vert (+ (+ @r.y @hdr) (+ (* @i @config.rowHeight) @shift)) (+ @r.y @hdr)))
+                        (w (if @vert @r.w @itemW))
+                        (rl (default (object/get @entity.looks (str/concat "import-source-picker/row/" (if @sel "selected" "idle")) null) {})))
+                    (array/concat [{ type: draw-shape, id: (str/concat @config.id ":row:" @it.id), shape: rect, anchor: "top-left", position: { x: @x, y: @y, z: (+ @config.z 1) }, width: @w, height: @config.rowHeight, fill: @rl.fill, stroke: @rl.stroke, strokeWidth: @rl.strokeWidth, corners: @rl.corners, spring: @rl.spring, hit: (not (default @it.disabled false)), semantic: { role: @config.rowRole, labelledBy: (str/concat @config.id ":label:" @it.id), disabled: (default @it.disabled false), focused: false } }] (if (!= (default @it.text "") "") [{ type: draw-text, id: (str/concat @config.id ":label:" @it.id), text: @it.text, anchor: "top-left", position: { x: (if @rtl (- (- (+ @x @w) @config.padding) (* (default @it.depth 0) @config.indent)) (+ (+ @x @config.padding) (* (default @it.depth 0) @config.indent))), y: (+ @y (/ @config.rowHeight 2)), z: (+ @config.z 2) }, align: (if @rtl "right" "left"), baseline: "middle", color: @rl.textColor, font: @rl.font, hit: false }] [])))))))))
+            })))
+      IMPORT_SOURCE_PICKER_PAINT -> ready when (= @entity.rect null)
+    }
+
+    emits {
+      IMPORT_SOURCE_PICKER_PAINT -> internal {
+        n : number!
+      }
+        @description "Repaint from the stored rect, looks and state."
+        @tier "internal"
+      RASM_PAINT -> external {
+        id : string!
+        z : number!
+        nodes : [node]!
+        texts : [RasmText]!
+      }
+        @description "The control's drawables and texts for the surface to collect."
+        @tier "primary"
+      @config.select -> external {
+        id : string!
+        selected : [string]!
+      }
+        @description "A row was released over or activated; the payload is { id, selected }."
+        @tier "domain"
+    }
+
+    listens {
+      RASM_THEME { name : string!  looks : Map string RasmLook! }
+        @description "Store the looks and repaint."
+      RASM_DIRECTION { direction : "ltr" | "rtl"! }
+        @description "The reading direction; the layout mirrors under rtl."
+      RASM_PLACE { placed : [RasmPlaced]!  n : number }
+        @description "Take the control's rect when it is placed."
+      RASM_POINTER { kind : "down" | "up" | "enter" | "leave" | "move"!  id : string!  x : number!  y : number! }
+        @description "A pointer event from the surface; a release over a row selects it."
+      RASM_ACTIVATE { id : string! }
+        @description "Keyboard activation of the focused row."
+    }
+
+    config {
+      id : string = "import-source-picker"
+        @label "Id"
+        @description "The control's RASM_PLACE key and paint id."
+        @tier "presentation"
+      z : number = 0
+        @label "Z"
+        @description "Paint order on the surface."
+        @tier "presentation"
+      items : [RasmRowItem] = []
+        @label "Items"
+        @description "The rows from the reading start: id, label key or plain text (data), depth (indent steps), optional meta key at the reading end, optional body key under the row when it is open, disabled, and group."
+        @tier "domain"
+      title : MessageKey? = null
+        @label "Title"
+        @description "The catalog key of the header line above the rows; null shows none."
+        @tier "domain"
+      selected : [string] = []
+        @label "Selected"
+        @description "The ids selected (open, for an expandable list) before any release."
+        @tier "domain"
+      multiple : boolean = false
+        @label "Multiple"
+        @description "On, a release toggles its row in the selection; off, it replaces the selection."
+        @tier "presentation"
+      deselectable : boolean = false
+        @label "Deselectable"
+        @description "On, releasing the one selected row of a single-selection list clears it (an accordion closing its open item)."
+        @tier "presentation"
+      sticky : boolean = false
+        @label "Sticky"
+        @description "On, the selection is kept and painted with the selected look; off, a release only emits and the rows stay unselected (a menu, a command list)."
+        @tier "presentation"
+      orientation : "vertical" | "horizontal" = "vertical"
+        @label "Orientation"
+        @description "vertical stacks the rows down the rect; horizontal gives each an equal share across it, from the reading start."
+        @tier "presentation"
+      expandable : boolean = false
+        @label "Expandable"
+        @description "On, a selected row shows its body key under it and pushes the rows after it down by `bodyHeight`."
+        @tier "presentation"
+      rowHeight : number = 48
+        @label "Row height"
+        @description "The height of one row in px."
+        @tier "presentation"
+      indent : number = 16
+        @label "Indent"
+        @description "The px each depth step moves a row label toward the reading end."
+        @tier "presentation"
+      headerHeight : number = 40
+        @label "Header height"
+        @description "The height in px of the title band when a title is given."
+        @tier "presentation"
+      bodyHeight : number = 48
+        @label "Body height"
+        @description "The height in px given to an open row body."
+        @tier "presentation"
+      padding : number = 12
+        @label "Padding"
+        @description "The inset in px between a row edge and its texts."
+        @tier "presentation"
+      rowRole : string = "button"
+        @label "Row role"
+        @description "The accessible role each row announces."
+        @tier "presentation"
+      select : event = IMPORT_SOURCE_SELECT
+        @label "Select event"
+        @description "The event emitted with { id, selected } when a row is released over or activated from the keyboard."
+        @tier "domain"
+    }
+  }
+
+  page boot as RasmImportSourcePickerStart -> RasmImportSourcePicker
+}

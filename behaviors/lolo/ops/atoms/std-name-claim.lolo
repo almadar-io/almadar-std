@@ -4,21 +4,6 @@ app std-name-claim [
 ]
 uses Spec from "almadar-std/name-claim"
 orbital NameClaimOrbital {
-  entity NameLock [persistent: name_locks] {
-    @create none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no creator of its own."
-    @read none "This program declares no identity entity, so it has no signed-in viewer to scope reads to: every visitor may read these rows."
-    id : string! @description "The claimed name."
-    holder : string! @description "Who holds it."
-    claimedAt : instant @description "When it was claimed (ISO-8601 instant)."
-  }
-
-  entity NameHolder [persistent: name_holders] {
-    @create none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no creator of its own."
-    @read none "This program declares no identity entity, so it has no signed-in viewer to scope reads to: every visitor may read these rows."
-    id : string! @description "The holder."
-    name : string! @description "The name it holds."
-  }
-
   entity NameClaimRun [runtime] {
     id : string!
     name : string @description "The name being claimed." = ""
@@ -29,7 +14,26 @@ orbital NameClaimOrbital {
     asking : string @description "The name or holder a NAME_OF / HOLDER_OF read is for." = ""
   }
 
-  trait NameClaimer -> NameClaimRun [optimistic] {
+  entity NameLock [persistent: name_locks] {
+    @create none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no creator of its own."
+    @read (or (= @user.roster false) (!= @user.role "anonymous"))
+    @delete (or (= @user.roster false) (!= @user.role "anonymous"))
+    @update (or (= @user.roster false) (!= @user.role "anonymous"))
+    id : string! @description "The claimed name."
+    holder : string! @description "Who holds it."
+    claimedAt : instant @description "When it was claimed (ISO-8601 instant)."
+  }
+
+  entity NameHolder [persistent: name_holders] {
+    @create none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no creator of its own."
+    @read (or (= @user.roster false) (!= @user.role "anonymous"))
+    @update (or (= @user.roster false) (!= @user.role "anonymous"))
+    @delete (or (= @user.roster false) (!= @user.role "anonymous"))
+    id : string! @description "The holder."
+    name : string! @description "The name it holds."
+  }
+
+  trait NameClaimer -> NameClaimRun {
     initial: idle
 
     config {
