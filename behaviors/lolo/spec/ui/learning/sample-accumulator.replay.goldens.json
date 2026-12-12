@@ -1,0 +1,398 @@
+{
+  "atom": "../ui/learning/atoms/std-learn-sample-accumulator.lolo",
+  "trait": "SampleAccumulatorSim",
+  "cases": [
+    {
+      "id": "ddm drift 0.2 threshold 1: evidence 0.2*5 = 1 crosses upper on step 5, sample 5/100",
+      "config": {
+        "sourceKind": "ddm",
+        "batchSize": 1,
+        "ddmDrift": 0.2,
+        "ddmThreshold": 1,
+        "ddmNoise": 0,
+        "ddmMaxSteps": 100
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "entity": {
+              "active": true
+            }
+          }
+        },
+        {
+          "from": "idle",
+          "event": "DRAW",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "entity": {
+              "upperCount": 1,
+              "lowerCount": 0,
+              "undecidedCount": 0,
+              "lastSteps": 5,
+              "sampleCount": 1,
+              "samples": [
+                0.05
+              ],
+              "mean": 0.05
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "ddm drift -0.25: evidence -0.25*4 = -1 crosses lower on step 4, sample 4/100",
+      "config": {
+        "sourceKind": "ddm",
+        "batchSize": 1,
+        "ddmDrift": -0.25,
+        "ddmThreshold": 1,
+        "ddmNoise": 0,
+        "ddmMaxSteps": 100
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "entity": {
+              "active": true
+            }
+          }
+        },
+        {
+          "from": "idle",
+          "event": "DRAW",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "entity": {
+              "upperCount": 0,
+              "lowerCount": 1,
+              "lastSteps": 4,
+              "samples": [
+                0.04
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "ddm tally: 2 noise-free trials per draw, 4 after two draws; slider restarts the tally and flips the boundary",
+      "config": {
+        "sourceKind": "ddm",
+        "batchSize": 2,
+        "ddmDrift": 0.2,
+        "ddmThreshold": 1,
+        "ddmNoise": 0,
+        "ddmMaxSteps": 100
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "entity": {
+              "active": true
+            }
+          }
+        },
+        {
+          "from": "idle",
+          "event": "DRAW",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "entity": {
+              "upperCount": 2,
+              "lowerCount": 0,
+              "sampleCount": 2,
+              "mean": 0.05
+            }
+          }
+        },
+        {
+          "from": "idle",
+          "event": "DRAW",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "entity": {
+              "upperCount": 4,
+              "sampleCount": 4,
+              "lastSteps": 5
+            }
+          }
+        },
+        {
+          "from": "idle",
+          "event": "SET_DRIFT",
+          "payload": {
+            "value": -0.25
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "drift": -0.25,
+              "upperCount": 0,
+              "lowerCount": 0,
+              "sampleCount": 0
+            }
+          }
+        },
+        {
+          "from": "idle",
+          "event": "DRAW",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "entity": {
+              "upperCount": 0,
+              "lowerCount": 2,
+              "sampleCount": 2,
+              "lastSteps": 4,
+              "mean": 0.04
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "ddm threshold 2 doubles decision time: 0.2*10 = 2 on step 10; threshold slider rewrites it",
+      "config": {
+        "sourceKind": "ddm",
+        "batchSize": 1,
+        "ddmDrift": 0.2,
+        "ddmThreshold": 2,
+        "ddmNoise": 0,
+        "ddmMaxSteps": 100
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "entity": {
+              "active": true
+            }
+          }
+        },
+        {
+          "from": "idle",
+          "event": "DRAW",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "entity": {
+              "upperCount": 1,
+              "lastSteps": 10,
+              "samples": [
+                0.1
+              ]
+            }
+          }
+        },
+        {
+          "from": "idle",
+          "event": "SET_THRESHOLD",
+          "payload": {
+            "value": 0.4
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "threshold": 0.4,
+              "sampleCount": 0
+            }
+          }
+        },
+        {
+          "from": "idle",
+          "event": "DRAW",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "entity": {
+              "upperCount": 1,
+              "lastSteps": 2,
+              "samples": [
+                0.02
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "ddm drift 0.01 with 10 max steps never reaches 1: undecided, recorded at 10 steps, sample 1",
+      "config": {
+        "sourceKind": "ddm",
+        "batchSize": 1,
+        "ddmDrift": 0.01,
+        "ddmThreshold": 1,
+        "ddmNoise": 0,
+        "ddmMaxSteps": 10
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "entity": {
+              "active": true
+            }
+          }
+        },
+        {
+          "from": "idle",
+          "event": "DRAW",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "entity": {
+              "upperCount": 0,
+              "lowerCount": 0,
+              "undecidedCount": 1,
+              "lastSteps": 10,
+              "samples": [
+                1
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "ddm start 0.6 with drift 0.2: 0.6+0.2*2 = 1 crosses on step 2",
+      "config": {
+        "sourceKind": "ddm",
+        "batchSize": 1,
+        "ddmDrift": 0.2,
+        "ddmThreshold": 1,
+        "ddmNoise": 0,
+        "ddmMaxSteps": 100,
+        "ddmStart": 0.6
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "entity": {
+              "active": true
+            }
+          }
+        },
+        {
+          "from": "idle",
+          "event": "DRAW",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "entity": {
+              "upperCount": 1,
+              "lastSteps": 2
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: coin source bias 1 draws only ones and leaves the ddm tally at zero",
+      "config": {
+        "sourceKind": "coin",
+        "bias": 1,
+        "batchSize": 4
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "entity": {
+              "active": true
+            }
+          }
+        },
+        {
+          "from": "idle",
+          "event": "DRAW",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "entity": {
+              "sampleCount": 4,
+              "mean": 1,
+              "proportion": 1,
+              "upperCount": 0,
+              "lowerCount": 0,
+              "undecidedCount": 0
+            }
+          }
+        },
+        {
+          "from": "idle",
+          "event": "RESET",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "entity": {
+              "sampleCount": 0,
+              "mean": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: uniform source draws batchSize samples and no ddm tally",
+      "config": {
+        "batchSize": 5
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "INIT",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "entity": {
+              "active": true
+            }
+          }
+        },
+        {
+          "from": "idle",
+          "event": "DRAW",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "entity": {
+              "sampleCount": 5,
+              "upperCount": 0,
+              "lastSteps": 0
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

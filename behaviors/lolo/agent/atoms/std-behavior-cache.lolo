@@ -9,8 +9,11 @@ type BehaviorCacheRow = { behavior : string!, level : string!, description : str
 type BehaviorCacheListed = { behavior : string!, level : string!, description : string, capabilities : [string] }
 type BehaviorCacheKnob = { name : string!, type : string!, label : string, description : string }
 type BehaviorCacheDescribedTrait = { trait : string!, knobs : [BehaviorCacheKnob]! }
-type BehaviorCacheDescribedOrbital = { traits : [BehaviorCacheDescribedTrait]! }
-type BehaviorCacheDescription = { behavior : string!, knobs : [BehaviorCacheKnob]!, orbitals : [BehaviorCacheDescribedOrbital] }
+type BehaviorCacheOrbitalValue = { behavior : string, orbital : string! }
+type BehaviorCacheDescribedOrbital = { value : BehaviorCacheOrbitalValue!, traits : [BehaviorCacheDescribedTrait]! }
+type BehaviorCacheHeader = { theme : string?, locales : [string]! }
+type BehaviorCacheDescription = { behavior : string!, knobs : [BehaviorCacheKnob]!, orbitals : [BehaviorCacheDescribedOrbital], header : BehaviorCacheHeader }
+type BehaviorCacheOrbitalRef = { orbital : string!, traits : [string]! }
 type BehaviorCacheOutcome = { at : string!, behavior : string!, role : "organism" | "extra"!, request : string!, file : string!, code : string!, status : number!, modelCalls : number!, toolCalls : number!, promptTokens : number!, completionTokens : number! }
 
 orbital BehaviorCacheOrbital {
@@ -104,7 +107,7 @@ orbital BehaviorCacheOrbital {
       CACHE_UNREAD -> ready
         (emit CACHE_DESCRIBE_FAILED { key: @entity.key, behavior: @entity.behavior, error: ?error })
       CACHE_READ -> ready
-        (emit CACHE_DESCRIBED { key: @entity.key, behavior: @entity.behavior, knobs: ?result.knobs, traits: (array/filter (array/flatten (array/map (default ?result.orbitals []) (fn o @o.traits))) (fn t (> (array/len @t.knobs) 0))) })
+        (emit CACHE_DESCRIBED { key: @entity.key, behavior: @entity.behavior, knobs: ?result.knobs, header: (default ?result.header { locales: [] }), orbitals: (array/map (default ?result.orbitals []) (fn o { orbital: @o.value.orbital, traits: (array/map @o.traits (fn t @t.trait)) })), traits: (array/filter (array/flatten (array/map (default ?result.orbitals []) (fn o @o.traits))) (fn t (> (array/len @t.knobs) 0))) })
     }
 
     emits {
@@ -125,8 +128,10 @@ orbital BehaviorCacheOrbital {
         behavior : string!
         knobs : [BehaviorCacheKnob]!
         traits : [BehaviorCacheDescribedTrait]!
+        header : BehaviorCacheHeader!
+        orbitals : [BehaviorCacheOrbitalRef]!
       }
-        @description "One cached behavior's app-level knobs and each of its traits' knobs (name, type, label, description), under the ask's key."
+        @description "One cached behavior's app-level knobs, each of its traits' knobs (name, type, label, description), its header (theme, locales) and its orbitals with the traits in each, under the ask's key: everything a reusing program copies, so it needs no read of the source."
         @tier "domain"
       CACHE_RECORDED -> external {
         key : string!

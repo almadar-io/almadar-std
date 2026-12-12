@@ -1,0 +1,311 @@
+app std-rasm-list [
+  version: "0.1.0",
+  description: "std-rasm-list — a long vertical list of records on the Rasm canvas, fed by data and virtualized. RASM_LIST_ROWS for its id hands it the rows { id, title, subtitle?, mark?, trailing?, selected? } (literal text: the program's own words); hundreds are fine, because only the rows inside the view are painted: the rows whose span crosses the page's visible band (the canvas height from RASM_RESIZE against the page scroll from RASM_PAGE_SCROLLED, or its placed rect's height when no canvas height was announced), plus `overscan` rows each side. Its RASM_EXTENT is the whole list's height, so a parent stack grows and the page scrolls. A row is a focusable, activatable control (list/row/idle, hovered, focused, pressed and selected looks, the `role`, its title as its name): a release over it or keyboard activation emits `action` with { index, id }. With `selectable` each row starts with a check box (list/check/off or on by the row's `selected`, role checkbox) whose release emits `select` with { index, id, selected } carrying the flipped value: the program owns the selection and sends the rows back with the new flag. `mark` is a status tone painted as a dot after the check box in list/mark/<tone> (list/mark/idle when the theme has no such look); `trailing` is a short action text at the row's end in text/eyebrow/idle, its own control: a release emits `trailAction` with { index, id }. When the painted window comes within `nearEndAhead` rows of the last row, `nearEnd` is emitted once per new row count with { length, last }, so a program pages by sending a longer list and never hears it twice for the same length. Titles are text/card/idle, subtitles text/body/idle. Under rtl the check box, dot and text start at the right edge, the trailing text sits at the left."
+]
+
+type RasmRect = { x : number!, y : number!, w : number!, h : number! }
+type RasmPlaced = { id : string!, rect : RasmRect!, rotate : number, origin : string }
+type RasmMaterial = { wgsl : string!, params : [number]!, live : boolean! }
+type RasmCorners = { radius : [number]!, kind : "round" | "bevel" | "notch" | "scoop" }
+type RasmSpring = { stiffness : number!, damping : number! }
+type RasmShadow = { color : string!, blur : number!, offsetX : number, offsetY : number }
+type RasmBackdrop = { blur : number!, tint : string, saturate : number }
+type RasmInset = { stroke : string!, strokeWidth : number!, gap : number! }
+type RasmLook = { inset : RasmInset, fill : string, stroke : string, strokeWidth : number, corners : RasmCorners, shadow : RasmShadow, material : RasmMaterial, textColor : string, font : string, spring : RasmSpring, decor : string, backdrop : RasmBackdrop, on : string, backing : "none" | "halo" | "plate" }
+type RasmPoint = { x : number!, y : number! }
+type RasmText = { id : string!, key : MessageKey?, text : string?, x : number!, y : number!, z : number!, align : string!, baseline : string!, color : string?, font : string?, width : number?, wrap : boolean? }
+type RasmListOut = { nodes : [node]!, texts : [RasmText]! }
+type RasmListRow = { id : string!, title : string!, subtitle : string, mark : string, trailing : string, selected : boolean }
+
+orbital RasmListOrbital {
+  entity RasmListRun [runtime] {
+    id : string!
+    looks : Map string RasmLook @description "The announced look table." = {}
+    rect : RasmRect? @description "The list's rect from RASM_PLACE, null until placed." = null
+    origin : string @description "The origin the list was placed in, empty for the page." = ""
+    pageOrigins : Map string RasmPoint @description "Every origin's page offset from the last RASM_PAGE_ORIGINS: the placed rect is on the page at its x and y plus its origin's offset." = {}
+    rows : [RasmListRow] @description "The rows the last RASM_LIST_ROWS sent." = []
+    viewH : number @description "The canvas height from RASM_RESIZE." = 0
+    offset : number @description "The page scroll from RASM_PAGE_SCROLLED." = 0
+    dir : "ltr" | "rtl" @description "The reading direction the surface announced." = "ltr"
+    hotId : string @description "The drawable id the pointer is over, empty for none." = ""
+    focusId : string @description "The row plate id RASM_FOCUS last named, empty for none." = ""
+    pressId : string @description "The drawable id a pointer press began on, empty for none." = ""
+    winFrom : number @description "The first row index of the last painted window." = 0
+    winTo : number @description "One past the last row index of the last painted window." = 0
+    nearEndLen : number @description "The row count nearEnd was last emitted for, -1 before any." = -1
+    paints : number @description "Counts paints, so each paint in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
+  }
+
+  trait RasmList -> RasmListRun [client] {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+        (set @entity.rows @config.rows)
+      RASM_THEME -> ready
+        (set @entity.looks ?looks)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit LIST_PAINT { n: @entity.paints })
+      RASM_PLACE -> ready when (array/some ?placed (fn p (= @p.id @config.id)))
+        (set @entity.rect (let ((mine (default (array/find ?placed (fn p (= @p.id @config.id))) { id: "", rect: { x: 0, y: 0, w: 0, h: 0 } }))) @mine.rect))
+        (set @entity.origin (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) "" (default @mine.origin ""))))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit LIST_PAINT { n: @entity.paints })
+      RASM_PLACE -> ready when (not (array/some ?placed (fn p (= @p.id @config.id))))
+      RASM_PAGE_ORIGINS -> ready
+        (set @entity.pageOrigins ?offsets)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit LIST_PAINT { n: @entity.paints })
+      RASM_RESIZE -> ready when (= ?height @entity.viewH)
+      RASM_RESIZE -> ready when (!= ?height @entity.viewH)
+        (set @entity.viewH ?height)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit LIST_PAINT { n: @entity.paints })
+      RASM_DIRECTION -> ready
+        (set @entity.dir ?direction)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit LIST_PAINT { n: @entity.paints })
+      RASM_PAGE_SCROLLED -> ready
+        (set @entity.offset ?offset)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit LIST_PAINT { n: @entity.paints })
+      RASM_LIST_ROWS -> ready when (= ?id @config.id)
+        (set @entity.rows ?rows)
+        (set @entity.hotId "")
+        (set @entity.pressId "")
+        (set @entity.paints (+ @entity.paints 1))
+        (emit LIST_PAINT { n: @entity.paints })
+      RASM_LIST_ROWS -> ready when (!= ?id @config.id)
+      RASM_POINTER -> ready
+        (let ((wn (- @entity.winTo @entity.winFrom)))
+          (let ((plate (array/indexOf (array/map (array/range @wn) (fn k (str/concat @config.id ":row:" (+ @entity.winFrom @k)))) ?id)) (check (array/indexOf (array/map (array/range @wn) (fn k (str/concat @config.id ":row:" (+ @entity.winFrom @k) ":check"))) ?id)) (trl (array/indexOf (array/map (array/range @wn) (fn k (str/concat @config.id ":row:" (+ @entity.winFrom @k) ":trail"))) ?id)))
+            (let ((mine (or (>= @plate 0) (>= @check 0) (>= @trl 0))))
+              (let ((release (and @mine (= ?kind "up") (= @entity.pressId ?id))) (down (and @mine (= ?kind "down"))) (enter (and (>= @plate 0) (= ?kind "enter"))) (leave (and (= ?kind "leave") (= @entity.hotId ?id))))
+                (do
+                  (when (and @release (>= @plate 0))
+                    (emit @config.action { index: (+ @entity.winFrom @plate), id: (let ((row (default (array/nth @entity.rows (+ @entity.winFrom @plate)) { id: "", title: "" }))) @row.id) }))
+                  (when (and @release @config.selectable (>= @check 0))
+                    (emit @config.select { index: (+ @entity.winFrom @check), id: (let ((row (default (array/nth @entity.rows (+ @entity.winFrom @check)) { id: "", title: "" }))) @row.id), selected: (let ((row (default (array/nth @entity.rows (+ @entity.winFrom @check)) { id: "", title: "" }))) (not (default @row.selected false))) }))
+                  (when (and @release (>= @trl 0))
+                    (emit @config.trailAction { index: (+ @entity.winFrom @trl), id: (let ((row (default (array/nth @entity.rows (+ @entity.winFrom @trl)) { id: "", title: "" }))) @row.id) }))
+                  (when (or @down @release @enter @leave)
+                    (do
+                      (set @entity.hotId (if @enter ?id (if @leave "" @entity.hotId)))
+                      (set @entity.pressId (if @down ?id ""))
+                      (set @entity.paints (+ @entity.paints 1))
+                      (emit LIST_PAINT { n: @entity.paints }))))))))
+      RASM_FOCUS -> ready
+        (let ((wn (- @entity.winTo @entity.winFrom)))
+          (let ((id (if (>= (array/indexOf (array/map (array/range @wn) (fn k (str/concat @config.id ":row:" (+ @entity.winFrom @k)))) ?id) 0) ?id "")))
+            (when (!= @id @entity.focusId)
+              (do
+                (set @entity.focusId @id)
+                (set @entity.paints (+ @entity.paints 1))
+                (emit LIST_PAINT { n: @entity.paints })))))
+      RASM_ACTIVATE -> ready
+        (let ((wn (- @entity.winTo @entity.winFrom)))
+          (let ((plate (array/indexOf (array/map (array/range @wn) (fn k (str/concat @config.id ":row:" (+ @entity.winFrom @k)))) ?id)) (check (array/indexOf (array/map (array/range @wn) (fn k (str/concat @config.id ":row:" (+ @entity.winFrom @k) ":check"))) ?id)) (trl (array/indexOf (array/map (array/range @wn) (fn k (str/concat @config.id ":row:" (+ @entity.winFrom @k) ":trail"))) ?id)))
+            (do
+              (when (>= @plate 0)
+                (emit @config.action { index: (+ @entity.winFrom @plate), id: (let ((row (default (array/nth @entity.rows (+ @entity.winFrom @plate)) { id: "", title: "" }))) @row.id) }))
+              (when (and @config.selectable (>= @check 0))
+                (emit @config.select { index: (+ @entity.winFrom @check), id: (let ((row (default (array/nth @entity.rows (+ @entity.winFrom @check)) { id: "", title: "" }))) @row.id), selected: (let ((row (default (array/nth @entity.rows (+ @entity.winFrom @check)) { id: "", title: "" }))) (not (default @row.selected false))) }))
+              (when (>= @trl 0)
+                (emit @config.trailAction { index: (+ @entity.winFrom @trl), id: (let ((row (default (array/nth @entity.rows (+ @entity.winFrom @trl)) { id: "", title: "" }))) @row.id) })))))
+      LIST_PAINT -> ready when (!= @entity.rect null)
+        (let ((r (let ((raw (default @entity.rect { x: 0, y: 0, w: 0, h: 0 })) (o (object/get @entity.pageOrigins @entity.origin { x: 0, y: 0 }))) { x: (+ @raw.x @o.x), y: (+ @raw.y @o.y), w: @raw.w, h: @raw.h })) (n (array/len @entity.rows)) (pitch (+ @config.rowH @config.gap)) (rtl (= @entity.dir "rtl")))
+          (let ((vp (if (> @entity.viewH 0) @entity.viewH @r.h)))
+            (let ((from (math/max 0 (- (math/floor (/ (- @entity.offset @r.y) @pitch)) @config.overscan))) (to (math/min @n (+ (math/ceil (/ (- (+ @entity.offset @vp) @r.y) @pitch)) @config.overscan))))
+              (let ((last (math/max @from @to)))
+                (do
+                  (set @entity.winFrom @from)
+                  (set @entity.winTo @last)
+                  (when (and (> @n 0) (!= @n @entity.nearEndLen) (>= (+ @last @config.nearEndAhead) @n))
+                    (do
+                      (set @entity.nearEndLen @n)
+                      (emit @config.nearEnd { length: @n, last: (- @last 1) })))
+                  (emit RASM_EXTENT { n: ?n, id: @config.id, w: @r.w, h: (if (> @n 0) (- (* @n @pitch) @config.gap) 0) })
+                  (let ((laid : [RasmListOut] (array/map (array/range (- @last @from)) (fn k (let ((i (+ @from @k)) (blank : RasmListRow { id: "", title: "" })) (let ((row (default (array/nth @entity.rows @i) @blank)) (y (+ @r.y (* @i @pitch))) (pid (str/concat @config.id ":row:" @i)))
+                    (let ((tid (str/concat @pid ":title")) (sid (str/concat @pid ":sub")) (cid (str/concat @pid ":check")) (rid (str/concat @pid ":trail")) (hasSub (!= (default @row.subtitle "") "")) (hasTrail (!= (default @row.trailing "") "")) (hasMark (!= (default @row.mark "") "")) (sel (default @row.selected false)) (cy (+ @y (/ @config.rowH 2))))
+                      (let ((st (if (= @entity.pressId @pid) "pressed" (if (= @entity.focusId @pid) "focused" (if (= @entity.hotId @pid) "hovered" (if @sel "selected" "idle")))))
+                            (pad @config.padding) (cs (if @config.selectable @config.checkSize 0)) (ms (if @hasMark @config.markSize 0)))
+                        (let ((rowLook (default (object/get @entity.looks (str/concat "list/row/" @st) null) (default (object/get @entity.looks "list/row/idle" null) {})))
+                              (title (default (object/get @entity.looks "text/card/idle" null) {}))
+                              (sub (default (object/get @entity.looks "text/body/idle" null) {}))
+                              (trl (default (object/get @entity.looks "text/eyebrow/idle" null) {}))
+                              (chk (default (object/get @entity.looks (if @sel "list/check/on" "list/check/off") null) {}))
+                              (dot (default (object/get @entity.looks (str/concat "list/mark/" (default @row.mark "idle")) null) (default (object/get @entity.looks "list/mark/idle" null) {})))
+                              (checkOff (if @config.selectable (+ @pad @cs) 0))
+                              (markOff (if @hasMark (+ (if @config.selectable (+ @pad @cs @config.markGap) @pad) @ms) 0))
+                              (trailW (if @hasTrail (+ @config.trailWidth @config.markGap) 0)))
+                          (let ((textOff (+ (if @hasMark @markOff (if @config.selectable (+ @checkOff @config.markGap) @pad)) (if @hasMark @config.markGap 0))))
+                            (let ((tw (math/max 0 (- (- (- @r.w @textOff) @pad) @trailW))) (tx (if @rtl (- (+ @r.x @r.w) @textOff) (+ @r.x @textOff))) (al (if @rtl "right" "left")))
+                              (let ((plate : node { type: draw-shape, shape: "rect", id: @pid, anchor: "top-left", position: { x: @r.x, y: @y, z: @config.z }, width: @r.w, height: @config.rowH, fill: @rowLook.fill, stroke: @rowLook.stroke, strokeWidth: @rowLook.strokeWidth, inset: @rowLook.inset, corners: @rowLook.corners, shadow: @rowLook.shadow, material: @rowLook.material, spring: @rowLook.spring, hit: true, semantic: { role: @config.role, labelledBy: @tid, disabled: false, order: (+ @config.order (* 3 @i)), focused: (= @entity.focusId @pid) } })
+                                    (titleText : RasmText { id: @tid, text: @row.title, x: @tx, y: (if @hasSub (+ @y (* @config.rowH 0.36)) @cy), z: (+ @config.z 1), align: @al, baseline: "middle", color: @title.textColor, font: @title.font, width: @tw, wrap: false })
+                                    (subTexts : [RasmText] (if @hasSub [{ id: @sid, text: @row.subtitle, x: @tx, y: (+ @y (* @config.rowH 0.68)), z: (+ @config.z 1), align: @al, baseline: "middle", color: @sub.textColor, font: @sub.font, width: @tw, wrap: false }] []))
+                                    (checkNodes : [node] (if @config.selectable [{ type: draw-shape, shape: "rect", id: @cid, anchor: "top-left", position: { x: (if @rtl (- (- (+ @r.x @r.w) @pad) @cs) (+ @r.x @pad)), y: (- @cy (/ @cs 2)), z: (+ @config.z 1) }, width: @cs, height: @cs, fill: @chk.fill, stroke: @chk.stroke, strokeWidth: @chk.strokeWidth, corners: @chk.corners, spring: @chk.spring, hit: true, semantic: { role: "checkbox", labelledBy: @tid, checked: @sel, order: (+ (+ @config.order (* 3 @i)) 1), focused: false } }] []))
+                                    (markNodes : [node] (if @hasMark [{ type: draw-shape, shape: "ellipse", id: (str/concat @pid ":mark"), anchor: "top-left", position: { x: (if @rtl (- (- (+ @r.x @r.w) @markOff) 0) (+ @r.x (- @markOff @ms))), y: (- @cy (/ @ms 2)), z: (+ @config.z 1) }, width: @ms, height: @ms, fill: @dot.fill, stroke: @dot.stroke, strokeWidth: @dot.strokeWidth, spring: @dot.spring, hit: false }] []))
+                                    (trailTexts : [RasmText] (if @hasTrail [{ id: (str/concat @rid ":label"), text: @row.trailing, x: (if @rtl (+ @r.x @pad) (- (+ @r.x @r.w) @pad)), y: @cy, z: (+ @config.z 2), align: (if @rtl "left" "right"), baseline: "middle", color: @trl.textColor, font: @trl.font, width: @config.trailWidth, wrap: false }] []))
+                                    (trailNodes : [node] (if @hasTrail [{ type: draw-shape, shape: "rect", id: @rid, anchor: "top-left", position: { x: (if @rtl (+ @r.x @pad) (- (- (+ @r.x @r.w) @pad) @config.trailWidth)), y: @y, z: (+ @config.z 2) }, width: @config.trailWidth, height: @config.rowH, fill: "rgba(0,0,0,0)", hit: true, semantic: { role: "button", labelledBy: (str/concat @rid ":label"), disabled: false, order: (+ (+ @config.order (* 3 @i)) 2), focused: false } }] [])))
+                                (let ((out : RasmListOut { nodes: (array/concat [@plate] @checkNodes @markNodes @trailNodes), texts: (array/concat [@titleText] @subTexts @trailTexts) })) @out)))))))))))))
+                  (emit RASM_PAINT { n: ?n, origin: "", id: @config.id, z: @config.z, nodes: (array/flatten (array/map @laid (fn o @o.nodes))), texts: (array/flatten (array/map @laid (fn o @o.texts))) })))))))
+      LIST_PAINT -> ready when (= @entity.rect null)
+    }
+
+    emits {
+      LIST_PAINT -> internal {
+        n : number!
+      }
+        @description "Repaint the visible rows from the stored rect, looks, rows and scroll."
+        @tier "internal"
+      @config.action -> external {
+        index : number!
+        id : string!
+      }
+        @description "A row was released over itself or activated from the keyboard; index is its position in the rows and id its record id."
+        @tier "domain"
+      @config.trailAction -> external {
+        index : number!
+        id : string!
+      }
+        @description "A row's trailing action was released over itself or activated from the keyboard."
+        @tier "domain"
+      @config.select -> external {
+        index : number!
+        id : string!
+        selected : boolean!
+      }
+        @description "A row's check box was released or activated; selected is the flipped value, which the program stores and sends back with the rows."
+        @tier "domain"
+      @config.nearEnd -> external {
+        length : number!
+        last : number!
+      }
+        @description "The painted window came within nearEndAhead rows of the end of a list of this length; emitted once per new length, so a program that sends a longer list is the only thing that makes it fire again."
+        @tier "domain"
+      RASM_PAINT -> external {
+        n : number!
+        id : string!
+        z : number!
+        nodes : [node]!
+        texts : [RasmText]!
+        origin : string
+      }
+        @description "The rows inside the view, each its plate, title, subtitle, check box, mark and trailing text."
+        @tier "primary"
+      RASM_EXTENT -> external {
+        n : number!
+        id : string!
+        w : number!
+        h : number!
+      }
+        @description "The whole list's height: every row plus the gaps, painted or not. A parent stack measures the list by it and grows."
+        @tier "primary"
+    }
+
+    listens {
+      RASM_THEME { name : string!  looks : Map string RasmLook! }
+        @description "Store the looks and repaint."
+      RASM_PLACE { placed : [RasmPlaced]!  n : number }
+        @description "Take the list's rect when it is placed."
+      RASM_PAGE_ORIGINS { offsets : Map string RasmPoint! }
+        @description "Every origin's page offset: the list's placed rect is read again at the page."
+      RASM_RESIZE { width : number!  height : number! }
+        @description "Take the canvas height, the visible band is measured against."
+      RASM_DIRECTION { direction : "ltr" | "rtl"! }
+        @description "Take the reading direction: rtl starts each row at the right edge."
+      RASM_PAGE_SCROLLED { offset : number!  max : number! }
+        @description "Take the page scroll; the painted window follows it."
+      RASM_POINTER { kind : "down" | "up" | "enter" | "leave" | "move"!  id : string!  x : number!  y : number! }
+        @description "A press and release over a row, its check box or its trailing text emits that control's event; enter and leave give the hovered look."
+      RASM_FOCUS { id : string! }
+        @description "The row whose plate id this is takes the focused look; any other id clears it."
+      RASM_ACTIVATE { id : string! }
+        @description "Keyboard activation of a row, its check box or its trailing text emits that control's event."
+      RASM_LIST_ROWS { id : string!  rows : [RasmListRow]! }
+        @description "The rows to show, for the list with this id: they replace the current ones without emitting nearEnd by themselves."
+    }
+
+    config {
+      id : string = "list"
+        @label "Id"
+        @description "The list's RASM_PLACE key, paint id and RASM_LIST_ROWS address."
+        @tier "presentation"
+      z : number = 2
+        @label "Z"
+        @description "Paint order on the surface."
+        @tier "presentation"
+      rowH : number = 56
+        @label "Row height"
+        @description "Each row's height in px; fixed, so the window is arithmetic."
+        @tier "presentation"
+      gap : number = 0
+        @label "Gap"
+        @description "Space between rows in px."
+        @tier "presentation"
+      padding : number = 16
+        @label "Padding"
+        @description "Space at the row's ends in px."
+        @tier "presentation"
+      selectable : boolean = false
+        @label "Selectable"
+        @description "On, each row starts with a check box reflecting its `selected` flag; a release over it emits `select` with the flipped value."
+        @tier "presentation"
+      checkSize : number = 20
+        @label "Check box size"
+        @description "The check box's side in px."
+        @tier "presentation"
+      markSize : number = 10
+        @label "Mark size"
+        @description "The status dot's diameter in px."
+        @tier "presentation"
+      markGap : number = 12
+        @label "Gap after marks"
+        @description "Space between the check box, the dot, the text and the trailing action in px."
+        @tier "presentation"
+      trailWidth : number = 96
+        @label "Trailing width"
+        @description "The width reserved for a row's trailing action text in px."
+        @tier "presentation"
+      overscan : number = 1
+        @label "Overscan"
+        @description "Rows painted beyond the visible band on each side."
+        @tier "presentation"
+      nearEndAhead : number = 5
+        @label "Near end"
+        @description "How many rows before the last one the window must reach for nearEnd to be emitted."
+        @tier "domain"
+      role : "button" | "link" = "button"
+        @label "Role"
+        @description "What a row announces to assistive technology."
+        @tier "presentation"
+      order : number = 0
+        @label "Order"
+        @description "Reading order of the first row's semantic node; row i takes order + 3i, its check box +1, its trailing action +2."
+        @tier "domain"
+      action : event = RASM_LIST_ACTION
+        @label "Action"
+        @description "The event a row release or activation emits, with { index, id }."
+        @tier "domain"
+      trailAction : event = RASM_LIST_TRAIL
+        @label "Trailing action"
+        @description "The event a trailing action release or activation emits, with { index, id }."
+        @tier "domain"
+      select : event = RASM_LIST_SELECT
+        @label "Select"
+        @description "The event a check box release or activation emits, with { index, id, selected }."
+        @tier "domain"
+      nearEnd : event = RASM_LIST_NEAR_END
+        @label "Near end event"
+        @description "The event emitted once per new row count when the window nears the end, with { length, last }."
+        @tier "domain"
+      rows : [RasmListRow] = []
+        @label "Rows"
+        @description "Rows declared at the call site, shown from INIT without a RASM_LIST_ROWS. A later RASM_LIST_ROWS for this id replaces them."
+        @tier "domain"
+    }
+  }
+
+  page boot as RasmListStart -> RasmList
+}
