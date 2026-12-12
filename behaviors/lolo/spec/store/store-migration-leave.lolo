@@ -1,0 +1,68 @@
+app store-migration-leave [
+  version: "0.1.0",
+  description: "Fixture for G-CROSS-850: Project Friday's retype of LeaveRequestRecord.startDate from datetime to date, ClientAccount.churnReason from text to a choice, and a Contract field rename, each declared as a std-store-migration composed on its entity and run when the boot page opens."
+]
+uses Migration from "std/behaviors/std-store-migration"
+uses Seed from "std/behaviors/std-seed-instances"
+
+orbital LeaveMigrations {
+  entity LeaveRequestRecord [persistent: leave_requests] {
+    @read none "Fixture: the migration is the only step here."
+    @create none "Fixture: the rows exist before the release."
+    @update none "Fixture: only the boot page's migrations write here."
+    @delete none "Fixture: nothing deletes here."
+    id : string!
+    startDate : date?
+    instances [{ id: "l1" }]
+  }
+
+  entity ClientAccount [persistent: client_accounts] {
+    @read none "Fixture: the migration is the only step here."
+    @create none "Fixture: the rows exist before the release."
+    @update none "Fixture: only the boot page's migrations write here."
+    @delete none "Fixture: nothing deletes here."
+    id : string!
+    churnReason : ("price" | "quality" | "in-house" | "other")?
+    instances [{ id: "c1" }]
+  }
+
+  entity Contract [persistent: contracts] {
+    @read none "Fixture: the migration is the only step here."
+    @create none "Fixture: the rows exist before the release."
+    @update none "Fixture: only the boot page's migrations write here."
+    @delete none "Fixture: nothing deletes here."
+    id : string!
+    expirationDate : string?
+    instances [{ id: "k1" }]
+  }
+
+  trait LeaveStartMigration = Migration.traits.StoreMigration -> LeaveRequestRecord {
+    config {
+      field: "startDate"
+      kind: date
+      runOnBoot: true
+    }
+  }
+
+  trait ChurnReasonMigration = Migration.traits.StoreMigration -> ClientAccount {
+    config {
+      field: "churnReason"
+      kind: map
+      values: [{ from: "", to: null }]
+      runOnBoot: true
+    }
+  }
+
+  trait ContractEndsMigration = Migration.traits.StoreMigration -> Contract {
+    config {
+      field: "endsOn"
+      kind: rename
+      renameTo: "expirationDate"
+      runOnBoot: true
+    }
+  }
+
+  trait FixtureSeed = Seed.traits.SeedInstances {}
+
+  page boot as LeaveMigrationBoot -> FixtureSeed, LeaveStartMigration, ChurnReasonMigration, ContractEndsMigration
+}
