@@ -1053,6 +1053,73 @@
           }
         }
       ]
+    },
+    {
+      "id": "a-pressable-row-release-emits-the-row-press",
+      "config": { "id": "tb", "pressable": true, "columns": [ { "key": "req", "label": "t.req", "share": 1, "kind": "text" } ], "rows": [ { "id": "r1", "cells": [ { "key": "req", "literal": "One" } ] }, { "id": "r2", "cells": [ { "key": "req", "literal": "Two" } ] } ] },
+      "entity": { "id": "x", "rect": { "x": 0, "y": 0, "w": 600, "h": 200 } },
+      "steps": [
+        { "from": "ready", "event": "RASM_POINTER", "payload": { "kind": "down", "id": "tb:row:r2", "x": 1, "y": 1 }, "expect": { "state": "ready", "entity": { "pressId": "tb:row:r2" }, "neverEmits": [ "RASM_TABLE_ROW_PRESS" ] } },
+        { "from": "ready", "event": "RASM_POINTER", "payload": { "kind": "up", "id": "tb:row:r2", "x": 1, "y": 1 }, "expect": { "state": "ready", "entity": { "pressId": "" }, "emits": [ { "event": "RASM_TABLE_ROW_PRESS", "payload": { "index": 1, "id": "r2" } } ] } }
+      ]
+    },
+    {
+      "id": "control-a-release-without-a-press-emits-nothing",
+      "config": { "id": "tb", "pressable": true, "columns": [ { "key": "req", "label": "t.req", "share": 1, "kind": "text" } ], "rows": [ { "id": "r1", "cells": [ { "key": "req", "literal": "One" } ] } ] },
+      "entity": { "id": "x", "rect": { "x": 0, "y": 0, "w": 600, "h": 200 } },
+      "steps": [
+        { "from": "ready", "event": "RASM_POINTER", "payload": { "kind": "up", "id": "tb:row:r1", "x": 1, "y": 1 }, "expect": { "state": "ready", "neverEmits": [ "RASM_TABLE_ROW_PRESS" ] } }
+      ]
+    },
+    {
+      "id": "keyboard-activation-of-a-delivered-row-emits-the-row-press",
+      "config": { "id": "tb", "pressable": true, "columns": [ { "key": "req", "label": "t.req", "share": 1, "kind": "text" } ] },
+      "entity": { "id": "x", "rect": { "x": 0, "y": 0, "w": 600, "h": 200 }, "live": true, "rows": [ { "id": "a", "cells": [] }, { "id": "b", "cells": [] }, { "id": "c", "cells": [] } ] },
+      "steps": [
+        { "from": "ready", "event": "RASM_ACTIVATE", "payload": { "id": "tb:row:c" }, "expect": { "state": "ready", "emits": [ { "event": "RASM_TABLE_ROW_PRESS", "payload": { "index": 2, "id": "c" } } ] } }
+      ]
+    },
+    {
+      "id": "control-a-table-without-pressable-ignores-row-activation",
+      "config": { "id": "tb", "columns": [ { "key": "req", "label": "t.req", "share": 1, "kind": "text" } ], "rows": [ { "id": "r1", "cells": [ { "key": "req", "literal": "One" } ] } ] },
+      "entity": { "id": "x", "rect": { "x": 0, "y": 0, "w": 600, "h": 200 }, "hotId": "" },
+      "steps": [
+        { "from": "ready", "event": "RASM_ACTIVATE", "payload": { "id": "tb:row:r1" }, "expect": { "state": "ready", "neverEmits": [ "RASM_TABLE_ROW_PRESS", "TABLE_PAINT" ] } },
+        { "from": "ready", "event": "RASM_POINTER", "payload": { "kind": "enter", "id": "tb:row:r1", "x": 1, "y": 1 }, "expect": { "state": "ready", "entity": { "hotId": "" }, "neverEmits": [ "TABLE_PAINT" ] } }
+      ]
+    },
+    {
+      "id": "hover-and-focus-repaint-a-pressable-row",
+      "config": { "id": "tb", "pressable": true, "columns": [ { "key": "req", "label": "t.req", "share": 1, "kind": "text" } ], "rows": [ { "id": "r1", "cells": [ { "key": "req", "literal": "One" } ] } ] },
+      "entity": { "id": "x", "rect": { "x": 0, "y": 0, "w": 600, "h": 200 } },
+      "steps": [
+        { "from": "ready", "event": "RASM_POINTER", "payload": { "kind": "enter", "id": "tb:row:r1", "x": 1, "y": 1 }, "expect": { "state": "ready", "entity": { "hotId": "tb:row:r1" }, "emitCounts": { "TABLE_PAINT": 1 } } },
+        { "from": "ready", "event": "RASM_FOCUS", "payload": { "id": "tb:row:r1" }, "expect": { "state": "ready", "entity": { "focusId": "tb:row:r1" }, "emitCounts": { "TABLE_PAINT": 1 } } },
+        { "from": "ready", "event": "RASM_FOCUS", "payload": { "id": "elsewhere" }, "expect": { "state": "ready", "entity": { "focusId": "" } } }
+      ]
+    },
+    {
+      "id": "an-end-aligned-column-puts-its-text-at-the-column-end",
+      "config": { "id": "tb", "padX": 0, "columns": [ { "key": "name", "label": "t.name", "share": 1, "kind": "text" }, { "key": "amt", "label": "t.amt", "share": 1, "kind": "text", "align": "end" } ], "rows": [ { "id": "r1", "cells": [ { "key": "name", "literal": "Ink" }, { "key": "amt", "literal": "12.00" } ] } ] },
+      "entity": { "id": "x" },
+      "steps": [
+        { "from": "ready", "event": "RASM_PLACE", "payload": { "placed": [ { "id": "tb", "rect": { "x": 0, "y": 0, "w": 400, "h": 200 } } ] }, "expect": { "state": "ready", "emits": [ { "event": "RASM_PAINT", "payload": { "texts": [
+          { "id": "tb:head:name", "key": "t.name", "x": 0, "y": 20, "z": 4, "align": "left", "baseline": "middle", "color": null, "font": null, "maxWidth": 200 },
+          { "id": "tb:head:amt", "key": "t.amt", "x": 400, "y": 20, "z": 4, "align": "right", "baseline": "middle", "color": null, "font": null, "maxWidth": 200 },
+          { "id": "tb:cell:r1:name", "key": null, "text": "Ink", "x": 0, "y": 66, "z": 6, "align": "left", "baseline": "middle", "color": null, "font": null, "maxWidth": 200, "animation": null },
+          { "id": "tb:cell:r1:amt", "key": null, "text": "12.00", "x": 400, "y": 66, "z": 6, "align": "right", "baseline": "middle", "color": null, "font": null, "maxWidth": 200, "animation": null }
+        ] } } ] } }
+      ]
+    },
+    {
+      "id": "control-under-rtl-an-end-aligned-column-sits-at-the-left",
+      "config": { "id": "tb", "padX": 0, "columns": [ { "key": "amt", "label": "t.amt", "share": 1, "kind": "text", "align": "end" } ], "rows": [] },
+      "entity": { "id": "x", "dir": "rtl" },
+      "steps": [
+        { "from": "ready", "event": "RASM_PLACE", "payload": { "placed": [ { "id": "tb", "rect": { "x": 0, "y": 0, "w": 400, "h": 200 } } ] }, "expect": { "state": "ready", "emits": [ { "event": "RASM_PAINT", "payload": { "texts": [
+          { "id": "tb:head:amt", "key": "t.amt", "x": 0, "y": 20, "z": 4, "align": "left", "baseline": "middle", "color": null, "font": null, "maxWidth": 400 }
+        ] } } ] } }
+      ]
     }
   ]
 }

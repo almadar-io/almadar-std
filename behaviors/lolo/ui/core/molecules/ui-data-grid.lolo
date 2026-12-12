@@ -5,6 +5,8 @@ app ui-data-grid [
 ]
 ;; @capabilities "admin table, records grid, user list, CRUD list, manage-records view, spreadsheet-style data grid, sortable columns"
 ;; @pattern "data-grid"
+uses CollectionFetch from "std/behaviors/std-collection-fetch"
+
 orbital DataGridOrbital {
     type DataGridLoaded = Event { data : [DataGridItem] } "DataGrid rows finished loading; payload.data holds the collection"
   type DataGridEmptyAction = {
@@ -62,66 +64,7 @@ orbital DataGridOrbital {
     initial: idle
 
     state idle {
-      INIT -> idle when @config.selfFetch
-        (fetch DataGridItem { limit: @config.maxRows, emit: { failure: DataGridLoadFailed, success: DataGridLoaded } })
-        (render-ui main {
-          dragGroup: @config.dragGroup
-          accepts: @config.accepts
-          sortable: @config.sortable
-          dropEvent: @config.dropEvent
-          reorderEvent: @config.reorderEvent
-          positionEvent: @config.positionEvent
-          dndItemIdField: @config.dndItemIdField
-          dndRoot: @config.dndRoot
-          emptyIcon: @config.emptyIcon
-          emptyTitle: @config.emptyTitle
-          emptyDescription: @config.emptyDescription
-          emptyAction: @config.emptyAction
-          entity: @entity
-          fields: @config.fields
-          columns: @config.columns
-          itemActions: (array/filter @config.itemActions (fn action (or (= (array/len (object/get @action roles [])) 0) (array/includes (object/get @action roles []) @config.viewerRole))))
-          itemClickEvent: @config.itemClickEvent
-          maxInlineActions: @config.maxInlineActions
-          scrollX: @config.scrollX
-          cols: @config.cols
-          gap: @config.gap
-          minCardWidth: @config.minCardWidth
-          className: @config.className
-          isLoading: @config.isLoading
-          skeleton: @config.skeleton
-          error: @config.error
-          imageField: @config.imageField
-          imageLook: @config.imageLook
-          selectable: @config.selectable
-          selectionEvent: @config.selectionEvent
-          infiniteScroll: @config.infiniteScroll
-          loadMoreEvent: @config.loadMoreEvent
-          hasMore: @config.hasMore
-          itemEnter: @config.itemEnter
-          pageSize: @config.pageSize
-          look: @config.look
-          surface: @config.surface
-          relationsData: @config.relationsData
-          enter: @config.enter
-          enterDelay: @config.enterDelay
-          aria-label: @config.ariaLabel
-          aria-labelledby: @config.ariaLabelledby
-          aria-describedby: @config.ariaDescribedby
-          aria-live: @config.ariaLive
-          aria-current: @config.ariaCurrent
-          aria-pressed: @config.ariaPressed
-          aria-expanded: @config.ariaExpanded
-          aria-selected: @config.ariaSelected
-          aria-hidden: @config.ariaHidden
-          aria-busy: @config.ariaBusy
-          role: @config.role
-          lang: @config.lang
-          dir: @config.dir
-          tabIndex: @config.tabIndex
-          type: data-grid
-        })
-      INIT -> idle when (not @config.selfFetch)
+      INIT -> idle
         (render-ui main {
           dragGroup: @config.dragGroup
           accepts: @config.accepts
@@ -262,6 +205,11 @@ orbital DataGridOrbital {
       }
         @description "User opened a record from the list."
         @tier "essential"
+    }
+
+    listens {
+      DataGridRows.CollectionItemLoaded -> DataGridLoaded
+      DataGridRows.CollectionItemLoadFailed -> DataGridLoadFailed
       DataGridLoadFailed {
         error : string
         code : string
@@ -269,7 +217,9 @@ orbital DataGridOrbital {
         @description "DataGrid rows could not be loaded."
         @synonyms "error, failure, rejected"
         @tier "internal"
-      DataGridLoaded
+      DataGridLoaded {
+        data : [DataGridItem]
+      }
         @description "DataGrid rows finished loading; payload.data holds the collection."
         @synonyms "loaded, fetched, retrieved"
         @tier "essential"
@@ -502,16 +452,15 @@ orbital DataGridOrbital {
         @label "Viewer's role"
         @description "The viewer's role that each action's `roles` is checked against; bind it at the call site (e.g. `viewerRole: @user.role`). Empty = only actions with no `roles` show."
         @tier "policy"
-      selfFetch : boolean = true
-        @label "Fetch its own rows on mount?"
-        @description "true (default) = standalone mount self-populates on INIT. false = a composing atom owns the fetch and routes its loaded event here — suppresses the wrapper's own un-hydrated fetch so it cannot race the composer's."
-        @tier "internal"
-      maxRows : number = 500
-        @label "Most rows per load"
-        @description "Most rows one load reads."
-        @tier "policy"
     }
   }
 
-  page "/data-grid" as DataGridPage -> DataGridRender
+  trait DataGridRows = CollectionFetch.traits.CollectionItemFetcher -> DataGridItem {
+    config {
+      maxRows: 500
+      notifyFailure: false
+    }
+  }
+
+  page "/data-grid" as DataGridPage -> DataGridRows, DataGridRender
 }

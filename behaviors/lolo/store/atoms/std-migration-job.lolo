@@ -4,7 +4,7 @@ app std-migration-job [
   description: "std-migration-job — one import run of external data into the app, modeled as a persistent MigrationJob row with a lifecycle state machine: idle → fetching → mapping → reviewing → committing → done | failed. The source is a stored MigrationSourceProfile row, looked up by the picked source id: its http endpoints are read from the sourceOrigin knob with bearer auth named by the connectionRef secret knob (the secret itself never enters the run), each record the endpoints return becomes a document through the profile's shaping, and the profile's adapter parses the documents into target-neutral units — an adapter atom (std-migration-adapter-asana, -clockify, -slack, -markdown, -paste) answers MIGRATION_EXTRACT with MIGRATION_EXTRACTED. The profile's unitTargets and fieldMappings then map every unit onto a target entity deterministically: a slot with no mapping is ledgered in skipped, never dropped, and the staged rows are checked against the profile's captured target entities. The atom is split into a model (MigrationJobModel, the lifecycle, which announces the staged review as MIGRATION_REVIEW_SCENE), a web view (MigrationJobLifecycle, which renders an ImportPreviewTree of the staged rows) and a Rasm view (MigrationJobRasm, a flat list of the staged units in an overlay). Reviewing shows the staged rows; once the user approves (MIGRATION_APPROVED) the job emits MIGRATION_COMMIT_REQUESTED with the typed staged units, and the importing app persists them with one explicit arm per target entity and answers MIGRATION_COMMIT_DONE. A host that stages itself may send MIGRATION_STAGED. Terminal runs persist the job row for provenance. A database source is a named seam awaiting the postgres effect. Rebind the entity to a host-owned job entity via linkedEntity; target, supportedAdapters, sourceOrigin, connectionRef and reviewSlot are config knobs.",
   net: { "api.example.com:443": [tcp], "*.example.com:443": [tcp] }
 ]
-type RasmListRow = { id : string!, title : string!, subtitle : string, mark : string, trailing : string, selected : boolean }
+type RasmListRow = { id : string!, title : string!, subtitle : string, mark : string, trailing : string, selected : boolean, depth : number }
 uses Http from "std/behaviors/std-http-client"
 uses Frame from "std/behaviors/std-http-frame"
 uses Timeout from "std/behaviors/std-timeout"
@@ -1230,7 +1230,7 @@ orbital MigrationJobOrbital {
   }
 
   trait MigrationJobRasm -> MigrationJobRasmView [client] {
-    @description "The Rasm view of std-migration-job: drives the Rasm kit atoms with the staged review MigrationJobModel announces: an overlay holding a flat list of the staged units (title, target entity), the skipped count as text, and approve and discard buttons. Closed it closes the overlay and empties the list."
+    @description "The Rasm view of std-migration-job: drives the Rasm kit atoms with the staged review MigrationJobModel announces: an overlay holding the staged units as list rows indented by their parentRef depth (title, then the unit's ledgered skip reason when it has one, else its target entity), the skipped count as text, and approve and discard buttons. Closed it closes the overlay and empties the list."
     initial: ready
 
     state ready {
@@ -1238,7 +1238,7 @@ orbital MigrationJobOrbital {
       MIGRATION_REVIEW_SCENE -> ready when ?scene.open
         (set @entity.scene ?scene)
         (emit RASM_OVERLAY_OPEN { id: @config.overlayId })
-        (emit RASM_LIST_ROWS { id: @config.listId, rows: (array/map ?scene.units (fn u { id: (object/get @u "ref"), title: (default (object/get @u "title") (object/get @u "ref")), subtitle: (object/get @u "targetEntity"), mark: "" })) })
+        (emit RASM_LIST_ROWS { id: @config.listId, rows: (array/map ?scene.units (fn u { id: (object/get @u "ref"), title: (default (object/get @u "title") (object/get @u "ref")), subtitle: (let ((sk (array/find ?scene.skipped (fn s (= (object/get @s "ref") (object/get @u "ref")))))) (if (= @sk null) (object/get @u "targetEntity") (object/get @sk "reason"))), depth: (let ((chain (array/reduce (array/range (array/len ?scene.units)) { ref: (default (object/get @u "parentRef") ""), d: 0 } (fn acc k (let ((p (array/find ?scene.units (fn q (and (!= @acc.ref "") (= (object/get @q "ref") @acc.ref)))))) (if (= @p null) @acc { ref: (default (object/get @p "parentRef") ""), d: (+ @acc.d 1) })))))) @chain.d), mark: "" })) })
         (emit RASM_TEXT_SET { id: @config.skippedTextId, text: (str/concat "" (array/len ?scene.skipped)) })
         (emit RASM_PRESS_SET { id: @config.approveId, labelKey: @config.approveLabel })
         (emit RASM_PRESS_SET { id: @config.discardId, labelKey: @config.discardLabel })

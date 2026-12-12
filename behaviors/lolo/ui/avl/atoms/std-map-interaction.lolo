@@ -333,7 +333,7 @@ orbital MapInteractionOrbital {
             (set @entity.drag { id: @entity.press.id, dx: (- ?x @entity.press.x), dy: (- ?y @entity.press.y), over: @over })))
         (emit MAP_DIRTY {})
 
-      MAP_POINTER -> ready when (and (= ?phase "move") (= @entity.press.type "handle")
+      MAP_POINTER -> ready when (and @config.linkByDrag (= ?phase "move") (= @entity.press.type "handle")
           (or @entity.press.moved (>= (math/sqrt (+ (* (- ?x @entity.press.x) (- ?x @entity.press.x)) (* (- ?y @entity.press.y) (- ?y @entity.press.y)))) @config.dragSlop)))
         (let (
             (hit (array/reduce @entity.shown { id: "", d: 1000000000 }
@@ -398,13 +398,13 @@ orbital MapInteractionOrbital {
         (set @entity.press { type: "", id: "", x: 0, y: 0, shift: false, touch: false, moved: false })
         (emit MAP_DIRTY {})
 
-      MAP_POINTER -> ready when (and (= ?phase "up") (= @entity.press.type "handle") (!= @entity.thread.over ""))
+      MAP_POINTER -> ready when (and @config.linkByDrag (= ?phase "up") (= @entity.press.type "handle") (!= @entity.thread.over ""))
         (emit MAP_LINK_ASKED { prerequisite: @entity.thread.from, concept: @entity.thread.over })
         (set @entity.press { type: "", id: "", x: 0, y: 0, shift: false, touch: false, moved: false })
         (set @entity.thread { from: "", x: 0, y: 0, over: "" })
         (emit MAP_DIRTY {})
 
-      MAP_POINTER -> ready when (and (= ?phase "up") (= @entity.press.type "edge") @entity.press.moved
+      MAP_POINTER -> ready when (and @config.linkByDrag (= ?phase "up") (= @entity.press.type "edge") @entity.press.moved
           (array/some @entity.edges (fn e (and (= @e.id @entity.press.id) (= @e.kind "prerequisite")))))
         (emit MAP_UNLINK_ASKED { edge: @entity.press.id })
         (set @entity.press { type: "", id: "", x: 0, y: 0, shift: false, touch: false, moved: false })
@@ -760,6 +760,10 @@ orbital MapInteractionOrbital {
     }
 
     config {
+      linkByDrag : boolean = true
+        @label "Link by drag"
+        @description "On, a thread pulled from a node's handle onto a concept asks a link and an edge pulled away asks an unlink; off, neither gesture starts and the view should draw no handle."
+        @tier "domain"
       seed : number = 1
         @label "Layout seed"
         @description "The seed sent with every layout ask; the same request and seed give the same layout."

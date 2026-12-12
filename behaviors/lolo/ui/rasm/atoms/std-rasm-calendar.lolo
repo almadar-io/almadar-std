@@ -1,0 +1,360 @@
+app std-rasm-calendar [
+  version: "0.1.0",
+  description: "std-rasm-calendar — a week or month calendar grid on the Rasm canvas, also the kit's date picker. RASM_CALENDAR_SET for its id hands it { mode: week | month, anchor (any day in the shown week or month), events [{ id, title, titleKey?, day, start, end, tone }], from?, to?, today? }; config carries the initial mode, anchor and events, applied on INIT, and the catalog keys of every label. start and end are HH:MM (empty start = all-day); tone names a look suffix. Week view paints a title row (calendar.week with from and to as DD.MM, or in month view calendar.month.<1-12> with year), prev, today and next controls (calendar.prev, calendar.today, calendar.next), a weekday and day-number header per day, a time gutter with one label per slot, an all-day band, one pressable cell per day and slot, and timed event plates from their start slot to their end slot (events outside the slot range clamp to the first or last slot). Month view paints the title row, a weekday header and 6 x 7 pressable day cells with the day number at the start corner, up to maxPerDay event chips and a +N text (calendar.more) for the rest; days outside the month take the outside look. Presses emit `slotPress` { day, time } for a week cell, `dayPress` { day } for a month cell or a week day header, `eventPress` { id, day } for a plate or chip, and `navigate` { direction: prev | next | today, anchor } for a control, where anchor is the new anchor (7 days in week view, one month in month view, today from the data or the current anchor when none); the atom also moves its own anchor and repaints. Release over the id that got the pointer down fires, RASM_ACTIVATE fires the same. The program owns the date: today, from and to come from it, the atom never reads the clock. Looks read: calendar/title/idle, calendar/header/idle, calendar/gutter/idle, calendar/cell/idle, hovered, focused and pressed, calendar/day/outside, today and selected, calendar/event/<tone> with calendar/event/idle as the fallback plus calendar/event/hovered and pressed, calendar/control/idle, hovered and pressed, text/eyebrow/idle for weekday and slot labels, text/body/idle for event titles and numbers. RASM_EXTENT is the full height. Under rtl the day columns run right to left, the gutter sits at the right, the title starts at the right edge and the controls at the left.",
+  locales: [en, ar, sl]
+]
+
+type RasmRect = { x : number!, y : number!, w : number!, h : number! }
+type RasmPlaced = { id : string!, rect : RasmRect!, rotate : number, origin : string }
+type RasmMaterial = { wgsl : string!, params : [number]!, live : boolean! }
+type RasmCorners = { radius : [number]!, kind : "round" | "bevel" | "notch" | "scoop" }
+type RasmSpring = { stiffness : number!, damping : number! }
+type RasmShadow = { color : string!, blur : number!, offsetX : number, offsetY : number }
+type RasmBackdrop = { blur : number!, tint : string, saturate : number }
+type RasmInset = { stroke : string!, strokeWidth : number!, gap : number! }
+type RasmLook = { inset : RasmInset, fill : string, stroke : string, strokeWidth : number, corners : RasmCorners, shadow : RasmShadow, material : RasmMaterial, textColor : string, font : string, spring : RasmSpring, decor : string, backdrop : RasmBackdrop, on : string, backing : "none" | "halo" | "plate" }
+type RasmPoint = { x : number!, y : number! }
+type RasmTextParams = Map string string
+type RasmText = { id : string!, key : MessageKey?, text : string?, params : RasmTextParams?, x : number!, y : number!, z : number!, align : string!, baseline : string!, color : string?, font : string?, width : number?, wrap : boolean? }
+type RasmKey = { k : MessageKey! }
+type RasmCalOut = { nodes : [node]!, texts : [RasmText]! }
+type RasmCalCtl = { k : string!, off : number!, w : number!, key : MessageKey! }
+type RasmCalendarEvent = { id : string!, title : string!, titleKey : MessageKey?, day : date!, start : string!, end : string!, tone : string! }
+
+orbital RasmCalendarOrbital {
+  entity RasmCalendarRun [runtime] {
+    id : string!
+    looks : Map string RasmLook @description "The announced look table." = {}
+    rect : RasmRect? @description "The calendar's rect from RASM_PLACE, null until placed." = null
+    origin : string @description "The origin the calendar was placed in, empty for the page." = ""
+    pageOrigins : Map string RasmPoint @description "Every origin's page offset from the last RASM_PAGE_ORIGINS." = {}
+    mode : "week" | "month" @description "The view shown." = "week"
+    anchor : date @description "Any day in the shown week or month." = "2026-01-05"
+    events : [RasmCalendarEvent] @description "The events the last RASM_CALENDAR_SET or INIT gave." = []
+    from : date? @description "First day of the selected range, null for none." = null
+    to : date? @description "Last day of the selected range, null for a single day." = null
+    today : date? @description "The day painted in calendar/day/today, null for none." = null
+    days : [date] @description "The days of the last paint, in column order from the week start." = []
+    dir : "ltr" | "rtl" @description "The reading direction the surface announced." = "ltr"
+    hotId : string @description "The drawable id the pointer is over, empty for none." = ""
+    focusId : string @description "The drawable id RASM_FOCUS last named, empty for none." = ""
+    pressId : string @description "The drawable id a pointer press began on, empty for none." = ""
+    presses : number @description "Counts presses, so each is a distinct delivery (EXEC-QUEUE-4)." = 0
+    paints : number @description "Counts paints, so each paint in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
+  }
+
+  trait RasmCalendar -> RasmCalendarRun [client] {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+        (set @entity.mode @config.mode)
+        (set @entity.anchor @config.anchor)
+        (set @entity.events @config.events)
+      RASM_THEME -> ready
+        (set @entity.looks ?looks)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit CAL_PAINT { n: @entity.paints })
+      RASM_PLACE -> ready when (array/some ?placed (fn p (= @p.id @config.id)))
+        (set @entity.rect (let ((mine (default (array/find ?placed (fn p (= @p.id @config.id))) { id: "", rect: { x: 0, y: 0, w: 0, h: 0 } }))) @mine.rect))
+        (set @entity.origin (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) "" (default @mine.origin ""))))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit CAL_PAINT { n: @entity.paints })
+      RASM_PLACE -> ready when (not (array/some ?placed (fn p (= @p.id @config.id))))
+      RASM_PAGE_ORIGINS -> ready
+        (set @entity.pageOrigins ?offsets)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit CAL_PAINT { n: @entity.paints })
+      RASM_DIRECTION -> ready
+        (set @entity.dir ?direction)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit CAL_PAINT { n: @entity.paints })
+      RASM_CALENDAR_SET -> ready when (= ?id @config.id)
+        (set @entity.mode ?mode)
+        (set @entity.anchor ?anchor)
+        (set @entity.events ?events)
+        (set @entity.from ?from)
+        (set @entity.to ?to)
+        (set @entity.today ?today)
+        (set @entity.hotId "")
+        (set @entity.pressId "")
+        (set @entity.paints (+ @entity.paints 1))
+        (emit CAL_PAINT { n: @entity.paints })
+      RASM_CALENDAR_SET -> ready when (!= ?id @config.id)
+      RASM_POINTER -> ready
+        (let ((nd (array/len @entity.days)) (ns (array/len @config.slots)) (ne (array/len @entity.events)))
+          (let ((ids (array/concat (array/map (array/range (* @nd @ns)) (fn k (str/concat @config.id ":slot:" @k))) (array/map (array/range @nd) (fn k (str/concat @config.id ":day:" @k))) (array/map (array/range @ne) (fn k (str/concat @config.id ":ev:" @k))) [(str/concat @config.id ":ctl:prev") (str/concat @config.id ":ctl:today") (str/concat @config.id ":ctl:next")])))
+            (let ((mine (>= (array/indexOf @ids ?id) 0)))
+              (let ((release (and @mine (= ?kind "up") (= @entity.pressId ?id))) (down (and @mine (= ?kind "down"))) (enter (and @mine (= ?kind "enter"))) (leave (and (= ?kind "leave") (= @entity.hotId ?id))))
+                (do
+                  (when @release
+                    (do
+                      (set @entity.presses (+ @entity.presses 1))
+                      (emit CAL_PRESS { id: ?id, n: @entity.presses })))
+                  (when (or @down @release @enter @leave)
+                    (do
+                      (set @entity.hotId (if @enter ?id (if @leave "" @entity.hotId)))
+                      (set @entity.pressId (if @down ?id ""))
+                      (set @entity.paints (+ @entity.paints 1))
+                      (emit CAL_PAINT { n: @entity.paints }))))))))
+      RASM_FOCUS -> ready
+        (let ((nd (array/len @entity.days)) (ns (array/len @config.slots)) (ne (array/len @entity.events)))
+          (let ((ids (array/concat (array/map (array/range (* @nd @ns)) (fn k (str/concat @config.id ":slot:" @k))) (array/map (array/range @nd) (fn k (str/concat @config.id ":day:" @k))) (array/map (array/range @ne) (fn k (str/concat @config.id ":ev:" @k))) [(str/concat @config.id ":ctl:prev") (str/concat @config.id ":ctl:today") (str/concat @config.id ":ctl:next")])))
+            (let ((id (if (>= (array/indexOf @ids ?id) 0) ?id "")))
+              (when (!= @id @entity.focusId)
+                (do
+                  (set @entity.focusId @id)
+                  (set @entity.paints (+ @entity.paints 1))
+                  (emit CAL_PAINT { n: @entity.paints }))))))
+      RASM_ACTIVATE -> ready
+        (let ((nd (array/len @entity.days)) (ns (array/len @config.slots)) (ne (array/len @entity.events)))
+          (let ((ids (array/concat (array/map (array/range (* @nd @ns)) (fn k (str/concat @config.id ":slot:" @k))) (array/map (array/range @nd) (fn k (str/concat @config.id ":day:" @k))) (array/map (array/range @ne) (fn k (str/concat @config.id ":ev:" @k))) [(str/concat @config.id ":ctl:prev") (str/concat @config.id ":ctl:today") (str/concat @config.id ":ctl:next")])))
+            (when (>= (array/indexOf @ids ?id) 0)
+              (do
+                (set @entity.presses (+ @entity.presses 1))
+                (emit CAL_PRESS { id: ?id, n: @entity.presses })))))
+      CAL_PRESS -> ready
+        (let ((nd (array/len @entity.days)) (ns (array/len @config.slots)) (ne (array/len @entity.events)))
+          (let ((sl (array/indexOf (array/map (array/range (* @nd @ns)) (fn k (str/concat @config.id ":slot:" @k))) ?id)) (dy (array/indexOf (array/map (array/range @nd) (fn k (str/concat @config.id ":day:" @k))) ?id)) (ev (array/indexOf (array/map (array/range @ne) (fn k (str/concat @config.id ":ev:" @k))) ?id)) (isPrev (= ?id (str/concat @config.id ":ctl:prev"))) (isNext (= ?id (str/concat @config.id ":ctl:next"))) (isToday (= ?id (str/concat @config.id ":ctl:today"))))
+            (do
+              (when (>= @sl 0)
+                (let ((col (math/floor (default (/ @sl @ns) 0))))
+                  (emit @config.slotPress { day: (default (array/nth @entity.days @col) @entity.anchor), time: (default (array/nth @config.slots (- @sl (* @ns @col))) "") })))
+              (when (>= @dy 0)
+                (emit @config.dayPress { day: (default (array/nth @entity.days @dy) @entity.anchor) }))
+              (when (>= @ev 0)
+                (emit @config.eventPress { id: (let ((e (array/nth @entity.events @ev))) @e.id), day: (let ((e (array/nth @entity.events @ev))) @e.day) }))
+              (when (or @isPrev @isNext @isToday)
+                (let ((na (if @isToday (default @entity.today @entity.anchor) (if (= @entity.mode "week") (time/add @entity.anchor (if @isNext 7 (- 0 7)) "day") (time/add @entity.anchor (if @isNext 1 (- 0 1)) "month")))))
+                  (do
+                    (set @entity.anchor @na)
+                    (emit @config.navigate { direction: (if @isToday "today" (if @isNext "next" "prev")), anchor: @na })
+                    (set @entity.paints (+ @entity.paints 1))
+                    (emit CAL_PAINT { n: @entity.paints })))))))
+      CAL_PAINT -> ready when (!= @entity.rect null)
+        (let ((r (let ((raw (default @entity.rect { x: 0, y: 0, w: 0, h: 0 })) (o (object/get @entity.pageOrigins @entity.origin { x: 0, y: 0 }))) { x: (+ @raw.x @o.x), y: (+ @raw.y @o.y), w: @raw.w, h: @raw.h })) (rtl (= @entity.dir "rtl")) (wk (= @entity.mode "week")) (ns (array/len @config.slots)) (ne (array/len @entity.events)) (hh @config.headerH) (sh @config.slotH) (blankEv : RasmCalendarEvent { id: "", title: "", day: @entity.anchor, start: "", end: "", tone: "" }))
+          (let ((base (if @wk @entity.anchor (time/startOf @entity.anchor "month"))) (cw (if @wk (/ (- @r.w @config.gutter) 7) (/ @r.w 7))) (nd (if @wk 7 42)))
+            (let ((back (let ((d0 (- (time/weekday @base) @config.weekStartsOn))) (if (< @d0 0) (+ @d0 7) @d0))))
+              (let ((first (time/add @base (- 0 @back) "day")))
+                (let ((days : [date] (array/map (array/range @nd) (fn k (time/add @first @k "day")))))
+                  (let ((dn : [number] (array/map @days (fn d (+ (* (time/year @d) 10000) (* (time/month @d) 100) (time/day @d))))) (evN : [number] (array/map @entity.events (fn e (let ((q @e.day)) (+ (* (time/year @q) 10000) (* (time/month @q) 100) (time/day @q)))))) (fromN (if (= @entity.from null) 0 (let ((q (default @entity.from @entity.anchor))) (+ (* (time/year @q) 10000) (* (time/month @q) 100) (time/day @q))))) (todayN (if (= @entity.today null) (- 0 1) (let ((q (default @entity.today @entity.anchor))) (+ (* (time/year @q) 10000) (* (time/month @q) 100) (time/day @q))))) (anchorM (time/month @entity.anchor)))
+                    (let ((toN (if (= @entity.to null) @fromN (let ((q (default @entity.to @entity.anchor))) (+ (* (time/year @q) 10000) (* (time/month @q) 100) (time/day @q))))) (adCounts : [number] (array/map (array/range @nd) (fn i (array/len (array/filter (array/range @ne) (fn e (and (= (array/nth @evN @e) (array/nth @dn @i)) (= (let ((ev (default (array/nth @entity.events @e) @blankEv))) @ev.start) "")))))))))
+                      (let ((maxAd (if @wk (array/reduce @adCounts 0 (fn a c (math/max @a @c))) 0)))
+                        (let ((bandH (* @maxAd (/ @sh 2))) (colX : [number] (array/map (array/range @nd) (fn i (let ((c (math/mod @i 7))) (if @rtl (+ @r.x (* (- 6 @c) @cw)) (+ @r.x (if @wk @config.gutter 0) (* @c @cw))))))))
+                          (let ((totalH (if @wk (+ (* 2 @hh) @bandH (* @ns @sh)) (+ (* 2 @hh) (* 6 @config.dayH)))) (headY (+ @r.y @hh)) (bodyY (+ @r.y (* 2 @hh) @bandH)) (al (if @rtl "right" "left")) (titleX (if @rtl (+ @r.x @r.w (- 0 @config.padding)) (+ @r.x @config.padding)))
+                                (titleL (default (object/get @entity.looks "text/body/idle" null) {})) (eyebrow (default (object/get @entity.looks "text/eyebrow/idle" null) {})) (bodyT (default (object/get @entity.looks "text/body/idle" null) {})) (hdrBase (default (object/get @entity.looks "calendar/header/idle" null) {})) (gutBase (default (object/get @entity.looks "calendar/gutter/idle" null) {})) (titleBase (default (object/get @entity.looks "calendar/title/idle" null) {})) (cellIdle (default (object/get @entity.looks "calendar/cell/idle" null) {})) (selLook (default (object/get @entity.looks "calendar/day/selected" null) {})) (todayLook (default (object/get @entity.looks "calendar/day/today" null) {})) (outLook (default (object/get @entity.looks "calendar/day/outside" null) {})))
+                            (do
+                              (set @entity.days @days)
+                              (emit RASM_EXTENT { n: ?n, id: @config.id, w: @r.w, h: @totalH })
+                              (let ((ctls : [RasmCalCtl] [{ k: "prev", off: 0, w: @hh, key: @config.prevKey }, { k: "today", off: @hh, w: (* 2 @hh), key: @config.todayKey }, { k: "next", off: (* 3 @hh), w: @hh, key: @config.nextKey }]) (gx (if @rtl @r.x (- (+ @r.x @r.w) (* 4 @hh)))))
+                                (let ((ctlOut : [RasmCalOut] (array/map @ctls (fn c (let ((cid (str/concat @config.id ":ctl:" @c.k)) (cx (if @rtl (- (+ @gx (* 4 @hh)) (+ @c.off @c.w)) (+ @gx @c.off)))) (let ((st (if (= @entity.pressId @cid) "pressed" (if (= @entity.focusId @cid) "focused" (if (= @entity.hotId @cid) "hovered" "idle"))))) (let ((lk (default (object/get @entity.looks (str/concat "calendar/control/" @st) null) (default (object/get @entity.looks "calendar/control/idle" null) {})))) (let ((nodeC : node { type: draw-shape, shape: "rect", id: @cid, anchor: "top-left", position: { x: @cx, y: @r.y, z: @config.z }, width: @c.w, height: @hh, fill: @lk.fill, stroke: @lk.stroke, strokeWidth: @lk.strokeWidth, inset: @lk.inset, corners: @lk.corners, shadow: @lk.shadow, material: @lk.material, spring: @lk.spring, hit: true, semantic: { role: "button", labelledBy: (str/concat @cid ":label"), disabled: false, order: (+ @config.order (default (array/indexOf ["prev" "today" "next"] @c.k) 0)), focused: (= @entity.focusId @cid) } }) (textC : RasmText { id: (str/concat @cid ":label"), key: @c.key, x: (+ @cx (/ @c.w 2)), y: (+ @r.y (/ @hh 2)), z: (+ @config.z 1), align: "center", baseline: "middle", color: @eyebrow.textColor, font: @eyebrow.font, wrap: false })) (let ((o : RasmCalOut { nodes: [@nodeC], texts: [@textC] })) @o)))))))) (titleNode : node { type: draw-shape, shape: "rect", id: (str/concat @config.id ":title"), anchor: "top-left", position: { x: @r.x, y: @r.y, z: @config.z }, width: @r.w, height: @hh, fill: @titleBase.fill, stroke: @titleBase.stroke, strokeWidth: @titleBase.strokeWidth, corners: @titleBase.corners, hit: false }))
+                                  (let ((titleKey (let ((kk (as { k: (if @wk @config.weekKey (default (array/nth @config.monthKeys (- (time/month @entity.anchor) 1)) @config.weekKey)) } RasmKey))) @kk.k)) (titleParams : RasmTextParams (if @wk { from: (time/format @first "DD.MM"), to: (time/format (time/add @first 6 "day") "DD.MM") } { year: (str/concat (time/year @entity.anchor)) })))
+                                    (let ((titleText : RasmText { id: (str/concat @config.id ":title:text"), key: @titleKey, params: @titleParams, x: @titleX, y: (+ @r.y (/ @hh 2)), z: (+ @config.z 1), align: @al, baseline: "middle", color: @titleL.textColor, font: @titleL.font, wrap: false }))
+                                      (let ((dayOut : [RasmCalOut] (array/map (array/range @nd) (fn i (let ((d (default (array/nth @days @i) @first)) (dnum (default (array/nth @dn @i) 0)) (cx (default (array/nth @colX @i) 0)) (row (math/floor (/ @i 7))) (pid (str/concat @config.id ":day:" @i)))
+                                        (let ((sel (and (> @fromN 0) (>= @dnum @fromN) (<= @dnum @toN))) (isToday (= @dnum @todayN)) (outside (and (not @wk) (!= (time/month @d) @anchorM))) (st (if (= @entity.pressId @pid) "pressed" (if (= @entity.focusId @pid) "focused" (if (= @entity.hotId @pid) "hovered" "idle")))) (cy (if @wk @headY (+ @r.y (* 2 @hh) (* @row @config.dayH)))) (ch (if @wk @hh @config.dayH)) (dayIdx (array/filter (array/range @ne) (fn e (= (array/nth @evN @e) (array/nth @dn @i))))))
+                                          (let ((dl (if (!= @st "idle") (default (object/get @entity.looks (str/concat "calendar/cell/" @st) null) @cellIdle) (if @sel @selLook (if @isToday @todayLook (if @outside @outLook (if @wk @hdrBase @cellIdle)))))))
+                                            (let ((plate : node { type: draw-shape, shape: "rect", id: @pid, anchor: "top-left", position: { x: @cx, y: @cy, z: @config.z }, width: @cw, height: @ch, fill: @dl.fill, stroke: @dl.stroke, strokeWidth: @dl.strokeWidth, inset: @dl.inset, corners: @dl.corners, shadow: @dl.shadow, material: @dl.material, spring: @dl.spring, hit: true, semantic: { role: "button", labelledBy: (str/concat @pid ":n"), disabled: false, order: (+ @config.order 3 @i), focused: (= @entity.focusId @pid) } })
+                                                  (numText : RasmText { id: (str/concat @pid ":n"), text: (str/concat (time/day @d)), x: (if @wk (+ @cx (/ @cw 2)) (if @rtl (- (+ @cx @cw) @config.padding) (+ @cx @config.padding))), y: (if @wk (+ @cy (* @hh 0.72)) (+ @cy 10)), z: (+ @config.z 1), align: (if @wk "center" @al), baseline: "middle", color: @bodyT.textColor, font: @bodyT.font, wrap: false })
+                                                  (wdTexts : [RasmText] (if @wk [{ id: (str/concat @pid ":wd"), key: (let ((kk (as { k: (default (array/nth @config.weekdayKeys (time/weekday @d)) @config.weekKey) } RasmKey))) @kk.k), x: (+ @cx (/ @cw 2)), y: (+ @cy (* @hh 0.3)), z: (+ @config.z 1), align: "center", baseline: "middle", color: @eyebrow.textColor, font: @eyebrow.font, wrap: false }] []))
+                                                  (slotOut : [RasmCalOut] (if @wk (array/map (array/range @ns) (fn s (let ((sid (str/concat @config.id ":slot:" (+ (* @i @ns) @s))) (sy (+ @bodyY (* @s @sh)))) (let ((sst (if (= @entity.pressId @sid) "pressed" (if (= @entity.focusId @sid) "focused" (if (= @entity.hotId @sid) "hovered" "idle"))))) (let ((sl (if (!= @sst "idle") (default (object/get @entity.looks (str/concat "calendar/cell/" @sst) null) @cellIdle) (if @sel @selLook (if @isToday @todayLook @cellIdle))))) (let ((cellN : node { type: draw-shape, shape: "rect", id: @sid, anchor: "top-left", position: { x: @cx, y: @sy, z: @config.z }, width: @cw, height: @sh, fill: @sl.fill, stroke: @sl.stroke, strokeWidth: @sl.strokeWidth, inset: @sl.inset, corners: @sl.corners, shadow: @sl.shadow, material: @sl.material, spring: @sl.spring, hit: true, semantic: { role: "button", labelledBy: (str/concat @pid ":wd"), disabled: false, order: (+ @config.order 100 (+ (* @i @ns) @s)), focused: (= @entity.focusId @sid) } })) (let ((o : RasmCalOut { nodes: [@cellN], texts: [] })) @o))))))) []))
+                                                  (evOut : [RasmCalOut] (array/map (if @wk @dayIdx (array/filter @dayIdx (fn e (< (array/indexOf @dayIdx @e) @config.maxPerDay)))) (fn e (let ((ev (default (array/nth @entity.events @e) @blankEv)) (eid (str/concat @config.id ":ev:" @e)))
+                                                    (let ((timed (and @wk (!= (default @ev.start "") ""))) (allday (and @wk (= (default @ev.start "") ""))) (k (array/indexOf @dayIdx @e)) (est (if (= @entity.pressId @eid) "pressed" (if (= @entity.focusId @eid) "focused" (if (= @entity.hotId @eid) "hovered" "idle")))))
+                                                      (let ((s0 (let ((p (array/indexOf @config.slots @ev.start))) (if (>= @p 0) @p (if (and (> @ns 0) (< @ev.start (default (array/nth @config.slots 0) ""))) 0 (math/max 0 (- @ns 1)))))) (adIdx (array/indexOf (array/filter @dayIdx (fn x (= (let ((xe (default (array/nth @entity.events @x) @blankEv))) @xe.start) ""))) @e)))
+                                                        (let ((e0 (if (= (default @ev.end "") "") (+ @s0 1) (let ((p (array/indexOf @config.slots @ev.end))) (if (>= @p 0) @p @ns)))))
+                                                          (let ((ey (if @timed (+ @bodyY (* @s0 @sh)) (if @allday (+ @headY @hh (* @adIdx (/ @sh 2))) (+ @cy 20 (* @k (/ (- @config.dayH 20) (+ @config.maxPerDay 1)))))))
+                                                                (eh (if @timed (* (math/max 1 (- @e0 @s0)) @sh) (if @allday (/ @sh 2) (/ (- @config.dayH 20) (+ @config.maxPerDay 1)))))
+                                                                (el (default (object/get @entity.looks (if (= @est "idle") (str/concat "calendar/event/" (if (= (default @ev.tone "") "") "idle" @ev.tone)) (str/concat "calendar/event/" @est)) null) (default (object/get @entity.looks "calendar/event/idle" null) {}))))
+                                                            (let ((plateE : node { type: draw-shape, shape: "rect", id: @eid, anchor: "top-left", position: { x: (+ @cx 2), y: @ey, z: (+ @config.z 2) }, width: (- @cw 4), height: @eh, fill: @el.fill, stroke: @el.stroke, strokeWidth: @el.strokeWidth, inset: @el.inset, corners: @el.corners, shadow: @el.shadow, material: @el.material, spring: @el.spring, hit: true, semantic: { role: "button", labelledBy: (str/concat @eid ":t"), disabled: false, order: (+ @config.order 1000 @e), focused: (= @entity.focusId @eid) } })
+                                                                  (textE : RasmText { id: (str/concat @eid ":t"), key: (default @ev.titleKey null), text: (if (!= (default @ev.titleKey null) null) null @ev.title), x: (if @rtl (- (+ @cx @cw) 6) (+ @cx 6)), y: (+ @ey (/ @eh 2)), z: (+ @config.z 3), align: @al, baseline: "middle", color: @bodyT.textColor, font: @bodyT.font, width: (- @cw 12), wrap: false }))
+                                                              (let ((o : RasmCalOut { nodes: [@plateE], texts: [@textE] })) @o))))))))))
+                                                  (moreN (if (and (not @wk) (> (array/len @dayIdx) @config.maxPerDay)) (- (array/len @dayIdx) @config.maxPerDay) 0))
+                                                  (moreTexts : [RasmText] (if (> @moreN 0) [{ id: (str/concat @pid ":more"), key: @config.moreKey, params: (let ((pp : RasmTextParams { n: (str/concat @moreN) })) @pp), x: (if @rtl (- (+ @cx @cw) 6) (+ @cx 6)), y: (+ @cy 20 (* @config.maxPerDay (/ (- @config.dayH 20) (+ @config.maxPerDay 1))) (/ (/ (- @config.dayH 20) (+ @config.maxPerDay 1)) 2)), z: (+ @config.z 3), align: @al, baseline: "middle", color: @eyebrow.textColor, font: @eyebrow.font, wrap: false }] [])))
+                                              (let ((out : RasmCalOut { nodes: (array/concat [@plate] (array/flatten (array/map @slotOut (fn o @o.nodes))) (array/flatten (array/map @evOut (fn o @o.nodes)))), texts: (array/concat [@numText] @wdTexts (array/flatten (array/map @evOut (fn o @o.texts))) @moreTexts) })) @out)))))))))
+                                        (let ((gutN : [node] (if @wk [{ type: draw-shape, shape: "rect", id: (str/concat @config.id ":gutter"), anchor: "top-left", position: { x: (if @rtl (- (+ @r.x @r.w) @config.gutter) @r.x), y: @bodyY, z: @config.z }, width: @config.gutter, height: (* @ns @sh), fill: @gutBase.fill, stroke: @gutBase.stroke, strokeWidth: @gutBase.strokeWidth, hit: false }] []))
+                                              (gutT : [RasmText] (if @wk (array/map (array/range @ns) (fn s { id: (str/concat @config.id ":slotlabel:" @s), text: (default (array/nth @config.slots @s) ""), x: (if @rtl (- (+ @r.x @r.w) (/ @config.gutter 2)) (+ @r.x (/ @config.gutter 2))), y: (+ @bodyY (* @s @sh) (/ @sh 2)), z: (+ @config.z 1), align: "center", baseline: "middle", color: @eyebrow.textColor, font: @eyebrow.font, wrap: false })) []))
+                                              (wdRow : [RasmText] (if @wk [] (array/map (array/range 7) (fn i { id: (str/concat @config.id ":wdh:" @i), key: (let ((kk (as { k: (default (array/nth @config.weekdayKeys (time/weekday (default (array/nth @days @i) @first))) @config.weekKey) } RasmKey))) @kk.k), x: (+ (default (array/nth @colX @i) 0) (/ @cw 2)), y: (+ @headY (/ @hh 2)), z: (+ @config.z 1), align: "center", baseline: "middle", color: @eyebrow.textColor, font: @eyebrow.font, wrap: false }))))
+                                              (wdBack : [node] (if @wk [] (array/map (array/range 7) (fn i { type: draw-shape, shape: "rect", id: (str/concat @config.id ":wdb:" @i), anchor: "top-left", position: { x: (default (array/nth @colX @i) 0), y: @headY, z: @config.z }, width: @cw, height: @hh, fill: @hdrBase.fill, stroke: @hdrBase.stroke, strokeWidth: @hdrBase.strokeWidth, hit: false })))))
+                                          (emit RASM_PAINT { n: ?n, origin: "", id: @config.id, z: @config.z, nodes: (array/concat [@titleNode] @gutN @wdBack (array/flatten (array/map @ctlOut (fn o @o.nodes))) (array/flatten (array/map @dayOut (fn o @o.nodes)))), texts: (array/concat [@titleText] @gutT @wdRow (array/flatten (array/map @ctlOut (fn o @o.texts))) (array/flatten (array/map @dayOut (fn o @o.texts)))) }))))))))))))))))))
+      CAL_PAINT -> ready when (= @entity.rect null)
+    }
+
+    emits {
+      CAL_PAINT -> internal {
+        n : number!
+      }
+        @description "Repaint the calendar from the stored rect, looks, mode, anchor and events."
+        @tier "internal"
+      CAL_PRESS -> internal {
+        id : string!
+        n : number!
+      }
+        @description "A control, cell, header or event was released over itself or activated; routes it to its configured event."
+        @tier "internal"
+      @config.slotPress -> external {
+        day : date!
+        time : string!
+      }
+        @description "A week cell was pressed: the day of its column and the slot label of its row."
+        @tier "domain"
+      @config.dayPress -> external {
+        day : date!
+      }
+        @description "A month cell or a week day header was pressed."
+        @tier "domain"
+      @config.eventPress -> external {
+        id : string!
+        day : date!
+      }
+        @description "An event plate or chip was pressed: its id and its day."
+        @tier "domain"
+      @config.navigate -> external {
+        direction : "prev" | "next" | "today"!
+        anchor : date!
+      }
+        @description "A prev, next or today control was pressed; anchor is the new anchor, which the calendar has already taken."
+        @tier "domain"
+      RASM_PAINT -> external {
+        n : number!
+        id : string!
+        z : number!
+        nodes : [node]!
+        texts : [RasmText]!
+        origin : string
+      }
+        @description "The title row, controls, weekday headers, gutter, day cells and events."
+        @tier "primary"
+      RASM_EXTENT -> external {
+        n : number!
+        id : string!
+        w : number!
+        h : number!
+      }
+        @description "The calendar's full height: title row, header, all-day band and body."
+        @tier "primary"
+    }
+
+    listens {
+      RASM_THEME { name : string!  looks : Map string RasmLook! }
+        @description "Store the looks and repaint."
+      RASM_PLACE { placed : [RasmPlaced]!  n : number }
+        @description "Take the calendar's rect when it is placed."
+      RASM_PAGE_ORIGINS { offsets : Map string RasmPoint! }
+        @description "Every origin's page offset: the placed rect is read again at the page."
+      RASM_DIRECTION { direction : "ltr" | "rtl"! }
+        @description "Take the reading direction: rtl runs the columns right to left."
+      RASM_CALENDAR_SET { id : string!  mode : "week" | "month"!  anchor : date!  events : [RasmCalendarEvent]!  from : date?  to : date?  today : date? }
+        @description "The view, anchor, events, selected range and today for the calendar with this id."
+      RASM_POINTER { kind : "down" | "up" | "enter" | "leave" | "move"!  id : string!  x : number!  y : number! }
+        @description "A press and release over a cell, header, event or control routes its event; enter and leave give the hovered look."
+      RASM_FOCUS { id : string! }
+        @description "The control, cell, header or event whose id this is takes the focused look; any other id clears it."
+      RASM_ACTIVATE { id : string! }
+        @description "Keyboard activation of a control, cell, header or event."
+    }
+
+    config {
+      id : string = "calendar"
+        @label "Id"
+        @description "The calendar's RASM_PLACE key, paint id and RASM_CALENDAR_SET address."
+        @tier "presentation"
+      z : number = 2
+        @label "Z"
+        @description "Paint order on the surface."
+        @tier "presentation"
+      mode : "week" | "month" = "week"
+        @label "Mode"
+        @description "The initial view."
+        @tier "domain"
+      anchor : date = "2026-01-05"
+        @label "Anchor"
+        @description "The initial day in the shown week or month."
+        @tier "domain"
+      events : [RasmCalendarEvent] = []
+        @label "Events"
+        @description "Events declared at the call site, shown from INIT. A later RASM_CALENDAR_SET replaces them."
+        @tier "domain"
+      weekdayKeys : [MessageKey] = ["calendar.weekday.0", "calendar.weekday.1", "calendar.weekday.2", "calendar.weekday.3", "calendar.weekday.4", "calendar.weekday.5", "calendar.weekday.6"]
+        @label "Weekday labels"
+        @description "The catalog keys of the weekday names, Sunday first."
+        @tier "presentation"
+      monthKeys : [MessageKey] = ["calendar.month.1", "calendar.month.2", "calendar.month.3", "calendar.month.4", "calendar.month.5", "calendar.month.6", "calendar.month.7", "calendar.month.8", "calendar.month.9", "calendar.month.10", "calendar.month.11", "calendar.month.12"]
+        @label "Month titles"
+        @description "The catalog keys of the month view's title, January first, each with the param year."
+        @tier "presentation"
+      weekKey : MessageKey = "calendar.week"
+        @label "Week title"
+        @description "The catalog key of the week view's title, with the params from and to."
+        @tier "presentation"
+      moreKey : MessageKey = "calendar.more"
+        @label "More label"
+        @description "The catalog key of a month cell's count of events beyond maxPerDay, with the param n."
+        @tier "presentation"
+      prevKey : MessageKey = "calendar.prev"
+        @label "Previous label"
+        @description "The catalog key of the previous control."
+        @tier "presentation"
+      todayKey : MessageKey = "calendar.today"
+        @label "Today label"
+        @description "The catalog key of the today control."
+        @tier "presentation"
+      nextKey : MessageKey = "calendar.next"
+        @label "Next label"
+        @description "The catalog key of the next control."
+        @tier "presentation"
+      weekStartsOn : number = 1
+        @label "Week starts on"
+        @description "The first weekday column: 1 is Monday, 0 is Sunday."
+        @tier "domain"
+      slots : [string] = ["09:00", "10:00", "11:00", "12:00", "13:00", "14:00", "15:00", "16:00", "17:00"]
+        @label "Time slots"
+        @description "The week view's slot labels, top to bottom."
+        @tier "domain"
+      slotH : number = 48
+        @label "Slot height"
+        @description "Each time slot's height in px; all-day events take half of it."
+        @tier "presentation"
+      headerH : number = 40
+        @label "Header height"
+        @description "The height of the title row and of the weekday header in px."
+        @tier "presentation"
+      dayH : number = 96
+        @label "Day cell height"
+        @description "The month view's cell height in px."
+        @tier "presentation"
+      gutter : number = 56
+        @label "Gutter width"
+        @description "The week view's time column width in px."
+        @tier "presentation"
+      maxPerDay : number = 3
+        @label "Events per day"
+        @description "The month events listed per cell; the rest show as a +N text and the cell's press gives the program the day."
+        @tier "presentation"
+      padding : number = 6
+        @label "Padding"
+        @description "Space at a cell's start corner and the title's start in px."
+        @tier "presentation"
+      order : number = 0
+        @label "Order"
+        @description "Reading order base: controls take order + 0..2, days order + 3 + i, slot cells order + 100 + n, events order + 1000 + index."
+        @tier "domain"
+      slotPress : event = RASM_CALENDAR_SLOT
+        @label "Slot press"
+        @description "The event a week cell press emits, with { day, time }."
+        @tier "domain"
+      dayPress : event = RASM_CALENDAR_DAY
+        @label "Day press"
+        @description "The event a month cell or week day header press emits, with { day }."
+        @tier "domain"
+      eventPress : event = RASM_CALENDAR_EVENT
+        @label "Event press"
+        @description "The event an event press emits, with { id, day }."
+        @tier "domain"
+      navigate : event = RASM_CALENDAR_NAVIGATE
+        @label "Navigate"
+        @description "The event a prev, next or today press emits, with { direction, anchor }."
+        @tier "domain"
+    }
+  }
+
+  page boot as RasmCalendarStart -> RasmCalendar
+}

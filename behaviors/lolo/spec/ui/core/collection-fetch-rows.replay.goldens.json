@@ -1,0 +1,82 @@
+{
+ "atom": "../ui/core/atoms/std-collection-fetch.lolo",
+ "trait": "CollectionItemFetcher",
+ "cases": [
+  {
+   "id": "INIT fetches every row up to maxRows",
+   "config": {
+    "maxRows": 500
+   },
+   "entity": {
+    "id": "c"
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "INIT",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "effects": [
+       {
+        "type": "fetch",
+        "arg0": "CollectionItem"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a failed load toasts the failure message by default",
+   "config": {
+    "failureMessage": "No rows"
+   },
+   "entity": {
+    "id": "c"
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "CollectionItemLoadFailed",
+     "payload": {
+      "error": "offline"
+     },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "effects": [
+       {
+        "type": "render-ui"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: notifyFailure false leaves the toast to the view",
+   "config": {
+    "notifyFailure": false
+   },
+   "entity": {
+    "id": "c"
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "CollectionItemLoadFailed",
+     "payload": {
+      "error": "offline"
+     },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "effects": []
+     }
+    }
+   ]
+  }
+ ]
+}

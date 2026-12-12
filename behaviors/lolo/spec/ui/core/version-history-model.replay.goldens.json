@@ -27,11 +27,11 @@
       ]
     },
     {
-      "id": "control: retry while browsing stays a page refetch with no loading scene",
+      "id": "control: a page refetch while browsing announces that page, never a loading scene",
       "config": { "scopeField": "documentId" },
       "entity": { "id": "h", "scopeKey": "" },
       "steps": [
-        { "from": "browsing", "event": "REFETCH_PAGE", "payload": { "page": 2 }, "expect": { "fired": true, "state": "loading", "neverEmits": ["REVISION_SCENE"] } }
+        { "from": "browsing", "event": "REFETCH_PAGE", "payload": { "page": 2 }, "expect": { "fired": true, "emits": [{ "event": "REVISION_SCENE", "payload": { "scene": { "phase": "browsing", "rows": [], "totalCount": 0, "totalPages": 1, "page": 2 } } }] } }
       ]
     },
     {
@@ -43,7 +43,7 @@
           "from": "loading",
           "event": "RevisionLoaded",
           "payload": { "data": [{ "id": "r1", "documentId": "d", "documentType": "t", "versionNumber": 1, "authorId": "a", "createdAt": "t1" }], "totalCount": 3 },
-          "expect": { "fired": true, "state": "browsing", "emits": [{ "event": "REVISION_SCENE", "payload": { "scene": { "phase": "browsing", "totalCount": 3, "totalPages": 2, "page": 1 } } }] }
+          "expect": { "fired": true, "state": "browsing", "emits": [{ "event": "REVISION_SCENE", "payload": { "scene": { "phase": "browsing", "rows": [{ "id": "r1", "documentId": "d", "documentType": "t", "versionNumber": 1, "authorId": "a", "createdAt": "t1" }], "totalCount": 3, "totalPages": 2, "page": 1 } } }] }
         }
       ]
     },
@@ -52,7 +52,7 @@
       "config": { "scopeField": "documentId" },
       "entity": { "id": "h", "revisions": [{ "id": "r1", "documentId": "d", "documentType": "t", "versionNumber": 1, "authorId": "a", "createdAt": "t1" }] },
       "steps": [
-        { "from": "browsing", "event": "OPEN_REVISION", "payload": { "id": "r1" }, "expect": { "fired": true, "state": "viewing_single", "emits": [{ "event": "REVISION_SCENE", "payload": { "scene": { "phase": "single", "opened": { "id": "r1", "versionNumber": 1 } } } }] } }
+        { "from": "browsing", "event": "OPEN_REVISION", "payload": { "id": "r1" }, "expect": { "fired": true, "state": "viewing_single", "emits": [{ "event": "REVISION_SCENE", "payload": { "scene": { "phase": "single", "opened": { "id": "r1", "documentType": "t", "versionNumber": 1, "authorName": "", "content": "", "summary": "", "createdAt": "t1" }, "openedRow": { "searchTerm": "", "page": 1, "scopeKey": "", "revisions": [{ "id": "r1", "documentId": "d", "documentType": "t", "versionNumber": 1, "authorId": "a", "createdAt": "t1" }], "id": "r1", "documentId": "d", "documentType": "t", "versionNumber": 1, "authorId": "a", "authorName": "", "content": "", "summary": "", "createdAt": "t1" } } } }] } }
       ]
     },
     {
@@ -68,6 +68,14 @@
       "config": { "scopeField": "documentId" },
       "entity": {
         "id": "r1",
+        "documentId": "d",
+        "documentType": "t",
+        "versionNumber": 1,
+        "authorId": "a",
+        "authorName": "Luka",
+        "content": "one",
+        "summary": "",
+        "createdAt": "t1",
         "revisions": [
           { "id": "r2", "documentId": "d", "documentType": "t", "versionNumber": 2, "authorId": "a", "authorName": "Nina", "content": "two", "createdAt": "t2" },
           { "id": "r1", "documentId": "d", "documentType": "t", "versionNumber": 1, "authorId": "a", "authorName": "Luka", "content": "one", "createdAt": "t1" }
@@ -86,6 +94,17 @@
               "payload": {
                 "scene": {
                   "phase": "comparing",
+                  "opened": { "id": "r1", "documentType": "t", "versionNumber": 1, "authorName": "Luka", "content": "one", "summary": "", "createdAt": "t1" },
+                  "openedRow": {
+                    "searchTerm": "",
+                    "page": 1,
+                    "scopeKey": "",
+                    "revisions": [
+                      { "id": "r2", "documentId": "d", "documentType": "t", "versionNumber": 2, "authorId": "a", "authorName": "Nina", "content": "two", "createdAt": "t2" },
+                      { "id": "r1", "documentId": "d", "documentType": "t", "versionNumber": 1, "authorId": "a", "authorName": "Luka", "content": "one", "createdAt": "t1" }
+                    ],
+                    "id": "r1", "documentId": "d", "documentType": "t", "versionNumber": 1, "authorId": "a", "authorName": "Luka", "content": "one", "summary": "", "createdAt": "t1"
+                  },
                   "afterId": "r2",
                   "beforeId": "r1",
                   "diff": [
@@ -120,7 +139,7 @@
             "fired": true,
             "state": "loading",
             "emits": [
-              { "event": "RevisionRolledBack", "payload": { "row": { "id": "r1", "documentId": "d" } } },
+              { "event": "RevisionRolledBack", "payload": { "row": { "id": "r1", "documentId": "d", "documentType": "t", "versionNumber": 1, "authorId": "a", "createdAt": "t1" } } },
               { "event": "REVISION_SCENE", "payload": { "scene": { "phase": "rollingBack" } } }
             ]
           }

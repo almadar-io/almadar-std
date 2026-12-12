@@ -6,7 +6,7 @@ app std-billable-hour [
 type ItemAction = { label : string!, event : event, navigatesTo : string | SExpr, variant : primary | secondary | ghost | danger, icon : string, roles : [string], when : SExpr }
 type BadgeColor = "default" | "primary" | "secondary" | "success" | "warning" | "danger" | "error" | "info" | "neutral" | "destructive"
 type ColumnSpec = { key : string!, field : field @entity, header : string, label : string, width : string, align : left | center | right, className : string, weight : normal | medium | semibold, format : badge | date | currency | number | percent | boolean, icon : icon, sortable : boolean, colorMap : Map string BadgeColor, labels : Map string string, variant : h3 | h4 }
-type RasmListRow = { id : string!, title : string!, subtitle : string, mark : string, trailing : string, selected : boolean }
+type RasmListRow = { id : string!, title : string!, subtitle : string, mark : string, trailing : string, trailKey : MessageKey?, selected : boolean }
 orbital BillableHourOrbital {
   uses RoleGate from "std/behaviors/std-role-gate"
 
@@ -41,6 +41,7 @@ orbital BillableHourOrbital {
     totalCount : number!
     page : number!
     pageSize : number!
+    viewerRole : string!
     row : BillableHour?
     error : string!
   }
@@ -57,12 +58,12 @@ orbital BillableHourOrbital {
     description : string = ""
     isBillable : boolean = true
     invoiceStatus : "unbilled" | "invoiced" | "paid" | "written_off" = unbilled
-    scene : BillableHourSceneView = { phase: "loading", rows: [], totalCount: 0, page: 1, pageSize: 50, row: null, error: "" }
+    scene : BillableHourSceneView = { phase: "loading", rows: [], totalCount: 0, page: 1, pageSize: 50, viewerRole: "", row: null, error: "" }
   }
 
   entity BillableHourRasmView [runtime] {
     id : string!
-    scene : BillableHourSceneView = { phase: "loading", rows: [], totalCount: 0, page: 1, pageSize: 50, row: null, error: "" }
+    scene : BillableHourSceneView = { phase: "loading", rows: [], totalCount: 0, page: 1, pageSize: 50, viewerRole: "", row: null, error: "" }
     rows : [BillableHour] @description "The rows of the last list scene, so a row tap can hand the opened row back." = []
   }
 
@@ -78,11 +79,11 @@ orbital BillableHourOrbital {
           limit: @config.pageSize
           offset: 0
         })
-        (emit BILLABLE_HOUR_SCENE { scene: { phase: "loading", rows: [], totalCount: 0, page: @entity.page, pageSize: @config.pageSize, row: null, error: "" } })
+        (emit BILLABLE_HOUR_SCENE { scene: { phase: "loading", rows: [], totalCount: 0, page: @entity.page, pageSize: @config.pageSize, viewerRole: (default @config.viewerRole ""), row: null, error: "" } })
       BillableHourLoaded -> browsing
-        (emit BILLABLE_HOUR_SCENE { scene: { phase: "list", rows: ?data, totalCount: ?totalCount, page: @entity.page, pageSize: @config.pageSize, row: null, error: "" } })
+        (emit BILLABLE_HOUR_SCENE { scene: { phase: "list", rows: ?data, totalCount: ?totalCount, page: @entity.page, pageSize: @config.pageSize, viewerRole: (default @config.viewerRole ""), row: null, error: "" } })
       BillableHourLoadFailed -> error
-        (emit BILLABLE_HOUR_SCENE { scene: { phase: "error", rows: [], totalCount: 0, page: @entity.page, pageSize: @config.pageSize, row: null, error: (default ?error "") } })
+        (emit BILLABLE_HOUR_SCENE { scene: { phase: "error", rows: [], totalCount: 0, page: @entity.page, pageSize: @config.pageSize, viewerRole: (default @config.viewerRole ""), row: null, error: (default ?error "") } })
       INVOICE_HOURS -> loading
       WRITE_OFF_HOURS -> loading
     }
@@ -102,7 +103,7 @@ orbital BillableHourOrbital {
           limit: @config.pageSize
           offset: 0
         })
-        (emit BILLABLE_HOUR_SCENE { scene: { phase: "refreshing", rows: [], totalCount: 0, page: @entity.page, pageSize: @config.pageSize, row: null, error: "" } })
+        (emit BILLABLE_HOUR_SCENE { scene: { phase: "refreshing", rows: [], totalCount: 0, page: @entity.page, pageSize: @config.pageSize, viewerRole: (default @config.viewerRole ""), row: null, error: "" } })
       OPEN_HOURS -> viewing_single
         (set @entity.id ?row.id)
         (set @entity.workerId ?row.workerId)
@@ -115,7 +116,7 @@ orbital BillableHourOrbital {
         (set @entity.description ?row.description)
         (set @entity.isBillable ?row.isBillable)
         (set @entity.invoiceStatus ?row.invoiceStatus)
-        (emit BILLABLE_HOUR_SCENE { scene: { phase: "detail", rows: [], totalCount: 0, page: @entity.page, pageSize: @config.pageSize, row: ?row, error: "" } })
+        (emit BILLABLE_HOUR_SCENE { scene: { phase: "detail", rows: [], totalCount: 0, page: @entity.page, pageSize: @config.pageSize, viewerRole: (default @config.viewerRole ""), row: ?row, error: "" } })
       WRITE_OFF_HOURS -> loading
         (set @entity.id ?id)
         (set @entity.page 1)
@@ -125,7 +126,7 @@ orbital BillableHourOrbital {
           offset: 0
         })
         (emit WRITE_OFF_HOURS { id: ?id })
-        (emit BILLABLE_HOUR_SCENE { scene: { phase: "writingOff", rows: [], totalCount: 0, page: @entity.page, pageSize: @config.pageSize, row: null, error: "" } })
+        (emit BILLABLE_HOUR_SCENE { scene: { phase: "writingOff", rows: [], totalCount: 0, page: @entity.page, pageSize: @config.pageSize, viewerRole: (default @config.viewerRole ""), row: null, error: "" } })
     }
 
     state viewing_single {
@@ -136,7 +137,7 @@ orbital BillableHourOrbital {
           limit: @config.pageSize
           offset: 0
         })
-        (emit BILLABLE_HOUR_SCENE { scene: { phase: "loading", rows: [], totalCount: 0, page: @entity.page, pageSize: @config.pageSize, row: null, error: "" } })
+        (emit BILLABLE_HOUR_SCENE { scene: { phase: "loading", rows: [], totalCount: 0, page: @entity.page, pageSize: @config.pageSize, viewerRole: (default @config.viewerRole ""), row: null, error: "" } })
       CLOSE_VIEW -> loading
         (set @entity.page 1)
         (fetch BillableHour {
@@ -144,7 +145,7 @@ orbital BillableHourOrbital {
           limit: @config.pageSize
           offset: 0
         })
-        (emit BILLABLE_HOUR_SCENE { scene: { phase: "loading", rows: [], totalCount: 0, page: @entity.page, pageSize: @config.pageSize, row: null, error: "" } })
+        (emit BILLABLE_HOUR_SCENE { scene: { phase: "loading", rows: [], totalCount: 0, page: @entity.page, pageSize: @config.pageSize, viewerRole: (default @config.viewerRole ""), row: null, error: "" } })
       INVOICE_HOURS -> loading
         (set @entity.id ?id)
         (set @entity.page 1)
@@ -154,7 +155,7 @@ orbital BillableHourOrbital {
           offset: 0
         })
         (emit INVOICE_HOURS { id: ?id })
-        (emit BILLABLE_HOUR_SCENE { scene: { phase: "invoicing", rows: [], totalCount: 0, page: @entity.page, pageSize: @config.pageSize, row: null, error: "" } })
+        (emit BILLABLE_HOUR_SCENE { scene: { phase: "invoicing", rows: [], totalCount: 0, page: @entity.page, pageSize: @config.pageSize, viewerRole: (default @config.viewerRole ""), row: null, error: "" } })
       WRITE_OFF_HOURS -> loading
         (set @entity.id ?id)
         (set @entity.page 1)
@@ -164,7 +165,7 @@ orbital BillableHourOrbital {
           offset: 0
         })
         (emit WRITE_OFF_HOURS { id: ?id })
-        (emit BILLABLE_HOUR_SCENE { scene: { phase: "writingOff", rows: [], totalCount: 0, page: @entity.page, pageSize: @config.pageSize, row: null, error: "" } })
+        (emit BILLABLE_HOUR_SCENE { scene: { phase: "writingOff", rows: [], totalCount: 0, page: @entity.page, pageSize: @config.pageSize, viewerRole: (default @config.viewerRole ""), row: null, error: "" } })
     }
 
     state error {
@@ -175,7 +176,7 @@ orbital BillableHourOrbital {
           limit: @config.pageSize
           offset: 0
         })
-        (emit BILLABLE_HOUR_SCENE { scene: { phase: "loading", rows: [], totalCount: 0, page: @entity.page, pageSize: @config.pageSize, row: null, error: "" } })
+        (emit BILLABLE_HOUR_SCENE { scene: { phase: "loading", rows: [], totalCount: 0, page: @entity.page, pageSize: @config.pageSize, viewerRole: (default @config.viewerRole ""), row: null, error: "" } })
     }
 
     emits {
@@ -274,6 +275,10 @@ orbital BillableHourOrbital {
         @description "Time entry rows fetched from the server per page request; the list's own pager loads later pages through REFETCH_PAGE."
         @synonyms "fetch limit, records per page, batch size, page limit"
         @tier "presentation"
+      viewerRole : string = ""
+        @label "Viewer's role"
+        @description "The signed-in viewer's role that each action's `roles` is checked against. Bind it explicitly at the call site (e.g. `viewerRole: @user.role`) in an app whose identity carries a role; left empty, only actions with no `roles` show."
+        @tier "policy"
     }
   }
 
@@ -340,7 +345,7 @@ orbital BillableHourOrbital {
             gap: none
             type: stack
           }), {
-            children: [{ type: table-view, entity: @entity.scene.rows, columns: @config.columns, emptyMessage: (i18n/t "noTimeEntries"), itemClickEvent: OPEN_HOURS_CLICK, itemActions: (array/filter @config.itemActions (fn action (or (= (array/len (object/get @action roles [])) 0) (array/includes (object/get @action roles []) @config.viewerRole)))), maxInlineActions: 2, look: @config.tableLook }]
+            children: [{ type: table-view, entity: @entity.scene.rows, columns: @config.columns, emptyMessage: (i18n/t "noTimeEntries"), itemClickEvent: OPEN_HOURS_CLICK, itemActions: (array/filter @config.itemActions (fn action (or (= (array/len (object/get @action roles [])) 0) (array/includes (object/get @action roles []) @entity.scene.viewerRole)))), maxInlineActions: 2, look: @config.tableLook }]
             className: overflow-x-auto
             direction: vertical
             gap: none
@@ -449,7 +454,7 @@ orbital BillableHourOrbital {
             type: simple-grid
           }, {
             align: center
-            children: [<RoleGate.traits.RoleGate linkedEntity={BillableHourView} roles={@config.invoiceRoles} viewerRole={@config.viewerRole} content={<Button.traits.ButtonRender linkedEntity={BillableHourView} action={INVOICE_HOURS_CLICK} actionPayload={{ id: @entity.scene.row.id }} label={(i18n/t "invoice")} variant={primary} />} />, <RoleGate.traits.RoleGate linkedEntity={BillableHourView} roles={@config.writeOffRoles} viewerRole={@config.viewerRole} content={<Button.traits.ButtonRender linkedEntity={BillableHourView} action={WRITE_OFF_HOURS_CLICK} actionPayload={{ id: @entity.scene.row.id }} label={(i18n/t "writeOff")} variant={danger} />} />]
+            children: [<RoleGate.traits.RoleGate linkedEntity={BillableHourView} roles={@config.invoiceRoles} viewerRole={@entity.scene.viewerRole} content={<Button.traits.ButtonRender linkedEntity={BillableHourView} action={INVOICE_HOURS_CLICK} actionPayload={{ id: @entity.scene.row.id }} label={(i18n/t "invoice")} variant={primary} />} />, <RoleGate.traits.RoleGate linkedEntity={BillableHourView} roles={@config.writeOffRoles} viewerRole={@entity.scene.viewerRole} content={<Button.traits.ButtonRender linkedEntity={BillableHourView} action={WRITE_OFF_HOURS_CLICK} actionPayload={{ id: @entity.scene.row.id }} label={(i18n/t "writeOff")} variant={danger} />} />]
             direction: horizontal
             gap: sm
             type: stack
@@ -624,10 +629,6 @@ orbital BillableHourOrbital {
         @label "Row actions"
         @description "Per-row actions rendered by the hours table."
         @tier "presentation"
-      viewerRole : string = ""
-        @label "Viewer's role"
-        @description "The signed-in viewer's role that each action's `roles` is checked against. Bind it explicitly at the call site (e.g. `viewerRole: @user.role`) in an app whose identity carries a role; left empty, only actions with no `roles` show."
-        @tier "policy"
       statLook : "elevated" | "flat" | "progress-backed" | "gauge" | "sparkline" = elevated
         @label "Stat display look"
         @description "Layer 2 visual treatment for stat / KPI cards."
@@ -657,10 +658,10 @@ orbital BillableHourOrbital {
         (emit RASM_STATE_SET { id: @config.stateId, kind: "loading", title: "", body: "", action: "" })
       BILLABLE_HOUR_SCENE -> ready when (= ?scene.phase "invoicing")
         (set @entity.scene ?scene)
-        (emit RASM_STATE_SET { id: @config.stateId, kind: "loading", title: "", body: "", action: "" })
+        (emit RASM_STATE_SET { id: @config.stateId, kind: "loading", bodyKey: @config.invoicingKey, action: "" })
       BILLABLE_HOUR_SCENE -> ready when (= ?scene.phase "writingOff")
         (set @entity.scene ?scene)
-        (emit RASM_STATE_SET { id: @config.stateId, kind: "loading", title: "", body: "", action: "" })
+        (emit RASM_STATE_SET { id: @config.stateId, kind: "loading", bodyKey: @config.writingOffKey, action: "" })
       BILLABLE_HOUR_SCENE -> ready when (= ?scene.phase "error")
         (set @entity.scene ?scene)
         (emit RASM_STATE_SET { id: @config.stateId, kind: "error", title: "", body: ?scene.error, action: "" })
@@ -668,7 +669,7 @@ orbital BillableHourOrbital {
         (set @entity.scene ?scene)
         (set @entity.rows ?scene.rows)
         (emit RASM_STATE_SET { id: @config.stateId, kind: "hidden", title: "", body: "", action: "" })
-        (emit RASM_LIST_ROWS { id: @config.listId, rows: (array/map ?scene.rows (fn r { id: @r.id, title: @r.workerName, subtitle: (str/concat @r.workDate " · " @r.matterId " · " @r.hours), mark: @r.invoiceStatus, trailing: "", selected: false })) })
+        (emit RASM_LIST_ROWS { id: @config.listId, rows: (array/map ?scene.rows (fn r { id: @r.id, title: @r.workerName, subtitle: (str/concat @r.workDate " · " @r.matterId " · " @r.hours), mark: @r.invoiceStatus, trailing: "", trailKey: @config.writeOffKey, selected: false })) })
         (emit RASM_PRESS_SET { id: @config.prevId, disabled: (<= ?scene.page 1) })
         (emit RASM_PRESS_SET { id: @config.nextId, disabled: (>= (* ?scene.page ?scene.pageSize) ?scene.totalCount) })
       BILLABLE_HOUR_SCENE -> ready when (= ?scene.phase "detail")
@@ -676,9 +677,9 @@ orbital BillableHourOrbital {
         (emit RASM_STATE_SET { id: @config.stateId, kind: "hidden", title: "", body: "", action: "" })
         (emit RASM_TEXT_SET { id: @config.detailTitleId, text: (default ?scene.row.workerName "") })
         (emit RASM_TEXT_SET { id: @config.detailBodyId, text: (str/concat (default ?scene.row.workDate "") " · " (default ?scene.row.matterId "") " · " (default ?scene.row.projectId "") " · " (default ?scene.row.hours 0) " · " (default ?scene.row.rate 0) " · " (default ?scene.row.invoiceStatus "") " · " (default ?scene.row.description "")) })
-        (emit RASM_PRESS_SET { id: @config.invoiceId, disabled: (not (or (= (array/len @config.invoiceRoles) 0) (array/includes @config.invoiceRoles @config.viewerRole))) })
-        (emit RASM_PRESS_SET { id: @config.writeOffId, disabled: (not (or (= (array/len @config.writeOffRoles) 0) (array/includes @config.writeOffRoles @config.viewerRole))) })
-        (emit RASM_PRESS_SET { id: @config.backId, disabled: false })
+        (emit RASM_PRESS_SET { id: @config.invoiceId, labelKey: @config.invoiceKey, disabled: (not (or (= (array/len @config.invoiceRoles) 0) (array/includes @config.invoiceRoles ?scene.viewerRole))) })
+        (emit RASM_PRESS_SET { id: @config.writeOffId, labelKey: @config.writeOffKey, disabled: (not (or (= (array/len @config.writeOffRoles) 0) (array/includes @config.writeOffRoles ?scene.viewerRole))) })
+        (emit RASM_PRESS_SET { id: @config.backId, labelKey: @config.backKey, disabled: false })
       BILLABLE_ROW_TAPPED -> ready
         (emit OPEN_HOURS_PRESSED { id: ?id, row: (array/nth @entity.rows ?index) })
       PREV_TAPPED -> ready
@@ -735,8 +736,9 @@ orbital BillableHourOrbital {
         title : string
         body : string
         action : string
+        bodyKey : MessageKey
       }
-        @description "Sets the state block's kind and literal text."
+        @description "Sets the state block's kind and text; the body key wins over the literal body."
         @tier "presentation"
       RASM_LIST_ROWS -> external {
         id : string!
@@ -752,10 +754,10 @@ orbital BillableHourOrbital {
         @tier "presentation"
       RASM_PRESS_SET -> external {
         id : string!
-        label : string
+        labelKey : MessageKey
         disabled : boolean
       }
-        @description "Sets a button's disabled state."
+        @description "Sets a button's catalog label and disabled state."
         @tier "presentation"
       REFETCH_PAGE_PRESSED -> external {
         page : number!
@@ -821,10 +823,26 @@ orbital BillableHourOrbital {
         @label "Back button id"
         @description "The Rasm button that closes the opened entry."
         @tier "presentation"
-      viewerRole : string = ""
-        @label "Viewer's role"
-        @description "The signed-in viewer's role that invoiceRoles and writeOffRoles are checked against."
-        @tier "policy"
+      invoiceKey : MessageKey = "invoice"
+        @label "Invoice label"
+        @description "The catalog key of the Invoice button label."
+        @tier "presentation"
+      writeOffKey : MessageKey = "writeOff"
+        @label "Write Off label"
+        @description "The catalog key of the Write Off button label and the row's trailing action."
+        @tier "presentation"
+      backKey : MessageKey = "back"
+        @label "Back label"
+        @description "The catalog key of the Back button label."
+        @tier "presentation"
+      invoicingKey : MessageKey = "invoicingHours"
+        @label "Invoicing text"
+        @description "The catalog key of the text shown while invoicing."
+        @tier "presentation"
+      writingOffKey : MessageKey = "writingOffHours"
+        @label "Writing off text"
+        @description "The catalog key of the text shown while writing off."
+        @tier "presentation"
       invoiceRoles : [string] = []
         @label "Roles that can invoice"
         @description "Roles (matched against viewerRole) that may invoice. Empty = everyone."

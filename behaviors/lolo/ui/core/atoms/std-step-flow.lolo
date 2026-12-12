@@ -6,6 +6,7 @@ app std-step-flow [
 type ObjectSpec = { id : string, label : string, value : string }
 type StepSpec = { label : string!, key : string!, icon : string, description : string, fields : [string], allowedRoles : [string] }
 type RasmRect = { x : number!, y : number!, w : number!, h : number! }
+type RasmStepperStep = { label : MessageKey?, text : string?, number : MessageKey?, on : string, id : string? }
 orbital StepFlowOrbital {
     type WizardStep = { id : string!, key : string, title : string!, label : string, description : string, icon : string, indexLabel : string, isPending : boolean, badgeVariant : string, labelColor : string }
 
@@ -915,9 +916,8 @@ orbital StepFlowOrbital {
     }
   }
 
-  ;; Kit gap: std-rasm-stepper takes its steps only from config and has no data event to move the current step, so StepFlowRasm leaves the stepper bar out.
   trait StepFlowRasm -> StepFlowRasmView [client] {
-    @description "The Rasm view of std-step-flow: drives the kit from the scene StepFlowModel announces. A std-rasm-text for the current step's title and one for its description, std-rasm-pressable controls for the primary, back, reject, escalate and restart buttons (RASM_PRESS_SET gives each its label and whether it is disabled), and a std-rasm-state block that shows loading, the error, and the approved, rejected and escalated outcomes and is hidden while running. The stepper bar is not driven: std-rasm-stepper takes its steps only from config and has no data event to move the current step. Each press (STEP_ADVANCE_TAP, STEP_BACK_TAP, STEP_REJECT_TAP, STEP_ESCALATE_TAP, STEP_RESTART_TAP, routed by the composer from the pressables' action events) goes back to the model as ADVANCE_PRESSED, BACK_PRESSED, REJECT_PRESSED, ESCALATE_PRESSED or RESTART_PRESSED."
+    @description "The Rasm view of std-step-flow: drives the kit from the scene StepFlowModel announces. A std-rasm-stepper for the progress bar (current step and step titles; an approved chain marks every step done), a std-rasm-text for the current step's title and one for its description, std-rasm-pressable controls for the primary, back, reject, escalate and restart buttons (RASM_PRESS_SET gives each its label and whether it is disabled), and a std-rasm-state block that shows loading, the error, and the approved, rejected and escalated outcomes and is hidden while running. The stepper bar is not driven: std-rasm-stepper takes its steps only from config and has no data event to move the current step. Each press (STEP_ADVANCE_TAP, STEP_BACK_TAP, STEP_REJECT_TAP, STEP_ESCALATE_TAP, STEP_RESTART_TAP, routed by the composer from the pressables' action events) goes back to the model as ADVANCE_PRESSED, BACK_PRESSED, REJECT_PRESSED, ESCALATE_PRESSED or RESTART_PRESSED."
     initial: ready
 
     state ready {
@@ -945,6 +945,7 @@ orbital StepFlowOrbital {
       STEP_FLOW_SCENE -> ready when (= ?scene.phase "running")
         (set @entity.scene ?scene)
         (emit RASM_STATE_SET { id: @config.stateId, kind: "hidden" })
+        (let ((steps : [RasmStepperStep] (array/map ?scene.wizardSteps (fn s { text: @s.title, on: "", id: @s.id })))) (emit RASM_STEPPER_SET { id: @config.stepperId, current: ?scene.currentStepIndex, steps: @steps }))
         (emit RASM_TEXT_SET { id: @config.titleId, text: (if (= (array/len @config.stepLabels) 0) ?scene.currentStepLabel (default (array/nth @config.stepLabels ?scene.currentStepIndex) "")) })
         (emit RASM_TEXT_SET { id: @config.descriptionId, text: (if (= (array/len @config.stepDescriptions) 0) ?scene.currentStepDescription (default (array/nth @config.stepDescriptions ?scene.currentStepIndex) "")) })
         (emit RASM_PRESS_SET { id: @config.primaryId, label: (if ?scene.isLastStep @config.finishLabel @config.continueLabel), disabled: false })
@@ -965,6 +966,7 @@ orbital StepFlowOrbital {
       STEP_FLOW_SCENE -> ready when (= ?scene.phase "approved")
         (set @entity.scene ?scene)
         (emit RASM_STATE_SET { id: @config.stateId, kind: "notice", title: "Approved", body: @config.completedText })
+        (let ((steps : [RasmStepperStep] (array/map ?scene.wizardSteps (fn s { text: @s.title, on: "", id: @s.id })))) (emit RASM_STEPPER_SET { id: @config.stepperId, current: (array/len @steps), steps: @steps }))
         (emit RASM_TEXT_SET { id: @config.titleId, text: "" })
         (emit RASM_TEXT_SET { id: @config.descriptionId, text: "" })
         (emit RASM_PRESS_SET { id: @config.primaryId, label: (if ?scene.isLastStep @config.finishLabel @config.continueLabel), disabled: true })
@@ -1012,6 +1014,13 @@ orbital StepFlowOrbital {
         body : string
       }
         @description "Put the state block into loading, error, a notice for an outcome, or hidden."
+        @tier "presentation"
+      RASM_STEPPER_SET -> external {
+        id : string!
+        current : number!
+        steps : [RasmStepperStep]
+      }
+        @description "Set the kit stepper's current step and step titles; an approved chain marks every step done."
         @tier "presentation"
       RASM_TEXT_SET -> external {
         id : string!
@@ -1091,6 +1100,10 @@ orbital StepFlowOrbital {
       descriptionId : string = "stepFlowDescription"
         @label "Description id"
         @description "The std-rasm-text that paints the current step's description."
+        @tier "presentation"
+      stepperId : string = "stepFlowStepper"
+        @label "Stepper id"
+        @description "The std-rasm-stepper that paints the step progress."
         @tier "presentation"
       stateId : string = "stepFlowState"
         @label "State block id"

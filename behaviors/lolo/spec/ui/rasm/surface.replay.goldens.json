@@ -4243,7 +4243,8 @@
             "height": 10
            }
           ],
-          "texts": []
+          "texts": [],
+          "hitRegions": []
          }
         },
         "hidden": [],
@@ -6497,6 +6498,78 @@
        }
       ]
      }
+    }
+   ]
+  }
+  ,{
+   "id": "a-hit-region-draws-an-invisible-hit-rect-carrying-its-text",
+   "config": {},
+   "entity": { "id": "s" },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "SURFACE_REPAINT",
+     "payload": { "n": 2 },
+     "expect": {
+      "state": "ready",
+      "rendered": [{ "slot": "main", "props": { "drawables.0.id": "r:row:0", "drawables.0.type": "draw-shape", "drawables.0.hit": true, "drawables.0.hitText": "Learn Rust", "drawables.0.fill": "rgba(0,0,0,0)" } }]
+     },
+     "options": { "render": true, "renderProps": true },
+     "entity": {
+      "id": "s",
+      "paints": {
+       "r": { "id": "r", "z": 1, "nodes": [], "texts": [], "hitRegions": [{ "id": "r:row:0", "x": 0, "y": 10, "w": 100, "h": 40, "z": 1, "text": "Learn Rust" }] }
+      }
+     }
+    }
+   ]
+  }
+  ,{
+   "id": "control-a-paint-without-hit-regions-draws-no-extra-node",
+   "config": {},
+   "entity": { "id": "s" },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "SURFACE_REPAINT",
+     "payload": { "n": 2 },
+     "expect": {
+      "state": "ready",
+      "rendered": [{ "slot": "main", "props": { "drawables.0": null } }]
+     },
+     "options": { "render": true, "renderProps": true },
+     "entity": {
+      "id": "s",
+      "paints": {
+       "r": { "id": "r", "z": 1, "nodes": [], "texts": [], "hitRegions": [] }
+      }
+     }
+    }
+   ]
+  }
+  ,{
+   "id": "a-pointer-release-forwards-the-hit-text",
+   "config": {},
+   "entity": { "id": "s" },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "POINTER_UP",
+     "payload": { "target": "r:row:0", "x": 1, "y": 2, "text": "Learn Rust" },
+     "expect": { "state": "ready", "emits": [{ "event": "RASM_POINTER", "payload": { "kind": "up", "id": "r:row:0", "text": "Learn Rust" } }] }
+    }
+   ]
+  }
+  ,{
+   "id": "control-a-release-without-hit-text-forwards-an-empty-text",
+   "config": {},
+   "entity": { "id": "s" },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "POINTER_UP",
+     "payload": { "target": "x", "x": 1, "y": 2 },
+     "expect": { "state": "ready", "emits": [{ "event": "RASM_POINTER", "payload": { "kind": "up", "id": "x", "text": "" } }] }
     }
    ]
   }

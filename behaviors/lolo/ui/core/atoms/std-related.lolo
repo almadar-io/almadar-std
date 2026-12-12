@@ -573,7 +573,7 @@ orbital RelatedItemOrbital {
   }
 
   trait RelatedItemListRasm -> RelatedItemListRasmView [client] {
-    @description "The Rasm view of std-related: it drives a std-rasm-text title, a std-rasm-state block, a std-rasm-list of rows and a std-rasm-pressable pager (previous, next and a std-rasm-text page counter) by id from the scene RelatedItemListModel announces, and hands presses back as ROW_PRESSED, PAGE_PRESSED and RETRY_PRESSED. It paints nothing itself."
+    @description "The Rasm view of std-related: it drives a std-rasm-text title, a std-rasm-state block, a std-rasm-list of rows and a std-rasm-pager by id from the scene RelatedItemListModel announces, and hands presses back as ROW_PRESSED, PAGE_PRESSED and RETRY_PRESSED. It paints nothing itself."
     initial: shown
 
     state shown {
@@ -583,15 +583,11 @@ orbital RelatedItemOrbital {
         (emit RASM_TEXT_SET { id: @config.titleId, text: @config.title })
         (emit RASM_STATE_SET { id: @config.stateId, kind: (if (= ?scene.phase "loading") "loading" (if (= ?scene.phase "error") "error" (if (= (array/len ?scene.rows) 0) "empty" "hidden"))), title: "", body: (if (= ?scene.phase "error") ?scene.error ""), action: (if (= ?scene.phase "error") @config.retryLabel "") })
         (emit RASM_LIST_ROWS { id: @config.listId, rows: (if (= ?scene.phase "loaded") (array/map ?scene.rows (fn r { id: @r.id, title: @r.name, subtitle: "", mark: "", trailing: "", selected: false })) []) })
-        (emit RASM_PRESS_SET { id: @config.prevId, disabled: (or (!= ?scene.phase "loaded") (<= ?scene.page 1)) })
-        (emit RASM_PRESS_SET { id: @config.nextId, disabled: (or (!= ?scene.phase "loaded") (>= ?scene.page ?scene.totalPages)) })
-        (emit RASM_TEXT_SET { id: @config.pagerId, text: (str/concat ?scene.page " / " ?scene.totalPages) })
+        (emit RASM_PAGER_SET { id: @config.pagerId, page: ?scene.page, pages: ?scene.totalPages })
       RELATED_ROW_PICKED -> shown
         (emit ROW_PRESSED { id: ?id, name: (default (object/get (default (array/find @entity.scene.rows (fn r (= @r.id ?id))) { id: "", name: "" }) name) "") })
-      RELATED_PREV -> shown when (> @entity.scene.page 1)
-        (emit PAGE_PRESSED { page: (- @entity.scene.page 1) })
-      RELATED_NEXT -> shown when (< @entity.scene.page @entity.scene.totalPages)
-        (emit PAGE_PRESSED { page: (+ @entity.scene.page 1) })
+      RELATED_PAGE_TAPPED -> shown
+        (emit PAGE_PRESSED { page: ?page })
       RELATED_RETRY -> shown
         (emit RETRY_PRESSED {})
     }
@@ -609,13 +605,11 @@ orbital RelatedItemOrbital {
       }
         @description "A row of the list was picked; the composing Rasm page routes the std-rasm-list's row action to this event."
         @tier "presentation"
-      RELATED_PREV {
+      RELATED_PAGE_TAPPED {
+        id : string!
+        page : number!
       }
-        @description "The previous-page button was pressed; the composing Rasm page routes the std-rasm-pressable's action to this event."
-        @tier "presentation"
-      RELATED_NEXT {
-      }
-        @description "The next-page button was pressed; the composing Rasm page routes the std-rasm-pressable's action to this event."
+        @description "The pager asked for this page."
         @tier "presentation"
       RELATED_RETRY {
       }
@@ -645,11 +639,12 @@ orbital RelatedItemOrbital {
       }
         @description "Sets the rows of the list; empty unless the scene is loaded."
         @tier "presentation"
-      RASM_PRESS_SET -> external {
+      RASM_PAGER_SET -> external {
         id : string!
-        disabled : boolean
+        page : number!
+        pages : number!
       }
-        @description "Disables the previous and next buttons when there is no page that way."
+        @description "Set the pager's page and page count."
         @tier "presentation"
       ROW_PRESSED -> external {
         id : string!
@@ -681,17 +676,9 @@ orbital RelatedItemOrbital {
         @label "List id"
         @description "The id of the std-rasm-list that paints the rows."
         @tier "presentation"
-      prevId : string = "relatedPrev"
-        @label "Previous id"
-        @description "The id of the previous-page std-rasm-pressable."
-        @tier "presentation"
-      nextId : string = "relatedNext"
-        @label "Next id"
-        @description "The id of the next-page std-rasm-pressable."
-        @tier "presentation"
       pagerId : string = "relatedPager"
         @label "Pager id"
-        @description "The id of the std-rasm-text that paints the page counter."
+        @description "The std-rasm-pager id of the page buttons."
         @tier "presentation"
       title : string = "Related"
         @label "Title"

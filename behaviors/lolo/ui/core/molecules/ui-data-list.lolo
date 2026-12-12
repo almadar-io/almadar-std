@@ -4,6 +4,8 @@ app ui-data-list [
   description: "DataList — UI factory (1:1 with the @almadar/ui data-list pattern)."
 ]
 ;; @pattern "data-list"
+uses CollectionFetch from "std/behaviors/std-collection-fetch"
+
 orbital DataListOrbital {
     type DataListLoaded = Event { data : [DataListItem]! } "DataList rows finished loading; payload.data holds the collection"
   type DataListEmptyAction = {
@@ -71,74 +73,7 @@ orbital DataListOrbital {
     initial: idle
 
     state idle {
-      INIT -> idle when @config.selfFetch
-        (fetch DataListItem { emit: { failure: DataListLoadFailed, success: DataListLoaded }, limit: @config.maxRows })
-        (render-ui main {
-          dragGroup: @config.dragGroup
-          accepts: @config.accepts
-          sortable: @config.sortable
-          dropEvent: @config.dropEvent
-          reorderEvent: @config.reorderEvent
-          positionEvent: @config.positionEvent
-          dndItemIdField: @config.dndItemIdField
-          dndRoot: @config.dndRoot
-          emptyIcon: @config.emptyIcon
-          emptyTitle: @config.emptyTitle
-          emptyDescription: @config.emptyDescription
-          emptyAction: @config.emptyAction
-          entity: @entity
-          fields: @config.fields
-          columns: @config.columns
-          itemActions: (array/filter @config.itemActions (fn action (or (= (array/len (object/get @action roles [])) 0) (array/includes (object/get @action roles []) @config.viewerRole))))
-          itemEnter: @config.itemEnter
-          maxInlineActions: @config.maxInlineActions
-          itemClickEvent: @config.itemClickEvent
-          gap: @config.gap
-          variant: @config.variant
-          groupBy: @config.groupBy
-          groupFormat: @config.groupFormat
-          senderField: @config.senderField
-          senderLabelField: @config.senderLabelField
-          currentUser: @config.currentUser
-          emptyMessage: @config.emptyMessage
-          className: @config.className
-          isLoading: @config.isLoading
-          skeleton: @config.skeleton
-          error: @config.error
-          reorderable: @config.reorderable
-          swipeLeftEvent: @config.swipeLeftEvent
-          swipeLeftActions: @config.swipeLeftActions
-          swipeRightEvent: @config.swipeRightEvent
-          swipeRightActions: @config.swipeRightActions
-          longPressEvent: @config.longPressEvent
-          infiniteScroll: @config.infiniteScroll
-          loadMoreEvent: @config.loadMoreEvent
-          hasMore: @config.hasMore
-          pageSize: @config.pageSize
-          sortBy: @config.sortBy
-          sortDirection: @config.sortDirection
-          look: @config.look
-          surface: @config.surface
-          relationsData: @config.relationsData
-          enter: @config.enter
-          enterDelay: @config.enterDelay
-          aria-label: @config.ariaLabel
-          aria-labelledby: @config.ariaLabelledby
-          aria-describedby: @config.ariaDescribedby
-          aria-live: @config.ariaLive
-          aria-current: @config.ariaCurrent
-          aria-pressed: @config.ariaPressed
-          aria-expanded: @config.ariaExpanded
-          aria-selected: @config.ariaSelected
-          aria-hidden: @config.ariaHidden
-          aria-busy: @config.ariaBusy
-          role: @config.role
-          lang: @config.lang
-          dir: @config.dir
-          tabIndex: @config.tabIndex
-          type: data-list
-        })
-      INIT -> idle when (not @config.selfFetch)
+      INIT -> idle
         (render-ui main {
           dragGroup: @config.dragGroup
           accepts: @config.accepts
@@ -302,6 +237,11 @@ orbital DataListOrbital {
       }
         @description "User opened a record from the list."
         @tier "essential"
+    }
+
+    listens {
+      DataListRows.CollectionItemLoaded -> DataListLoaded
+      DataListRows.CollectionItemLoadFailed -> DataListLoadFailed
       DataListLoadFailed {
         error : string
         code : string
@@ -309,7 +249,9 @@ orbital DataListOrbital {
         @description "DataList rows could not be loaded."
         @synonyms "error, failure, rejected"
         @tier "internal"
-      DataListLoaded
+      DataListLoaded {
+        data : [DataListItem]!
+      }
         @description "DataList rows finished loading; payload.data holds the collection."
         @synonyms "loaded, fetched, retrieved"
         @tier "essential"
@@ -574,16 +516,15 @@ orbital DataListOrbital {
         @label "Viewer's role"
         @description "The viewer's role that each action's `roles` is checked against; bind it at the call site (e.g. `viewerRole: @user.role`). Empty = only actions with no `roles` show."
         @tier "policy"
-      selfFetch : boolean = true
-        @label "Fetch its own rows on mount?"
-        @description "true (default) = standalone mount self-populates on INIT. false = a composing atom owns the fetch and routes its loaded event here — suppresses the wrapper's own un-hydrated fetch so it cannot race the composer's."
-        @tier "internal"
-      maxRows : number = 500
-        @label "Most rows per load"
-        @description "Most rows one load reads."
-        @tier "policy"
     }
   }
 
-  page "/data-list" as DataListPage -> DataListRender
+  trait DataListRows = CollectionFetch.traits.CollectionItemFetcher -> DataListItem {
+    config {
+      maxRows: 500
+      notifyFailure: false
+    }
+  }
+
+  page "/data-list" as DataListPage -> DataListRows, DataListRender
 }

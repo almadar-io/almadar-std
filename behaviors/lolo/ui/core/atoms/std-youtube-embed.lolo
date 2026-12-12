@@ -1,6 +1,6 @@
 app std-youtube-embed [
-  version: "2.0.1",
-  description: "std-youtube-embed. YouTube iframe embed with ready and failed signals. Bind via `uses Youtube from \"std/behaviors/std-youtube-embed\"` and configure `videoId` / `autoplay` / `controls` / `start` at the call site. SPECIAL: the default render IS the embed itself, so passing `uiTrait: \"@trait.YourPlayerSkin\"` OVERRIDES the embed (e.g., a custom player skin) rather than supplements it. Leave `uiTrait` unset to render the atom's default embed. A replacement skin keeps the READY / FAILED producers by embedding `<Youtube.traits.YoutubePlayer />` (the shared YoutubeEmbed frame supplies the video) or its own video-embed with readyEvent READY and errorEvent FAILED."
+  version: "3.0.0",
+  description: "std-youtube-embed. YouTube iframe embed with ready and failed signals, split into a model and a web view. YoutubeEmbedModel holds the video (configure `videoId` / `autoplay` / `controls` / `start` on it; a host whose record carries the id sends VIDEO_SET { videoId }), follows the player's READY / FAILED and RETRY, emits YoutubeEmbedReady / YoutubeEmbedFailed and announces YOUTUBE_SCENE; YoutubeEmbedHost draws it. Bind via `uses Youtube from \"std/behaviors/std-youtube-embed\"`, compose both, and restate `<Model>.YOUTUBE_SCENE -> YOUTUBE_SCENE` on the view. SPECIAL: the default render IS the embed itself, so passing `uiTrait: \"@trait.YourPlayerSkin\"` OVERRIDES the embed (e.g., a custom player skin) rather than supplements it. Leave `uiTrait` unset to render the atom's default embed. A replacement skin keeps the READY / FAILED producers by embedding `<Youtube.traits.YoutubePlayer />` (the shared YoutubeEmbed frame supplies the video) or its own video-embed with readyEvent READY and errorEvent FAILED."
 ]
 orbital YoutubeEmbedOrbital {
     uses VideoEmbed from "std/behaviors/ui-video-embed"
@@ -25,6 +25,13 @@ orbital YoutubeEmbedOrbital {
     description : string @description "A textual explanation of the embed's function." @synonyms "explanation, details, summary"
     status : "active" | "inactive" | "pending" @description "Indicates the current operational state of the embed." @synonyms "state, condition, enabled" = active
     createdAt : string
+  }
+
+  type YoutubeEmbedSceneView = { phase : "idle" | "ready" | "error"!, videoId : string!, error : string }
+
+  entity YoutubeEmbedView [runtime] {
+    id : string!
+    scene : YoutubeEmbedSceneView = { phase: "idle", videoId: "", error: "" }
   }
 
   ;; The embed itself: a video-embed bound to the shared YoutubeEmbed frame
@@ -88,7 +95,8 @@ orbital YoutubeEmbedOrbital {
     }
   }
 
-  trait YoutubeEmbedHost -> YoutubeEmbed [optimistic] {
+  trait YoutubeEmbedModel -> YoutubeEmbed [optimistic] {
+    @description "The YouTube embed with no drawing: INIT stores videoId / autoplay / controls / start on the shared YoutubeEmbed frame the player reads, VIDEO_SET { videoId } switches the video (a host whose record carries the id emits it), the player's READY and FAILED move it to ready or error (emitting YoutubeEmbedReady / YoutubeEmbedFailed), RETRY clears the error, and every change is announced as YOUTUBE_SCENE for a view to draw."
     initial: idle
 
     state idle {
@@ -97,17 +105,22 @@ orbital YoutubeEmbedOrbital {
         (set @entity.autoplay @config.autoplay)
         (set @entity.controls @config.controls)
         (set @entity.start @config.start)
+        (set @entity.error "")
         (fetch YoutubeEmbed {
           emit: { failure: YoutubeEmbedLoadFailed, success: YoutubeEmbedLoaded }
         })
-        (render-ui main { children: [@config.uiTrait], type: box })
+        (emit YOUTUBE_SCENE { scene: { phase: "idle", videoId: @config.videoId, error: "" } })
+      VIDEO_SET -> idle
+        (set @entity.videoId ?videoId)
+        (set @entity.error "")
+        (emit YOUTUBE_SCENE { scene: { phase: "idle", videoId: ?videoId, error: "" } })
       READY -> ready
         (emit YoutubeEmbedReady { videoId: @entity.videoId })
-        (render-ui main { children: [@config.uiTrait], type: box })
+        (emit YOUTUBE_SCENE { scene: { phase: "ready", videoId: @entity.videoId, error: "" } })
       FAILED -> error
         (set @entity.error ?error)
-        (emit YoutubeEmbedFailed { code: youtube_embed_failed, error: @entity.error })
-        (render-ui main { children: [@trait.VideoErrorDisplay], type: box })
+        (emit YoutubeEmbedFailed { code: youtube_embed_failed, error: ?error })
+        (emit YOUTUBE_SCENE { scene: { phase: "error", videoId: @entity.videoId, error: ?error } })
       YoutubeEmbedLoaded -> idle
       YoutubeEmbedLoadFailed -> idle
         (notify error (if (validate/required ?error) (str/concat "Couldn't load the YouTube embed — " ?error) "Couldn't load the YouTube embed"))
@@ -119,17 +132,21 @@ orbital YoutubeEmbedOrbital {
         (set @entity.autoplay @config.autoplay)
         (set @entity.controls @config.controls)
         (set @entity.start @config.start)
+        (set @entity.error "")
         (fetch YoutubeEmbed {
           emit: { failure: YoutubeEmbedLoadFailed, success: YoutubeEmbedLoaded }
         })
-        (render-ui main { children: [@config.uiTrait], type: box })
+        (emit YOUTUBE_SCENE { scene: { phase: "idle", videoId: @config.videoId, error: "" } })
+      VIDEO_SET -> idle
+        (set @entity.videoId ?videoId)
+        (emit YOUTUBE_SCENE { scene: { phase: "idle", videoId: ?videoId, error: "" } })
       ;; Self-loop on the external emit so ORB_X_UNUSED_EMISSION sees an
       ;; in-atom listener for YoutubeEmbedReady.
       YoutubeEmbedReady -> ready
       FAILED -> error
         (set @entity.error ?error)
-        (emit YoutubeEmbedFailed { code: youtube_playback_failed, error: @entity.error })
-        (render-ui main { children: [@trait.VideoErrorDisplay], type: box })
+        (emit YoutubeEmbedFailed { code: youtube_playback_failed, error: ?error })
+        (emit YOUTUBE_SCENE { scene: { phase: "error", videoId: @entity.videoId, error: ?error } })
     }
 
     state error {
@@ -138,18 +155,22 @@ orbital YoutubeEmbedOrbital {
         (set @entity.autoplay @config.autoplay)
         (set @entity.controls @config.controls)
         (set @entity.start @config.start)
+        (set @entity.error "")
         (fetch YoutubeEmbed {
           emit: { failure: YoutubeEmbedLoadFailed, success: YoutubeEmbedLoaded }
         })
-        (render-ui main { children: [@config.uiTrait], type: box })
+        (emit YOUTUBE_SCENE { scene: { phase: "idle", videoId: @config.videoId, error: "" } })
+      VIDEO_SET -> idle
+        (set @entity.videoId ?videoId)
+        (set @entity.error "")
+        (emit YOUTUBE_SCENE { scene: { phase: "idle", videoId: ?videoId, error: "" } })
       ;; Mirrors the ready self-loop: YoutubeEmbedFailed is emitted
       ;; from the FAILED transition body for downstream consumers, listened
       ;; to here so the validator doesn't flag the emission as unused.
       YoutubeEmbedFailed -> error
       RETRY -> idle
         (set @entity.error "")
-        (emit FAILED { error: @entity.error })
-        (render-ui main { children: [@config.uiTrait], type: box })
+        (emit YOUTUBE_SCENE { scene: { phase: "idle", videoId: @entity.videoId, error: "" } })
     }
 
     emits {
@@ -178,15 +199,20 @@ orbital YoutubeEmbedOrbital {
         @description "Indicates the YouTube embed failed to load."
         @synonyms "error, failure, problem"
         @tier "internal"
-      FAILED {
-        error : string!
+      YOUTUBE_SCENE -> external {
+        scene : YoutubeEmbedSceneView!
       }
-        @description "Indicates a failure to load or initialize the YouTube embed."
-        @synonyms "error, failure, problem, issue"
-        @tier "internal"
+        @description "The embed changed: idle (the player is mounted, waiting for READY), ready, or error with its message, and the video id, for a view to draw."
+        @tier "presentation"
     }
 
     listens {
+      VIDEO_SET {
+        videoId : string!
+      }
+        @description "A host whose record carries the video id switches the embed to it."
+        @synonyms "set video, change video, load video"
+        @tier "domain"
       FAILED {
         error : string!
       }
@@ -221,10 +247,6 @@ orbital YoutubeEmbedOrbital {
     }
 
     config {
-      uiTrait : trait = @trait.YoutubeEmbedDefaultPlayer
-        @label "Player skin"
-        @description "Trait that replaces the default YouTube embed surface"
-        @tier "internal"
       videoId : string = ""
         @label "YouTube video ID"
         @description "Eleven-character YouTube ID from the share URL"
@@ -244,7 +266,39 @@ orbital YoutubeEmbedOrbital {
     }
   }
 
-  ;; Internal chain triggers fired by the embedded player (YoutubePlayer, in
-  ;; the default skin or any override skin). READY → ready state, FAILED → error state.
-  page "/youtubeembeds" as YoutubeEmbedPage -> YoutubeEmbedHost, YoutubePlayer, VideoErrorDisplay
+  trait YoutubeEmbedHost -> YoutubeEmbedView [client] {
+    @description "The web view of std-youtube-embed: draws the scene YoutubeEmbedModel announces as the player skin (config.uiTrait, default the YouTube embed) while idle or ready, and the error display with Retry on error."
+    initial: ready
+
+    state ready {
+      INIT -> ready
+        (render-ui main { children: [@config.uiTrait], type: box })
+      YOUTUBE_SCENE -> ready when (!= ?scene.phase "error")
+        (set @entity.scene ?scene)
+        (render-ui main { children: [@config.uiTrait], type: box })
+      YOUTUBE_SCENE -> ready when (= ?scene.phase "error")
+        (set @entity.scene ?scene)
+        (render-ui main { children: [@trait.VideoErrorDisplay], type: box })
+    }
+
+    listens {
+      YoutubeEmbedModel.YOUTUBE_SCENE -> YOUTUBE_SCENE
+      YOUTUBE_SCENE {
+        scene : YoutubeEmbedSceneView!
+      }
+        @description "The scene to draw."
+        @tier "presentation"
+    }
+
+    config {
+      uiTrait : trait = @trait.YoutubeEmbedDefaultPlayer
+        @label "Player skin"
+        @description "Trait that replaces the default YouTube embed surface"
+        @tier "internal"
+    }
+  }
+
+  ;; The player's READY / FAILED (YoutubePlayer, in the default skin or any
+  ;; override skin) and the error display's RETRY reach YoutubeEmbedModel.
+  page "/youtubeembeds" as YoutubeEmbedPage -> YoutubeEmbedModel, YoutubeEmbedHost, YoutubePlayer, VideoErrorDisplay
 }

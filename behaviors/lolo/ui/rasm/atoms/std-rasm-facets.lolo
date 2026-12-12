@@ -1,0 +1,250 @@
+app std-rasm-facets [
+  version: "0.1.0",
+  description: "std-rasm-facets — a wrapping group of filter chips with counts on the Rasm canvas, the native twin of std-filter's facet row. RASM_FACETS_SET for its id hands it the chips { id, label, labelKey?, count?, selected, group, groupKey?, disabled } (label is the program's literal text, labelKey a catalog key the surface translates and which wins; group names the facet the chip belongs to, empty for none); config `chips` declares the first set on INIT. Chips flow from the start edge and wrap to a new row inside the placed width; a group label (text/eyebrow/idle, the literal group or its groupKey) takes its own row whenever a chip's group differs from the previous chip's, and an empty group has no label. A chip is a pill plate in facets/chip/<state> where state is disabled, pressed, focused, hovered, selected or idle (selected wins only over idle), its label drawn in the chip look's textColor and font, and when `count` is set the number follows the label in facets/count/<selected|idle> (its textColor and font). Chip widths are estimated: padX twice plus label characters times charW plus, with a count, countGap and the digits times charW; the text is drawn centred in its estimated slot without wrapping. A release over the chip that got the press, or RASM_ACTIVATE, on a chip that is not disabled emits `toggle` with { id, group, selected } carrying the flipped value: the program owns selection (single or multi) and sends the chips back. Each chip is a focusable control with role checkbox, checked by `selected`, named by its label. With `clearable` and any chip selected a final chip with the key facets.clear (role button) emits `clear`. RASM_EXTENT reports the wrapped height. Under rtl chips and rows flow from the right edge.",
+  locales: [en, ar, sl]
+]
+
+type RasmRect = { x : number!, y : number!, w : number!, h : number! }
+type RasmPlaced = { id : string!, rect : RasmRect!, rotate : number, origin : string }
+type RasmMaterial = { wgsl : string!, params : [number]!, live : boolean! }
+type RasmCorners = { radius : [number]!, kind : "round" | "bevel" | "notch" | "scoop" }
+type RasmSpring = { stiffness : number!, damping : number! }
+type RasmShadow = { color : string!, blur : number!, offsetX : number, offsetY : number }
+type RasmBackdrop = { blur : number!, tint : string, saturate : number }
+type RasmInset = { stroke : string!, strokeWidth : number!, gap : number! }
+type RasmLook = { inset : RasmInset, fill : string, stroke : string, strokeWidth : number, corners : RasmCorners, shadow : RasmShadow, material : RasmMaterial, textColor : string, font : string, spring : RasmSpring, decor : string, backdrop : RasmBackdrop, on : string, backing : "none" | "halo" | "plate" }
+type RasmPoint = { x : number!, y : number! }
+type RasmTextParams = Map string string
+type RasmText = { id : string!, key : MessageKey?, text : string?, params : RasmTextParams?, x : number!, y : number!, z : number!, align : string!, baseline : string!, color : string?, font : string?, width : number?, wrap : boolean? }
+type RasmKey = { k : MessageKey! }
+type RasmFacetChip = { id : string!, label : string!, labelKey : MessageKey?, count : number?, selected : boolean!, group : string!, groupKey : MessageKey?, disabled : boolean! }
+type RasmFacetPos = { x : number!, row : number!, w : number! }
+type RasmFacetLabel = { row : number!, idx : number! }
+type RasmFacetAcc = { pos : [RasmFacetPos]!, cur : number!, row : number!, grp : string!, labels : [RasmFacetLabel]! }
+type RasmFacetsOut = { nodes : [node]!, texts : [RasmText]! }
+
+orbital RasmFacetsOrbital {
+  entity RasmFacetsRun [runtime] {
+    id : string!
+    looks : Map string RasmLook @description "The announced look table." = {}
+    rect : RasmRect? @description "The group's rect from RASM_PLACE, null until placed." = null
+    origin : string @description "The origin the group was placed in, empty for the page." = ""
+    pageOrigins : Map string RasmPoint @description "Every origin's page offset from the last RASM_PAGE_ORIGINS." = {}
+    chips : [RasmFacetChip] @description "The chips the last RASM_FACETS_SET sent." = []
+    dir : "ltr" | "rtl" @description "The reading direction the surface announced." = "ltr"
+    hotId : string @description "The drawable id the pointer is over, empty for none." = ""
+    focusId : string @description "The chip id RASM_FOCUS last named, empty for none." = ""
+    pressId : string @description "The drawable id a pointer press began on, empty for none." = ""
+    paints : number @description "Counts paints, so each paint in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
+  }
+
+  trait RasmFacets -> RasmFacetsRun [client] {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+        (set @entity.chips @config.chips)
+      RASM_THEME -> ready
+        (set @entity.looks ?looks)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit FACETS_PAINT { n: @entity.paints })
+      RASM_PLACE -> ready when (array/some ?placed (fn p (= @p.id @config.id)))
+        (set @entity.rect (let ((mine (default (array/find ?placed (fn p (= @p.id @config.id))) { id: "", rect: { x: 0, y: 0, w: 0, h: 0 } }))) @mine.rect))
+        (set @entity.origin (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) "" (default @mine.origin ""))))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit FACETS_PAINT { n: @entity.paints })
+      RASM_PLACE -> ready when (not (array/some ?placed (fn p (= @p.id @config.id))))
+      RASM_PAGE_ORIGINS -> ready
+        (set @entity.pageOrigins ?offsets)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit FACETS_PAINT { n: @entity.paints })
+      RASM_DIRECTION -> ready
+        (set @entity.dir ?direction)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit FACETS_PAINT { n: @entity.paints })
+      RASM_FACETS_SET -> ready when (= ?id @config.id)
+        (set @entity.chips ?chips)
+        (set @entity.hotId "")
+        (set @entity.pressId "")
+        (set @entity.paints (+ @entity.paints 1))
+        (emit FACETS_PAINT { n: @entity.paints })
+      RASM_FACETS_SET -> ready when (!= ?id @config.id)
+      RASM_POINTER -> ready
+        (let ((ids (array/map @entity.chips (fn c (str/concat @config.id ":chip:" @c.id)))) (clearId (str/concat @config.id ":clear")) (cv (and @config.clearable (array/some @entity.chips (fn c @c.selected)))) (blank : RasmFacetChip { id: "", label: "", selected: false, group: "", disabled: false }))
+          (let ((ix (array/indexOf @ids ?id)))
+            (let ((ch (if (>= @ix 0) (default (array/nth @entity.chips @ix) @blank) @blank)) (clr (and (= ?id @clearId) @cv)) (mine (or (>= @ix 0) (= ?id @clearId))))
+              (let ((release (and @mine (= ?kind "up") (= @entity.pressId ?id))) (down (and @mine (= ?kind "down"))) (enter (and @mine (= ?kind "enter"))) (leave (and (= ?kind "leave") (= @entity.hotId ?id))))
+                (do
+                  (when (and @release (>= @ix 0) (not @ch.disabled))
+                    (emit @config.toggle { id: @ch.id, group: @ch.group, selected: (not @ch.selected) }))
+                  (when (and @release @clr)
+                    (emit @config.clear {}))
+                  (when (or @down @release @enter @leave)
+                    (do
+                      (set @entity.hotId (if @enter ?id (if @leave "" @entity.hotId)))
+                      (set @entity.pressId (if @down ?id ""))
+                      (set @entity.paints (+ @entity.paints 1))
+                      (emit FACETS_PAINT { n: @entity.paints }))))))))
+      RASM_FOCUS -> ready
+        (let ((ids (array/map @entity.chips (fn c (str/concat @config.id ":chip:" @c.id)))) (clearId (str/concat @config.id ":clear")))
+          (let ((id (if (or (>= (array/indexOf @ids ?id) 0) (= ?id @clearId)) ?id "")))
+            (when (!= @id @entity.focusId)
+              (do
+                (set @entity.focusId @id)
+                (set @entity.paints (+ @entity.paints 1))
+                (emit FACETS_PAINT { n: @entity.paints })))))
+      RASM_ACTIVATE -> ready
+        (let ((ids (array/map @entity.chips (fn c (str/concat @config.id ":chip:" @c.id)))) (clearId (str/concat @config.id ":clear")) (cv (and @config.clearable (array/some @entity.chips (fn c @c.selected)))) (blank : RasmFacetChip { id: "", label: "", selected: false, group: "", disabled: false }))
+          (let ((ix (array/indexOf @ids ?id)))
+            (let ((ch (if (>= @ix 0) (default (array/nth @entity.chips @ix) @blank) @blank)) (clr (and (= ?id @clearId) @cv)))
+              (do
+                (when (and (>= @ix 0) (not @ch.disabled))
+                  (emit @config.toggle { id: @ch.id, group: @ch.group, selected: (not @ch.selected) }))
+                (when @clr
+                  (emit @config.clear {}))))))
+      FACETS_PAINT -> ready when (!= @entity.rect null)
+        (let ((r (let ((raw (default @entity.rect { x: 0, y: 0, w: 0, h: 0 })) (o (object/get @entity.pageOrigins @entity.origin { x: 0, y: 0 }))) { x: (+ @raw.x @o.x), y: (+ @raw.y @o.y), w: @raw.w, h: @raw.h })) (rtl (= @entity.dir "rtl")) (nc (array/len @entity.chips)) (cv (and @config.clearable (array/some @entity.chips (fn c @c.selected)))) (blank : RasmFacetChip { id: "", label: "", selected: false, group: "", disabled: false }))
+          (let ((lastGroup : string (let ((lc : RasmFacetChip (default (array/nth @entity.chips (- @nc 1)) @blank))) @lc.group)))
+            (let ((clearChip : RasmFacetChip { id: "", label: "Clear", labelKey: @config.clearLabel, selected: false, group: @lastGroup, disabled: false }))
+              (let ((items : [RasmFacetChip] (array/concat @entity.chips (if @cv [@clearChip] []))))
+                (let ((ni (array/len @items)) (widths : [number] (array/map @items (fn c (+ (* 2 @config.padX) (* (str/len @c.label) @config.charW) (if (!= (default @c.count null) null) (+ @config.countGap (* (str/len (str/concat "" (default @c.count 0))) @config.charW)) 0))))))
+                  (let ((init : RasmFacetAcc { pos: [], cur: 0, row: 0, grp: "", labels: [] }))
+                    (let ((lay : RasmFacetAcc (array/reduce (array/range @ni) @init (fn a k (let ((c (default (array/nth @items @k) @blank)) (w (default (array/nth @widths @k) 0)))
+                      (let ((gch (!= @c.group @a.grp)) (hasL (or (!= @c.group "") (!= (default @c.groupKey null) null))) (base (if (> @a.cur 0) (+ @a.row 1) @a.row)) (wrap (and (> @a.cur 0) (> (+ @a.cur @w) @r.w))))
+                        (let ((lbl (and @gch @hasL)))
+                          (let ((crow (if @gch (if @lbl (+ @base 1) @base) (if @wrap (+ @a.row 1) @a.row))) (c0 (if (or @gch @wrap) 0 @a.cur)))
+                            { pos: (array/concat @a.pos [{ x: @c0, row: @crow, w: @w }]), cur: (+ @c0 @w @config.gap), row: @crow, grp: @c.group, labels: (if @lbl (array/concat @a.labels [{ row: @base, idx: @k }]) @a.labels) }))))))))
+                      (let ((rows (if (= @ni 0) 0 (+ (let ((lp (default (array/nth @lay.pos (- @ni 1)) { x: 0, row: 0, w: 0 }))) @lp.row) 1))) (pitch (+ @config.chipH @config.rowGap)) (eyebrow (default (object/get @entity.looks "text/eyebrow/idle" null) {})))
+                        (do
+                          (emit RASM_EXTENT { n: ?n, id: @config.id, w: @r.w, h: (if (> @rows 0) (- (* @rows @pitch) @config.rowGap) 0) })
+                          (let ((laid : [RasmFacetsOut] (array/map (array/range @ni) (fn k (let ((c (default (array/nth @items @k) @blank)) (p (default (array/nth @lay.pos @k) { x: 0, row: 0, w: 0 })) (isClear (>= @k @nc)))
+                            (let ((y (+ @r.y (* @p.row @pitch))) (cx (if @rtl (- (- (+ @r.x @r.w) @p.x) @p.w) (+ @r.x @p.x))) (cid (if @isClear (str/concat @config.id ":clear") (str/concat @config.id ":chip:" @c.id))) (hasCount (!= (default @c.count null) null)))
+                              (let ((lid (str/concat @cid ":label")) (kid (str/concat @cid ":count")) (st (if @c.disabled "disabled" (if (= @entity.pressId @cid) "pressed" (if (= @entity.focusId @cid) "focused" (if (= @entity.hotId @cid) "hovered" (if @c.selected "selected" "idle")))))) (labW (* (str/len @c.label) @config.charW)) (cW (if @hasCount (* (str/len (str/concat "" (default @c.count 0))) @config.charW) 0)))
+                                (let ((chipLook (default (object/get @entity.looks (str/concat "facets/chip/" @st) null) (default (object/get @entity.looks "facets/chip/idle" null) {}))) (cntLook (default (object/get @entity.looks (if @c.selected "facets/count/selected" "facets/count/idle") null) {})) (lo (+ @config.padX (/ @labW 2))) (co (+ @config.padX @labW @config.countGap (/ @cW 2))))
+                                  (let ((plate : node { type: draw-shape, shape: "rect", id: @cid, anchor: "top-left", position: { x: @cx, y: @y, z: @config.z }, width: @p.w, height: @config.chipH, fill: @chipLook.fill, stroke: @chipLook.stroke, strokeWidth: @chipLook.strokeWidth, inset: @chipLook.inset, corners: { radius: [(/ @config.chipH 2), (/ @config.chipH 2), (/ @config.chipH 2), (/ @config.chipH 2)], kind: "round" }, shadow: @chipLook.shadow, material: @chipLook.material, spring: @chipLook.spring, hit: true, semantic: { role: (if @isClear "button" "checkbox"), labelledBy: @lid, checked: @c.selected, disabled: @c.disabled, order: (+ @config.order @k), focused: (= @entity.focusId @cid) } })
+                                        (labelText : RasmText { id: @lid, key: (default @c.labelKey null), text: (if (!= (default @c.labelKey null) null) null @c.label), x: (if @rtl (- (+ @cx @p.w) @lo) (+ @cx @lo)), y: (+ @y (/ @config.chipH 2)), z: (+ @config.z 1), align: "center", baseline: "middle", color: @chipLook.textColor, font: @chipLook.font, width: @labW, wrap: false })
+                                        (countTexts : [RasmText] (if @hasCount [{ id: @kid, text: (str/concat "" (default @c.count 0)), x: (if @rtl (- (+ @cx @p.w) @co) (+ @cx @co)), y: (+ @y (/ @config.chipH 2)), z: (+ @config.z 1), align: "center", baseline: "middle", color: @cntLook.textColor, font: @cntLook.font, width: @cW, wrap: false }] [])))
+                                    (let ((out : RasmFacetsOut { nodes: [@plate], texts: (array/concat [@labelText] @countTexts) })) @out))))))))))
+                            (let ((groupTexts : [RasmText] (array/map @lay.labels (fn lb (let ((gc (default (array/nth @items @lb.idx) @blank))) { id: (str/concat @config.id ":group:" @lb.idx), key: (default @gc.groupKey null), text: (if (!= (default @gc.groupKey null) null) null @gc.group), x: (if @rtl (+ @r.x @r.w) @r.x), y: (+ @r.y (* @lb.row @pitch) (/ @config.chipH 2)), z: (+ @config.z 1), align: (if @rtl "right" "left"), baseline: "middle", color: @eyebrow.textColor, font: @eyebrow.font, width: @r.w, wrap: false })))))
+                              (emit RASM_PAINT { n: ?n, origin: "", id: @config.id, z: @config.z, nodes: (array/flatten (array/map @laid (fn o @o.nodes))), texts: (array/concat @groupTexts (array/flatten (array/map @laid (fn o @o.texts)))) }))))))))))))
+      FACETS_PAINT -> ready when (= @entity.rect null)
+    }
+
+    emits {
+      FACETS_PAINT -> internal {
+        n : number!
+      }
+        @description "Repaint the chips from the stored rect, looks and chips."
+        @tier "internal"
+      @config.toggle -> external {
+        id : string!
+        group : string!
+        selected : boolean!
+      }
+        @description "A chip was released over itself or activated from the keyboard; selected is the flipped value, which the program stores and sends back with the chips."
+        @tier "domain"
+      @config.clear -> external {
+      }
+        @description "The clear chip was released over itself or activated: the program clears its selection."
+        @tier "domain"
+      RASM_PAINT -> external {
+        n : number!
+        id : string!
+        z : number!
+        nodes : [node]!
+        texts : [RasmText]!
+        origin : string
+      }
+        @description "The group labels and every chip's plate, label and count."
+        @tier "primary"
+      RASM_EXTENT -> external {
+        n : number!
+        id : string!
+        w : number!
+        h : number!
+      }
+        @description "The wrapped height of every row of chips and group labels."
+        @tier "primary"
+    }
+
+    listens {
+      RASM_THEME { name : string!  looks : Map string RasmLook! }
+        @description "Store the looks and repaint."
+      RASM_PLACE { placed : [RasmPlaced]!  n : number }
+        @description "Take the group's rect when it is placed."
+      RASM_PAGE_ORIGINS { offsets : Map string RasmPoint! }
+        @description "Every origin's page offset: the group's placed rect is read again at the page."
+      RASM_DIRECTION { direction : "ltr" | "rtl"! }
+        @description "Take the reading direction: rtl flows chips from the right edge."
+      RASM_POINTER { kind : "down" | "up" | "enter" | "leave" | "move"!  id : string!  x : number!  y : number! }
+        @description "A press and release over a chip emits toggle, over the clear chip emits clear; enter and leave give the hovered look."
+      RASM_FOCUS { id : string! }
+        @description "The chip whose id this is takes the focused look; any other id clears it."
+      RASM_ACTIVATE { id : string! }
+        @description "Keyboard activation of a chip or the clear chip emits its event."
+      RASM_FACETS_SET { id : string!  chips : [RasmFacetChip]! }
+        @description "The chips to show, for the group with this id: they replace the current ones."
+    }
+
+    config {
+      id : string = "facets"
+        @label "Id"
+        @description "The group's RASM_PLACE key, paint id and RASM_FACETS_SET address."
+        @tier "presentation"
+      z : number = 2
+        @label "Z"
+        @description "Paint order on the surface."
+        @tier "presentation"
+      chipH : number = 32
+        @label "Chip height"
+        @description "Each chip's and group label row's height in px."
+        @tier "presentation"
+      gap : number = 8
+        @label "Gap"
+        @description "Space between chips in a row in px."
+        @tier "presentation"
+      rowGap : number = 8
+        @label "Row gap"
+        @description "Space between rows in px."
+        @tier "presentation"
+      padX : number = 12
+        @label "Padding"
+        @description "Space at each end of a chip in px."
+        @tier "presentation"
+      charW : number = 8
+        @label "Character width"
+        @description "Estimated px per character, used to size each chip from its label and count text."
+        @tier "presentation"
+      countGap : number = 6
+        @label "Count gap"
+        @description "Space between a chip's label and its count in px."
+        @tier "presentation"
+      clearable : boolean = false
+        @label "Clearable"
+        @description "On, a final clear chip appears while any chip is selected; releasing it emits `clear`."
+        @tier "domain"
+      clearLabel : MessageKey = "facets.clear"
+        @label "Clear label"
+        @description "The catalog key of the clear chip's label."
+        @tier "presentation"
+      order : number = 0
+        @label "Order"
+        @description "Reading order of the first chip's semantic node; chip i takes order + i."
+        @tier "domain"
+      toggle : event = RASM_FACETS_TOGGLE
+        @label "Toggle"
+        @description "The event a chip release or activation emits, with { id, group, selected }."
+        @tier "domain"
+      clear : event = RASM_FACETS_CLEAR
+        @label "Clear"
+        @description "The event the clear chip emits, with an empty payload."
+        @tier "domain"
+      chips : [RasmFacetChip] = []
+        @label "Chips"
+        @description "Chips declared at the call site, shown from INIT without a RASM_FACETS_SET. A later RASM_FACETS_SET for this id replaces them."
+        @tier "domain"
+    }
+  }
+
+  page boot as RasmFacetsStart -> RasmFacets
+}

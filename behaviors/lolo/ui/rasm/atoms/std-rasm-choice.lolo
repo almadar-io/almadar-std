@@ -109,7 +109,7 @@ orbital RasmChoiceOrbital {
         (emit REPAINT { n: @entity.paints })
       RASM_STEP -> idle when (and (= ?id @config.id) (> (array/len @config.options) 0))
         (let ((i (math/max 0 (math/min (- (array/len @config.options) 1) (+ (math/max 0 @entity.selected) (if (= @entity.selected -1) 0 ?delta))))))
-          (do (when (!= @entity.selected @i) (emit @config.changed { value: (default (array/nth (array/map @config.options (fn o @o.value)) @i) "") }))
+          (do (when (!= @entity.selected @i) (emit @config.changed { id: @config.id, value:(default (array/nth (array/map @config.options (fn o @o.value)) @i) "") }))
           (set @entity.selected @i)))
         (set @entity.paints (+ @entity.paints 1))
         (emit REPAINT { n: @entity.paints })
@@ -194,7 +194,7 @@ orbital RasmChoiceOrbital {
         (emit REPAINT { n: @entity.paints })
       RASM_STEP -> hovered when (and (= ?id @config.id) (> (array/len @config.options) 0))
         (let ((i (math/max 0 (math/min (- (array/len @config.options) 1) (+ (math/max 0 @entity.selected) (if (= @entity.selected -1) 0 ?delta))))))
-          (do (when (!= @entity.selected @i) (emit @config.changed { value: (default (array/nth (array/map @config.options (fn o @o.value)) @i) "") }))
+          (do (when (!= @entity.selected @i) (emit @config.changed { id: @config.id, value:(default (array/nth (array/map @config.options (fn o @o.value)) @i) "") }))
           (set @entity.selected @i)))
         (set @entity.paints (+ @entity.paints 1))
         (emit REPAINT { n: @entity.paints })
@@ -282,7 +282,7 @@ orbital RasmChoiceOrbital {
         (emit REPAINT { n: @entity.paints })
       RASM_STEP -> focused when (and (= ?id @config.id) (> (array/len @config.options) 0))
         (let ((i (math/max 0 (math/min (- (array/len @config.options) 1) (+ (math/max 0 @entity.selected) (if (= @entity.selected -1) 0 ?delta))))))
-          (do (when (!= @entity.selected @i) (emit @config.changed { value: (default (array/nth (array/map @config.options (fn o @o.value)) @i) "") }))
+          (do (when (!= @entity.selected @i) (emit @config.changed { id: @config.id, value:(default (array/nth (array/map @config.options (fn o @o.value)) @i) "") }))
           (set @entity.selected @i)))
         (set @entity.paints (+ @entity.paints 1))
         (emit REPAINT { n: @entity.paints })
@@ -360,7 +360,7 @@ orbital RasmChoiceOrbital {
         (set @entity.paints (+ @entity.paints 1))
         (emit REPAINT { n: @entity.paints })
       RASM_POINTER -> focused when (and (= ?kind "down") (!= (array/find (array/range (array/len @config.options)) (fn k (= ?id (str/concat @config.id ":option:" @k)))) null))
-        (when (!= @entity.selected (array/find (array/range (array/len @config.options)) (fn k (= ?id (str/concat @config.id ":option:" @k))))) (emit @config.changed { value: (default (array/nth (array/map @config.options (fn o @o.value)) (array/find (array/range (array/len @config.options)) (fn k (= ?id (str/concat @config.id ":option:" @k))))) "") }))
+        (when (!= @entity.selected (array/find (array/range (array/len @config.options)) (fn k (= ?id (str/concat @config.id ":option:" @k))))) (emit @config.changed { id: @config.id, value:(default (array/nth (array/map @config.options (fn o @o.value)) (array/find (array/range (array/len @config.options)) (fn k (= ?id (str/concat @config.id ":option:" @k))))) "") }))
         (set @entity.selected (array/find (array/range (array/len @config.options)) (fn k (= ?id (str/concat @config.id ":option:" @k)))))
         (set @entity.hasPopup false)
         (set @entity.paints (+ @entity.paints 1))
@@ -382,7 +382,7 @@ orbital RasmChoiceOrbital {
         (set @entity.paints (+ @entity.paints 1))
         (emit REPAINT { n: @entity.paints })
       RASM_KEYPRESS -> focused when (and (= ?target @config.id) (or (= ?key "Enter") (= ?key " ")))
-        (when (!= @entity.selected @entity.active) (emit @config.changed { value: (default (array/nth (array/map @config.options (fn o @o.value)) @entity.active) "") }))
+        (when (!= @entity.selected @entity.active) (emit @config.changed { id: @config.id, value:(default (array/nth (array/map @config.options (fn o @o.value)) @entity.active) "") }))
         (set @entity.selected @entity.active)
         (set @entity.hasPopup false)
         (set @entity.paints (+ @entity.paints 1))
@@ -435,9 +435,10 @@ orbital RasmChoiceOrbital {
         @description "Ask the anchor to place the popup below this control."
         @tier "domain"
       @config.changed -> external {
+        id : string!
         value : string!
       }
-        @description "A different option was chosen."
+        @description "A different option was chosen; id is the control's."
         @tier "domain"
     }
 

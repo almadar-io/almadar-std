@@ -1,0 +1,289 @@
+{
+ "atom": "../ui/core/atoms/std-browse.lolo",
+ "trait": "BrowseItemModel",
+ "note": "The browse model: it fetches and announces each phase as BROWSE_SCENE; it never paints.",
+ "cases": [
+  {
+   "id": "a-first-open-announces-the-opening-phase",
+   "steps": [
+    {
+     "trait": "BrowseItemModel",
+     "from": "loading",
+     "entity": {
+      "id": "b",
+      "name": "n",
+      "browsePage": 1,
+      "browseTotalCount": 0
+     },
+     "event": "INIT",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "state": "loading",
+      "emits": [
+       {
+        "event": "BROWSE_SCENE",
+        "payload": {
+         "phase": "opening",
+         "page": 1,
+         "kept": false
+        }
+       }
+      ],
+      "effects": [
+       {
+        "type": "fetch"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-parent-scoped-list-showing-nothing-unscoped-announces-no-opening",
+   "config": {
+    "parentField": "name",
+    "whenUnscoped": "nothing"
+   },
+   "steps": [
+    {
+     "trait": "BrowseItemModel",
+     "from": "loading",
+     "entity": {
+      "id": "b",
+      "name": "n",
+      "browsePage": 1,
+      "browseTotalCount": 0
+     },
+     "event": "INIT",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "neverEmits": [
+       "BROWSE_SCENE"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-revisit-of-a-loaded-list-announces-reopening",
+   "steps": [
+    {
+     "trait": "BrowseItemModel",
+     "from": "browsing",
+     "entity": {
+      "id": "b",
+      "name": "n",
+      "browsePage": 1,
+      "browseTotalCount": 3
+     },
+     "event": "INIT",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "state": "loading",
+      "emits": [
+       {
+        "event": "BROWSE_SCENE",
+        "payload": {
+         "phase": "reopening"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "the-loaded-phase-carries-the-page-count-from-the-total",
+   "steps": [
+    {
+     "trait": "BrowseItemModel",
+     "from": "loading",
+     "entity": {
+      "id": "b",
+      "name": "n",
+      "browsePage": 1,
+      "browseTotalCount": 0
+     },
+     "event": "BrowseItemLoaded",
+     "payload": {
+      "data": [
+       {
+        "id": "r0",
+        "name": "Row 0"
+       }
+      ],
+      "totalCount": 25
+     },
+     "expect": {
+      "fired": true,
+      "state": "browsing",
+      "emits": [
+       {
+        "event": "BROWSE_SCENE",
+        "payload": {
+         "phase": "loaded",
+         "totalCount": 25,
+         "page": 1,
+         "pageCount": 3
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-load-without-a-total-keeps-the-recorded-total",
+   "steps": [
+    {
+     "trait": "BrowseItemModel",
+     "from": "loading",
+     "entity": {
+      "id": "b",
+      "name": "n",
+      "browsePage": 1,
+      "browseTotalCount": 12
+     },
+     "event": "BrowseItemLoaded",
+     "payload": {
+      "data": [
+       {
+        "id": "r0",
+        "name": "Row 0"
+       }
+      ]
+     },
+     "expect": {
+      "fired": true,
+      "state": "browsing",
+      "emits": [
+       {
+        "event": "BROWSE_SCENE",
+        "payload": {
+         "phase": "loaded",
+         "totalCount": 12,
+         "pageCount": 2
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-failed-first-load-announces-the-failed-phase-with-the-error",
+   "steps": [
+    {
+     "trait": "BrowseItemModel",
+     "from": "loading",
+     "entity": {
+      "id": "b",
+      "name": "n",
+      "browsePage": 1,
+      "browseTotalCount": 0
+     },
+     "event": "BrowseItemLoadFailed",
+     "payload": {
+      "error": "boom"
+     },
+     "expect": {
+      "fired": true,
+      "state": "error",
+      "emits": [
+       {
+        "event": "BROWSE_SCENE",
+        "payload": {
+         "phase": "failed",
+         "error": "boom"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-failed-refetch-keeps-the-list-and-only-notifies",
+   "steps": [
+    {
+     "trait": "BrowseItemModel",
+     "from": "browsing",
+     "entity": {
+      "id": "b",
+      "name": "n",
+      "browsePage": 1,
+      "browseTotalCount": 0
+     },
+     "event": "BrowseItemLoadFailed",
+     "payload": {
+      "error": "boom"
+     },
+     "expect": {
+      "fired": true,
+      "state": "browsing",
+      "neverEmits": [
+       "BROWSE_SCENE"
+      ],
+      "effects": [
+       {
+        "type": "notify"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-reshow-announces-the-reshown-phase",
+   "steps": [
+    {
+     "trait": "BrowseItemModel",
+     "from": "browsing",
+     "entity": {
+      "id": "b",
+      "name": "n",
+      "browsePage": 1,
+      "browseTotalCount": 3
+     },
+     "event": "BROWSE_RESHOW",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "state": "browsing",
+      "emits": [
+       {
+        "event": "BROWSE_SCENE",
+        "payload": {
+         "phase": "reshown"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-reshow-before-the-list-loaded-does-nothing",
+   "steps": [
+    {
+     "trait": "BrowseItemModel",
+     "from": "loading",
+     "entity": {
+      "id": "b",
+      "name": "n",
+      "browsePage": 1,
+      "browseTotalCount": 0
+     },
+     "event": "BROWSE_RESHOW",
+     "payload": {},
+     "expect": {
+      "fired": false
+     }
+    }
+   ]
+  }
+ ]
+}

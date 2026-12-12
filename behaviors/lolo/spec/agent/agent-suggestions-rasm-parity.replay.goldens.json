@@ -1,0 +1,72 @@
+{
+ "atom": "agent/atoms/std-agent-suggestions.lolo",
+ "trait": "AgentSuggestionsRasm",
+ "cases": [
+  {
+   "id": "releasing on the armed show-more button hands back its suggestion",
+   "entity": { "id": "r", "pressed": "suggestions:toggle:s1", "scene": { "open": true, "rows": [{ "id": "s1", "ownerId": "u1", "kind": "tip", "title": "T", "body": "B", "status": "pending" }], "pages": 1, "page": 1, "expanded": [] } },
+   "steps": [
+    { "from": "ready", "event": "RASM_POINTER", "payload": { "kind": "up", "id": "suggestions:toggle:s1", "x": 1, "y": 1 }, "expect": { "fired": true, "emits": [{ "event": "TOGGLE_PRESSED", "payload": { "id": "s1" } }] } }
+   ]
+  },
+  {
+   "id": "control: releasing the show-more button without arming it hands nothing back",
+   "entity": { "id": "r", "pressed": "", "scene": { "open": true, "rows": [{ "id": "s1", "ownerId": "u1", "kind": "tip", "title": "T", "body": "B", "status": "pending" }], "pages": 1, "page": 1, "expanded": [] } },
+   "steps": [
+    { "from": "ready", "event": "RASM_POINTER", "payload": { "kind": "up", "id": "suggestions:toggle:s1", "x": 1, "y": 1 }, "expect": { "neverEmits": ["TOGGLE_PRESSED"] } }
+   ]
+  },
+  {
+   "id": "Previous on page 2 asks for page 1",
+   "entity": { "id": "r", "scene": { "open": true, "rows": [], "pages": 3, "page": 2, "expanded": [] } },
+   "steps": [
+    { "from": "ready", "event": "RASM_ACTIVATE", "payload": { "id": "suggestions:prev" }, "expect": { "exactEmits": [{ "event": "PAGE_PRESSED", "payload": { "page": 1 } }] } }
+   ]
+  },
+  {
+   "id": "control: Previous on the first page asks for nothing",
+   "entity": { "id": "r", "scene": { "open": true, "rows": [], "pages": 3, "page": 1, "expanded": [] } },
+   "steps": [
+    { "from": "ready", "event": "RASM_ACTIVATE", "payload": { "id": "suggestions:prev" }, "expect": { "neverEmits": ["PAGE_PRESSED"] } }
+   ]
+  },
+  {
+   "id": "Next on page 2 of 3 asks for page 3",
+   "entity": { "id": "r", "scene": { "open": true, "rows": [], "pages": 3, "page": 2, "expanded": [] } },
+   "steps": [
+    { "from": "ready", "event": "RASM_ACTIVATE", "payload": { "id": "suggestions:next" }, "expect": { "exactEmits": [{ "event": "PAGE_PRESSED", "payload": { "page": 3 } }] } }
+   ]
+  },
+  {
+   "id": "control: Next on the last page asks for nothing",
+   "entity": { "id": "r", "scene": { "open": true, "rows": [], "pages": 3, "page": 3, "expanded": [] } },
+   "steps": [
+    { "from": "ready", "event": "RASM_ACTIVATE", "payload": { "id": "suggestions:next" }, "expect": { "neverEmits": ["PAGE_PRESSED"] } }
+   ]
+  },
+  {
+   "id": "the past-suggestions link navigates to the history page",
+   "config": { "historyLink": "/agent-suggestions/history" },
+   "entity": { "id": "r", "scene": { "open": true, "rows": [], "pages": 1, "page": 1, "expanded": [] } },
+   "steps": [
+    { "from": "ready", "event": "RASM_ACTIVATE", "payload": { "id": "suggestions:history" }, "expect": { "fired": true, "effects": [{ "type": "navigate" }] } }
+   ]
+  },
+  {
+   "id": "control: with no history page the link does nothing",
+   "config": { "historyLink": "" },
+   "entity": { "id": "r", "scene": { "open": true, "rows": [], "pages": 1, "page": 1, "expanded": [] } },
+   "steps": [
+    { "from": "ready", "event": "RASM_ACTIVATE", "payload": { "id": "suggestions:history" }, "expect": { "fired": false } }
+   ]
+  },
+  {
+   "id": "an expanded long suggestion with a pager paints its toggle, the pager and the history link",
+   "config": { "historyLink": "/h", "showMoreFrom": 0 },
+   "entity": { "id": "r", "scene": { "open": true, "rows": [{ "id": "s1", "ownerId": "u1", "kind": "tip", "title": "T", "body": "B", "status": "pending" }], "pages": 2, "page": 1, "expanded": ["s1"] }, "looks": { "text/body/idle": { "textColor": "#fff", "font": "400 15px serif" }, "card/idle": { "fill": "#111" } } },
+   "steps": [
+    { "from": "ready", "event": "SUGGESTIONS_RASM_PAINT", "payload": { "n": 3 }, "expect": { "emits": [{ "event": "RASM_PAINT", "payload": { "n": 3, "id": "suggestions" } }] } }
+   ]
+  }
+ ]
+}

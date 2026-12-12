@@ -1,6 +1,6 @@
 app std-rasm-textfield [
   version: "1.0.0",
-  description: "std-rasm-textfield — a Rasm text field painted on the orbital canvas, editing through a std-text-buffer orbital wired to it by editor id (the field's id). States idle, hovered, focused (editing) and disabled. A press moves the caret to the index the canvas reports, RASM_TEXT inserts committed text or shows the input method's preedit, RASM_KEYPRESS maps Backspace, Delete, the arrows, Home, End and Enter to buffer motions and operators (shift+arrows select on a single-line field), and every committed edit emits the configured changed event with { value }; RASM_TEXTFIELD_SET for its id replaces the text from the program's data (through the buffer's LOAD_TEXT, caret at the end) without emitting changed or submitted. Enter on a single-line field emits the configured submitted event. The painted nodes carry a textbox semantic with value, caret, selection, focus and order. Looks are keyed textfield/default/<idle|hovered|focused|disabled|label|placeholder|selection|caret>."
+  description: "std-rasm-textfield — a Rasm text field painted on the orbital canvas, editing through a std-text-buffer orbital wired to it by editor id (the field's id). States idle, hovered, focused (editing) and disabled. A press moves the caret to the index the canvas reports, RASM_TEXT inserts committed text or shows the input method's preedit, RASM_KEYPRESS maps Backspace, Delete, the arrows, Home, End and Enter to buffer motions and operators (shift+arrows select on a single-line field), and every committed edit emits the configured changed event with { id, value }; RASM_TEXTFIELD_SET for its id replaces the text from the program's data (through the buffer's LOAD_TEXT, caret at the end) without emitting changed or submitted. Enter on a single-line field emits the configured submitted event. The painted nodes carry a textbox semantic with value, caret, selection, focus and order. Looks are keyed textfield/default/<idle|hovered|focused|disabled|label|placeholder|selection|caret>."
 ]
 
 type RasmRect = { x : number!, y : number!, w : number!, h : number! }
@@ -103,7 +103,7 @@ orbital RasmTextFieldOrbital {
       BUFFER_EDITED -> idle when (and (= ?editorId @config.id) (not @entity.loading) (not @entity.hasPending))
         (set @entity.text ?text)
         (set @entity.lines (str/split ?text "\n"))
-        (emit @config.changed { value: ?text })
+        (emit @config.changed { id: @config.id, value: ?text })
       CURSOR_MOVED -> idle when (= ?editorId @config.id)
         (set @entity.row ?row)
         (set @entity.col ?col)
@@ -203,7 +203,7 @@ orbital RasmTextFieldOrbital {
       BUFFER_EDITED -> hovered when (and (= ?editorId @config.id) (not @entity.loading) (not @entity.hasPending))
         (set @entity.text ?text)
         (set @entity.lines (str/split ?text "\n"))
-        (emit @config.changed { value: ?text })
+        (emit @config.changed { id: @config.id, value: ?text })
       CURSOR_MOVED -> hovered when (= ?editorId @config.id)
         (set @entity.row ?row)
         (set @entity.col ?col)
@@ -303,7 +303,7 @@ orbital RasmTextFieldOrbital {
       BUFFER_EDITED -> focused when (and (= ?editorId @config.id) (not @entity.loading) (not @entity.hasPending))
         (set @entity.text ?text)
         (set @entity.lines (str/split ?text "\n"))
-        (emit @config.changed { value: ?text })
+        (emit @config.changed { id: @config.id, value: ?text })
       CURSOR_MOVED -> focused when (= ?editorId @config.id)
         (set @entity.row ?row)
         (set @entity.col ?col)
@@ -380,7 +380,7 @@ orbital RasmTextFieldOrbital {
         (set @entity.anchor (if ?shift (if @config.multiline -1 (if (>= @entity.anchor 0) @entity.anchor @entity.col)) -1))
         (emit CURSOR_SET { editorId: @config.id, row: @entity.row, col: (str/len (default (array/nth @entity.lines @entity.row) "")) })
       RASM_KEYPRESS -> focused when (and (= ?target @config.id) (= ?key "Enter") (not @config.multiline))
-        (emit @config.submitted { value: @entity.text })
+        (emit @config.submitted { id: @config.id, value: @entity.text })
       RASM_KEYPRESS -> focused when (and (= ?target @config.id) (= ?key "Enter") @config.multiline (not (and (>= @entity.anchor 0) (!= @entity.anchor @entity.col))))
         (emit INSERT_TEXT { editorId: @config.id, text: "\n" })
       RASM_KEYPRESS -> focused when (and (= ?target @config.id) (= ?key "Enter") @config.multiline (and (>= @entity.anchor 0) (!= @entity.anchor @entity.col)))
@@ -466,7 +466,7 @@ orbital RasmTextFieldOrbital {
       BUFFER_EDITED -> disabled when (and (= ?editorId @config.id) (not @entity.loading) (not @entity.hasPending))
         (set @entity.text ?text)
         (set @entity.lines (str/split ?text "\n"))
-        (emit @config.changed { value: ?text })
+        (emit @config.changed { id: @config.id, value: ?text })
       CURSOR_MOVED -> disabled when (= ?editorId @config.id)
         (set @entity.row ?row)
         (set @entity.col ?col)
@@ -544,11 +544,13 @@ orbital RasmTextFieldOrbital {
         @description "Place the buffer's caret."
         @tier "domain"
       @config.changed -> external {
+        id : string!
         value : string!
       }
-        @description "A committed edit changed the field's text."
+        @description "A committed edit changed the field's text; id is the field's."
         @tier "domain"
       @config.submitted -> external {
+        id : string!
         value : string!
       }
         @description "Enter on a single-line field."

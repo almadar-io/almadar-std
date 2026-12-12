@@ -81,6 +81,7 @@ orbital FilterTargetOrbital {
           field: ""
           value: ""
         })
+        (emit FILTERS_APPLIED { entity: @config.filteredEntity, selections: @entity.selections })
         (emit FILTER_SCENE { scene: { filters: (array/map (array/map @config.filters (fn c (let ((r (array/find @entity.resolvedFilters (fn x (= (object/get @x field) (object/get @c field)))))) (if (= @r null) @c (object/set (object/set @c options (object/get @r options)) optionLabels (object/get @r optionLabels)))))) (fn d (if (and @entity.countsLoaded (array/includes @config.countFields (object/get @d field))) (object/set @d optionLabels (array/reduce (default (object/get @d options) []) {} (fn (acc o) (object/set @acc @o (str/concat (default (object/get (default (object/get @d optionLabels) {}) @o) @o) @config.countSeparator (array/len (array/filter @entity.countRows (fn r (= (object/get @r (object/get @d field)) @o))))))))) @d))), allCount: (if (and @entity.countsLoaded (> (array/len @config.countFields) 0)) (str/concat (array/len @entity.countRows)) ""), selections: @entity.selections, entity: @config.filteredEntity } })
     }
 

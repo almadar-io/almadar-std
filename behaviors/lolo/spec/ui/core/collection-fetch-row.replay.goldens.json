@@ -1,0 +1,104 @@
+{
+ "atom": "../ui/core/atoms/std-collection-fetch.lolo",
+ "trait": "CollectionItemRowFetcher",
+ "cases": [
+  {
+   "id": "INIT with an id fetches that row",
+   "config": {},
+   "entity": {
+    "id": "r"
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "INIT",
+     "payload": {
+      "id": "row-1"
+     },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "effects": [
+       {
+        "type": "fetch",
+        "arg0": "CollectionItem"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: INIT with no id fetches nothing",
+   "config": {},
+   "entity": {
+    "id": "r"
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "INIT",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "effects": [],
+      "neverEmits": [
+       "CollectionItemRowLoaded"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a failed load toasts the failure message by default",
+   "config": {
+    "failureMessage": "No record"
+   },
+   "entity": {
+    "id": "r"
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "CollectionItemRowLoadFailed",
+     "payload": {
+      "error": "offline"
+     },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "effects": [
+       {
+        "type": "render-ui"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: notifyFailure false leaves the toast to the view",
+   "config": {
+    "notifyFailure": false
+   },
+   "entity": {
+    "id": "r"
+   },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "CollectionItemRowLoadFailed",
+     "payload": {
+      "error": "offline"
+     },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "effects": []
+     }
+    }
+   ]
+  }
+ ]
+}

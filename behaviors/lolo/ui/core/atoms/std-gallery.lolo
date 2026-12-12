@@ -215,7 +215,7 @@ orbital GalleryItemOrbital {
         (emit GALLERY_SCENE { scene: { phase: "paged", rows: (default ?data []), page: @entity.galleryPage, totalPages: (math/max 1 (math/ceil (/ ?totalCount @config.pageSize))), totalCount: ?totalCount, searchTerm: @entity.gallerySearchTerm, filterField: @entity.galleryFilterField, filterValue: @entity.galleryFilterValue, error: "", nameField: @config.nameField, imageField: @config.imageField, viewAlt: "", viewSrc: "" } })
       VIEW -> viewing
         (set @entity.id ?id)
-        (emit GALLERY_SCENE { scene: { phase: "viewing", rows: [], page: @entity.galleryPage, totalPages: 1, totalCount: @entity.galleryTotalCount, searchTerm: @entity.gallerySearchTerm, filterField: @entity.galleryFilterField, filterValue: @entity.galleryFilterValue, error: "", nameField: @config.nameField, imageField: @config.imageField, viewAlt: (object/get ?row @config.nameField), viewSrc: (object/get ?row @config.imageField) } })
+        (emit GALLERY_SCENE { scene: { phase: "viewing", rows: [], page: @entity.galleryPage, totalPages: 1, totalCount: @entity.galleryTotalCount, searchTerm: @entity.gallerySearchTerm, filterField: @entity.galleryFilterField, filterValue: @entity.galleryFilterValue, error: "", nameField: @config.nameField, imageField: @config.imageField, viewAlt: (str/concat "" (default (object/get ?row @config.nameField) "")), viewSrc: (str/concat "" (default (object/get ?row @config.imageField) "")) } })
     }
 
     state viewing {
@@ -663,7 +663,7 @@ orbital GalleryItemOrbital {
   }
 
   trait GalleryItemRasm -> GalleryItemRasmView [client] {
-    @description "The Rasm view of std-gallery: it drives a std-rasm-deck of cards (title, body and picture read from GalleryItem's own name, description and imageUrl; a consumer that rebinds the entity with differently named fields, such as std-cms MediaAsset.url, gets no picture on Rasm because a field named by config has no typed read), a std-rasm-state block for loading, error and empty, and two std-rasm-pressable buttons (previous and next page) by id from the scene GalleryItemModel announces, and hands the search and page taps back as REFETCH_QUERY_PRESSED and REFETCH_PAGE_PRESSED. A card tap opens nothing on Rasm: a view bound to its own entity cannot type a GalleryItem row in an emit. It paints nothing itself. While an item is open (the viewing scene) it leaves the cards as they are."
+    @description "The Rasm view of std-gallery: it drives a std-rasm-deck of cards (title, body and picture read from GalleryItem's own name, description and imageUrl; a consumer that rebinds the entity with differently named fields, such as std-cms MediaAsset.url, gets no picture on Rasm because a field named by config has no typed read), a std-rasm-state block for loading, error and empty, and the pager (std-rasm-pager) by id from the scene GalleryItemModel announces, and hands the search and page taps back as REFETCH_QUERY_PRESSED and REFETCH_PAGE_PRESSED. A card tap opens nothing on Rasm: a view bound to its own entity cannot type a GalleryItem row in an emit. It paints nothing itself. While an item is open (the viewing scene) it leaves the cards as they are."
     initial: shown
 
     state shown {
@@ -672,17 +672,12 @@ orbital GalleryItemOrbital {
         (set @entity.scene ?scene)
         (emit RASM_STATE_SET { id: @config.stateId, kind: (if (or (= ?scene.phase "loading") (= ?scene.phase "reloading") (= ?scene.phase "retrying")) "loading" (if (= ?scene.phase "failed") "error" (if (= (array/len ?scene.rows) 0) "empty" "hidden"))), title: "", body: (if (= ?scene.phase "failed") (default ?scene.error "") ""), action: "" })
         (emit RASM_CARDS { id: @config.deckId, cards: (if (or (= ?scene.phase "gallery") (= ?scene.phase "paged")) (array/map ?scene.rows (fn r { title: @r.name, body: (default @r.description ""), badge: "", image: (default @r.imageUrl "") })) []) })
-        (emit RASM_PRESS_SET { id: @config.prevId, disabled: (or (!= ?scene.phase "paged") (<= ?scene.page 1)) })
-        (emit RASM_PRESS_SET { id: @config.nextId, disabled: (or (!= ?scene.phase "paged") (>= ?scene.page ?scene.totalPages)) })
+        (emit RASM_PAGER_SET { id: @config.pagerId, page: ?scene.page, pages: ?scene.totalPages })
       GALLERY_SCENE -> shown when (= ?scene.phase "viewing")
       GALLERY_SEARCH_CHANGED -> shown
         (emit REFETCH_QUERY_PRESSED { searchTerm: ?value })
-      GALLERY_PREV_TAP -> shown when (and (= @entity.scene.phase "paged") (> @entity.scene.page 1))
-        (emit REFETCH_PAGE_PRESSED { page: (- @entity.scene.page 1) })
-      GALLERY_PREV_TAP -> shown when (not (and (= @entity.scene.phase "paged") (> @entity.scene.page 1)))
-      GALLERY_NEXT_TAP -> shown when (and (= @entity.scene.phase "paged") (< @entity.scene.page @entity.scene.totalPages))
-        (emit REFETCH_PAGE_PRESSED { page: (+ @entity.scene.page 1) })
-      GALLERY_NEXT_TAP -> shown when (not (and (= @entity.scene.phase "paged") (< @entity.scene.page @entity.scene.totalPages)))
+      GALLERY_PAGE_TAPPED -> shown
+        (emit REFETCH_PAGE_PRESSED { page: ?page })
     }
 
     listens {
@@ -697,11 +692,11 @@ orbital GalleryItemOrbital {
       }
         @description "The search field's text changed; the composing Rasm page routes the std-rasm-textfield's change to this event."
         @tier "presentation"
-      GALLERY_PREV_TAP
-        @description "The previous-page button was pressed; the composing Rasm page routes the std-rasm-pressable's action to this event."
-        @tier "presentation"
-      GALLERY_NEXT_TAP
-        @description "The next-page button was pressed; the composing Rasm page routes the std-rasm-pressable's action to this event."
+      GALLERY_PAGE_TAPPED {
+        id : string!
+        page : number!
+      }
+        @description "The pager asked for this page."
         @tier "presentation"
     }
 
@@ -721,11 +716,12 @@ orbital GalleryItemOrbital {
       }
         @description "Sets the deck's cards from the rows; empty unless the scene is the gallery or a page of it."
         @tier "presentation"
-      RASM_PRESS_SET -> external {
+      RASM_PAGER_SET -> external {
         id : string!
-        disabled : boolean
+        page : number!
+        pages : number!
       }
-        @description "Disables the previous and next buttons when there is no page that way."
+        @description "Set the pager's page and page count."
         @tier "presentation"
       REFETCH_QUERY_PRESSED -> external {
         searchTerm : string!
@@ -748,13 +744,9 @@ orbital GalleryItemOrbital {
         @label "State id"
         @description "The id of the std-rasm-state block for loading, empty and error."
         @tier "presentation"
-      prevId : string = "galleryPrev"
-        @label "Previous id"
-        @description "The id of the previous-page std-rasm-pressable."
-        @tier "presentation"
-      nextId : string = "galleryNext"
-        @label "Next id"
-        @description "The id of the next-page std-rasm-pressable."
+      pagerId : string = "galleryPager"
+        @label "Pager id"
+        @description "The std-rasm-pager id of the page buttons."
         @tier "presentation"
     }
   }

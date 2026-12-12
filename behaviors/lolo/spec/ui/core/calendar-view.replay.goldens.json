@@ -1,0 +1,139 @@
+{
+ "atom": "../ui/core/atoms/std-calendar.lolo",
+ "trait": "CalendarEventCalendar",
+ "note": "The calendar web view: draws the model's scene and hands its presses back as *_PRESSED.",
+ "cases": [
+  {
+   "id": "a-range-button-is-handed-to-the-model-as-select-day-pressed",
+   "steps": [
+    {
+     "trait": "CalendarEventCalendar",
+     "from": "ready",
+     "entity": { "id": "v", "name": "n", "selectedRange": "month" },
+     "event": "SELECT_DAY",
+     "payload": { "value": "week" },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "emits": [{ "event": "SELECT_DAY_PRESSED", "payload": { "value": "week" } }],
+      "neverEmits": ["CALENDAR_NEXT_WEEK_PRESSED", "CALENDAR_PREV_WEEK_PRESSED", "RETRY_PRESSED"]
+     }
+    }
+   ]
+  },
+  {
+   "id": "the-week-arrows-are-handed-over-as-their-own-presses",
+   "steps": [
+    {
+     "trait": "CalendarEventCalendar",
+     "from": "ready",
+     "entity": { "id": "v", "name": "n", "selectedRange": "month" },
+     "event": "CALENDAR_NEXT_WEEK",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "emits": [{ "event": "CALENDAR_NEXT_WEEK_PRESSED", "payload": {} }],
+      "neverEmits": ["CALENDAR_PREV_WEEK_PRESSED"]
+     }
+    },
+    {
+     "trait": "CalendarEventCalendar",
+     "from": "ready",
+     "entity": { "id": "v", "name": "n", "selectedRange": "month" },
+     "event": "CALENDAR_PREV_WEEK",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "emits": [{ "event": "CALENDAR_PREV_WEEK_PRESSED", "payload": {} }],
+      "neverEmits": ["CALENDAR_NEXT_WEEK_PRESSED"]
+     }
+    }
+   ]
+  },
+  {
+   "id": "search-filter-and-retry-are-handed-over",
+   "steps": [
+    {
+     "trait": "CalendarEventCalendar",
+     "from": "ready",
+     "entity": { "id": "v", "name": "n", "selectedRange": "month" },
+     "event": "REFETCH_QUERY",
+     "payload": { "searchTerm": "standup" },
+     "expect": { "fired": true, "emits": [{ "event": "REFETCH_QUERY_PRESSED", "payload": { "searchTerm": "standup" } }] }
+    },
+    {
+     "trait": "CalendarEventCalendar",
+     "from": "ready",
+     "entity": { "id": "v", "name": "n", "selectedRange": "month" },
+     "event": "REFETCH_FILTER",
+     "payload": { "entity": "CalendarEvent", "field": "status", "value": "active", "query": "" },
+     "expect": { "fired": true, "emits": [{ "event": "REFETCH_FILTER_PRESSED", "payload": { "entity": "CalendarEvent", "field": "status", "value": "active", "query": "" } }] }
+    },
+    {
+     "trait": "CalendarEventCalendar",
+     "from": "ready",
+     "entity": { "id": "v", "name": "n", "selectedRange": "month" },
+     "event": "RETRY",
+     "payload": {},
+     "expect": { "fired": true, "emits": [{ "event": "RETRY_PRESSED", "payload": {} }] }
+    }
+   ]
+  },
+  {
+   "id": "a-loading-scene-paints-the-skeleton",
+   "steps": [
+    {
+     "trait": "CalendarEventCalendar",
+     "from": "ready",
+     "entity": { "id": "v", "name": "n", "selectedRange": "month" },
+     "event": "CALENDAR_SCENE",
+     "payload": { "phase": "loading", "data": [], "selectedRange": "week", "weekAnchor": null, "error": "" },
+     "expect": {
+      "fired": true,
+      "state": "loading",
+      "entity": { "selectedRange": "week" },
+      "effects": [
+       { "type": "set", "arg0": "@entity.selectedRange", "arg1": "@payload.selectedRange" },
+       { "type": "render-ui", "arg0": "main", "arg1": { "type": "skeleton", "variant": "card" } }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-failed-scene-paints-the-error-with-retry-not-the-skeleton",
+   "steps": [
+    {
+     "trait": "CalendarEventCalendar",
+     "from": "ready",
+     "entity": { "id": "v", "name": "n", "selectedRange": "month" },
+     "event": "CALENDAR_SCENE",
+     "payload": { "phase": "failed", "data": [], "selectedRange": "month", "weekAnchor": null, "error": "boom" },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "effects": [
+       {
+        "type": "render-ui",
+        "arg0": "main",
+        "arg1": {
+         "align": "center",
+         "children": [
+          { "color": "error", "name": "alert-triangle", "size": "lg", "type": "icon" },
+          { "content": ["i18n/t", "std-calendar:failedToLoad"], "type": "typography", "variant": "h3" },
+          { "color": "muted", "content": "@payload.error", "type": "typography", "variant": "body" },
+          { "action": "RETRY", "icon": "rotate-ccw", "label": ["i18n/t", "std-calendar:retry"], "type": "button", "variant": "primary" }
+         ],
+         "className": "py-12",
+         "direction": "vertical",
+         "gap": "md",
+         "type": "stack"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}

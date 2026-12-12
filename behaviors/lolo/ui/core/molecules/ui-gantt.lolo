@@ -4,6 +4,8 @@ app ui-gantt [
 ]
 ;; @capabilities "gantt chart, project timeline, schedule view, task bars, dependency arrows, roadmap, milestone plan"
 ;; @pattern "gantt"
+uses CollectionFetch from "std/behaviors/std-collection-fetch"
+
 orbital GanttOrbital {
     type GanttLoaded = Event { data : [GanttItem] } "Gantt rows finished loading; payload.data holds the collection"
   type GanttLinksItem = {
@@ -26,47 +28,7 @@ orbital GanttOrbital {
     initial: idle
 
     state idle {
-      INIT -> idle when @config.selfFetch
-        (fetch GanttItem { limit: @config.maxRows, emit: { failure: GanttLoadFailed, success: GanttLoaded } })
-        (render-ui main {
-          tasks: @entity
-          links: @config.links
-          titleField: @config.titleField
-          startField: @config.startField
-          endField: @config.endField
-          durationField: @config.durationField
-          statusField: @config.statusField
-          statusColorMap: @config.statusColorMap
-          groupField: @config.groupField
-          rangeStart: @config.rangeStart
-          rangeEnd: @config.rangeEnd
-          showToday: @config.showToday
-          dayWidth: @config.dayWidth
-          barClickEvent: @config.barClickEvent
-          surface: @config.surface
-          className: @config.className
-          isLoading: @config.isLoading
-          error: @config.error
-          enter: @config.enter
-          enterDelay: @config.enterDelay
-          skeleton: @config.skeleton
-          aria-label: @config.ariaLabel
-          aria-labelledby: @config.ariaLabelledby
-          aria-describedby: @config.ariaDescribedby
-          aria-live: @config.ariaLive
-          aria-current: @config.ariaCurrent
-          aria-pressed: @config.ariaPressed
-          aria-expanded: @config.ariaExpanded
-          aria-selected: @config.ariaSelected
-          aria-hidden: @config.ariaHidden
-          aria-busy: @config.ariaBusy
-          role: @config.role
-          lang: @config.lang
-          dir: @config.dir
-          tabIndex: @config.tabIndex
-          type: gantt
-        })
-      INIT -> idle when (not @config.selfFetch)
+      INIT -> idle
         (render-ui main {
           tasks: @entity
           links: @config.links
@@ -154,6 +116,11 @@ orbital GanttOrbital {
       }
         @description "Event emitted when a bar is clicked: UI:{barClickEvent} with { id }"
         @tier "essential"
+    }
+
+    listens {
+      GanttRows.CollectionItemLoaded -> GanttLoaded
+      GanttRows.CollectionItemLoadFailed -> GanttLoadFailed
       GanttLoadFailed {
         error : string
         code : string
@@ -161,7 +128,9 @@ orbital GanttOrbital {
         @description "Gantt rows could not be loaded."
         @synonyms "error, failure, rejected"
         @tier "internal"
-      GanttLoaded
+      GanttLoaded {
+        data : [GanttItem]
+      }
         @description "Gantt rows finished loading; payload.data holds the collection."
         @synonyms "loaded, fetched, retrieved"
         @tier "essential"
@@ -314,16 +283,15 @@ orbital GanttOrbital {
         @label "Tab Index"
         @description "0 puts the element in the Tab order; -1 makes it focusable only programmatically."
         @tier "presentation"
-      selfFetch : boolean = true
-        @label "Fetch its own rows on mount?"
-        @description "true (default) = standalone mount self-populates on INIT. false = a composing atom owns the fetch and routes its loaded event here — suppresses the wrapper's own un-hydrated fetch so it cannot race the composer's."
-        @tier "internal"
-      maxRows : number = 500
-        @label "Most rows per load"
-        @description "Most rows one load reads."
-        @tier "policy"
     }
   }
 
-  page "/gantt" as GanttPage -> GanttRender
+  trait GanttRows = CollectionFetch.traits.CollectionItemFetcher -> GanttItem {
+    config {
+      maxRows: 500
+      notifyFailure: false
+    }
+  }
+
+  page "/gantt" as GanttPage -> GanttRows, GanttRender
 }

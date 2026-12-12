@@ -3,6 +3,8 @@ app ui-positioned-canvas [
   description: "PositionedCanvas — UI factory (1:1 with the @almadar/ui positioned-canvas pattern)."
 ]
 ;; @pattern "positioned-canvas"
+uses CollectionFetch from "std/behaviors/std-collection-fetch"
+
 orbital PositionedCanvasOrbital {
     type PositionedCanvasLoaded = Event { data : [PositionedCanvasItem] } "PositionedCanvas rows finished loading; payload.data holds the collection"
 
@@ -22,39 +24,7 @@ orbital PositionedCanvasOrbital {
     initial: idle
 
     state idle {
-      INIT -> idle when @config.selfFetch
-        (fetch PositionedCanvasItem { limit: @config.maxRows, emit: { failure: PositionedCanvasLoadFailed, success: PositionedCanvasLoaded } })
-        (render-ui main {
-          items: @entity
-          width: @config.width
-          height: @config.height
-          selectedId: @config.selectedId
-          editable: @config.editable
-          onSelect: @config.onSelect
-          onMove: @config.onMove
-          selectEvent: @config.selectEvent
-          moveEvent: @config.moveEvent
-          className: @config.className
-          enter: @config.enter
-          enterDelay: @config.enterDelay
-          skeleton: @config.skeleton
-          aria-label: @config.ariaLabel
-          aria-labelledby: @config.ariaLabelledby
-          aria-describedby: @config.ariaDescribedby
-          aria-live: @config.ariaLive
-          aria-current: @config.ariaCurrent
-          aria-pressed: @config.ariaPressed
-          aria-expanded: @config.ariaExpanded
-          aria-selected: @config.ariaSelected
-          aria-hidden: @config.ariaHidden
-          aria-busy: @config.ariaBusy
-          role: @config.role
-          lang: @config.lang
-          dir: @config.dir
-          tabIndex: @config.tabIndex
-          type: positioned-canvas
-        })
-      INIT -> idle when (not @config.selfFetch)
+      INIT -> idle
         (render-ui main {
           items: @entity
           width: @config.width
@@ -133,6 +103,11 @@ orbital PositionedCanvasOrbital {
       }
         @description "onMove prop"
         @tier "essential"
+    }
+
+    listens {
+      PositionedCanvasRows.CollectionItemLoaded -> PositionedCanvasLoaded
+      PositionedCanvasRows.CollectionItemLoadFailed -> PositionedCanvasLoadFailed
       PositionedCanvasLoadFailed {
         error : string
         code : string
@@ -140,7 +115,9 @@ orbital PositionedCanvasOrbital {
         @description "PositionedCanvas rows could not be loaded."
         @synonyms "error, failure, rejected"
         @tier "internal"
-      PositionedCanvasLoaded
+      PositionedCanvasLoaded {
+        data : [PositionedCanvasItem]
+      }
         @description "PositionedCanvas rows finished loading; payload.data holds the collection."
         @synonyms "loaded, fetched, retrieved"
         @tier "essential"
@@ -261,16 +238,15 @@ orbital PositionedCanvasOrbital {
         @label "Tab Index"
         @description "0 puts the element in the Tab order; -1 makes it focusable only programmatically."
         @tier "presentation"
-      selfFetch : boolean = true
-        @label "Fetch its own rows on mount?"
-        @description "true (default) = standalone mount self-populates on INIT. false = a composing atom owns the fetch and routes its loaded event here — suppresses the wrapper's own un-hydrated fetch so it cannot race the composer's."
-        @tier "internal"
-      maxRows : number = 500
-        @label "Most rows per load"
-        @description "Most rows one load reads."
-        @tier "policy"
     }
   }
 
-  page "/positioned-canvas" as PositionedCanvasPage -> PositionedCanvasRender
+  trait PositionedCanvasRows = CollectionFetch.traits.CollectionItemFetcher -> PositionedCanvasItem {
+    config {
+      maxRows: 500
+      notifyFailure: false
+    }
+  }
+
+  page "/positioned-canvas" as PositionedCanvasPage -> PositionedCanvasRows, PositionedCanvasRender
 }

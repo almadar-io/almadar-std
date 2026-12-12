@@ -1,0 +1,85 @@
+{
+ "atom": "../ui/core/atoms/std-youtube-embed.lolo",
+ "trait": "YoutubeEmbedModel",
+ "note": "The YouTube embed model: READY / FAILED move it to ready / error, VIDEO_SET switches the video, and RETRY clears the error back to idle without failing again (it used to emit FAILED { error: \"\" }, which sent it straight back to error).",
+ "cases": [
+  {
+   "id": "retry-returns-to-idle-and-does-not-fail-again",
+   "steps": [
+    {
+     "trait": "YoutubeEmbedModel",
+     "from": "error",
+     "entity": { "id": "y", "videoId": "abc", "error": "blocked" },
+     "event": "RETRY",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "entity": { "error": "" },
+      "emits": [{ "event": "YOUTUBE_SCENE", "payload": { "scene": { "phase": "idle", "videoId": "abc", "error": "" } } }],
+      "neverEmits": ["FAILED", "YoutubeEmbedFailed"]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-player-failure-moves-to-error-and-says-why",
+   "steps": [
+    {
+     "trait": "YoutubeEmbedModel",
+     "from": "idle",
+     "entity": { "id": "y", "videoId": "abc", "error": "" },
+     "event": "FAILED",
+     "payload": { "error": "blocked" },
+     "expect": {
+      "fired": true,
+      "state": "error",
+      "entity": { "error": "blocked" },
+      "emits": [
+       { "event": "YoutubeEmbedFailed", "payload": { "code": "youtube_embed_failed", "error": "blocked" } },
+       { "event": "YOUTUBE_SCENE", "payload": { "scene": { "phase": "error", "videoId": "abc", "error": "blocked" } } }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "ready-emits-the-ready-signal-and-the-ready-scene",
+   "steps": [
+    {
+     "trait": "YoutubeEmbedModel",
+     "from": "idle",
+     "entity": { "id": "y", "videoId": "abc", "error": "" },
+     "event": "READY",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "emits": [
+       { "event": "YoutubeEmbedReady", "payload": { "videoId": "abc" } },
+       { "event": "YOUTUBE_SCENE", "payload": { "scene": { "phase": "ready", "videoId": "abc", "error": "" } } }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-host-switches-the-video-with-video-set",
+   "steps": [
+    {
+     "trait": "YoutubeEmbedModel",
+     "from": "ready",
+     "entity": { "id": "y", "videoId": "abc", "error": "" },
+     "event": "VIDEO_SET",
+     "payload": { "videoId": "xyz" },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "entity": { "videoId": "xyz" },
+      "emits": [{ "event": "YOUTUBE_SCENE", "payload": { "scene": { "phase": "idle", "videoId": "xyz", "error": "" } } }]
+     }
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,407 @@
+{
+ "atom": "../ui/core/atoms/std-browse.lolo",
+ "trait": "BrowseItemRasm",
+ "note": "The Rasm view of std-browse: it drives the kit list, state block, pager and counter by id and hands presses back.",
+ "cases": [
+  {
+   "id": "a-loaded-scene-fills-the-list-and-the-pager",
+   "steps": [
+    {
+     "trait": "BrowseItemRasm",
+     "from": "waiting",
+     "entity": {
+      "id": "b",
+      "name": "n",
+      "browsePage": 1,
+      "browseTotalCount": 0
+     },
+     "event": "BROWSE_SCENE",
+     "payload": {
+      "phase": "loaded",
+      "data": [
+       {
+        "id": "r0",
+        "name": "Row 0"
+       }
+      ],
+      "totalCount": 25,
+      "page": 1,
+      "pageCount": 3,
+      "parentId": "",
+      "kept": false,
+      "keptKey": "",
+      "error": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "shown",
+      "emits": [
+       {
+        "event": "RASM_LIST_ROWS",
+        "payload": {
+         "id": "browseList",
+         "rows": [
+          {
+           "id": "r0",
+           "title": "Row 0",
+           "subtitle": "",
+           "mark": "",
+           "trailing": "",
+           "selected": false
+          }
+         ]
+        }
+       },
+       {
+        "event": "RASM_STATE_SET",
+        "payload": {
+         "kind": "hidden"
+        }
+       },
+       {
+        "event": "RASM_PRESS_SET",
+        "payload": {
+         "disabled": true
+        }
+       },
+       {
+        "event": "RASM_TEXT_SET",
+        "payload": {
+         "text": "1 / 3"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-an-empty-load-shows-the-empty-state",
+   "steps": [
+    {
+     "trait": "BrowseItemRasm",
+     "from": "waiting",
+     "entity": {
+      "id": "b",
+      "name": "n",
+      "browsePage": 1,
+      "browseTotalCount": 0
+     },
+     "event": "BROWSE_SCENE",
+     "payload": {
+      "phase": "loaded",
+      "data": [],
+      "totalCount": 0,
+      "page": 1,
+      "pageCount": 0,
+      "parentId": "",
+      "kept": false,
+      "keptKey": "",
+      "error": ""
+     },
+     "expect": {
+      "fired": true,
+      "state": "shown",
+      "emits": [
+       {
+        "event": "RASM_STATE_SET",
+        "payload": {
+         "kind": "empty",
+         "titleKey": "emptyTitle"
+        }
+       },
+       {
+        "event": "RASM_TEXT_SET",
+        "payload": {
+         "text": "1 / 1"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-failed-first-load-shows-the-error",
+   "steps": [
+    {
+     "trait": "BrowseItemRasm",
+     "from": "waiting",
+     "entity": {
+      "id": "b",
+      "name": "n",
+      "browsePage": 1,
+      "browseTotalCount": 0
+     },
+     "event": "BROWSE_SCENE",
+     "payload": {
+      "phase": "failed",
+      "data": [],
+      "totalCount": 0,
+      "page": 1,
+      "pageCount": 0,
+      "parentId": "",
+      "kept": false,
+      "keptKey": "",
+      "error": "boom"
+     },
+     "expect": {
+      "fired": true,
+      "state": "waiting",
+      "emits": [
+       {
+        "event": "RASM_STATE_SET",
+        "payload": {
+         "kind": "error",
+         "titleKey": "loadListFailed",
+         "body": "boom"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "kept-rows-under-the-opening-key-show-while-the-list-opens",
+   "steps": [
+    {
+     "trait": "BrowseItemRasm",
+     "from": "waiting",
+     "entity": {
+      "id": "b",
+      "name": "n",
+      "browsePage": 1,
+      "browseTotalCount": 0,
+      "browseKeptKey": "q:"
+     },
+     "event": "BROWSE_KEPT",
+     "payload": {
+      "key": "q:",
+      "rows": [
+       {
+        "id": "k1",
+        "name": "Kept"
+       }
+      ]
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "RASM_LIST_ROWS",
+        "payload": {
+         "rows": [
+          {
+           "id": "k1",
+           "title": "Kept"
+          }
+         ]
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-kept-rows-under-another-key-are-ignored",
+   "steps": [
+    {
+     "trait": "BrowseItemRasm",
+     "from": "waiting",
+     "entity": {
+      "id": "b",
+      "name": "n",
+      "browsePage": 1,
+      "browseTotalCount": 0,
+      "browseKeptKey": "q:"
+     },
+     "event": "BROWSE_KEPT",
+     "payload": {
+      "key": "other:",
+      "rows": [
+       {
+        "id": "k1",
+        "name": "Kept"
+       }
+      ]
+     },
+     "expect": {
+      "fired": true,
+      "neverEmits": [
+       "RASM_LIST_ROWS"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "next-asks-the-model-for-the-next-page",
+   "steps": [
+    {
+     "trait": "BrowseItemRasm",
+     "from": "shown",
+     "entity": {
+      "id": "b",
+      "name": "n",
+      "browsePage": 1,
+      "browseTotalCount": 0,
+      "browsePageCount": 3
+     },
+     "event": "BROWSE_NEXT",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "exactEmits": [
+       {
+        "event": "REFETCH_PAGE_PRESSED",
+        "payload": {
+         "page": 2
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-next-on-the-last-page-asks-for-nothing",
+   "steps": [
+    {
+     "trait": "BrowseItemRasm",
+     "from": "shown",
+     "entity": {
+      "id": "b",
+      "name": "n",
+      "browsePage": 3,
+      "browseTotalCount": 0,
+      "browsePageCount": 3
+     },
+     "event": "BROWSE_NEXT",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "neverEmits": [
+       "REFETCH_PAGE_PRESSED"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-prev-on-the-first-page-asks-for-nothing",
+   "steps": [
+    {
+     "trait": "BrowseItemRasm",
+     "from": "shown",
+     "entity": {
+      "id": "b",
+      "name": "n",
+      "browsePage": 1,
+      "browseTotalCount": 0,
+      "browsePageCount": 3
+     },
+     "event": "BROWSE_PREV",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "neverEmits": [
+       "REFETCH_PAGE_PRESSED"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-picked-row-is-handed-back-by-id",
+   "steps": [
+    {
+     "trait": "BrowseItemRasm",
+     "from": "shown",
+     "entity": {
+      "id": "b",
+      "name": "n",
+      "browsePage": 1,
+      "browseTotalCount": 0
+     },
+     "event": "BROWSE_ROW_PICKED",
+     "payload": {
+      "id": "r0"
+     },
+     "expect": {
+      "fired": true,
+      "exactEmits": [
+       {
+        "event": "ROW_PRESSED",
+        "payload": {
+         "id": "r0"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-trailing-press-is-handed-back-as-the-row-action",
+   "steps": [
+    {
+     "trait": "BrowseItemRasm",
+     "from": "shown",
+     "entity": {
+      "id": "b",
+      "name": "n",
+      "browsePage": 1,
+      "browseTotalCount": 0
+     },
+     "event": "BROWSE_ROW_TRAIL",
+     "payload": {
+      "id": "r0"
+     },
+     "expect": {
+      "fired": true,
+      "exactEmits": [
+       {
+        "event": "ROW_ACTION_PRESSED",
+        "payload": {
+         "id": "r0"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-search-change-is-handed-back-as-a-query",
+   "steps": [
+    {
+     "trait": "BrowseItemRasm",
+     "from": "shown",
+     "entity": {
+      "id": "b",
+      "name": "n",
+      "browsePage": 1,
+      "browseTotalCount": 0
+     },
+     "event": "BROWSE_SEARCH_CHANGED",
+     "payload": {
+      "value": "wk"
+     },
+     "expect": {
+      "fired": true,
+      "exactEmits": [
+       {
+        "event": "REFETCH_QUERY_PRESSED",
+        "payload": {
+         "searchTerm": "wk"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}

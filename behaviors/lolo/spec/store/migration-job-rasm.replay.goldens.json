@@ -1,0 +1,41 @@
+{
+ "atom": "store/atoms/std-migration-job.lolo",
+ "trait": "MigrationJobRasm",
+ "cases": [
+  {
+   "id": "a child unit is one level deep and a skipped unit shows its reason",
+   "entity": { "id": "v" },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "MIGRATION_REVIEW_SCENE",
+     "payload": { "scene": { "open": true, "units": [
+       { "ref": "a", "targetEntity": "Folder", "title": "A", "fields": {} },
+       { "ref": "b", "targetEntity": "Doc", "title": "B", "fields": {}, "parentRef": "a" } ],
+      "skipped": [ { "ref": "b", "reason": "no mapping" } ] } },
+     "expect": {
+      "fired": true,
+      "emits": [ { "event": "RASM_LIST_ROWS", "payload": { "id": "migration-units", "rows": [
+        { "id": "a", "title": "A", "subtitle": "Folder", "depth": 0, "mark": "" },
+        { "id": "b", "title": "B", "subtitle": "no mapping", "depth": 1, "mark": "" } ] } } ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: a closed scene empties the list",
+   "entity": { "id": "v" },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "MIGRATION_REVIEW_SCENE",
+     "payload": { "scene": { "open": false, "units": [], "skipped": [] } },
+     "expect": {
+      "fired": true,
+      "emits": [ { "event": "RASM_LIST_ROWS", "payload": { "id": "migration-units", "rows": [] } } ]
+     }
+    }
+   ]
+  }
+ ]
+}

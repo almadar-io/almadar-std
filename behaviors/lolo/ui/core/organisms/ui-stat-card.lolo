@@ -5,6 +5,8 @@ app ui-stat-card [
 ]
 uses NotFound from "std/behaviors/std-not-found"
 ;; @pattern "stat-card"
+uses CollectionFetch from "std/behaviors/std-collection-fetch"
+
 orbital StatCardOrbital {
     type StatCardLoaded = Event { data : [StatCardItem] } "StatCard rows finished loading; payload.data holds the collection"
   type StatCardError = {
@@ -40,58 +42,7 @@ orbital StatCardOrbital {
     initial: idle
 
     state idle {
-      INIT -> idle when @config.selfFetch
-        (fetch StatCardItem { limit: @config.maxRows, emit: { failure: StatCardLoadFailed, success: StatCardLoaded } })
-        (render-ui main {
-          className: @config.className
-          isLoading: @config.isLoading
-          error: @config.error
-          sortBy: @config.sortBy
-          sortDirection: @config.sortDirection
-          searchValue: @config.searchValue
-          page: @config.pageProp
-          pageSize: @config.pageSize
-          totalCount: @config.totalCount
-          activeFilters: @config.activeFilters
-          selectedIds: @config.selectedIds
-          entity: @entity
-          label: @config.label
-          title: @config.title
-          value: @config.value
-          previousValue: @config.previousValue
-          currentValue: @config.currentValue
-          trend: @config.trend
-          trendDirection: @config.trendDirection
-          invertTrend: @config.invertTrend
-          icon: @config.icon
-          iconBg: @config.iconBg
-          iconColor: @config.iconColor
-          subtitle: @config.subtitle
-          action: @config.action
-          metrics: @config.metrics
-          compact: @config.compact
-          sparklineData: @config.sparklineData
-          surface: @config.surface
-          enter: @config.enter
-          enterDelay: @config.enterDelay
-          skeleton: @config.skeleton
-          aria-label: @config.ariaLabel
-          aria-labelledby: @config.ariaLabelledby
-          aria-describedby: @config.ariaDescribedby
-          aria-live: @config.ariaLive
-          aria-current: @config.ariaCurrent
-          aria-pressed: @config.ariaPressed
-          aria-expanded: @config.ariaExpanded
-          aria-selected: @config.ariaSelected
-          aria-hidden: @config.ariaHidden
-          aria-busy: @config.ariaBusy
-          role: @config.role
-          lang: @config.lang
-          dir: @config.dir
-          tabIndex: @config.tabIndex
-          type: stat-card
-        })
-      INIT -> idle when (not @config.selfFetch)
+      INIT -> idle
         (render-ui main {
           className: @config.className
           isLoading: @config.isLoading
@@ -195,7 +146,9 @@ orbital StatCardOrbital {
         })
     }
 
-    emits {
+    listens {
+      StatCardRows.CollectionItemLoaded -> StatCardLoaded
+      StatCardRows.CollectionItemLoadFailed -> StatCardLoadFailed
       StatCardLoadFailed {
         error : string
         code : string
@@ -203,7 +156,9 @@ orbital StatCardOrbital {
         @description "Stat card could not be loaded."
         @synonyms "error, failure, rejected"
         @tier "internal"
-      StatCardLoaded
+      StatCardLoaded {
+        data : [StatCardItem]
+      }
         @description "StatCard rows finished loading; payload.data holds the collection."
         @synonyms "loaded, fetched, retrieved"
         @tier "essential"
@@ -401,18 +356,17 @@ orbital StatCardOrbital {
         @label "Tab Index"
         @description "0 puts the element in the Tab order; -1 makes it focusable only programmatically."
         @tier "presentation"
-      selfFetch : boolean = true
-        @label "Fetch its own rows on mount?"
-        @description "true (default) = standalone mount self-populates on INIT. false = a composing atom owns the fetch and routes its loaded event here — suppresses the wrapper's own un-hydrated fetch so it cannot race the composer's."
-        @tier "internal"
-      maxRows : number = 500
-        @label "Most rows per load"
-        @description "Most rows one load reads."
-        @tier "policy"
     }
   }
 
-  page "/stat-card" as StatCardPage -> StatCardRender
+  trait StatCardRows = CollectionFetch.traits.CollectionItemFetcher -> StatCardItem {
+    config {
+      maxRows: 500
+      notifyFailure: false
+    }
+  }
+
+  page "/stat-card" as StatCardPage -> StatCardRows, StatCardRender
 }
 
 orbital NotFound = NotFound.orbitals.NotFoundOrbital {

@@ -1,8 +1,9 @@
 app std-date-range [
   version: "3.0.0",
-  description: "std-date-range as a Function: a date range split into a model and two views. DateRangeModel owns the range (a DateRange runtime entity: from, to, and days, the preset it came from, 0 for a custom range): INIT starts it on config.initialDays, DATE_RANGE_PRESET { days } picks the last N days up to today, RANGE_PICKED { from, to, days? } takes a range a picker chose; each change emits DATE_RANGE_CHANGED { from, to, days } (so cross-trait listeners can route the range into data atoms: Browse REFETCH_FILTER, Stats / Graphs requery) and announces DATE_RANGE_SCENE { scene }. DateRangeFilter draws the scene as the web view: a compact calendar button (Looker / Tableau shape) that opens a popover containing the date-range-picker, after optional preset buttons (config.presets: label + days). DateRangeRasm paints the scene on the Rasm canvas: a row of preset buttons (the active one in the selected look) and the range as literal text; a press on a preset hands DATE_RANGE_PRESET { days } back. The Rasm view does not paint the custom range picker: the Rasm kit has no date picker yet."
+  description: "std-date-range as a Function: a date range split into a model and two views. DateRangeModel owns the range (a DateRange runtime entity: from, to, and days, the preset it came from, 0 for a custom range): INIT starts it on config.initialDays, DATE_RANGE_PRESET { days } picks the last N days up to today, RANGE_PICKED { from, to, days? } takes a range a picker chose; each change emits DATE_RANGE_CHANGED { from, to, days } (so cross-trait listeners can route the range into data atoms: Browse REFETCH_FILTER, Stats / Graphs requery) and announces DATE_RANGE_SCENE { scene }. DateRangeFilter draws the scene as the web view: a compact calendar button (Looker / Tableau shape) that opens a popover containing the date-range-picker, after optional preset buttons (config.presets: label + days). DateRangeRasm paints the scene on the Rasm canvas: a row of preset buttons (the active one in the selected look) and the range as literal text; a press on a preset hands DATE_RANGE_PRESET { days } back. The Rasm view picks a custom range on a std-rasm-calendar in month mode (day presses go back as RANGE_PICKED)."
 ]
 type RasmRect = { x : number!, y : number!, w : number!, h : number! }
+type RasmCalendarEvent = { id : string!, title : string!, titleKey : MessageKey?, day : date!, start : string!, end : string!, tone : string! }
 type RasmPlaced = { id : string!, rect : RasmRect!, rotate : number }
 type RasmMaterial = { wgsl : string!, params : [number]!, live : boolean! }
 type RasmCorners = { radius : [number]!, kind : "round" | "bevel" | "notch" | "scoop" }
@@ -44,6 +45,7 @@ orbital DateRangeOrbital {
     dir : "ltr" | "rtl" @description "The direction the surface announced; rtl mirrors the row." = "ltr"
     rect : RasmRect = { x: 0, y: 0, w: 0, h: 0 }
     hasRect : boolean = false
+    pendingFrom : date? @description "The first day pressed on the calendar while the second is awaited, null for none." = null
     hover : string @description "The control id the pointer is over, empty when none." = ""
     pressed : string @description "The control id a pointer down is held on, empty when none." = ""
     focus : string @description "The control id with keyboard focus, empty when none." = ""
@@ -94,6 +96,7 @@ orbital DateRangeOrbital {
       DateRangeFilter.DATE_RANGE_PRESET -> DATE_RANGE_PRESET
       DateRangeFilter.DATE_RANGE_CHANGED -> RANGE_PICKED
       DateRangeRasm.DATE_RANGE_PRESET -> DATE_RANGE_PRESET
+      DateRangeRasm.RANGE_PICKED -> RANGE_PICKED
       DATE_RANGE_PRESET {
         days : number!
       }
@@ -218,13 +221,17 @@ orbital DateRangeOrbital {
   }
 
   trait DateRangeRasm -> DateRangeRasmView [client] {
-    @description "The Rasm view of std-date-range: paints the scene DateRangeModel announces in the rect RASM_PLACE gave its id: a row of preset buttons (literal label text, the one whose days equal the scene's in the selected look) and the range as literal text (config.buttonLabel when no range is set). A press and release on a preset, or a keyboard activate, hands DATE_RANGE_PRESET { days } back. The custom range picker is not painted: the Rasm kit has no date picker yet. Looks (prefix `lookSet`, default range): range/preset/selected, range/preset/<idle|hovered|pressed> and range/text/idle, falling back to pressable/primary/idle, pressable/secondary/idle and text/body/idle."
+    @description "The Rasm view of std-date-range: paints the scene DateRangeModel announces in the rect RASM_PLACE gave its id: a row of preset buttons (literal label text, the one whose days equal the scene's in the selected look) and the range as literal text (config.buttonLabel when no range is set). A press and release on a preset, or a keyboard activate, hands DATE_RANGE_PRESET { days } back. The custom range picker is a std-rasm-calendar in month mode: DATE_RANGE_SCENE sets it on the range, a first day press (RASM_CALENDAR_DAY_TAPPED) sets from and a second sets to, handed to the model as RANGE_PICKED. Looks (prefix `lookSet`, default range): range/preset/selected, range/preset/<idle|hovered|pressed> and range/text/idle, falling back to pressable/primary/idle, pressable/secondary/idle and text/body/idle."
     initial: ready
 
     state ready {
       INIT -> ready
       DATE_RANGE_SCENE -> ready
         (set @entity.scene ?scene)
+        (set @entity.pendingFrom null)
+        (let ((f (time/parse ?scene.from)) (t (time/parse ?scene.to)))
+          (when (and (!= @f null) (!= @t null))
+            (emit RASM_CALENDAR_SET { id: @config.calendarId, mode: "month", anchor: (time/toDate (default @f (time/now))), events: [], from: (time/toDate (default @f (time/now))), to: (time/toDate (default @t (time/now))) })))
         (set @entity.paints (+ @entity.paints 1))
         (emit DATE_RANGE_RASM_PAINT { n: @entity.paints })
       RASM_THEME -> ready
@@ -271,6 +278,15 @@ orbital DateRangeOrbital {
         (emit DATE_RANGE_RASM_PAINT { n: @entity.paints })
       RASM_ACTIVATE -> ready when (array/some @config.presets (fn p (= (str/concat @config.id ":p:" @p.days) ?id)))
         (emit DATE_RANGE_PRESET { days: (let ((hit (default (array/find @config.presets (fn p (= (str/concat @config.id ":p:" @p.days) ?id))) { label: "", days: 0 }))) @hit.days) })
+      RASM_CALENDAR_DAY_TAPPED -> ready when (= @entity.pendingFrom null)
+        (set @entity.pendingFrom ?day)
+        (emit RASM_CALENDAR_SET { id: @config.calendarId, mode: "month", anchor: ?day, events: [], from: ?day })
+      RASM_CALENDAR_DAY_TAPPED -> ready when (and (!= @entity.pendingFrom null) (time/isBefore ?day (default @entity.pendingFrom ?day)))
+        (emit RANGE_PICKED { from: (default (time/format ?day "YYYY-MM-DD") ""), to: (default (time/format (default @entity.pendingFrom ?day) "YYYY-MM-DD") "") })
+        (set @entity.pendingFrom null)
+      RASM_CALENDAR_DAY_TAPPED -> ready when (and (!= @entity.pendingFrom null) (not (time/isBefore ?day (default @entity.pendingFrom ?day))))
+        (emit RANGE_PICKED { from: (default (time/format (default @entity.pendingFrom ?day) "YYYY-MM-DD") ""), to: (default (time/format ?day "YYYY-MM-DD") "") })
+        (set @entity.pendingFrom null)
       DATE_RANGE_RASM_PAINT -> ready when (not (and @entity.hasRect (> @entity.rect.w 0) (> @entity.rect.h 0)))
         (emit RASM_PAINT { n: ?n, id: @config.id, z: @config.z, nodes: [], texts: [] })
       DATE_RANGE_RASM_PAINT -> ready when (and @entity.hasRect (> @entity.rect.w 0) (> @entity.rect.h 0))
@@ -326,6 +342,22 @@ orbital DateRangeOrbital {
       }
         @description "The person pressed or activated a preset; DateRangeModel picks the last N days."
         @tier "presentation"
+      RANGE_PICKED -> external {
+        from : string!
+        to : string!
+      }
+        @description "A first and a second calendar day were pressed; DateRangeModel takes the range between them (earlier day first)."
+        @tier "presentation"
+      RASM_CALENDAR_SET -> external {
+        id : string!
+        mode : "week" | "month"
+        anchor : date
+        events : [RasmCalendarEvent]
+        from : date
+        to : date
+      }
+        @description "Show the calendar on the month of the range with the range marked, or on the first pressed day alone."
+        @tier "presentation"
     }
 
     listens {
@@ -334,6 +366,9 @@ orbital DateRangeOrbital {
         scene : DateRangeSceneView!
       }
         @description "The scene to paint."
+        @tier "presentation"
+      RASM_CALENDAR_DAY_TAPPED { day : date! }
+        @description "A calendar day was pressed: the first sets from, the second sets to."
         @tier "presentation"
       RASM_THEME { name : string!  looks : Map string RasmLook! }
         @description "Store the looks and repaint."
@@ -361,6 +396,10 @@ orbital DateRangeOrbital {
       presets : [DateRangePreset] = []
         @label "Preset ranges"
         @description "Quick ranges painted as buttons, each the last `days` days up to today."
+        @tier "presentation"
+      calendarId : string = "date-range-calendar"
+        @label "Calendar id"
+        @description "The std-rasm-calendar (month mode) that picks a custom from and to; the composer renames its dayPress to RASM_CALENDAR_DAY_TAPPED."
         @tier "presentation"
       buttonLabel : string = "Date range"
         @label "No-range text"

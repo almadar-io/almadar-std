@@ -1,6 +1,6 @@
 app std-rasm-text [
   version: "0.1.0",
-  description: "std-rasm-text — the Rasm kit's paragraph. Once it has a rect wider than zero and looks it paints one measured, wrapping draw-text in the text/<intent>/idle look (text/<intent>/inverse with tone inverse), so its parent stack can size it from RASM_MEASURED. RASM_ENTER plays its entry choreography. A title, display or poster paragraph is a heading node (level 1 for display and poster, 2 for title, or `headingLevel`). With `maxChars` the paragraph is capped at that many average characters wide. A look whose `backing` is `plate` paints a rounded rect of its fill, padded 8px, behind the paragraph. A numeral stays on one line. With fit shrink the paragraph steps its font size down until it fits its placed rect; with reveal type it types out glyph by glyph. RASM_TEXT_SET paints a literal text of the program own data in place of the key (empty returns to the key). A zero-width rect (a child the active shape leaves out) paints an empty layer, so what it painted before is cleared."
+  description: "std-rasm-text — the Rasm kit's paragraph. Once it has a rect wider than zero and looks it paints one measured, wrapping draw-text in the text/<intent>/idle look (text/<intent>/inverse with tone inverse), so its parent stack can size it from RASM_MEASURED. RASM_ENTER plays its entry choreography. A title, display or poster paragraph is a heading node (level 1 for display and poster, 2 for title, or `headingLevel`). With `maxChars` the paragraph is capped at that many average characters wide. A look whose `backing` is `plate` paints a rounded rect of its fill, padded 8px, behind the paragraph. A numeral stays on one line. With fit shrink the paragraph steps its font size down until it fits its placed rect; with reveal type it types out glyph by glyph. RASM_TEXT_SET paints a literal text of the program own data in place of the key (empty returns to the key), or with `key` and `params` a catalog key the surface translates. A zero-width rect (a child the active shape leaves out) paints an empty layer, so what it painted before is cleared."
 ]
 
 type RasmRect = { x : number!, y : number!, w : number!, h : number! }
@@ -72,8 +72,14 @@ orbital RasmTextOrbital {
         (set @entity.paints (+ @entity.paints 1))
         (emit TEXT_PAINT { n: @entity.paints })
       RASM_TEXT_KEY -> ready when (!= ?id @config.id)
-      RASM_TEXT_SET -> ready when (= ?id @config.id)
-        (set @entity.literal ?text)
+      RASM_TEXT_SET -> ready when (and (= ?id @config.id) (!= (default ?key null) null))
+        (set @entity.key ?key)
+        (set @entity.literal "")
+        (set @entity.params (default ?params {}))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit TEXT_PAINT { n: @entity.paints })
+      RASM_TEXT_SET -> ready when (and (= ?id @config.id) (= (default ?key null) null))
+        (set @entity.literal (default ?text ""))
         (set @entity.paints (+ @entity.paints 1))
         (emit TEXT_PAINT { n: @entity.paints })
       RASM_TEXT_SET -> ready when (!= ?id @config.id)
@@ -127,8 +133,8 @@ orbital RasmTextOrbital {
         @description "Store the looks and repaint."
       RASM_TEXT_KEY { id : string!  key : MessageKey!  n : number }
         @description "Show this catalog key in place of the configured text when the id is this text's, and repaint. `n` is a sender's count, so a key that comes back in one dispatch is a distinct delivery (EXEC-QUEUE-4)."
-      RASM_TEXT_SET { id : string!  text : string! }
-        @description "Paint this literal text in place of the key for this id, wrapped and measured like key text, and repaint (the measure is announced again so a parent stack re-lays out); an empty text returns to painting the key. For the program's own data: a concept name, a lesson sentence."
+      RASM_TEXT_SET { id : string!  text : string  key : MessageKey  params : RasmTextParams }
+        @description "Paint this literal text in place of the key for this id, wrapped and measured like key text, and repaint (the measure is announced again so a parent stack re-lays out); an empty text returns to painting the key. For the program's own data: a concept name, a lesson sentence. A `key` wins over the text: the paragraph paints that catalog key, translated by the surface in the reader's locale, with `params` filling its placeholders (none clears them)."
       RASM_TEXT_VALUE { id : string!  value : number! }
         @description "Fill the param placeholder with this number (rounded), for this id; a std-rasm-tween step drives a count-up."
       RASM_TEXT_PARAMS { id : string!  params : RasmTextParams! }

@@ -1,0 +1,45 @@
+{
+ "atom": "agent/atoms/std-agent-suggestions.lolo",
+ "trait": "AgentSuggestionProposer",
+ "cases": [
+  {
+   "id": "a failed duplicate check notifies and rejects the proposal",
+   "steps": [
+    { "from": "ready", "event": "SuggestionCheckFailed", "payload": { "error": "offline" }, "expect": { "fired": true, "effects": [{ "type": "render-ui" }], "emits": [{ "event": "SUGGESTION_REJECTED" }] } }
+   ]
+  },
+  {
+   "id": "a failed store notifies and rejects the proposal",
+   "steps": [
+    { "from": "ready", "event": "SuggestionSaveFailed", "payload": { "error": "denied" }, "expect": { "fired": true, "effects": [{ "type": "render-ui" }] } }
+   ]
+  },
+  {
+   "id": "control: a stored proposal does not notify",
+   "entity": { "id": "p", "pendingProposal": { "kind": "tip", "title": "t", "body": "", "action": "", "href": "", "subject": "s", "signature": "tip::s", "payload": {} } },
+   "steps": [
+    { "from": "ready", "event": "SuggestionsForPropose", "identity": { "id": "u1", "role": "member" }, "payload": { "data": [], "totalCount": 0 }, "expect": { "neverEffects": ["render-ui"] } }
+   ]
+  },
+  {
+   "id": "a failed cooldown read notifies from the trigger",
+   "steps": [
+    { "trait": "AgentSuggestionTrigger", "from": "ready", "event": "RunsLoadFailed", "payload": { "error": "offline" }, "expect": { "fired": true, "effects": [{ "type": "render-ui" }] } }
+   ]
+  },
+  {
+   "id": "a failed run record notifies from the runner and reports the failure",
+   "defaults": ["AgentSuggestionLoop", "AgentSuggestionLlm", "SuggestChatRequest", "SuggestChatHttp"],
+   "steps": [
+    { "trait": "AgentSuggestionRunner", "from": "starting", "event": "RunRecordFailed", "payload": { "error": "offline" }, "expect": { "fired": true, "state": "ready", "effects": [{ "type": "render-ui" }], "emits": [{ "event": "SUGGESTION_RUN_FAILED" }] } }
+   ]
+  },
+  {
+   "id": "control: a recorded run does not notify",
+   "defaults": ["AgentSuggestionLoop", "AgentSuggestionLlm", "SuggestChatRequest", "SuggestChatHttp"],
+   "steps": [
+    { "trait": "AgentSuggestionRunner", "from": "starting", "event": "RunRecorded", "payload": { "id": "r1", "ownerId": "u1", "ranAt": "2026-01-01T00:00:00Z" }, "expect": { "fired": true, "state": "analyzing", "neverEffects": ["render-ui"] } }
+   ]
+  }
+ ]
+}

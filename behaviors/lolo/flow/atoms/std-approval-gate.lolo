@@ -822,11 +822,10 @@ orbital ApprovalGateOrbital {
         (emit RASM_OVERLAY_OPEN { id: @config.overlayId })
         (emit RASM_STATE_SET { id: @config.stateId, kind: "hidden" })
         (emit RASM_LIST_ROWS { id: @config.listId, rows: (array/map ?scene.rows (fn r { id: @r.id, title: @r.subjectLabel, subtitle: @r.requestedByName, mark: @r.status, trailing: "", selected: false })) })
-        (emit RASM_PRESS_SET { id: @config.approveId, disabled: true })
-        (emit RASM_PRESS_SET { id: @config.denyId, disabled: true })
-        (emit RASM_PRESS_SET { id: @config.viewId, disabled: true })
-        (emit RASM_PRESS_SET { id: @config.prevId, disabled: (<= ?scene.page 1) })
-        (emit RASM_PRESS_SET { id: @config.nextId, disabled: (>= ?scene.page (math/max 1 (math/ceil (default (/ ?scene.totalCount ?scene.pageSize) 1)))) })
+        (emit RASM_PRESS_SET { id: @config.approveId, disabled: true, hidden: (not (or (= (array/len @config.approveRoles) 0) (array/includes @config.approveRoles @config.viewerRole))) })
+        (emit RASM_PRESS_SET { id: @config.denyId, disabled: true, hidden: (not (or (= (array/len @config.denyRoles) 0) (array/includes @config.denyRoles @config.viewerRole))) })
+        (emit RASM_PRESS_SET { id: @config.viewId, disabled: true, hidden: (not (and @config.showView (or (= (array/len @config.viewRoles) 0) (array/includes @config.viewRoles @config.viewerRole)))) })
+        (emit RASM_PAGER_SET { id: @config.pagerId, page: ?scene.page, pages: (math/max 1 (math/ceil (default (/ ?scene.totalCount ?scene.pageSize) 1))) })
       APPROVAL_SCENE -> ready when (= ?scene.phase "denying")
         (set @entity.scene ?scene)
         (set @entity.notes "")
@@ -839,9 +838,9 @@ orbital ApprovalGateOrbital {
       APPROVAL_ROW_TAPPED -> ready
         (set @entity.selectedId ?id)
         (emit RASM_LIST_ROWS { id: @config.listId, rows: (array/map @entity.scene.rows (fn r { id: @r.id, title: @r.subjectLabel, subtitle: @r.requestedByName, mark: @r.status, trailing: "", selected: (= @r.id ?id) })) })
-        (emit RASM_PRESS_SET { id: @config.approveId, disabled: (not (or (= (array/len @config.approveRoles) 0) (array/includes @config.approveRoles @config.viewerRole))) })
-        (emit RASM_PRESS_SET { id: @config.denyId, disabled: (not (or (= (array/len @config.denyRoles) 0) (array/includes @config.denyRoles @config.viewerRole))) })
-        (emit RASM_PRESS_SET { id: @config.viewId, disabled: (not (or (= (array/len @config.viewRoles) 0) (array/includes @config.viewRoles @config.viewerRole))) })
+        (emit RASM_PRESS_SET { id: @config.approveId, disabled: false, hidden: (not (or (= (array/len @config.approveRoles) 0) (array/includes @config.approveRoles @config.viewerRole))) })
+        (emit RASM_PRESS_SET { id: @config.denyId, disabled: false, hidden: (not (or (= (array/len @config.denyRoles) 0) (array/includes @config.denyRoles @config.viewerRole))) })
+        (emit RASM_PRESS_SET { id: @config.viewId, disabled: false, hidden: (not (and @config.showView (or (= (array/len @config.viewRoles) 0) (array/includes @config.viewRoles @config.viewerRole)))) })
       APPROVE_TAPPED -> ready when (and (!= @entity.selectedId "") (!= (array/find @entity.scene.rows (fn r (= @r.id @entity.selectedId))) null))
         (emit APPROVE_PRESSED { id: @entity.selectedId, row: (array/find @entity.scene.rows (fn r (= @r.id @entity.selectedId))) })
       DENY_TAPPED -> ready when (and (!= @entity.selectedId "") (!= (array/find @entity.scene.rows (fn r (= @r.id @entity.selectedId))) null))
@@ -849,10 +848,8 @@ orbital ApprovalGateOrbital {
       VIEW_TAPPED -> ready when (and (!= @entity.selectedId "") (!= (array/find @entity.scene.rows (fn r (= @r.id @entity.selectedId))) null))
         (let ((row (array/find @entity.scene.rows (fn r (= @r.id @entity.selectedId)))))
           (emit OPEN_SUBJECT_PRESSED { id: @entity.selectedId, row: @row, subjectId: @row.subjectId, subjectLabel: @row.subjectLabel }))
-      PREV_TAPPED -> ready when (> @entity.scene.page 1)
-        (emit REFETCH_PAGE_PRESSED { page: (- @entity.scene.page 1) })
-      NEXT_TAPPED -> ready when (< @entity.scene.page (math/max 1 (math/ceil (default (/ @entity.scene.totalCount @entity.scene.pageSize) 1))))
-        (emit REFETCH_PAGE_PRESSED { page: (+ @entity.scene.page 1) })
+      APPROVAL_PAGE_TAPPED -> ready
+        (emit REFETCH_PAGE_PRESSED { page: ?page })
       APPROVAL_NOTES_CHANGED -> ready
         (set @entity.notes ?value)
       CONFIRM_DENY_TAPPED -> ready
@@ -876,8 +873,11 @@ orbital ApprovalGateOrbital {
       RASM_LIST_ROWS -> external { id : string!, rows : [RasmListRow]! }
         @description "The pending requests as rows, the selected one marked."
         @tier "presentation"
-      RASM_PRESS_SET -> external { id : string!, disabled : boolean }
-        @description "Enable or disable one of the review buttons."
+      RASM_PRESS_SET -> external { id : string!, disabled : boolean, hidden : boolean }
+        @description "Enable or disable one of the review buttons, and hide the ones the viewer's role may not use."
+        @tier "presentation"
+      RASM_PAGER_SET -> external { id : string!, page : number!, pages : number! }
+        @description "Set the pager's page and page count."
         @tier "presentation"
       RASM_TEXT_SET -> external { id : string!, text : string! }
         @description "The subject label shown on the deny form."
@@ -950,13 +950,11 @@ orbital ApprovalGateOrbital {
       }
         @description "The View button was tapped."
         @tier "presentation"
-      PREV_TAPPED {
+      APPROVAL_PAGE_TAPPED {
+        id : string!
+        page : number!
       }
-        @description "The previous-page button was tapped."
-        @tier "presentation"
-      NEXT_TAPPED {
-      }
-        @description "The next-page button was tapped."
+        @description "The pager asked for this page."
         @tier "presentation"
       APPROVAL_NOTES_CHANGED {
         value : string!
@@ -1003,13 +1001,9 @@ orbital ApprovalGateOrbital {
         @label "View button id"
         @description "The id of the View button."
         @tier "presentation"
-      prevId : string = "approval-prev"
-        @label "Previous page button id"
-        @description "The id of the previous-page button."
-        @tier "presentation"
-      nextId : string = "approval-next"
-        @label "Next page button id"
-        @description "The id of the next-page button."
+      pagerId : string = "approval-pager"
+        @label "Pager id"
+        @description "The std-rasm-pager id of the page buttons."
         @tier "presentation"
       denyTitleId : string = "approval-deny-title"
         @label "Deny title id"
@@ -1027,17 +1021,21 @@ orbital ApprovalGateOrbital {
         @label "Cancel deny button id"
         @description "The id of the button that cancels the denial."
         @tier "presentation"
+      showView : boolean = true
+        @label "Show View"
+        @description "Whether the queue offers the View button at all; set false where the web view's itemActions offer no View row action."
+        @tier "presentation"
       viewRoles : [string] = []
         @label "Roles that may view the subject"
-        @description "Roles (matched against viewerRole) for which the View button is enabled. Empty = everyone; set it to the roles the web view's View row action carries."
+        @description "Roles (matched against viewerRole) who see the View button (hidden for any other role). Empty = everyone; set it to the roles the web view's View row action carries."
         @tier "policy"
       approveRoles : [string] = []
         @label "Roles that see Approve"
-        @description "Roles (matched against viewerRole) for which the Approve button is enabled. Empty = everyone; set it to the roles the web view's Approve row action carries. The model's approverRoles guard still decides."
+        @description "Roles (matched against viewerRole) who see the Approve button (hidden for any other role). Empty = everyone; set it to the roles the web view's Approve row action carries. The model's approverRoles guard still decides."
         @tier "policy"
       denyRoles : [string] = []
         @label "Roles that see Deny"
-        @description "Roles (matched against viewerRole) for which the Deny button is enabled. Empty = everyone; set it to the roles the web view's Deny row action carries. The model's approverRoles guard still decides."
+        @description "Roles (matched against viewerRole) who see the Deny button (hidden for any other role). Empty = everyone; set it to the roles the web view's Deny row action carries. The model's approverRoles guard still decides."
         @tier "policy"
       viewerRole : string = ""
         @label "Viewer's role"

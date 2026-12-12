@@ -1,0 +1,271 @@
+{
+ "atom": "../ui/rasm/atoms/std-rasm-facets.lolo",
+ "trait": "RasmFacets",
+ "cases": [
+  {
+   "id": "placement-paints-the-chips-and-reports-one-row",
+   "config": { "id": "f" },
+   "entity": {
+    "id": "f",
+    "chips": [
+     { "id": "a", "label": "Alpha", "count": 3, "selected": false, "group": "", "disabled": false },
+     { "id": "b", "label": "Beta", "selected": true, "group": "", "disabled": false }
+    ]
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_PLACE",
+     "payload": { "placed": [{ "id": "f", "rect": { "x": 0, "y": 0, "w": 400, "h": 100 } }], "n": 1 },
+     "expect": {
+      "state": "ready",
+      "emitCounts": { "RASM_PAINT": 1, "RASM_EXTENT": 1 },
+      "emits": [{ "event": "RASM_EXTENT", "payload": { "n": 1, "id": "f", "w": 400, "h": 32 } }]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-an-unplaced-group-paints-nothing",
+   "config": { "id": "f" },
+   "entity": {
+    "id": "f",
+    "chips": [{ "id": "a", "label": "Alpha", "selected": false, "group": "", "disabled": false }]
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_DIRECTION",
+     "payload": { "direction": "ltr" },
+     "expect": { "state": "ready", "neverEmits": ["RASM_PAINT", "RASM_EXTENT"] }
+    }
+   ]
+  },
+  {
+   "id": "chips-for-its-id-paint",
+   "config": { "id": "f" },
+   "entity": { "id": "f", "rect": { "x": 0, "y": 0, "w": 400, "h": 100 } },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_FACETS_SET",
+     "payload": {
+      "id": "f",
+      "chips": [
+       { "id": "a", "label": "Alpha", "count": 3, "selected": false, "group": "Kind", "disabled": false },
+       { "id": "b", "label": "Beta", "selected": false, "group": "Kind", "disabled": false }
+      ]
+     },
+     "expect": {
+      "state": "ready",
+      "emitCounts": { "RASM_PAINT": 1, "RASM_EXTENT": 1 },
+      "emits": [{ "event": "RASM_EXTENT", "payload": { "n": 1, "id": "f", "w": 400, "h": 72 } }]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-chips-for-another-id-paint-nothing",
+   "config": { "id": "f" },
+   "entity": { "id": "f", "rect": { "x": 0, "y": 0, "w": 400, "h": 100 } },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_FACETS_SET",
+     "payload": {
+      "id": "other",
+      "chips": [{ "id": "a", "label": "Alpha", "selected": false, "group": "", "disabled": false }]
+     },
+     "expect": { "state": "ready", "neverEmits": ["RASM_PAINT", "RASM_EXTENT"] }
+    }
+   ]
+  },
+  {
+   "id": "a-chip-release-emits-the-toggle-with-the-flipped-selection",
+   "config": { "id": "f" },
+   "entity": {
+    "id": "f",
+    "rect": { "x": 0, "y": 0, "w": 400, "h": 100 },
+    "chips": [
+     { "id": "a", "label": "Alpha", "selected": false, "group": "g", "disabled": false },
+     { "id": "b", "label": "Beta", "selected": true, "group": "g", "disabled": false }
+    ]
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_POINTER",
+     "payload": { "kind": "down", "id": "f:chip:a", "x": 1, "y": 1 },
+     "expect": { "state": "ready", "neverEmits": ["RASM_FACETS_TOGGLE"] }
+    },
+    {
+     "from": "ready",
+     "event": "RASM_POINTER",
+     "payload": { "kind": "up", "id": "f:chip:a", "x": 1, "y": 1 },
+     "expect": {
+      "state": "ready",
+      "emits": [{ "event": "RASM_FACETS_TOGGLE", "payload": { "id": "a", "group": "g", "selected": true } }]
+     }
+    },
+    {
+     "from": "ready",
+     "event": "RASM_ACTIVATE",
+     "payload": { "id": "f:chip:b" },
+     "expect": {
+      "state": "ready",
+      "emits": [{ "event": "RASM_FACETS_TOGGLE", "payload": { "id": "b", "group": "g", "selected": false } }]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-release-without-a-press-on-it-emits-nothing",
+   "config": { "id": "f" },
+   "entity": {
+    "id": "f",
+    "rect": { "x": 0, "y": 0, "w": 400, "h": 100 },
+    "chips": [
+     { "id": "a", "label": "Alpha", "selected": false, "group": "g", "disabled": false },
+     { "id": "b", "label": "Beta", "selected": false, "group": "g", "disabled": false }
+    ]
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_POINTER",
+     "payload": { "kind": "down", "id": "f:chip:a", "x": 1, "y": 1 },
+     "expect": { "state": "ready" }
+    },
+    {
+     "from": "ready",
+     "event": "RASM_POINTER",
+     "payload": { "kind": "up", "id": "f:chip:b", "x": 1, "y": 1 },
+     "expect": { "state": "ready", "neverEmits": ["RASM_FACETS_TOGGLE"] }
+    }
+   ]
+  },
+  {
+   "id": "control-a-disabled-chip-emits-nothing",
+   "config": { "id": "f" },
+   "entity": {
+    "id": "f",
+    "rect": { "x": 0, "y": 0, "w": 400, "h": 100 },
+    "chips": [{ "id": "a", "label": "Alpha", "selected": false, "group": "g", "disabled": true }]
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_POINTER",
+     "payload": { "kind": "down", "id": "f:chip:a", "x": 1, "y": 1 },
+     "expect": { "state": "ready" }
+    },
+    {
+     "from": "ready",
+     "event": "RASM_POINTER",
+     "payload": { "kind": "up", "id": "f:chip:a", "x": 1, "y": 1 },
+     "expect": { "state": "ready", "neverEmits": ["RASM_FACETS_TOGGLE"] }
+    },
+    {
+     "from": "ready",
+     "event": "RASM_ACTIVATE",
+     "payload": { "id": "f:chip:a" },
+     "expect": { "state": "ready", "neverEmits": ["RASM_FACETS_TOGGLE"] }
+    }
+   ]
+  },
+  {
+   "id": "the-clear-chip-emits-clear-while-a-chip-is-selected",
+   "config": { "id": "f", "clearable": true },
+   "entity": {
+    "id": "f",
+    "rect": { "x": 0, "y": 0, "w": 400, "h": 100 },
+    "chips": [
+     { "id": "a", "label": "Alpha", "selected": true, "group": "", "disabled": false },
+     { "id": "b", "label": "Beta", "selected": false, "group": "", "disabled": false }
+    ]
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_POINTER",
+     "payload": { "kind": "down", "id": "f:clear", "x": 1, "y": 1 },
+     "expect": { "state": "ready" }
+    },
+    {
+     "from": "ready",
+     "event": "RASM_POINTER",
+     "payload": { "kind": "up", "id": "f:clear", "x": 1, "y": 1 },
+     "expect": {
+      "state": "ready",
+      "emits": [{ "event": "RASM_FACETS_CLEAR", "payload": {} }],
+      "neverEmits": ["RASM_FACETS_TOGGLE"]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-the-clear-chip-is-absent-with-nothing-selected",
+   "config": { "id": "f", "clearable": true },
+   "entity": {
+    "id": "f",
+    "rect": { "x": 0, "y": 0, "w": 400, "h": 100 },
+    "chips": [{ "id": "a", "label": "Alpha", "selected": false, "group": "", "disabled": false }]
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_ACTIVATE",
+     "payload": { "id": "f:clear" },
+     "expect": { "state": "ready", "neverEmits": ["RASM_FACETS_CLEAR"] }
+    }
+   ]
+  },
+  {
+   "id": "rtl-repaints-the-chips",
+   "config": { "id": "f" },
+   "entity": {
+    "id": "f",
+    "rect": { "x": 0, "y": 0, "w": 400, "h": 100 },
+    "chips": [
+     { "id": "a", "label": "Alpha", "count": 3, "selected": false, "group": "", "disabled": false },
+     { "id": "b", "label": "Beta", "selected": true, "group": "", "disabled": false }
+    ]
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_DIRECTION",
+     "payload": { "direction": "rtl" },
+     "expect": {
+      "state": "ready",
+      "entity": { "dir": "rtl" },
+      "emitCounts": { "RASM_PAINT": 1, "RASM_EXTENT": 1 }
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-narrow-width-wraps-to-a-second-row",
+   "config": { "id": "f" },
+   "entity": {
+    "id": "f",
+    "chips": [
+     { "id": "a", "label": "Alpha", "count": 3, "selected": false, "group": "", "disabled": false },
+     { "id": "b", "label": "Beta", "selected": false, "group": "", "disabled": false }
+    ]
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_PLACE",
+     "payload": { "placed": [{ "id": "f", "rect": { "x": 0, "y": 0, "w": 100, "h": 100 } }], "n": 1 },
+     "expect": {
+      "state": "ready",
+      "emitCounts": { "RASM_PAINT": 1 },
+      "emits": [{ "event": "RASM_EXTENT", "payload": { "n": 1, "id": "f", "w": 100, "h": 72 } }]
+     }
+    }
+   ]
+  }
+ ]
+}

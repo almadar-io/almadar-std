@@ -1,0 +1,60 @@
+{
+ "atom": "../ui/core/atoms/std-calendar.lolo",
+ "trait": "CalendarEventCalendarRasm",
+ "note": "The calendar Rasm view: a pressed event opens its row through onEventClick; week moves are handed back only in week mode.",
+ "cases": [
+  {
+   "id": "a-pressed-event-opens-its-row",
+   "steps": [
+    {
+     "trait": "CalendarEventCalendarRasm",
+     "from": "ready",
+     "entity": { "id": "v", "name": "n", "rasmRows": [{ "id": "1", "name": "Standup", "status": "active", "date": "2026-12-05T09:00:00.000Z" }] },
+     "event": "CALENDAR_RASM_EVENT_TAPPED",
+     "payload": { "id": "1", "day": "2026-12-05" },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "emits": [
+       {
+        "event": "CALENDAR_EVENT_OPENED",
+        "payload": {
+         "event": { "id": "1", "name": "Standup", "status": "active", "date": "2026-12-05T09:00:00.000Z" },
+         "id": "1",
+         "row": { "id": "1", "name": "Standup", "status": "active", "date": "2026-12-05T09:00:00.000Z" }
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "week-mode-hands-the-next-control-back-as-a-week-move",
+   "config": { "mode": "week" },
+   "steps": [
+    {
+     "trait": "CalendarEventCalendarRasm",
+     "from": "ready",
+     "entity": { "id": "v", "name": "n" },
+     "event": "CALENDAR_RASM_NAVIGATED",
+     "payload": { "direction": "next", "anchor": "2026-12-14" },
+     "expect": { "fired": true, "emits": [{ "event": "CALENDAR_NEXT_WEEK_PRESSED", "payload": {} }] }
+    }
+   ]
+  },
+  {
+   "id": "control-month-mode-moves-only-the-kit",
+   "steps": [
+    {
+     "trait": "CalendarEventCalendarRasm",
+     "from": "ready",
+     "entity": { "id": "v", "name": "n" },
+     "event": "CALENDAR_RASM_NAVIGATED",
+     "payload": { "direction": "next", "anchor": "2027-01-01" },
+     "expect": { "fired": true, "neverEmits": ["CALENDAR_NEXT_WEEK_PRESSED", "CALENDAR_PREV_WEEK_PRESSED"] }
+    }
+   ]
+  }
+ ]
+}

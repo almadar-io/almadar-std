@@ -1134,11 +1134,26 @@ orbital NotifyOnEventOrbital {
 
   ;; The viewer's inbox: rows delivered to them, newest first; open one to go
   ;; where it points, or mark it read.
-  trait InboxList = Browse.traits.BrowseItemBrowse -> NotificationRecord {
+  trait InboxListModel = Browse.traits.BrowseItemModel -> NotificationRecord {
     config {
       scopeField: recipient
-      browseLook: dense
       searchField: message
+    }
+
+    listens {
+      InboxActions.NOTIFICATION_READ -> INIT
+      InboxDelivery.INBOX_DELIVERED -> INIT
+      InboxDelivery.INBOX_BATCH_DELIVERED -> INIT
+      InboxList.REFETCH_QUERY_PRESSED -> REFETCH_QUERY
+      InboxList.REFETCH_FILTER_PRESSED -> REFETCH_FILTER
+      InboxList.REFETCH_PAGE_PRESSED -> REFETCH_PAGE
+      InboxList.BROWSE_RESHOW_PRESSED -> BROWSE_RESHOW
+    }
+  }
+
+  trait InboxList = Browse.traits.BrowseItemBrowse -> NotificationRecord {
+    config {
+      browseLook: dense
       emptyTitle: (i18n/t "allCaughtUp")
       emptyDescription: (i18n/t "notificationsLandHere")
       emptyIcon: inbox
@@ -1185,9 +1200,7 @@ orbital NotifyOnEventOrbital {
     }
 
     listens {
-      InboxActions.NOTIFICATION_READ -> INIT
-      InboxDelivery.INBOX_DELIVERED -> INIT
-      InboxDelivery.INBOX_BATCH_DELIVERED -> INIT
+      InboxListModel.BROWSE_SCENE -> BROWSE_SCENE
     }
   }
 
@@ -1278,5 +1291,5 @@ orbital NotifyOnEventOrbital {
   }
 
   page boot as InboxDeliveryStart -> InboxDelivery
-  page "/notify-on-event" as NotifyOnEventPage -> InboxList, InboxActions, NotifyOnEventListener, ChannelSender, NotifyFcmApi, NotifyFcmHttp, NotifyFcmHttpFrame, NotifyEmailApi, NotifyEmailApiSendgridHttp, NotifyEmailApiResendHttp, NotifyEmailApiTimeout, NotifySmsApi, NotifySmsApiHttp, NotifySmsApiTimeout, NotifyPushApi, NotifyPushFcmHttp, NotifyPushAndroidHttp, NotifyPushMozillaHttp, NotifyPushAppleHttp, NotifyPushWnsHttp, NotifyWebhookApi, NotifyWebhookApiHttp, NotifyWebhookApiTimeout, NotifyWebhookRetry
+  page "/notify-on-event" as NotifyOnEventPage -> InboxListModel, InboxList, InboxActions, NotifyOnEventListener, ChannelSender, NotifyFcmApi, NotifyFcmHttp, NotifyFcmHttpFrame, NotifyEmailApi, NotifyEmailApiSendgridHttp, NotifyEmailApiResendHttp, NotifyEmailApiTimeout, NotifySmsApi, NotifySmsApiHttp, NotifySmsApiTimeout, NotifyPushApi, NotifyPushFcmHttp, NotifyPushAndroidHttp, NotifyPushMozillaHttp, NotifyPushAppleHttp, NotifyPushWnsHttp, NotifyWebhookApi, NotifyWebhookApiHttp, NotifyWebhookApiTimeout, NotifyWebhookRetry
 }

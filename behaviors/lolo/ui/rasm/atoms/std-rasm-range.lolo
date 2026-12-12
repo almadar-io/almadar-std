@@ -214,11 +214,11 @@ orbital RasmRangeOrbital {
       RASM_POINTER -> hovered when (and (and (= ?id @config.id) (= ?kind "up")) @entity.over)
         (set @entity.paints (+ @entity.paints 1))
         (emit REPAINT { n: @entity.paints })
-        (emit @config.changed { value: @entity.value })
+        (emit @config.changed { id: @config.id, value:@entity.value })
       RASM_POINTER -> idle when (and (and (= ?id @config.id) (= ?kind "up")) (not @entity.over))
         (set @entity.paints (+ @entity.paints 1))
         (emit REPAINT { n: @entity.paints })
-        (emit @config.changed { value: @entity.value })
+        (emit @config.changed { id: @config.id, value:@entity.value })
       REPAINT -> dragging when (and @entity.hasLooks @entity.hasRect)
         (let (
             (r @entity.rect)
@@ -283,7 +283,7 @@ orbital RasmRangeOrbital {
       RASM_STEP -> focused when (and (= ?id @config.id) (not @config.readOnly))
         (set @entity.entering -1)
         (set @entity.value (math/clamp (+ @entity.value (* @config.step ?delta)) @config.min @config.max))
-        (emit @config.changed { value: @entity.value })
+        (emit @config.changed { id: @config.id, value:@entity.value })
         (set @entity.paints (+ @entity.paints 1))
         (emit REPAINT { n: @entity.paints })
       REPAINT -> focused when (and @entity.hasLooks @entity.hasRect)
@@ -317,9 +317,10 @@ orbital RasmRangeOrbital {
       }
         @tier "internal"
       @config.changed -> external {
+        id : string!
         value : number!
       }
-        @description "The value was committed: a drag ended or a keyboard step landed."
+        @description "The value was committed: a drag ended or a keyboard step landed; id is the control's."
         @tier "domain"
     }
 

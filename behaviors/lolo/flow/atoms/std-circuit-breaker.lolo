@@ -381,28 +381,28 @@ orbital ServiceNodeOrbital {
   }
 
   trait ServiceNodeRasm -> ServiceNodeRasmView [client] {
-    @description "The Rasm view of std-circuit-breaker: sets the Rasm kit blocks from the scene ServiceNodeModel announces. The alert block takes the error kind while open and the notice kind otherwise (with the kit's own catalog title: the phase message waits on a keyed RASM_STATE_SET), the failure and success texts show the counts, the meter shows failures over the threshold, and the reset button is enabled only while open."
+    @description "The Rasm view of std-circuit-breaker: sets the Rasm kit blocks from the scene ServiceNodeModel announces. The alert block takes the error kind while open and the notice kind otherwise with the phase's catalog title and message, the failure and success texts show the counts, the meter shows failures over the threshold, and the reset button is enabled only while open."
     initial: ready
 
     state ready {
       INIT -> ready
       CIRCUIT_SCENE -> ready when (= ?scene.phase "closed")
         (set @entity.scene ?scene)
-        (emit RASM_STATE_SET { id: @config.alertId, kind: "notice", title: "" })
+        (emit RASM_STATE_SET { id: @config.alertId, kind: "notice", titleKey: @config.closedTitle, bodyKey: @config.closedBody })
         (emit RASM_TEXT_SET { id: @config.failuresTextId, text: (str/concat "" ?scene.failureCount) })
         (emit RASM_TEXT_SET { id: @config.successesTextId, text: (str/concat "" ?scene.successCount) })
         (emit RASM_PROGRESS_SET { id: @config.meterId, value: ?scene.failureCount, max: ?scene.threshold })
         (emit RASM_PRESS_SET { id: @config.resetId, disabled: true })
       CIRCUIT_SCENE -> ready when (= ?scene.phase "open")
         (set @entity.scene ?scene)
-        (emit RASM_STATE_SET { id: @config.alertId, kind: "error", title: "" })
+        (emit RASM_STATE_SET { id: @config.alertId, kind: "error", titleKey: @config.openTitle, bodyKey: @config.openBody })
         (emit RASM_TEXT_SET { id: @config.failuresTextId, text: (str/concat "" ?scene.failureCount) })
         (emit RASM_TEXT_SET { id: @config.successesTextId, text: (str/concat "" ?scene.successCount) })
         (emit RASM_PROGRESS_SET { id: @config.meterId, value: ?scene.failureCount, max: ?scene.threshold })
         (emit RASM_PRESS_SET { id: @config.resetId, disabled: false })
       CIRCUIT_SCENE -> ready when (= ?scene.phase "halfOpen")
         (set @entity.scene ?scene)
-        (emit RASM_STATE_SET { id: @config.alertId, kind: "notice", title: "" })
+        (emit RASM_STATE_SET { id: @config.alertId, kind: "notice", titleKey: @config.halfOpenTitle, bodyKey: @config.halfOpenBody })
         (emit RASM_TEXT_SET { id: @config.failuresTextId, text: (str/concat "" ?scene.failureCount) })
         (emit RASM_TEXT_SET { id: @config.successesTextId, text: (str/concat "" ?scene.successCount) })
         (emit RASM_PROGRESS_SET { id: @config.meterId, value: ?scene.failureCount, max: ?scene.threshold })
@@ -428,9 +428,10 @@ orbital ServiceNodeOrbital {
       RASM_STATE_SET -> external {
         id : string!
         kind : "loading" | "empty" | "error" | "notice" | "hidden"
-        title : string
+        titleKey : MessageKey
+        bodyKey : MessageKey
       }
-        @description "Sets the alert block's kind and title."
+        @description "Sets the alert block's kind and its catalog title and message for the phase."
         @tier "presentation"
       RASM_TEXT_SET -> external {
         id : string!
@@ -477,6 +478,30 @@ orbital ServiceNodeOrbital {
       resetId : string = "breaker-reset"
         @label "Reset id"
         @description "The id of the Rasm pressable that resets the breaker."
+        @tier "presentation"
+      closedTitle : MessageKey = "circuitClosed"
+        @label "Closed title"
+        @description "The catalog key of the alert title while closed."
+        @tier "presentation"
+      closedBody : MessageKey = "serviceHealthy"
+        @label "Closed message"
+        @description "The catalog key of the alert message while closed."
+        @tier "presentation"
+      openTitle : MessageKey = "circuitOpen"
+        @label "Open title"
+        @description "The catalog key of the alert title while open."
+        @tier "presentation"
+      openBody : MessageKey = "circuitOpenMessage"
+        @label "Open message"
+        @description "The catalog key of the alert message while open."
+        @tier "presentation"
+      halfOpenTitle : MessageKey = "circuitHalfOpen"
+        @label "Half-open title"
+        @description "The catalog key of the alert title while half-open."
+        @tier "presentation"
+      halfOpenBody : MessageKey = "testingRecovery"
+        @label "Half-open message"
+        @description "The catalog key of the alert message while half-open."
         @tier "presentation"
     }
   }

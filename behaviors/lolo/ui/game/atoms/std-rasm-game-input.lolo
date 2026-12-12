@@ -1,6 +1,6 @@
 app std-rasm-game-input [
   version: "0.1.0",
-  description: "std-rasm-game-input — a game stage's keyboard and terrain switch. A surface RASM_HOTKEY whose code is in one of the `left`, `right`, `up`, `down` or `go` knobs emits the matching STAGE_* intent, the same intents the stage's pad buttons emit. STAGE_TERRAIN_NEXT steps to the next name in `terrains` and emits RASM_BOARD_TERRAIN { id, terrain } for the board's art kits."
+  description: "std-rasm-game-input — a game stage's keyboard and terrain switch. A surface RASM_HOTKEY whose code is in one of the `left`, `right`, `up`, `down` or `go` knobs emits the matching STAGE_* intent, the same intents the stage's pad buttons emit. STAGE_TERRAIN_NEXT and STAGE_TERRAIN_PREV step to the next or previous name in `terrains` and emits RASM_BOARD_TERRAIN { id, terrain } for the board's art kits."
 ]
 ;; @capabilities "game keyboard, arrow keys, wasd, switch terrain, cycle terrain"
 
@@ -30,6 +30,10 @@ orbital RasmGameInputOrbital {
         (set @entity.at (% (+ @entity.at 1) (array/len @config.terrains)))
         (emit RASM_BOARD_TERRAIN { id: @config.id, terrain: (default (array/nth @config.terrains @entity.at) "") })
       STAGE_TERRAIN_NEXT -> ready when (= (array/len @config.terrains) 0)
+      STAGE_TERRAIN_PREV -> ready when (> (array/len @config.terrains) 0)
+        (set @entity.at (default (% (+ @entity.at (- (array/len @config.terrains) 1)) (array/len @config.terrains)) 0))
+        (emit RASM_BOARD_TERRAIN { id: @config.id, terrain: (default (array/nth @config.terrains @entity.at) "") })
+      STAGE_TERRAIN_PREV -> ready when (= (array/len @config.terrains) 0)
     }
 
     emits {
@@ -59,6 +63,9 @@ orbital RasmGameInputOrbital {
       STAGE_TERRAIN_NEXT { }
         @description "Step to the next terrain."
         @synonyms "switch terrain, next skin, change biome"
+      STAGE_TERRAIN_PREV { }
+        @description "Step back to the previous terrain."
+        @synonyms "previous terrain, previous skin, previous style"
     }
 
     config {

@@ -11992,6 +11992,91 @@
      }
     }
    ]
+  },
+  {
+   "id": "press-set-hidden-paints-nothing",
+   "config": { "id": "b", "label": "Go", "intent": "primary", "action": "GO", "z": 3 },
+   "entity": { "id": "b", "hasLooks": true, "hasRect": true, "rect": { "x": 0, "y": 0, "w": 120, "h": 40 } },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "RASM_PRESS_SET",
+     "payload": { "id": "b", "hidden": true },
+     "expect": {
+      "state": "idle",
+      "entity": { "hidden": true },
+      "emits": [ { "event": "RASM_PAINT", "payload": { "id": "b", "nodes": [], "texts": [] } } ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-press-set-without-hidden-keeps-it-hidden",
+   "config": { "id": "b", "label": "Go", "intent": "primary", "action": "GO", "z": 3 },
+   "entity": { "id": "b", "hasLooks": true, "hasRect": true, "hidden": true, "rect": { "x": 0, "y": 0, "w": 120, "h": 40 } },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "RASM_PRESS_SET",
+     "payload": { "id": "b", "label": "Stop" },
+     "expect": {
+      "state": "idle",
+      "entity": { "hidden": true, "labelText": "Stop" },
+      "emits": [ { "event": "RASM_PAINT", "payload": { "id": "b", "nodes": [], "texts": [] } } ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "press-set-hidden-false-shows-it-again",
+   "config": { "id": "b", "label": "Go", "intent": "primary", "action": "GO", "z": 3 },
+   "entity": { "id": "b", "hasLooks": true, "hasRect": true, "hidden": true, "rect": { "x": 0, "y": 0, "w": 120, "h": 40 } },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "RASM_PRESS_SET",
+     "payload": { "id": "b", "hidden": false },
+     "expect": {
+      "state": "idle",
+      "entity": { "hidden": false },
+      "emitCounts": { "RASM_PAINT": 1 }
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-press-set-hidden-for-another-id-leaves-it-shown",
+   "config": { "id": "b", "label": "Go", "intent": "primary", "action": "GO", "z": 3 },
+   "entity": { "id": "b", "hasLooks": true, "hasRect": true, "rect": { "x": 0, "y": 0, "w": 120, "h": 40 }, "hidden": false },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "RASM_PRESS_SET",
+     "payload": { "id": "other", "hidden": true },
+     "expect": {
+      "state": "idle",
+      "entity": { "hidden": false },
+      "neverEmits": [ "RASM_PAINT" ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-disabled-button-hides-and-shows-from-data",
+   "config": { "id": "b", "label": "Go", "intent": "primary", "action": "GO", "z": 3, "disableBy": "data" },
+   "entity": { "id": "b", "hasLooks": true, "hasRect": true, "rect": { "x": 0, "y": 0, "w": 120, "h": 40 } },
+   "steps": [
+    {
+     "from": "disabled",
+     "event": "RASM_PRESS_SET",
+     "payload": { "id": "b", "disabled": true, "hidden": true },
+     "expect": {
+      "state": "disabled",
+      "entity": { "hidden": true },
+      "emits": [ { "event": "RASM_PAINT", "payload": { "id": "b", "nodes": [], "texts": [] } } ]
+     }
+    }
+   ]
   }
  ]
 }

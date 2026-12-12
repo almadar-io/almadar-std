@@ -65,6 +65,8 @@ orbital EventLogOrbital {
     backfillKind : string @description "Specifies the category or type of the manually added event." @synonyms "event type, category, kind" = ""
     errorMessage : string @description "A human-readable message indicating an error condition." @synonyms "error, error message, problem, issue" = ""
     errorTitle : string @intrinsic @description "The heading of the error the view draws." = ""
+    sceneErrorMessage : string @intrinsic @description "The error message the view draws." = ""
+    sceneFilterKind : string @intrinsic @description "The kind tab the view shows as active." = ""
     eventLogPage : number @intrinsic @description "The page the log shows." = 1
     eventLogTotalCount : number @intrinsic @description "Entries the log's filter matches, across every page." = 0
     eventLogSearchTerm : string @intrinsic @description "The search query the log applies to every page." = ""
@@ -533,9 +535,7 @@ orbital EventLogOrbital {
           children: [@trait.EventLogHeaderSkeleton, @trait.EventLogListSkeleton]
         })
       EVENT_LOG_SCENE -> idle when (= ?scene.phase "viewing")
-        (set @entity.entries ?scene.rows)
-        (set @entity.filterChips ?scene.chips)
-        (set @entity.filterKind ?scene.filterKind)
+        (set @entity.sceneFilterKind ?scene.filterKind)
         (set @entity.eventLogPage ?scene.page)
         (set @entity.eventLogTotalCount ?scene.totalCount)
         (render-ui main {
@@ -587,7 +587,7 @@ orbital EventLogOrbital {
             gap: none
             type: stack
           }), {
-            activeTab: @entity.filterKind
+            activeTab: @entity.sceneFilterKind
             tabChangeEvent: APPLY_FILTER_CLICK
             tabs: (array/map ?scene.chips (fn (chip index) { id: (object/get @chip id ""), icon: (object/get @chip icon list), label: (if (= @index 0) @config.allLabel (if (= (array/len @config.kindLabels) 0) (object/get @chip label "") (let ((nxi (- @index 1))) (if (>= @nxi 0) (array/nth @config.kindLabels @nxi) null)))) }))
             type: tabs
@@ -651,10 +651,10 @@ orbital EventLogOrbital {
           type: stack
         })
       EVENT_LOG_SCENE -> idle when (= ?scene.phase "failed")
-        (set @entity.errorMessage ?scene.errorMessage)
+        (set @entity.sceneErrorMessage ?scene.errorMessage)
         (set @entity.errorTitle ?scene.errorTitle)
         (render-ui main {
-          message: @entity.errorMessage
+          message: @entity.sceneErrorMessage
           title: @entity.errorTitle
           type: error-state
         })

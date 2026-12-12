@@ -1,6 +1,6 @@
 app std-rasm-stepper [
   version: "0.1.0",
-  description: "std-rasm-stepper — a horizontal progress stepper painted by one trait: a row of numbered circles joined by lines, each with its label, where the steps before the current one are done (filled, with a check mark), the current one is filled with its number, and the rest are outlined. The composer declares the steps, each with a message key label and the id whose RASM_ENTER (from a std-rasm-stream line or a std-rasm-presence group) makes it the current step, and the step current from the start. A step that becomes current fades in. Mirrored under rtl. Looks (prefix `lookSet`, default stepper): stepper/done/idle and stepper/current/idle (circle fill, mark and number colour, font), stepper/todo/idle (circle stroke, number colour, font), stepper/line/idle (stroke of the joining line before the current step) and stepper/line-todo/idle, and stepper/label/idle (label colour and font).",
+  description: "std-rasm-stepper — a horizontal progress stepper painted by one trait: a row of numbered circles joined by lines, each with its label, where the steps before the current one are done (filled, with a check mark), the current one is filled with its number, and the rest are outlined. The composer declares the steps, each with a message key label (or a literal `text`, which wins), an optional number key (without one the circle shows its position), the id `on` whose RASM_ENTER (from a std-rasm-stream line or a std-rasm-presence group) makes it the current step, and an optional `id` naming it for presses, and the step current from the start. RASM_STEPPER_SET { id, current, steps? } for its id sets the current step and, with a non-empty list, replaces the steps. With `pressable` each step is a button (circle and label, role button, ordered from `order`, a `<lookSet>/focused/idle` outline when focused): a release over it or keyboard activation emits `stepPress` { index, id }; the stepper never moves its own current step, the program answers with RASM_STEPPER_SET. A step that becomes current fades in. Mirrored under rtl. Looks (prefix `lookSet`, default stepper): stepper/done/idle and stepper/current/idle (circle fill, mark and number colour, font), stepper/todo/idle (circle stroke, number colour, font), stepper/line/idle (stroke of the joining line before the current step) and stepper/line-todo/idle, and stepper/label/idle (label colour and font).",
   locales: [en, ar, sl]
 ]
 
@@ -12,10 +12,10 @@ type RasmMaterial = { wgsl : string!, params : [number]!, live : boolean! }
 type RasmShadow = { color : string!, blur : number!, offsetX : number, offsetY : number }
 type RasmKeyframe = { at : number!, opacity : number, offsetY : number }
 type RasmAnimation = { durationMs : number!, loop : boolean!, keyframes : [RasmKeyframe]! }
-type RasmText = { id : string!, key : MessageKey!, x : number!, y : number!, z : number!, align : string!, baseline : string!, color : string?, font : string?, spring : RasmSpring?, width : number?, wrap : boolean?, measure : boolean?, role : string?, animation : RasmAnimation? }
+type RasmText = { id : string!, key : MessageKey?, text : string?, x : number!, y : number!, z : number!, align : string!, baseline : string!, color : string?, font : string?, spring : RasmSpring?, width : number?, wrap : boolean?, measure : boolean?, role : string?, animation : RasmAnimation? }
 type RasmLook = { fill : string, stroke : string, strokeWidth : number, corners : RasmCorners, shadow : RasmShadow, material : RasmMaterial, textColor : string, font : string, spring : RasmSpring, decor : string }
 type RasmKey = { k : MessageKey! }
-type RasmStepperStep = { label : MessageKey!, number : MessageKey!, on : string! }
+type RasmStepperStep = { label : MessageKey?, text : string?, number : MessageKey?, on : string, id : string? }
 
 orbital RasmStepperOrbital {
   entity RasmStepperRun [runtime] {
@@ -24,6 +24,10 @@ orbital RasmStepperOrbital {
     rect : RasmRect? @description "The rect RASM_PLACE gave the stepper, null until placed." = null
     dir : "ltr" | "rtl" @description "The reading direction the surface announced: steps run from its start." = "ltr"
     current : number @description "The index of the current step; -1 means the configured start." = -1
+    steps : [RasmStepperStep] @description "The steps shown: INIT copies the configured ones, RASM_STEPPER_SET may replace them." = []
+    hotId : string @description "The drawable id the pointer is over, empty for none." = ""
+    focusId : string @description "The step hit id RASM_FOCUS last named, empty for none." = ""
+    pressId : string @description "The drawable id a pointer press began on, empty for none." = ""
     paints : number @description "Counts paints, so each paint in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
   }
 
@@ -32,6 +36,39 @@ orbital RasmStepperOrbital {
 
     state ready {
       INIT -> ready
+        (set @entity.steps @config.steps)
+      RASM_STEPPER_SET -> ready when (= ?id @config.id)
+        (set @entity.current ?current)
+        (set @entity.steps (if (> (array/len (default ?steps [])) 0) ?steps @entity.steps))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit STEPPER_PAINT { n: @entity.paints })
+      RASM_STEPPER_SET -> ready when (!= ?id @config.id)
+      RASM_POINTER -> ready when @config.pressable
+        (let ((idx (array/indexOf (array/map (array/range (array/len @entity.steps)) (fn k (str/concat @config.id ":hit:" @k))) ?id)))
+          (let ((release (and (>= @idx 0) (= ?kind "up") (= @entity.pressId ?id))) (down (and (>= @idx 0) (= ?kind "down"))) (enter (and (>= @idx 0) (= ?kind "enter"))) (leave (and (= ?kind "leave") (= @entity.hotId ?id))))
+            (do
+              (when @release
+                (emit @config.stepPress { index: @idx, id: (let ((s (default (array/nth @entity.steps @idx) { on: "" }))) (default @s.id "")) }))
+              (when (or @down @release @enter @leave)
+                (do
+                  (set @entity.hotId (if @enter ?id (if @leave "" @entity.hotId)))
+                  (set @entity.pressId (if @down ?id ""))
+                  (set @entity.paints (+ @entity.paints 1))
+                  (emit STEPPER_PAINT { n: @entity.paints }))))))
+      RASM_POINTER -> ready when (not @config.pressable)
+      RASM_FOCUS -> ready when @config.pressable
+        (let ((id (if (>= (array/indexOf (array/map (array/range (array/len @entity.steps)) (fn k (str/concat @config.id ":hit:" @k))) ?id) 0) ?id "")))
+          (when (!= @id @entity.focusId)
+            (do
+              (set @entity.focusId @id)
+              (set @entity.paints (+ @entity.paints 1))
+              (emit STEPPER_PAINT { n: @entity.paints }))))
+      RASM_FOCUS -> ready when (not @config.pressable)
+      RASM_ACTIVATE -> ready when @config.pressable
+        (let ((idx (array/indexOf (array/map (array/range (array/len @entity.steps)) (fn k (str/concat @config.id ":hit:" @k))) ?id)))
+          (when (>= @idx 0)
+            (emit @config.stepPress { index: @idx, id: (let ((s (default (array/nth @entity.steps @idx) { on: "" }))) (default @s.id "")) })))
+      RASM_ACTIVATE -> ready when (not @config.pressable)
       RASM_THEME -> ready
         (set @entity.looks ?looks)
         (set @entity.paints (+ @entity.paints 1))
@@ -49,24 +86,25 @@ orbital RasmStepperOrbital {
         (set @entity.current -1)
         (set @entity.paints (+ @entity.paints 1))
         (emit STEPPER_PAINT { n: @entity.paints })
-      RASM_ENTER -> ready when (and (not (and (!= @config.resetOn "") (array/includes ?order @config.resetOn))) (array/some @config.steps (fn s (and (!= @s.on "") (array/includes ?order @s.on)))))
-        (set @entity.current (array/reduce (array/range (array/len @config.steps)) @entity.current (fn acc i (let ((s (array/nth @config.steps @i))) (if (and (!= @s.on "") (array/includes ?order @s.on)) @i @acc)))))
+      RASM_ENTER -> ready when (and (not (and (!= @config.resetOn "") (array/includes ?order @config.resetOn))) (array/some @entity.steps (fn s (and (!= (default @s.on "") "") (array/includes ?order (default @s.on ""))))))
+        (set @entity.current (array/reduce (array/range (array/len @entity.steps)) @entity.current (fn acc i (let ((s (array/nth @entity.steps @i))) (if (and (!= (default @s.on "") "") (array/includes ?order (default @s.on ""))) @i @acc)))))
         (set @entity.paints (+ @entity.paints 1))
         (emit STEPPER_PAINT { n: @entity.paints })
-      RASM_ENTER -> ready when (and (not (and (!= @config.resetOn "") (array/includes ?order @config.resetOn))) (not (array/some @config.steps (fn s (and (!= @s.on "") (array/includes ?order @s.on))))))
+      RASM_ENTER -> ready when (and (not (and (!= @config.resetOn "") (array/includes ?order @config.resetOn))) (not (array/some @entity.steps (fn s (and (!= (default @s.on "") "") (array/includes ?order (default @s.on "")))))))
       STEPPER_PAINT -> ready when (!= @entity.rect null)
-        (let ((r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 })) (n (math/max 1 (array/len @config.steps))) (cur (if (< @entity.current 0) @config.start @entity.current)) (dn (default (object/get @entity.looks (str/concat @config.lookSet "/done/idle") null) {})) (cu (default (object/get @entity.looks (str/concat @config.lookSet "/current/idle") null) {})) (td (default (object/get @entity.looks (str/concat @config.lookSet "/todo/idle") null) {})) (ln (default (object/get @entity.looks (str/concat @config.lookSet "/line/idle") null) {})) (lt (default (object/get @entity.looks (str/concat @config.lookSet "/line-todo/idle") null) {})) (lb (default (object/get @entity.looks (str/concat @config.lookSet "/label/idle") null) {})) (fade { durationMs: 380, loop: false, keyframes: [{ at: 0, opacity: 0, offsetY: 6 }, { at: 1, opacity: 1, offsetY: 0 }] }))
+        (let ((r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 })) (n (math/max 1 (array/len @entity.steps))) (cur (if (< @entity.current 0) @config.start @entity.current)) (dn (default (object/get @entity.looks (str/concat @config.lookSet "/done/idle") null) {})) (cu (default (object/get @entity.looks (str/concat @config.lookSet "/current/idle") null) {})) (td (default (object/get @entity.looks (str/concat @config.lookSet "/todo/idle") null) {})) (ln (default (object/get @entity.looks (str/concat @config.lookSet "/line/idle") null) {})) (lt (default (object/get @entity.looks (str/concat @config.lookSet "/line-todo/idle") null) {})) (lb (default (object/get @entity.looks (str/concat @config.lookSet "/label/idle") null) {})) (fade { durationMs: 380, loop: false, keyframes: [{ at: 0, opacity: 0, offsetY: 6 }, { at: 1, opacity: 1, offsetY: 0 }] }))
           (let ((slot (/ @r.w @n)) (d @config.size) (cy (+ @r.y (/ @config.size 2))))
             (let ((cx (array/map (array/range @n) (fn i (if (= @entity.dir "rtl") (- (+ @r.x @r.w) (+ (* @i @slot) (/ @slot 2))) (+ @r.x (+ (* @i @slot) (/ @slot 2))))))))
               (emit RASM_PAINT {
                 id: @config.id,
                 z: @config.z,
                 texts: (array/concat
-                  (array/map (array/range (array/len @config.steps)) (fn i (let ((s (array/nth @config.steps @i)) (lk (if (< @i @cur) @dn (if (= @i @cur) @cu @td)))) { id: (str/concat @config.id ":num:" @i), key: (let ((kk (as { k: (if (< @i @cur) @config.doneMark @s.number) } RasmKey))) @kk.k), x: (default (array/nth @cx @i) 0), y: @cy, z: (+ @config.z 3), align: "center", baseline: "middle", color: @lk.textColor, font: @lk.font, animation: (if (= @i @cur) @fade null) })))
-                  (array/map (array/range (array/len @config.steps)) (fn i (let ((s (array/nth @config.steps @i))) { id: (str/concat @config.id ":label:" @i), key: (let ((kk (as { k: @s.label } RasmKey))) @kk.k), x: (- (default (array/nth @cx @i) 0) (/ (- @slot 8) 2)), y: (+ @r.y (+ @config.size 10)), z: (+ @config.z 3), align: "center", baseline: "top", color: @lb.textColor, font: @lb.font, width: (- @slot 8), wrap: true })))),
+                  (array/map (array/range (array/len @entity.steps)) (fn i (let ((s (array/nth @entity.steps @i)) (lk (if (< @i @cur) @dn (if (= @i @cur) @cu @td)))) { id: (str/concat @config.id ":num:" @i), key: (if (and (>= @i @cur) (= (default @s.number null) null)) null (let ((kk (as { k: (if (< @i @cur) @config.doneMark (default @s.number "")) } RasmKey))) @kk.k)), text: (if (and (>= @i @cur) (= (default @s.number null) null)) (str/concat "" (+ @i 1)) null), x: (default (array/nth @cx @i) 0), y: @cy, z: (+ @config.z 3), align: "center", baseline: "middle", color: @lk.textColor, font: @lk.font, animation: (if (= @i @cur) @fade null) })))
+                  (array/map (array/range (array/len @entity.steps)) (fn i (let ((s (array/nth @entity.steps @i))) { id: (str/concat @config.id ":label:" @i), key: (if (!= (default @s.text null) null) null (let ((kk (as { k: (default @s.label "") } RasmKey))) @kk.k)), text: (default @s.text null), x: (- (default (array/nth @cx @i) 0) (/ (- @slot 8) 2)), y: (+ @r.y (+ @config.size 10)), z: (+ @config.z 3), align: "center", baseline: "top", color: @lb.textColor, font: @lb.font, width: (- @slot 8), wrap: true })))),
                 nodes: (array/concat
-                  (array/map (array/filter (array/range (array/len @config.steps)) (fn i (> @i 0))) (fn i (let ((lk (if (<= @i @cur) @ln @lt)) (a (default (array/nth @cx (- @i 1)) 0)) (b (default (array/nth @cx @i) 0))) { type: draw-shape, id: (str/concat @config.id ":line:" @i), shape: rect, anchor: "top-left", position: { x: (+ (math/min @a @b) (+ (/ @d 2) 6)), y: (- @cy (/ (default @lk.strokeWidth 2) 2)), z: (+ @config.z 1) }, width: (math/max 0 (- (math/abs (- @b @a)) (+ @d 12))), height: (default @lk.strokeWidth 2), fill: @lk.stroke, hit: false })))
-                  (array/map (array/range (array/len @config.steps)) (fn i (let ((lk (if (< @i @cur) @dn (if (= @i @cur) @cu @td)))) { type: draw-shape, id: (str/concat @config.id ":dot:" @i), shape: rect, anchor: "top-left", position: { x: (- (default (array/nth @cx @i) 0) (/ @d 2)), y: @r.y, z: (+ @config.z 2) }, width: @d, height: @d, fill: @lk.fill, stroke: @lk.stroke, strokeWidth: @lk.strokeWidth, corners: { radius: [(/ @d 2), (/ @d 2), (/ @d 2), (/ @d 2)], kind: "round" }, animation: (if (= @i @cur) @fade null), hit: false }))))
+                  (array/map (array/filter (array/range (array/len @entity.steps)) (fn i (> @i 0))) (fn i (let ((lk (if (<= @i @cur) @ln @lt)) (a (default (array/nth @cx (- @i 1)) 0)) (b (default (array/nth @cx @i) 0))) { type: draw-shape, id: (str/concat @config.id ":line:" @i), shape: rect, anchor: "top-left", position: { x: (+ (math/min @a @b) (+ (/ @d 2) 6)), y: (- @cy (/ (default @lk.strokeWidth 2) 2)), z: (+ @config.z 1) }, width: (math/max 0 (- (math/abs (- @b @a)) (+ @d 12))), height: (default @lk.strokeWidth 2), fill: @lk.stroke, hit: false })))
+                  (if @config.pressable (array/map (array/range (array/len @entity.steps)) (fn i (let ((hid (str/concat @config.id ":hit:" @i))) { type: draw-shape, id: @hid, shape: rect, anchor: "top-left", position: { x: (- (default (array/nth @cx @i) 0) (/ @slot 2)), y: @r.y, z: (+ @config.z 4) }, width: @slot, height: (+ @config.size 40), fill: "rgba(0,0,0,0)", stroke: (if (= @entity.focusId @hid) (let ((fo (default (object/get @entity.looks (str/concat @config.lookSet "/focused/idle") null) {}))) @fo.stroke) null), strokeWidth: (if (= @entity.focusId @hid) (let ((fo (default (object/get @entity.looks (str/concat @config.lookSet "/focused/idle") null) {}))) @fo.strokeWidth) 0), hit: true, semantic: { role: "button", labelledBy: (str/concat @config.id ":label:" @i), disabled: false, order: (+ @config.order @i), focused: (= @entity.focusId @hid) } }))) [])
+                  (array/map (array/range (array/len @entity.steps)) (fn i (let ((lk (if (< @i @cur) @dn (if (= @i @cur) @cu @td)))) { type: draw-shape, id: (str/concat @config.id ":dot:" @i), shape: rect, anchor: "top-left", position: { x: (- (default (array/nth @cx @i) 0) (/ @d 2)), y: @r.y, z: (+ @config.z 2) }, width: @d, height: @d, fill: @lk.fill, stroke: @lk.stroke, strokeWidth: @lk.strokeWidth, corners: { radius: [(/ @d 2), (/ @d 2), (/ @d 2), (/ @d 2)], kind: "round" }, animation: (if (= @i @cur) @fade null), hit: false }))))
               }))))
       STEPPER_PAINT -> ready when (= @entity.rect null)
     }
@@ -77,6 +115,12 @@ orbital RasmStepperOrbital {
       }
         @description "Repaint the stepper from the stored rect, looks and current step."
         @tier "internal"
+      @config.stepPress -> external {
+        index : number!
+        id : string!
+      }
+        @description "A pressable step was released over itself or activated from the keyboard; index is its position and id its step id, empty when it has none. The program owns the current step and answers with RASM_STEPPER_SET."
+        @tier "domain"
       RASM_PAINT -> external {
         id : string!
         z : number!
@@ -96,6 +140,14 @@ orbital RasmStepperOrbital {
         @description "Take the stepper's rect when it is placed."
       RASM_ENTER { order : [string]!  staggerMs : number }
         @description "An entry naming a step's `on` id makes it the current step; the ones before it are done."
+      RASM_STEPPER_SET { id : string!  current : number!  steps : [RasmStepperStep] }
+        @description "Set the current step, and replace the steps when a non-empty list is given, for the stepper with this id."
+      RASM_POINTER { kind : "down" | "up" | "enter" | "leave" | "move"!  id : string!  x : number!  y : number! }
+        @description "When pressable, a press and release over a step emits stepPress; enter and leave track the hover."
+      RASM_FOCUS { id : string! }
+        @description "When pressable, the step whose hit id this is takes the focused outline; any other id clears it."
+      RASM_ACTIVATE { id : string! }
+        @description "When pressable, keyboard activation of a step emits stepPress."
     }
 
     config {
@@ -117,7 +169,7 @@ orbital RasmStepperOrbital {
         @tier "presentation"
       steps : [RasmStepperStep] = []
         @label "Steps"
-        @description "The steps from the reading start: the label, the number shown in the circle, and the entry id that makes the step current."
+        @description "The steps from the reading start: the label (a message key, or a literal `text` that wins), the number shown in the circle (a message key; without one the step's position is shown), the entry id `on` that makes the step current, and an optional `id` that stepPress carries. INIT copies them; RASM_STEPPER_SET may replace them."
         @tier "domain"
       start : number = 0
         @label "Start"
@@ -131,6 +183,18 @@ orbital RasmStepperOrbital {
         @label "Circle size"
         @description "A circle's diameter in px."
         @tier "presentation"
+      pressable : boolean = false
+        @label "Pressable"
+        @description "On, each step is a button: a release over its circle and label, or keyboard activation, emits stepPress. The stepper never moves its own current step on a press."
+        @tier "domain"
+      order : number = 0
+        @label "Order"
+        @description "Reading order of the first step's semantic node; step i takes order + i."
+        @tier "domain"
+      stepPress : event = RASM_STEPPER_PRESS
+        @label "Step press"
+        @description "The event a step release or activation emits, with { index, id }."
+        @tier "domain"
     }
   }
 

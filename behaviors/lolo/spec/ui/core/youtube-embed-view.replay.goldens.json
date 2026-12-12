@@ -1,0 +1,47 @@
+{
+ "atom": "../ui/core/atoms/std-youtube-embed.lolo",
+ "trait": "YoutubeEmbedHost",
+ "note": "The YouTube embed web view: the player skin while idle or ready, the error display on error.",
+ "cases": [
+  {
+   "id": "an-error-scene-paints-the-error-display",
+   "steps": [
+    {
+     "trait": "YoutubeEmbedHost",
+     "from": "ready",
+     "entity": { "id": "v" },
+     "event": "YOUTUBE_SCENE",
+     "payload": { "scene": { "phase": "error", "videoId": "abc", "error": "blocked" } },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "effects": [
+       { "type": "set", "arg0": "@entity.scene", "arg1": "@payload.scene" },
+       { "type": "render-ui", "arg0": "main", "arg1": { "children": ["@trait.VideoErrorDisplay"], "type": "box" } }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control-a-ready-scene-paints-the-player-skin",
+   "steps": [
+    {
+     "trait": "YoutubeEmbedHost",
+     "from": "ready",
+     "entity": { "id": "v" },
+     "event": "YOUTUBE_SCENE",
+     "payload": { "scene": { "phase": "ready", "videoId": "abc", "error": "" } },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "effects": [
+       { "type": "set", "arg0": "@entity.scene", "arg1": "@payload.scene" },
+       { "type": "render-ui", "arg0": "main", "arg1": { "children": ["@trait.YoutubeEmbedDefaultPlayer"], "type": "box" } }
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}

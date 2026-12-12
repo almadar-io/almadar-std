@@ -3,6 +3,8 @@ app ui-reply-tree [
   description: "ReplyTree — UI factory (1:1 with the @almadar/ui reply-tree pattern)."
 ]
 ;; @pattern "reply-tree"
+uses CollectionFetch from "std/behaviors/std-collection-fetch"
+
 orbital ReplyTreeOrbital {
     type ReplyTreeLoaded = Event { data : [ReplyTreeItem] } "ReplyTree rows finished loading; payload.data holds the collection"
   type ReplyNodeRow = {
@@ -32,41 +34,7 @@ orbital ReplyTreeOrbital {
     initial: idle
 
     state idle {
-      INIT -> idle when @config.selfFetch
-        (fetch ReplyTreeItem { limit: @config.maxRows, emit: { failure: ReplyTreeLoadFailed, success: ReplyTreeLoaded } })
-        (render-ui main {
-          nodes: @entity
-          maxDepth: @config.maxDepth
-          onVote: @config.onVote
-          onReply: @config.onReply
-          onFlag: @config.onFlag
-          onContinueThread: @config.onContinueThread
-          voteEvent: @config.voteEvent
-          replyEvent: @config.replyEvent
-          flagEvent: @config.flagEvent
-          continueThreadEvent: @config.continueThreadEvent
-          showActions: @config.showActions
-          className: @config.className
-          enter: @config.enter
-          enterDelay: @config.enterDelay
-          skeleton: @config.skeleton
-          aria-label: @config.ariaLabel
-          aria-labelledby: @config.ariaLabelledby
-          aria-describedby: @config.ariaDescribedby
-          aria-live: @config.ariaLive
-          aria-current: @config.ariaCurrent
-          aria-pressed: @config.ariaPressed
-          aria-expanded: @config.ariaExpanded
-          aria-selected: @config.ariaSelected
-          aria-hidden: @config.ariaHidden
-          aria-busy: @config.ariaBusy
-          role: @config.role
-          lang: @config.lang
-          dir: @config.dir
-          tabIndex: @config.tabIndex
-          type: reply-tree
-        })
-      INIT -> idle when (not @config.selfFetch)
+      INIT -> idle
         (render-ui main {
           nodes: @entity
           maxDepth: @config.maxDepth
@@ -159,6 +127,11 @@ orbital ReplyTreeOrbital {
       }
         @description "onContinueThread prop"
         @tier "essential"
+    }
+
+    listens {
+      ReplyTreeRows.CollectionItemLoaded -> ReplyTreeLoaded
+      ReplyTreeRows.CollectionItemLoadFailed -> ReplyTreeLoadFailed
       ReplyTreeLoadFailed {
         error : string
         code : string
@@ -166,7 +139,9 @@ orbital ReplyTreeOrbital {
         @description "ReplyTree rows could not be loaded."
         @synonyms "error, failure, rejected"
         @tier "internal"
-      ReplyTreeLoaded
+      ReplyTreeLoaded {
+        data : [ReplyTreeItem]
+      }
         @description "ReplyTree rows finished loading; payload.data holds the collection."
         @synonyms "loaded, fetched, retrieved"
         @tier "essential"
@@ -295,16 +270,15 @@ orbital ReplyTreeOrbital {
         @label "Tab Index"
         @description "0 puts the element in the Tab order; -1 makes it focusable only programmatically."
         @tier "presentation"
-      selfFetch : boolean = true
-        @label "Fetch its own rows on mount?"
-        @description "true (default) = standalone mount self-populates on INIT. false = a composing atom owns the fetch and routes its loaded event here — suppresses the wrapper's own un-hydrated fetch so it cannot race the composer's."
-        @tier "internal"
-      maxRows : number = 500
-        @label "Most rows per load"
-        @description "Most rows one load reads."
-        @tier "policy"
     }
   }
 
-  page "/reply-tree" as ReplyTreePage -> ReplyTreeRender
+  trait ReplyTreeRows = CollectionFetch.traits.CollectionItemFetcher -> ReplyTreeItem {
+    config {
+      maxRows: 500
+      notifyFailure: false
+    }
+  }
+
+  page "/reply-tree" as ReplyTreePage -> ReplyTreeRows, ReplyTreeRender
 }
