@@ -5350,7 +5350,7 @@
    ]
   },
   {
-   "id": "--runtime with a releasesDir reads the new opener before it deploys the runtime: one that cannot be read refuses it",
+   "id": "--runtime with a releasesDir lists the live releases before it deploys the runtime, then reads every release folder's against the new opener: an apps folder that cannot be listed refuses it, and a target with no apps folder or no releases checks nothing",
    "config": {
     "apps": [
      {
@@ -5367,7 +5367,7 @@
       "name": "local",
       "env": {},
       "indexes": false,
-      "releasesDir": "/w/srv",
+      "releasesDir": "srv",
       "runtime": {
        "steps": [
         "date +%Y"
@@ -5417,7 +5417,173 @@
       ]
      },
      "expect": {
+      "neverEmits": [
+       "FLEET_ANSWERED",
+       "FLEET_RUNTIME_DEPLOY",
+       "FLEET_SECRET_NEXT"
+      ],
+      "entity": {
+       "busy": true
+      }
+     }
+    },
+    {
+     "event": "FLEET_RELEASES_UNLISTED",
+     "from": "ready",
+     "entity": {
+      "id": "c",
+      "busy": true,
+      "target": "local",
+      "only": [],
+      "apps": [
+       {
+        "name": "shop",
+        "program": "p/shop.lolo",
+        "site": "",
+        "staticDir": "",
+        "env": {},
+        "firestoreDatabase": ""
+       }
+      ],
+      "withRuntime": true,
+      "cwd": "/w",
+      "secretsLeft": [],
+      "deploy": {
+       "target": "local",
+       "contextDir": "/w/ctx",
+       "stackDir": "/w/stack",
+       "tag": "2026",
+       "env": {}
+      }
+     },
+     "payload": {
+      "error": "permission denied",
+      "kind": "denied",
+      "key": "releases"
+     },
+     "expect": {
       "emits": [
+       {
+        "event": "FLEET_ANSWERED",
+        "payload": {
+         "status": 500,
+         "body": "failed runtime: cannot list the live releases to check them against the new runtime's host program: permission denied; pass --force to deploy without the check"
+        }
+       }
+      ],
+      "neverEmits": [
+       "FLEET_RUNTIME_DEPLOY",
+       "FLEET_SECRET_NEXT"
+      ],
+      "entity": {
+       "busy": false
+      }
+     }
+    },
+    {
+     "event": "FLEET_RELEASES_UNLISTED",
+     "from": "ready",
+     "entity": {
+      "id": "c",
+      "busy": true,
+      "target": "local",
+      "only": [],
+      "apps": [
+       {
+        "name": "shop",
+        "program": "p/shop.lolo",
+        "site": "",
+        "staticDir": "",
+        "env": {},
+        "firestoreDatabase": ""
+       }
+      ],
+      "withRuntime": true,
+      "cwd": "/w",
+      "secretsLeft": [],
+      "deploy": {
+       "target": "local",
+       "contextDir": "/w/ctx",
+       "stackDir": "/w/stack",
+       "tag": "2026",
+       "env": {}
+      }
+     },
+     "payload": {
+      "error": "no such directory",
+      "kind": "not-found",
+      "key": "releases"
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "FLEET_SECRET_NEXT",
+        "payload": {
+         "left": 0
+        }
+       }
+      ],
+      "neverEmits": [
+       "FLEET_ANSWERED"
+      ]
+     }
+    },
+    {
+     "event": "FLEET_RELEASES_LISTED",
+     "from": "ready",
+     "entity": {
+      "id": "c",
+      "busy": true,
+      "target": "local",
+      "only": [],
+      "apps": [
+       {
+        "name": "shop",
+        "program": "p/shop.lolo",
+        "site": "",
+        "staticDir": "",
+        "env": {},
+        "firestoreDatabase": ""
+       }
+      ],
+      "withRuntime": true,
+      "cwd": "/w",
+      "secretsLeft": [],
+      "deploy": {
+       "target": "local",
+       "contextDir": "/w/ctx",
+       "stackDir": "/w/stack",
+       "tag": "2026",
+       "env": {}
+      }
+     },
+     "payload": {
+      "value": {
+       "entries": [
+        {
+         "name": "shop",
+         "kind": "dir"
+        },
+        {
+         "name": "preview-shop",
+         "kind": "dir"
+        },
+        {
+         "name": "notes.txt",
+         "kind": "file"
+        }
+       ]
+      },
+      "key": "releases"
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "FLEET_OPENER_UNREAD",
+        "payload": {
+         "key": "opener"
+        }
+       },
        {
         "event": "FLEET_ANSWERED",
         "payload": {
@@ -5426,11 +5592,58 @@
        }
       ],
       "neverEmits": [
+       "FLEET_SECRET_NEXT",
        "FLEET_RUNTIME_DEPLOY"
+      ]
+     }
+    },
+    {
+     "event": "FLEET_RELEASES_LISTED",
+     "from": "ready",
+     "entity": {
+      "id": "c",
+      "busy": true,
+      "target": "local",
+      "only": [],
+      "apps": [
+       {
+        "name": "shop",
+        "program": "p/shop.lolo",
+        "site": "",
+        "staticDir": "",
+        "env": {},
+        "firestoreDatabase": ""
+       }
       ],
-      "entity": {
-       "busy": false
+      "withRuntime": true,
+      "cwd": "/w",
+      "secretsLeft": [],
+      "deploy": {
+       "target": "local",
+       "contextDir": "/w/ctx",
+       "stackDir": "/w/stack",
+       "tag": "2026",
+       "env": {}
       }
+     },
+     "payload": {
+      "value": {
+       "entries": []
+      },
+      "key": "releases"
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "FLEET_SECRET_NEXT",
+        "payload": {
+         "left": 0
+        }
+       }
+      ],
+      "neverEmits": [
+       "FLEET_ANSWERED"
+      ]
      }
     },
     {
@@ -5452,45 +5665,55 @@
        }
       ],
       "withRuntime": true,
-      "cwd": "/w"
+      "cwd": "/w",
+      "secretsLeft": [],
+      "deploy": {
+       "target": "local",
+       "contextDir": "/w/ctx",
+       "stackDir": "/w/stack",
+       "tag": "2026",
+       "env": {}
+      },
+      "releases": [
+       {
+        "app": "shop",
+        "path": "/w/srv/apps/shop/current/app.orb"
+       }
+      ]
      },
      "payload": {
       "value": {
-       "program": {
-        "osGrants": {
-         "env": [
-          "PORT"
-         ]
-        },
-        "orbitals": [
-         {
-          "osGrants": {
-           "env": [
-            "CORS_ORIGIN"
-           ]
-          }
-         }
-        ]
-       }
+       "guests": [
+        {
+         "spec": "/w/srv/apps/shop/current/app.orb",
+         "found": false,
+         "missing": []
+        }
+       ]
       },
       "key": "opener"
      },
      "expect": {
       "emits": [
        {
-        "event": "FLEET_RELEASE_NEXT",
-        "payload": {}
+        "event": "FLEET_SECRET_NEXT",
+        "payload": {
+         "left": 0
+        }
        }
       ],
       "neverEmits": [
-       "FLEET_RUNTIME_DEPLOY"
-      ]
+       "FLEET_ANSWERED"
+      ],
+      "entity": {
+       "releases": []
+      }
      }
     }
    ]
   },
   {
-   "id": "a live release declaring an env name the new opener lacks is listed and the runtime is refused",
+   "id": "a live release declaring what the new opener does not grant is listed and the runtime is refused, a preview's too",
    "config": {
     "apps": [
      {
@@ -5507,7 +5730,7 @@
       "name": "local",
       "env": {},
       "indexes": false,
-      "releasesDir": "/w/srv",
+      "releasesDir": "srv",
       "runtime": {
        "steps": [
         "date +%Y"
@@ -5521,7 +5744,7 @@
    },
    "steps": [
     {
-     "event": "FLEET_RELEASE_READ",
+     "event": "FLEET_OPENER_READ",
      "from": "ready",
      "entity": {
       "id": "c",
@@ -5540,85 +5763,17 @@
       ],
       "withRuntime": true,
       "cwd": "/w",
-      "openerEnv": [
-       "PORT",
-       "CORS_ORIGIN"
-      ],
-      "releasesLeft": [
-       "shop"
-      ],
-      "refused": []
-     },
-     "payload": {
-      "value": {
-       "program": {
-        "osGrants": {
-         "env": [
-          "PORT"
-         ]
-        },
-        "orbitals": [
-         {
-          "osGrants": {
-           "env": [
-            "FIRESTORE_EMULATOR_HOSTNAME"
-           ]
-          }
-         }
-        ]
-       }
-      },
-      "key": "shop"
-     },
-     "expect": {
-      "emits": [
-       {
-        "event": "FLEET_RELEASE_NEXT",
-        "payload": {}
-       }
-      ],
-      "entity": {
-       "refused": [
-        {
-         "app": "shop",
-         "names": [
-          "FIRESTORE_EMULATOR_HOSTNAME"
-         ]
-        }
-       ],
-       "releasesLeft": []
-      }
-     }
-    },
-    {
-     "event": "FLEET_RELEASE_NEXT",
-     "from": "ready",
-     "entity": {
-      "id": "c",
-      "busy": true,
-      "target": "local",
-      "only": [],
-      "apps": [
-       {
-        "name": "shop",
-        "program": "p/shop.lolo",
-        "site": "",
-        "staticDir": "",
-        "env": {},
-        "firestoreDatabase": ""
-       }
-      ],
-      "withRuntime": true,
-      "cwd": "/w",
-      "releasesLeft": [],
-      "refused": [
+      "releases": [
        {
         "app": "shop",
-        "names": [
-         "FIRESTORE_EMULATOR_HOSTNAME"
-        ]
+        "path": "/w/srv/apps/shop/current/app.orb"
+       },
+       {
+        "app": "preview-shop",
+        "path": "/w/srv/apps/preview-shop/current/app.orb"
        }
       ],
+      "secretsLeft": [],
       "deploy": {
        "target": "local",
        "contextDir": "/w/ctx",
@@ -5627,14 +5782,35 @@
        "env": {}
       }
      },
-     "payload": {},
+     "payload": {
+      "value": {
+       "guests": [
+        {
+         "spec": "/w/srv/apps/shop/current/app.orb",
+         "found": true,
+         "missing": [
+          "env FIRESTORE_EMULATOR_HOSTNAME",
+          "net api.example.com:443 [tcp]"
+         ]
+        },
+        {
+         "spec": "/w/srv/apps/preview-shop/current/app.orb",
+         "found": true,
+         "missing": [
+          "env OLD_NAME"
+         ]
+        }
+       ]
+      },
+      "key": "opener"
+     },
      "expect": {
       "emits": [
        {
         "event": "FLEET_ANSWERED",
         "payload": {
          "status": 400,
-         "body": "runtime refused: the new runtime's host program grants no env name these live releases declare, so it would refuse to open them (redeploy them first, or pass --force):\n  shop: FIRESTORE_EMULATOR_HOSTNAME"
+         "body": "runtime refused: the new runtime's host program does not grant what these live releases declare, so it would refuse to open them (redeploy them first, or pass --force):\n  shop: env FIRESTORE_EMULATOR_HOSTNAME, net api.example.com:443 [tcp]\n  preview-shop: env OLD_NAME"
         }
        }
       ],
@@ -5643,14 +5819,15 @@
        "FLEET_SECRET_NEXT"
       ],
       "entity": {
-       "busy": false
+       "busy": false,
+       "releases": []
       }
      }
     }
    ]
   },
   {
-   "id": "control: a live release whose env names the opener grants passes and the runtime goes on",
+   "id": "control: a live release the new opener covers passes and the runtime goes on",
    "config": {
     "apps": [
      {
@@ -5667,7 +5844,7 @@
       "name": "local",
       "env": {},
       "indexes": false,
-      "releasesDir": "/w/srv",
+      "releasesDir": "srv",
       "runtime": {
        "steps": [
         "date +%Y"
@@ -5681,7 +5858,7 @@
    },
    "steps": [
     {
-     "event": "FLEET_RELEASE_READ",
+     "event": "FLEET_OPENER_READ",
      "from": "ready",
      "entity": {
       "id": "c",
@@ -5700,74 +5877,33 @@
       ],
       "withRuntime": true,
       "cwd": "/w",
-      "openerEnv": [
-       "PORT",
-       "CORS_ORIGIN"
+      "releases": [
+       {
+        "app": "shop",
+        "path": "/w/srv/apps/shop/current/app.orb"
+       }
       ],
-      "releasesLeft": [
-       "shop"
-      ],
-      "refused": []
+      "secretsLeft": [],
+      "deploy": {
+       "target": "local",
+       "contextDir": "/w/ctx",
+       "stackDir": "/w/stack",
+       "tag": "2026",
+       "env": {}
+      }
      },
      "payload": {
       "value": {
-       "program": {
-        "osGrants": {
-         "env": [
-          "PORT"
-         ]
-        },
-        "orbitals": [
-         {
-          "osGrants": {
-           "env": [
-            "CORS_ORIGIN"
-           ]
-          }
-         }
-        ]
-       }
+       "guests": [
+        {
+         "spec": "/w/srv/apps/shop/current/app.orb",
+         "found": true,
+         "missing": []
+        }
+       ]
       },
-      "key": "shop"
+      "key": "opener"
      },
-     "expect": {
-      "emits": [
-       {
-        "event": "FLEET_RELEASE_NEXT",
-        "payload": {}
-       }
-      ],
-      "entity": {
-       "refused": [],
-       "releasesLeft": []
-      }
-     }
-    },
-    {
-     "event": "FLEET_RELEASE_NEXT",
-     "from": "ready",
-     "entity": {
-      "id": "c",
-      "busy": true,
-      "target": "local",
-      "only": [],
-      "apps": [
-       {
-        "name": "shop",
-        "program": "p/shop.lolo",
-        "site": "",
-        "staticDir": "",
-        "env": {},
-        "firestoreDatabase": ""
-       }
-      ],
-      "withRuntime": true,
-      "cwd": "/w",
-      "releasesLeft": [],
-      "refused": [],
-      "secretsLeft": []
-     },
-     "payload": {},
      "expect": {
       "emits": [
        {
@@ -5780,6 +5916,98 @@
       "neverEmits": [
        "FLEET_ANSWERED"
       ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a live release that is there but does not read, or an opener that does not read, fails the runtime and deploys nothing",
+   "config": {
+    "apps": [
+     {
+      "name": "shop",
+      "program": "p/shop.lolo",
+      "site": "",
+      "staticDir": "",
+      "env": {},
+      "firestoreDatabase": ""
+     }
+    ],
+    "targets": [
+     {
+      "name": "local",
+      "env": {},
+      "indexes": false,
+      "releasesDir": "srv",
+      "runtime": {
+       "steps": [
+        "date +%Y"
+       ],
+       "context": "/w/ctx",
+       "stack": "/w/stack"
+      }
+     }
+    ],
+    "defaultTarget": "local"
+   },
+   "steps": [
+    {
+     "event": "FLEET_OPENER_UNREAD",
+     "from": "ready",
+     "entity": {
+      "id": "c",
+      "busy": true,
+      "target": "local",
+      "only": [],
+      "apps": [
+       {
+        "name": "shop",
+        "program": "p/shop.lolo",
+        "site": "",
+        "staticDir": "",
+        "env": {},
+        "firestoreDatabase": ""
+       }
+      ],
+      "withRuntime": true,
+      "cwd": "/w",
+      "releases": [
+       {
+        "app": "shop",
+        "path": "/w/srv/apps/shop/current/app.orb"
+       }
+      ],
+      "secretsLeft": [],
+      "deploy": {
+       "target": "local",
+       "contextDir": "/w/ctx",
+       "stackDir": "/w/stack",
+       "tag": "2026",
+       "env": {}
+      }
+     },
+     "payload": {
+      "error": "program/read: the guest /w/srv/apps/shop/current/app.orb does not read: bad json",
+      "key": "opener"
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "FLEET_ANSWERED",
+        "payload": {
+         "status": 500,
+         "body": "failed runtime: cannot check the live releases against the new runtime's host program: program/read: the guest /w/srv/apps/shop/current/app.orb does not read: bad json; pass --force to deploy without the check"
+        }
+       }
+      ],
+      "neverEmits": [
+       "FLEET_RUNTIME_DEPLOY",
+       "FLEET_SECRET_NEXT"
+      ],
+      "entity": {
+       "busy": false,
+       "releases": []
+      }
      }
     }
    ]
@@ -5802,7 +6030,7 @@
       "name": "local",
       "env": {},
       "indexes": false,
-      "releasesDir": "/w/srv",
+      "releasesDir": "srv",
       "runtime": {
        "steps": [
         "date +%Y"
