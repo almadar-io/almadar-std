@@ -43,6 +43,7 @@ orbital BrowseKeptOrbital {
 
     state waiting {
       INIT -> waiting
+        (when (and @config.askOnMount (!= @config.keptKey "")) (emit BROWSE_ASK { key: @config.keptKey }))
         (if (= @config.browseLook gallery)
           (render-ui main { type: skeleton, variant: grid, rows: 6 })
           (if (or (= @config.browseLook feed) (= @config.browseLook master-detail) (= @config.browseLook triage) (= @config.browseLook list))
@@ -106,6 +107,7 @@ orbital BrowseKeptOrbital {
 
     state kept {
       INIT -> waiting
+        (when (and @config.askOnMount (!= @config.keptKey "")) (emit BROWSE_ASK { key: @config.keptKey }))
         (if (= @config.browseLook gallery)
           (render-ui main { type: skeleton, variant: grid, rows: 6 })
           (if (or (= @config.browseLook feed) (= @config.browseLook master-detail) (= @config.browseLook triage) (= @config.browseLook list))
@@ -117,6 +119,7 @@ orbital BrowseKeptOrbital {
 
     state live {
       INIT -> waiting
+        (when (and @config.askOnMount (!= @config.keptKey "")) (emit BROWSE_ASK { key: @config.keptKey }))
         (if (= @config.browseLook gallery)
           (render-ui main { type: skeleton, variant: grid, rows: 6 })
           (if (or (= @config.browseLook feed) (= @config.browseLook master-detail) (= @config.browseLook triage) (= @config.browseLook list))
@@ -125,6 +128,11 @@ orbital BrowseKeptOrbital {
     }
 
     emits {
+      BROWSE_ASK -> external {
+        key : string!
+      }
+        @description "With askOnMount on: the view opened, so BrowseKeptCache reads the copy kept under keptKey."
+        @tier "internal"
       @config.itemClickEvent -> external {
         id : string!
         row : BrowseItem!
@@ -151,6 +159,10 @@ orbital BrowseKeptOrbital {
     }
 
     config {
+      askOnMount : boolean = false
+        @label "Ask for the copy on open?"
+        @description "On when the view is mounted by the page beside its list (std-browse keptView beside): it asks BrowseKeptCache for the rows kept under keptKey as it opens, in the browser, before the server answers. Off when the list embeds it and asks itself."
+        @tier "internal"
       keptKey : string = ""
         @label "Kept copy key"
         @description "The key of the list this view stands in for (the list's keptKey and parent id); reads under any other key are not drawn."
