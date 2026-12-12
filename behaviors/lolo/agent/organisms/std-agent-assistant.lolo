@@ -40,6 +40,12 @@ type AgentToolRead = {
   fields : [string]
 }
 type AgentTool = AgentToolScope | AgentToolInput | AgentToolRead
+type AgentGuestAnswer = {
+  input : string!
+  answers : [string]!
+  match : string!
+  timeoutMs : number!
+}
 type AgentLink = {
   label : string!
   href : string!
@@ -144,6 +150,16 @@ orbital AgentAssistantOrbital {
       @label "Run a repeated call again?"
       @description "answer: a call naming the same tool with the same arguments as one that already succeeded in the same request is not run again; the model gets that answer back, marked as a repeat. Only for tools that read; run keeps every call."
       @tier "policy"
+    attachGuests : boolean = false
+      @label "Operate an open guest program?"
+      @description "On, a guest session the program opens (its GUEST_READY) attaches to the assistant's loop, whose next steps offer that guest's inputs as tools; its GUEST_CLOSED detaches it. Off, the assistant operates only the running program."
+      @synonyms "operate the stage, drive the open program, guest tools"
+      @tier "domain"
+    guestAnswers : [AgentGuestAnswer] = []
+      @label "Which guest inputs answer later?"
+      @description "Passed to the loop: a guest input (by its program/inputs address) whose answer the guest emits later, the answering events, the payload field that carries the tool call id back, and how long to wait."
+      @synonyms "guest replies, awaited guest answers"
+      @tier "domain"
     memoryKeeps : "exchange" | "request" = exchange
       @label "What a memory keeps"
       @description "exchange keeps what the person asked and what the assistant answered; request keeps only what the person asked, so a similar later request recalls the topic and not an old answer to repeat."
@@ -435,8 +451,12 @@ orbital AgentAssistantOrbital {
       resendOnCutoff: @config.resendOnCutoff
       repeatCalls: @config.repeatCalls
       caller: @config.actsAs
+      attachGuests: @config.attachGuests
+      guestAnswers: @config.guestAnswers
     }
     listens {
+      *.GUEST_READY -> GuestAttached
+      *.GUEST_CLOSED -> GuestDetached
       AssistantMemory.RECALLED -> CONVERSE
       AssistantChatKeeper.TOOL_CONFIRM_RELAYED -> TOOL_CONFIRMED
       AssistantChatKeeper.TOOL_DECLINE_RELAYED -> TOOL_DECLINED

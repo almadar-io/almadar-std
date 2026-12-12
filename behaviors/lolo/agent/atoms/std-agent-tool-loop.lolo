@@ -318,6 +318,11 @@ orbital AgentToolLoopOrbital {
         @description "The declared inputs it may fire (`{ event: Trait.EVENT }`, optionally with the `payload` the model is shown and held to) and the entities it may read (`{ read: Entity }`), as the signed-in user. An input marked `receivesDue: true` also gets `dueOpen` merged into its payload (the turn has a due budget and no due tool has run yet), which that input declares."
         @synonyms "allowlist, abilities, actions, permissions"
         @tier "domain"
+      attachGuests : boolean = false
+        @label "Operate an open guest program?"
+        @description "On, GuestAttached attaches the guest session it names, whose inputs become tools from the next step; off, the loop ignores it and operates only the running program. GuestDetached always detaches."
+        @synonyms "operate the stage, drive the open program, guest tools"
+        @tier "domain"
       guestAnswers : [AgentGuestAnswer] = []
         @label "Which guest inputs answer later?"
         @description "A guest input (by its address, as program/inputs lists it) whose answer the guest emits later: the call stamps the `match` field with the tool call id, waits for one of `answers` carrying it back (program/dispatch reply), up to `timeoutMs`, and the answering event's payload is the tool result. A guest input not listed here is fired and forgotten."
@@ -369,7 +374,7 @@ orbital AgentToolLoopOrbital {
     initial: idle
 
     state idle {
-      GuestAttached -> idle
+      GuestAttached -> idle when @config.attachGuests
         (set @entity.guest ?guest)
       GuestDetached -> idle
         (set @entity.guest "")
@@ -476,7 +481,7 @@ orbital AgentToolLoopOrbital {
     }
 
     state preparing {
-      GuestAttached -> preparing
+      GuestAttached -> preparing when @config.attachGuests
         (set @entity.guest ?guest)
       GuestDetached -> preparing
         (set @entity.guest "")
@@ -537,7 +542,7 @@ orbital AgentToolLoopOrbital {
     }
 
     state thinking {
-      GuestAttached -> thinking
+      GuestAttached -> thinking when @config.attachGuests
         (set @entity.guest ?guest)
       GuestDetached -> thinking
         (set @entity.guest "")
@@ -612,7 +617,7 @@ orbital AgentToolLoopOrbital {
     }
 
     state running {
-      GuestAttached -> running
+      GuestAttached -> running when @config.attachGuests
         (set @entity.guest ?guest)
       GuestDetached -> running
         (set @entity.guest "")
@@ -813,7 +818,7 @@ orbital AgentToolLoopOrbital {
     }
 
     state confirming {
-      GuestAttached -> confirming
+      GuestAttached -> confirming when @config.attachGuests
         (set @entity.guest ?guest)
       GuestDetached -> confirming
         (set @entity.guest "")
@@ -831,7 +836,7 @@ orbital AgentToolLoopOrbital {
     }
 
     state awaitingResult {
-      GuestAttached -> awaitingResult
+      GuestAttached -> awaitingResult when @config.attachGuests
         (set @entity.guest ?guest)
       GuestDetached -> awaitingResult
         (set @entity.guest "")
