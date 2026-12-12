@@ -1,0 +1,167 @@
+app std-selection-bar [
+  version: "1.0.0",
+  locales: [en, ar, sl],
+  description: "std-selection-bar — a generic multi-select set plus a contextual bulk-action bar, composed by any list or map. SELECT_TOGGLE and SELECT_SET change the selected ids, SELECT_CLEAR empties them, SELECT_MODE turns select mode on or off (off clears). While anything is selected the bar shows the count, one button per configured action and a Clear button; an action whose minCount or maxCount the count falls outside renders disabled and is refused if pressed. A pressed action emits SELECTION_ACTION { action, ids, labels } where action is the configured action's event string; every change emits SELECTION_CHANGED { ids, count }. An action with run: companion is an intent for the app's companion instead: pressing it hands every selected item (the bar's kind, its id, label and ref) to the companion as ASSISTANT_CONTEXT, asks the action's prompt at once as ASSISTANT_ASK when it has one (with no prompt the person types the question), and clears the selection; the companion then acts with the same declared inputs a button would fire."
+]
+;; @capabilities "multi-select, bulk actions, selection bar, select mode, batch action bar"
+type SelectionAction = { event : string!, label : string, labelKey : MessageKey, icon : string!, variant : "primary" | "secondary" | "ghost" | "danger", minCount : number, maxCount : number, run : "event" | "companion", prompt : string }
+type SelectionContextItem = { kind : string!, id : string!, label : string!, ref : string }
+
+orbital SelectionBarOrbital {
+  entity SelectionBarView [runtime] {
+    id : string!
+    selectedIds : [string] @description "The ids selected, in the order picked." = []
+    labels : [string] @description "Display labels parallel to selectedIds." = []
+    refs : [string] @description "What each selected item is, parallel to selectedIds, handed to the companion with it." = []
+    mode : boolean @description "Select mode is on." = false
+  }
+
+  trait SelectionBar -> @rebindable SelectionBarView [client] {
+    config {
+      actions : [SelectionAction] = []
+        @label "Bulk actions"
+        @description "One button each, labelled by labelKey translated (a message key, qualified at the call site) or else by label as given; minCount defaults to 1 and maxCount 0 means no limit."
+        @tier "domain"
+      kind : string = "item"
+        @label "What it selects"
+        @description "The kind of item selected (path, concept, person…), handed to the companion with each item."
+        @tier "domain"
+      key : string = ""
+        @label "Bar key"
+        @description "Tells this bar's actions from another bar's: sent on SELECTION_ACTION, so a listener acts only on the bar it serves."
+        @tier "domain"
+      slot : slot = floating
+        @label "Where the bar shows"
+        @tier "presentation"
+      countLabel : string = (i18n/t "selected")
+        @label "Count label"
+        @description "Word after the count, as in 3 selected."
+        @tier "presentation"
+      clearLabel : string = (i18n/t "clear")
+        @label "Clear button label"
+        @tier "presentation"
+      barView : render-ui = {
+        type: stack
+        direction: horizontal
+        gap: sm
+        align: center
+        className: "fixed top-0 inset-x-0 z-50 min-h-16 px-4 py-2 bg-card border-b border-border shadow-elevation-popover overflow-x-auto"
+        children: (array/concat [{ type: typography, variant: body, content: (str/concat (array/len @entity.selectedIds) " " @config.countLabel) }] (array/concat (array/map @config.actions (fn a { type: button, variant: @a.variant, icon: @a.icon, label: (if (= (default @a.labelKey "") "") (default @a.label "") (i18n/t @a.labelKey)), disabled: (not (and (>= (array/len @entity.selectedIds) (default @a.minCount 1)) (or (= (default @a.maxCount 0) 0) (<= (array/len @entity.selectedIds) (default @a.maxCount 0))))), action: SELECTION_ACTION_PRESSED, actionPayload: { action: @a.event } })) [{ type: button, variant: ghost, icon: x, label: @config.clearLabel, action: SELECT_CLEAR }]))
+      }
+        @label "Bar view"
+        @tier "internal"
+    }
+    initial: ready
+
+    state ready {
+      INIT -> ready
+        (set @entity.selectedIds [])
+        (set @entity.labels [])
+        (set @entity.refs [])
+        (set @entity.mode false)
+        (render-ui @config.slot null)
+      SELECT_MODE -> ready when ?on
+        (set @entity.mode true)
+      SELECT_MODE -> ready when (not ?on)
+        (set @entity.mode false)
+        (set @entity.selectedIds [])
+        (set @entity.labels [])
+        (set @entity.refs [])
+        (render-ui @config.slot null)
+        (emit SELECTION_CHANGED { ids: [], count: 0 })
+      SELECT_TOGGLE -> ready when (array/includes @entity.selectedIds ?id)
+        (set @entity.labels (array/concat (array/take @entity.labels (array/indexOf @entity.selectedIds ?id)) (array/drop @entity.labels (+ (array/indexOf @entity.selectedIds ?id) 1))))
+        (set @entity.refs (array/concat (array/take @entity.refs (array/indexOf @entity.selectedIds ?id)) (array/drop @entity.refs (+ (array/indexOf @entity.selectedIds ?id) 1))))
+        (set @entity.selectedIds (array/filter @entity.selectedIds (fn i (!= @i ?id))))
+        (if (> (array/len @entity.selectedIds) 0) (render-ui @config.slot @config.barView) (render-ui @config.slot null))
+        (emit SELECTION_CHANGED { ids: @entity.selectedIds, count: (array/len @entity.selectedIds) })
+      SELECT_TOGGLE -> ready when (not (array/includes @entity.selectedIds ?id))
+        (set @entity.selectedIds (array/append @entity.selectedIds ?id))
+        (set @entity.labels (array/append @entity.labels (default ?label ?id)))
+        (set @entity.refs (array/append @entity.refs (default ?ref "")))
+        (render-ui @config.slot @config.barView)
+        (emit SELECTION_CHANGED { ids: @entity.selectedIds, count: (array/len @entity.selectedIds) })
+      SELECT_SET -> ready
+        (set @entity.selectedIds (array/unique ?ids))
+        (set @entity.labels (default ?labels (array/unique ?ids)))
+        (set @entity.refs (default ?refs (array/map (array/unique ?ids) (fn i ""))))
+        (if (> (array/len @entity.selectedIds) 0) (render-ui @config.slot @config.barView) (render-ui @config.slot null))
+        (emit SELECTION_CHANGED { ids: @entity.selectedIds, count: (array/len @entity.selectedIds) })
+      SELECT_CLEAR -> ready
+        (set @entity.selectedIds [])
+        (set @entity.labels [])
+        (set @entity.refs [])
+        (render-ui @config.slot null)
+        (emit SELECTION_CHANGED { ids: [], count: 0 })
+      SELECTION_ACTION_PRESSED -> ready when (array/some @config.actions (fn a (and (= @a.event ?action) (>= (array/len @entity.selectedIds) (default @a.minCount 1)) (or (= (default @a.maxCount 0) 0) (<= (array/len @entity.selectedIds) (default @a.maxCount 0))) (!= (default @a.run "event") "companion"))))
+        (emit SELECTION_ACTION { action: ?action, ids: @entity.selectedIds, labels: @entity.labels, key: @config.key })
+      SELECTION_ACTION_PRESSED -> ready when (array/some @config.actions (fn a (and (= @a.event ?action) (>= (array/len @entity.selectedIds) (default @a.minCount 1)) (or (= (default @a.maxCount 0) 0) (<= (array/len @entity.selectedIds) (default @a.maxCount 0))) (= (default @a.run "event") "companion"))))
+        (let ((a (default (array/find @config.actions (fn x (= @x.event ?action))) { event: "", label: "", icon: "", prompt: "" })) (items (array/map (array/range 0 (array/len @entity.selectedIds) 1) (fn i { kind: @config.kind, id: (default (array/nth @entity.selectedIds @i) ""), label: (default (array/nth @entity.labels @i) ""), ref: (default (array/nth @entity.refs @i) "") })))) (do
+          (emit ASSISTANT_CONTEXT { items: @items, prompt: (default @a.prompt "") })
+          (emit ASSISTANT_OPEN {})
+          (when (!= (default @a.prompt "") "") (emit ASSISTANT_ASK { message: @a.prompt }))))
+        (set @entity.selectedIds [])
+        (set @entity.labels [])
+        (set @entity.refs [])
+        (render-ui @config.slot null)
+        (emit SELECTION_CHANGED { ids: [], count: 0 })
+    }
+
+    emits {
+      SELECTION_ACTION -> external {
+        action : string!
+        ids : [string]!
+        labels : [string]
+        key : string!
+      }
+        @description "A bulk action was pressed: action is the configured action's event string, ids the selected ids."
+        @tier "domain"
+      ASSISTANT_CONTEXT -> external {
+        items : [SelectionContextItem]!
+        prompt : string
+      }
+        @description "A companion action was pressed: the selected items, each with its kind, id, name and ref, go to the companion as the next question's context, with the action's intent prefilled."
+        @tier "domain"
+      ASSISTANT_OPEN -> external { }
+        @description "Opens the companion's panel with the selection handed to it."
+        @tier "internal"
+      ASSISTANT_ASK -> external {
+        message : string!
+      }
+        @description "The companion action's intent, asked at once on the person's behalf right after ASSISTANT_CONTEXT."
+        @tier "domain"
+      SELECTION_CHANGED -> external {
+        ids : [string]!
+        count : number!
+      }
+        @description "The selected set changed."
+        @tier "domain"
+    }
+
+    listens {
+      SELECT_TOGGLE {
+        id : string!
+        label : string
+        ref : string
+      }
+        @description "Add the id to the selection, or remove it when already selected."
+        @synonyms "pick, check, select row"
+      SELECT_SET {
+        ids : [string]!
+        labels : [string]
+        refs : [string]
+      }
+        @description "Replace the selection with these ids."
+        @synonyms "select all"
+      SELECT_CLEAR { }
+        @description "Empty the selection."
+        @synonyms "deselect, clear"
+      SELECT_MODE { on : boolean! }
+        @description "Turn select mode on or off; off clears the selection."
+      SELECTION_ACTION_PRESSED { action : string! }
+        @description "A bar action button was pressed."
+    }
+  }
+
+  page "/selection-bar" as SelectionBarPage -> SelectionBar
+}

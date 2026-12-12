@@ -1,0 +1,312 @@
+{
+ "atom": "agent/atoms/std-agent-session.lolo",
+ "trait": "AgentChatKeeper",
+ "description": "A persona (a concept's originator) is a conversation in the person's one list: started once per subject, reopened after, and every request in it runs under the persona's instructions.",
+ "cases": [
+  {
+   "id": "a new persona chat is created in the list",
+   "now": 1700000000000,
+   "steps": [
+    {
+     "trait": "AgentChatKeeper",
+     "event": "PERSONA_CHAT",
+     "from": "ready",
+     "payload": {
+      "subjectRef": "concept:k1",
+      "title": "Ada Lovelace",
+      "subtitle": "Originator",
+      "avatar": "https://x/ada.png",
+      "greeting": "Hello.",
+      "instructions": "You are Ada Lovelace."
+     },
+     "entity": {
+      "id": "k",
+      "ownerId": "u1"
+     },
+     "identity": {
+      "id": "u1",
+      "role": "learner"
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "effects": [
+       {
+        "type": "fetch"
+       }
+      ]
+     }
+    },
+    {
+     "trait": "AgentChatKeeper",
+     "event": "ChatsForPersona",
+     "payload": {
+      "data": []
+     },
+     "identity": {
+      "id": "u1",
+      "role": "learner"
+     },
+     "expect": {
+      "fired": true,
+      "effects": [
+       {
+        "type": "persist"
+       }
+      ]
+     }
+    },
+    {
+     "trait": "AgentChatKeeper",
+     "event": "PersonaChatStarted",
+     "payload": {
+      "id": "c9",
+      "ownerId": "u1",
+      "title": "Ada Lovelace",
+      "kind": "persona",
+      "subjectRef": "concept:k1",
+      "instructions": "You are Ada Lovelace.",
+      "personaSubtitle": "Originator",
+      "personaAvatar": "https://x/ada.png",
+      "startedAt": "2023-11-14T22:00:00Z",
+      "lastActiveAt": "2023-11-14T22:00:00Z"
+     },
+     "identity": {
+      "id": "u1",
+      "role": "learner"
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "ASSISTANT_REPLY_IN_CHAT",
+        "payload": {
+         "chatId": "c9",
+         "reply": "Hello."
+        }
+       },
+       {
+        "event": "ASSISTANT_CHAT_OPENED",
+        "payload": {
+         "chatId": "c9",
+         "kind": "persona",
+         "title": "Ada Lovelace",
+         "subtitle": "Originator",
+         "avatar": "https://x/ada.png"
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "defaults": [
+    "AgentThread",
+    "AgentConversation"
+   ]
+  },
+  {
+   "id": "an existing persona chat is reopened, not duplicated",
+   "now": 1700000000000,
+   "steps": [
+    {
+     "trait": "AgentChatKeeper",
+     "event": "PERSONA_CHAT",
+     "from": "ready",
+     "payload": {
+      "subjectRef": "concept:k1",
+      "title": "Ada Lovelace",
+      "subtitle": "Originator",
+      "avatar": "https://x/ada.png",
+      "greeting": "Hello.",
+      "instructions": "You are Ada Lovelace."
+     },
+     "entity": {
+      "id": "k",
+      "ownerId": "u1"
+     },
+     "identity": {
+      "id": "u1",
+      "role": "learner"
+     },
+     "expect": {
+      "fired": true
+     }
+    },
+    {
+     "trait": "AgentChatKeeper",
+     "event": "ChatsForPersona",
+     "payload": {
+      "data": [
+       {
+        "id": "c9",
+        "ownerId": "u1",
+        "title": "Ada Lovelace",
+        "kind": "persona",
+        "subjectRef": "concept:k1",
+        "instructions": "You are Ada Lovelace.",
+        "personaSubtitle": "Originator",
+        "personaAvatar": "https://x/ada.png",
+        "startedAt": "2023-11-14T22:00:00Z",
+        "lastActiveAt": "2023-11-14T22:00:00Z"
+       }
+      ]
+     },
+     "identity": {
+      "id": "u1",
+      "role": "learner"
+     },
+     "expect": {
+      "fired": true,
+      "effects": [
+       {
+        "type": "persist"
+       }
+      ],
+      "neverEmits": [
+       "ASSISTANT_REPLY_IN_CHAT"
+      ]
+     }
+    }
+   ],
+   "defaults": [
+    "AgentThread",
+    "AgentConversation"
+   ]
+  },
+  {
+   "id": "control-anonymous-gets-no-persona-chat",
+   "steps": [
+    {
+     "trait": "AgentChatKeeper",
+     "event": "PERSONA_CHAT",
+     "from": "ready",
+     "payload": {
+      "subjectRef": "concept:k1",
+      "title": "Ada",
+      "subtitle": "",
+      "avatar": "",
+      "greeting": "",
+      "instructions": "x"
+     },
+     "entity": {
+      "id": "k",
+      "ownerId": ""
+     },
+     "identity": {
+      "id": "anon",
+      "role": "anonymous"
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "AgentChatsLoadFailed"
+       }
+      ],
+      "neverEmits": [
+       "ASSISTANT_CHAT_OPENED"
+      ]
+     }
+    }
+   ],
+   "defaults": [
+    "AgentThread",
+    "AgentConversation"
+   ]
+  },
+  {
+   "id": "a message in a persona chat carries its instructions",
+   "now": 1700000000000,
+   "steps": [
+    {
+     "trait": "AgentChatKeeper",
+     "event": "SEND",
+     "from": "ready",
+     "payload": {
+      "message": "Why the engine?",
+      "page": ""
+     },
+     "entity": {
+      "id": "k",
+      "ownerId": "u1"
+     },
+     "identity": {
+      "id": "u1",
+      "role": "learner"
+     },
+     "expect": {
+      "fired": true
+     }
+    },
+    {
+     "trait": "AgentChatKeeper",
+     "event": "ChatsForSend",
+     "payload": {
+      "data": [
+       {
+        "id": "c9",
+        "ownerId": "u1",
+        "title": "Ada Lovelace",
+        "kind": "persona",
+        "subjectRef": "concept:k1",
+        "instructions": "You are Ada Lovelace.",
+        "personaSubtitle": "Originator",
+        "personaAvatar": "https://x/ada.png",
+        "startedAt": "2023-11-14T22:00:00Z",
+        "lastActiveAt": "2023-11-14T22:00:00Z"
+       }
+      ]
+     },
+     "identity": {
+      "id": "u1",
+      "role": "learner"
+     },
+     "expect": {
+      "fired": true,
+      "entity": {
+       "pendingInstructions": "You are Ada Lovelace."
+      }
+     }
+    },
+    {
+     "trait": "AgentChatKeeper",
+     "event": "ChatReadyForSend",
+     "payload": {
+      "id": "c9",
+      "ownerId": "u1",
+      "title": "Ada Lovelace",
+      "kind": "persona",
+      "subjectRef": "concept:k1",
+      "instructions": "You are Ada Lovelace.",
+      "personaSubtitle": "Originator",
+      "personaAvatar": "https://x/ada.png",
+      "startedAt": "2023-11-14T22:00:00Z",
+      "lastActiveAt": "2023-11-14T22:00:00Z"
+     },
+     "identity": {
+      "id": "u1",
+      "role": "learner"
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "ASSISTANT_SEND_IN_CHAT",
+        "payload": {
+         "chatId": "c9",
+         "message": "Why the engine?",
+         "page": "",
+         "instructions": "You are Ada Lovelace."
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "defaults": [
+    "AgentThread",
+    "AgentConversation"
+   ]
+  }
+ ]
+}

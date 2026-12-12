@@ -1,0 +1,88 @@
+{
+ "atom": "ui/core/atoms/std-undo-toast.lolo",
+ "trait": "UndoToast",
+ "note": "Time-limited undo for a reversible action; a stale timer never closes a newer offer.",
+ "cases": [
+  {
+   "id": "an offer opens the toast",
+   "steps": [
+    {
+     "trait": "UndoToast",
+     "event": "UNDO_OFFER",
+     "from": "closed",
+     "payload": { "token": "t1", "message": "Deleted 2 rows" },
+     "entity": { "id": "u", "token": "", "message": "", "open": false },
+     "expect": { "fired": true, "state": "offered" }
+    }
+   ]
+  },
+  {
+   "id": "pressing undo emits UNDO with the token",
+   "steps": [
+    {
+     "trait": "UndoToast",
+     "event": "UNDO_PRESSED",
+     "from": "offered",
+     "payload": {},
+     "entity": { "id": "u", "token": "t1", "message": "Deleted 2 rows", "open": true },
+     "expect": {
+      "fired": true,
+      "state": "closed",
+      "emits": [ { "event": "UNDO", "payload": { "token": "t1" } } ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "dismissing emits UNDO_EXPIRED with the token",
+   "steps": [
+    {
+     "trait": "UndoToast",
+     "event": "UNDO_DISMISSED",
+     "from": "offered",
+     "payload": {},
+     "entity": { "id": "u", "token": "t1", "message": "Deleted 2 rows", "open": true },
+     "expect": {
+      "fired": true,
+      "state": "closed",
+      "emits": [ { "event": "UNDO_EXPIRED", "payload": { "token": "t1" } } ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "the timer of the current token expires the offer",
+   "steps": [
+    {
+     "trait": "UndoToast",
+     "event": "UNDO_TIMER_ELAPSED",
+     "from": "offered",
+     "payload": { "key": "t1", "waitedMs": 8000 },
+     "entity": { "id": "u", "token": "t1", "message": "Deleted 2 rows", "open": true },
+     "expect": {
+      "fired": true,
+      "state": "closed",
+      "emits": [ { "event": "UNDO_EXPIRED", "payload": { "token": "t1" } } ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: the timer of an older token does not close a newer offer",
+   "steps": [
+    {
+     "trait": "UndoToast",
+     "event": "UNDO_TIMER_ELAPSED",
+     "from": "offered",
+     "payload": { "key": "t1", "waitedMs": 8000 },
+     "entity": { "id": "u", "token": "t2", "message": "Archived", "open": true },
+     "expect": {
+      "fired": true,
+      "state": "offered",
+      "neverEmits": ["UNDO_EXPIRED"]
+     }
+    }
+   ]
+  }
+ ]
+}

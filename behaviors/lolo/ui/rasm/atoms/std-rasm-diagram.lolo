@@ -57,7 +57,8 @@ orbital RasmDiagramOrbital {
     live : boolean @description "A graph arrived as data (DIAGRAM_GRAPH) and replaces the declared boxes and arrows." = false
     liveNodes : [DiagramNode] @description "The boxes DIAGRAM_GRAPH handed over." = []
     liveEdges : [DiagramEdge] @description "The arrows DIAGRAM_GRAPH handed over." = []
-    liveSteps : [[string]] @description "With a live graph, the ids DIAGRAM_LIGHT lit, as one step." = []
+    liveSteps : [[string]] @description "The ids the last DIAGRAM_LIGHT lit, as one step (a live graph clears them)." = []
+    lit : boolean @description "A DIAGRAM_LIGHT named this diagram, so its lit ids come from that light, not from the steps knob, live graph or not." = false
     graphs : number @description "Counts the graphs that arrived as data." = 0
     mark : string @description "The part of a measuring label's id after the diagram's own: it changes with every graph that arrives as data and with every theme change after the first layout, so each graph's labels are measured afresh even when a name was measured before." = "-m"
   }
@@ -132,6 +133,7 @@ orbital RasmDiagramOrbital {
       DIAGRAM_GRAPH -> measuring when (!= ?id @config.id)
       DIAGRAM_LIGHT -> measuring when (= ?id @config.id)
         (set @entity.liveSteps [?ids])
+        (set @entity.lit true)
         (set @entity.playMs (time/epoch-ms @now))
         (set @entity.paints (+ @entity.paints 1))
         (emit DIAGRAM_PAINT { n: @entity.paints })
@@ -182,6 +184,7 @@ orbital RasmDiagramOrbital {
       DIAGRAM_GRAPH -> laying when (!= ?id @config.id)
       DIAGRAM_LIGHT -> laying when (= ?id @config.id)
         (set @entity.liveSteps [?ids])
+        (set @entity.lit true)
         (set @entity.playMs (time/epoch-ms @now))
       DIAGRAM_LIGHT -> laying when (!= ?id @config.id)
     }
@@ -245,7 +248,7 @@ orbital RasmDiagramOrbital {
                   (ox (+ (if @config.pan @entity.panX 0) (+ @r.x (/ (- @r.w (* @lw @s)) 2))))
                   (oy (+ (if @config.pan @entity.panY 0) (+ @r.y (if (> @r.h 0) (/ (- @r.h (* @lh @s)) 2) 0))))
                   (rtl (= @entity.direction "rtl"))
-                  (dur (* @config.stepMs (+ (array/len (if @entity.live @entity.liveSteps @config.steps)) 1)))
+                  (dur (* @config.stepMs (+ (array/len (if (or @entity.live @entity.lit) @entity.liveSteps @config.steps)) 1)))
                   (lit (and (> @entity.playMs 0) (not @entity.reduced)))
                   (done (and (> @entity.playMs 0) @entity.reduced))
                   (nlit (default (object/get @entity.looks "diagram/node/lit" null) (object/get @entity.looks "machine/state/active" null)))
@@ -264,7 +267,7 @@ orbital RasmDiagramOrbital {
                 (array/flatten (array/map (array/filter @entity.nodes (fn n (array/some (if @entity.live @entity.liveNodes @config.nodes) (fn c (= @c.id @n.id))))) (fn n
                   (let ((cfg (array/find (if @entity.live @entity.liveNodes @config.nodes) (fn c (= @c.id @n.id)))))
                     (let ((look (default (object/get @entity.looks (str/concat "diagram/node/" (default @cfg.kind "idle")) null) (default (object/get @entity.looks "diagram/node/idle" null) (object/get @entity.looks "machine/state/idle" null))))
-                          (k (array/findIndex (if @entity.live @entity.liveSteps @config.steps) (fn st (array/includes @st @n.id))))
+                          (k (array/findIndex (if (or @entity.live @entity.lit) @entity.liveSteps @config.steps) (fn st (array/includes @st @n.id))))
                           (nx (if @rtl (- @lw (+ @n.x @n.width)) @n.x))
                           (hasNote (!= @cfg.note null)))
                       (let ((tx (+ @ox (* @s (+ @nx (/ @n.width 2)))))
@@ -279,7 +282,7 @@ orbital RasmDiagramOrbital {
               nodes: (let ((g { type: draw-group, id: (str/concat @config.id "-g"), position: { x: (if @config.pan (- @ox @r.x) @ox), y: (if @config.pan (- @oy @r.y) @oy), z: @config.z }, scale: @s, items: (array/concat
                 (array/flatten (array/map @entity.edges (fn e
                   (let ((pts (array/map @e.points (fn p { x: (if @rtl (- @lw @p.x) @p.x), y: @p.y })))
-                        (k (array/findIndex (if @entity.live @entity.liveSteps @config.steps) (fn st (array/includes @st @e.id)))))
+                        (k (array/findIndex (if (or @entity.live @entity.lit) @entity.liveSteps @config.steps) (fn st (array/includes @st @e.id)))))
                     (let ((d (str/concat "M" (str/join (array/map @pts (fn p (str/concat @p.x " " @p.y))) " L")))
                           (last (array/nth @pts (- (array/len @pts) 1)))
                           (prev (array/nth @pts (- (array/len @pts) 2)))
@@ -304,7 +307,7 @@ orbital RasmDiagramOrbital {
                 (array/flatten (array/map (array/filter @entity.nodes (fn n (array/some (if @entity.live @entity.liveNodes @config.nodes) (fn c (= @c.id @n.id))))) (fn n
                   (let ((cfg (array/find (if @entity.live @entity.liveNodes @config.nodes) (fn c (= @c.id @n.id)))))
                     (let ((look (default (object/get @entity.looks (str/concat "diagram/node/" (default @cfg.kind "idle")) null) (default (object/get @entity.looks "diagram/node/idle" null) (object/get @entity.looks "machine/state/idle" null))))
-                          (k (array/findIndex (if @entity.live @entity.liveSteps @config.steps) (fn st (array/includes @st @n.id))))
+                          (k (array/findIndex (if (or @entity.live @entity.lit) @entity.liveSteps @config.steps) (fn st (array/includes @st @n.id))))
                           (nx (if @rtl (- @lw (+ @n.x @n.width)) @n.x)))
                       (array/concat
                         [{ type: draw-shape, id: (str/concat @config.id "-n-" @n.id), shape: "rect", anchor: "top-left", position: { x: @nx, y: @n.y, z: (+ @config.z 1) }, width: @n.width, height: @n.height, fill: @look.fill, stroke: @look.stroke, strokeWidth: @look.strokeWidth, corners: @look.corners, shadow: @look.shadow, opacity: 1, hit: false }]
@@ -703,6 +706,7 @@ orbital RasmDiagramOrbital {
       DIAGRAM_GRAPH -> showing when (!= ?id @config.id)
       DIAGRAM_LIGHT -> showing when (= ?id @config.id)
         (set @entity.liveSteps [?ids])
+        (set @entity.lit true)
         (set @entity.playMs (time/epoch-ms @now))
         (set @entity.paints (+ @entity.paints 1))
         (emit DIAGRAM_PAINT { n: @entity.paints })

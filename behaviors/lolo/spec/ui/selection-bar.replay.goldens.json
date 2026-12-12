@@ -1,0 +1,532 @@
+{
+  "atom": "ui/core/atoms/std-selection-bar.lolo",
+  "trait": "SelectionBar",
+  "note": "Generic multi-select set plus a bulk-action bar; an action outside its count range is refused.",
+  "cases": [
+    {
+      "id": "toggle adds an id and announces the change",
+      "steps": [
+        {
+          "trait": "SelectionBar",
+          "event": "SELECT_TOGGLE",
+          "from": "ready",
+          "payload": {
+            "id": "b",
+            "label": "Bee"
+          },
+          "entity": {
+            "id": "s",
+            "selectedIds": [
+              "a"
+            ],
+            "labels": [
+              "Ant"
+            ],
+            "mode": true
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "SELECTION_CHANGED",
+                "payload": {
+                  "ids": [
+                    "a",
+                    "b"
+                  ],
+                  "count": 2
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "the bar key travels with its action",
+      "config": {
+        "actions": [
+          {
+            "event": "DELETE_ROWS",
+            "label": "Delete",
+            "icon": "trash",
+            "variant": "danger"
+          },
+          {
+            "event": "RENAME_ROW",
+            "label": "Rename",
+            "icon": "edit",
+            "variant": "secondary",
+            "maxCount": 1
+          }
+        ],
+        "key": "PathOrganize"
+      },
+      "steps": [
+        {
+          "trait": "SelectionBar",
+          "event": "SELECTION_ACTION_PRESSED",
+          "from": "ready",
+          "payload": {
+            "action": "DELETE_ROWS"
+          },
+          "entity": {
+            "id": "s",
+            "selectedIds": [
+              "a",
+              "b"
+            ],
+            "labels": [
+              "Ant",
+              "Bee"
+            ],
+            "mode": true
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "SELECTION_ACTION",
+                "payload": {
+                  "action": "DELETE_ROWS",
+                  "ids": [
+                    "a",
+                    "b"
+                  ],
+                  "labels": [
+                    "Ant",
+                    "Bee"
+                  ],
+                  "key": "PathOrganize"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "toggle of a selected id removes it",
+      "steps": [
+        {
+          "trait": "SelectionBar",
+          "event": "SELECT_TOGGLE",
+          "from": "ready",
+          "payload": {
+            "id": "a"
+          },
+          "entity": {
+            "id": "s",
+            "selectedIds": [
+              "a",
+              "b"
+            ],
+            "labels": [
+              "Ant",
+              "Bee"
+            ],
+            "mode": true
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "SELECTION_CHANGED",
+                "payload": {
+                  "ids": [
+                    "b"
+                  ],
+                  "count": 1
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "clear empties the set",
+      "steps": [
+        {
+          "trait": "SelectionBar",
+          "event": "SELECT_CLEAR",
+          "from": "ready",
+          "payload": {},
+          "entity": {
+            "id": "s",
+            "selectedIds": [
+              "a",
+              "b"
+            ],
+            "labels": [
+              "Ant",
+              "Bee"
+            ],
+            "mode": true
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "SELECTION_CHANGED",
+                "payload": {
+                  "ids": [],
+                  "count": 0
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "an action inside its range emits SELECTION_ACTION with the ids",
+      "config": {
+        "actions": [
+          {
+            "event": "DELETE_ROWS",
+            "label": "Delete",
+            "icon": "trash",
+            "variant": "danger"
+          },
+          {
+            "event": "RENAME_ROW",
+            "label": "Rename",
+            "icon": "edit",
+            "variant": "secondary",
+            "maxCount": 1
+          }
+        ]
+      },
+      "steps": [
+        {
+          "trait": "SelectionBar",
+          "event": "SELECTION_ACTION_PRESSED",
+          "from": "ready",
+          "payload": {
+            "action": "DELETE_ROWS"
+          },
+          "entity": {
+            "id": "s",
+            "selectedIds": [
+              "a",
+              "b"
+            ],
+            "labels": [
+              "Ant",
+              "Bee"
+            ],
+            "mode": true
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "SELECTION_ACTION",
+                "payload": {
+                  "action": "DELETE_ROWS",
+                  "ids": [
+                    "a",
+                    "b"
+                  ],
+                  "labels": [
+                    "Ant",
+                    "Bee"
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: an action pressed outside its maxCount is refused",
+      "config": {
+        "actions": [
+          {
+            "event": "DELETE_ROWS",
+            "label": "Delete",
+            "icon": "trash",
+            "variant": "danger"
+          },
+          {
+            "event": "RENAME_ROW",
+            "label": "Rename",
+            "icon": "edit",
+            "variant": "secondary",
+            "maxCount": 1
+          }
+        ]
+      },
+      "steps": [
+        {
+          "trait": "SelectionBar",
+          "event": "SELECTION_ACTION_PRESSED",
+          "from": "ready",
+          "payload": {
+            "action": "RENAME_ROW"
+          },
+          "entity": {
+            "id": "s",
+            "selectedIds": [
+              "a",
+              "b"
+            ],
+            "labels": [
+              "Ant",
+              "Bee"
+            ],
+            "mode": true
+          },
+          "expect": {
+            "fired": false,
+            "state": "ready",
+            "neverEmits": [
+              "SELECTION_ACTION"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a companion action hands the selection and asks its intent",
+      "config": {
+        "kind": "concept",
+        "actions": [
+          {
+            "event": "MERGE",
+            "label": "Merge",
+            "icon": "merge",
+            "variant": "primary",
+            "minCount": 2,
+            "run": "companion",
+            "prompt": "Merge these concepts into one."
+          },
+          {
+            "event": "ASK",
+            "label": "Ask",
+            "icon": "sparkles",
+            "variant": "secondary",
+            "run": "companion"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "trait": "SelectionBar",
+          "event": "SELECTION_ACTION_PRESSED",
+          "from": "ready",
+          "payload": {
+            "action": "MERGE"
+          },
+          "entity": {
+            "id": "s",
+            "selectedIds": [
+              "g1:n1",
+              "g2:n7"
+            ],
+            "labels": [
+              "Ownership",
+              "Borrowing"
+            ],
+            "refs": [
+              "graphId=g1 nodeId=n1",
+              "graphId=g2 nodeId=n7"
+            ],
+            "mode": true
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "ASSISTANT_CONTEXT",
+                "payload": {
+                  "items": [
+                    {
+                      "kind": "concept",
+                      "id": "g1:n1",
+                      "label": "Ownership",
+                      "ref": "graphId=g1 nodeId=n1"
+                    },
+                    {
+                      "kind": "concept",
+                      "id": "g2:n7",
+                      "label": "Borrowing",
+                      "ref": "graphId=g2 nodeId=n7"
+                    }
+                  ],
+                  "prompt": "Merge these concepts into one."
+                }
+              },
+              {
+                "event": "ASSISTANT_OPEN",
+                "payload": {}
+              },
+              {
+                "event": "ASSISTANT_ASK",
+                "payload": {
+                  "message": "Merge these concepts into one."
+                }
+              }
+            ],
+            "neverEmits": [
+              "SELECTION_ACTION"
+            ],
+            "entity": {
+              "selectedIds": [],
+              "refs": []
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: a companion action without a prompt hands the selection and asks nothing",
+      "config": {
+        "kind": "concept",
+        "actions": [
+          {
+            "event": "MERGE",
+            "label": "Merge",
+            "icon": "merge",
+            "variant": "primary",
+            "minCount": 2,
+            "run": "companion",
+            "prompt": "Merge these concepts into one."
+          },
+          {
+            "event": "ASK",
+            "label": "Ask",
+            "icon": "sparkles",
+            "variant": "secondary",
+            "run": "companion"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "trait": "SelectionBar",
+          "event": "SELECTION_ACTION_PRESSED",
+          "from": "ready",
+          "payload": {
+            "action": "ASK"
+          },
+          "entity": {
+            "id": "s",
+            "selectedIds": [
+              "g1:n1",
+              "g2:n7"
+            ],
+            "labels": [
+              "Ownership",
+              "Borrowing"
+            ],
+            "refs": [
+              "graphId=g1 nodeId=n1",
+              "graphId=g2 nodeId=n7"
+            ],
+            "mode": true
+          },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [
+              {
+                "event": "ASSISTANT_CONTEXT",
+                "payload": {
+                  "items": [
+                    {
+                      "kind": "concept",
+                      "id": "g1:n1",
+                      "label": "Ownership",
+                      "ref": "graphId=g1 nodeId=n1"
+                    },
+                    {
+                      "kind": "concept",
+                      "id": "g2:n7",
+                      "label": "Borrowing",
+                      "ref": "graphId=g2 nodeId=n7"
+                    }
+                  ],
+                  "prompt": ""
+                }
+              },
+              {
+                "event": "ASSISTANT_OPEN",
+                "payload": {}
+              }
+            ],
+            "neverEmits": [
+              "ASSISTANT_ASK",
+              "SELECTION_ACTION"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "toggle keeps each item's ref beside its id",
+      "config": {
+        "kind": "concept",
+        "actions": [
+          {
+            "event": "MERGE",
+            "label": "Merge",
+            "icon": "merge",
+            "variant": "primary",
+            "minCount": 2,
+            "run": "companion",
+            "prompt": "Merge these concepts into one."
+          },
+          {
+            "event": "ASK",
+            "label": "Ask",
+            "icon": "sparkles",
+            "variant": "secondary",
+            "run": "companion"
+          }
+        ]
+      },
+      "steps": [
+        {
+          "trait": "SelectionBar",
+          "event": "SELECT_TOGGLE",
+          "from": "ready",
+          "payload": {
+            "id": "g1:n1",
+            "label": "Ownership",
+            "ref": "graphId=g1 nodeId=n1"
+          },
+          "entity": {
+            "id": "s",
+            "selectedIds": [],
+            "labels": [],
+            "refs": [],
+            "mode": true
+          },
+          "expect": {
+            "fired": true,
+            "entity": {
+              "selectedIds": [
+                "g1:n1"
+              ],
+              "labels": [
+                "Ownership"
+              ],
+              "refs": [
+                "graphId=g1 nodeId=n1"
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

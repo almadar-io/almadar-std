@@ -13,6 +13,8 @@ type AgentToolScope = {
   traits : [string]
   events : [string]
   entities : [string]
+  confirmEvents : [string]
+  tiers : [string]
 }
 type AgentToolField = {
   name : string!
@@ -130,6 +132,7 @@ type AgentReflectedInput = {
   event : string!
   address : string!
   description : string
+  tier : string
   parameters : LlmSchema!
   payloadSchema : [AgentReflectedField]
 }
@@ -360,7 +363,7 @@ orbital AgentToolLoopOrbital {
             (array/map (array/take (array/drop @mine @i) 1) (fn t
               (let ((r : [AgentToolListed] (if (object/has @t scope)
                 (array/concat
-                  (array/map (array/filter @payload.value.inputs (fn y (and (or (not (object/has @t orbitals)) (array/includes (object/get @t orbitals []) @y.orbital)) (or (not (object/has @t traits)) (array/includes (object/get @t traits []) @y.trait)) (or (not (object/has @t events)) (array/includes (object/get @t events []) @y.event))))) (fn x { tool: @x.address, kind: input, description: (default @x.description @x.event) }))
+                  (array/map (array/filter @payload.value.inputs (fn y (and (or (not (object/has @t orbitals)) (array/includes (object/get @t orbitals []) @y.orbital)) (or (not (object/has @t traits)) (array/includes (object/get @t traits []) @y.trait)) (or (not (object/has @t events)) (array/includes (object/get @t events []) @y.event)) (or (not (object/has @t tiers)) (array/includes (object/get @t tiers []) (default @y.tier "")))))) (fn x { tool: @x.address, kind: input, description: (default @x.description @x.event) }))
                   (array/map (array/filter @payload.value.entities (fn e (or (not (object/has @t entities)) (array/includes (object/get @t entities []) @e)))) (fn e { tool: @e, kind: read, description: (str/concat "Read the " @e " rows you may see") })))
                 (if (object/has @t read)
                   (let ((rd : AgentToolRead @t)) [{ tool: @rd.read, kind: read, description: (str/concat "Read the " @rd.read " rows you may see") }])
@@ -479,8 +482,8 @@ orbital AgentToolLoopOrbital {
             (array/map (array/take (array/drop @entity.turnTools @i) 1) (fn t
               (let ((r : [AgentToolBinding] (if (object/has @t scope)
                 (array/concat
-                  (array/map (array/filter @payload.value.inputs (fn y (and (or (not (object/has @t orbitals)) (array/includes (object/get @t orbitals []) @y.orbital)) (or (not (object/has @t traits)) (array/includes (object/get @t traits []) @y.trait)) (or (not (object/has @t events)) (array/includes (object/get @t events []) @y.event))))) (fn x
-                    { name: (str/concat @x.event "_" (+ (array/findIndex @payload.value.inputs (fn z (= @z.address @x.address))) 1)), description: (str/concat (default @x.description @x.event) " (" @x.orbital " → " @x.trait ")"), parameters: (if (= (array/len (array/map (array/filter (default @x.payloadSchema []) (fn f (= @f.type "CallKey"))) (fn f @f.name))) 0) @x.parameters (object/merge @x.parameters { properties: (object/omit (default @x.parameters.properties {}) (array/map (array/filter (default @x.payloadSchema []) (fn f (= @f.type "CallKey"))) (fn f @f.name))), required: (array/filter (default @x.parameters.required []) (fn q (not (array/includes (array/map (array/filter (default @x.payloadSchema []) (fn f (= @f.type "CallKey"))) (fn f @f.name)) @q)))) })), keyFields: (array/map (array/filter (default @x.payloadSchema []) (fn f (= @f.type "CallKey"))) (fn f @f.name)), label: @x.address, kind: input, address: @x.address, readAny: false, contracted: false, fireAndForget: (object/get @t fireAndForget false) }))
+                  (array/map (array/filter @payload.value.inputs (fn y (and (or (not (object/has @t orbitals)) (array/includes (object/get @t orbitals []) @y.orbital)) (or (not (object/has @t traits)) (array/includes (object/get @t traits []) @y.trait)) (or (not (object/has @t events)) (array/includes (object/get @t events []) @y.event)) (or (not (object/has @t tiers)) (array/includes (object/get @t tiers []) (default @y.tier "")))))) (fn x
+                    { name: (str/concat @x.event "_" (+ (array/findIndex @payload.value.inputs (fn z (= @z.address @x.address))) 1)), description: (str/concat (default @x.description @x.event) " (" @x.orbital " → " @x.trait ")"), parameters: (if (= (array/len (array/map (array/filter (default @x.payloadSchema []) (fn f (= @f.type "CallKey"))) (fn f @f.name))) 0) @x.parameters (object/merge @x.parameters { properties: (object/omit (default @x.parameters.properties {}) (array/map (array/filter (default @x.payloadSchema []) (fn f (= @f.type "CallKey"))) (fn f @f.name))), required: (array/filter (default @x.parameters.required []) (fn q (not (array/includes (array/map (array/filter (default @x.payloadSchema []) (fn f (= @f.type "CallKey"))) (fn f @f.name)) @q)))) })), keyFields: (array/map (array/filter (default @x.payloadSchema []) (fn f (= @f.type "CallKey"))) (fn f @f.name)), label: @x.address, kind: input, address: @x.address, readAny: false, contracted: false, fireAndForget: (object/get @t fireAndForget false), confirm: (array/includes (object/get @t confirmEvents []) @x.event) }))
                   (if (object/has @t entities)
                     (array/map (array/filter @payload.value.entities (fn e (array/includes (object/get @t entities []) @e))) (fn e { name: (str/concat "read__" @e), description: (str/concat "Read the " @e " rows you may see"), parameters: { type: "object", properties: {} }, label: @e, kind: read, entity: @e, readAny: false, contracted: false, fireAndForget: false, fields: [], projected: false }))
                     (if (> (array/len @payload.value.entities) 0)

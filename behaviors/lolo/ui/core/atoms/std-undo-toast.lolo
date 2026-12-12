@@ -1,0 +1,129 @@
+app std-undo-toast [
+  version: "1.0.0",
+  locales: [en, ar, sl],
+  description: "std-undo-toast — time-limited undo for a reversible action. UNDO_OFFER { token, message } shows a toast with an Undo button and arms a timer of `seconds`; a newer offer replaces the older one. Undo emits UNDO { token }; dismissing the toast or the timer running out emits UNDO_EXPIRED { token }. The timer is keyed by token, so an older token's timer never closes a newer offer."
+]
+;; @capabilities "undo toast, time-limited undo, reversible action, undo snackbar"
+uses Delay from "std/behaviors/std-delay"
+
+orbital UndoToastOrbital {
+  entity UndoToastView [runtime] {
+    id : string!
+    token : string @description "The token of the offer on show; empty when none." = ""
+    message : string @description "The line the toast shows." = ""
+    open : boolean @description "A toast is on show." = false
+  }
+
+  trait UndoTimer = Delay.traits.Delay {
+    listens {
+      UndoToast.UNDO_TIMER_START -> START
+      UndoToast.UNDO_TIMER_CANCEL -> CANCEL
+    }
+  }
+
+  trait UndoToast -> @rebindable UndoToastView [client] {
+    config {
+      undoLabel : string = (i18n/t "undo")
+        @label "Undo button label"
+        @tier "presentation"
+      seconds : number = 8
+        @label "Seconds to undo"
+        @description "How long the offer stays before it expires."
+        @tier "policy"
+      slot : slot = toast
+        @label "Where the toast shows"
+        @tier "presentation"
+      toastView : render-ui = {
+        type: notification
+        variant: info
+        message: @entity.message
+        actionLabel: @config.undoLabel
+        actionEvent: UNDO_PRESSED
+        dismissEvent: UNDO_DISMISSED
+        dismissible: true
+        duration: 0
+      }
+        @label "Toast view"
+        @tier "internal"
+    }
+    initial: closed
+
+    state closed {
+      INIT -> closed
+        (render-ui @config.slot null)
+      UNDO_OFFER -> offered
+        (set @entity.token ?token)
+        (set @entity.message ?message)
+        (set @entity.open true)
+        (render-ui @config.slot @config.toastView)
+        (emit UNDO_TIMER_START { key: ?token, delayMs: (* @config.seconds 1000) })
+      UNDO_TIMER_ELAPSED -> closed
+    }
+
+    state offered {
+      INIT -> closed
+        (set @entity.open false)
+        (render-ui @config.slot null)
+      UNDO_OFFER -> offered
+        (emit UNDO_TIMER_CANCEL { key: @entity.token })
+        (set @entity.token ?token)
+        (set @entity.message ?message)
+        (render-ui @config.slot @config.toastView)
+        (emit UNDO_TIMER_START { key: ?token, delayMs: (* @config.seconds 1000) })
+      UNDO_PRESSED -> closed
+        (emit UNDO_TIMER_CANCEL { key: @entity.token })
+        (emit UNDO { token: @entity.token })
+        (set @entity.open false)
+        (render-ui @config.slot null)
+      UNDO_DISMISSED -> closed
+        (emit UNDO_TIMER_CANCEL { key: @entity.token })
+        (emit UNDO_EXPIRED { token: @entity.token })
+        (set @entity.open false)
+        (render-ui @config.slot null)
+      UNDO_TIMER_ELAPSED -> closed when (= ?key @entity.token)
+        (emit UNDO_EXPIRED { token: @entity.token })
+        (set @entity.open false)
+        (render-ui @config.slot null)
+      UNDO_TIMER_ELAPSED -> offered when (!= ?key @entity.token)
+    }
+
+    emits {
+      UNDO -> external { token : string! }
+        @description "The user pressed Undo; the owner of the reversible action reverts it."
+        @tier "domain"
+      UNDO_EXPIRED -> external { token : string! }
+        @description "The offer ended without an undo (dismissed or timed out); the action stands."
+        @tier "domain"
+      UNDO_TIMER_START -> internal {
+        key : string!
+        delayMs : number!
+      }
+        @description "Arm the expiry timer for this token."
+        @tier "internal"
+      UNDO_TIMER_CANCEL -> internal { key : string! }
+        @description "Disarm the expiry timer of this token."
+        @tier "internal"
+    }
+
+    listens {
+      UndoTimer.ELAPSED -> UNDO_TIMER_ELAPSED
+      UNDO_OFFER {
+        token : string!
+        message : string!
+      }
+        @description "Offer an undo for a reversible action; replaces any offer on show."
+        @synonyms "offer undo, show undo, snackbar"
+      UNDO_PRESSED { }
+        @description "The Undo button was pressed."
+      UNDO_TIMER_ELAPSED {
+        key : string
+        waitedMs : number
+      }
+        @description "The expiry timer of a token ran out."
+      UNDO_DISMISSED { }
+        @description "The toast was dismissed."
+    }
+  }
+
+  page "/undo-toast" as UndoToastPage -> UndoTimer, UndoToast
+}
