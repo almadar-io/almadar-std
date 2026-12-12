@@ -1069,6 +1069,28 @@ orbital ShareLinkReviewOrbital {
     }
   }
 
+  entity ReviewPin [persistent: review_pins] {
+    @create none "Pins are written by the share-link server steps (ReviewLinkPins), never by a viewer."
+    @update none "Pins are written by the share-link server steps (ReviewLinkPins), never by a viewer."
+    @read server "Pins are read only by server steps that resolved a link's token or by the client desk's server trait; no visitor lists them."
+    id : string!
+    subject : string! @description "What the pin is about, as REVIEW_OPEN named it (for example a behavior and its version)." @synonyms "review subject, prototype, version" @mock "Dashboard redesign v3, Onboarding flow v2, Pricing page v5, Mobile checkout v1"
+    route : string! @description "The route of the reviewed view the pin was left on." @synonyms "page, screen, path" = ""
+    x : number! @description "Horizontal position of the pin, as a percentage of the view's width." = 0
+    y : number! @description "Vertical position of the pin, as a percentage of the view's height." = 0
+    kind : "feedback" | "question"! @description "Whether the pin is feedback or a question." @synonyms "type, category" = feedback
+    body : string! @description "The text the reviewer wrote." @synonyms "comment, text, message" = ""
+    authorId : string! @description "Who wrote it: the signed-in viewer's id, or for a link holder the id of the link's token." @synonyms "author, reviewer, user id" = ""
+    authorKind : "user" | "link"! @description "Which kind of author wrote it: a signed-in viewer, or a link holder with no account (typed name and the id of the link's token)." @synonyms "author type, reviewer kind" = user
+    tokenId : string @description "For a link holder, the id of the link's token (its SHA-256); empty for a signed-in viewer." = ""
+    timeSec : number @description "For a pin on a video, the second it was left at; 0 on an image." @synonyms "timestamp, video time" = 0
+    resolvedBy : string @description "The name of whoever resolved the pin; empty while it is open." @synonyms "resolver" = ""
+    authorName : string! @description "The author's display name." @synonyms "author name, reviewer name" = ""
+    status : "open" | "resolved"! @description "Whether the pin still needs an answer." @synonyms "state, resolved" = open
+    parentId : string! @description "The pin a reply answers; empty on a pin itself." @synonyms "thread, reply to" = ""
+    createdAt : string! @description "When it was written." = ""
+  }
+
   entity ColleagueRun [runtime] {
     id : string!
     email : string @description "The colleague's e-mail of the invitation in flight." = ""
@@ -1508,7 +1530,7 @@ orbital ShareLinkReviewOrbital {
   }
 
   ;; One pin model: the link holder's pins are std-review-pins ReviewPin rows (author kind link: typed name and token id).
-  trait LinkPins = Pins.traits.ReviewLinkPins {
+  trait LinkPins = Pins.traits.ReviewLinkPins -> ReviewPin {
     listens {
       ReviewLinkGuest.LINK_PINS_ASK -> LINK_PINS_ASK
       ReviewLinkGuest.LINK_PIN_ADD -> LINK_PIN_ADD

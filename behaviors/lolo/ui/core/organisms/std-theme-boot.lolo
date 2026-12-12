@@ -39,6 +39,7 @@ type TokMotionIntents = { enter : TokMotionIntentsEnter?, exit : TokMotionIntent
 type TokMotionShapes = { modalEnter : string?, modalExit : string?, popoverEnter : string?, popoverExit : string?, toastEnter : string?, toastExit : string?, pageEnter : string?, enterRise : string?, enterScale : string?, enterSlide : string? }
 type TokMotionEntry = { default : string?, stagger : string? }
 type TokMotion = { durations : TokMotionDurations?, easings : TokMotionEasings?, intents : TokMotionIntents?, shapes : TokMotionShapes?, entry : TokMotionEntry?, busyDelay : string?, awaitingSkeleton : boolean? }
+type TokInteraction = { hoverScale : string?, hoverTranslateX : string?, hoverTranslateY : string?, activeScale : string?, activeTranslateY : string?, focusRingWidth : string?, focusRingOffset : string?, focusRingColor : string?, iconColor : string? }
 type TokIconography = { family : string?, strokeWidth : string?, defaultSize : string? }
 type TokElevation = { cardElevation : string?, popoverElevation : string?, dialogElevation : string?, toastElevation : string?, interactiveElevation : string?, pressedElevation : string? }
 type TokGeometry = { radiusContainer : string?, radiusInteractive : string?, radiusPill : string?, borderHairline : string?, borderStandard : string?, borderHeavy : string?, cornerShape : string?, cornerShapePill : string?, cornerShapeInteractive : string?, borderStyle : string?, borderStyleInteractive : string? }
@@ -46,7 +47,8 @@ type TokIllustration = { loadingAsset : string?, style : string? }
 type TokSurface = { backdrop : string?, cardImage : string?, pageImage : string?, pageImageSize : string?, diagram : string?, edgeMask : string?, edgeHeight : string?, textureMask : string?, textureSize : string?, accentImage : string?, scrim : string? }
 type TokDiagram = { strokeThin : string?, strokeNormal : string?, strokeBold : string?, lineCap : string?, lineJoin : string?, dash : string?, dot : string?, fillStyle : string?, fillOpacity : string?, roughness : string?, glow : string?, shadow : string?, marker : string?, labelFont : string?, labelSize : string?, labelWeight : string?, labelCase : string?, corner : string? }
 type TokScene = { materialRoughness : string?, materialMetalness : string?, materialFlat : string?, materialOutline : string?, lightAmbient : string?, lightKey : string?, lightKeyColor : string?, fog : string? }
-type ThemeTokens = { color : (Map string string)?, colors : (Map string string)?, radii : (Map string string)?, spacing : (Map string string)?, typography : (Map string string)?, shadows : (Map string string)?, density : TokDensity?, typeScale : TokTypeScale?, motion : TokMotion?, iconography : TokIconography?, elevation : TokElevation?, geometry : TokGeometry?, illustration : TokIllustration?, surface : TokSurface?, diagram : TokDiagram?, scene : TokScene? }
+type ThemeTokens = { color : (Map string string)?, colors : (Map string string)?, radii : (Map string string)?, spacing : (Map string string)?, typography : (Map string string)?, shadows : (Map string string)?, density : TokDensity?, typeScale : TokTypeScale?, motion : TokMotion?, interaction : TokInteraction?, iconography : TokIconography?, elevation : TokElevation?, geometry : TokGeometry?, illustration : TokIllustration?, surface : TokSurface?, diagram : TokDiagram?, scene : TokScene? }
+type ThemeBlock = { name : string!, css : string! }
 type ThemeUse = { name : string!, theme : string! }
 type ThemeVariants = { dark : ThemeTokens }
 type ThemeDefinition = { name : string!, tokens : ThemeTokens!, variants : ThemeVariants }
@@ -76,6 +78,18 @@ orbital ThemeBootOrbital {
     gotCanvas : boolean = false
     gotMotion : boolean = false
     gotTokens : boolean = false
+    sheetDefs : [ThemeDefinition] = []
+    sheetIdx : number = 0
+    sheetStage : number = 0
+    sheetBlocks : [string] = []
+    curName : string = ""
+    curBase : ThemeTokens = {}
+    curVariant : ThemeTokens?
+    curAxes : ThemeTokens = {}
+    curVariantAxes : ThemeTokens?
+    sheetFiles : [string] = []
+    lightAxes : Map string string = {}
+    darkAxes : Map string string = {}
     tokens : ThemeTokens
     canvasTheme : CanvasThemeWire
     motion : MotionWire
@@ -85,6 +99,10 @@ orbital ThemeBootOrbital {
     listens {
       ThemeBoot.THEME_RESOLVE -> THEME_RESOLVE
       BootCanvas.THEME_MERGE -> THEME_MERGE
+      ThemeBoot.THEME_CSS_VARS -> THEME_CSS_VARS
+      ThemeBoot.THEME_CSS_TEXT -> THEME_CSS_TEXT
+      ThemeBoot.THEME_FONT_REFS -> THEME_FONT_REFS
+      ThemeBoot.THEME_CSS_SHEET -> THEME_CSS_SHEET
     }
   }
 
@@ -136,6 +154,39 @@ orbital ThemeBootOrbital {
         (set @entity.motion { entryDefault: ?entryDefault, staggerMs: ?staggerMs, shapes: ?shapes })
         (set @entity.gotMotion true)
         (emit THEME_PART { })
+      THEME_SHEET_BOOT -> ready
+        (set @entity.sheetDefs (if (> (array/len ?declared) 0) ?declared ?defaults))
+        (set @entity.sheetIdx 0)
+        (set @entity.sheetStage 0)
+        (set @entity.sheetBlocks [])
+        (emit SHEET_NEXT { })
+      SHEET_NEXT -> ready when (< @entity.sheetIdx (array/len @entity.sheetDefs))
+        (set @entity.sheetStage 0)
+        (set @entity.curName (let ((d (array/nth @entity.sheetDefs @entity.sheetIdx))) (if (= @d null) "" (object/get @d "name"))))
+        (set @entity.curBase (let ((d (array/nth @entity.sheetDefs @entity.sheetIdx))) (if (= @d null) {} (object/get @d "tokens"))))
+        (set @entity.curVariant (let ((d (array/nth @entity.sheetDefs @entity.sheetIdx))) (if (= @d null) null (if (object/has @d "variants.dark") (object/get @d "variants.dark") null))))
+        (set @entity.curAxes (object/omit @entity.curBase ["color", "colors", "radii", "spacing", "typography", "shadows"]))
+        (set @entity.curVariantAxes (if (= @entity.curVariant null) null (object/omit @entity.curVariant ["color", "colors", "radii", "spacing", "typography", "shadows"])))
+        (emit THEME_CSS_VARS { mode: "light", base: @entity.curAxes, variant: null })
+      SHEET_NEXT -> ready when (>= @entity.sheetIdx (array/len @entity.sheetDefs))
+        (emit THEME_FONT_REFS { tokens: (array/flatten (array/map @entity.sheetDefs (fn d (array/concat (list (object/get @d "tokens")) (if (object/has @d "variants.dark") (list (object/get @d "variants.dark")) []))))) })
+      THEME_CSS_VARS_RESULT -> ready when (== @entity.sheetStage 0)
+        (set @entity.lightAxes ?vars)
+        (set @entity.sheetStage 1)
+        (emit THEME_CSS_VARS { mode: "dark", base: @entity.curAxes, variant: @entity.curVariantAxes })
+      THEME_CSS_VARS_RESULT -> ready when (== @entity.sheetStage 1)
+        (set @entity.darkAxes ?vars)
+        (set @entity.sheetStage 2)
+        (emit THEME_CSS_TEXT { name: @entity.curName, base: @entity.curBase, variant: @entity.curVariant, lightAxes: @entity.lightAxes, darkAxes: @entity.darkAxes })
+      THEME_CSS_TEXT_RESULT -> ready
+        (set @entity.sheetBlocks (array/append @entity.sheetBlocks ?css))
+        (set @entity.sheetIdx (+ @entity.sheetIdx 1))
+        (emit SHEET_NEXT { })
+      THEME_FONT_REFS_RESULT -> ready
+        (set @entity.sheetFiles ?files)
+        (emit THEME_CSS_SHEET { imports: ?imports, blocks: @entity.sheetBlocks })
+      THEME_CSS_SHEET_RESULT -> ready
+        (emit THEME_SHEET { css: ?css, files: @entity.sheetFiles, blocks: (array/map (array/range 0 (array/len @entity.sheetDefs) 1) (fn i { name: (object/get (array/nth @entity.sheetDefs @i) "name"), css: (default (array/nth @entity.sheetBlocks @i) "") })), themes: (array/map @entity.sheetDefs (fn d (object/get @d "name"))) })
       ;; the flags say this resolve produced all three parts; the null tests carry that to the emitted types
       THEME_PART -> ready when (and @entity.gotCanvas @entity.gotMotion @entity.gotTokens (!= @entity.canvasTheme null) (!= @entity.motion null) (!= @entity.tokens null))
         (emit THEME_APPLIED { theme: { key: @entity.key, base: @entity.base, mode: @entity.mode, tokens: @entity.tokens }, canvasTheme: @entity.canvasTheme, motion: @entity.motion })
@@ -161,6 +212,36 @@ orbital ThemeBootOrbital {
       }
       THEME_PART -> internal {
       }
+      SHEET_NEXT -> internal {
+      }
+      THEME_CSS_VARS -> internal {
+        mode : string
+        base : ThemeTokens
+        variant : ThemeTokens?
+      }
+      THEME_CSS_TEXT -> internal {
+        name : string
+        base : ThemeTokens
+        variant : ThemeTokens?
+        lightAxes : Map string string
+        darkAxes : Map string string
+      }
+      THEME_FONT_REFS -> internal {
+        tokens : [ThemeTokens]
+      }
+      THEME_CSS_SHEET -> internal {
+        imports : [string]
+        blocks : [string]
+      }
+      THEME_SHEET -> external {
+        css : string
+        files : [string]
+        blocks : [ThemeBlock]
+        themes : [string]
+      }
+        @description "The program's whole themes sheet (font imports, then each painted theme's light and dark blocks) and the font files its themes name; a host paints the css and bundles the files."
+        @synonyms "themes css, program themes sheet"
+        @tier "primary"
       THEME_APPLIED -> external {
         theme : ResolvedThemeWire
         canvasTheme : CanvasThemeWire
@@ -217,6 +298,23 @@ orbital ThemeBootOrbital {
         @description "The motion resolved."
       THEME_PART { }
         @description "One part of the answer arrived."
+      THEME_SHEET_BOOT { declared : [ThemeDefinition]!  defaults : [ThemeDefinition]! }
+        @description "Boot the program's themes sheet: the declared themes, or the default preset definitions when none is declared."
+        @synonyms "boot themes sheet"
+      SHEET_NEXT { }
+        @description "Paint the next theme into the sheet."
+      BootTheme.THEME_CSS_VARS_RESULT -> THEME_CSS_VARS_RESULT
+      THEME_CSS_VARS_RESULT { vars : Map string string! }
+        @description "One mode's skin-axis variables."
+      BootTheme.THEME_CSS_TEXT_RESULT -> THEME_CSS_TEXT_RESULT
+      THEME_CSS_TEXT_RESULT { css : string! }
+        @description "One theme's stylesheet block."
+      BootTheme.THEME_FONT_REFS_RESULT -> THEME_FONT_REFS_RESULT
+      THEME_FONT_REFS_RESULT { imports : [string]!  files : [string]! }
+        @description "The font imports and files of the painted themes."
+      BootTheme.THEME_CSS_SHEET_RESULT -> THEME_CSS_SHEET_RESULT
+      THEME_CSS_SHEET_RESULT { css : string! }
+        @description "The joined themes sheet."
     }
   }
 

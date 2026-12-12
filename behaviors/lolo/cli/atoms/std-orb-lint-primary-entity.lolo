@@ -1,0 +1,143 @@
+app std-orb-lint-primary-entity [
+  version: "1.0.0",
+  inbound: ["cli-lint-primary-entity"],
+  env: ["PATH"],
+  exec: [exe],
+  fs: { cwd: "**": [read], "/**": [read], "~/.orb/node_modules/**": [read] },
+  description: "std-orb-lint-primary-entity — the `orb lint primary-entity <file>` command (G-ORB-705). It reads the resolved program from the lint input and, for every orbital that is not a `spec`, reports the primary entity (the orbital's first entity) when no trait binds it while a trait binds an entity declared later, so declaration order is not silently choosing the wrong primary (one finding per orbital), at `orbitals[<i>].entity`. Clean answers `lint primary-entity: clean` (status 200, exit 0). Anything but one file argument is the usage (status 400, exit 2); an unreadable or unlowerable file is status 500."
+]
+uses Spec from "almadar-std/lint-primary-entity"
+type OrbCommandArgs = { argv : [string]!, cwd : string! }
+type OrbFinding = { code : string!, path : string!, message : string!, suggestion : string!, severity : "warning" | "error", validValues : [string], entity : string, field : string }
+type PeEntity = { name : string }
+type PeTrait = { linkedEntity : string }
+type PeOrbital = { name : string, entity : PeEntity, auxiliaryEntities : [PeEntity], traits : [PeTrait], spec : boolean }
+type PrimaryEntityProgram = { orbitals : [PeOrbital] }
+
+type LintCodeDecl = { code : string!, category : string!, description : string! }
+type LintPrimaryEntityCodes = { tPrimaryEntityNotBound : LintCodeDecl }
+
+orbital OrbLintPrimaryEntityOrbital {
+  uses Input from "std/behaviors/std-orb-lint-input"
+
+  entity OrbLintPrimaryEntityRun [runtime] {
+    id : string!
+    scope : string = ""
+    findings : [OrbFinding] = []
+  }
+
+  trait OrbLintPrimaryEntity -> OrbLintPrimaryEntityRun {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      LINT_INPUT -> ready
+        (set @entity.scope @payload.scope)
+        (set @entity.findings (let ((orbitals (object/get @payload.program "orbitals" [])))
+          (array/flatten (array/map (array/range 0 (array/len @orbitals)) (fn oi
+            (let ((o (default (array/nth @orbitals @oi) {})) (primary (object/get (object/get @o "entity" {}) "name" "")))
+              (let ((bound (array/map (object/get @o "traits" []) (fn t (object/get @t "linkedEntity" "")))) (later (array/map (object/get @o "auxiliaryEntities" []) (fn e (object/get @e "name" "")))))
+                (let ((hit (array/filter @later (fn n (array/includes @bound @n)))) (first (default (array/first @hit) "")))
+                  (if (or (object/get @o "spec" false) (array/includes @bound @primary) (= (array/len @hit) 0)) []
+                    [(let ((f : OrbFinding { code: @config.codes.tPrimaryEntityNotBound.code, path: (str/concat "orbitals[" @oi "].entity"), message: (str/concat "Orbital '" (object/get @o "name" "") "': its primary entity '" @primary "' is bound by no trait, while a trait binds '" @first "'"), suggestion: (str/concat "declare '" @first "' before '" @primary "', or bind a trait to '" @primary "'"), severity: "error", validValues: [], entity: "", field: "" })) @f)])))))))))
+        (emit LINT_FINISH { })
+      LINT_FINISH -> ready
+        (emit LINT_FOUND { rule: "primary-entity", scope: @entity.scope, findings: @entity.findings })
+    }
+
+    emits {
+      LINT_FOUND -> external { rule : string!  scope : string!  findings : [OrbFinding]! }
+        @description "This rule's findings for the file, offered to the lint-all umbrella."
+        @tier "internal"
+      LINT_FINISH { }
+        @description "Internal: answer with the verdict."
+        @tier "internal"
+    }
+
+    listens {
+      LINT_INPUT { file : string!  raw : string!  latin : boolean!  program : PrimaryEntityProgram!  scope : string! }
+        @description "The lint input: the file read, its language decided and the program lowered."
+      OrbLintInput.LINT_INPUT -> LINT_INPUT
+    }
+    config {
+      codes : LintPrimaryEntityCodes = { tPrimaryEntityNotBound: { code: "ORB_T_PRIMARY_ENTITY_NOT_BOUND", category: "trait", description: "An orbital's primary entity is bound by no trait while a trait binds a later entity" } }
+        @label "Emitted codes"
+        @description "The finding codes this rule emits, with their category and meaning; the registry is generated from this declaration."
+    }
+
+  }
+
+  trait OrbLintPrimaryEntityCli -> OrbLintPrimaryEntityRun [client] {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      LINT_CALLED -> ready when (or (= (json/parse @payload.rawBody OrbCommandArgs) null) (!= (array/len (object/get (json/parse @payload.rawBody OrbCommandArgs) "argv")) 1))
+        (emit LINT_ANSWERED { status: 400, body: "usage: orb lint primary-entity <file>" })
+      LINT_CALLED -> waiting when (and (!= (json/parse @payload.rawBody OrbCommandArgs) null) (= (array/len (object/get (json/parse @payload.rawBody OrbCommandArgs) "argv")) 1))
+        (let ((a (json/parse @payload.rawBody OrbCommandArgs))) (if (= @a null) (emit LINT_ANSWERED { status: 400, body: "usage: orb lint primary-entity <file>" }) (let ((f (array/first (object/get @a "argv")))) (if (= @f null) (emit LINT_ANSWERED { status: 400, body: "usage: orb lint primary-entity <file>" }) (emit LINT_REQUEST { file: @f })))))
+    }
+
+    state waiting {
+      INIT -> waiting
+      LINT_FOUND -> ready when (and (= @payload.rule "primary-entity") (= (array/len @payload.findings) 0))
+        (emit LINT_ANSWERED { status: 200, body: "lint primary-entity: clean" })
+      LINT_FOUND -> ready when (and (= @payload.rule "primary-entity") (> (array/len @payload.findings) 0))
+        (emit LINT_ANSWERED { status: 500, body: (str/join (array/map @payload.findings (fn x (str/concat "[" (object/get @x "code") "] " (object/get @x "path") ": " (object/get @x "message") (if (= (object/get @x "suggestion") "") "" (str/concat "\n  suggestion: " (object/get @x "suggestion")))))) "\n") })
+      LINT_INPUT_UNREAD -> ready
+        (emit LINT_ANSWERED { status: 500, body: "lint primary-entity: the file could not be read or lowered" })
+    }
+
+    emits {
+      LINT_ANSWERED -> internal {
+        status : number!
+        body : string!
+      }
+        @description "Internal: the command's answer, which the cli hook prints."
+        @tier "internal"
+      LINT_REQUEST -> external { file : string! }
+        @description "Ask the lint input to read and lower this file."
+        @tier "internal"
+      LINT_FOUND -> external { rule : string!  scope : string!  findings : [OrbFinding]! }
+        @description "The rule trait's findings for the file."
+        @tier "internal"
+      LINT_INPUT_UNREAD -> external { file : string! }
+        @description "The lint input could not read or lower the file."
+        @tier "internal"
+    }
+
+    listens {
+      LINT_CALLED -> inbound "cli-lint-primary-entity" answers LINT_ANSWERED {
+        headers : Map string string
+        rawBody : string!
+      }
+        @description "Run `orb lint primary-entity` with its arguments and working directory."
+        @synonyms "orb lint primary-entity"
+      OrbLintPrimaryEntity.LINT_FOUND -> LINT_FOUND
+      LINT_INPUT_UNREAD { file : string! }
+        @description "The lint input could not read or lower the file."
+      OrbLintInput.LINT_INPUT_UNREAD -> LINT_INPUT_UNREAD
+    }
+  }
+
+  trait Versions = Input.traits.Versions {
+  }
+  trait Packs = Input.traits.Packs {
+  }
+  trait OrbLintInput = Input.traits.OrbLintInput {
+    listens {
+      OrbLintPrimaryEntityCli.LINT_REQUEST -> LINT_REQUEST
+      LANG_SCAN_ANSWERED { status : number!  body : string!  stderr : string! }
+        @description "std-orb-language's SCAN_ANSWERED: a failed scan answers 500 and never reaches LANGUAGE_PACKS_DONE."
+      LANGUAGE_PACK_VOCAB_HEARD { name : string!  text : string! }
+        @description "std-orb-language's LANGUAGE_PACK_VOCAB: a checked pack and its vocabulary text."
+      LANGUAGE_PACKS_DONE_HEARD { problem : string! }
+        @description "std-orb-language's LANGUAGE_PACKS_DONE: the scan finished."
+      Packs.SCAN_ANSWERED -> LANG_SCAN_ANSWERED
+      Packs.LANGUAGE_PACK_VOCAB -> LANGUAGE_PACK_VOCAB_HEARD
+      Packs.LANGUAGE_PACKS_DONE -> LANGUAGE_PACKS_DONE_HEARD
+    }
+  }
+
+  page boot as OrbLintPrimaryEntityOrbitalStart -> OrbLintPrimaryEntity, OrbLintPrimaryEntityCli, OrbLintInput, Packs, Versions
+}

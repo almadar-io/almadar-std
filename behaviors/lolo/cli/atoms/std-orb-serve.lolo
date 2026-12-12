@@ -9,6 +9,8 @@ uses Spec from "almadar-std/orb-serve"
 uses Args from "std/behaviors/std-args"
 uses Marks from "std/behaviors/std-mock-seed-marks"
 uses Handoff from "std/behaviors/std-orb-serve-handoff"
+uses Sheet from "std/behaviors/std-orb-theme-sheet"
+uses ThemesBoot from "std/behaviors/std-theme-boot"
 type OrbCommandArgs = { argv : [string]!, cwd : string! }
 type ArgFlag = { name : string!, aliases : [string]!, takesValue : boolean!, repeatable : boolean! }
 type ServePage = { protocol : string }
@@ -415,12 +417,27 @@ orbital OrbServeOrbital {
     }
   }
 
+  trait ThemeSheetServe = Sheet.traits.ThemeSheet {
+    listens {
+      ServeHandoff.THEME_SHEET_GENERATE -> THEME_SHEET_GENERATE
+      Themes.ThemeBoot.THEME_SHEET -> THEME_SHEET_PAINTED
+    }
+  }
+
   trait ServeHandoff = Handoff.traits.ServeHandoff {
     listens {
+      ThemeSheetServe.THEME_SHEET_GENERATED -> SERVE_CLIENT_BUILT
+      ThemeSheetServe.THEME_SHEET_REFUSED -> SERVE_GENERATE_FAILED
       ServeEngine.SERVE_COMPOSE_READY -> SERVE_COMPOSE_READY
       ServeEngine.SERVE_DECLARED_READY -> SERVE_DECLARED_READY
     }
   }
 
-  page boot as OrbServePage -> OrbServe, ArgsCli, MarksCli, ServeEngine, ServeHandoff
+  page boot as OrbServePage -> OrbServe, ArgsCli, MarksCli, ServeEngine, ServeHandoff, ThemeSheetServe
+}
+
+orbital Themes = ThemesBoot.orbitals.ThemeBootOrbital {
+  listens {
+    OrbServeOrbital.ThemeSheetServe.THEME_SHEET_BOOT -> ThemeBoot.THEME_SHEET_BOOT
+  }
 }

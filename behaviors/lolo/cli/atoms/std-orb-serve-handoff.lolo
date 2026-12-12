@@ -9,6 +9,7 @@ type HandoffPage = { protocol : string }
 type HandoffOrbital = { name : string!, pages : [HandoffPage] }
 type HandoffProgram = { name : string, orbitals : [HandoffOrbital] }
 type HandoffGenerated = { webClient : string? }
+type GenerateOptions = { path : string!, output : string!, shell : string!, mode : string, webClient : boolean, source : string }
 
 orbital ServeHandoffOrbital {
   entity HandoffRun [runtime] {
@@ -171,7 +172,7 @@ orbital ServeHandoffOrbital {
         (set @entity.localeCursor (+ @entity.localeCursor 1))
         (emit SERVE_CATALOG_NEXT { })
       SERVE_CATALOG_NEXT -> preparing when (>= @entity.localeCursor (array/len @entity.locales))
-        (program/eval null { generate: { path: (os/path-join @entity.serveDir "program.orb"), output: @entity.serveDir, shell: "typescript", mode: "client", webClient: true, source: @entity.source } } { key: "client" emit: { success: SERVE_CLIENT_BUILT, failure: SERVE_GENERATE_FAILED } })
+        (emit THEME_SHEET_GENERATE { generate: { path: (os/path-join @entity.serveDir "program.orb"), output: @entity.serveDir, shell: "typescript", mode: "client", webClient: true, source: @entity.source } })
       SERVE_CLIENT_BUILT -> preparing
         (emit SERVE_CLIENT_READY { })
       SERVE_CLIENT_READY -> idle
@@ -198,10 +199,10 @@ orbital ServeHandoffOrbital {
       }
         @description "program/compose: the app composed with the server."
         @tier "internal"
-      SERVE_CLIENT_BUILT {
-        value : HandoffGenerated!
+      THEME_SHEET_GENERATE -> external {
+        generate : GenerateOptions!
       }
-        @description "program/eval generate: the app compiled client-mode with the shell's prebuilt web client laid out under ~/.almadar/serve/<source>.web/web-client."
+        @description "Internal: ask the composed std-orb-theme-sheet to compile the app client-mode with its themes sheet."
         @tier "internal"
       SERVE_SWEEP_LISTED {
         value : { entries : [{ name : string!, kind : string! }]! }!
@@ -303,11 +304,6 @@ orbital ServeHandoffOrbital {
       }
         @description "The browser client could not be prepared."
         @tier "internal"
-      SERVE_GENERATE_FAILED {
-        error : string
-      }
-        @description "program/eval generate: the client-mode compile of the composed program failed."
-        @tier "internal"
       SERVE_CLIENT_READY { }
         @description "The browser client is laid out; answer the hand-off."
         @tier "internal"
@@ -319,6 +315,10 @@ orbital ServeHandoffOrbital {
     }
 
     listens {
+      SERVE_CLIENT_BUILT { value : HandoffGenerated! }
+        @description "std-orb-theme-sheet's THEME_SHEET_GENERATED: the app compiled client-mode with the shell's prebuilt web client laid out under ~/.almadar/serve/<source>.web/web-client."
+      SERVE_GENERATE_FAILED { error : string! }
+        @description "std-orb-theme-sheet's THEME_SHEET_REFUSED: the client-mode compile of the composed program failed."
       SERVE_DECLARED_READY {
         program : HandoffProgram!
         serverOrbital : string!

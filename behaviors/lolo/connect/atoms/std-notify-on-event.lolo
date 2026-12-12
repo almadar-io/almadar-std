@@ -28,9 +28,9 @@ orbital NotifyOnEventOrbital {
     @create none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no creator of its own."
     @update none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no updater of its own."
     @read (or (= @user.roster false) (= (object/get @entity recipient) @user.id))
+    @index { fields: ["recipient", "read"] }
     id : string!
     recipient : @user? @description "The person the notification is for; an address that is no one's account when it was sent to one." @synonyms "user, target, receiver, destination" = null
-    current : string @description "Scratch: the recipient the current dispatch is sending to, one after another." = ""
     channel : string @description "The delivery method for the notification (e.g., email, SMS, in-app)." @synonyms "delivery, medium, type" = in-app
     message : string @description "The content of the notification message." @synonyms "text, content, body" = ""
     severity : string @description "Indicates the importance or urgency level of the notification." @synonyms "priority, level, importance" = info
@@ -48,6 +48,17 @@ orbital NotifyOnEventOrbital {
     browseTotalCount : number @intrinsic = 0
     browseParentId : string @intrinsic = ""
     browseTerm : string @intrinsic @description "The search text a relation search is matching, kept for the row's own searchField match." = ""
+  }
+
+  entity NotifyDispatchRun [runtime] {
+    id : string!
+    channel : string @description "The delivery method for the notification (e.g., email, SMS, in-app)." @synonyms "delivery, medium, type" = in-app
+    message : string @description "The content of the notification message." @synonyms "text, content, body" = ""
+    severity : string @description "Indicates the importance or urgency level of the notification." @synonyms "priority, level, importance" = info
+    dispatched : boolean @description "Indicates whether the notification has been successfully sent." @synonyms "sent, delivered, status" = false
+    error : string @description "Failure detail from the delivery service when dispatched is false, or the suppression reason (quiet-hours / digest-deferred / muted-by-preference / frequency-cap / no-push-subscription)." @synonyms "error message, failure reason, dispatch error" = ""
+    recordedAt : instant @description "When the notification record was created (ISO-8601 instant)." @synonyms "creation time, timestamp, date, when" @mock "-5m, -1h, -3h, -1d, -2d, -4d"
+    current : string @description "Scratch: the recipient the current dispatch is sending to, one after another." = ""
     prefMode : string @description "Scratch: effective preference mode resolved for the current dispatch (instant/digest/off)." @synonyms "resolved mode" = ""
     prefChannel : string @description "Scratch: channel override from the matched preference row; blank = no override." @synonyms "channel override" = ""
     prefQuietHours : string @description "Scratch: per-user quiet-hours window \"HH:MM-HH:MM\" from the matched preference row; blank = none." @synonyms "user quiet hours" = ""
@@ -285,7 +296,7 @@ orbital NotifyOnEventOrbital {
     }
   }
 
-  trait NotifyOnEventListener -> NotificationRecord {
+  trait NotifyOnEventListener -> @rebindable NotifyDispatchRun {
     initial: idle
 
     state idle {
@@ -751,7 +762,7 @@ orbital NotifyOnEventOrbital {
   }
 
   ;; Email and push sending with no UI: one recipient after another, one audit row per send. Hears CHANNEL_DELIVER from the gate (std-notification-preferences DELIVER_EXTERNAL) or from the event listener, and owns the service asks and their results.
-  trait ChannelSender -> NotificationRecord {
+  trait ChannelSender -> @rebindable NotifyDispatchRun {
     initial: idle
 
     state idle {

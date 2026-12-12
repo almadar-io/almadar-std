@@ -31,6 +31,9 @@ uses Binding from "std/behaviors/std-identity-binding"
 orbital HttpServerOrbital {
   entity HttpServerProgram [runtime] {
     id : string!
+    host : string @description "The address the stream is bound to." = ""
+    port : number @description "The port the stream is bound to." = 0
+    @invariant (>= @entity.port 0)
   }
 
   entity StreamTicket [persistent: stream_tickets] {
@@ -185,7 +188,7 @@ orbital HttpServerOrbital {
       @tier "policy"
   }
 
-  trait Http1Listener = H1.traits.Http1Listener {
+  trait Http1Listener = H1.traits.Http1Listener -> HttpServerProgram {
     config {
       host: @config.host
       port: @config.port

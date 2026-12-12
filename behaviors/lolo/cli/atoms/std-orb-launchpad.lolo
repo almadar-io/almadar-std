@@ -9,6 +9,8 @@ uses Spec from "almadar-std/orb-launchpad"
 uses Args from "std/behaviors/std-args"
 uses Serve from "std/behaviors/std-orb-serve"
 uses Handoff from "std/behaviors/std-orb-serve-handoff"
+uses Sheet from "std/behaviors/std-orb-theme-sheet"
+uses ThemesBoot from "std/behaviors/std-theme-boot"
 type OrbCommandArgs = { argv : [string]!, cwd : string! }
 type ArgFlag = { name : string!, aliases : [string]!, takesValue : boolean!, repeatable : boolean! }
 type LaunchpadLocation = { path : string!, owner : string }
@@ -192,12 +194,27 @@ orbital OrbLaunchpadOrbital {
     }
   }
 
+  trait ThemeSheetServe = Sheet.traits.ThemeSheet {
+    listens {
+      ServeHandoff.THEME_SHEET_GENERATE -> THEME_SHEET_GENERATE
+      Themes.ThemeBoot.THEME_SHEET -> THEME_SHEET_PAINTED
+    }
+  }
+
   trait ServeHandoff = Handoff.traits.ServeHandoff {
     listens {
+      ThemeSheetServe.THEME_SHEET_GENERATED -> SERVE_CLIENT_BUILT
+      ThemeSheetServe.THEME_SHEET_REFUSED -> SERVE_GENERATE_FAILED
       LaunchpadEngine.SERVE_COMPOSE_READY -> SERVE_COMPOSE_READY
       LaunchpadEngine.SERVE_DECLARED_READY -> SERVE_DECLARED_READY
     }
   }
 
-  page boot as OrbLaunchpadPage -> OrbLaunchpad, ArgsCli, LaunchpadEngine, ServeHandoff
+  page boot as OrbLaunchpadPage -> OrbLaunchpad, ArgsCli, LaunchpadEngine, ServeHandoff, ThemeSheetServe
+}
+
+orbital Themes = ThemesBoot.orbitals.ThemeBootOrbital {
+  listens {
+    OrbLaunchpadOrbital.ThemeSheetServe.THEME_SHEET_BOOT -> ThemeBoot.THEME_SHEET_BOOT
+  }
 }

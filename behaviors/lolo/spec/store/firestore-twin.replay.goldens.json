@@ -10898,6 +10898,85 @@
         "FirestoreHttp",
         "FirestoreTimeout"
       ]
+    },
+    {
+      "id": "good-query-ordered-by-an-indexed-createdAt-sends-the-order-by",
+      "steps": [
+        {
+          "event": "ROWS_QUERY",
+          "payload": {
+            "key": "k",
+            "entityType": "Task",
+            "query": {
+              "filter": {
+                "kind": "compare",
+                "field": "g",
+                "op": "==",
+                "value": "x"
+              },
+              "order": {
+                "field": "createdAt",
+                "direction": "asc"
+              }
+            },
+            "project": "rows",
+            "indexes": [
+              {
+                "fields": [
+                  "g"
+                ],
+                "orderBy": "createdAt:asc"
+              }
+            ]
+          },
+          "from": "ready",
+          "expect": {
+            "emits": [
+              {
+                "event": "FS_WIRE",
+                "payload": {
+                  "phase": "query",
+                  "path": ":runQuery",
+                  "body": {
+                    "structuredQuery": {
+                      "from": [
+                        {
+                          "collectionId": "Task"
+                        }
+                      ],
+                      "where": {
+                        "fieldFilter": {
+                          "field": {
+                            "fieldPath": "g"
+                          },
+                          "op": "EQUAL",
+                          "value": {
+                            "stringValue": "x"
+                          }
+                        }
+                      },
+                      "orderBy": [
+                        {
+                          "field": {
+                            "fieldPath": "createdAt"
+                          },
+                          "direction": "ASCENDING"
+                        },
+                        {
+                          "field": {
+                            "fieldPath": "__name__"
+                          },
+                          "direction": "ASCENDING"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
     }
   ],
   "note": " The service-account mode runs over the composed std-http-client with a jwt-bearer credential-connect; emulator, token and metadata modes are unchanged."
