@@ -1,0 +1,95 @@
+app page-tablet-grid [
+  version: "0.1.0",
+  description: "A three-section Rasm page on std-rasm-page whose last section is a grid with a tablet shape (three fr columns, four rows) and a link: the fixture the G-STD-434 resize goldens replay.",
+  locales: [en, ar, sl]
+]
+
+uses Shell from "std/behaviors/std-rasm-page"
+uses GridAtom from "std/behaviors/std-rasm-grid"
+uses TextAtom from "std/behaviors/std-rasm-text"
+uses PressAtom from "std/behaviors/std-rasm-pressable"
+
+orbital TabletPage = Shell.orbitals.RasmPage {
+  config {
+    style: "minimalist"
+    sections: [{ id: "intro", size: "fixed", main: 900 }, { id: "middle", size: "fixed", main: 1200 }, { id: "footer", size: "fixed", main: 240 }]
+    sectionVariants: { tablet: { axis: "vertical", gap: 0, padding: 0, look: "", children: [{ id: "intro", size: "fixed", main: 700 }, { id: "middle", size: "fixed", main: 900 }, { id: "footer", size: "fixed", main: 480 }] } }
+  }
+
+  trait IntroText = TextAtom.traits.RasmText {
+    config {
+      id: "intro"
+      text: "intro.title"
+      intent: "poster"
+    }
+    listens {
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Page.RASM_PLACE -> RASM_PLACE
+    }
+  }
+
+  trait MiddleText = TextAtom.traits.RasmText {
+    config {
+      id: "middle"
+      text: "middle.body"
+      intent: "body"
+    }
+    listens {
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Page.RASM_PLACE -> RASM_PLACE
+    }
+  }
+
+  trait FooterGrid = GridAtom.traits.RasmGrid {
+    config {
+      id: "footer"
+      columns: [{ size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }]
+      rows: [{ size: "fill" }]
+      gap: 20
+      padding: 20
+      children: [{ id: "about", col: 0, row: 0 }, { id: "work", col: 1, row: 0 }, { id: "notes", col: 2, row: 0 }, { id: "orb-link", col: 3, row: 0 }]
+      variantBy: "breakpoint"
+      variants: { tablet: { columns: [{ size: "fr", main: 1 }, { size: "fr", main: 1 }, { size: "fr", main: 1 }], rows: [{ size: "fill" }, { size: "fill" }, { size: "fill" }, { size: "fill" }], children: [{ id: "about", col: 0, row: 0 }, { id: "work", col: 1, row: 0 }, { id: "notes", col: 2, row: 0 }, { id: "orb-link", col: 0, row: 3, colSpan: 3 }] } }
+    }
+    listens {
+      Theme.RASM_SPACE -> RASM_SPACE
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Page.RASM_PLACE -> RASM_PLACE
+    }
+  }
+
+  trait OrbLink = PressAtom.traits.RasmPressable {
+    config {
+      id: "orb-link"
+      label: "footer.orb"
+    }
+    listens {
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      FooterGrid.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_POINTER -> RASM_POINTER
+      Focus.RASM_FOCUS -> RASM_FOCUS
+      Focus.RASM_ACTIVATE -> RASM_ACTIVATE
+    }
+  }
+
+  traits {
+    Focus { config { order: ["orb-link"] } }
+  }
+
+  listens {
+    FooterGrid.RASM_ORIGIN -> Surface.RASM_ORIGIN
+    FooterGrid.RASM_PLACE -> Surface.RASM_PLACE
+    FooterGrid.RASM_PAINT -> Surface.RASM_PAINT
+    IntroText.RASM_PAINT -> Surface.RASM_PAINT
+    MiddleText.RASM_PAINT -> Surface.RASM_PAINT
+    OrbLink.RASM_PAINT -> Surface.RASM_PAINT
+    FooterGrid.RASM_EXTENT -> Page.RASM_EXTENT
+  }
+
+  pages { "/page": "/" -> Theme, Trend, Surface, Focus, Page, IntroText, MiddleText, FooterGrid, OrbLink }
+}
