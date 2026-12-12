@@ -2,7 +2,7 @@
  "atom": "spec/store/store-migration-leave.lolo",
  "orbital": "LeaveMigrations",
  "trait": "LeaveStartMigration",
- "note": "G-CROSS-850: Friday's retypes declared by composing std-store-migration per entity (date, map, rename); each composition reads its own entity raw and writes the converted rows.",
+ "note": "G-CROSS-850: Friday's retypes declared by composing std-store-migration per entity (date, map, rename); each composition reads its own entity raw and writes the converted rows. Each write case reads the row back through a fetch and asserts the stored value.",
  "cases": [
   {
    "id": "run-on-boot-starts-the-migration-when-the-boot-page-opens",
@@ -105,6 +105,26 @@
        "MIGRATION_FAILED"
       ]
      }
+    },
+    {
+     "trait": "LeaveReadBack",
+     "from": "idle",
+     "entity": {
+      "id": "r"
+     },
+     "event": "READ_BACK",
+     "payload": {},
+     "session": "s1",
+     "expect": {
+      "emits": [
+       {
+        "event": "LEAVE_ROW_STORED",
+        "payload": {
+         "startDate": "2026-11-23"
+        }
+       }
+      ]
+     }
     }
    ]
   },
@@ -186,6 +206,26 @@
        "MIGRATION_FAILED"
       ]
      }
+    },
+    {
+     "trait": "ChurnReadBack",
+     "from": "idle",
+     "entity": {
+      "id": "r"
+     },
+     "event": "READ_BACK",
+     "payload": {},
+     "session": "s1",
+     "expect": {
+      "emits": [
+       {
+        "event": "CHURN_ROW_STORED",
+        "payload": {
+         "churnReason": null
+        }
+       }
+      ]
+     }
     }
    ]
   },
@@ -208,7 +248,8 @@
           "name": "Contract",
           "instances": [
            {
-            "id": "k1"
+            "id": "k1",
+            "endsOn": "2027-06-30"
            }
           ]
          }
@@ -265,6 +306,27 @@
       ],
       "neverEmits": [
        "MIGRATION_FAILED"
+      ]
+     }
+    },
+    {
+     "trait": "ContractReadBack",
+     "from": "idle",
+     "entity": {
+      "id": "r"
+     },
+     "event": "READ_BACK",
+     "payload": {},
+     "session": "s1",
+     "expect": {
+      "emits": [
+       {
+        "event": "CONTRACT_ROW_STORED",
+        "payload": {
+         "expirationDate": "2027-06-30",
+         "endsOn": null
+        }
+       }
       ]
      }
     }

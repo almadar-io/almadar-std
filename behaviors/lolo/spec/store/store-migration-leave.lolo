@@ -6,6 +6,10 @@ uses Migration from "std/behaviors/std-store-migration"
 uses Seed from "std/behaviors/std-seed-instances"
 
 orbital LeaveMigrations {
+  type LeaveRowsRead = Event { data : [LeaveRequestRecord] } "The leave rows read back after the migration."
+  type ChurnRowsRead = Event { data : [ClientAccount] } "The client rows read back after the migration."
+  type ContractRowsRead = Event { data : [Contract] } "The contract rows read back after the migration."
+
   entity LeaveRequestRecord [persistent: leave_requests] {
     @read none "Fixture: the migration is the only step here."
     @create none "Fixture: the rows exist before the release."
@@ -33,6 +37,7 @@ orbital LeaveMigrations {
     @delete none "Fixture: nothing deletes here."
     id : string!
     expirationDate : string?
+    endsOn : string?
     instances [{ id: "k1" }]
   }
 
@@ -62,7 +67,49 @@ orbital LeaveMigrations {
     }
   }
 
+  trait LeaveReadBack -> LeaveRequestRecord {
+    state idle {
+      INIT -> idle
+      READ_BACK -> idle
+        (fetch LeaveRequestRecord { limit: 1, emit: { success: LeaveRowsRead, failure: ReadBackFailed } })
+      LeaveRowsRead -> idle
+        (let ((row (array/nth (default ?data []) 0))) (emit LEAVE_ROW_STORED { startDate: @row.startDate }))
+      ReadBackFailed -> idle
+    }
+    emits {
+      LEAVE_ROW_STORED -> external { startDate : date? }
+    }
+  }
+
+  trait ChurnReadBack -> ClientAccount {
+    state idle {
+      INIT -> idle
+      READ_BACK -> idle
+        (fetch ClientAccount { limit: 1, emit: { success: ChurnRowsRead, failure: ReadBackFailed } })
+      ChurnRowsRead -> idle
+        (let ((row (array/nth (default ?data []) 0))) (emit CHURN_ROW_STORED { churnReason: @row.churnReason }))
+      ReadBackFailed -> idle
+    }
+    emits {
+      CHURN_ROW_STORED -> external { churnReason : ("price" | "quality" | "in-house" | "other")? }
+    }
+  }
+
+  trait ContractReadBack -> Contract {
+    state idle {
+      INIT -> idle
+      READ_BACK -> idle
+        (fetch Contract { limit: 1, emit: { success: ContractRowsRead, failure: ReadBackFailed } })
+      ContractRowsRead -> idle
+        (let ((row (array/nth (default ?data []) 0))) (emit CONTRACT_ROW_STORED { expirationDate: @row.expirationDate, endsOn: @row.endsOn }))
+      ReadBackFailed -> idle
+    }
+    emits {
+      CONTRACT_ROW_STORED -> external { expirationDate : string?, endsOn : string? }
+    }
+  }
+
   trait FixtureSeed = Seed.traits.SeedInstances {}
 
-  page boot as LeaveMigrationBoot -> FixtureSeed, LeaveStartMigration, ChurnReasonMigration, ContractEndsMigration
+  page boot as LeaveMigrationBoot -> FixtureSeed, LeaveReadBack, ChurnReadBack, ContractReadBack, LeaveStartMigration, ChurnReasonMigration, ContractEndsMigration
 }
