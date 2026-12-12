@@ -4,13 +4,14 @@ app std-orb-lint-primary-entity [
   env: ["PATH"],
   exec: [exe],
   fs: { cwd: "**": [read], "/**": [read], "~/.orb/node_modules/**": [read] },
-  description: "std-orb-lint-primary-entity — the `orb lint primary-entity <file>` command (G-ORB-705). It reads the resolved program from the lint input and, for every orbital that is not a `spec`, reports the primary entity (the orbital's first entity) when no trait binds it while a trait binds an entity declared later, so declaration order is not silently choosing the wrong primary (one finding per orbital), at `orbitals[<i>].entity`. Clean answers `lint primary-entity: clean` (status 200, exit 0). Anything but one file argument is the usage (status 400, exit 2); an unreadable or unlowerable file is status 500."
+  description: "std-orb-lint-primary-entity — the `orb lint primary-entity <file>` command (G-ORB-705). It reads the resolved program from the lint input and, for every orbital that is not a `spec`, reports the primary entity (the orbital's first entity) when no trait binds it while a trait the orbital authors itself (not one a composed atom brings, which binds its own entity) binds an entity declared later, so declaration order is not silently choosing the wrong primary (one finding per orbital), at `orbitals[<i>].entity`. Clean answers `lint primary-entity: clean` (status 200, exit 0). Anything but one file argument is the usage (status 400, exit 2); an unreadable or unlowerable file is status 500."
 ]
 uses Spec from "almadar-std/lint-primary-entity"
 type OrbCommandArgs = { argv : [string]!, cwd : string! }
 type OrbFinding = { code : string!, path : string!, message : string!, suggestion : string!, severity : "warning" | "error", validValues : [string], entity : string, field : string }
 type PeEntity = { name : string }
-type PeTrait = { linkedEntity : string }
+type PeSource = { behavior : string! }
+type PeTrait = { linkedEntity : string, sourceBehavior : PeSource? }
 type PeOrbital = { name : string, entity : PeEntity, auxiliaryEntities : [PeEntity], traits : [PeTrait], spec : boolean }
 type PrimaryEntityProgram = { orbitals : [PeOrbital] }
 
@@ -36,8 +37,8 @@ orbital OrbLintPrimaryEntityOrbital {
         (set @entity.findings (let ((orbitals (object/get @payload.program "orbitals" [])))
           (array/flatten (array/map (array/range 0 (array/len @orbitals)) (fn oi
             (let ((o (default (array/nth @orbitals @oi) {})) (primary (object/get (object/get @o "entity" {}) "name" "")))
-              (let ((bound (array/map (object/get @o "traits" []) (fn t (object/get @t "linkedEntity" "")))) (later (array/map (object/get @o "auxiliaryEntities" []) (fn e (object/get @e "name" "")))))
-                (let ((hit (array/filter @later (fn n (array/includes @bound @n)))) (first (default (array/first @hit) "")))
+              (let ((bound (array/map (object/get @o "traits" []) (fn t (object/get @t "linkedEntity" "")))) (authored (array/map (array/filter (object/get @o "traits" []) (fn t (not (object/has @t "sourceBehavior")))) (fn t (object/get @t "linkedEntity" "")))) (later (array/map (object/get @o "auxiliaryEntities" []) (fn e (object/get @e "name" "")))))
+                (let ((hit (array/filter @later (fn n (array/includes @authored @n)))) (first (default (array/first @hit) "")))
                   (if (or (object/get @o "spec" false) (array/includes @bound @primary) (= (array/len @hit) 0)) []
                     [(let ((f : OrbFinding { code: @config.codes.tPrimaryEntityNotBound.code, path: (str/concat "orbitals[" @oi "].entity"), message: (str/concat "Orbital '" (object/get @o "name" "") "': its primary entity '" @primary "' is bound by no trait, while a trait binds '" @first "'"), suggestion: (str/concat "declare '" @first "' before '" @primary "', or bind a trait to '" @primary "'"), severity: "error", validValues: [], entity: "", field: "" })) @f)])))))))))
         (emit LINT_FINISH { })

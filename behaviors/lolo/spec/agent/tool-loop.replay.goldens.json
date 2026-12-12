@@ -6010,6 +6010,753 @@
         }
       ],
       "now": 1700000000000
+    },
+    {
+      "id": "guest-a-declared-guest-answer-binds-to-its-input-and-others-stay-fire-and-forget",
+      "note": "G-STD-451: guestAnswers names the guest input by its program/inputs address; that input's tool carries the answer and is awaited, an input not listed keeps fire-and-forget.",
+      "steps": [
+        {
+          "event": "GuestAttached",
+          "from": "idle",
+          "payload": {
+            "guest": "guest-3"
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle"
+          },
+          "identity": {
+            "id": "u1",
+            "role": "staff"
+          }
+        },
+        {
+          "event": "CONVERSE",
+          "from": "idle",
+          "payload": {
+            "messages": [
+              {
+                "role": "user",
+                "content": "list my inbox"
+              }
+            ]
+          },
+          "expect": {
+            "fired": true,
+            "state": "preparing"
+          },
+          "identity": {
+            "id": "u1",
+            "role": "staff"
+          }
+        },
+        {
+          "event": "INPUTS_KNOWN",
+          "from": "preparing",
+          "payload": {
+            "value": {
+              "inputs": [],
+              "entities": [],
+              "selected": []
+            }
+          },
+          "expect": {
+            "fired": true,
+            "state": "thinking"
+          },
+          "identity": {
+            "id": "u1",
+            "role": "staff"
+          }
+        },
+        {
+          "event": "GUEST_INPUTS_KNOWN",
+          "from": "thinking",
+          "payload": {
+            "value": {
+              "inputs": [
+                {
+                  "orbital": "Mail",
+                  "trait": "Inbox",
+                  "event": "LIST_MAIL",
+                  "address": "Mail.Inbox.LIST_MAIL",
+                  "description": "List the mail",
+                  "parameters": {
+                    "type": "object",
+                    "properties": {
+                      "folder": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "folder"
+                    ]
+                  }
+                },
+                {
+                  "orbital": "Mail",
+                  "trait": "Inbox",
+                  "event": "ARCHIVE",
+                  "address": "Mail.Inbox.ARCHIVE",
+                  "description": "Archive a message",
+                  "parameters": {
+                    "type": "object",
+                    "properties": {}
+                  }
+                }
+              ],
+              "entities": []
+            }
+          },
+          "expect": {
+            "fired": true,
+            "state": "thinking",
+            "emits": [
+              {
+                "event": "LLM_CALL_TOOLS"
+              }
+            ],
+            "entity": {
+              "table": [
+                {
+                  "name": "read__Note",
+                  "description": "Read the Note rows you may see",
+                  "parameters": {
+                    "type": "object",
+                    "properties": {}
+                  },
+                  "label": "Note",
+                  "kind": "read",
+                  "entity": "Note",
+                  "readAny": false,
+                  "contracted": false,
+                  "fireAndForget": false,
+                  "fields": [],
+                  "projected": false
+                },
+                {
+                  "name": "guest__LIST_MAIL_1",
+                  "description": "List the mail (in the open program: Mail → Inbox)",
+                  "parameters": {
+                    "type": "object",
+                    "properties": {
+                      "folder": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "folder"
+                    ]
+                  },
+                  "keyFields": [],
+                  "label": "Mail.Inbox.LIST_MAIL",
+                  "kind": "guest",
+                  "address": "Mail.Inbox.LIST_MAIL",
+                  "readAny": false,
+                  "contracted": false,
+                  "fireAndForget": false,
+                  "answer": {
+                    "input": "Mail.Inbox.LIST_MAIL",
+                    "answers": [
+                      "MAIL_LISTED"
+                    ],
+                    "match": "listId",
+                    "timeoutMs": 30000
+                  }
+                },
+                {
+                  "name": "guest__ARCHIVE_2",
+                  "description": "Archive a message (in the open program: Mail → Inbox)",
+                  "parameters": {
+                    "type": "object",
+                    "properties": {}
+                  },
+                  "keyFields": [],
+                  "label": "Mail.Inbox.ARCHIVE",
+                  "kind": "guest",
+                  "address": "Mail.Inbox.ARCHIVE",
+                  "readAny": false,
+                  "contracted": false,
+                  "fireAndForget": true,
+                  "answer": null
+                }
+              ]
+            }
+          },
+          "identity": {
+            "id": "u1",
+            "role": "staff"
+          }
+        }
+      ],
+      "config": {
+        "tools": [
+          {
+            "read": "Note",
+            "roles": [
+              "staff"
+            ]
+          }
+        ],
+        "guestAnswers": [
+          {
+            "input": "Mail.Inbox.LIST_MAIL",
+            "answers": [
+              "MAIL_LISTED"
+            ],
+            "match": "listId",
+            "timeoutMs": 30000
+          }
+        ]
+      },
+      "defaults": [
+        "LoopLlm",
+        "LoopChatRequest",
+        "LoopChatHttp",
+        "LoopChatRequestDeadline",
+        "LoopChatRequestDelay"
+      ]
+    },
+    {
+      "id": "guest-an-answered-guest-input-stamps-its-match-field-and-dispatches-with-a-reply-wait",
+      "note": "G-STD-451: the call stamps the declared match field with the tool call id and dispatches with reply { events, match, timeoutMs } (EXEC-CONC-7); with guest-3 not open the kernel refuses it, which is a failed result.",
+      "steps": [
+        {
+          "event": "CALL_BEGIN",
+          "from": "running",
+          "payload": {},
+          "entity": {
+            "guest": "guest-3",
+            "turnGuest": "guest-3",
+            "table": [
+              {
+                "name": "guest__LIST_MAIL_1",
+                "description": "List the mail (in the open program: Mail → Inbox)",
+                "parameters": {
+                  "type": "object",
+                  "properties": {
+                    "folder": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "folder"
+                  ]
+                },
+                "label": "Mail.Inbox.LIST_MAIL",
+                "kind": "guest",
+                "address": "Mail.Inbox.LIST_MAIL",
+                "readAny": false,
+                "contracted": false,
+                "fireAndForget": false,
+                "answer": {
+                  "input": "Mail.Inbox.LIST_MAIL",
+                  "answers": [
+                    "MAIL_LISTED"
+                  ],
+                  "match": "listId",
+                  "timeoutMs": 30000
+                }
+              }
+            ],
+            "calls": [
+              {
+                "id": "c1",
+                "name": "guest__LIST_MAIL_1",
+                "arguments": {
+                  "folder": "inbox"
+                }
+              }
+            ],
+            "current": {
+              "id": "c1",
+              "name": "guest__LIST_MAIL_1",
+              "arguments": {
+                "folder": "inbox"
+              }
+            },
+            "cursor": 0,
+            "results": [],
+            "session": "s1",
+            "callStartedAt": "2023-11-14T22:13:20Z"
+          },
+          "identity": {
+            "id": "u1",
+            "role": "staff"
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "entity": {
+              "binding": {
+                "name": "guest__LIST_MAIL_1",
+                "description": "List the mail (in the open program: Mail → Inbox)",
+                "parameters": {
+                  "type": "object",
+                  "properties": {
+                    "folder": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "folder"
+                  ]
+                },
+                "label": "Mail.Inbox.LIST_MAIL",
+                "kind": "guest",
+                "address": "Mail.Inbox.LIST_MAIL",
+                "readAny": false,
+                "contracted": false,
+                "fireAndForget": false,
+                "answer": {
+                  "input": "Mail.Inbox.LIST_MAIL",
+                  "answers": [
+                    "MAIL_LISTED"
+                  ],
+                  "match": "listId",
+                  "timeoutMs": 30000
+                }
+              },
+              "current": {
+                "id": "c1",
+                "name": "guest__LIST_MAIL_1",
+                "arguments": {
+                  "folder": "inbox",
+                  "listId": "tool-call:c1"
+                }
+              }
+            },
+            "neverEmits": [
+              "DISPATCHED",
+              "AWAIT_DISPATCHED"
+            ],
+            "emits": [
+              {
+                "event": "DISPATCH_FAILED",
+                "payload": {
+                  "error": "program/dispatch: no open guest 'guest-3' (it was never opened or is closed)",
+                  "key": "tool-call:c1"
+                }
+              },
+              {
+                "event": "LLM_TOOLS_ANSWERED",
+                "payload": {
+                  "session": "s1",
+                  "results": [
+                    {
+                      "id": "c1",
+                      "tool": "Mail.Inbox.LIST_MAIL",
+                      "kind": "input",
+                      "success": false,
+                      "detail": "program/dispatch: no open guest 'guest-3' (it was never opened or is closed)",
+                      "content": "{\"ok\":false,\"error\":\"program/dispatch: no open guest 'guest-3' (it was never opened or is closed)\"}",
+                      "startedAt": "2023-11-14T22:13:20Z",
+                      "endedAt": "2023-11-14T22:13:20.000Z"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "config": {
+        "guestAnswers": [
+          {
+            "input": "Mail.Inbox.LIST_MAIL",
+            "answers": [
+              "MAIL_LISTED"
+            ],
+            "match": "listId",
+            "timeoutMs": 30000
+          }
+        ]
+      },
+      "defaults": [
+        "LoopLlm",
+        "LoopChatRequest",
+        "LoopChatHttp"
+      ],
+      "now": 1700000000000
+    },
+    {
+      "id": "guest-the-guests-later-reply-is-the-tool-result",
+      "note": "G-STD-451: the reply's payload (the answering event the guest emitted later) is the tool result.",
+      "steps": [
+        {
+          "event": "GUEST_ANSWERED",
+          "from": "running",
+          "payload": {
+            "value": {
+              "ok": true,
+              "emitted": [],
+              "reply": {
+                "event": "MAIL_LISTED",
+                "payload": {
+                  "listId": "tool-call:c1",
+                  "count": 2
+                }
+              }
+            }
+          },
+          "entity": {
+            "guest": "guest-3",
+            "turnGuest": "guest-3",
+            "table": [
+              {
+                "name": "guest__LIST_MAIL_1",
+                "description": "List the mail (in the open program: Mail → Inbox)",
+                "parameters": {
+                  "type": "object",
+                  "properties": {
+                    "folder": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "folder"
+                  ]
+                },
+                "label": "Mail.Inbox.LIST_MAIL",
+                "kind": "guest",
+                "address": "Mail.Inbox.LIST_MAIL",
+                "readAny": false,
+                "contracted": false,
+                "fireAndForget": false,
+                "answer": {
+                  "input": "Mail.Inbox.LIST_MAIL",
+                  "answers": [
+                    "MAIL_LISTED"
+                  ],
+                  "match": "listId",
+                  "timeoutMs": 30000
+                }
+              }
+            ],
+            "calls": [
+              {
+                "id": "c1",
+                "name": "guest__LIST_MAIL_1",
+                "arguments": {
+                  "folder": "inbox"
+                }
+              }
+            ],
+            "current": {
+              "id": "c1",
+              "name": "guest__LIST_MAIL_1",
+              "arguments": {
+                "folder": "inbox"
+              }
+            },
+            "cursor": 0,
+            "results": [],
+            "session": "s1",
+            "callStartedAt": "2023-11-14T22:13:20Z",
+            "binding": {
+              "name": "guest__LIST_MAIL_1",
+              "description": "List the mail (in the open program: Mail → Inbox)",
+              "parameters": {
+                "type": "object",
+                "properties": {
+                  "folder": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "folder"
+                ]
+              },
+              "label": "Mail.Inbox.LIST_MAIL",
+              "kind": "guest",
+              "address": "Mail.Inbox.LIST_MAIL",
+              "readAny": false,
+              "contracted": false,
+              "fireAndForget": false,
+              "answer": {
+                "input": "Mail.Inbox.LIST_MAIL",
+                "answers": [
+                  "MAIL_LISTED"
+                ],
+                "match": "listId",
+                "timeoutMs": 30000
+              }
+            }
+          },
+          "identity": {
+            "id": "u1",
+            "role": "staff"
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "LLM_TOOLS_ANSWERED",
+                "payload": {
+                  "session": "s1",
+                  "results": [
+                    {
+                      "id": "c1",
+                      "tool": "Mail.Inbox.LIST_MAIL",
+                      "kind": "input",
+                      "startedAt": "2023-11-14T22:13:20Z",
+                      "endedAt": "2023-11-14T22:13:20.000Z",
+                      "success": true,
+                      "content": "{\"listId\":\"tool-call:c1\",\"count\":2}"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "config": {
+        "guestAnswers": [
+          {
+            "input": "Mail.Inbox.LIST_MAIL",
+            "answers": [
+              "MAIL_LISTED"
+            ],
+            "match": "listId",
+            "timeoutMs": 30000
+          }
+        ]
+      },
+      "defaults": [
+        "LoopLlm",
+        "LoopChatRequest",
+        "LoopChatHttp"
+      ],
+      "now": 1700000000000
+    },
+    {
+      "id": "guest-a-reply-that-never-comes-is-a-failed-result",
+      "note": "G-STD-451: a reply wait that times out, or the guest ending first, fires the failure route; the call is a failed result and the turn moves on.",
+      "steps": [
+        {
+          "event": "DISPATCH_FAILED",
+          "from": "running",
+          "payload": {
+            "error": "program/dispatch: the guest did not reply within 30000 ms"
+          },
+          "entity": {
+            "guest": "guest-3",
+            "turnGuest": "guest-3",
+            "table": [
+              {
+                "name": "guest__LIST_MAIL_1",
+                "description": "List the mail (in the open program: Mail → Inbox)",
+                "parameters": {
+                  "type": "object",
+                  "properties": {
+                    "folder": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "folder"
+                  ]
+                },
+                "label": "Mail.Inbox.LIST_MAIL",
+                "kind": "guest",
+                "address": "Mail.Inbox.LIST_MAIL",
+                "readAny": false,
+                "contracted": false,
+                "fireAndForget": false,
+                "answer": {
+                  "input": "Mail.Inbox.LIST_MAIL",
+                  "answers": [
+                    "MAIL_LISTED"
+                  ],
+                  "match": "listId",
+                  "timeoutMs": 30000
+                }
+              }
+            ],
+            "calls": [
+              {
+                "id": "c1",
+                "name": "guest__LIST_MAIL_1",
+                "arguments": {
+                  "folder": "inbox"
+                }
+              }
+            ],
+            "current": {
+              "id": "c1",
+              "name": "guest__LIST_MAIL_1",
+              "arguments": {
+                "folder": "inbox"
+              }
+            },
+            "cursor": 0,
+            "results": [],
+            "session": "s1",
+            "callStartedAt": "2023-11-14T22:13:20Z",
+            "binding": {
+              "name": "guest__LIST_MAIL_1",
+              "description": "List the mail (in the open program: Mail → Inbox)",
+              "parameters": {
+                "type": "object",
+                "properties": {
+                  "folder": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "folder"
+                ]
+              },
+              "label": "Mail.Inbox.LIST_MAIL",
+              "kind": "guest",
+              "address": "Mail.Inbox.LIST_MAIL",
+              "readAny": false,
+              "contracted": false,
+              "fireAndForget": false,
+              "answer": {
+                "input": "Mail.Inbox.LIST_MAIL",
+                "answers": [
+                  "MAIL_LISTED"
+                ],
+                "match": "listId",
+                "timeoutMs": 30000
+              }
+            }
+          },
+          "identity": {
+            "id": "u1",
+            "role": "staff"
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "LLM_TOOLS_ANSWERED",
+                "payload": {
+                  "session": "s1",
+                  "results": [
+                    {
+                      "id": "c1",
+                      "tool": "Mail.Inbox.LIST_MAIL",
+                      "kind": "input",
+                      "startedAt": "2023-11-14T22:13:20Z",
+                      "endedAt": "2023-11-14T22:13:20.000Z",
+                      "success": false,
+                      "detail": "program/dispatch: the guest did not reply within 30000 ms",
+                      "content": "{\"ok\":false,\"error\":\"program/dispatch: the guest did not reply within 30000 ms\"}"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "config": {
+        "guestAnswers": [
+          {
+            "input": "Mail.Inbox.LIST_MAIL",
+            "answers": [
+              "MAIL_LISTED"
+            ],
+            "match": "listId",
+            "timeoutMs": 30000
+          }
+        ]
+      },
+      "defaults": [
+        "LoopLlm",
+        "LoopChatRequest",
+        "LoopChatHttp"
+      ],
+      "now": 1700000000000
+    },
+    {
+      "id": "control-a-guest-input-with-no-declared-answer-is-fired-and-forgotten",
+      "note": "Control for G-STD-451: with no guestAnswers entry the call stamps nothing beyond its CallKey fields and never waits for a reply.",
+      "steps": [
+        {
+          "event": "CALL_BEGIN",
+          "from": "running",
+          "payload": {},
+          "entity": {
+            "guest": "guest-3",
+            "turnGuest": "guest-3",
+            "table": [
+              {
+                "name": "guest__LIST_MAIL_1",
+                "description": "List the mail (in the open program: Mail → Inbox)",
+                "parameters": {
+                  "type": "object",
+                  "properties": {
+                    "folder": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "folder"
+                  ]
+                },
+                "label": "Mail.Inbox.LIST_MAIL",
+                "kind": "guest",
+                "address": "Mail.Inbox.LIST_MAIL",
+                "readAny": false,
+                "contracted": false,
+                "fireAndForget": true
+              }
+            ],
+            "calls": [
+              {
+                "id": "c1",
+                "name": "guest__LIST_MAIL_1",
+                "arguments": {
+                  "folder": "inbox"
+                }
+              }
+            ],
+            "current": {
+              "id": "c1",
+              "name": "guest__LIST_MAIL_1",
+              "arguments": {
+                "folder": "inbox"
+              }
+            },
+            "cursor": 0,
+            "results": [],
+            "session": "s1",
+            "callStartedAt": "2023-11-14T22:13:20Z"
+          },
+          "identity": {
+            "id": "u1",
+            "role": "staff"
+          },
+          "expect": {
+            "fired": true,
+            "state": "running",
+            "entity": {
+              "current": {
+                "id": "c1",
+                "name": "guest__LIST_MAIL_1",
+                "arguments": {
+                  "folder": "inbox"
+                }
+              }
+            },
+            "neverEmits": [
+              "GUEST_ANSWERED",
+              "AWAIT_DISPATCHED"
+            ]
+          }
+        }
+      ],
+      "config": {},
+      "defaults": [
+        "LoopLlm",
+        "LoopChatRequest",
+        "LoopChatHttp"
+      ],
+      "now": 1700000000000
     }
   ]
 }
