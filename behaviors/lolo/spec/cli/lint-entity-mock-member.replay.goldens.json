@@ -2190,6 +2190,163 @@
           }
         }
       ]
+    },
+    {
+      "id": "length-mismatch-a-comma-inside-a-value-doubles-one-list",
+      "steps": [
+        {
+          "trait": "OrbLintEntityMockMember",
+          "from": "ready",
+          "event": "LINT_INPUT",
+          "payload": {
+            "file": "a.lolo",
+            "raw": "",
+            "latin": true,
+            "program": {
+              "orbitals": [
+                {
+                  "entity": {
+                    "name": "Person",
+                    "fields": [
+                      {
+                        "name": "name",
+                        "type": "string",
+                        "mock": "Ana, Luka"
+                      },
+                      {
+                        "name": "email",
+                        "type": "string",
+                        "mock": "a@x.si, l@x.si"
+                      },
+                      {
+                        "name": "contract",
+                        "type": "string",
+                        "mock": "Employee, 40 h, Employee, 40 h"
+                      }
+                    ]
+                  }
+                }
+              ]
+            },
+            "scope": ""
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FINISH",
+                "payload": {}
+              }
+            ]
+          }
+        },
+        {
+          "trait": "OrbLintEntityMockMember",
+          "from": "ready",
+          "event": "LINT_FINISH",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FOUND",
+                "payload": {
+                  "rule": "entity-mock-member",
+                  "findings": [
+                    {
+                      "code": "ORB_W_MOCK_LENGTH_MISMATCH",
+                      "path": "orbitals[0].entity.fields",
+                      "message": "The @mock lists of entity Person differ in length (name: 2, email: 2, contract: 4), so the mock seeder plans as many rows as the longest list and repeats the shorter lists' values on the extra rows; a comma inside one value splits it into two",
+                      "suggestion": "Give every multi-value @mock list of this entity the same number of values, with no comma inside a value",
+                      "severity": "warning",
+                      "validValues": [],
+                      "entity": "Person",
+                      "field": ""
+                    }
+                  ],
+                  "scope": ""
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-length-mismatch-equal-lists-a-single-value-and-a-bracketed-mock-are-clean",
+      "steps": [
+        {
+          "trait": "OrbLintEntityMockMember",
+          "from": "ready",
+          "event": "LINT_INPUT",
+          "payload": {
+            "file": "a.lolo",
+            "raw": "",
+            "latin": true,
+            "program": {
+              "orbitals": [
+                {
+                  "entity": {
+                    "name": "Person",
+                    "fields": [
+                      {
+                        "name": "name",
+                        "type": "string",
+                        "mock": "Ana, Luka"
+                      },
+                      {
+                        "name": "email",
+                        "type": "string",
+                        "mock": "a@x.si, l@x.si"
+                      },
+                      {
+                        "name": "status",
+                        "type": "string",
+                        "mock": "active"
+                      },
+                      {
+                        "name": "tags",
+                        "type": "array",
+                        "mock": "[\"a\", \"b\", \"c\"]"
+                      },
+                      {
+                        "name": "meta",
+                        "type": "string",
+                        "mock": "{\"a\": 1, \"b\": 2, \"c\": 3}"
+                      }
+                    ]
+                  }
+                }
+              ]
+            },
+            "scope": ""
+          },
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FINISH",
+                "payload": {}
+              }
+            ]
+          }
+        },
+        {
+          "trait": "OrbLintEntityMockMember",
+          "from": "ready",
+          "event": "LINT_FINISH",
+          "payload": {},
+          "expect": {
+            "emits": [
+              {
+                "event": "LINT_FOUND",
+                "payload": {
+                  "rule": "entity-mock-member",
+                  "findings": [],
+                  "scope": ""
+                }
+              }
+            ]
+          }
+        }
+      ]
     }
   ],
   "note": " The real-program-shape cases feed a lowered std atom to the rule: the rule must reach LINT_FINISH (a runtime type error in the findings expression leaves the transition without it). The spec-orbital control follows validate_all_entities, which skips `orbital.is_spec()`."

@@ -4,7 +4,7 @@ app std-orb-lint-entity-mock-member [
   env: ["PATH"],
   exec: [exe],
   fs: { cwd: "**": [read], "/**": [read], "~/.orb/node_modules/**": [read] },
-  description: "std-orb-lint-entity-mock-member — the `orb lint entity-mock-member <file>` command, the port of ORB_E_MOCK_NOT_IN_ENUM (entity.rs validate_field). It lowers the file with program/read and, for every non-union field of a primary or auxiliary entity with declared values and a @mock, reports the comma-separated trimmed candidates that are not among the values, with the Rust path, message and suggestion (status 500, exit 1). Orbitals marked `spec` are skipped, as validate_all_entities skips them. It also warns (ORB_W_MOCK_UNDECLARED, status 200) for a string or instant field with no @mock, no default, no values, no relation and no projection (an optional instant is left unset by the seeder, so it is exempt) when the program composes a seeder (an orbital whose trait declares the seedTargets knob) and the field belongs to a persistent entity named in its seedTargets, or to any persistent entity when no seedTargets are declared: the seeder would invent a placeholder for it. An empty-string default is a declared value. A program with no seeder gets none. Clean answers `lint entity-mock-member: clean` (status 200, exit 0). Anything but one file argument is the usage (status 400, exit 2); an unreadable or unlowerable file is status 500."
+  description: "std-orb-lint-entity-mock-member — the `orb lint entity-mock-member <file>` command, the port of ORB_E_MOCK_NOT_IN_ENUM (entity.rs validate_field). It lowers the file with program/read and, for every non-union field of a primary or auxiliary entity with declared values and a @mock, reports the comma-separated trimmed candidates that are not among the values, with the Rust path, message and suggestion (status 500, exit 1). Orbitals marked `spec` are skipped, as validate_all_entities skips them. It also warns (ORB_W_MOCK_UNDECLARED, status 200) for a string or instant field with no @mock, no default, no values, no relation and no projection (an optional instant is left unset by the seeder, so it is exempt) when the program composes a seeder (an orbital whose trait declares the seedTargets knob) and the field belongs to a persistent entity named in its seedTargets, or to any persistent entity when no seedTargets are declared: the seeder would invent a placeholder for it. An empty-string default is a declared value. A program with no seeder gets none. It also warns (ORB_W_MOCK_LENGTH_MISMATCH, status 200) once per entity whose @mock lists of more than one value differ in length (a list is split on every comma, as the seeder splits it; array, object and json fields and bracketed mocks are not lists): the seeder plans as many rows as the longest list and repeats the shorter ones. Clean answers `lint entity-mock-member: clean` (status 200, exit 0). Anything but one file argument is the usage (status 400, exit 2); an unreadable or unlowerable file is status 500."
 ]
 uses Spec from "almadar-std/lint-entity-mock-member"
 type OrbCommandArgs = { argv : [string]!, cwd : string! }
@@ -21,7 +21,7 @@ type MockMemberOrbital = { traits : [MockMemberTrait], entity : MockMemberEntity
 type MockMemberProgram = { orbitals : [MockMemberOrbital] }
 
 type LintCodeDecl = { code : string!, category : string!, description : string! }
-type LintEntityMockMemberCodes = { eMockNotInEnum : LintCodeDecl, wMockUndeclared : LintCodeDecl }
+type LintEntityMockMemberCodes = { eMockNotInEnum : LintCodeDecl, wMockUndeclared : LintCodeDecl, wMockLengthMismatch : LintCodeDecl }
 
 orbital OrbLintEntityMockMemberOrbital {
   uses Input from "std/behaviors/std-orb-lint-input"
@@ -51,6 +51,11 @@ orbital OrbLintEntityMockMemberOrbital {
                   (let ((ent (object/get @eb "ent")) (base (object/get @eb "base")))
                     (if (and (validate/object @ent) (not (object/get (default (array/nth @orbitals @oi) {}) "spec" false)))
                       (let ((fields (object/get @ent "fields" [])))
+                        (array/concat
+                        (let ((lens (array/filter (array/map @fields (fn f { name: (object/get @f "name" ""), n: (let ((mk (object/get @f "mock" ""))) (if (or (= @mk "") (array/includes ["array", "object", "json"] (object/get @f "type" "")) (str/startsWith (str/trim @mk) "[") (str/startsWith (str/trim @mk) "{")) 0 (array/len (str/split @mk ",")))) })) (fn x (> (object/get @x "n" 0) 1)))))
+                          (if (> (array/len (array/unique (array/map @lens (fn x (object/get @x "n" 0))))) 1)
+                            [{ code: @config.codes.wMockLengthMismatch.code, path: (str/concat @base ".fields"), message: (str/concat "The " (quote "@") "mock lists of entity " (object/get @ent "name" "") " differ in length (" (str/join (array/map @lens (fn x (str/concat (object/get @x "name" "") ": " (object/get @x "n" 0)))) ", ") "), so the mock seeder plans as many rows as the longest list and repeats the shorter lists' values on the extra rows; a comma inside one value splits it into two"), suggestion: "Give every multi-value @mock list of this entity the same number of values, with no comma inside a value", severity: "warning", validValues: [], entity: (object/get @ent "name" ""), field: "" }]
+                            []))
                         (array/flatten (array/map (array/range 0 (array/len @fields)) (fn fi
                           (let ((f (default (array/nth @fields @fi) {})))
                             (let ((values (object/get @f "values" [])) (cands (array/filter (array/map (str/split (object/get @f "mock" "") ",") (fn c (str/trim @c))) (fn c (!= @c "")))))
@@ -61,7 +66,7 @@ orbital OrbLintEntityMockMemberOrbital {
                                     []))
                                 (if (and (> (array/len @seeders) 0) (or (= (array/len @targets) 0) (array/includes @targets (object/get @ent "name" ""))) (= (object/get @ent "persistence" "") "persistent") (array/includes ["string", "instant"] (object/get @f "type" "")) (not (object/has @f "mock")) (not (object/has @f "default")) (= (array/len @values) 0) (not (object/get @f "intrinsic" false)) (not (array/includes ["id", "createdAt", "updatedAt"] (object/get @f "name" ""))) (not (validate/object (object/get @f "relation" null))) (not (validate/object (object/get @f "projectedFrom" null))) (not (and (= (object/get @f "type" "") "instant") (object/get @f "nullable" false) (not (object/get @f "required" false)))))
                                   [{ code: @config.codes.wMockUndeclared.code, path: (str/concat @base ".fields[" @fi "]"), message: (str/concat "Field " (object/get @f "name" "") " declares no " (quote "@") "mock and no default, so the mock seeder invents a value for it"), suggestion: (str/concat "Declare " (quote "@") "mock with real sample values, or a default such as = \"\" so the field seeds empty"), severity: "warning", validValues: [], entity: (object/get @ent "name" ""), field: (object/get @f "name" "") }]
-                                  []))))))))
+                                  [])))))))))
                       [])))))))))))))
         (emit LINT_FINISH { })
       LINT_FINISH -> ready
@@ -83,7 +88,7 @@ orbital OrbLintEntityMockMemberOrbital {
       OrbLintInput.LINT_INPUT -> LINT_INPUT
     }
     config {
-      codes : LintEntityMockMemberCodes = { eMockNotInEnum: { code: "ORB_E_MOCK_NOT_IN_ENUM", category: "entity", description: "Mock candidate values are not values of the enum field they belong to" }, wMockUndeclared: { code: "ORB_W_MOCK_UNDECLARED", category: "entity", description: "A field of a persistent entity declares no mock and no default, so the mock seeder invents a placeholder value for it" } }
+      codes : LintEntityMockMemberCodes = { eMockNotInEnum: { code: "ORB_E_MOCK_NOT_IN_ENUM", category: "entity", description: "Mock candidate values are not values of the enum field they belong to" }, wMockUndeclared: { code: "ORB_W_MOCK_UNDECLARED", category: "entity", description: "A field of a persistent entity declares no mock and no default, so the mock seeder invents a placeholder value for it" }, wMockLengthMismatch: { code: "ORB_W_MOCK_LENGTH_MISMATCH", category: "entity", description: "The multi-value mock lists of one entity differ in length, so the mock seeder repeats the shorter lists on the extra rows" } }
         @label "Emitted codes"
         @description "The finding codes this rule emits, with their category and meaning; the registry is generated from this declaration."
     }
