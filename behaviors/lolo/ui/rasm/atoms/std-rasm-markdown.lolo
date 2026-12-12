@@ -1,6 +1,6 @@
 app std-rasm-markdown [
   version: "0.1.0",
-  description: "std-rasm-markdown — markdown painted on the Rasm canvas from the blocks a parser already made (std-markdown-blocks); it never parses. RASM_MARKDOWN { id, blocks } hands it the blocks of its id. Each heading, paragraph, list item and quote is ONE literal text entry (the spans' text joined) whose styled `runs` come from the spans: bold is weight 700, italic is italic, code is the mono family in the markdown/code/idle colour, and a link is the markdown/link/idle colour with a pointer region <id>:link:<n> and its href, so assistive technology announces it as a link. A heading announces role heading and its level. A code block is a mono, non-wrapping text on a backing rect in the markdown/code/idle look. A quote has a bar on the start edge. A rule is a thin rect. A list item is indented by its depth, with a bullet or its number as its own small text. Blocks are laid out vertically from RASM_MEASURED (every text is measured) and the total height is announced as RASM_EXTENT. A pointer up on a link, or RASM_ACTIVATE for its id, emits MARKDOWN_LINK_PRESSED { href }. Mirrored under rtl. Looks (prefix `lookSet`, default markdown): markdown/heading-<level>/idle, markdown/body/idle, markdown/code/idle, markdown/link/idle, markdown/quote/idle, markdown/rule/idle, each falling back to the text/body/idle look."
+  description: "std-rasm-markdown — markdown painted on the Rasm canvas from the blocks a parser already made (std-markdown-blocks); it never parses. RASM_MARKDOWN { id, blocks } hands it the blocks of its id. Each heading, paragraph, list item and quote is ONE literal text entry (the spans' text joined) whose styled `runs` come from the spans: bold is weight 700, italic is italic, code is the mono family in the markdown/code/idle colour, and a link is the markdown/link/idle colour with a pointer region <id>:link:<n> and its href, so assistive technology announces it as a link. A heading announces role heading and its level. A code block is a mono, non-wrapping text on a backing rect in the markdown/code/idle look. A quote has a bar on the start edge. A rule is a thin rect. A list item is indented by its depth, with a bullet or its number as its own small text. Blocks are laid out vertically from RASM_MEASURED (every text is measured) and the total height is announced as RASM_EXTENT. A pointer up on a link, or RASM_ACTIVATE for its id, emits MARKDOWN_LINK_PRESSED { href }. An action block (a program inserts it; the parser never makes one: kind action with labelKey, labelParams and href) is its own row: one text entry with the catalog `key` and `params`, translated by the surface, in the link look, over a pointer region <id>:action:<n> that carries the href and announces a link; a pointer up or RASM_ACTIVATE on it emits the same MARKDOWN_LINK_PRESSED { href }. Text blocks are selectable inside ONE block: a mouse press-drag, or on touch a hold then a drag (a drag without a hold selects nothing, so the page still scrolls), paints the range with the markdown/selection/idle look and a release emits MARKDOWN_SELECTED { id, block, from, to, text }; a press elsewhere clears it and emits MARKDOWN_SELECTION_CLEARED { id }. There is no keyboard selection and no selection across blocks. Mirrored under rtl. Looks (prefix `lookSet`, default markdown): markdown/heading-<level>/idle, markdown/body/idle, markdown/code/idle, markdown/link/idle, markdown/quote/idle, markdown/rule/idle, each falling back to the text/body/idle look."
 ]
 
 
@@ -22,10 +22,10 @@ type RasmBackdrop = { blur : number!, tint : string, saturate : number }
 type RasmLook = { fill : string, stroke : string, strokeWidth : number, corners : RasmCorners, shadow : RasmShadow, material : RasmMaterial, textColor : string, font : string, spring : RasmSpring, decor : string, backdrop : RasmBackdrop, on : string, backing : "none" | "halo" | "plate" }
 type RasmTextRun = { from : number!, to : number!, color : string?, weight : number?, italic : boolean?, family : string?, hit : string?, href : string? }
 type RasmMeasureItem = { id : string!, width : number!, height : number!, lines : number! }
-type MarkdownBlockKind = "heading" | "paragraph" | "bullet" | "numbered" | "code" | "quote" | "rule"
+type MarkdownBlockKind = "heading" | "paragraph" | "bullet" | "numbered" | "code" | "quote" | "rule" | "action"
 type MarkdownSpanKind = "plain" | "bold" | "italic" | "code" | "link"
 type MarkdownSpan = { kind : MarkdownSpanKind!, text : string!, href : string! }
-type MarkdownBlock = { kind : MarkdownBlockKind!, level : number!, depth : number!, number : number!, language : string!, spans : [MarkdownSpan]!, content : string! }
+type MarkdownBlock = { kind : MarkdownBlockKind!, level : number!, depth : number!, number : number!, language : string!, spans : [MarkdownSpan]!, content : string!, labelKey : MessageKey?, labelParams : RasmTextParams?, href : string? }
 type MarkdownRunSpan = { s : MarkdownSpan!, from : number!, to : number!, k : number! }
 type MarkdownPart = { nodes : [node]!, texts : [RasmText]! }
 
@@ -37,6 +37,12 @@ orbital RasmMarkdownOrbital {
     dir : "ltr" | "rtl" @description "The direction the surface announced; rtl mirrors the layout to the right edge." = "ltr"
     blocks : [MarkdownBlock] @description "The blocks RASM_MARKDOWN handed this atom, in reading order." = []
     heights : Map string number @description "Measured text heights by text id." = {}
+    selBlock : number @description "The block holding the selection, -1 when nothing is selected." = -1
+    selFrom : number @description "The first selected character of that block." = 0
+    selTo : number @description "One past the last selected character of that block." = 0
+    pressBlock : number @description "The block a press or hold began in, -1 when none." = -1
+    anchor : number @description "The character index the press or hold began at." = 0
+    armed : boolean @description "Moves extend the selection: always for a mouse press, only after a hold for a finger." = false
     paints : number @description "Counts paints, so each paint in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
   }
 
@@ -73,16 +79,70 @@ orbital RasmMarkdownOrbital {
               (at (default (str/to-int (str/slice ?id (str/len (str/concat @config.id ":link:")))) -1)))
           (let ((hit (array/nth @links @at)))
             (when (and (>= @at 0) (!= @hit null)) (emit MARKDOWN_LINK_PRESSED { href: @hit.href }))))
-      RASM_POINTER -> ready when (not (and (= ?kind "up") (str/startsWith ?id (str/concat @config.id ":link:"))))
+      RASM_POINTER -> ready when (and (= ?kind "up") (str/startsWith ?id (str/concat @config.id ":action:")))
+        (let ((hit (array/nth @entity.blocks (default (str/to-int (str/slice ?id (str/len (str/concat @config.id ":action:")))) -1))))
+          (when (and (!= @hit null) (= @hit.kind "action") (!= @hit.href null)) (emit MARKDOWN_LINK_PRESSED { href: @hit.href })))
+      RASM_POINTER -> ready when (and (str/startsWith ?id (str/concat @config.id ":b:")) (= ?kind "down"))
+        (when (>= @entity.selBlock 0) (emit MARKDOWN_SELECTION_CLEARED { id: @config.id }))
+        (set @entity.selBlock -1)
+        (set @entity.selFrom 0)
+        (set @entity.selTo 0)
+        (set @entity.pressBlock (default (str/to-int (str/slice ?id (str/len (str/concat @config.id ":b:")))) -1))
+        (set @entity.anchor (default ?index 0))
+        (set @entity.armed (not (default ?touch false)))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit MARKDOWN_PAINT { n: @entity.paints })
+      RASM_POINTER -> ready when (and (str/startsWith ?id (str/concat @config.id ":b:")) (= ?kind "hold"))
+        (set @entity.pressBlock (default (str/to-int (str/slice ?id (str/len (str/concat @config.id ":b:")))) -1))
+        (set @entity.anchor (default ?index 0))
+        (set @entity.selBlock (default (str/to-int (str/slice ?id (str/len (str/concat @config.id ":b:")))) -1))
+        (set @entity.selFrom (default ?index 0))
+        (set @entity.selTo (default ?index 0))
+        (set @entity.armed true)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit MARKDOWN_PAINT { n: @entity.paints })
+      RASM_POINTER -> ready when (and (str/startsWith ?id (str/concat @config.id ":b:")) (= ?kind "move") @entity.armed (= @entity.pressBlock (default (str/to-int (str/slice ?id (str/len (str/concat @config.id ":b:")))) -1)) (>= (default ?index -1) 0))
+        (set @entity.selBlock @entity.pressBlock)
+        (set @entity.selFrom (math/min @entity.anchor (default ?index 0)))
+        (set @entity.selTo (math/max @entity.anchor (default ?index 0)))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit MARKDOWN_PAINT { n: @entity.paints })
+      RASM_POINTER -> ready when (and (str/startsWith ?id (str/concat @config.id ":b:")) (= ?kind "up") @entity.armed (= @entity.pressBlock (default (str/to-int (str/slice ?id (str/len (str/concat @config.id ":b:")))) -1)))
+        (let ((lo (math/min @entity.anchor (default ?index @entity.anchor)))
+              (hi (math/max @entity.anchor (default ?index @entity.anchor)))
+              (b (default (array/nth @entity.blocks @entity.pressBlock) null)))
+          (do (set @entity.armed false)
+          (set @entity.pressBlock -1)
+          (set @entity.selBlock (if (> @hi @lo) (default (str/to-int (str/slice ?id (str/len (str/concat @config.id ":b:")))) -1) -1))
+          (set @entity.selFrom @lo)
+          (set @entity.selTo @hi)
+          (when (and (> @hi @lo) (!= @b null))
+            (emit MARKDOWN_SELECTED { id: @config.id, block: (default (str/to-int (str/slice ?id (str/len (str/concat @config.id ":b:")))) -1), from: @lo, to: @hi, text: (str/slice (if (= (array/len @b.spans) 0) @b.content (str/join (array/map @b.spans (fn s @s.text)) "")) @lo @hi) }))
+          (when (> @hi @lo) (do (set @entity.paints (+ @entity.paints 1))
+            (emit MARKDOWN_PAINT { n: @entity.paints })))))
+      RASM_POINTER -> ready when (and (= ?kind "down") (not (str/startsWith ?id (str/concat @config.id ":b:"))) (>= @entity.selBlock 0))
+        (set @entity.selBlock -1)
+        (set @entity.selFrom 0)
+        (set @entity.selTo 0)
+        (set @entity.armed false)
+        (set @entity.pressBlock -1)
+        (emit MARKDOWN_SELECTION_CLEARED { id: @config.id })
+        (set @entity.paints (+ @entity.paints 1))
+        (emit MARKDOWN_PAINT { n: @entity.paints })
+      RASM_POINTER -> ready when (not (or (and (= ?kind "up") (str/startsWith ?id (str/concat @config.id ":link:"))) (and (= ?kind "up") (str/startsWith ?id (str/concat @config.id ":action:")))))
       RASM_ACTIVATE -> ready when (str/startsWith ?id (str/concat @config.id ":link:"))
         (let ((links (array/flatten (array/map @entity.blocks (fn b (array/filter @b.spans (fn s (= @s.kind "link")))))))
               (at (default (str/to-int (str/slice ?id (str/len (str/concat @config.id ":link:")))) -1)))
           (let ((hit (array/nth @links @at)))
             (when (and (>= @at 0) (!= @hit null)) (emit MARKDOWN_LINK_PRESSED { href: @hit.href }))))
-      RASM_ACTIVATE -> ready when (not (str/startsWith ?id (str/concat @config.id ":link:")))
+      RASM_ACTIVATE -> ready when (str/startsWith ?id (str/concat @config.id ":action:"))
+        (let ((hit (array/nth @entity.blocks (default (str/to-int (str/slice ?id (str/len (str/concat @config.id ":action:")))) -1))))
+          (when (and (!= @hit null) (= @hit.kind "action") (!= @hit.href null)) (emit MARKDOWN_LINK_PRESSED { href: @hit.href })))
+      RASM_ACTIVATE -> ready when (not (or (str/startsWith ?id (str/concat @config.id ":link:")) (str/startsWith ?id (str/concat @config.id ":action:"))))
       MARKDOWN_PAINT -> ready
         (let ((r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 }))
               (rtl (= @entity.dir "rtl"))
+              (sel (default (object/get @entity.looks "markdown/selection/idle" null) {}))
               (n (array/len @entity.blocks))
               (blank : MarkdownBlock { kind: "paragraph", level: 0, depth: 0, number: 0, language: "", spans: [], content: "" })
               (blankSpan : MarkdownSpan { kind: "plain", text: "", href: "" })
@@ -104,7 +164,7 @@ orbital RasmMarkdownOrbital {
                                 (y (default (array/nth @ys @i) @r.y))
                                 (th (default (object/get @entity.heights (str/concat @config.id ":b:" @i) null) @config.lineH))
                                 (first (default (array/nth @bases @i) 0)))
-                            (let ((look (if (= @b.kind "heading") (default (object/get @entity.looks (str/concat @config.lookSet "/heading-" @b.level "/idle") null) @base) (if (= @b.kind "quote") @ql (if (= @b.kind "code") @cl @bl))))
+                            (let ((look (if (= @b.kind "heading") (default (object/get @entity.looks (str/concat @config.lookSet "/heading-" @b.level "/idle") null) @base) (if (= @b.kind "quote") @ql (if (= @b.kind "code") @cl (if (= @b.kind "action") @ll @bl)))))
                                   (listed (or (= @b.kind "bullet") (= @b.kind "numbered")))
                                   (txt (if (= (array/len @b.spans) 0) @b.content (str/join (array/map @b.spans (fn s @s.text)) "")))
                                   (recs : [MarkdownRunSpan] (array/map (array/range (array/len @b.spans)) (fn k
@@ -119,19 +179,23 @@ orbital RasmMarkdownOrbital {
                                           (if (= @m.s.kind "code") { from: @m.from, to: @m.to, family: "mono", color: @cl.textColor }
                                             { from: @m.from, to: @m.to, color: @ll.textColor, hit: (str/concat @config.id ":link:" (+ @first @m.k)), href: @m.s.href })))))))
                                 (let ((main : [RasmText] (if (= @b.kind "code")
-                                               [{ id: (str/concat @config.id ":b:" @i), text: @b.content, runs: [], x: (+ @r.x @config.codePad), y: (+ @y @config.codePad), z: @config.z, align: (if @rtl "right" "left"), baseline: "top", width: (- @r.w (* 2 @config.codePad)), wrap: false, measure: true, color: @cl.textColor, font: @cl.font, spring: @cl.spring, role: "text" }]
+                                               [{ id: (str/concat @config.id ":b:" @i), text: @b.content, runs: [], x: (+ @r.x @config.codePad), y: (+ @y @config.codePad), z: @config.z, align: (if @rtl "right" "left"), baseline: "top", width: (- @r.w (* 2 @config.codePad)), wrap: false, measure: true, hit: true, selectionStart: (if (= @entity.selBlock @i) @entity.selFrom 0), selectionEnd: (if (= @entity.selBlock @i) @entity.selTo 0), selectionColor: @sel.fill, color: @cl.textColor, font: @cl.font, spring: @cl.spring, role: "text" }]
+                                               (if (= @b.kind "action")
+                                                 [{ id: (str/concat @config.id ":b:" @i), key: @b.labelKey, params: @b.labelParams, runs: [], x: @r.x, y: @y, z: (+ @config.z 1), align: (if @rtl "right" "left"), baseline: "top", width: @r.w, wrap: true, measure: true, color: @look.textColor, font: @look.font, spring: @look.spring, role: "text" }]
                                                (if (= @b.kind "rule") []
-                                                 [{ id: (str/concat @config.id ":b:" @i), text: @txt, runs: @runs, x: (if @rtl @r.x (+ @r.x @offs)), y: @y, z: @config.z, align: (if @rtl "right" "left"), baseline: "top", width: (- @r.w @offs), wrap: true, measure: true, color: @look.textColor, font: @look.font, spring: @look.spring, role: (if (= @b.kind "heading") "heading" "text"), level: (if (= @b.kind "heading") @b.level null) }])))
+                                                 [{ id: (str/concat @config.id ":b:" @i), text: @txt, runs: @runs, x: (if @rtl @r.x (+ @r.x @offs)), y: @y, z: @config.z, align: (if @rtl "right" "left"), baseline: "top", width: (- @r.w @offs), wrap: true, measure: true, hit: true, selectionStart: (if (= @entity.selBlock @i) @entity.selFrom 0), selectionEnd: (if (= @entity.selBlock @i) @entity.selTo 0), selectionColor: @sel.fill, color: @look.textColor, font: @look.font, spring: @look.spring, role: (if (= @b.kind "heading") "heading" "text"), level: (if (= @b.kind "heading") @b.level null) }]))))
                                       (marker : [RasmText] (if @listed
                                                [{ id: (str/concat @config.id ":m:" @i), text: (if (= @b.kind "bullet") "•" (str/concat @b.number ".")), x: (if @rtl (- (+ @r.x @r.w) (+ (* @b.depth @config.indent) @config.markerW)) (+ @r.x (* @b.depth @config.indent))), y: @y, z: @config.z, align: (if @rtl "right" "left"), baseline: "top", width: @config.markerW, wrap: false, measure: false, color: @bl.textColor, font: @bl.font, spring: @bl.spring, role: "text" }]
                                                []))
                                       (nodes : [node] (if (= @b.kind "code")
                                                [{ type: draw-shape, id: (str/concat @config.id ":code:" @i), shape: "rect", anchor: "top-left", position: { x: @r.x, y: @y, z: @config.z }, width: @r.w, height: (+ @th (* 2 @config.codePad)), fill: @cl.fill, corners: { radius: [6, 6, 6, 6], kind: "round" }, hit: false }]
+                                               (if (= @b.kind "action")
+                                                 [{ type: draw-shape, id: (str/concat @config.id ":action:" @i), shape: "rect", anchor: "top-left", position: { x: @r.x, y: @y, z: @config.z }, width: @r.w, height: @th, fill: "rgba(0,0,0,0)", hit: true, semantic: { role: "link", labelledBy: (str/concat @config.id ":b:" @i), href: @b.href, focused: false, disabled: false } }]
                                                (if (= @b.kind "quote")
                                                  [{ type: draw-shape, id: (str/concat @config.id ":bar:" @i), shape: "rect", anchor: "top-left", position: { x: (if @rtl (- (+ @r.x @r.w) @config.barW) @r.x), y: @y, z: @config.z }, width: @config.barW, height: @th, fill: (default @ql.stroke @ql.textColor), hit: false }]
                                                  (if (= @b.kind "rule")
                                                    [{ type: draw-shape, id: (str/concat @config.id ":rule:" @i), shape: "rect", anchor: "top-left", position: { x: @r.x, y: @y, z: @config.z }, width: @r.w, height: @config.ruleH, fill: (default @rl.fill (default @rl.stroke @rl.textColor)), hit: false }]
-                                                   [])))))
+                                                   []))))))
                                   { nodes: @nodes, texts: (array/concat @main @marker) }))))))))
                     (do (emit RASM_PAINT { n: ?n, id: @config.id, z: @config.z, nodes: (array/flatten (array/map @parts (fn p @p.nodes))), texts: (array/flatten (array/map @parts (fn p @p.texts))) })
                       (emit RASM_EXTENT { n: ?n, id: @config.id, w: @r.w, h: @total }))))))))
@@ -160,6 +224,21 @@ orbital RasmMarkdownOrbital {
       }
         @description "The total height of the laid-out blocks after each layout; a parent stack sizes this atom by it."
         @tier "primary"
+      MARKDOWN_SELECTED -> external {
+        id : string!
+        block : number!
+        from : number!
+        to : number!
+        text : string!
+      }
+        @description "A range of characters inside one text block was selected (mouse drag, or a hold then drag on touch): the block index, the character range and the selected text. Selection across blocks is not supported."
+        @synonyms "text selected, highlight, add note"
+        @tier "primary"
+      MARKDOWN_SELECTION_CLEARED -> external {
+        id : string!
+      }
+        @description "The selection was cleared by a press elsewhere or a new press."
+        @tier "primary"
       MARKDOWN_LINK_PRESSED -> external {
         href : string!
       }
@@ -179,8 +258,8 @@ orbital RasmMarkdownOrbital {
         @description "Paint these blocks (from std-markdown-blocks) when the id is this atom's, replacing the earlier ones; an empty list clears it."
       RASM_MEASURED { items : [RasmMeasureItem]! }
         @description "Store the measured heights of this atom's texts and lay the blocks out again."
-      RASM_POINTER { kind : "down" | "up" | "enter" | "leave" | "move"!  id : string!  x : number!  y : number! }
-        @description "A pointer up on a link region <id>:link:<n> emits MARKDOWN_LINK_PRESSED with that link's href."
+      RASM_POINTER { kind : "down" | "up" | "enter" | "leave" | "move" | "hold"!  id : string!  x : number!  y : number!  index : number  touch : boolean }
+        @description "A pointer up on a link region <id>:link:<n> emits MARKDOWN_LINK_PRESSED with that link's href. On a text block <id>:b:<n> a press anchors a selection, a move extends it (a mouse at once; a finger only after a hold), a release emits MARKDOWN_SELECTED, and a press anywhere else clears it."
       RASM_ACTIVATE { id : string! }
         @description "An assistive-technology activate on a link <id>:link:<n> emits MARKDOWN_LINK_PRESSED with its href."
     }

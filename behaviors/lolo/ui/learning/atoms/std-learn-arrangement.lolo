@@ -3,6 +3,22 @@ app std-learn-arrangement [
   locales: [en, ar, sl],
   description: "Put things in order: an ordering game where the learner lines items up from first to last, smallest to largest or closest to farthest (the steps of a process, events in time, objects ranked by size, distance or speed) and then checks the order. Generic build-an-ordering-then-grade instrument — a config-declared roster of items (each with a correct position index and an optional hint) is tapped one at a time from a remaining-items button row onto a growing sequence of ordered slots rendered on a math-canvas; a tapped item becomes unavailable, an Undo button removes the last placement, and once every slot is filled a Check button grades the arrangement with per-slot correct/wrong coloring, a score readout, and a verdict badge. Retry clears the placements and keeps the same roster. Item vocabulary is entirely config-declared, so the same mechanism serves any ordering task (process steps, chronology, procedure, ranking) standalone. Standalone by default; behind a lab router set matchMode and it renders only when MODE_SELECTED matches."
 ]
+type RasmRect = { x : number!, y : number!, w : number!, h : number! }
+type RasmPlaced = { id : string!, rect : RasmRect!, rotate : number }
+type RasmMaterial = { wgsl : string!, params : [number]!, live : boolean! }
+type RasmCorners = { radius : [number]!, kind : "round" | "bevel" | "notch" | "scoop" }
+type RasmSpring = { stiffness : number!, damping : number! }
+type RasmKeyframe = { at : number!, opacity : number, offsetY : number }
+type RasmAnimation = { durationMs : number!, startMs : number, loop : boolean!, keyframes : [RasmKeyframe]! }
+type RasmMeasureItem = { id : string!, width : number!, height : number!, lines : number! }
+type RasmReveal = { startMs : number!, perGlyphMs : number!, durationMs : number! }
+type RasmHalo = { color : string!, width : number! }
+type RasmTextParams = Map string string
+type RasmText = { id : string!, key : MessageKey?, text : string?, params : RasmTextParams?, x : number!, y : number!, z : number!, align : string!, baseline : string!, color : string?, font : string?, spring : RasmSpring?, width : number?, wrap : boolean?, measure : boolean?, role : string?, level : number?, animation : RasmAnimation?, reveal : RasmReveal?, height : number?, fit : "none" | "shrink"?, minSize : number?, rotate : number?, vertical : boolean?, pivotX : number?, pivotY : number?, halo : RasmHalo? }
+type RasmShadow = { color : string!, blur : number!, offsetX : number, offsetY : number }
+type RasmBackdrop = { blur : number!, tint : string, saturate : number }
+type RasmLook = { fill : string, stroke : string, strokeWidth : number, corners : RasmCorners, shadow : RasmShadow, material : RasmMaterial, textColor : string, font : string, spring : RasmSpring, decor : string, backdrop : RasmBackdrop }
+
 orbital LearnArrangementOrbital {
   type LearnArrangementShapePoint = {
     x : number!
@@ -68,6 +84,21 @@ orbital LearnArrangementOrbital {
     checked : boolean!
     correctCount : number!
     verdict : string
+  }
+
+  entity LearnArrangementRasmView [runtime] {
+    id : string!
+    scene : LearnArrangementSceneView = { active: false, items: [], title: "", totalItems: 0, placedIds: [], checked: false, correctCount: 0, verdict: "" }
+    looks : Map string RasmLook = {}
+    hasLooks : boolean = false
+    rect : RasmRect = { x: 0, y: 0, w: 0, h: 0 }
+    hasRect : boolean = false
+    dir : "ltr" | "rtl" = "ltr"
+    hoveredId : string = ""
+    pressedId : string = ""
+    focusId : string = ""
+    heights : Map string number = {}
+    paints : number = 0
   }
 
   entity LearnArrangementView [runtime] {
@@ -168,6 +199,10 @@ orbital LearnArrangementOrbital {
       LearnArrangementSim.UNDO_PRESSED -> UNDO
       LearnArrangementSim.CHECK_PRESSED -> CHECK
       LearnArrangementSim.RETRY_PRESSED -> RETRY
+      LearnArrangementRasm.PLACE_PICKED -> PLACE
+      LearnArrangementRasm.UNDO_PRESSED -> UNDO
+      LearnArrangementRasm.CHECK_PRESSED -> CHECK
+      LearnArrangementRasm.RETRY_PRESSED -> RETRY
       MODE_SELECTED {
         mode : string
       }
@@ -432,5 +467,282 @@ orbital LearnArrangementOrbital {
     }
   }
 
-  page "/learn-arrangement" as LearnArrangementPage -> LearnArrangementModel, LearnArrangementSim
+  trait LearnArrangementRasm -> LearnArrangementRasmView [client] {
+    @description "The Rasm view of std-learn-arrangement: paints the scene LearnArrangementModel announces on the Rasm canvas (title, progress, the slot row, the unplaced item buttons, Check, Undo and Retry, and the verdict) and hands presses back as the same events the web view hands back. A press and release on a button, or RASM_ACTIVATE for its id, forwards. Looks are keyed learn/<panel|chart|caption>/idle, learn/button/<idle|hovered|pressed|focused> and learn/slot/<idle|selected|correct|wrong>, each falling back to stack/card/idle or text/body/idle. Mirrored under rtl."
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      ARRANGEMENT_SCENE -> ready
+        (set @entity.scene ?scene)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit REPAINT { n: @entity.paints })
+      RASM_THEME -> ready
+        (set @entity.looks ?looks)
+        (set @entity.hasLooks true)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit REPAINT { n: @entity.paints })
+      RASM_DIRECTION -> ready
+        (set @entity.dir ?direction)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit REPAINT { n: @entity.paints })
+      RASM_PLACE -> ready when (array/some ?placed (fn p (= @p.id @config.id)))
+        (set @entity.rect (let ((mine (default (array/find ?placed (fn p (= @p.id @config.id))) { id: "", rect: { x: 0, y: 0, w: 0, h: 0 } }))) @mine.rect))
+        (set @entity.hasRect true)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit REPAINT { n: @entity.paints })
+      RASM_PLACE -> ready when (not (array/some ?placed (fn p (= @p.id @config.id))))
+      RASM_MEASURED -> ready when (array/some ?items (fn m (and (or (= @m.id (str/concat @config.id ":verdict")) (array/some @entity.scene.items (fn s (= @m.id (str/concat @config.id ":place:" (object/get @s id) ":text"))))) (!= (object/get @entity.heights @m.id -1) @m.height))))
+        (set @entity.heights (array/reduce ?items @entity.heights (fn acc m (if (or (= @m.id (str/concat @config.id ":verdict")) (array/some @entity.scene.items (fn s (= @m.id (str/concat @config.id ":place:" (object/get @s id) ":text"))))) (object/set @acc @m.id @m.height) @acc))))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit REPAINT { n: @entity.paints })
+      RASM_MEASURED -> ready when (not (array/some ?items (fn m (and (or (= @m.id (str/concat @config.id ":verdict")) (array/some @entity.scene.items (fn s (= @m.id (str/concat @config.id ":place:" (object/get @s id) ":text"))))) (!= (object/get @entity.heights @m.id -1) @m.height)))))
+      RASM_POINTER -> ready when (= ?kind "enter")
+        (set @entity.hoveredId ?id)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit REPAINT { n: @entity.paints })
+      RASM_POINTER -> ready when (= ?kind "leave")
+        (set @entity.hoveredId "")
+        (set @entity.pressedId "")
+        (set @entity.paints (+ @entity.paints 1))
+        (emit REPAINT { n: @entity.paints })
+      RASM_POINTER -> ready when (= ?kind "down")
+        (set @entity.pressedId ?id)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit REPAINT { n: @entity.paints })
+      RASM_POINTER -> ready when (and (= ?kind "up") (!= @entity.pressedId "") (= ?id @entity.pressedId))
+        (set @entity.pressedId "")
+        (set @entity.paints (+ @entity.paints 1))
+        (emit FIRE { n: @entity.paints, id: ?id })
+        (set @entity.paints (+ @entity.paints 1))
+        (emit REPAINT { n: @entity.paints })
+      RASM_POINTER -> ready when (and (= ?kind "up") (not (and (!= @entity.pressedId "") (= ?id @entity.pressedId))))
+        (set @entity.pressedId "")
+        (set @entity.paints (+ @entity.paints 1))
+        (emit REPAINT { n: @entity.paints })
+      RASM_POINTER -> ready when (= ?kind "move")
+      RASM_FOCUS -> ready
+        (set @entity.focusId ?id)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit REPAINT { n: @entity.paints })
+      RASM_ACTIVATE -> ready
+        (set @entity.paints (+ @entity.paints 1))
+        (emit FIRE { n: @entity.paints, id: ?id })
+      FIRE -> ready when (and @entity.scene.active (not @entity.scene.checked) (array/some @entity.scene.items (fn it (and (= ?id (str/concat @config.id ":place:" (object/get @it id))) (not (array/includes @entity.scene.placedIds (object/get @it id)))))))
+        (emit PLACE_PICKED { itemId: (let ((hit (array/find @entity.scene.items (fn it (= ?id (str/concat @config.id ":place:" (object/get @it id))))))) (object/get (default @hit { id: "" }) id)) })
+      FIRE -> ready when (and @entity.scene.active (= ?id (str/concat @config.id ":check")) (>= (array/len @entity.scene.placedIds) @entity.scene.totalItems))
+        (emit CHECK_PRESSED {})
+      FIRE -> ready when (and @entity.scene.active (= ?id (str/concat @config.id ":undo")) (> (array/len @entity.scene.placedIds) 0))
+        (emit UNDO_PRESSED {})
+      FIRE -> ready when (and @entity.scene.active (= ?id (str/concat @config.id ":retry")))
+        (emit RETRY_PRESSED {})
+      FIRE -> ready when (not @entity.scene.active)
+      FIRE -> ready when (and @entity.scene.active (not (or (array/some @entity.scene.items (fn it (= ?id (str/concat @config.id ":place:" (object/get @it id))))) (= ?id (str/concat @config.id ":check")) (= ?id (str/concat @config.id ":undo")) (= ?id (str/concat @config.id ":retry")))))
+      REPAINT -> ready when (and @entity.hasLooks @entity.hasRect (> @entity.rect.w 0) @entity.scene.active)
+        (let (
+            (r @entity.rect)
+            (sc @entity.scene)
+            (rtl (= @entity.dir "rtl"))
+            (pad @config.pad)
+            (gap @config.gap)
+            (contentW (- @r.w (* 2 @pad)))
+            (total @sc.totalItems)
+            (placed (array/len @sc.placedIds))
+            (slotW (math/min @config.slotWidth @contentW))
+            (slotH @config.slotHeight)
+            (btnH @config.buttonHeight)
+            (perRow (math/max 1 (math/floor (default (/ (+ @contentW @gap) (+ @slotW @gap)) 1))))
+            (rows (math/max 1 (+ 1 (math/floor (default (/ (- @total 1) @perRow) 0)))))
+            (top0 (+ @r.y @pad))
+            (sumH (if (= @config.summary "") 0 20))
+            (slotsTop (+ @top0 @config.titleHeight @sumH @gap))
+            (slotsH (+ (* @rows @slotH) (* (- @rows 1) @gap)))
+            (unplaced (array/filter @sc.items (fn it (not (array/includes @sc.placedIds (object/get @it id))))))
+            (nUn (array/len @unplaced))
+            (itemsTop (+ @slotsTop @slotsH (* 2 @gap)))
+            (actTop (+ @itemsTop (array/reduce @unplaced 0 (fn acc p (+ @acc (math/max @btnH (+ (object/get @entity.heights (str/concat @config.id ":place:" (object/get @p id) ":text") 0) 16)) @gap)))))
+            (actW (math/floor (default (/ (- @contentW (* 2 @gap)) 3) 0)))
+            (capTop (+ @actTop @btnH @gap))
+            (verTop (+ @capTop @config.captionHeight @gap))
+            (verMeasured (object/get @entity.heights (str/concat @config.id ":verdict") 0))
+            (verH (math/max @config.verdictHeight @verMeasured))
+            (height (+ (- @verTop @r.y) @verH @pad))
+            (gradedOk (and @sc.checked (== @sc.correctCount @sc.totalItems)))
+            (panel (default (object/get @entity.looks "learn/panel/idle" null) (default (object/get @entity.looks "stack/card/idle" null) {})))
+            (chart (default (object/get @entity.looks "learn/chart/idle" null) (default (object/get @entity.looks "stack/card/idle" null) {})))
+            (capLook (default (object/get @entity.looks "learn/caption/idle" null) (default (object/get @entity.looks "text/body/idle" null) {})))
+            (body (default (object/get @entity.looks "text/body/idle" null) {}))
+
+            (tHead : [RasmText] [
+                { id: (str/concat @config.id ":title"), key: null, text: @sc.title, x: (if @rtl (- (+ @r.x @r.w) (- (+ @r.x @pad) @r.x)) (+ @r.x @pad)), y: @top0, z: (+ @config.z 3), align: (if @rtl "right" "left"), baseline: "top", color: @body.textColor, font: @body.font, width: (- @contentW 120), wrap: true },
+                { id: (str/concat @config.id ":status"), key: null, text: (if @sc.checked (if @gradedOk "Correct" (str/concat @sc.correctCount " / " @sc.totalItems " correct")) (str/concat @placed " / " @sc.totalItems " placed")), x: (if @rtl (+ @r.x @pad) (- (+ @r.x @r.w) @pad)), y: @top0, z: (+ @config.z 3), align: (if @rtl "left" "right"), baseline: "top", color: @capLook.textColor, font: @capLook.font, width: 110, wrap: true },
+                { id: (str/concat @config.id ":caption"), key: null, text: (str/concat "Placed " @placed " of " @sc.totalItems), x: (if @rtl (- (+ @r.x @r.w) (- (+ @r.x @pad) @r.x)) (+ @r.x @pad)), y: @capTop, z: (+ @config.z 3), align: (if @rtl "right" "left"), baseline: "top", color: @capLook.textColor, font: @capLook.font, width: @contentW, wrap: true },
+                { id: (str/concat @config.id ":verdict"), key: null, text: (if @sc.checked @sc.verdict "Tap items to build the sequence in order, then press Check."), x: (if @rtl (- (+ @r.x @r.w) (- (+ @r.x @pad) @r.x)) (+ @r.x @pad)), y: @verTop, z: (+ @config.z 3), align: (if @rtl "right" "left"), baseline: "top", color: @body.textColor, font: @body.font, width: @contentW, wrap: true, measure: true }
+              ])
+            (tSum : [RasmText] (if (== @config.summary "") [] [{ id: (str/concat @config.id ":summary"), key: null, text: @config.summary, x: (if @rtl (- (+ @r.x @r.w) (- (+ @r.x @pad) @r.x)) (+ @r.x @pad)), y: (+ @top0 @config.titleHeight), z: (+ @config.z 3), align: (if @rtl "right" "left"), baseline: "top", color: @capLook.textColor, font: @capLook.font, width: @contentW, wrap: true }]))
+            (tSlot : [RasmText] (array/map (array/range @total) (fn i (let (
+                (slotId (str/concat @config.id ":slot:" @i))
+                (col (- @i (* @perRow (math/floor (default (/ @i @perRow) 0)))))
+                (row (math/floor (default (/ @i @perRow) 0)))
+                (sx (+ @r.x @pad (* @col (+ @slotW @gap))))
+                (sy (+ @slotsTop (* @row (+ @slotH @gap))))
+                (placedId (if (< @i @placed) (array/nth @sc.placedIds @i) ""))
+                (item (if (!= @placedId "") (array/find @sc.items (fn it (== (object/get @it id) @placedId))) null))
+                (okSlot (if (!= @item null) (== (object/get @item correctPosition) @i) false))
+                (st (if (== @item null) "idle" (if @sc.checked (if @okSlot "correct" "wrong") "selected")))
+                (lab (if (!= @item null) (object/get @item label) (str/concat "" (+ @i 1))))
+                (lk (default (object/get @entity.looks (str/concat "learn/slot/" @st) null) (default (object/get @entity.looks "stack/card/idle" null) {})))
+              ) { id: (str/concat @slotId ":text"), key: null, text: @lab, x: (+ (if @rtl (- (- (+ @r.x @r.w) (- @sx @r.x)) @slotW) @sx) (/ @slotW 2)), y: (+ @sy (/ @slotH 2)), z: (+ @config.z 3), align: "center", baseline: "middle", color: (default @lk.textColor @body.textColor), font: (default @lk.font @body.font), width: (- @slotW 8), wrap: true }))))
+            (tItem : [RasmText] (array/map @unplaced (fn it (let ((lk (default (object/get @entity.looks (str/concat "learn/button/" (if (not (not @sc.checked)) "idle" (if (== @entity.pressedId (str/concat @config.id ":place:" (object/get @it id))) "pressed" (if (== @entity.hoveredId (str/concat @config.id ":place:" (object/get @it id))) "hovered" (if (== @entity.focusId (str/concat @config.id ":place:" (object/get @it id))) "focused" "idle"))))) null) (default (object/get @entity.looks "stack/card/idle" null) {})))) { id: (str/concat (str/concat @config.id ":place:" (object/get @it id)) ":text"), key: null, text: (if (!= (object/get @it hint "") "") (str/concat (object/get @it label) " — " (object/get @it hint "")) (object/get @it label)), x: (+ (if @rtl (- (- (+ @r.x @r.w) (- (+ @r.x @pad) @r.x)) @contentW) (+ @r.x @pad)) (/ @contentW 2)), y: (+ (+ @itemsTop (array/reduce (array/take @unplaced (array/indexOf @unplaced @it)) 0 (fn acc p (+ @acc (math/max @btnH (+ (object/get @entity.heights (str/concat @config.id ":place:" (object/get @p id) ":text") 0) 16)) @gap)))) (/ (math/max @btnH (+ (object/get @entity.heights (str/concat @config.id ":place:" (object/get @it id) ":text") 0) 16)) 2)), z: (+ @config.z 3), align: "center", baseline: "middle", color: (default @lk.textColor @body.textColor), font: (default @lk.font @body.font), width: (- @contentW 16), wrap: true, measure: true }))))
+            (tAct : [RasmText] [(let ((lk (default (object/get @entity.looks (str/concat "learn/button/" (if (not (>= @placed @total)) "idle" (if (== @entity.pressedId (str/concat @config.id ":check")) "pressed" (if (== @entity.hoveredId (str/concat @config.id ":check")) "hovered" (if (== @entity.focusId (str/concat @config.id ":check")) "focused" "idle"))))) null) (default (object/get @entity.looks "stack/card/idle" null) {})))) { id: (str/concat (str/concat @config.id ":check") ":text"), text: null, key: @config.checkLabel, x: (+ (if @rtl (- (- (+ @r.x @r.w) (- (+ @r.x @pad) @r.x)) @actW) (+ @r.x @pad)) (/ @actW 2)), y: (+ @actTop (/ @btnH 2)), z: (+ @config.z 3), align: "center", baseline: "middle", color: (default @lk.textColor @body.textColor), font: (default @lk.font @body.font), width: (- @actW 16), wrap: true }), (let ((lk (default (object/get @entity.looks (str/concat "learn/button/" (if (not (> @placed 0)) "idle" (if (== @entity.pressedId (str/concat @config.id ":undo")) "pressed" (if (== @entity.hoveredId (str/concat @config.id ":undo")) "hovered" (if (== @entity.focusId (str/concat @config.id ":undo")) "focused" "idle"))))) null) (default (object/get @entity.looks "stack/card/idle" null) {})))) { id: (str/concat (str/concat @config.id ":undo") ":text"), text: null, key: @config.undoLabel, x: (+ (if @rtl (- (- (+ @r.x @r.w) (- (+ @r.x @pad (+ @actW @gap)) @r.x)) @actW) (+ @r.x @pad (+ @actW @gap))) (/ @actW 2)), y: (+ @actTop (/ @btnH 2)), z: (+ @config.z 3), align: "center", baseline: "middle", color: (default @lk.textColor @body.textColor), font: (default @lk.font @body.font), width: (- @actW 16), wrap: true }), (let ((lk (default (object/get @entity.looks (str/concat "learn/button/" (if (not true) "idle" (if (== @entity.pressedId (str/concat @config.id ":retry")) "pressed" (if (== @entity.hoveredId (str/concat @config.id ":retry")) "hovered" (if (== @entity.focusId (str/concat @config.id ":retry")) "focused" "idle"))))) null) (default (object/get @entity.looks "stack/card/idle" null) {})))) { id: (str/concat (str/concat @config.id ":retry") ":text"), text: null, key: @config.retryLabel, x: (+ (if @rtl (- (- (+ @r.x @r.w) (- (+ @r.x @pad (* 2 (+ @actW @gap))) @r.x)) @actW) (+ @r.x @pad (* 2 (+ @actW @gap)))) (/ @actW 2)), y: (+ @actTop (/ @btnH 2)), z: (+ @config.z 3), align: "center", baseline: "middle", color: (default @lk.textColor @body.textColor), font: (default @lk.font @body.font), width: (- @actW 16), wrap: true })])
+            (txs (array/concat @tHead @tSum @tSlot @tItem @tAct))
+            (nds (array/concat
+              [
+                { type: draw-shape, id: (str/concat @config.id ":panel"), shape: rect, anchor: "top-left", position: { x: @r.x, y: @r.y, z: @config.z }, width: @r.w, height: @height, fill: @panel.fill, stroke: @panel.stroke, strokeWidth: @panel.strokeWidth, corners: @panel.corners, shadow: @panel.shadow, hit: false },
+                { type: draw-shape, id: (str/concat @config.id ":chart"), shape: rect, anchor: "top-left", position: { x: (if @rtl (- (- (+ @r.x @r.w) (- (- (+ @r.x @pad) 4) @r.x)) (+ @contentW 8)) (- (+ @r.x @pad) 4)), y: (- @slotsTop 4), z: (+ @config.z 1) }, width: (+ @contentW 8), height: (+ @slotsH 8), fill: @chart.fill, stroke: @chart.stroke, strokeWidth: @chart.strokeWidth, corners: @chart.corners, hit: false }
+              ]
+              (array/map (array/range @total) (fn i (let (
+                (slotId (str/concat @config.id ":slot:" @i))
+                (col (- @i (* @perRow (math/floor (default (/ @i @perRow) 0)))))
+                (row (math/floor (default (/ @i @perRow) 0)))
+                (sx (+ @r.x @pad (* @col (+ @slotW @gap))))
+                (sy (+ @slotsTop (* @row (+ @slotH @gap))))
+                (placedId (if (< @i @placed) (array/nth @sc.placedIds @i) ""))
+                (item (if (!= @placedId "") (array/find @sc.items (fn it (== (object/get @it id) @placedId))) null))
+                (okSlot (if (!= @item null) (== (object/get @item correctPosition) @i) false))
+                (st (if (== @item null) "idle" (if @sc.checked (if @okSlot "correct" "wrong") "selected")))
+                (lab (if (!= @item null) (object/get @item label) (str/concat "" (+ @i 1))))
+                (lk (default (object/get @entity.looks (str/concat "learn/slot/" @st) null) (default (object/get @entity.looks "stack/card/idle" null) {})))
+              ) { type: draw-shape, id: @slotId, shape: rect, anchor: "top-left", position: { x: (if @rtl (- (- (+ @r.x @r.w) (- @sx @r.x)) @slotW) @sx), y: @sy, z: (+ @config.z 2) }, width: @slotW, height: @slotH, fill: @lk.fill, stroke: @lk.stroke, strokeWidth: @lk.strokeWidth, corners: @lk.corners, hit: false })))
+              (array/map @unplaced (fn it (let ((lk (default (object/get @entity.looks (str/concat "learn/button/" (if (not (not @sc.checked)) "idle" (if (== @entity.pressedId (str/concat @config.id ":place:" (object/get @it id))) "pressed" (if (== @entity.hoveredId (str/concat @config.id ":place:" (object/get @it id))) "hovered" (if (== @entity.focusId (str/concat @config.id ":place:" (object/get @it id))) "focused" "idle"))))) null) (default (object/get @entity.looks "stack/card/idle" null) {})))) { type: draw-shape, id: (str/concat @config.id ":place:" (object/get @it id)), shape: rect, anchor: "top-left", position: { x: (if @rtl (- (- (+ @r.x @r.w) (- (+ @r.x @pad) @r.x)) @contentW) (+ @r.x @pad)), y: (+ @itemsTop (array/reduce (array/take @unplaced (array/indexOf @unplaced @it)) 0 (fn acc p (+ @acc (math/max @btnH (+ (object/get @entity.heights (str/concat @config.id ":place:" (object/get @p id) ":text") 0) 16)) @gap)))), z: (+ @config.z 2) }, width: @contentW, height: (math/max @btnH (+ (object/get @entity.heights (str/concat @config.id ":place:" (object/get @it id) ":text") 0) 16)), fill: @lk.fill, stroke: @lk.stroke, strokeWidth: @lk.strokeWidth, corners: @lk.corners, shadow: @lk.shadow, opacity: (if (not @sc.checked) 1 0.45), hit: (not @sc.checked), semantic: { role: "button", labelledBy: (str/concat (str/concat @config.id ":place:" (object/get @it id)) ":text"), disabled: (not (not @sc.checked)), focused: false } })))
+              [(let ((lk (default (object/get @entity.looks (str/concat "learn/button/" (if (not (>= @placed @total)) "idle" (if (== @entity.pressedId (str/concat @config.id ":check")) "pressed" (if (== @entity.hoveredId (str/concat @config.id ":check")) "hovered" (if (== @entity.focusId (str/concat @config.id ":check")) "focused" "idle"))))) null) (default (object/get @entity.looks "stack/card/idle" null) {})))) { type: draw-shape, id: (str/concat @config.id ":check"), shape: rect, anchor: "top-left", position: { x: (if @rtl (- (- (+ @r.x @r.w) (- (+ @r.x @pad) @r.x)) @actW) (+ @r.x @pad)), y: @actTop, z: (+ @config.z 2) }, width: @actW, height: @btnH, fill: @lk.fill, stroke: @lk.stroke, strokeWidth: @lk.strokeWidth, corners: @lk.corners, shadow: @lk.shadow, opacity: (if (>= @placed @total) 1 0.45), hit: (>= @placed @total), semantic: { role: "button", labelledBy: (str/concat (str/concat @config.id ":check") ":text"), disabled: (not (>= @placed @total)), focused: false } }), (let ((lk (default (object/get @entity.looks (str/concat "learn/button/" (if (not (> @placed 0)) "idle" (if (== @entity.pressedId (str/concat @config.id ":undo")) "pressed" (if (== @entity.hoveredId (str/concat @config.id ":undo")) "hovered" (if (== @entity.focusId (str/concat @config.id ":undo")) "focused" "idle"))))) null) (default (object/get @entity.looks "stack/card/idle" null) {})))) { type: draw-shape, id: (str/concat @config.id ":undo"), shape: rect, anchor: "top-left", position: { x: (if @rtl (- (- (+ @r.x @r.w) (- (+ @r.x @pad (+ @actW @gap)) @r.x)) @actW) (+ @r.x @pad (+ @actW @gap))), y: @actTop, z: (+ @config.z 2) }, width: @actW, height: @btnH, fill: @lk.fill, stroke: @lk.stroke, strokeWidth: @lk.strokeWidth, corners: @lk.corners, shadow: @lk.shadow, opacity: (if (> @placed 0) 1 0.45), hit: (> @placed 0), semantic: { role: "button", labelledBy: (str/concat (str/concat @config.id ":undo") ":text"), disabled: (not (> @placed 0)), focused: false } }), (let ((lk (default (object/get @entity.looks (str/concat "learn/button/" (if (not true) "idle" (if (== @entity.pressedId (str/concat @config.id ":retry")) "pressed" (if (== @entity.hoveredId (str/concat @config.id ":retry")) "hovered" (if (== @entity.focusId (str/concat @config.id ":retry")) "focused" "idle"))))) null) (default (object/get @entity.looks "stack/card/idle" null) {})))) { type: draw-shape, id: (str/concat @config.id ":retry"), shape: rect, anchor: "top-left", position: { x: (if @rtl (- (- (+ @r.x @r.w) (- (+ @r.x @pad (* 2 (+ @actW @gap))) @r.x)) @actW) (+ @r.x @pad (* 2 (+ @actW @gap)))), y: @actTop, z: (+ @config.z 2) }, width: @actW, height: @btnH, fill: @lk.fill, stroke: @lk.stroke, strokeWidth: @lk.strokeWidth, corners: @lk.corners, shadow: @lk.shadow, opacity: (if true 1 0.45), hit: true, semantic: { role: "button", labelledBy: (str/concat (str/concat @config.id ":retry") ":text"), disabled: (not true), focused: false } })]))
+          )
+          (do
+            (emit RASM_PAINT { n: ?n, id: @config.id, z: @config.z, texts: @txs, nodes: @nds })
+            (emit RASM_EXTENT { n: ?n, id: @config.id, w: @r.w, h: @height })))
+      REPAINT -> ready when (and @entity.hasLooks @entity.hasRect (not (and (> @entity.rect.w 0) @entity.scene.active)))
+        (emit RASM_PAINT { n: ?n, id: @config.id, z: @config.z, texts: [], nodes: [] })
+        (emit RASM_EXTENT { n: ?n, id: @config.id, w: @entity.rect.w, h: 0 })
+    }
+
+    listens {
+      LearnArrangementModel.ARRANGEMENT_SCENE -> ARRANGEMENT_SCENE
+      ARRANGEMENT_SCENE {
+        scene : LearnArrangementSceneView!
+      }
+        @description "The scene to paint; an inactive scene paints nothing."
+        @tier "presentation"
+      RASM_THEME { name : string!  looks : Map string RasmLook! }
+        @description "Store the looks and repaint."
+      RASM_DIRECTION { direction : "ltr" | "rtl"! }
+        @description "The reading direction: rtl mirrors the layout."
+      RASM_PLACE { placed : [RasmPlaced]!  n : number }
+        @description "Take this view's rect when it is placed."
+      RASM_MEASURED { items : [RasmMeasureItem]! }
+        @description "Canvas text measurements of the item buttons and the verdict: each grows to its measured text height, never below its configured minimum, and the layout is done again."
+      RASM_POINTER { kind : "down" | "up" | "enter" | "leave" | "move"!  id : string!  x : number!  y : number! }
+        @description "Hover and press of a button; a down then an up over the same button forwards its event."
+      RASM_FOCUS { id : string! }
+        @description "The button with this id takes the focused look."
+      RASM_ACTIVATE { id : string! }
+        @description "Keyboard activation of the button with this id forwards its event."
+    }
+
+    emits {
+      FIRE -> internal {
+        n : number!
+        id : string!
+      }
+        @description "A button was released or activated."
+        @tier "internal"
+      REPAINT -> internal {
+        n : number!
+      }
+        @description "Repaint from the stored scene, rect and looks."
+        @tier "internal"
+      PLACE_PICKED -> external {
+        itemId : string
+      }
+        @description "The learner pressed an unplaced item; LearnArrangementModel places it."
+        @tier "presentation"
+      UNDO_PRESSED -> external {
+      }
+        @description "The learner pressed Undo."
+        @tier "presentation"
+      CHECK_PRESSED -> external {
+      }
+        @description "The learner pressed Check."
+        @tier "presentation"
+      RETRY_PRESSED -> external {
+      }
+        @description "The learner pressed Retry."
+        @tier "presentation"
+      RASM_PAINT -> external {
+        n : number!
+        id : string!
+        z : number!
+        nodes : [node]!
+        texts : [RasmText]!
+      }
+        @description "The panel, slot row, slots, buttons and texts for the surface to collect."
+        @tier "primary"
+      RASM_EXTENT -> external {
+        n : number!
+        id : string!
+        w : number!
+        h : number!
+      }
+        @description "The height the arrangement needs after each layout; 0 while the scene is inactive."
+        @tier "primary"
+    }
+
+    config {
+      id : string = "learn-arrangement"
+        @label "Id"
+        @description "The view's RASM_PLACE key and paint id."
+        @tier "presentation"
+      z : number = 2
+        @label "Z"
+        @tier "presentation"
+      summary : string = ""
+        @label "Concept"
+        @description "One line under the title saying what is being ordered. Empty shows no line."
+        @tier "presentation"
+      pad : number = 16
+        @label "Padding (px)"
+        @tier "presentation"
+      gap : number = 12
+        @label "Gap (px)"
+        @tier "presentation"
+      slotWidth : number = 100
+        @label "Slot Width (px)"
+        @tier "presentation"
+      slotHeight : number = 60
+        @label "Slot Height (px)"
+        @tier "presentation"
+      buttonHeight : number = 48
+        @label "Minimum Button Height (px)"
+        @tier "presentation"
+      titleHeight : number = 28
+        @label "Title Height (px)"
+        @tier "presentation"
+      captionHeight : number = 20
+        @label "Caption Height (px)"
+        @tier "presentation"
+      verdictHeight : number = 44
+        @label "Minimum Verdict Height (px)"
+        @tier "presentation"
+      undoLabel : MessageKey = "undo"
+        @label "Undo Button Label"
+        @tier "presentation"
+      checkLabel : MessageKey = "check"
+        @label "Check Button Label"
+        @tier "presentation"
+      retryLabel : MessageKey = "retry"
+        @label "Retry Button Label"
+        @tier "presentation"
+    }
+  }
+
+  page "/learn-arrangement" as LearnArrangementPage -> LearnArrangementModel, LearnArrangementSim, LearnArrangementRasm
 }

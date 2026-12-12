@@ -61,6 +61,34 @@ orbital EstimateOrbital {
     scene : EstimateSceneView = { active: false, title: "", promptIndex: 0, totalPrompts: 0, estimate: 0, locked: false, band: "", score: 0, done: false, promptText: "", promptHint: "", sliderLo: 0, sliderHi: 500, sliderInc: 0.1, unit: "", feedback: "" }
   }
 
+  type RasmRect = { x : number!, y : number!, w : number!, h : number! }
+  type RasmPlaced = { id : string!, rect : RasmRect!, rotate : number }
+  type RasmCorners = { radius : [number]!, kind : "round" | "bevel" | "notch" | "scoop" }
+  type RasmSpring = { stiffness : number!, damping : number! }
+  type RasmTextParams = Map string string
+  type RasmText = { id : string!, key : MessageKey?, text : string?, params : RasmTextParams?, x : number!, y : number!, z : number!, align : string!, baseline : string!, color : string?, font : string?, spring : RasmSpring?, width : number?, wrap : boolean?, measure : boolean?, role : string?, level : number? }
+  type RasmShadow = { color : string!, blur : number!, offsetX : number, offsetY : number }
+  type RasmBackdrop = { blur : number!, tint : string, saturate : number }
+  type RasmLook = { fill : string, stroke : string, strokeWidth : number, corners : RasmCorners, shadow : RasmShadow, textColor : string, font : string, spring : RasmSpring, backdrop : RasmBackdrop }
+  type RasmMeasureItem = { id : string!, width : number!, height : number!, lines : number! }
+  type EstimateButton = { key : string!, label : string!, on : boolean! }
+
+  entity EstimateRasmRun [runtime] {
+    id : string!
+    scene : EstimateSceneView = { active: false, title: "", promptIndex: 0, totalPrompts: 0, estimate: 0, locked: false, band: "", score: 0, done: false, promptText: "", promptHint: "", sliderLo: 0, sliderHi: 500, sliderInc: 0.1, unit: "", feedback: "" }
+    looks : Map string RasmLook @description "The announced look table." = {}
+    rect : RasmRect? @description "The rect RASM_PLACE gave the drill, null until placed." = null
+    dir : "ltr" | "rtl" @description "The direction the surface announced; rtl mirrors the layout to the right edge." = "ltr"
+    heights : Map string number @description "Measured text heights by text id." = {}
+    live : [string] @description "The ids of the controls a press may reach in the current scene." = []
+    value : number @description "The slider value shown, moved by a drag before the model confirms it." = 0
+    dragging : boolean @description "A press on the slider has started and not yet been released." = false
+    pressed : string @description "The button a pointer press is on, empty for none." = ""
+    hover : string @description "The control under the pointer, empty for none." = ""
+    focus : string @description "The control assistive technology or the keyboard focused, empty for none." = ""
+    paints : number @description "Counts paints, so each paint in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
+  }
+
   trait EstimateModel -> @rebindable EstimateScene [client] {
     @description "The estimate-a-quantity mechanism with no drawing: it holds the round, grades each lock-in by relative-error band and announces every change as ESTIMATE_SCENE, which any view (web, Rasm) draws."
     initial: idle
@@ -226,6 +254,10 @@ orbital EstimateOrbital {
       EstimateSim.LOCK_IN_PRESSED -> LOCK_IN
       EstimateSim.NEXT_PRESSED -> NEXT
       EstimateSim.RETRY_PRESSED -> RETRY
+      EstimateRasm.ESTIMATE_SET -> SET_ESTIMATE
+      EstimateRasm.LOCK_IN_PRESSED -> LOCK_IN
+      EstimateRasm.NEXT_PRESSED -> NEXT
+      EstimateRasm.RETRY_PRESSED -> RETRY
       MODE_SELECTED {
         mode : string
       }
@@ -472,5 +504,285 @@ orbital EstimateOrbital {
     }
   }
 
-  page "/learn-estimate" as EstimatePage -> EstimateModel, EstimateSim
+  trait EstimateRasm -> EstimateRasmRun [client] {
+    @description "The Rasm view of std-learn-estimate: paints the scene EstimateModel announces on the Rasm canvas (title, verdict, progress, prompt panel, a slider drawn with the chart looks, Lock In and Next or Try Again buttons, the feedback and the score) and hands the learner's slider release and presses back to the model as the same ESTIMATE_SET, LOCK_IN_PRESSED, NEXT_PRESSED and RETRY_PRESSED the web view sends."
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      RASM_THEME -> ready
+        (set @entity.looks ?looks)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit ESTIMATE_PAINT { n: @entity.paints })
+      RASM_DIRECTION -> ready
+        (set @entity.dir ?direction)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit ESTIMATE_PAINT { n: @entity.paints })
+      RASM_PLACE -> ready when (array/some ?placed (fn p (= @p.id @config.id)))
+        (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) null @mine.rect)))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit ESTIMATE_PAINT { n: @entity.paints })
+      RASM_PLACE -> ready when (not (array/some ?placed (fn p (= @p.id @config.id))))
+      RASM_MEASURED -> ready when (array/some ?items (fn it (and (str/startsWith @it.id (str/concat @config.id ":")) (!= (object/get @entity.heights @it.id -1) @it.height))))
+        (set @entity.heights (array/reduce ?items @entity.heights (fn acc it (if (str/startsWith @it.id (str/concat @config.id ":")) (object/set @acc @it.id @it.height) @acc))))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit ESTIMATE_PAINT { n: @entity.paints })
+      RASM_MEASURED -> ready when (not (array/some ?items (fn it (and (str/startsWith @it.id (str/concat @config.id ":")) (!= (object/get @entity.heights @it.id -1) @it.height)))))
+      ESTIMATE_SCENE -> ready
+        (set @entity.scene ?scene)
+        (set @entity.value ?scene.estimate)
+        (set @entity.dragging false)
+        (set @entity.pressed "")
+        (set @entity.live (if (not ?scene.active) [] (if ?scene.done [(str/concat @config.id ":retry")] (if ?scene.locked [(str/concat @config.id ":next")] [(str/concat @config.id ":lock"), (str/concat @config.id ":slider")]))))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit ESTIMATE_PAINT { n: @entity.paints })
+      RASM_FOCUS -> ready
+        (set @entity.focus ?id)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit ESTIMATE_PAINT { n: @entity.paints })
+      RASM_POINTER -> ready when (and (= ?kind "enter") (array/includes @entity.live ?id))
+        (set @entity.hover ?id)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit ESTIMATE_PAINT { n: @entity.paints })
+      RASM_POINTER -> ready when (and (= ?kind "leave") (= @entity.hover ?id))
+        (set @entity.hover "")
+        (set @entity.paints (+ @entity.paints 1))
+        (emit ESTIMATE_PAINT { n: @entity.paints })
+      RASM_POINTER -> ready when (and (= ?kind "down") (= ?id (str/concat @config.id ":slider")) (array/includes @entity.live ?id) (!= @entity.rect null))
+        (set @entity.dragging true)
+        (set @entity.value (let (
+            (frac (math/clamp (/ (if (= @entity.dir "rtl") (- (+ @entity.rect.x (- @entity.rect.w 10)) ?x) (- ?x (+ @entity.rect.x 10))) (math/max 1 (- @entity.rect.w 20))) 0 1))
+          )
+          (math/clamp (+ @entity.scene.sliderLo (* (math/round (default (/ (* @frac (- @entity.scene.sliderHi @entity.scene.sliderLo)) @entity.scene.sliderInc) 0)) @entity.scene.sliderInc)) @entity.scene.sliderLo @entity.scene.sliderHi)))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit ESTIMATE_PAINT { n: @entity.paints })
+      RASM_POINTER -> ready when (and (= ?kind "down") (!= ?id (str/concat @config.id ":slider")) (array/includes @entity.live ?id))
+        (set @entity.pressed ?id)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit ESTIMATE_PAINT { n: @entity.paints })
+      RASM_POINTER -> ready when (and (and (= ?kind "move") @entity.dragging) (and (= ?id (str/concat @config.id ":slider")) (!= @entity.rect null)))
+        (set @entity.value (let (
+            (frac (math/clamp (/ (if (= @entity.dir "rtl") (- (+ @entity.rect.x (- @entity.rect.w 10)) ?x) (- ?x (+ @entity.rect.x 10))) (math/max 1 (- @entity.rect.w 20))) 0 1))
+          )
+          (math/clamp (+ @entity.scene.sliderLo (* (math/round (default (/ (* @frac (- @entity.scene.sliderHi @entity.scene.sliderLo)) @entity.scene.sliderInc) 0)) @entity.scene.sliderInc)) @entity.scene.sliderLo @entity.scene.sliderHi)))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit ESTIMATE_PAINT { n: @entity.paints })
+      RASM_POINTER -> ready when (and (= ?kind "up") @entity.dragging)
+        (set @entity.dragging false)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit ESTIMATE_PAINT { n: @entity.paints })
+        (emit ESTIMATE_SET { value: @entity.value })
+      RASM_POINTER -> ready when (and (and (= ?kind "up") (not @entity.dragging)) (and (!= @entity.pressed "") (= ?id @entity.pressed)))
+        (let ((hit @entity.pressed))
+          (do
+            (set @entity.pressed "")
+            (set @entity.paints (+ @entity.paints 1))
+            (emit ESTIMATE_PAINT { n: @entity.paints })
+            (if (= @hit (str/concat @config.id ":lock")) (emit LOCK_IN_PRESSED {}) null)
+        (if (= @hit (str/concat @config.id ":next")) (emit NEXT_PRESSED {}) null)
+        (if (= @hit (str/concat @config.id ":retry")) (emit RETRY_PRESSED {}) null)))
+      RASM_POINTER -> ready when (and (and (= ?kind "up") (not @entity.dragging)) (and (!= @entity.pressed "") (!= ?id @entity.pressed)))
+        (set @entity.pressed "")
+        (set @entity.paints (+ @entity.paints 1))
+        (emit ESTIMATE_PAINT { n: @entity.paints })
+      RASM_ACTIVATE -> ready when (array/includes @entity.live ?id)
+        (let ((hit ?id))
+          (do
+            (if (= @hit (str/concat @config.id ":lock")) (emit LOCK_IN_PRESSED {}) null)
+        (if (= @hit (str/concat @config.id ":next")) (emit NEXT_PRESSED {}) null)
+        (if (= @hit (str/concat @config.id ":retry")) (emit RETRY_PRESSED {}) null)))
+      RASM_ACTIVATE -> ready when (not (array/includes @entity.live ?id))
+      RASM_STEP -> ready when (and (= ?id (str/concat @config.id ":slider")) (array/includes @entity.live ?id))
+        (set @entity.value (math/clamp (+ @entity.value (* @entity.scene.sliderInc ?delta)) @entity.scene.sliderLo @entity.scene.sliderHi))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit ESTIMATE_PAINT { n: @entity.paints })
+        (emit ESTIMATE_SET { value: @entity.value })
+
+      ESTIMATE_PAINT -> ready
+        (let (
+            (r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 }))
+            (sc @entity.scene)
+            (rtl (= @entity.dir "rtl"))
+          )
+          (if (or (not @sc.active) (<= @r.w 0))
+            (emit RASM_PAINT { n: ?n, id: @config.id, z: @config.z, nodes: [], texts: [] })
+            (let (
+                (base (default (object/get @entity.looks "text/body/idle" null) {}))
+                (cap (default (object/get @entity.looks (str/concat @config.lookSet "/caption/idle") null) @base))
+                (pan (default (object/get @entity.looks (str/concat @config.lookSet "/panel/idle") null) (default (object/get @entity.looks "stack/card/idle" null) @base)))
+                (trk (default (object/get @entity.looks (str/concat @config.lookSet "/chart/idle") null) @base))
+                (fil (default (object/get @entity.looks (str/concat @config.lookSet "/chart/selected") null) @trk))
+                (bIdle (default (object/get @entity.looks (str/concat @config.lookSet "/button/idle") null) @base))
+                (bHov (default (object/get @entity.looks (str/concat @config.lookSet "/button/hovered") null) @bIdle))
+                (bPress (default (object/get @entity.looks (str/concat @config.lookSet "/button/pressed") null) @bHov))
+                (bOff (default (object/get @entity.looks (str/concat @config.lookSet "/button/disabled") null) @bIdle))
+                (good (default (object/get @entity.looks (str/concat @config.lookSet "/button/correct") null) @bIdle))
+                (near (default (object/get @entity.looks (str/concat @config.lookSet "/button/selected") null) @bIdle))
+                (bad (default (object/get @entity.looks (str/concat @config.lookSet "/button/wrong") null) @bIdle))
+                (thumbHov (default (object/get @entity.looks (str/concat @config.lookSet "/chart/hovered") null) @fil))
+                (thumbPress (default (object/get @entity.looks (str/concat @config.lookSet "/chart/pressed") null) @thumbHov))
+                (thumb (if @entity.dragging @thumbPress (if (or (= @entity.hover (str/concat @config.id ":slider")) (= @entity.focus (str/concat @config.id ":slider"))) @thumbHov @fil)))
+                (verdict (if (= @sc.band "exact") @good (if (= @sc.band "close") @near (if (= @sc.band "off") @bad @cap))))
+                (statusText (if @sc.done "Complete" (if (= @sc.band "exact") "Spot on" (if (= @sc.band "close") "Close" (if (= @sc.band "off") "Off" "Estimating")))))
+                (sa (if @rtl "right" "left"))
+                (sumH (if (= @config.summary "") 0 @config.capH))
+                (y1 (+ @r.y (+ @config.titleH (+ @sumH @config.gap))))
+                (y2 (+ @y1 (+ @config.capH 4)))
+                (y3 (+ @y2 (+ @config.barH @config.gap)))
+                (ph (default (object/get @entity.heights (str/concat @config.id ":prompt") null) @config.lineH))
+                (hh (default (object/get @entity.heights (str/concat @config.id ":hint") null) @config.lineH))
+                (fh (if (= @sc.feedback "") 0 (default (object/get @entity.heights (str/concat @config.id ":feedback") null) @config.lineH)))
+                (panelH (+ @ph (+ 6 (+ @hh (* 2 @config.pad)))))
+                (y4 (+ @y3 (+ @panelH @config.gap)))
+                (y5 (+ @y4 (+ @config.capH 4)))
+                (y6 (+ @y5 (+ 28 @config.gap)))
+                (y7 (+ @y6 (+ @config.btnH @config.gap)))
+                (y8 (+ @y7 (+ @fh (if (> @fh 0) @config.gap 0))))
+                (yD3 (+ @y3 (+ @config.titleH (+ @config.capH (+ @config.gap (/ @config.gap 2))))))
+                (lkretry (if (not true) @bOff (if (= @entity.pressed (str/concat @config.id ":retry")) @bPress (if (or (= @entity.hover (str/concat @config.id ":retry")) (= @entity.focus (str/concat @config.id ":retry"))) @bHov @bIdle))))
+                (lklock (if (not (array/includes @entity.live (str/concat @config.id ":lock"))) @bOff (if (= @entity.pressed (str/concat @config.id ":lock")) @bPress (if (or (= @entity.hover (str/concat @config.id ":lock")) (= @entity.focus (str/concat @config.id ":lock"))) @bHov @bIdle))))
+                (lknext (if (not (array/includes @entity.live (str/concat @config.id ":next"))) @bOff (if (= @entity.pressed (str/concat @config.id ":next")) @bPress (if (or (= @entity.hover (str/concat @config.id ":next")) (= @entity.focus (str/concat @config.id ":next"))) @bHov @bIdle))))
+                (tx (+ @r.x 10))
+                (tw (- @r.w 20))
+                (cy (+ @y5 14))
+                (frac (math/clamp (/ (- @entity.value @sc.sliderLo) (math/max 0.0001 (- @sc.sliderHi @sc.sliderLo))) 0 1))
+              )
+              (let (
+                  (nodes : [node] (array/concat [{ type: draw-shape, id: (str/concat @config.id ":bar"), shape: rect, anchor: "top-left", position: { x: @r.x, y: @y2, z: @config.z }, width: @r.w, height: @config.barH, fill: @trk.fill, corners: @trk.corners, spring: @trk.spring, hit: false }, { type: draw-shape, id: (str/concat @config.id ":barfill"), shape: rect, anchor: "top-left", position: { x: (if @rtl (- (+ @r.x @r.w) (* (math/clamp (/ (+ @sc.promptIndex 1) (math/max 1 @sc.totalPrompts)) 0 1) @r.w)) @r.x), y: @y2, z: @config.z }, width: (* (math/clamp (/ (+ @sc.promptIndex 1) (math/max 1 @sc.totalPrompts)) 0 1) @r.w), height: @config.barH, fill: @fil.fill, corners: @fil.corners, spring: @fil.spring, hit: false }] (if @sc.done [{ type: draw-shape, id: (str/concat @config.id ":retry"), shape: rect, anchor: "top-left", position: { x: (if @rtl (- (+ @r.x @r.w) (+ @config.btnW (* 0 (+ @config.btnW @config.gap)))) (+ @r.x (* 0 (+ @config.btnW @config.gap)))), y: (+ @y3 (+ @config.titleH (+ @config.capH (+ @config.gap (/ @config.gap 2))))), z: @config.z }, width: @config.btnW, height: @config.btnH, fill: (default @lkretry.fill null), stroke: (default @lkretry.stroke null), strokeWidth: (default @lkretry.strokeWidth 0), corners: (default @lkretry.corners { radius: [8, 8, 8, 8], kind: "round" }), shadow: @lkretry.shadow, spring: @lkretry.spring, backdrop: @lkretry.backdrop, hit: true, semantic: { role: "button", labelledBy: (str/concat @config.id ":retry:label"), disabled: (not true), order: 0, focused: (= @entity.focus (str/concat @config.id ":retry")) } }] (array/concat [{ type: draw-shape, id: (str/concat @config.id ":panel"), shape: rect, anchor: "top-left", position: { x: @r.x, y: @y3, z: @config.z }, width: @r.w, height: @panelH, fill: @pan.fill, stroke: @pan.stroke, strokeWidth: (default @pan.strokeWidth 0), corners: (default @pan.corners { radius: [10, 10, 10, 10], kind: "round" }), shadow: @pan.shadow, backdrop: @pan.backdrop, spring: @pan.spring, hit: false }, { type: draw-shape, id: (str/concat @config.id ":sliderTrack"), shape: rect, anchor: "top-left", position: { x: @tx, y: (- @cy 3), z: @config.z }, width: @tw, height: 6, fill: @trk.fill, corners: @trk.corners, spring: @trk.spring, hit: false }, { type: draw-shape, id: (str/concat @config.id ":sliderFill"), shape: rect, anchor: "top-left", position: { x: (if @rtl (- (+ @tx @tw) (* @frac @tw)) @tx), y: (- @cy 3), z: @config.z }, width: (* @frac @tw), height: 6, fill: @fil.fill, corners: @fil.corners, spring: @fil.spring, hit: false }, { type: draw-shape, id: (str/concat @config.id ":sliderThumb"), shape: ellipse, anchor: center, position: { x: (if @rtl (- (+ @tx @tw) (* @frac @tw)) (+ @tx (* @frac @tw))), y: @cy, z: @config.z }, radiusX: 12, radiusY: 12, fill: @thumb.fill, stroke: @thumb.stroke, strokeWidth: (default @thumb.strokeWidth 0), shadow: @thumb.shadow, spring: @thumb.spring, hit: false }, { type: draw-shape, id: (str/concat @config.id ":slider"), shape: rect, anchor: "top-left", position: { x: @r.x, y: @y5, z: @config.z }, width: @r.w, height: 28, hit: (array/includes @entity.live (str/concat @config.id ":slider")), semantic: { role: "slider", labelledBy: (str/concat @config.id ":estimate"), value: (str/concat "" @entity.value), order: 0, focused: (= @entity.focus (str/concat @config.id ":slider")) } }] [{ type: draw-shape, id: (str/concat @config.id ":lock"), shape: rect, anchor: "top-left", position: { x: (if @rtl (- (+ @r.x @r.w) (+ @config.btnW (* 0 (+ @config.btnW @config.gap)))) (+ @r.x (* 0 (+ @config.btnW @config.gap)))), y: @y6, z: @config.z }, width: @config.btnW, height: @config.btnH, fill: (default @lklock.fill null), stroke: (default @lklock.stroke null), strokeWidth: (default @lklock.strokeWidth 0), corners: (default @lklock.corners { radius: [8, 8, 8, 8], kind: "round" }), shadow: @lklock.shadow, spring: @lklock.spring, backdrop: @lklock.backdrop, hit: (array/includes @entity.live (str/concat @config.id ":lock")), semantic: { role: "button", labelledBy: (str/concat @config.id ":lock:label"), disabled: (not (array/includes @entity.live (str/concat @config.id ":lock"))), order: 0, focused: (= @entity.focus (str/concat @config.id ":lock")) } }, { type: draw-shape, id: (str/concat @config.id ":next"), shape: rect, anchor: "top-left", position: { x: (if @rtl (- (+ @r.x @r.w) (+ @config.btnW (* 1 (+ @config.btnW @config.gap)))) (+ @r.x (* 1 (+ @config.btnW @config.gap)))), y: @y6, z: @config.z }, width: @config.btnW, height: @config.btnH, fill: (default @lknext.fill null), stroke: (default @lknext.stroke null), strokeWidth: (default @lknext.strokeWidth 0), corners: (default @lknext.corners { radius: [8, 8, 8, 8], kind: "round" }), shadow: @lknext.shadow, spring: @lknext.spring, backdrop: @lknext.backdrop, hit: (array/includes @entity.live (str/concat @config.id ":next")), semantic: { role: "button", labelledBy: (str/concat @config.id ":next:label"), disabled: (not (array/includes @entity.live (str/concat @config.id ":next"))), order: 0, focused: (= @entity.focus (str/concat @config.id ":next")) } }]))))
+                  (texts : [RasmText] (array/concat [{ id: (str/concat @config.id ":title"), text: @sc.title, x: (if @rtl (+ @r.x @r.w) @r.x), y: @r.y, z: @config.z, align: (if @rtl "right" "left"), baseline: "top", width: (- @r.w (* 2 @config.statusW)), wrap: false, measure: false, color: @base.textColor, font: @base.font, spring: @base.spring, role: "heading", level: 2 }, { id: (str/concat @config.id ":status"), text: @statusText, x: (if @rtl @r.x (+ @r.x @r.w)), y: @r.y, z: @config.z, align: (if @rtl "left" "right"), baseline: "top", wrap: false, measure: false, color: @verdict.textColor, font: @verdict.font, spring: @verdict.spring, role: "text" }, { id: (str/concat @config.id ":progress"), text: (str/concat "Prompt " (str/concat "" (+ @sc.promptIndex 1)) " of " (str/concat "" @sc.totalPrompts)), x: (if @rtl (+ @r.x @r.w) @r.x), y: @y1, z: @config.z, align: (if @rtl "right" "left"), baseline: "top", wrap: false, measure: false, color: @cap.textColor, font: @cap.font, spring: @cap.spring, role: "text" }] (array/concat (if (= @config.summary "") [] [{ id: (str/concat @config.id ":summary"), text: @config.summary, x: (if @rtl (+ @r.x @r.w) @r.x), y: (+ @r.y @config.titleH), z: @config.z, align: (if @rtl "right" "left"), baseline: "top", width: @r.w, wrap: false, measure: false, color: @cap.textColor, font: @cap.font, spring: @cap.spring, role: "text" }]) (if @sc.done [{ id: (str/concat @config.id ":complete"), text: "Round Complete", x: (if @rtl (+ @r.x @r.w) @r.x), y: @y3, z: @config.z, align: (if @rtl "right" "left"), baseline: "top", wrap: false, measure: false, color: @base.textColor, font: @base.font, spring: @base.spring, role: "heading", level: 3 }, { id: (str/concat @config.id ":final"), text: (str/concat "Final score: " (str/concat "" @sc.score) " / " (str/concat "" (* @sc.totalPrompts @config.exactPoints))), x: (if @rtl (+ @r.x @r.w) @r.x), y: (+ @y3 (+ @config.titleH (/ @config.gap 2))), z: @config.z, align: (if @rtl "right" "left"), baseline: "top", wrap: false, measure: false, color: @cap.textColor, font: @cap.font, spring: @cap.spring, role: "text" }, { id: (str/concat @config.id ":retry:label"), text: @config.retryLabel, x: (+ (if @rtl (- (+ @r.x @r.w) (+ @config.btnW (* 0 (+ @config.btnW @config.gap)))) (+ @r.x (* 0 (+ @config.btnW @config.gap)))) (/ @config.btnW 2)), y: (+ (+ @y3 (+ @config.titleH (+ @config.capH (+ @config.gap (/ @config.gap 2))))) (/ @config.btnH 2)), z: @config.z, align: "center", baseline: "middle", wrap: false, measure: false, color: @lkretry.textColor, font: @lkretry.font, spring: @lkretry.spring, role: "text" }] (array/concat [{ id: (str/concat @config.id ":prompt"), text: @sc.promptText, x: (if @rtl (- (+ @r.x @r.w) @config.pad) (+ @r.x @config.pad)), y: (+ @y3 @config.pad), z: @config.z, align: @sa, baseline: "top", width: (- @r.w (* 2 @config.pad)), wrap: true, measure: true, color: @base.textColor, font: @base.font, spring: @base.spring, role: "text" }, { id: (str/concat @config.id ":hint"), text: @sc.promptHint, x: (if @rtl (- (+ @r.x @r.w) @config.pad) (+ @r.x @config.pad)), y: (+ @y3 (+ @config.pad (+ @ph 6))), z: @config.z, align: @sa, baseline: "top", width: (- @r.w (* 2 @config.pad)), wrap: true, measure: true, color: @cap.textColor, font: @cap.font, spring: @cap.spring, role: "text" }, { id: (str/concat @config.id ":estimate"), text: (str/concat "Your estimate: " (str/concat "" (math/round @entity.value 2)) " " @sc.unit), x: (if @rtl (+ @r.x @r.w) @r.x), y: @y4, z: @config.z, align: (if @rtl "right" "left"), baseline: "top", wrap: false, measure: false, color: @cap.textColor, font: @cap.font, spring: @cap.spring, role: "text" }, { id: (str/concat @config.id ":lock:label"), text: @config.lockLabel, x: (+ (if @rtl (- (+ @r.x @r.w) (+ @config.btnW (* 0 (+ @config.btnW @config.gap)))) (+ @r.x (* 0 (+ @config.btnW @config.gap)))) (/ @config.btnW 2)), y: (+ @y6 (/ @config.btnH 2)), z: @config.z, align: "center", baseline: "middle", wrap: false, measure: false, color: @lklock.textColor, font: @lklock.font, spring: @lklock.spring, role: "text" }, { id: (str/concat @config.id ":next:label"), text: @config.nextLabel, x: (+ (if @rtl (- (+ @r.x @r.w) (+ @config.btnW (* 1 (+ @config.btnW @config.gap)))) (+ @r.x (* 1 (+ @config.btnW @config.gap)))) (/ @config.btnW 2)), y: (+ @y6 (/ @config.btnH 2)), z: @config.z, align: "center", baseline: "middle", wrap: false, measure: false, color: @lknext.textColor, font: @lknext.font, spring: @lknext.spring, role: "text" }, { id: (str/concat @config.id ":score"), text: (str/concat "Score: " (str/concat "" @sc.score) " / " (str/concat "" (* @sc.totalPrompts @config.exactPoints))), x: (if @rtl (+ @r.x @r.w) @r.x), y: @y8, z: @config.z, align: (if @rtl "right" "left"), baseline: "top", wrap: false, measure: false, color: @cap.textColor, font: @cap.font, spring: @cap.spring, role: "text" }] (if (= @sc.feedback "") [] [{ id: (str/concat @config.id ":feedback"), text: @sc.feedback, x: (if @rtl (+ @r.x @r.w) @r.x), y: @y7, z: @config.z, align: (if @rtl "right" "left"), baseline: "top", width: @r.w, wrap: true, measure: true, color: @base.textColor, font: @base.font, spring: @base.spring, role: "text" }]))))))
+                )
+                (do
+                  (emit RASM_PAINT { n: ?n, id: @config.id, z: @config.z, nodes: @nodes, texts: @texts })
+                  (emit RASM_EXTENT { n: ?n, id: @config.id, w: @r.w, h: (- (if @sc.done (+ @yD3 @config.btnH) (+ @y8 @config.capH)) @r.y) }))))))
+    }
+
+    listens {
+      EstimateModel.ESTIMATE_SCENE -> ESTIMATE_SCENE
+      ESTIMATE_SCENE {
+        scene : EstimateSceneView!
+      }
+        @description "The scene to paint; an inactive scene paints nothing."
+        @tier "presentation"
+      RASM_THEME { name : string!  looks : Map string RasmLook! }
+        @description "Store the looks and repaint."
+      RASM_DIRECTION { direction : "ltr" | "rtl"! }
+        @description "The surface's reading direction: rtl mirrors the layout."
+      RASM_PLACE { placed : [RasmPlaced]!  n : number }
+        @description "Take this atom's rect when it is placed and repaint."
+      RASM_MEASURED { items : [RasmMeasureItem]! }
+        @description "Store the measured heights of the prompt, hint and feedback texts and lay out again."
+      RASM_POINTER { kind : "down" | "up" | "enter" | "leave" | "move"!  id : string!  x : number!  y : number! }
+        @description "A press on a button released over it forwards its event; a press on the slider drags the value and the release forwards ESTIMATE_SET."
+      RASM_FOCUS { id : string! }
+        @description "Mark the focused control and repaint."
+      RASM_ACTIVATE { id : string! }
+        @description "Assistive-technology or keyboard activation of a live button forwards its event."
+      RASM_STEP { id : string!  delta : number! }
+        @description "Keyboard steps of the slider move the estimate by the prompt's step times delta and forward ESTIMATE_SET."
+    }
+
+    emits {
+      ESTIMATE_PAINT -> internal {
+        n : number!
+      }
+        @description "Repaint from the stored scene, rect, looks and measured heights."
+        @tier "internal"
+      RASM_PAINT -> external {
+        n : number!
+        id : string!
+        z : number!
+        nodes : [node]!
+        texts : [RasmText]!
+      }
+        @description "The drill as backing, progress, slider and button nodes with hit regions, and literal text entries; the surface paints them."
+        @tier "primary"
+      RASM_EXTENT -> external {
+        n : number!
+        id : string!
+        w : number!
+        h : number!
+      }
+        @description "The total height of the laid-out drill after each layout; a parent stack sizes this atom by it."
+        @tier "primary"
+      ESTIMATE_SET -> external {
+        value : number
+      }
+        @description "The learner released the slider or stepped it; EstimateModel records the guess."
+        @tier "presentation"
+      LOCK_IN_PRESSED -> external {
+      }
+        @description "The learner locked in the estimate."
+        @tier "presentation"
+      NEXT_PRESSED -> external {
+      }
+        @description "The learner asked for the next prompt."
+        @tier "presentation"
+      RETRY_PRESSED -> external {
+      }
+        @description "The learner asked to start the round again."
+        @tier "presentation"
+    }
+
+    config {
+      id : string = "estimate"
+        @label "Id"
+        @description "The drill's id: its RASM_PLACE key, measure ids and control ids."
+        @tier "presentation"
+      lookSet : string = "learn"
+        @label "Look set"
+        @description "The look prefix: <lookSet>/button, panel, chart and caption states, each falling back to text/body/idle or stack/card/idle."
+        @tier "presentation"
+      z : number = 0
+        @label "Z"
+        @tier "presentation"
+      summary : string = ""
+        @label "Concept"
+        @description "One line under the title saying what the learner is looking at. Empty shows no line."
+        @tier "presentation"
+      exactPoints : number = 2
+        @label "Exact Points"
+        @description "Points an exact estimate scores; the score's maximum is this times the prompt count."
+        @tier "presentation"
+      lockLabel : string = "Lock In"
+        @label "Lock Label"
+        @tier "presentation"
+      nextLabel : string = "Next"
+        @label "Next Label"
+        @tier "presentation"
+      retryLabel : string = "Try Again"
+        @label "Retry Label"
+        @tier "presentation"
+      pad : number = 12
+        @label "Panel padding"
+        @tier "presentation"
+      gap : number = 12
+        @label "Gap"
+        @tier "presentation"
+      titleH : number = 28
+        @label "Title height"
+        @tier "presentation"
+      capH : number = 20
+        @label "Caption height"
+        @tier "presentation"
+      barH : number = 8
+        @label "Progress bar height"
+        @tier "presentation"
+      btnW : number = 140
+        @label "Button width"
+        @tier "presentation"
+      btnH : number = 44
+        @label "Button height"
+        @tier "presentation"
+      statusW : number = 90
+        @label "Status width"
+        @description "The width kept at the end edge of the title row for the verdict text."
+        @tier "presentation"
+      lineH : number = 24
+        @label "Line height"
+        @description "The height in px a wrapping text takes until the canvas has measured it."
+        @tier "presentation"
+    }
+  }
+
+  page "/learn-estimate" as EstimatePage -> EstimateModel, EstimateSim, EstimateRasm
 }

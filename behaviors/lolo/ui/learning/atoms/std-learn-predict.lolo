@@ -3,6 +3,26 @@ app std-learn-predict [
   locales: [en, ar, sl],
   description: "Generic predict-then-reveal instrument — each config-declared scenario states a setup and a question, the learner commits to one of the predicted outcomes, and only then does the outcome play out: a timed reveal draws the scenario's declared value frames one by one as a growing curve with per-frame captions, ending in a verdict against the committed prediction and the scenario's explanation, with a running score across scenarios. All vocabulary is config-declared, so the same mechanism serves any commit-before-you-see teaching beat: what happens to the population, which way does the price move, does the reaction speed up, where does the phase go next. Standalone by default; behind a lab router set matchMode and it renders only when MODE_SELECTED matches."
 ]
+type RasmRect = { x : number!, y : number!, w : number!, h : number! }
+type RasmPlaced = { id : string!, rect : RasmRect!, rotate : number }
+type RasmMaterial = { wgsl : string!, params : [number]!, live : boolean! }
+type RasmCorners = { radius : [number]!, kind : "round" | "bevel" | "notch" | "scoop" }
+type RasmSpring = { stiffness : number!, damping : number! }
+type RasmKeyframe = { at : number!, opacity : number, offsetY : number }
+type RasmAnimation = { durationMs : number!, startMs : number, loop : boolean!, keyframes : [RasmKeyframe]! }
+type RasmReveal = { startMs : number!, perGlyphMs : number!, durationMs : number! }
+type RasmHalo = { color : string!, width : number! }
+type RasmTextParams = Map string string
+type RasmText = { id : string!, key : MessageKey?, text : string?, runs : [RasmTextRun]?, params : RasmTextParams?, x : number!, y : number!, z : number!, align : string!, baseline : string!, color : string?, font : string?, spring : RasmSpring?, width : number?, wrap : boolean?, measure : boolean?, role : string?, level : number?, animation : RasmAnimation?, reveal : RasmReveal?, height : number?, fit : "none" | "shrink"?, minSize : number?, rotate : number?, vertical : boolean?, pivotX : number?, pivotY : number?, halo : RasmHalo? }
+type RasmShadow = { color : string!, blur : number!, offsetX : number, offsetY : number }
+type RasmBackdrop = { blur : number!, tint : string, saturate : number }
+type RasmLook = { fill : string, stroke : string, strokeWidth : number, corners : RasmCorners, shadow : RasmShadow, material : RasmMaterial, textColor : string, font : string, spring : RasmSpring, decor : string, backdrop : RasmBackdrop, on : string, backing : "none" | "halo" | "plate" }
+type RasmTextRun = { from : number!, to : number!, color : string?, weight : number?, italic : boolean?, family : string?, hit : string?, href : string? }
+type RasmMeasureItem = { id : string!, width : number!, height : number!, lines : number! }
+
+type PredictBtn = { bid : string!, label : string!, key : MessageKey?, x : number!, y : number!, w : number!, ord : number!, off : boolean!, st : string! }
+type PredictPart = { nodes : [node]!, texts : [RasmText]! }
+
 orbital PredictOrbital {
   type PredictFrame = {
     caption : string!
@@ -73,6 +93,19 @@ orbital PredictOrbital {
   entity PredictView [runtime] {
     id : string!
     scene : PredictSceneView = { active: false, title: "", scenarioIndex: 0, totalScenarios: 0, phase: "commit", chosenIndex: 0, frames: [], frameCaption: "", revealCurves: [], score: 0, done: false, setupText: "", question: "", options: [], correctIndex: 0, feedback: "" }
+  }
+
+  entity PredictRasmView [runtime] {
+    id : string!
+    scene : PredictSceneView = { active: false, title: "", scenarioIndex: 0, totalScenarios: 0, phase: "commit", chosenIndex: 0, frames: [], frameCaption: "", revealCurves: [], score: 0, done: false, setupText: "", question: "", options: [], correctIndex: 0, feedback: "" }
+    looks : Map string RasmLook @description "The announced look table." = {}
+    rect : RasmRect? @description "The rect RASM_PLACE gave the play, null until placed." = null
+    dir : "ltr" | "rtl" @description "The direction the surface announced; rtl mirrors the layout." = "ltr"
+    heights : Map string number @description "Measured text heights by text id." = {}
+    hover : string @description "The control id the pointer is over, empty when none." = ""
+    pressed : string @description "The control id a pointer down is held on, empty when none." = ""
+    focus : string @description "The control id with keyboard focus, empty when none." = ""
+    paints : number @description "Counts paints, so each paint in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
   }
 
   trait PredictModel -> @rebindable PredictScene [client] {
@@ -270,6 +303,9 @@ orbital PredictOrbital {
       PredictSim.PREDICT_PICKED -> PREDICT
       PredictSim.NEXT_PRESSED -> NEXT
       PredictSim.RETRY_PRESSED -> RETRY
+      PredictRasm.PREDICT_PICKED -> PREDICT
+      PredictRasm.NEXT_PRESSED -> NEXT
+      PredictRasm.RETRY_PRESSED -> RETRY
       MODE_SELECTED {
         mode : string
       }
@@ -518,5 +554,352 @@ orbital PredictOrbital {
     }
   }
 
-  page "/learn-predict" as PredictPage -> PredictModel, PredictSim
+  trait PredictRasm -> PredictRasmView [client] {
+    @description "The Rasm view of std-learn-predict: paints the scene PredictModel announces on the Rasm canvas, as the web view draws it: title and concept line, a status label, a progress bar with its scenario label, the setup and question (or the round-complete score), one button per outcome, the reveal chart (grid with value labels, axes and the revealed curve), the frame caption, the verdict feedback and the Next and Try again buttons with the running score. Every text is a literal entry whose height comes from RASM_MEASURED; the total height is announced as RASM_EXTENT. An outcome button (hit region <id>:opt:<index>) forwards PREDICT_PICKED { index } while the round is in its commit phase, Next (<id>:next) forwards NEXT_PRESSED once the reveal is judged, Try again (<id>:retry) forwards RETRY_PRESSED when the round is done: the same events the web view forwards. A press is a pointer down and an up on the same control, or RASM_ACTIVATE for its id from the keyboard; a disabled control does nothing. Mirrored under rtl; an inactive scene paints nothing. Looks (prefix lookSet, default learn): learn/title/idle, learn/body/idle, learn/caption/idle, learn/panel/idle, learn/progress/idle and learn/progress/fill, learn/chart/idle (panel, and the curve when learn/chart/<its color> has no look), learn/chart/<curve color> (the curve and its legend label, drawn at the chart top end) and learn/chart/grid, and learn/button/<idle|hovered|pressed|selected|correct|wrong|disabled>, each falling back to text/body/idle or stack/card/idle."
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      PREDICT_SCENE -> ready
+        (set @entity.scene ?scene)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit PREDICT_RASM_PAINT { n: @entity.paints })
+      RASM_THEME -> ready
+        (set @entity.looks ?looks)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit PREDICT_RASM_PAINT { n: @entity.paints })
+      RASM_DIRECTION -> ready
+        (set @entity.dir ?direction)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit PREDICT_RASM_PAINT { n: @entity.paints })
+      RASM_PLACE -> ready when (array/some ?placed (fn p (= @p.id @config.id)))
+        (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) null @mine.rect)))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit PREDICT_RASM_PAINT { n: @entity.paints })
+      RASM_MEASURED -> ready when (array/some ?items (fn it (and (str/startsWith @it.id (str/concat @config.id ":")) (!= (object/get @entity.heights @it.id -1) @it.height))))
+        (set @entity.heights (array/reduce ?items @entity.heights (fn acc it (if (str/startsWith @it.id (str/concat @config.id ":")) (object/set @acc @it.id @it.height) @acc))))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit PREDICT_RASM_PAINT { n: @entity.paints })
+      RASM_FOCUS -> ready when (str/startsWith ?id (str/concat @config.id ":"))
+        (set @entity.focus ?id)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit PREDICT_RASM_PAINT { n: @entity.paints })
+      RASM_FOCUS -> ready when (and (not (str/startsWith ?id (str/concat @config.id ":"))) (!= @entity.focus ""))
+        (set @entity.focus "")
+        (set @entity.paints (+ @entity.paints 1))
+        (emit PREDICT_RASM_PAINT { n: @entity.paints })
+      RASM_POINTER -> ready when (and (= ?kind "enter") (str/startsWith ?id (str/concat @config.id ":")))
+        (set @entity.hover ?id)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit PREDICT_RASM_PAINT { n: @entity.paints })
+      RASM_POINTER -> ready when (and (= ?kind "leave") (= @entity.hover ?id))
+        (set @entity.hover "")
+        (set @entity.paints (+ @entity.paints 1))
+        (emit PREDICT_RASM_PAINT { n: @entity.paints })
+      RASM_POINTER -> ready when (and (= ?kind "down") (str/startsWith ?id (str/concat @config.id ":")))
+        (set @entity.pressed ?id)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit PREDICT_RASM_PAINT { n: @entity.paints })
+      RASM_POINTER -> ready when (and (= ?kind "up") (= @entity.pressed ?id) (str/startsWith ?id (str/concat @config.id ":opt:")) @entity.scene.active (= @entity.scene.phase "commit"))
+        (set @entity.pressed "")
+        (set @entity.paints (+ @entity.paints 1))
+        (emit PREDICT_RASM_PAINT { n: @entity.paints })
+        (emit PREDICT_PICKED { index: (default (str/to-int (str/slice ?id (str/len (str/concat @config.id ":opt:")))) -1) })
+      RASM_POINTER -> ready when (and (= ?kind "up") (= @entity.pressed ?id) (= ?id (str/concat @config.id ":next")) @entity.scene.active (= @entity.scene.phase "judged") (not @entity.scene.done))
+        (set @entity.pressed "")
+        (set @entity.paints (+ @entity.paints 1))
+        (emit PREDICT_RASM_PAINT { n: @entity.paints })
+        (emit NEXT_PRESSED {})
+      RASM_POINTER -> ready when (and (= ?kind "up") (= @entity.pressed ?id) (= ?id (str/concat @config.id ":retry")) @entity.scene.active @entity.scene.done)
+        (set @entity.pressed "")
+        (set @entity.paints (+ @entity.paints 1))
+        (emit PREDICT_RASM_PAINT { n: @entity.paints })
+        (emit RETRY_PRESSED {})
+      RASM_POINTER -> ready when (and (= ?kind "up") (!= @entity.pressed "") (not (or (and (= @entity.pressed ?id) (str/startsWith ?id (str/concat @config.id ":opt:")) @entity.scene.active (= @entity.scene.phase "commit")) (and (= @entity.pressed ?id) (= ?id (str/concat @config.id ":next")) @entity.scene.active (= @entity.scene.phase "judged") (not @entity.scene.done)) (and (= @entity.pressed ?id) (= ?id (str/concat @config.id ":retry")) @entity.scene.active @entity.scene.done))))
+        (set @entity.pressed "")
+        (set @entity.paints (+ @entity.paints 1))
+        (emit PREDICT_RASM_PAINT { n: @entity.paints })
+      RASM_ACTIVATE -> ready when (and (str/startsWith ?id (str/concat @config.id ":opt:")) @entity.scene.active (= @entity.scene.phase "commit"))
+        (emit PREDICT_PICKED { index: (default (str/to-int (str/slice ?id (str/len (str/concat @config.id ":opt:")))) -1) })
+      RASM_ACTIVATE -> ready when (and (= ?id (str/concat @config.id ":next")) @entity.scene.active (= @entity.scene.phase "judged") (not @entity.scene.done))
+        (emit NEXT_PRESSED {})
+      RASM_ACTIVATE -> ready when (and (= ?id (str/concat @config.id ":retry")) @entity.scene.active @entity.scene.done)
+        (emit RETRY_PRESSED {})
+      PREDICT_RASM_PAINT -> ready
+        (let (
+            (sc @entity.scene)
+            (r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 }))
+          )
+          (if (or (<= @r.w 0) (not @sc.active))
+            (do
+              (emit RASM_PAINT { n: ?n, id: @config.id, z: @config.z, nodes: [], texts: [] })
+              (emit RASM_EXTENT { n: ?n, id: @config.id, w: @r.w, h: 0 }))
+            (let (
+                (pid @config.id)
+                (rtl (= @entity.dir "rtl"))
+                (al (if @rtl "right" "left"))
+                (oal (if @rtl "left" "right"))
+                (ex (if @rtl (+ @r.x @r.w) @r.x))
+                (ox (if @rtl @r.x (+ @r.x @r.w)))
+                (lk @entity.looks)
+                (ls @config.lookSet)
+                (base (default (object/get @lk "text/body/idle" null) {}))
+                (card (default (object/get @lk "stack/card/idle" null) @base))
+                (titleL (default (object/get @lk (str/concat @ls "/title/idle") null) @base))
+                (bodyL (default (object/get @lk (str/concat @ls "/body/idle") null) @base))
+                (capL (default (object/get @lk (str/concat @ls "/caption/idle") null) @base))
+                (panelL (default (object/get @lk (str/concat @ls "/panel/idle") null) @card))
+                (progL (default (object/get @lk (str/concat @ls "/progress/idle") null) @card))
+                (progF (default (object/get @lk (str/concat @ls "/progress/fill") null) @base))
+                (chartL (default (object/get @lk (str/concat @ls "/chart/idle") null) @card))
+                (gridL (default (object/get @lk (str/concat @ls "/chart/grid") null) @chartL))
+                (btnIdle (default (object/get @lk (str/concat @ls "/button/idle") null) @card))
+                (hs @entity.heights)
+                (lh @config.lineH)
+                (gap @config.gap)
+                (pad @config.pad)
+                (bh @config.buttonH)
+                (title (default @sc.title ""))
+                (fcap (default @sc.frameCaption ""))
+                (fb (default @sc.feedback ""))
+                (hTitle (default (object/get @hs (str/concat @pid ":title") null) @lh))
+                (hSum (if (= @config.summary "") 0 (default (object/get @hs (str/concat @pid ":summary") null) @lh)))
+                (hSetup (default (object/get @hs (str/concat @pid ":setup") null) @lh))
+                (hQ (default (object/get @hs (str/concat @pid ":question") null) @lh))
+                (hDone (default (object/get @hs (str/concat @pid ":done") null) @lh))
+                (hScore (default (object/get @hs (str/concat @pid ":score") null) @lh))
+                (hCap (if (= @fcap "") 0 (default (object/get @hs (str/concat @pid ":caption") null) @lh)))
+                (hFb (if (= @fb "") 0 (default (object/get @hs (str/concat @pid ":feedback") null) @lh)))
+                (nopt (array/len @sc.options))
+                (judged (= @sc.phase "judged"))
+                (nextOk (and @judged (not @sc.done)))
+                (y0 @r.y)
+                (y1 (+ @y0 (+ (+ @hTitle @hSum) @gap)))
+                (y2 (+ @y1 (+ (+ @config.barH (+ 4 @lh)) @gap)))
+                (hBody (if @sc.done (+ @hDone (+ 8 @hScore)) (+ (* 2 @pad) (+ @hSetup (+ 8 @hQ)))))
+                (y3 (+ @y2 (+ @hBody @gap)))
+                (hOpts (if (> @nopt 0) (+ (* @nopt @bh) (* (- @nopt 1) 8)) 0))
+                (y4 (+ @y3 (+ @hOpts (if (> @nopt 0) @gap 0))))
+                (y5 (+ @y4 (+ @config.chartH @gap)))
+                (y6 (+ @y5 (+ @hCap (if (> @hCap 0) 8 0))))
+                (y7 (+ @y6 (+ @hFb (if (> @hFb 0) @gap 0))))
+                (total (- (+ @y7 @bh) @y0))
+                (bw @config.actionW)
+                (status (if @sc.done (str/concat @sc.score " / " @sc.totalScenarios " correct") (if (= @sc.phase "commit") "Predict" (if (= @sc.phase "reveal") "Revealing" (if (= @sc.chosenIndex @sc.correctIndex) "Correct" "Incorrect")))))
+                (statusL (if (and @judged (not @sc.done)) (default (object/get @lk (str/concat @ls (if (= @sc.chosenIndex @sc.correctIndex) "/button/correct" "/button/wrong")) null) @capL) @capL))
+                (progW (* @r.w (/ (+ @sc.scenarioIndex 1) (math/max 1 @sc.totalScenarios))))
+                (specs : [PredictBtn] (array/concat
+                  (array/map (array/range @nopt) (fn i
+                    (let ((bid (str/concat @pid ":opt:" @i)))
+                      { bid: @bid, label: (default (array/nth @sc.options @i) ""), key: null, x: @r.x, y: (+ @y3 (* @i (+ @bh 8))), w: @r.w, ord: @i, off: (!= @sc.phase "commit"),
+                        st: (if (= @sc.phase "commit") (if (= @entity.pressed @bid) "pressed" (if (= @entity.hover @bid) "hovered" "idle")) (if (= @sc.phase "reveal") (if (= @sc.chosenIndex @i) "selected" "idle") (if (= @i @sc.correctIndex) "correct" (if (= @sc.chosenIndex @i) "wrong" "idle")))) })))
+                  [{ bid: (str/concat @pid ":next"), label: "", key: @config.nextLabel, x: (if @rtl (- (+ @r.x @r.w) @bw) @r.x), y: @y7, w: @bw, ord: @nopt, off: (not @nextOk),
+                     st: (if (not @nextOk) "disabled" (if (= @entity.pressed (str/concat @pid ":next")) "pressed" (if (= @entity.hover (str/concat @pid ":next")) "hovered" "idle"))) },
+                   { bid: (str/concat @pid ":retry"), label: "", key: @config.retryLabel, x: (if @rtl (- (+ @r.x @r.w) (+ @bw (+ 8 @bw))) (+ @r.x (+ @bw 8))), y: @y7, w: @bw, ord: (+ @nopt 1), off: (not @sc.done),
+                     st: (if (not @sc.done) "disabled" (if (= @entity.pressed (str/concat @pid ":retry")) "pressed" (if (= @entity.hover (str/concat @pid ":retry")) "hovered" "idle"))) }]))
+              )
+              (let (
+                  (btnParts : [PredictPart] (array/map @specs (fn b
+                    (let ((bl (default (object/get @lk (str/concat @ls "/button/" @b.st) null) @btnIdle)))
+                      { nodes: [{ type: draw-shape, id: @b.bid, shape: "rect", anchor: "top-left", position: { x: @b.x, y: @b.y, z: @config.z }, width: @b.w, height: @bh, fill: @bl.fill, stroke: @bl.stroke, strokeWidth: @bl.strokeWidth, corners: @bl.corners, shadow: @bl.shadow, backdrop: @bl.backdrop, material: @bl.material, spring: @bl.spring, hit: true, semantic: { role: "button", labelledBy: (str/concat @b.bid ":label"), disabled: @b.off, order: (+ @config.order @b.ord), focused: (= @entity.focus @b.bid) } }],
+                        texts: [{ id: (str/concat @b.bid ":label"), key: @b.key, text: (if (= @b.key null) @b.label null), x: (+ @b.x (/ @b.w 2)), y: (+ @b.y (/ @bh 2)), z: @config.z, align: "center", baseline: "middle", color: (default @bl.textColor @base.textColor), font: (default @bl.font @base.font), spring: @bl.spring, width: (- @b.w 16), wrap: false, measure: false, role: "text" }] }))))
+                  (ip @config.chartPad)
+                  (plotL (if @rtl 12 @ip))
+                  (px (+ @r.x @plotL))
+                  (pw (- @r.w (+ @ip 12)))
+                  (ph (- @config.chartH 24))
+                  (py (+ @y4 12))
+                  (vmin @config.valueMin)
+                  (span (math/max 1 (- @config.valueMax @config.valueMin)))
+                  (step (math/max 1 @config.gridStep))
+                  (gcount (+ (math/floor (/ @span @step)) 1))
+                  (xmax (math/max 1 (- (array/len @sc.frames) 1)))
+                  (gridParts : [PredictPart] (array/map (array/range @gcount) (fn k
+                    (let ((v (+ @vmin (* @k @step)))
+                          (yy (- @ph (* @ph (/ (- @v @vmin) @span)))))
+                      { nodes: [{ type: draw-shape, id: (str/concat @pid ":grid:" @k), shape: "path", anchor: "top-left", position: { x: @px, y: @py, z: @config.z }, d: (str/concat "M 0 " @yy " L " @pw " " @yy), stroke: (default @gridL.stroke @gridL.textColor), strokeWidth: 1, hit: false }],
+                        texts: [{ id: (str/concat @pid ":ylabel:" @k), text: (str/concat "" @v), x: (if @rtl (+ @px (+ @pw 4)) (- @px 4)), y: (+ @py @yy), z: @config.z, align: (if @rtl "left" "right"), baseline: "middle", color: @capL.textColor, font: @capL.font, spring: @capL.spring, width: @ip, wrap: false, measure: false, role: "text" }] }))))
+                  (curveNodes : [node] (array/map (array/filter (default @sc.revealCurves []) (fn c (> (array/len @c.samples) 0))) (fn c
+                    { type: draw-shape, id: (str/concat @pid ":curve:" (default @c.label "")), shape: "path", anchor: "top-left", position: { x: @px, y: @py, z: @config.z },
+                      d: (str/join (array/map (array/range (array/len @c.samples)) (fn j
+                        (let ((s (default (array/nth @c.samples @j) { x: 0, y: 0 })))
+                          (str/concat (if (= @j 0) "M " "L ") (let ((t (/ @s.x @xmax))) (if @rtl (- @pw (* @t @pw)) (* @t @pw))) " " (- @ph (* @ph (/ (- @s.y @vmin) @span))))))) " "),
+                      stroke: (let ((cl (default (object/get @lk (str/concat @ls "/chart/" (default @c.color "")) null) @chartL))) @cl.textColor), strokeWidth: 2.5, hit: false })))
+                  (legend : [RasmText] (array/map (array/filter (default @sc.revealCurves []) (fn c (!= (default @c.label "") ""))) (fn c
+                    (let ((cl (default (object/get @lk (str/concat @ls "/chart/" (default @c.color "")) null) @chartL))
+                          (j (array/indexOf (default @sc.revealCurves []) @c)))
+                      { id: (str/concat @pid ":legend:" @j), text: @c.label, x: (if @rtl @px (+ @px @pw)), y: (+ @py (* @j 16)), z: @config.z, align: (if @rtl "left" "right"), baseline: "top", width: (math/max 40 (/ @pw 2)), wrap: false, measure: false, color: (default @cl.textColor @capL.textColor), font: @capL.font, spring: @capL.spring, role: "text" }))))
+                  (axisX (if @rtl @pw 0))
+                  (nodes : [node] (array/flatten [
+                    [{ type: draw-shape, id: (str/concat @pid ":prog"), shape: "rect", anchor: "top-left", position: { x: @r.x, y: @y1, z: @config.z }, width: @r.w, height: @config.barH, fill: @progL.fill, corners: @progL.corners, hit: false },
+                     { type: draw-shape, id: (str/concat @pid ":prog:fill"), shape: "rect", anchor: "top-left", position: { x: (if @rtl (- (+ @r.x @r.w) @progW) @r.x), y: @y1, z: @config.z }, width: @progW, height: @config.barH, fill: (default @progF.fill @progF.textColor), corners: @progL.corners, hit: false }]
+                    (if @sc.done [] [{ type: draw-shape, id: (str/concat @pid ":panel"), shape: "rect", anchor: "top-left", position: { x: @r.x, y: @y2, z: @config.z }, width: @r.w, height: @hBody, fill: @panelL.fill, stroke: @panelL.stroke, strokeWidth: @panelL.strokeWidth, corners: @panelL.corners, shadow: @panelL.shadow, hit: false }])
+                    [{ type: draw-shape, id: (str/concat @pid ":chart"), shape: "rect", anchor: "top-left", position: { x: @r.x, y: @y4, z: @config.z }, width: @r.w, height: @config.chartH, fill: @chartL.fill, stroke: @chartL.stroke, strokeWidth: @chartL.strokeWidth, corners: @chartL.corners, hit: false },
+                     { type: draw-shape, id: (str/concat @pid ":axes"), shape: "path", anchor: "top-left", position: { x: @px, y: @py, z: @config.z }, d: (str/concat "M " @axisX " 0 L " @axisX " " @ph " L " (- @pw @axisX) " " @ph), stroke: (default @gridL.stroke @gridL.textColor), strokeWidth: 1.5, hit: false }]
+                    (array/flatten (array/map @gridParts (fn p @p.nodes)))
+                    @curveNodes
+                    (array/flatten (array/map @btnParts (fn p @p.nodes)))
+                  ]))
+                  (head : [RasmText] (array/concat
+                    [{ id: (str/concat @pid ":title"), text: @title, x: @ex, y: @y0, z: @config.z, align: @al, baseline: "top", width: (- @r.w (+ @config.statusW @gap)), wrap: true, measure: true, color: @titleL.textColor, font: @titleL.font, spring: @titleL.spring, role: "heading", level: 4 },
+                     { id: (str/concat @pid ":status"), text: @status, x: @ox, y: @y0, z: @config.z, align: @oal, baseline: "top", width: @config.statusW, wrap: false, measure: false, color: @statusL.textColor, font: @statusL.font, spring: @statusL.spring, role: "text" },
+                     { id: (str/concat @pid ":progress"), text: (str/concat "Scenario " (+ @sc.scenarioIndex 1) " of " @sc.totalScenarios), x: @ex, y: (+ @y1 (+ @config.barH 4)), z: @config.z, align: @al, baseline: "top", width: @r.w, wrap: false, measure: false, color: @capL.textColor, font: @capL.font, spring: @capL.spring, role: "text" }]
+                    (if (= @config.summary "") [] [{ id: (str/concat @pid ":summary"), text: @config.summary, x: @ex, y: (+ @y0 @hTitle), z: @config.z, align: @al, baseline: "top", width: @r.w, wrap: true, measure: true, color: @capL.textColor, font: @capL.font, spring: @capL.spring, role: "text" }])))
+                  (body : [RasmText] (if @sc.done
+                    [{ id: (str/concat @pid ":done"), text: "Round Complete", x: @ex, y: @y2, z: @config.z, align: @al, baseline: "top", width: @r.w, wrap: true, measure: true, color: @titleL.textColor, font: @titleL.font, spring: @titleL.spring, role: "heading", level: 4 },
+                     { id: (str/concat @pid ":score"), text: (str/concat "Correct predictions: " @sc.score " / " @sc.totalScenarios), x: @ex, y: (+ @y2 (+ @hDone 8)), z: @config.z, align: @al, baseline: "top", width: @r.w, wrap: true, measure: true, color: @bodyL.textColor, font: @bodyL.font, spring: @bodyL.spring, role: "text" }]
+                    [{ id: (str/concat @pid ":setup"), text: @sc.setupText, x: (if @rtl (- @ex @pad) (+ @ex @pad)), y: (+ @y2 @pad), z: @config.z, align: @al, baseline: "top", width: (- @r.w (* 2 @pad)), wrap: true, measure: true, color: @bodyL.textColor, font: @bodyL.font, spring: @bodyL.spring, role: "text" },
+                     { id: (str/concat @pid ":question"), text: @sc.question, x: (if @rtl (- @ex @pad) (+ @ex @pad)), y: (+ @y2 (+ @pad (+ @hSetup 8))), z: @config.z, align: @al, baseline: "top", width: (- @r.w (* 2 @pad)), wrap: true, measure: true, color: @titleL.textColor, font: @titleL.font, spring: @titleL.spring, role: "heading", level: 4 }]))
+                  (tail : [RasmText] (array/concat
+                    (if (= @fcap "") [] [{ id: (str/concat @pid ":caption"), text: @fcap, x: @ex, y: @y5, z: @config.z, align: @al, baseline: "top", width: @r.w, wrap: true, measure: true, color: @bodyL.textColor, font: @bodyL.font, spring: @bodyL.spring, role: "text" }])
+                    (if (= @fb "") [] [{ id: (str/concat @pid ":feedback"), text: @fb, x: @ex, y: @y6, z: @config.z, align: @al, baseline: "top", width: @r.w, wrap: true, measure: true, color: @bodyL.textColor, font: @bodyL.font, spring: @bodyL.spring, role: "text" }])
+                    [{ id: (str/concat @pid ":tally"), text: (str/concat "Correct " @sc.score " of " @sc.totalScenarios), x: @ox, y: (+ @y7 (/ @bh 2)), z: @config.z, align: @oal, baseline: "middle", width: (math/max 40 (- @r.w (+ (* 2 @bw) 16))), wrap: false, measure: false, color: @capL.textColor, font: @capL.font, spring: @capL.spring, role: "text" }]))
+                )
+                (do
+                  (emit RASM_PAINT { n: ?n, id: @config.id, z: @config.z, nodes: @nodes, texts: (array/flatten [@head @body (array/flatten (array/map @gridParts (fn p @p.texts))) (array/flatten (array/map @btnParts (fn p @p.texts))) @legend @tail]) })
+                  (emit RASM_EXTENT { n: ?n, id: @config.id, w: @r.w, h: @total }))))))
+    }
+
+    emits {
+      PREDICT_RASM_PAINT -> internal {
+        n : number!
+      }
+        @description "Repaint from the stored scene, rect, looks, measured heights and pointer state."
+        @tier "internal"
+      RASM_PAINT -> external {
+        n : number!
+        id : string!
+        z : number!
+        nodes : [node]!
+        texts : [RasmText]!
+      }
+        @description "The play as backing, chart and hit-region nodes and literal text entries; the surface paints them."
+        @tier "primary"
+      RASM_EXTENT -> external {
+        n : number!
+        id : string!
+        w : number!
+        h : number!
+      }
+        @description "The total height of the laid-out play after each layout; a parent stack sizes this atom by it."
+        @tier "primary"
+      PREDICT_PICKED -> external {
+        index : number
+      }
+        @description "The learner pressed an outcome button (or activated it by keyboard); PredictModel commits it."
+        @tier "presentation"
+      NEXT_PRESSED -> external {
+      }
+        @description "The learner pressed Next after the reveal was judged."
+        @tier "presentation"
+      RETRY_PRESSED -> external {
+      }
+        @description "The learner pressed Try again after the round was done."
+        @tier "presentation"
+    }
+
+    listens {
+      PredictModel.PREDICT_SCENE -> PREDICT_SCENE
+      PREDICT_SCENE {
+        scene : PredictSceneView!
+      }
+        @description "The scene to paint; an inactive scene paints nothing."
+        @tier "presentation"
+      RASM_THEME { name : string!  looks : Map string RasmLook! }
+        @description "Store the looks and repaint."
+      RASM_DIRECTION { direction : "ltr" | "rtl"! }
+        @description "The surface's reading direction: rtl mirrors the layout."
+      RASM_PLACE { placed : [RasmPlaced]!  n : number }
+        @description "Take this atom's rect when it is placed and repaint."
+      RASM_MEASURED { items : [RasmMeasureItem]! }
+        @description "Store the measured heights of this atom's texts and lay out again."
+      RASM_FOCUS { id : string! }
+        @description "Keyboard focus moved to this control id."
+      RASM_POINTER { kind : "down" | "up" | "enter" | "leave" | "move"!  id : string!  x : number!  y : number! }
+        @description "Enter and leave set the hovered control, down arms a control, and an up on the armed control presses it."
+      RASM_ACTIVATE { id : string! }
+        @description "An assistive-technology or keyboard activate on a control id presses it."
+    }
+
+    config {
+      id : string = "predict"
+        @label "Id"
+        @description "The play's id: its RASM_PLACE key, measure ids and control ids."
+        @tier "presentation"
+      lookSet : string = "learn"
+        @label "Look set"
+        @description "The look prefix: <lookSet>/title, body, caption, panel, progress, chart and button/<state>, each falling back to text/body/idle or stack/card/idle."
+        @tier "presentation"
+      z : number = 0
+        @label "Z"
+        @description "Paint order on the surface."
+        @tier "presentation"
+      order : number = 0
+        @label "Focus order"
+        @description "Where the first control sits in the keyboard order."
+        @tier "presentation"
+      gap : number = 16
+        @label "Gap"
+        @description "The px between one section and the next."
+        @tier "presentation"
+      pad : number = 12
+        @label "Panel padding"
+        @description "The px of the setup panel around its texts."
+        @tier "presentation"
+      lineH : number = 24
+        @label "Line height"
+        @description "The height in px a text takes until the canvas has measured it."
+        @tier "presentation"
+      buttonH : number = 44
+        @label "Button height"
+        @description "The height in px of an outcome, Next or Try again button."
+        @tier "presentation"
+      actionW : number = 140
+        @label "Action button width"
+        @description "The width in px of the Next and Try again buttons."
+        @tier "presentation"
+      barH : number = 8
+        @label "Progress height"
+        @description "The height in px of the progress bar."
+        @tier "presentation"
+      statusW : number = 150
+        @label "Status width"
+        @description "The width in px of the status label at the end edge of the header."
+        @tier "presentation"
+      chartH : number = 240
+        @label "Chart height"
+        @description "The height in px of the reveal chart."
+        @tier "presentation"
+      chartPad : number = 32
+        @label "Chart label space"
+        @description "The px at the start edge of the chart kept for the value labels."
+        @tier "presentation"
+      valueMin : number = 0
+        @label "Lowest value"
+        @description "Bottom of the reveal chart's value axis."
+        @tier "presentation"
+      valueMax : number = 200
+        @label "Highest value"
+        @description "Top of the reveal chart's value axis."
+        @tier "presentation"
+      gridStep : number = 25
+        @label "Grid step"
+        @description "Spacing of the reveal chart's grid lines."
+        @tier "presentation"
+      summary : string = ""
+        @label "Summary"
+        @description "A line under the title."
+        @tier "presentation"
+      nextLabel : MessageKey = "next"
+        @label "Next label"
+        @description "The catalog key of the next button label."
+        @tier "presentation"
+      retryLabel : MessageKey = "tryAgain"
+        @label "Retry label"
+        @description "The catalog key of the try-again button label."
+        @tier "presentation"
+    }
+  }
+
+  page "/learn-predict" as PredictPage -> PredictModel, PredictSim, PredictRasm
 }

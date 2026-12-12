@@ -280,6 +280,10 @@ orbital LearnClassifyOrbital {
       LearnClassifySim.ADVANCE_PRESSED -> ADVANCE
       LearnClassifySim.RETRY_PRESSED -> RETRY
       LearnClassifySim.TOGGLE_RUN_PRESSED -> TOGGLE_RUN
+      LearnClassifyRasm.CATEGORY_PICKED -> PICK
+      LearnClassifyRasm.ADVANCE_PRESSED -> ADVANCE
+      LearnClassifyRasm.RETRY_PRESSED -> RETRY
+      LearnClassifyRasm.TOGGLE_RUN_PRESSED -> TOGGLE_RUN
       MODE_SELECTED {
         mode : string
       }
@@ -620,5 +624,372 @@ orbital LearnClassifyOrbital {
     }
   }
 
-  page "/learn-classify" as LearnClassifyPage -> LearnClassifyModel, LearnClassifySim
+  type RasmRect = { x : number!, y : number!, w : number!, h : number! }
+  type RasmPlaced = { id : string!, rect : RasmRect!, rotate : number }
+  type RasmMaterial = { wgsl : string!, params : [number]!, live : boolean! }
+  type RasmCorners = { radius : [number]!, kind : "round" | "bevel" | "notch" | "scoop" }
+  type RasmSpring = { stiffness : number!, damping : number! }
+  type RasmKeyframe = { at : number!, opacity : number, offsetY : number }
+  type RasmAnimation = { durationMs : number!, startMs : number, loop : boolean!, keyframes : [RasmKeyframe]! }
+  type RasmReveal = { startMs : number!, perGlyphMs : number!, durationMs : number! }
+  type RasmHalo = { color : string!, width : number! }
+  type RasmTextParams = Map string string
+  type RasmTextRun = { from : number!, to : number!, color : string?, weight : number?, italic : boolean?, family : string?, hit : string?, href : string? }
+  type RasmText = { id : string!, key : MessageKey?, text : string?, runs : [RasmTextRun]?, params : RasmTextParams?, x : number!, y : number!, z : number!, align : string!, baseline : string!, color : string?, font : string?, spring : RasmSpring?, width : number?, wrap : boolean?, measure : boolean?, role : string?, level : number?, animation : RasmAnimation?, reveal : RasmReveal?, height : number?, fit : "none" | "shrink"?, minSize : number?, rotate : number?, vertical : boolean?, pivotX : number?, pivotY : number?, halo : RasmHalo? }
+  type RasmShadow = { color : string!, blur : number!, offsetX : number, offsetY : number }
+  type RasmBackdrop = { blur : number!, tint : string, saturate : number }
+  type RasmLook = { fill : string, stroke : string, strokeWidth : number, corners : RasmCorners, shadow : RasmShadow, material : RasmMaterial, textColor : string, font : string, spring : RasmSpring, decor : string, backdrop : RasmBackdrop, on : string, backing : "none" | "halo" | "plate" }
+  type RasmMeasureItem = { id : string!, width : number!, height : number!, lines : number! }
+  type LearnClassifyChoice = { value : string!, label : string! }
+  type LearnClassifyCtl = { id : string!, label : string!, x : number!, y : number!, w : number!, h : number!, state : string!, picked : boolean! }
+
+  entity LearnClassifyRasmRun [runtime] {
+    id : string!
+    scene : LearnClassifySceneView = { active: false, title: "", items: [], categories: [], itemIndex: 0, itemText: "", itemHint: "", correctCategory: "", selectedCategory: "", feedback: "", verdict: "", correctCount: 0, attemptedCount: 0, totalItems: 0, roundComplete: false, running: false, score: 0, categoryStats: [] }
+    looks : Map string RasmLook @description "The announced look table." = {}
+    rect : RasmRect? @description "The rect RASM_PLACE gave the play, null until placed." = null
+    dir : "ltr" | "rtl" @description "The direction the surface announced; rtl mirrors the layout to the right edge." = "ltr"
+    heights : Map string number @description "Measured text heights by text id." = {}
+    hovered : string @description "The id of the control the pointer is over." = ""
+    focused : string @description "The id of the focused control." = ""
+    armed : string @description "The id of the control a pointer went down on." = ""
+    paints : number @description "Counts paints, so each paint in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
+  }
+
+  trait LearnClassifyRasm -> LearnClassifyRasmRun [client] {
+    @description "The Rasm view of std-learn-classify: paints the scene LearnClassifyModel announces on the Rasm canvas (title, score, progress, the item card with its hint, the category rungs with the correct rung and the pick marked, the pick buttons, the verdict with its feedback, the Next and Auto/Pause buttons or the end-of-round summary with Retry) and hands presses back as the same CATEGORY_PICKED, ADVANCE_PRESSED, RETRY_PRESSED and TOGGLE_RUN_PRESSED the web view sends. Looks are keyed learn/button/<idle|hovered|pressed|selected|correct|wrong>, learn/panel/idle, learn/chart/<idle|selected|correct|wrong>, learn/caption/idle and learn/title/idle, each falling back to text/body/idle or stack/card/idle. Mirrored under rtl; RASM_ACTIVATE presses the focused control; an inactive scene paints nothing."
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      RASM_THEME -> ready
+        (set @entity.looks ?looks)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit CLASSIFY_PAINT { n: @entity.paints })
+      RASM_DIRECTION -> ready
+        (set @entity.dir ?direction)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit CLASSIFY_PAINT { n: @entity.paints })
+      RASM_PLACE -> ready when (array/some ?placed (fn p (= @p.id @config.id)))
+        (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) null @mine.rect)))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit CLASSIFY_PAINT { n: @entity.paints })
+      RASM_PLACE -> ready when (not (array/some ?placed (fn p (= @p.id @config.id))))
+      CLASSIFY_SCENE -> ready
+        (set @entity.scene ?scene)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit CLASSIFY_PAINT { n: @entity.paints })
+      RASM_MEASURED -> ready when (array/some ?items (fn it (and (str/startsWith @it.id (str/concat @config.id ":t:")) (!= (object/get @entity.heights @it.id -1) @it.height))))
+        (set @entity.heights (array/reduce ?items @entity.heights (fn acc it (if (str/startsWith @it.id (str/concat @config.id ":t:")) (object/set @acc @it.id @it.height) @acc))))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit CLASSIFY_PAINT { n: @entity.paints })
+      RASM_MEASURED -> ready when (not (array/some ?items (fn it (and (str/startsWith @it.id (str/concat @config.id ":t:")) (!= (object/get @entity.heights @it.id -1) @it.height)))))
+      RASM_POINTER -> ready when (and (= ?kind "enter") (str/startsWith ?id (str/concat @config.id ":c:")))
+        (set @entity.hovered ?id)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit CLASSIFY_PAINT { n: @entity.paints })
+      RASM_POINTER -> ready when (and (= ?kind "leave") (str/startsWith ?id (str/concat @config.id ":c:")))
+        (set @entity.hovered "")
+        (set @entity.armed "")
+        (set @entity.paints (+ @entity.paints 1))
+        (emit CLASSIFY_PAINT { n: @entity.paints })
+      RASM_POINTER -> ready when (and (= ?kind "down") (str/startsWith ?id (str/concat @config.id ":c:")))
+        (set @entity.armed ?id)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit CLASSIFY_PAINT { n: @entity.paints })
+      RASM_FOCUS -> ready when (str/startsWith ?id (str/concat @config.id ":c:"))
+        (set @entity.focused ?id)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit CLASSIFY_PAINT { n: @entity.paints })
+      RASM_POINTER -> ready when (and (= ?kind "up") (and (= @entity.armed ?id) (and (str/startsWith ?id (str/concat @config.id ":c:pick:")) (and @entity.scene.active (and (not @entity.scene.roundComplete) (= @entity.scene.selectedCategory ""))))))
+        (set @entity.armed "")
+        (set @entity.paints (+ @entity.paints 1))
+        (emit CLASSIFY_PAINT { n: @entity.paints })
+        (emit CATEGORY_PICKED { category: (str/slice ?id (str/len (str/concat @config.id ":c:pick:"))) })
+      RASM_ACTIVATE -> ready when (and (str/startsWith ?id (str/concat @config.id ":c:pick:")) (and @entity.scene.active (and (not @entity.scene.roundComplete) (= @entity.scene.selectedCategory ""))))
+        (emit CATEGORY_PICKED { category: (str/slice ?id (str/len (str/concat @config.id ":c:pick:"))) })
+      RASM_POINTER -> ready when (and (= ?kind "up") (and (= @entity.armed ?id) (and (= ?id (str/concat @config.id ":c:next")) (and @entity.scene.active (and (not @entity.scene.roundComplete) (!= @entity.scene.selectedCategory ""))))))
+        (set @entity.armed "")
+        (set @entity.paints (+ @entity.paints 1))
+        (emit CLASSIFY_PAINT { n: @entity.paints })
+        (emit ADVANCE_PRESSED {})
+      RASM_ACTIVATE -> ready when (and (= ?id (str/concat @config.id ":c:next")) (and @entity.scene.active (and (not @entity.scene.roundComplete) (!= @entity.scene.selectedCategory ""))))
+        (emit ADVANCE_PRESSED {})
+      RASM_POINTER -> ready when (and (= ?kind "up") (and (= @entity.armed ?id) (and (= ?id (str/concat @config.id ":c:run")) (and @entity.scene.active (not @entity.scene.roundComplete)))))
+        (set @entity.armed "")
+        (set @entity.paints (+ @entity.paints 1))
+        (emit CLASSIFY_PAINT { n: @entity.paints })
+        (emit TOGGLE_RUN_PRESSED {})
+      RASM_ACTIVATE -> ready when (and (= ?id (str/concat @config.id ":c:run")) (and @entity.scene.active (not @entity.scene.roundComplete)))
+        (emit TOGGLE_RUN_PRESSED {})
+      RASM_POINTER -> ready when (and (= ?kind "up") (and (= @entity.armed ?id) (and (= ?id (str/concat @config.id ":c:retry")) (and @entity.scene.active @entity.scene.roundComplete))))
+        (set @entity.armed "")
+        (set @entity.paints (+ @entity.paints 1))
+        (emit CLASSIFY_PAINT { n: @entity.paints })
+        (emit RETRY_PRESSED {})
+      RASM_ACTIVATE -> ready when (and (= ?id (str/concat @config.id ":c:retry")) (and @entity.scene.active @entity.scene.roundComplete))
+        (emit RETRY_PRESSED {})
+      CLASSIFY_PAINT -> ready
+        (let ((r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 })))
+          (if (or (not @entity.scene.active) (<= @r.w 0))
+            (do (emit RASM_PAINT { n: ?n, id: @config.id, z: @config.z, nodes: [], texts: [] })
+              (emit RASM_EXTENT { n: ?n, id: @config.id, w: @r.w, h: 0 }))
+            (let ((rtl (= @entity.dir "rtl"))
+                  (al (if @rtl "right" "left"))
+                  (oal (if @rtl "left" "right"))
+                  (tx (if @rtl (+ @r.x @r.w) @r.x))
+                  (otx (if @rtl @r.x (+ @r.x @r.w)))
+                  (sc @entity.scene)
+                  (base (default (object/get @entity.looks "text/body/idle" null) {}))
+                  (card (default (object/get @entity.looks "learn/panel/idle" null) (default (object/get @entity.looks "stack/card/idle" null) {})))
+                  (cap (default (object/get @entity.looks "learn/caption/idle" null) @base))
+                  (ttl (default (object/get @entity.looks "learn/title/idle" null) @base))
+                  (chIdle (default (object/get @entity.looks "learn/chart/idle" null) @card))
+                  (chSel (default (object/get @entity.looks "learn/chart/selected" null) @chIdle))
+                  (chOk (default (object/get @entity.looks "learn/chart/correct" null) @chIdle))
+                  (chBad (default (object/get @entity.looks "learn/chart/wrong" null) @chIdle))
+                  (btnBase (default (object/get @entity.looks "learn/button/idle" null) (default (object/get @entity.looks "stack/card/idle" null) @base)))
+                  (btnOk (default (object/get @entity.looks "learn/button/correct" null) @btnBase))
+                  (btnBad (default (object/get @entity.looks "learn/button/wrong" null) @btnBase))
+                  (hTitle (default (object/get @entity.heights (str/concat @config.id ":t:title") null) @config.lineH))
+                  (yProg (+ @r.y (+ @hTitle @config.gap)))
+                  (yBar (+ @yProg (+ @config.lineH 4)))
+                  (yBody (+ @yBar (+ @config.barH @config.gap)))
+                  (scoreLabel (if @sc.roundComplete "Round complete" (if (or (!= @config.pointsPerCorrect 1) (> @config.penaltyPerMiss 0)) (str/concat "Score " @sc.score) (str/concat @sc.correctCount " / " @sc.attemptedCount " correct"))))
+                  (progText (str/concat "Item " (+ @sc.itemIndex 1) " of " @sc.totalItems))
+                  (fillW (if (<= @sc.totalItems 0) 0 (* @r.w (default (/ (math/min (+ @sc.itemIndex 1) @sc.totalItems) @sc.totalItems) 0))))
+                  (locked (!= @sc.selectedCategory ""))
+                  (curItem (if (>= @sc.itemIndex 0) (array/nth @sc.items @sc.itemIndex) null))
+                  (itemOptions (if (= @curItem null) [] (object/get @curItem options [])))
+                  (choices : [LearnClassifyChoice] (if (> (array/len @itemOptions) 0)
+                    (array/map @itemOptions (fn o { value: (object/get @o category), label: (object/get @o label) }))
+                    (array/map (array/reverse @sc.categories) (fn c { value: (object/get @c value), label: (object/get @c label) }))))
+                  (nOpts (array/len @choices))
+                  (hItem (default (object/get @entity.heights (str/concat @config.id ":t:item") null) @config.lineH))
+                  (hHint (if (and @config.showHint (!= @sc.itemHint "")) (default (object/get @entity.heights (str/concat @config.id ":t:hint") null) @config.lineH) 0))
+                  (hCard (+ (* 2 @config.pad) (+ @hItem (if (> @hHint 0) (+ @hHint 6) 0))))
+                  (yChart (+ @yBody (+ @hCard @config.gap)))
+                  (yOpts (+ @yChart (+ @config.chartH @config.gap)))
+                  (yAfterOpts (+ @yOpts (* @nOpts (+ @config.btnH @config.btnGap))))
+                  (hFb (if (= @sc.verdict "") 0 (default (object/get @entity.heights (str/concat @config.id ":t:fb") null) @config.lineH)))
+                  (hVerdict (if (= @sc.verdict "") 0 (+ @config.lineH (+ 4 (+ @hFb @config.gap)))))
+                  (yFoot (+ @yAfterOpts @hVerdict))
+                  (nCats (array/len @sc.categories))
+                  (tier (default (/ @config.chartH @nCats) 0))
+                  (maxW (* @r.w 0.95))
+                  (minW (- @maxW (* @config.taper (- @maxW (* @r.w 0.3)))))
+                  (wStep (default (/ (- @maxW @minW) (math/max 1 (- @nCats 1))) 0))
+                  (yBack (+ @yBody 0))
+                  (nStats (array/len @sc.categoryStats))
+                  (yStat (+ @yBody (+ @config.lineH 6)))
+                  (yRows (+ @yStat (+ @config.lineH @config.gap)))
+                  (yRetry (+ @yRows (+ (* @nStats @config.lineH) @config.gap)))
+                  (ctls : [LearnClassifyCtl] (if @sc.roundComplete
+                    [{ id: (str/concat @config.id ":c:retry"), label: @config.retryLabel, x: (if @rtl (- (+ @r.x @r.w) @config.nextW) @r.x), y: @yRetry, w: @config.nextW, h: @config.btnH, state: (if (= @entity.armed (str/concat @config.id ":c:retry")) "pressed" (if (= @entity.hovered (str/concat @config.id ":c:retry")) "hovered" "idle")), picked: false }]
+                    (array/concat
+                      (array/map (array/range @nOpts) (fn i (let ((o (default (array/nth @choices @i) { value: "", label: "" }))
+                                                                   (cid (str/concat @config.id ":c:pick:" @o.value)))
+                        { id: @cid, label: @o.label, x: @r.x, y: (+ @yOpts (* @i (+ @config.btnH @config.btnGap))), w: @r.w, h: @config.btnH, state: (if @locked (if (= @o.value @sc.correctCategory) "correct" (if (= @o.value @sc.selectedCategory) "wrong" "idle")) (if (= @entity.armed @cid) "pressed" (if (= @entity.hovered @cid) "hovered" "idle"))), picked: (= @o.value @sc.selectedCategory) })))
+                      [{ id: (str/concat @config.id ":c:next"), label: @config.advanceLabel, x: (if @rtl (- (+ @r.x @r.w) @config.nextW) @r.x), y: @yFoot, w: @config.nextW, h: @config.btnH, state: (if (not @locked) "idle" (if (= @entity.armed (str/concat @config.id ":c:next")) "pressed" (if (= @entity.hovered (str/concat @config.id ":c:next")) "hovered" "selected"))), picked: false },
+                       { id: (str/concat @config.id ":c:run"), label: (if @sc.running @config.pauseLabel @config.autoLabel), x: (if @rtl (- (+ @r.x @r.w) (+ @config.nextW (+ @config.gap @config.runW))) (+ @r.x (+ @config.nextW @config.gap))), y: @yFoot, w: @config.runW, h: @config.btnH, state: (if (= @entity.armed (str/concat @config.id ":c:run")) "pressed" (if (= @entity.hovered (str/concat @config.id ":c:run")) "hovered" (if @sc.running "selected" "idle"))), picked: @sc.running }]))))
+              (let ((ctlNodes : [node] (array/map @ctls (fn c (let ((lk (default (object/get @entity.looks (str/concat "learn/button/" @c.state) null) @btnBase)))
+                      { type: draw-shape, id: @c.id, shape: rect, anchor: "top-left", position: { x: @c.x, y: @c.y, z: @config.z }, width: @c.w, height: @c.h, fill: @lk.fill, backdrop: @lk.backdrop, stroke: @lk.stroke, strokeWidth: @lk.strokeWidth, corners: @lk.corners, shadow: @lk.shadow, material: @lk.material, spring: @lk.spring, hit: true, semantic: { role: "button", labelledBy: (str/concat @c.id ":label"), disabled: (and (not @sc.roundComplete) (or (and (str/startsWith @c.id (str/concat @config.id ":c:pick:")) @locked) (and (= @c.id (str/concat @config.id ":c:next")) (not @locked)))), checked: (if @c.picked true null), focused: (= @entity.focused @c.id) } }))))
+                    (ctlTexts : [RasmText] (array/map @ctls (fn c (let ((lk (default (object/get @entity.looks (str/concat "learn/button/" @c.state) null) @btnBase))
+                      (pxLabel @c.label))
+                      { id: (str/concat @c.id ":label"), text: @pxLabel, x: (+ @c.x (/ @c.w 2)), y: (+ @c.y (/ @c.h 2)), z: (+ @config.z 1), align: "center", baseline: "middle", color: (default @lk.textColor @base.textColor), font: (default @lk.font @base.font), spring: @lk.spring, role: "text" }))))
+                    (head : [RasmText] [{ id: (str/concat @config.id ":t:title"), text: @sc.title, x: @tx, y: @r.y, z: @config.z, align: @al, baseline: "top", width: (- @r.w (+ @config.scoreW @config.gap)), wrap: true, measure: true, color: (default @ttl.textColor @base.textColor), font: (default @ttl.font @base.font), spring: @ttl.spring, role: "heading", level: 4 },
+                                        { id: (str/concat @config.id ":score"), text: @scoreLabel, x: @otx, y: @r.y, z: @config.z, align: @oal, baseline: "top", width: @config.scoreW, wrap: false, measure: false, color: (default @cap.textColor @base.textColor), font: (default @cap.font @base.font), spring: @cap.spring, role: "text" },
+                                        { id: (str/concat @config.id ":progress"), text: @progText, x: @tx, y: @yProg, z: @config.z, align: @al, baseline: "top", width: @r.w, wrap: false, measure: false, color: (default @cap.textColor @base.textColor), font: (default @cap.font @base.font), spring: @cap.spring, role: "text" }])
+                    (headNodes : [node] [{ type: draw-shape, id: (str/concat @config.id ":bar"), shape: rect, anchor: "top-left", position: { x: @r.x, y: @yBar, z: @config.z }, width: @r.w, height: @config.barH, fill: @card.stroke, hit: false },
+                                         { type: draw-shape, id: (str/concat @config.id ":bar-fill"), shape: rect, anchor: "top-left", position: { x: (if @rtl (- (+ @r.x @r.w) @fillW) @r.x), y: @yBar, z: (+ @config.z 1) }, width: @fillW, height: @config.barH, fill: (default @btnOk.fill @card.fill), hit: false }])
+                    (summaryTexts : [RasmText] (array/concat
+                      [{ id: (str/concat @config.id ":summary"), text: "Round Complete", x: @tx, y: @yBody, z: @config.z, align: @al, baseline: "top", width: @r.w, wrap: false, measure: false, color: (default @ttl.textColor @base.textColor), font: (default @ttl.font @base.font), spring: @ttl.spring, role: "heading", level: 4 },
+                       { id: (str/concat @config.id ":final"), text: (str/concat "Final Score: " @sc.correctCount " / " @sc.attemptedCount), x: @tx, y: @yStat, z: @config.z, align: @al, baseline: "top", width: @r.w, wrap: false, measure: false, color: (default @base.textColor @cap.textColor), font: @base.font, spring: @base.spring, role: "text" }]
+                      (array/map (array/range @nStats) (fn i (let ((s (default (array/nth @sc.categoryStats @i) { category: "", label: "", attempted: 0, correct: 0 })))
+                        { id: (str/concat @config.id ":stat:" @i), text: (str/concat @s.label ": " @s.correct "/" @s.attempted), x: @tx, y: (+ @yRows (* @i @config.lineH)), z: @config.z, align: @al, baseline: "top", width: @r.w, wrap: false, measure: false, color: @base.textColor, font: @base.font, spring: @base.spring, role: "text" })))))
+                    (playTexts : [RasmText] (array/concat
+                      [{ id: (str/concat @config.id ":t:item"), text: @sc.itemText, x: (if @rtl (- (+ @r.x @r.w) @config.pad) (+ @r.x @config.pad)), y: (+ @yBody @config.pad), z: (+ @config.z 1), align: @al, baseline: "top", width: (- @r.w (* 2 @config.pad)), wrap: true, measure: true, color: (default @card.textColor @base.textColor), font: (default @card.font @base.font), spring: @card.spring, role: "text" }]
+                      (if (> @hHint 0) [{ id: (str/concat @config.id ":t:hint"), text: @sc.itemHint, x: (if @rtl (- (+ @r.x @r.w) @config.pad) (+ @r.x @config.pad)), y: (+ @yBody (+ @config.pad (+ @hItem 6))), z: (+ @config.z 1), align: @al, baseline: "top", width: (- @r.w (* 2 @config.pad)), wrap: true, measure: true, color: (default @cap.textColor @base.textColor), font: (default @cap.font @base.font), spring: @cap.spring, role: "text" }] [])
+                      (array/map (array/range @nCats) (fn i (let ((c (default (array/nth @sc.categories @i) { value: "", label: "", color: "" })))
+                        { id: (str/concat @config.id ":rung-label:" @i), text: @c.label, x: (+ @r.x (/ @r.w 2)), y: (+ (- (+ @yChart @config.chartH) (* (+ @i 1) @tier)) (/ @tier 2)), z: (+ @config.z 2), align: "center", baseline: "middle", color: (default @chIdle.textColor @base.textColor), font: (default @chIdle.font @base.font), spring: @chIdle.spring, role: "text" })))
+                      (if (= @sc.verdict "") []
+                        [{ id: (str/concat @config.id ":verdict"), text: (if (= @sc.verdict "correct") "Correct" "Incorrect"), x: @tx, y: @yAfterOpts, z: @config.z, align: @al, baseline: "top", width: @r.w, wrap: false, measure: false, color: (default (if (= @sc.verdict "correct") @btnOk.textColor @btnBad.textColor) @base.textColor), font: (default (if (= @sc.verdict "correct") @btnOk.font @btnBad.font) @base.font), spring: @base.spring, role: "text" },
+                         { id: (str/concat @config.id ":t:fb"), text: @sc.feedback, x: @tx, y: (+ @yAfterOpts (+ @config.lineH 4)), z: @config.z, align: @al, baseline: "top", width: @r.w, wrap: true, measure: true, color: @base.textColor, font: @base.font, spring: @base.spring, role: "text" }])
+                      (if (> @config.passScore 0) [{ id: (str/concat @config.id ":pass"), text: (str/concat "Pass at " @config.passScore), x: @otx, y: (+ @yFoot (/ (- @config.btnH @config.lineH) 2)), z: @config.z, align: @oal, baseline: "top", width: @config.scoreW, wrap: false, measure: false, color: (default @cap.textColor @base.textColor), font: (default @cap.font @base.font), spring: @cap.spring, role: "text" }] [])))
+                    (playNodes : [node] (array/concat
+                      [{ type: draw-shape, id: (str/concat @config.id ":panel"), shape: rect, anchor: "top-left", position: { x: @r.x, y: @yBody, z: @config.z }, width: @r.w, height: @hCard, fill: @card.fill, backdrop: @card.backdrop, stroke: @card.stroke, strokeWidth: @card.strokeWidth, corners: @card.corners, shadow: @card.shadow, material: @card.material, spring: @card.spring, hit: false }]
+                      (array/flatten (array/map (array/range @nCats) (fn i (let ((c (default (array/nth @sc.categories @i) { value: "", label: "", color: "" }))
+                                                                                  (w (- @maxW (* @i @wStep)))
+                                                                                  (yTop (- (+ @yChart @config.chartH) (* (+ @i 1) @tier)))
+                                                                                  (x (+ @r.x (/ (- @r.w @w) 2)))
+                                                                                  (isOk (and @locked (= @c.value @sc.correctCategory)))
+                                                                                  (isBad (and @locked (and (= @c.value @sc.selectedCategory) (!= @c.value @sc.correctCategory))))
+                                                                                  (lk (default (object/get @entity.looks (str/concat "learn/chart/" @c.color) null) @chIdle))
+                                                                                  (mk (if @isOk @chOk @chBad)))
+                        (array/concat
+                          [{ type: draw-shape, id: (str/concat @config.id ":rung:" @i), shape: rect, anchor: "top-left", position: { x: @x, y: @yTop, z: (+ @config.z 1) }, width: @w, height: @tier, fill: @lk.fill, stroke: @lk.stroke, strokeWidth: @lk.strokeWidth, corners: @lk.corners, spring: @lk.spring, hit: false }]
+                          (if (or @isOk @isBad)
+                            [{ type: draw-shape, id: (str/concat @config.id ":rung-mark:" @i), shape: rect, anchor: "top-left", position: { x: @x, y: @yTop, z: (+ @config.z 1) }, width: @w, height: @tier, stroke: @mk.stroke, strokeWidth: (default @mk.strokeWidth 3), hit: false }]
+                            [])
+                          (if (and @locked (= @c.value @sc.selectedCategory))
+                            [{ type: draw-shape, id: (str/concat @config.id ":rung-ring:" @i), shape: rect, anchor: "top-left", position: { x: @x, y: @yTop, z: (+ @config.z 1) }, width: @w, height: @tier, stroke: (default @chSel.stroke @chSel.textColor), strokeWidth: (default @chSel.strokeWidth 3), hit: false }]
+                            [])))))))))
+                (do (emit RASM_PAINT { n: ?n, id: @config.id, z: @config.z, nodes: (array/concat @headNodes (if @sc.roundComplete [] @playNodes) @ctlNodes), texts: (array/concat @head (if @sc.roundComplete @summaryTexts @playTexts) @ctlTexts) })
+                  (emit RASM_EXTENT { n: ?n, id: @config.id, w: @r.w, h: (- (if @sc.roundComplete (+ @yRetry @config.btnH) (+ @yFoot @config.btnH)) @r.y) }))))))
+    }
+
+    emits {
+      CLASSIFY_PAINT -> internal {
+        n : number!
+      }
+        @description "Repaint from the stored scene, rect, looks, measured heights and pointer state."
+        @tier "internal"
+      RASM_PAINT -> external {
+        n : number!
+        id : string!
+        z : number!
+        nodes : [node]!
+        texts : [RasmText]!
+      }
+        @description "The play as backing, rung, bar and button nodes and literal text entries; the surface paints them."
+        @tier "primary"
+      RASM_EXTENT -> external {
+        n : number!
+        id : string!
+        w : number!
+        h : number!
+      }
+        @description "The total height of the laid-out play after each layout; a parent stack sizes this atom by it."
+        @tier "primary"
+      CATEGORY_PICKED -> external {
+        category : string
+      }
+        @description "The learner pressed a category button; LearnClassifyModel verdicts it."
+        @tier "presentation"
+      ADVANCE_PRESSED -> external {
+      }
+        @description "The learner pressed Next."
+        @tier "presentation"
+      RETRY_PRESSED -> external {
+      }
+        @description "The learner pressed Retry on the summary."
+        @tier "presentation"
+      TOGGLE_RUN_PRESSED -> external {
+      }
+        @description "The learner pressed Auto or Pause."
+        @tier "presentation"
+    }
+
+    listens {
+      LearnClassifyModel.CLASSIFY_SCENE -> CLASSIFY_SCENE
+      CLASSIFY_SCENE {
+        scene : LearnClassifySceneView!
+      }
+        @description "The scene to paint; an inactive scene paints nothing."
+        @tier "presentation"
+      RASM_THEME { name : string!  looks : Map string RasmLook! }
+        @description "Store the looks and repaint."
+      RASM_DIRECTION { direction : "ltr" | "rtl"! }
+        @description "The surface's reading direction: rtl mirrors the layout."
+      RASM_PLACE { placed : [RasmPlaced]!  n : number }
+        @description "Take this atom's rect when it is placed and repaint."
+      RASM_MEASURED { items : [RasmMeasureItem]! }
+        @description "Store the measured heights of the wrapping texts and lay the play out again."
+      RASM_POINTER { kind : "down" | "up" | "enter" | "leave" | "move"!  id : string!  x : number!  y : number! }
+        @description "Pointer events on a control: enter and leave hover it, down arms it, up on the armed control presses it."
+      RASM_FOCUS { id : string! }
+        @description "Focus moved; the control with that id is the focused one."
+      RASM_ACTIVATE { id : string! }
+        @description "Keyboard activation of the focused control: presses it."
+    }
+
+    config {
+      id : string = "classify"
+        @label "Id"
+        @description "The play's id: its RASM_PLACE key, measure ids and the prefix of every control id."
+        @tier "presentation"
+      z : number = 0
+        @label "Z"
+        @description "Paint order on the surface."
+        @tier "presentation"
+      lineH : number = 24
+        @label "Line height"
+        @description "The height in px a one-line text takes until the canvas has measured it."
+        @tier "presentation"
+      gap : number = 12
+        @label "Gap"
+        @description "The px between one block and the next."
+        @tier "presentation"
+      pad : number = 12
+        @label "Card padding"
+        @description "The px between the item card edge and its text."
+        @tier "presentation"
+      btnH : number = 44
+        @label "Button height"
+        @description "The height in px of every button."
+        @tier "presentation"
+      btnGap : number = 8
+        @label "Button gap"
+        @description "The px between one pick button and the next."
+        @tier "presentation"
+      barH : number = 8
+        @label "Progress bar height"
+        @description "The height in px of the progress bar."
+        @tier "presentation"
+      chartH : number = 160
+        @label "Chart height"
+        @description "The height in px of the stacked category rungs."
+        @tier "presentation"
+      taper : number = 0
+        @label "Taper"
+        @description "How far the category rungs narrow toward the top: 0 = equal-width rungs, 1 = a full pyramid."
+        @tier "presentation"
+      scoreW : number = 140
+        @label "Score width"
+        @description "The px of the score readout on the end edge of the header."
+        @tier "presentation"
+      nextW : number = 160
+        @label "Next button width"
+        @description "The width in px of the Next and Retry buttons."
+        @tier "presentation"
+      runW : number = 100
+        @label "Auto button width"
+        @description "The width in px of the Auto and Pause button."
+        @tier "presentation"
+      advanceLabel : string = "Next"
+        @label "Advance Button Label"
+        @description "Label of the button that advances to the next item."
+        @tier "presentation"
+      retryLabel : string = "Retry Round"
+        @label "Retry Button Label"
+        @description "Label of the button that restarts the round from the summary."
+        @tier "presentation"
+      autoLabel : string = "Auto"
+        @label "Auto Label"
+        @description "Label of the button that starts auto-advance."
+        @tier "presentation"
+      pauseLabel : string = "Pause"
+        @label "Pause Label"
+        @description "Label of the button that stops auto-advance."
+        @tier "presentation"
+      showHint : boolean = true
+        @label "Show Hint"
+        @description "Show each item's hint line beneath the prompt."
+        @tier "presentation"
+      passScore : number = 0
+        @label "Pass Score"
+        @description "Target shown as \"Pass at N\" beside the buttons; 0 hides it."
+        @tier "presentation"
+      pointsPerCorrect : number = 1
+        @label "Points Per Correct"
+        @description "With a value other than 1, or a penalty, the header shows the rubric score instead of correct / attempted."
+        @tier "presentation"
+      penaltyPerMiss : number = 0
+        @label "Penalty Per Miss"
+        @description "With a penalty above 0 the header shows the rubric score."
+        @tier "presentation"
+    }
+  }
+
+  page "/learn-classify" as LearnClassifyPage -> LearnClassifyModel, LearnClassifySim, LearnClassifyRasm
 }

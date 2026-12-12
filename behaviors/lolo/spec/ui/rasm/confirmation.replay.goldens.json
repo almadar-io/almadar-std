@@ -1,0 +1,123 @@
+{
+ "atom": "../ui/core/atoms/std-confirmation.lolo",
+ "trait": "ConfirmActionRasm",
+ "cases": [
+  {
+   "id": "an open scene traps the focus on cancel then confirm",
+   "entity": { "id": "r" },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "CONFIRM_SCENE",
+     "payload": { "scene": { "open": true, "title": "T", "message": "M", "name": "Zeleni Vrt", "pendingId": "c-1" } },
+     "expect": {
+      "fired": true,
+      "emits": [{ "event": "RASM_FOCUS_TRAP", "payload": { "owner": "confirm", "order": ["confirm:cancel", "confirm:confirm"] } }]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: a closed scene releases the trap and traps nothing",
+   "entity": { "id": "r" },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "CONFIRM_SCENE",
+     "payload": { "scene": { "open": false, "title": "", "message": "", "name": "", "pendingId": "" } },
+     "expect": { "fired": true, "neverEmits": ["RASM_FOCUS_TRAP"], "emits": [{ "event": "RASM_FOCUS_RELEASE", "payload": { "owner": "confirm" } }] }
+    }
+   ]
+  },
+  {
+   "id": "a press and release on confirm hands CONFIRM_PRESSED with the pending id",
+   "entity": { "id": "r", "scene": { "open": true, "title": "T", "message": "M", "name": "N", "pendingId": "c-1" } },
+   "steps": [
+    { "from": "ready", "event": "RASM_POINTER", "payload": { "kind": "down", "id": "confirm:confirm", "x": 1, "y": 1 }, "expect": { "fired": true, "neverEmits": ["CONFIRM_PRESSED"] } },
+    { "from": "ready", "event": "RASM_POINTER", "payload": { "kind": "up", "id": "confirm:confirm", "x": 1, "y": 1 }, "expect": { "fired": true, "emits": [{ "event": "CONFIRM_PRESSED", "payload": { "id": "c-1" } }], "neverEmits": ["CANCEL_PRESSED"] } }
+   ]
+  },
+  {
+   "id": "control: a release on confirm that was never pressed hands nothing",
+   "entity": { "id": "r", "scene": { "open": true, "title": "T", "message": "M", "name": "N", "pendingId": "c-1" } },
+   "steps": [
+    { "from": "ready", "event": "RASM_POINTER", "payload": { "kind": "up", "id": "confirm:confirm", "x": 1, "y": 1 }, "expect": { "neverEmits": ["CONFIRM_PRESSED", "CANCEL_PRESSED"] } }
+   ]
+  },
+  {
+   "id": "a press and release on cancel hands CANCEL_PRESSED",
+   "entity": { "id": "r", "scene": { "open": true, "title": "T", "message": "M", "name": "N", "pendingId": "c-1" } },
+   "steps": [
+    { "from": "ready", "event": "RASM_POINTER", "payload": { "kind": "down", "id": "confirm:cancel", "x": 1, "y": 1 }, "expect": { "fired": true } },
+    { "from": "ready", "event": "RASM_POINTER", "payload": { "kind": "up", "id": "confirm:cancel", "x": 1, "y": 1 }, "expect": { "fired": true, "neverEmits": ["CONFIRM_PRESSED"], "emits": [{ "event": "CANCEL_PRESSED", "payload": {} }] } }
+   ]
+  },
+  {
+   "id": "a press and release on the backdrop cancels",
+   "entity": { "id": "r", "scene": { "open": true, "title": "T", "message": "M", "name": "N", "pendingId": "c-1" } },
+   "steps": [
+    { "from": "ready", "event": "RASM_POINTER", "payload": { "kind": "down", "id": "confirm:scrim", "x": 1, "y": 1 }, "expect": { "fired": true } },
+    { "from": "ready", "event": "RASM_POINTER", "payload": { "kind": "up", "id": "confirm:scrim", "x": 1, "y": 1 }, "expect": { "fired": true, "emits": [{ "event": "CANCEL_PRESSED", "payload": {} }] } }
+   ]
+  },
+  {
+   "id": "control: a press and release on the card itself does not cancel",
+   "entity": { "id": "r", "scene": { "open": true, "title": "T", "message": "M", "name": "N", "pendingId": "c-1" } },
+   "steps": [
+    { "from": "ready", "event": "RASM_POINTER", "payload": { "kind": "down", "id": "confirm:card", "x": 1, "y": 1 }, "expect": { "fired": true } },
+    { "from": "ready", "event": "RASM_POINTER", "payload": { "kind": "up", "id": "confirm:card", "x": 1, "y": 1 }, "expect": { "neverEmits": ["CANCEL_PRESSED", "CONFIRM_PRESSED"] } }
+   ]
+  },
+  {
+   "id": "escape cancels an open confirmation",
+   "entity": { "id": "r", "scene": { "open": true, "title": "T", "message": "M", "name": "N", "pendingId": "c-1" } },
+   "steps": [
+    { "from": "ready", "event": "RASM_KEYPRESS", "payload": { "target": "", "key": "Escape", "shift": false, "alt": false, "ctrl": false, "meta": false }, "expect": { "fired": true, "exactEmits": [{ "event": "CANCEL_PRESSED", "payload": {} }] } }
+   ]
+  },
+  {
+   "id": "control: escape while closed, or another key while open, cancels nothing",
+   "entity": { "id": "r" },
+   "steps": [
+    { "from": "ready", "event": "RASM_KEYPRESS", "payload": { "target": "", "key": "Escape", "shift": false, "alt": false, "ctrl": false, "meta": false }, "expect": { "neverEmits": ["CANCEL_PRESSED"] } }
+   ]
+  },
+  {
+   "id": "control: another key while open cancels nothing",
+   "entity": { "id": "r", "scene": { "open": true, "title": "T", "message": "M", "name": "N", "pendingId": "c-1" } },
+   "steps": [
+    { "from": "ready", "event": "RASM_KEYPRESS", "payload": { "target": "", "key": "a", "shift": false, "alt": false, "ctrl": false, "meta": false }, "expect": { "neverEmits": ["CANCEL_PRESSED"] } }
+   ]
+  },
+  {
+   "id": "keyboard activate on confirm hands CONFIRM_PRESSED exactly",
+   "entity": { "id": "r", "scene": { "open": true, "title": "T", "message": "M", "name": "N", "pendingId": "c-1" } },
+   "steps": [
+    { "from": "ready", "event": "RASM_ACTIVATE", "payload": { "id": "confirm:confirm" }, "expect": { "fired": true, "exactEmits": [{ "event": "CONFIRM_PRESSED", "payload": { "id": "c-1" } }] } }
+   ]
+  },
+  {
+   "id": "control: keyboard activate on another id hands nothing",
+   "entity": { "id": "r", "scene": { "open": true, "title": "T", "message": "M", "name": "N", "pendingId": "c-1" } },
+   "steps": [
+    { "from": "ready", "event": "RASM_ACTIVATE", "payload": { "id": "other" }, "expect": { "neverEmits": ["CONFIRM_PRESSED", "CANCEL_PRESSED"] } }
+   ]
+  },
+  {
+   "id": "an open scene paints the backdrop, the card and the two buttons",
+   "config": { "id": "confirm" },
+   "entity": { "id": "r", "scene": { "open": true, "title": "T", "message": "M", "name": "N", "pendingId": "c-1" } },
+   "steps": [
+    { "from": "ready", "event": "CONFIRM_RASM_PAINT", "payload": { "n": 1 }, "expect": { "fired": true, "emits": [{ "event": "RASM_PAINT", "payload": { "n": 1, "id": "confirm", "z": 100 } }] } }
+   ]
+  },
+  {
+   "id": "control: a closed scene paints nothing",
+   "config": { "id": "confirm" },
+   "entity": { "id": "r" },
+   "steps": [
+    { "from": "ready", "event": "CONFIRM_RASM_PAINT", "payload": { "n": 1 }, "expect": { "fired": true, "exactEmits": [{ "event": "RASM_PAINT", "payload": { "n": 1, "id": "confirm", "z": 100, "nodes": [], "texts": [] } }] } }
+   ]
+  }
+ ]
+}

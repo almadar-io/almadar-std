@@ -49,6 +49,34 @@ orbital LearnTracePlayerOrbital {
     scene : TraceSceneView = { active: false, title: "", frames: [], frameIndex: 0, running: false, speed: 1, bars: [], frameLabel: "", frameCaption: "", statusNote: "Paused" }
   }
 
+  type RasmRect = { x : number!, y : number!, w : number!, h : number! }
+  type RasmPlaced = { id : string!, rect : RasmRect!, rotate : number }
+  type RasmMaterial = { wgsl : string!, params : [number]!, live : boolean! }
+  type RasmCorners = { radius : [number]!, kind : "round" | "bevel" | "notch" | "scoop" }
+  type RasmSpring = { stiffness : number!, damping : number! }
+  type RasmKeyframe = { at : number!, opacity : number, offsetY : number }
+  type RasmAnimation = { durationMs : number!, startMs : number, loop : boolean!, keyframes : [RasmKeyframe]! }
+  type RasmTextParams = Map string string
+  type RasmText = { id : string!, key : MessageKey?, text : string?, runs : [RasmTextRun]?, params : RasmTextParams?, x : number!, y : number!, z : number!, align : string!, baseline : string!, color : string?, font : string?, spring : RasmSpring?, width : number?, wrap : boolean?, measure : boolean?, role : string?, level : number?, animation : RasmAnimation? }
+  type RasmShadow = { color : string!, blur : number!, offsetX : number, offsetY : number }
+  type RasmLook = { fill : string, stroke : string, strokeWidth : number, corners : RasmCorners, shadow : RasmShadow, material : RasmMaterial, textColor : string, font : string, spring : RasmSpring, decor : string }
+  type RasmTextRun = { from : number!, to : number!, color : string?, weight : number?, italic : boolean?, family : string?, hit : string?, href : string? }
+  type RasmMeasureItem = { id : string!, width : number!, height : number!, lines : number! }
+  type TraceBtn = { id : string!, key : MessageKey!, w : number!, ox : number!, sel : boolean!, dis : boolean! }
+
+  entity TraceRasmRun [runtime] {
+    id : string!
+    scene : TraceSceneView = { active: false, title: "", frames: [], frameIndex: 0, running: false, speed: 1, bars: [], frameLabel: "", frameCaption: "", statusNote: "Paused" }
+    looks : Map string RasmLook @description "The announced look table." = {}
+    rect : RasmRect? @description "The rect RASM_PLACE gave the player, null until placed." = null
+    dir : "ltr" | "rtl" @description "The reading direction the surface announced; rtl mirrors the layout." = "ltr"
+    focus : string @description "The control id that has keyboard focus, empty for none." = ""
+    hovered : string @description "The control id the pointer is over, empty for none." = ""
+    pressed : string @description "The control id a pointer down began on, empty for none." = ""
+    heights : Map string number @description "Measured text heights by text id." = {}
+    paints : number @description "Counts paints, so each paint in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
+  }
+
   trait TracePlayerModel -> @rebindable TracePlayerScene [client] {
     @description "The auto-playing frame trace with no drawing: it holds the cursor, speed and tick, and announces every change as TRACE_SCENE, which any view (web, Rasm) draws."
     initial: idle
@@ -170,6 +198,9 @@ orbital LearnTracePlayerOrbital {
       TracePlayerSim.TOGGLE_RUN_PRESSED -> TOGGLE_RUN
       TracePlayerSim.SPEED_PICKED -> SPEED_SET
       TracePlayerSim.RESTART_PRESSED -> RESTART
+      TracePlayerRasm.TOGGLE_RUN_PRESSED -> TOGGLE_RUN
+      TracePlayerRasm.SPEED_PICKED -> SPEED_SET
+      TracePlayerRasm.RESTART_PRESSED -> RESTART
       MODE_SELECTED {
         mode : string
       }
@@ -376,5 +407,322 @@ orbital LearnTracePlayerOrbital {
     }
   }
 
-  page "/learn-trace-player" as LearnTracePlayerPage -> TracePlayerModel, TracePlayerSim
+  trait TracePlayerRasm -> TraceRasmRun [client] {
+    @description "The Rasm view of std-learn-trace-player: paints the scene TracePlayerModel announces on the Rasm canvas (title, status, play/pause, restart and speed controls, the frame readout and progress, the frame's bars as a chart, and the caption card) and hands the learner's presses back to it as the same events the web view hands back. Presses act on pointer up over the control that took the pointer down, or on RASM_ACTIVATE for the focused control; an inactive scene paints nothing. Looks are keyed learn/<part>/<state>: learn/button/<idle|hovered|pressed|selected>, learn/panel/idle, learn/chart/idle, learn/caption/idle, learn/progress/idle and learn/progress/selected, each falling back to text/body/idle or stack/card/idle."
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      TRACE_SCENE -> ready
+        (set @entity.scene ?scene)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit TRACE_PAINT { n: @entity.paints })
+      RASM_THEME -> ready
+        (set @entity.looks ?looks)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit TRACE_PAINT { n: @entity.paints })
+      RASM_DIRECTION -> ready
+        (set @entity.dir ?direction)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit TRACE_PAINT { n: @entity.paints })
+      RASM_PLACE -> ready when (array/some ?placed (fn p (= @p.id @config.id)))
+        (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) null @mine.rect)))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit TRACE_PAINT { n: @entity.paints })
+      RASM_PLACE -> ready when (not (array/some ?placed (fn p (= @p.id @config.id))))
+      RASM_MEASURED -> ready when (array/some ?items (fn it (and (= @it.id (str/concat @config.id ":cap")) (!= (object/get @entity.heights @it.id -1) @it.height))))
+        (set @entity.heights (array/reduce ?items @entity.heights (fn acc it (if (= @it.id (str/concat @config.id ":cap")) (object/set @acc @it.id @it.height) @acc))))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit TRACE_PAINT { n: @entity.paints })
+      RASM_MEASURED -> ready when (not (array/some ?items (fn it (and (= @it.id (str/concat @config.id ":cap")) (!= (object/get @entity.heights @it.id -1) @it.height)))))
+      RASM_FOCUS -> ready when (str/startsWith ?id (str/concat @config.id ":"))
+        (set @entity.focus ?id)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit TRACE_PAINT { n: @entity.paints })
+      RASM_FOCUS -> ready when (not (str/startsWith ?id (str/concat @config.id ":")))
+      RASM_POINTER -> ready when (and (= ?kind "enter") (str/startsWith ?id (str/concat @config.id ":")))
+        (set @entity.hovered ?id)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit TRACE_PAINT { n: @entity.paints })
+      RASM_POINTER -> ready when (and (= ?kind "leave") (= @entity.hovered ?id))
+        (set @entity.hovered "")
+        (set @entity.paints (+ @entity.paints 1))
+        (emit TRACE_PAINT { n: @entity.paints })
+      RASM_POINTER -> ready when (and (= ?kind "down") (str/startsWith ?id (str/concat @config.id ":")))
+        (set @entity.pressed ?id)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit TRACE_PAINT { n: @entity.paints })
+      RASM_POINTER -> ready when (and (= ?kind "up") (!= @entity.pressed "") (= @entity.pressed ?id))
+        (set @entity.pressed "")
+        (set @entity.paints (+ @entity.paints 1))
+        (emit TRACE_ACT { id: ?id })
+        (emit TRACE_PAINT { n: @entity.paints })
+      RASM_POINTER -> ready when (and (= ?kind "up") (!= @entity.pressed "") (!= @entity.pressed ?id))
+        (set @entity.pressed "")
+        (set @entity.paints (+ @entity.paints 1))
+        (emit TRACE_PAINT { n: @entity.paints })
+      RASM_ACTIVATE -> ready when (str/startsWith ?id (str/concat @config.id ":"))
+        (emit TRACE_ACT { id: ?id })
+      TRACE_ACT -> ready when (and @entity.scene.active (= ?id (str/concat @config.id ":play")) (not (and (not @entity.scene.running) (= @entity.scene.statusNote "Finished"))))
+        (emit TOGGLE_RUN_PRESSED {})
+      TRACE_ACT -> ready when (and @entity.scene.active (= ?id (str/concat @config.id ":restart")))
+        (emit RESTART_PRESSED {})
+      TRACE_ACT -> ready when (and @entity.scene.active (str/startsWith ?id (str/concat @config.id ":speed:")))
+        (emit SPEED_PICKED { speed: (default (str/to-number (str/slice ?id (str/len (str/concat @config.id ":speed:")))) 1) })
+      TRACE_PAINT -> ready when (= @entity.rect null)
+      TRACE_PAINT -> ready when (and (!= @entity.rect null) (not @entity.scene.active))
+        (emit RASM_PAINT { n: ?n, id: @config.id, z: @config.z, nodes: [], texts: [] })
+        (emit RASM_EXTENT { n: ?n, id: @config.id, w: 0, h: 0 })
+      TRACE_PAINT -> ready when (and (!= @entity.rect null) @entity.scene.active)
+        (let ((r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 }))
+              (rtl (= @entity.dir "rtl"))
+              (sc @entity.scene)
+              (z @config.z)
+              (pad @config.pad)
+              (g @config.gap)
+              (cw (- @r.w (* 2 @config.pad)))
+              (sx (if (= @entity.dir "rtl") (- (+ @r.x @r.w) @config.pad) (+ @r.x @config.pad)))
+              (al (if (= @entity.dir "rtl") "right" "left"))
+              (ale (if (= @entity.dir "rtl") "left" "right"))
+              (base (default (object/get @entity.looks "text/body/idle" null) {}))
+              (card (default (object/get @entity.looks "stack/card/idle" null) @base))
+              (pl (default (object/get @entity.looks (str/concat @config.lookSet "/panel/idle") null) @card))
+              (cl (default (object/get @entity.looks (str/concat @config.lookSet "/chart/idle") null) @base))
+              (cp (default (object/get @entity.looks (str/concat @config.lookSet "/caption/idle") null) @card))
+              (pt (default (object/get @entity.looks (str/concat @config.lookSet "/progress/idle") null) @cl))
+              (pf (default (object/get @entity.looks (str/concat @config.lookSet "/progress/selected") null) @cl))
+              (bars (default @sc.bars []))
+              (n (array/len (default @sc.bars [])))
+              (nf (array/len @sc.frames))
+              (finished (= @sc.statusNote "Finished"))
+              (hasSum (!= @config.summary ""))
+              (y1 (+ @r.y @config.pad))
+              (yS (+ @y1 @config.titleH))
+              (y2 (+ (+ @yS (if (!= @config.summary "") @config.summaryH 0)) @config.gap))
+              (y3 (+ (+ @y2 @config.btnH) @config.gap))
+              (y4 (+ @y3 24))
+              (y5 (+ (+ @y4 @config.progressH) @config.gap))
+              (y6 (+ (+ @y5 @config.chartH) @config.gap))
+              (capH (default (object/get @entity.heights (str/concat @config.id ":cap") null) 20))
+              (cardH (+ (+ (* 2 @config.pad) 24) @capH))
+              (total (- (+ (+ @y6 @cardH) @config.pad) @r.y))
+              (vmax (if (> @config.chartMax 0) @config.chartMax (math/max 1 (array/reduce (array/map @bars (fn b @b.value)) 0 (fn acc v (math/max @acc @v))))))
+              (playKey : MessageKey (if @sc.running @config.pauseLabel @config.playLabel))
+              (btns : [TraceBtn] [
+                { id: "play", key: @playKey, w: @config.playW, ox: 0, sel: @sc.running, dis: (and (not @sc.running) @finished) },
+                { id: "restart", key: @config.restartLabel, w: @config.restartW, ox: (+ @config.playW @config.gap), sel: false, dis: false },
+                { id: "speed:0.5", key: @config.speed05Label, w: @config.speedW, ox: (+ (+ (+ @config.playW @config.restartW) (* 2 @config.gap)) @config.gap), sel: (= @sc.speed 0.5), dis: false },
+                { id: "speed:1", key: @config.speed1Label, w: @config.speedW, ox: (+ (+ (+ (+ @config.playW @config.restartW) (* 2 @config.gap)) @config.gap) (+ @config.speedW @config.gap)), sel: (= @sc.speed 1), dis: false },
+                { id: "speed:2", key: @config.speed2Label, w: @config.speedW, ox: (+ (+ (+ (+ @config.playW @config.restartW) (* 2 @config.gap)) @config.gap) (* 2 (+ @config.speedW @config.gap))), sel: (= @sc.speed 2), dis: false },
+                { id: "speed:4", key: @config.speed4Label, w: @config.speedW, ox: (+ (+ (+ (+ @config.playW @config.restartW) (* 2 @config.gap)) @config.gap) (* 3 (+ @config.speedW @config.gap))), sel: (= @sc.speed 4), dis: false }
+              ]))
+          (let ((btnNodes : [node] (array/map @btns (fn b
+                  (let ((bid (str/concat @config.id ":" @b.id))
+                        (st (if (and (= @entity.pressed (str/concat @config.id ":" @b.id)) (not @b.dis)) "pressed" (if @b.sel "selected" (if (= @entity.hovered (str/concat @config.id ":" @b.id)) "hovered" "idle")))))
+                    (let ((lk (default (object/get @entity.looks (str/concat @config.lookSet "/button/" @st) null) (default (object/get @entity.looks (str/concat @config.lookSet "/button/idle") null) @base))))
+                      { type: draw-shape, id: @bid, shape: "rect", anchor: "top-left", position: { x: (if @rtl (- (- @sx @b.ox) @b.w) (+ @sx @b.ox)), y: @y2, z: (+ @z 1) }, width: @b.w, height: @config.btnH, fill: @lk.fill, stroke: @lk.stroke, strokeWidth: @lk.strokeWidth, corners: (default @lk.corners { radius: [8, 8, 8, 8], kind: "round" }), spring: @lk.spring, hit: (not @b.dis), semantic: { role: "button", labelledBy: (str/concat @bid ":label"), checked: @b.sel, disabled: @b.dis, order: (default (array/indexOf (array/map @btns (fn q @q.id)) @b.id) 0), focused: (= @entity.focus @bid) } })))))
+                (btnTexts : [RasmText] (array/map @btns (fn b
+                  (let ((bid (str/concat @config.id ":" @b.id))
+                        (st (if (and (= @entity.pressed (str/concat @config.id ":" @b.id)) (not @b.dis)) "pressed" (if @b.sel "selected" (if (= @entity.hovered (str/concat @config.id ":" @b.id)) "hovered" "idle")))))
+                    (let ((lk (default (object/get @entity.looks (str/concat @config.lookSet "/button/" @st) null) (default (object/get @entity.looks (str/concat @config.lookSet "/button/idle") null) @base))))
+                      { id: (str/concat @bid ":label"), key: @b.key, x: (if @rtl (- (- @sx @b.ox) (/ @b.w 2)) (+ (+ @sx @b.ox) (/ @b.w 2))), y: (+ @y2 (/ @config.btnH 2)), z: (+ @z 2), align: "center", baseline: "middle", color: @lk.textColor, font: @lk.font, spring: @lk.spring, role: "text" })))))
+                (slot (/ @cw (math/max 1 @n)))
+                (bw (* @slot @config.barFill))
+                (ch (- @config.chartH 24))
+                (barNodes : [node] (array/map (array/range @n) (fn i
+                  (let ((b (default (array/nth @bars @i) { value: 0, color: "", label: "" }))
+                        (bh (* @ch (math/clamp (default (/ @b.value @vmax) 0) 0 1))))
+                    { type: draw-shape, id: (str/concat @config.id ":bar:" @i), shape: "rect", anchor: "top-left", position: { x: (if @rtl (- (- @sx (* @i @slot)) (+ (/ (- @slot @bw) 2) @bw)) (+ (+ @sx (* @i @slot)) (/ (- @slot @bw) 2))), y: (- (+ @y5 @config.chartH) @bh), z: (+ @z 2) }, width: @bw, height: @bh, fill: (if (= @b.color "") @cl.stroke @b.color), corners: { radius: [3, 3, 0, 0], kind: "round" }, hit: false }))))
+                (barTexts : [RasmText] (array/map (array/range @n) (fn i
+                  (let ((b (default (array/nth @bars @i) { value: 0, color: "", label: "" }))
+                        (bh (* @ch (math/clamp (default (/ @b.value @vmax) 0) 0 1))))
+                    { id: (str/concat @config.id ":val:" @i), text: @b.label, x: (if @rtl (- @sx (+ (* @i @slot) (/ @slot 2))) (+ @sx (+ (* @i @slot) (/ @slot 2)))), y: (- (- (+ @y5 @config.chartH) @bh) 2), z: (+ @z 3), align: "center", baseline: "bottom", color: @cl.textColor, font: @cl.font, role: "text" }))))
+                (axisY (+ @y5 @config.chartH)))
+            (do
+              (emit RASM_PAINT {
+                n: ?n,
+                id: @config.id,
+                z: @z,
+                nodes: (array/concat [
+                    { type: draw-shape, id: (str/concat @config.id ":panel"), shape: "rect", anchor: "top-left", position: { x: @r.x, y: @r.y, z: @z }, width: @r.w, height: @total, fill: @pl.fill, stroke: @pl.stroke, strokeWidth: @pl.strokeWidth, corners: (default @pl.corners { radius: [12, 12, 12, 12], kind: "round" }), hit: false },
+                    { type: draw-shape, id: (str/concat @config.id ":progress:track"), shape: "rect", anchor: "top-left", position: { x: (if @rtl (- @sx @cw) @sx), y: @y4, z: (+ @z 1) }, width: @cw, height: @config.progressH, fill: @pt.fill, corners: { radius: [3, 3, 3, 3], kind: "round" }, hit: false },
+                    { type: draw-shape, id: (str/concat @config.id ":progress:fill"), shape: "rect", anchor: "top-left", position: { x: (if @rtl (- @sx (* @cw (/ (+ @sc.frameIndex 1) (math/max 1 @nf)))) @sx), y: @y4, z: (+ @z 2) }, width: (* @cw (/ (+ @sc.frameIndex 1) (math/max 1 @nf))), height: @config.progressH, fill: @pf.fill, corners: { radius: [3, 3, 3, 3], kind: "round" }, hit: false },
+                    { type: draw-shape, id: (str/concat @config.id ":chart"), shape: "rect", anchor: "top-left", position: { x: (if @rtl (- @sx @cw) @sx), y: @y5, z: (+ @z 1) }, width: @cw, height: @config.chartH, fill: @cl.fill, stroke: @cl.stroke, strokeWidth: @cl.strokeWidth, corners: (default @cl.corners { radius: [8, 8, 8, 8], kind: "round" }), hit: false },
+                    { type: draw-shape, id: (str/concat @config.id ":axis"), shape: "path", anchor: "top-left", position: { x: 0, y: 0, z: (+ @z 2) }, d: (str/concat "M " (if @rtl (- @sx @cw) @sx) " " (- @axisY 24) " L " (if @rtl @sx (+ @sx @cw)) " " (- @axisY 24)), fill: "", stroke: (default @cl.textColor "muted"), strokeWidth: 1, hit: false },
+                    { type: draw-shape, id: (str/concat @config.id ":caption"), shape: "rect", anchor: "top-left", position: { x: (if @rtl (- @sx @cw) @sx), y: @y6, z: (+ @z 1) }, width: @cw, height: @cardH, fill: @cp.fill, stroke: @cp.stroke, strokeWidth: @cp.strokeWidth, corners: (default @cp.corners { radius: [8, 8, 8, 8], kind: "round" }), hit: false }
+                  ] (array/concat @btnNodes @barNodes)),
+                texts: (array/concat [
+                    { id: (str/concat @config.id ":title"), text: @sc.title, x: @sx, y: @y1, z: (+ @z 2), align: @al, baseline: "top", width: (- @cw 120), wrap: false, color: @pl.textColor, font: @pl.font, role: "heading", level: 4 },
+                    { id: (str/concat @config.id ":status"), text: @sc.statusNote, x: (if @rtl (+ (- @sx @cw) 0) (+ @sx @cw)), y: @y1, z: (+ @z 2), align: @ale, baseline: "top", color: @base.textColor, font: @base.font, role: "status" },
+                    { id: (str/concat @config.id ":readout"), text: (str/concat "Frame " (+ @sc.frameIndex 1) " of " @nf), x: @sx, y: @y3, z: (+ @z 2), align: @al, baseline: "top", color: @base.textColor, font: @base.font, role: "text" },
+                    { id: (str/concat @config.id ":cap:label"), text: @sc.frameLabel, x: (if @rtl (- @sx @pad) (+ @sx @pad)), y: (+ @y6 @pad), z: (+ @z 2), align: @al, baseline: "top", color: @cp.textColor, font: @cp.font, role: "heading", level: 5 },
+                    { id: (str/concat @config.id ":cap"), text: (default @sc.frameCaption ""), x: (if @rtl (- @sx @pad) (+ @sx @pad)), y: (+ (+ @y6 @pad) 24), z: (+ @z 2), align: @al, baseline: "top", width: (- @cw (* 2 @pad)), wrap: true, measure: true, color: @cp.textColor, font: @cp.font, role: "text" }
+                  ] (array/concat (if @hasSum [{ id: (str/concat @config.id ":summary"), text: @config.summary, x: @sx, y: @yS, z: (+ @z 2), align: @al, baseline: "top", color: @base.textColor, font: @base.font, role: "text" }] []) (array/concat @btnTexts @barTexts)))
+              })
+              (emit RASM_EXTENT { n: ?n, id: @config.id, w: @r.w, h: @total }))))
+    }
+
+    emits {
+      TRACE_PAINT -> internal {
+        n : number!
+      }
+        @description "Repaint from the stored scene, rect, looks and measured caption."
+        @tier "internal"
+      TRACE_ACT -> internal {
+        id : string!
+      }
+        @description "A control was pressed or activated: the id of the control that acts."
+        @tier "internal"
+      RASM_PAINT -> external {
+        n : number!
+        id : string!
+        z : number!
+        nodes : [node]!
+        texts : [RasmText]!
+      }
+        @description "The panel, controls, progress, chart and caption card with their texts for the surface to collect; an inactive scene paints nothing."
+        @tier "primary"
+      RASM_EXTENT -> external {
+        n : number!
+        id : string!
+        w : number!
+        h : number!
+      }
+        @description "The player's height after layout, for a stack or scroll to make room."
+        @tier "primary"
+      TOGGLE_RUN_PRESSED -> external {
+      }
+        @description "The learner asked to play or pause; TracePlayerModel toggles."
+        @tier "presentation"
+      SPEED_PICKED -> external {
+        speed : number
+      }
+        @description "The learner picked a playback speed; TracePlayerModel applies it."
+        @tier "presentation"
+      RESTART_PRESSED -> external {
+      }
+        @description "The learner asked to rewind; TracePlayerModel restarts."
+        @tier "presentation"
+    }
+
+    listens {
+      TracePlayerModel.TRACE_SCENE -> TRACE_SCENE
+      TRACE_SCENE {
+        scene : TraceSceneView!
+      }
+        @description "The scene to paint."
+        @tier "presentation"
+      RASM_THEME { name : string!  looks : Map string RasmLook! }
+        @description "Store the looks and repaint."
+      RASM_DIRECTION { direction : "ltr" | "rtl"! }
+        @description "The reading direction: the layout mirrors under rtl."
+      RASM_PLACE { placed : [RasmPlaced]!  n : number }
+        @description "Take the player's rect when it is placed."
+      RASM_MEASURED { items : [RasmMeasureItem]! }
+        @description "Canvas measurement of the caption's height; the card lays out again when it changes."
+      RASM_FOCUS { id : string! }
+        @description "A control of this player took keyboard focus."
+      RASM_POINTER { kind : "down" | "up" | "enter" | "leave" | "move"!  id : string!  x : number!  y : number! }
+        @description "Pointer events over the controls: a press acts on up over the control that took the down."
+      RASM_ACTIVATE { id : string! }
+        @description "Keyboard activation of the focused control, the same as a press."
+    }
+
+    config {
+      id : string = "trace"
+        @label "Id"
+        @description "The player's RASM_PLACE key and paint id."
+        @tier "presentation"
+      lookSet : string = "learn"
+        @label "Look set"
+        @description "The prefix of this view's look keys (learn/button/idle and the rest)."
+        @tier "presentation"
+      z : number = 1
+        @label "Z"
+        @description "Paint order on the surface."
+        @tier "presentation"
+      summary : string = ""
+        @label "Concept"
+        @description "One line under the title saying what the learner is looking at. Empty shows no line."
+        @tier "presentation"
+      pad : number = 16
+        @label "Padding"
+        @description "Inner padding of the panel in pixels."
+        @tier "presentation"
+      gap : number = 12
+        @label "Gap"
+        @description "Space between rows and between controls in pixels."
+        @tier "presentation"
+      titleH : number = 28
+        @label "Title height"
+        @description "Height of the title row in pixels."
+        @tier "presentation"
+      summaryH : number = 20
+        @label "Summary height"
+        @description "Height of the concept line in pixels, used only when summary is not empty."
+        @tier "presentation"
+      btnH : number = 36
+        @label "Button height"
+        @description "Height of the control buttons in pixels."
+        @tier "presentation"
+      playW : number = 96
+        @label "Play width"
+        @description "Width of the play and pause button in pixels."
+        @tier "presentation"
+      restartW : number = 96
+        @label "Restart width"
+        @description "Width of the restart button in pixels."
+        @tier "presentation"
+      speedW : number = 48
+        @label "Speed width"
+        @description "Width of each speed button in pixels."
+        @tier "presentation"
+      progressH : number = 6
+        @label "Progress height"
+        @description "Height of the frame progress bar in pixels."
+        @tier "presentation"
+      chartH : number = 200
+        @label "Chart height"
+        @description "Height of the bar chart in pixels."
+        @tier "presentation"
+      chartMax : number = 0
+        @label "Chart axis maximum"
+        @description "The value a full-height bar stands for; 0 scales to the tallest bar of the frame."
+        @tier "presentation"
+      playLabel : MessageKey = "play"
+        @label "play label"
+        @description "The play button's label, a catalog key."
+        @tier "presentation"
+      pauseLabel : MessageKey = "pause"
+        @label "pause label"
+        @description "The pause button's label, a catalog key."
+        @tier "presentation"
+      restartLabel : MessageKey = "restart"
+        @label "restart label"
+        @description "The restart button's label, a catalog key."
+        @tier "presentation"
+      speed05Label : MessageKey = "speed05"
+        @label "speed05 label"
+        @description "The half-speed button's label, a catalog key."
+        @tier "presentation"
+      speed1Label : MessageKey = "speed1"
+        @label "speed1 label"
+        @description "The normal-speed button's label, a catalog key."
+        @tier "presentation"
+      speed2Label : MessageKey = "speed2"
+        @label "speed2 label"
+        @description "The double-speed button's label, a catalog key."
+        @tier "presentation"
+      speed4Label : MessageKey = "speed4"
+        @label "speed4 label"
+        @description "The quadruple-speed button's label, a catalog key."
+        @tier "presentation"
+      barFill : number = 0.7
+        @label "Bar fill"
+        @description "The share of each bar slot the bar fills, from 0 to 1."
+        @tier "presentation"
+    }
+  }
+
+  page "/learn-trace-player" as LearnTracePlayerPage -> TracePlayerModel, TracePlayerSim, TracePlayerRasm
 }

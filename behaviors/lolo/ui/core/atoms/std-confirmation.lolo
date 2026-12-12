@@ -1,14 +1,30 @@
 app std-confirmation [
-  version: "1.0.0",
+  version: "1.1.0",
   locales: [en, ar, sl],
-  description: "std-confirmation as a Function"
+  description: "std-confirmation as a Function: a confirm-before-you-act request split into a model and two views. ConfirmActionModel holds the pending request (REQUEST with the row to confirm, then CONFIRM, CANCEL or CLOSE), the fetch, and the CONFIRM domain emit, and announces every change as CONFIRM_SCENE { scene }. ConfirmActionConfirmation draws the scene as the web modal; ConfirmActionRasm paints it on the Rasm canvas as a dimmed full-surface backdrop with a centered card (the title, the message and the row's name as literal text, Cancel and Confirm as catalog-keyed buttons with their semantic roles); a press on the backdrop or Escape cancels, Tab cycles only the two buttons while it is open, and rtl mirrors the layout. Both views hand their presses back as CONFIRM_PRESSED, CANCEL_PRESSED and CLOSE_PRESSED."
 ]
+type RasmRect = { x : number!, y : number!, w : number!, h : number! }
+type RasmPlaced = { id : string!, rect : RasmRect!, rotate : number }
+type RasmMaterial = { wgsl : string!, params : [number]!, live : boolean! }
+type RasmCorners = { radius : [number]!, kind : "round" | "bevel" | "notch" | "scoop" }
+type RasmSpring = { stiffness : number!, damping : number! }
+type RasmKeyframe = { at : number!, opacity : number, offsetY : number }
+type RasmAnimation = { durationMs : number!, startMs : number, loop : boolean!, keyframes : [RasmKeyframe]! }
+type RasmReveal = { startMs : number!, perGlyphMs : number!, durationMs : number! }
+type RasmHalo = { color : string!, width : number! }
+type RasmTextParams = Map string string
+type RasmText = { id : string!, key : MessageKey?, text : string?, runs : [RasmTextRun]?, params : RasmTextParams?, x : number!, y : number!, z : number!, align : string!, baseline : string!, color : string?, font : string?, spring : RasmSpring?, width : number?, wrap : boolean?, measure : boolean?, role : string?, level : number?, animation : RasmAnimation?, reveal : RasmReveal?, height : number?, fit : "none" | "shrink"?, minSize : number?, rotate : number?, vertical : boolean?, pivotX : number?, pivotY : number?, halo : RasmHalo? }
+type RasmShadow = { color : string!, blur : number!, offsetX : number, offsetY : number }
+type RasmBackdrop = { blur : number!, tint : string, saturate : number }
+type RasmLook = { fill : string, stroke : string, strokeWidth : number, corners : RasmCorners, shadow : RasmShadow, material : RasmMaterial, textColor : string, font : string, spring : RasmSpring, decor : string, backdrop : RasmBackdrop, on : string, backing : "none" | "halo" | "plate" }
+type RasmTextRun = { from : number!, to : number!, color : string?, weight : number?, italic : boolean?, family : string?, hit : string?, href : string? }
+type RasmMeasureItem = { id : string!, width : number!, height : number!, lines : number! }
+
 ;;
-;; Modal-only confirmation trait: renders ONLY to the `modal` slot.
-;; Consumers configure icon/title/alertMessage/confirmLabel at the
-;; trait-ref call site via `config: { ... }`. Side effects (persist delete,
-;; notify, etc.) belong in a sibling coordinator trait that
-;; `listens { ConfirmTrait CONFIRM -> DO_DELETE }`.
+;; Modal-only confirmation. Consumers configure title/alertMessage on the model
+;; and icon/confirmLabel on the web view at the trait-ref call site via
+;; `config: { ... }`. Side effects (persist delete, notify, etc.) belong in a
+;; sibling coordinator trait that `listens { ConfirmActionModel CONFIRM -> DO_DELETE }`.
 orbital ConfirmActionOrbital {
   type ConfirmActionLoaded = Event { data : [ConfirmAction]! }
 
@@ -16,20 +32,48 @@ orbital ConfirmActionOrbital {
 
   entity ConfirmAction [runtime] {
     id : string
-    name : string @description "A user-facing identifier for the confirmation action." @synonyms "label, title, identifier" @mock "Delete draft, Archive project, Send for approval, Remove team member, Publish post"
+    name : string @description "A user-facing identifier for the confirmation action." @synonyms "label, title, identifier" @mock "Delete draft, Archive project, Send for approval, Remove team member, Publish post" = ""
     description : string @description "A detailed explanation of the action being confirmed." @synonyms "details, explanation, notes, information"
     status : "active" | "inactive" | "pending" @description "Indicates the current operational state of the action." @synonyms "state, condition, enabled" = active
     createdAt : string
     pendingId : string @description "Unique identifier for the pending confirmation request." @synonyms "requestId, referenceId, confirmationId" = ""
   }
 
-  trait ConfirmActionConfirmation -> @rebindable ConfirmAction {
+  type ConfirmActionSceneView = {
+    open : boolean!
+    title : string
+    message : string
+    name : string!
+    pendingId : string!
+  }
+
+  entity ConfirmActionView [runtime] {
+    id : string!
+    scene : ConfirmActionSceneView = { open: false, title: "", message: "", name: "", pendingId: "" }
+  }
+
+  entity ConfirmActionRasmView [runtime] {
+    id : string!
+    scene : ConfirmActionSceneView = { open: false, title: "", message: "", name: "", pendingId: "" }
+    looks : Map string RasmLook @description "The announced look table." = {}
+    dir : "ltr" | "rtl" @description "The direction the surface announced; rtl mirrors the layout." = "ltr"
+    viewW : number @description "The surface width the backdrop covers and the card is centered in." = 720
+    viewH : number @description "The surface height the backdrop covers and the card is centered in." = 520
+    hover : string @description "The control id the pointer is over, empty when none." = ""
+    pressed : string @description "The control id a pointer down is held on, empty when none." = ""
+    focus : string @description "The control id with keyboard focus, empty when none." = ""
+    paints : number @description "Counts paints, so each paint in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
+  }
+
+  trait ConfirmActionModel -> @rebindable ConfirmAction {
+    @description "The confirmation mechanism with no drawing: it takes a REQUEST for a row, reads the rows, waits for CONFIRM, CANCEL or CLOSE, emits CONFIRM as the answer (CANCEL and CLOSE close it silently), and announces every change as CONFIRM_SCENE, which any view (web, Rasm) draws."
     initial: idle
 
     state idle {
       INIT -> idle
       ConfirmActionLoadFailed -> idle
         (notify error (if (validate/required ?error) (str/concat (i18n/t "couldntLoadItem") " — " ?error) (i18n/t "couldntLoadItem")))
+      CONFIRM -> idle
       REQUEST -> confirming
         (fetch ConfirmAction {
           limit: @config.maxRows
@@ -37,53 +81,7 @@ orbital ConfirmActionOrbital {
         })
         (set @entity.pendingId ?id)
         (set @entity.name ?row.name)
-        (render-ui modal {
-          children: [{
-            align: center
-            children: [{ name: @config.icon, size: lg, type: icon }, {
-              content: @config.title
-              type: typography
-              variant: h3
-            }]
-            direction: horizontal
-            gap: sm
-            type: stack
-          }, { type: divider }, {
-            message: @config.alertMessage
-            type: alert
-            variant: error
-          }, {
-            content: @entity.name
-            type: typography
-            variant: h4
-          }, {
-            color: muted
-            content: @entity.pendingId
-            type: typography
-            variant: caption
-          }, {
-            children: [{
-              action: CANCEL
-              label: (i18n/t "cancel")
-              type: button
-              variant: ghost
-            }, {
-              action: CONFIRM
-              actionPayload: { id: @entity.pendingId }
-              icon: check
-              label: @config.confirmLabel
-              type: button
-              variant: danger
-            }]
-            direction: horizontal
-            gap: sm
-            justify: end
-            type: stack
-          }]
-          direction: vertical
-          gap: md
-          type: stack
-        })
+        (emit CONFIRM_SCENE { scene: { open: true, title: @config.title, message: @config.alertMessage, name: ?row.name, pendingId: ?id } })
     }
 
     state confirming {
@@ -91,13 +89,14 @@ orbital ConfirmActionOrbital {
       ConfirmActionLoadFailed -> confirming
         (notify error (if (validate/required ?error) (str/concat (i18n/t "couldntLoadItem") " — " ?error) (i18n/t "couldntLoadItem")))
       INIT -> idle
-        (render-ui modal null)
+        (emit CONFIRM_SCENE { scene: { open: false, title: "", message: "", name: "", pendingId: "" } })
       CONFIRM -> idle
-        (render-ui modal null)
+        (emit CONFIRM { id: ?id })
+        (emit CONFIRM_SCENE { scene: { open: false, title: "", message: "", name: "", pendingId: "" } })
       CANCEL -> idle
-        (render-ui modal null)
+        (emit CONFIRM_SCENE { scene: { open: false, title: "", message: "", name: "", pendingId: "" } })
       CLOSE -> idle
-        (render-ui modal null)
+        (emit CONFIRM_SCENE { scene: { open: false, title: "", message: "", name: "", pendingId: "" } })
     }
 
     emits {
@@ -107,10 +106,6 @@ orbital ConfirmActionOrbital {
         @description "Indicates the user has approved the action."
         @synonyms "approve, accept, ok"
         @tier "domain"
-      CANCEL
-        @description "Indicates the action was cancelled by the user."
-        @synonyms "dismiss, reject, undo"
-        @tier "domain"
       ConfirmActionLoadFailed
         @description "Indicates failure to load the confirmation action."
         @synonyms "error, failure, failed, problem"
@@ -119,9 +114,19 @@ orbital ConfirmActionOrbital {
         @description "Indicates the confirmation action has been successfully loaded."
         @synonyms "loaded, ready, initialized"
         @tier "internal"
+      CONFIRM_SCENE -> external {
+        scene : ConfirmActionSceneView!
+      }
+        @description "The confirmation changed: whether it is open, its title, message, the row's name and the pending id, for a view to draw; a closed scene is drawn as nothing."
+        @tier "presentation"
     }
 
     listens {
+      ConfirmActionConfirmation.CONFIRM_PRESSED -> CONFIRM
+      ConfirmActionConfirmation.CANCEL_PRESSED -> CANCEL
+      ConfirmActionConfirmation.CLOSE_PRESSED -> CLOSE
+      ConfirmActionRasm.CONFIRM_PRESSED -> CONFIRM
+      ConfirmActionRasm.CANCEL_PRESSED -> CANCEL
       REQUEST {
         id : string!
         row : ConfirmAction!
@@ -143,21 +148,13 @@ orbital ConfirmActionOrbital {
     }
 
     config {
-      icon : string = alert-triangle
-        @label "Icon"
-        @description "Icon name displayed in the confirmation modal header"
-        @tier "presentation"
-      title : string = (i18n/t "confirmAction")
+      title : string = ""
         @label "Modal title"
-        @description "Heading shown at the top of the confirmation modal"
+        @description "Literal heading carried in the scene; empty leaves the view to its own title"
         @tier "presentation"
-      alertMessage : string = (i18n/t "areYouSure")
+      alertMessage : string = ""
         @label "Alert message"
-        @description "Body text explaining what the user is confirming"
-        @tier "presentation"
-      confirmLabel : string = (i18n/t "confirm")
-        @label "Confirm button"
-        @description "Label on the primary confirm action button"
+        @description "Literal body text carried in the scene; empty leaves the view to its own message"
         @tier "presentation"
       maxRows : number = 500
         @label "Most rows per load"
@@ -166,5 +163,386 @@ orbital ConfirmActionOrbital {
     }
   }
 
-  page "/confirmactions/confirm" as ConfirmActionConfirmPage -> ConfirmActionConfirmation
+  trait ConfirmActionConfirmation -> ConfirmActionView [client] {
+    @description "The web view of std-confirmation: draws the scene ConfirmActionModel announces as a modal and hands the person's answer back to it."
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      CONFIRM_SCENE -> idle when ?scene.open
+        (set @entity.scene ?scene)
+        (render-ui modal {
+          children: [{
+            align: center
+            children: [{ name: @config.icon, size: lg, type: icon }, {
+              content: (if (== @entity.scene.title "") @config.title @entity.scene.title)
+              type: typography
+              variant: h3
+            }]
+            direction: horizontal
+            gap: sm
+            type: stack
+          }, { type: divider }, {
+            message: (if (== @entity.scene.message "") @config.alertMessage @entity.scene.message)
+            type: alert
+            variant: error
+          }, {
+            content: @entity.scene.name
+            type: typography
+            variant: h4
+          }, {
+            color: muted
+            content: @entity.scene.pendingId
+            type: typography
+            variant: caption
+          }, {
+            children: [{
+              action: CANCEL_CLICK
+              label: (i18n/t "cancel")
+              type: button
+              variant: ghost
+            }, {
+              action: CONFIRM_CLICK
+              icon: check
+              label: @config.confirmLabel
+              type: button
+              variant: danger
+            }]
+            direction: horizontal
+            gap: sm
+            justify: end
+            type: stack
+          }]
+          direction: vertical
+          gap: md
+          type: stack
+        })
+      CONFIRM_SCENE -> idle when (not ?scene.open)
+        (set @entity.scene ?scene)
+        (render-ui modal null)
+      CONFIRM_CLICK -> idle
+        (emit CONFIRM_PRESSED { id: @entity.scene.pendingId })
+      CANCEL_CLICK -> idle
+        (emit CANCEL_PRESSED {})
+      CLOSE -> idle
+        (emit CLOSE_PRESSED {})
+    }
+
+    listens {
+      ConfirmActionModel.CONFIRM_SCENE -> CONFIRM_SCENE
+      CONFIRM_SCENE {
+        scene : ConfirmActionSceneView!
+      }
+        @description "The scene to draw."
+        @tier "presentation"
+      CONFIRM_CLICK {
+        id : string
+      }
+        @description "The confirm button was pressed."
+        @tier "presentation"
+      CANCEL_CLICK {
+      }
+        @description "The cancel button was pressed."
+        @tier "presentation"
+      CLOSE {
+      }
+        @description "The modal was dismissed."
+        @tier "presentation"
+    }
+
+    emits {
+      CONFIRM_PRESSED -> external {
+        id : string
+      }
+        @description "The person pressed Confirm; ConfirmActionModel answers CONFIRM."
+        @tier "presentation"
+      CANCEL_PRESSED -> external {
+      }
+        @description "The person pressed Cancel; ConfirmActionModel answers CANCEL."
+        @tier "presentation"
+      CLOSE_PRESSED -> external {
+      }
+        @description "The person dismissed the modal; ConfirmActionModel closes."
+        @tier "presentation"
+    }
+
+    config {
+      icon : string = alert-triangle
+        @label "Icon"
+        @description "Icon name displayed in the confirmation modal header"
+        @tier "presentation"
+      title : string = (i18n/t "confirmAction")
+        @label "Modal title"
+        @description "Heading shown when the scene carries none"
+        @tier "presentation"
+      alertMessage : string = (i18n/t "areYouSure")
+        @label "Alert message"
+        @description "Body text shown when the scene carries none"
+        @tier "presentation"
+      confirmLabel : string = (i18n/t "confirm")
+        @label "Confirm button"
+        @description "Label on the primary confirm action button"
+        @tier "presentation"
+    }
+  }
+
+  trait ConfirmActionRasm -> ConfirmActionRasmView [client] {
+    @description "The Rasm view of std-confirmation: paints the scene ConfirmActionModel announces on the Rasm canvas. Closed it paints nothing. Open it paints a dimmed backdrop over the whole surface and a centered card with the title and message (literal text from the scene), the row's name, and Cancel and Confirm buttons (catalog keys, hit rects with the button role, Cancel first in the keyboard order). A press released on the backdrop, or Escape, is Cancel; Tab cycles only the two buttons while it is open. rtl mirrors the card's text and the two buttons. Looks (prefix `lookSet`, default confirm): confirm/scrim/idle, confirm/card/idle, confirm/title/idle, confirm/body/idle, confirm/cancel/<idle|hovered|pressed> and confirm/confirm/<idle|hovered|pressed>, each falling back to overlay/scrim/idle, overlay/dialog/idle, text/body/idle, pressable/secondary/idle and pressable/primary/idle."
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      CONFIRM_SCENE -> ready when ?scene.open
+        (set @entity.scene ?scene)
+        (set @entity.pressed "")
+        (set @entity.paints (+ @entity.paints 1))
+        (emit RASM_FOCUS_TRAP { owner: @config.id, order: [(str/concat @config.id ":cancel"), (str/concat @config.id ":confirm")] })
+        (emit CONFIRM_RASM_PAINT { n: @entity.paints })
+      CONFIRM_SCENE -> ready when (not ?scene.open)
+        (set @entity.scene ?scene)
+        (set @entity.pressed "")
+        (set @entity.hover "")
+        (set @entity.paints (+ @entity.paints 1))
+        (emit RASM_FOCUS_RELEASE { owner: @config.id })
+        (emit CONFIRM_RASM_PAINT { n: @entity.paints })
+      RASM_THEME -> ready
+        (set @entity.looks ?looks)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit CONFIRM_RASM_PAINT { n: @entity.paints })
+      RASM_DIRECTION -> ready
+        (set @entity.dir ?direction)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit CONFIRM_RASM_PAINT { n: @entity.paints })
+      RASM_RESIZE -> ready
+        (set @entity.viewW ?width)
+        (set @entity.viewH ?height)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit CONFIRM_RASM_PAINT { n: @entity.paints })
+      RASM_FOCUS -> ready when (str/startsWith ?id (str/concat @config.id ":"))
+        (set @entity.focus ?id)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit CONFIRM_RASM_PAINT { n: @entity.paints })
+      RASM_FOCUS -> ready when (and (not (str/startsWith ?id (str/concat @config.id ":"))) (!= @entity.focus ""))
+        (set @entity.focus "")
+        (set @entity.paints (+ @entity.paints 1))
+        (emit CONFIRM_RASM_PAINT { n: @entity.paints })
+      RASM_POINTER -> ready when (and (= ?kind "enter") (str/startsWith ?id (str/concat @config.id ":")))
+        (set @entity.hover ?id)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit CONFIRM_RASM_PAINT { n: @entity.paints })
+      RASM_POINTER -> ready when (and (= ?kind "leave") (= @entity.hover ?id))
+        (set @entity.hover "")
+        (set @entity.paints (+ @entity.paints 1))
+        (emit CONFIRM_RASM_PAINT { n: @entity.paints })
+      RASM_POINTER -> ready when (and (= ?kind "down") (str/startsWith ?id (str/concat @config.id ":")))
+        (set @entity.pressed ?id)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit CONFIRM_RASM_PAINT { n: @entity.paints })
+      RASM_POINTER -> ready when (and (= ?kind "up") @entity.scene.open (= @entity.pressed ?id) (= ?id (str/concat @config.id ":confirm")))
+        (set @entity.pressed "")
+        (set @entity.paints (+ @entity.paints 1))
+        (emit CONFIRM_RASM_PAINT { n: @entity.paints })
+        (emit CONFIRM_PRESSED { id: @entity.scene.pendingId })
+      RASM_POINTER -> ready when (and (= ?kind "up") @entity.scene.open (= @entity.pressed ?id) (or (= ?id (str/concat @config.id ":cancel")) (= ?id (str/concat @config.id ":scrim"))))
+        (set @entity.pressed "")
+        (set @entity.paints (+ @entity.paints 1))
+        (emit CONFIRM_RASM_PAINT { n: @entity.paints })
+        (emit CANCEL_PRESSED {})
+      RASM_POINTER -> ready when (and (= ?kind "up") (!= @entity.pressed "") (not (and @entity.scene.open (= @entity.pressed ?id) (or (= ?id (str/concat @config.id ":confirm")) (= ?id (str/concat @config.id ":cancel")) (= ?id (str/concat @config.id ":scrim"))))))
+        (set @entity.pressed "")
+        (set @entity.paints (+ @entity.paints 1))
+        (emit CONFIRM_RASM_PAINT { n: @entity.paints })
+      RASM_ACTIVATE -> ready when (and @entity.scene.open (= ?id (str/concat @config.id ":confirm")))
+        (emit CONFIRM_PRESSED { id: @entity.scene.pendingId })
+      RASM_ACTIVATE -> ready when (and @entity.scene.open (= ?id (str/concat @config.id ":cancel")))
+        (emit CANCEL_PRESSED {})
+      RASM_KEYPRESS -> ready when (and @entity.scene.open (= ?key "Escape"))
+        (emit CANCEL_PRESSED {})
+      CONFIRM_RASM_PAINT -> ready when (not @entity.scene.open)
+        (emit RASM_PAINT { n: ?n, id: @config.id, z: @config.z, nodes: [], texts: [] })
+      CONFIRM_RASM_PAINT -> ready when @entity.scene.open
+        (let (
+            (pid @config.id)
+            (rtl (= @entity.dir "rtl"))
+            (sc @entity.scene)
+            (lk @entity.looks)
+            (ls @config.lookSet)
+            (base (default (object/get @lk "text/body/idle" null) {}))
+            (scrimL (default (object/get @lk (str/concat @ls "/scrim/idle") null) (default (object/get @lk "overlay/scrim/idle" null) {})))
+            (cardL (default (object/get @lk (str/concat @ls "/card/idle") null) (default (object/get @lk "overlay/dialog/idle" null) @base)))
+            (titleL (default (object/get @lk (str/concat @ls "/title/idle") null) @base))
+            (bodyL (default (object/get @lk (str/concat @ls "/body/idle") null) @base))
+            (cid (str/concat @pid ":cancel"))
+            (oid (str/concat @pid ":confirm"))
+            (cst (if (= @entity.pressed @cid) "pressed" (if (= @entity.hover @cid) "hovered" "idle")))
+            (ost (if (= @entity.pressed @oid) "pressed" (if (= @entity.hover @oid) "hovered" "idle")))
+            (cL (default (object/get @lk (str/concat @ls "/cancel/" @cst) null) (default (object/get @lk (str/concat @ls "/cancel/idle") null) (default (object/get @lk "pressable/secondary/idle" null) @cardL))))
+            (oL (default (object/get @lk (str/concat @ls "/confirm/" @ost) null) (default (object/get @lk (str/concat @ls "/confirm/idle") null) (default (object/get @lk "pressable/primary/idle" null) @cardL))))
+            (vw @entity.viewW)
+            (vh @entity.viewH)
+            (cw (math/min @config.width (math/max 0 (- @vw (* 2 @config.margin)))))
+            (ch (math/min @config.height (math/max 0 (- @vh (* 2 @config.margin)))))
+            (cx (/ (- @vw @cw) 2))
+            (cy (/ (- @vh @ch) 2))
+            (pad @config.pad)
+            (lh @config.lineH)
+            (bh @config.buttonH)
+            (gap @config.gap)
+            (bw (math/max 0 (/ (- @cw (+ (* 2 @pad) @gap)) 2)))
+            (by (- (+ @cy @ch) (+ @pad @bh)))
+            (ex (if @rtl (- (+ @cx @cw) @pad) (+ @cx @pad)))
+            (al (if @rtl "right" "left"))
+            (tw (math/max 0 (- @cw (* 2 @pad))))
+            (cancelX (if @rtl (- (+ @cx @cw) (+ @pad @bw)) (+ @cx @pad)))
+            (confirmX (if @rtl (+ @cx @pad) (- (+ @cx @cw) (+ @pad @bw))))
+            (titleY (+ @cy @pad))
+            (messageY (+ @titleY (+ @lh @gap)))
+            (nameY (- @by (+ @gap @lh)))
+            (tx : [RasmText] [
+              { id: (str/concat @pid ":title"), key: (if (= @sc.title "") @config.titleKey null), text: (if (= @sc.title "") null @sc.title), x: @ex, y: @titleY, z: (+ @config.z 1), align: @al, baseline: "top", width: @tw, wrap: true, measure: false, color: @titleL.textColor, font: @titleL.font, spring: @titleL.spring, role: "heading", level: 3 },
+              { id: (str/concat @pid ":message"), key: (if (= @sc.message "") @config.messageKey null), text: (if (= @sc.message "") null @sc.message), x: @ex, y: @messageY, z: (+ @config.z 1), align: @al, baseline: "top", width: @tw, wrap: true, measure: false, color: @bodyL.textColor, font: @bodyL.font, spring: @bodyL.spring, role: "text" },
+              { id: (str/concat @pid ":name"), key: null, text: @sc.name, x: @ex, y: @nameY, z: (+ @config.z 1), align: @al, baseline: "top", width: @tw, wrap: false, measure: false, color: @titleL.textColor, font: @titleL.font, spring: @titleL.spring, role: "text" },
+              { id: (str/concat @cid ":label"), key: @config.cancelLabel, text: null, x: (+ @cancelX (/ @bw 2)), y: (+ @by (/ @bh 2)), z: (+ @config.z 1), align: "center", baseline: "middle", width: (math/max 0 (- @bw 16)), wrap: false, measure: false, color: (default @cL.textColor @base.textColor), font: (default @cL.font @base.font), spring: @cL.spring, role: "text" },
+              { id: (str/concat @oid ":label"), key: @config.confirmLabel, text: null, x: (+ @confirmX (/ @bw 2)), y: (+ @by (/ @bh 2)), z: (+ @config.z 1), align: "center", baseline: "middle", width: (math/max 0 (- @bw 16)), wrap: false, measure: false, color: (default @oL.textColor @base.textColor), font: (default @oL.font @base.font), spring: @oL.spring, role: "text" }
+            ])
+          )
+          (emit RASM_PAINT {
+            n: ?n
+            id: @config.id
+            z: @config.z
+            nodes: [
+              { type: draw-shape, id: (str/concat @pid ":scrim"), shape: "rect", anchor: "top-left", position: { x: 0, y: 0, z: @config.z }, width: @vw, height: @vh, fill: @scrimL.fill, backdrop: @scrimL.backdrop, material: @scrimL.material, spring: @scrimL.spring, hit: true },
+              { type: draw-shape, id: (str/concat @pid ":card"), shape: "rect", anchor: "top-left", position: { x: @cx, y: @cy, z: @config.z }, width: @cw, height: @ch, fill: @cardL.fill, backdrop: @cardL.backdrop, stroke: @cardL.stroke, strokeWidth: @cardL.strokeWidth, corners: @cardL.corners, shadow: @cardL.shadow, material: @cardL.material, spring: @cardL.spring, hit: true, semantic: { role: "dialog", labelledBy: (str/concat @pid ":title"), order: @config.order, focused: false } },
+              { type: draw-shape, id: @cid, shape: "rect", anchor: "top-left", position: { x: @cancelX, y: @by, z: @config.z }, width: @bw, height: @bh, fill: @cL.fill, stroke: @cL.stroke, strokeWidth: @cL.strokeWidth, corners: @cL.corners, shadow: @cL.shadow, backdrop: @cL.backdrop, material: @cL.material, spring: @cL.spring, hit: true, semantic: { role: "button", labelledBy: (str/concat @cid ":label"), disabled: false, order: (+ @config.order 1), focused: (= @entity.focus @cid) } },
+              { type: draw-shape, id: @oid, shape: "rect", anchor: "top-left", position: { x: @confirmX, y: @by, z: @config.z }, width: @bw, height: @bh, fill: @oL.fill, stroke: @oL.stroke, strokeWidth: @oL.strokeWidth, corners: @oL.corners, shadow: @oL.shadow, backdrop: @oL.backdrop, material: @oL.material, spring: @oL.spring, hit: true, semantic: { role: "button", labelledBy: (str/concat @oid ":label"), disabled: false, order: (+ @config.order 2), focused: (= @entity.focus @oid) } }
+            ]
+            texts: @tx
+          }))
+    }
+
+    emits {
+      CONFIRM_RASM_PAINT -> internal {
+        n : number!
+      }
+        @description "Repaint from the stored scene, looks, surface size and pointer state."
+        @tier "internal"
+      RASM_PAINT -> external {
+        n : number!
+        id : string!
+        z : number!
+        nodes : [node]!
+        texts : [RasmText]!
+      }
+        @description "The backdrop, card and button hit rects and the literal and keyed texts; empty while closed."
+        @tier "primary"
+      RASM_FOCUS_TRAP -> external {
+        owner : string!
+        order : [string]!
+      }
+        @description "Open: Tab cycles only Cancel and Confirm until released."
+        @tier "domain"
+      RASM_FOCUS_RELEASE -> external {
+        owner : string!
+      }
+        @description "Closed: the focus order before the trap returns."
+        @tier "domain"
+      CONFIRM_PRESSED -> external {
+        id : string
+      }
+        @description "The person pressed or activated Confirm; ConfirmActionModel answers CONFIRM."
+        @tier "presentation"
+      CANCEL_PRESSED -> external {
+      }
+        @description "The person pressed Cancel, pressed the backdrop or pressed Escape; ConfirmActionModel answers CANCEL."
+        @tier "presentation"
+    }
+
+    listens {
+      ConfirmActionModel.CONFIRM_SCENE -> CONFIRM_SCENE
+      CONFIRM_SCENE {
+        scene : ConfirmActionSceneView!
+      }
+        @description "The scene to paint; a closed scene paints nothing."
+        @tier "presentation"
+      RASM_THEME { name : string!  looks : Map string RasmLook! }
+        @description "Store the looks and repaint."
+      RASM_DIRECTION { direction : "ltr" | "rtl"! }
+        @description "The surface's reading direction: rtl mirrors the card's text and the two buttons."
+      RASM_RESIZE { width : number!  height : number! }
+        @description "The surface size the backdrop covers and the card is centered in."
+      RASM_FOCUS { id : string! }
+        @description "Keyboard focus moved to this control id."
+      RASM_POINTER { kind : "down" | "up" | "enter" | "leave" | "move"!  id : string!  x : number!  y : number! }
+        @description "Enter and leave set the hovered control, down arms a control, and an up on the armed control presses it; the backdrop cancels."
+      RASM_ACTIVATE { id : string! }
+        @description "A keyboard or assistive-technology activate on Cancel or Confirm presses it."
+      RASM_KEYPRESS { target : string!  key : string!  shift : boolean!  alt : boolean!  ctrl : boolean!  meta : boolean! }
+        @description "Escape cancels the open confirmation."
+    }
+
+    config {
+      id : string = "confirm"
+        @label "Id"
+        @description "The confirmation's paint id and the prefix of its backdrop, card and button ids."
+        @tier "presentation"
+      lookSet : string = "confirm"
+        @label "Look set"
+        @description "The look prefix: <lookSet>/scrim, card, title, body, cancel/<state> and confirm/<state>, each falling back to the overlay, text and pressable looks."
+        @tier "presentation"
+      titleKey : MessageKey = "confirmAction"
+        @label "Title key"
+        @description "The catalog key painted as the title when the scene carries none."
+        @tier "presentation"
+      messageKey : MessageKey = "areYouSure"
+        @label "Message key"
+        @description "The catalog key painted as the message when the scene carries none."
+        @tier "presentation"
+      cancelLabel : MessageKey = "cancel"
+        @label "Cancel label"
+        @description "The catalog key of the cancel button label."
+        @tier "presentation"
+      confirmLabel : MessageKey = "confirm"
+        @label "Confirm label"
+        @description "The catalog key of the confirm button label."
+        @tier "presentation"
+      z : number = 100
+        @label "Z"
+        @description "Paint order on the surface."
+        @tier "presentation"
+      order : number = 0
+        @label "Focus order"
+        @description "Reading order of the dialog node; Cancel and Confirm follow it."
+        @tier "presentation"
+      width : number = 380
+        @label "Width"
+        @description "Card width in px, capped to the surface less the margins."
+        @tier "presentation"
+      height : number = 240
+        @label "Height"
+        @description "Card height in px, capped to the surface less the margins."
+        @tier "presentation"
+      margin : number = 16
+        @label "Margin"
+        @description "Space kept between the card and the surface edge in px."
+        @tier "presentation"
+      pad : number = 20
+        @label "Padding"
+        @description "Space between the card edge and its content in px."
+        @tier "presentation"
+      gap : number = 12
+        @label "Gap"
+        @description "The px between the texts and between the two buttons."
+        @tier "presentation"
+      lineH : number = 24
+        @label "Line height"
+        @description "The px one line of title or name takes."
+        @tier "presentation"
+      buttonH : number = 44
+        @label "Button height"
+        @description "The height in px of the Cancel and Confirm buttons."
+        @tier "presentation"
+    }
+  }
+
+  page "/confirmactions/confirm" as ConfirmActionConfirmPage -> ConfirmActionModel, ConfirmActionConfirmation, ConfirmActionRasm
 }

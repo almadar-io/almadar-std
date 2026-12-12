@@ -124,6 +124,8 @@ orbital LearnDiagramOrbital {
     listens {
       LearnDiagramSim.PART_PICKED -> SELECT_PART
       LearnDiagramSim.CLEAR_PRESSED -> CLEAR_PART
+      LearnDiagramRasm.PART_PICKED -> SELECT_PART
+      LearnDiagramRasm.CLEAR_PRESSED -> CLEAR_PART
       MODE_SELECTED {
         mode : string
       }
@@ -308,5 +310,295 @@ orbital LearnDiagramOrbital {
     }
   }
 
-  page "/learn-diagram" as LearnDiagramPage -> LearnDiagramModel, LearnDiagramSim
+  type RasmRect = { x : number!, y : number!, w : number!, h : number! }
+  type RasmPlaced = { id : string!, rect : RasmRect!, rotate : number, origin : string }
+  type RasmCorners = { radius : [number]!, kind : "round" | "bevel" | "notch" | "scoop" }
+  type RasmSpring = { stiffness : number!, damping : number! }
+  type RasmMaterial = { wgsl : string!, params : [number]!, live : boolean! }
+  type RasmShadow = { color : string!, blur : number!, offsetX : number, offsetY : number }
+  type RasmBackdrop = { blur : number!, tint : string, saturate : number }
+  type RasmInset = { stroke : string!, strokeWidth : number!, gap : number! }
+  type RasmLook = { inset : RasmInset, fill : string, stroke : string, strokeWidth : number, corners : RasmCorners, shadow : RasmShadow, material : RasmMaterial, textColor : string, font : string, spring : RasmSpring, decor : string, backdrop : RasmBackdrop, on : string, backing : "none" | "halo" | "plate" }
+  type RasmText = { id : string!, key : MessageKey?, text : string?, x : number!, y : number!, z : number!, align : string!, baseline : string!, color : string?, font : string?, width : number?, wrap : boolean?, measure : boolean? }
+  type RasmMeasureItem = { id : string!, width : number!, height : number!, lines : number! }
+  type LearnDiagramOut = { nodes : [node]!, texts : [RasmText]! }
+
+  entity LearnDiagramRasmRun [runtime] {
+    id : string!
+    looks : Map string RasmLook @description "The announced look table." = {}
+    rect : RasmRect? @description "The rect RASM_PLACE gave the diagram, null until placed." = null
+    dir : "ltr" | "rtl" @description "The reading direction the surface announced." = "ltr"
+    scene : LearnDiagramSceneView @description "The last scene LearnDiagramModel announced." = { active: false, title: "", parts: [], links: [], selectedId: "", selectedIndex: -1, captionText: "", readoutText: "" }
+    heights : Map string number @description "Measured text heights by text id." = {}
+    hotId : string @description "The drawable id the pointer is over, empty for none." = ""
+    focusId : string @description "The drawable id RASM_FOCUS last named, empty for none." = ""
+    pressId : string @description "The drawable id a pointer press began on, empty for none." = ""
+    paints : number @description "Counts paints, so each paint in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
+  }
+
+  trait LearnDiagramRasm -> LearnDiagramRasmRun [client] {
+    @description "The Rasm view of std-learn-diagram: paints the scene LearnDiagramModel announces on the Rasm canvas (title, overview or part badge, one button per part and a Clear button, the parts and links drawn as circles and lines, the caption card) and hands the learner's presses back as PART_PICKED and CLEAR_PRESSED, exactly as the web view does. Looks keyed learn/button/<idle|hovered|focused|pressed|selected>, learn/panel/idle, learn/chart/<idle|series color|highlight color>, learn/caption/idle. Mirrored under rtl; an inactive scene paints nothing."
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      RASM_THEME -> ready
+        (set @entity.looks ?looks)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit DIAGRAM_RASM_PAINT { n: @entity.paints })
+      RASM_DIRECTION -> ready
+        (set @entity.dir ?direction)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit DIAGRAM_RASM_PAINT { n: @entity.paints })
+      RASM_PLACE -> ready when (array/some ?placed (fn p (= @p.id @config.id)))
+        (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) null @mine.rect)))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit DIAGRAM_RASM_PAINT { n: @entity.paints })
+      RASM_PLACE -> ready when (not (array/some ?placed (fn p (= @p.id @config.id))))
+      LEARN_DIAGRAM_SCENE -> ready
+        (set @entity.scene ?scene)
+        (set @entity.hotId "")
+        (set @entity.pressId "")
+        (set @entity.paints (+ @entity.paints 1))
+        (emit DIAGRAM_RASM_PAINT { n: @entity.paints })
+      RASM_MEASURED -> ready when (array/some ?items (fn it (and (= @it.id (str/concat @config.id ":caption")) (!= (object/get @entity.heights @it.id -1) @it.height))))
+        (set @entity.heights (array/reduce ?items @entity.heights (fn acc it (if (= @it.id (str/concat @config.id ":caption")) (object/set @acc @it.id @it.height) @acc))))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit DIAGRAM_RASM_PAINT { n: @entity.paints })
+      RASM_MEASURED -> ready when (not (array/some ?items (fn it (and (= @it.id (str/concat @config.id ":caption")) (!= (object/get @entity.heights @it.id -1) @it.height)))))
+      RASM_POINTER -> ready
+        (let ((pre (str/concat @config.id ":btn:")))
+          (let ((isBtn (str/startsWith ?id @pre)) (isClear (= ?id (str/concat @config.id ":clear"))))
+            (let ((partId (if @isBtn (str/slice ?id (str/len @pre)) "")))
+              (let ((known (and @isBtn (array/some @entity.scene.parts (fn p (= @p.id @partId))))))
+                (let ((mine (and @entity.scene.active (or @known @isClear))))
+                  (let ((release (and @mine (= ?kind "up") (= @entity.pressId ?id))) (down (and @mine (= ?kind "down"))) (enter (and @mine (= ?kind "enter"))) (leave (and (= ?kind "leave") (= @entity.hotId ?id))))
+                    (do
+                      (when (and @release @known)
+                        (emit PART_PICKED { partId: @partId }))
+                      (when (and @release @isClear)
+                        (emit CLEAR_PRESSED {}))
+                      (when (or @down @release @enter @leave)
+                        (do
+                          (set @entity.hotId (if @enter ?id (if @leave "" @entity.hotId)))
+                          (set @entity.pressId (if @down ?id ""))
+                          (set @entity.paints (+ @entity.paints 1))
+                          (emit DIAGRAM_RASM_PAINT { n: @entity.paints }))))))))))
+      RASM_FOCUS -> ready
+        (let ((mine (and @entity.scene.active (or (= ?id (str/concat @config.id ":clear")) (array/some @entity.scene.parts (fn p (= ?id (str/concat @config.id ":btn:" @p.id))))))))
+          (let ((next (if @mine ?id "")))
+            (when (!= @next @entity.focusId)
+              (do
+                (set @entity.focusId @next)
+                (set @entity.paints (+ @entity.paints 1))
+                (emit DIAGRAM_RASM_PAINT { n: @entity.paints })))))
+      RASM_ACTIVATE -> ready
+        (do
+          (when (and @entity.scene.active (= ?id (str/concat @config.id ":clear")))
+            (emit CLEAR_PRESSED {}))
+          (when (and @entity.scene.active (array/some @entity.scene.parts (fn p (= ?id (str/concat @config.id ":btn:" @p.id)))))
+            (emit PART_PICKED { partId: (let ((hit (array/find @entity.scene.parts (fn p (= ?id (str/concat @config.id ":btn:" @p.id)))))) (if (= @hit null) "" @hit.id)) })))
+      DIAGRAM_RASM_PAINT -> ready when (and (!= @entity.rect null) (not @entity.scene.active))
+        (do
+          (emit RASM_EXTENT { n: @entity.paints, id: @config.id, w: 0, h: 0 })
+          (emit RASM_PAINT { n: @entity.paints, id: @config.id, z: @config.z, nodes: [], texts: [] }))
+      DIAGRAM_RASM_PAINT -> ready when (and (!= @entity.rect null) @entity.scene.active)
+        (let ((r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 })) (rtl (= @entity.dir "rtl")) (sn @entity.scene) (pad @config.padding) (gap @config.gap) (rid @config.id) (z @config.z))
+          (let ((innerW (- @r.w (* 2 @pad))) (al (if @rtl "right" "left")) (xs (if @rtl (- (+ @r.x @r.w) @pad) (+ @r.x @pad))) (hasSum (!= @config.summary "")) (nParts (array/len @sn.parts)) (hasRead (!= @sn.readoutText ""))
+                (bodyL (default (object/get @entity.looks "text/body/idle" null) {}))
+                (titleL (default (object/get @entity.looks "text/card/idle" null) (default (object/get @entity.looks "text/body/idle" null) {})))
+                (panelL (default (object/get @entity.looks "learn/panel/idle" null) (default (object/get @entity.looks "stack/card/idle" null) {})))
+                (chartL (default (object/get @entity.looks "learn/chart/idle" null) (default (object/get @entity.looks "stack/card/idle" null) {})))
+                (capL (default (object/get @entity.looks "learn/caption/idle" null) (default (object/get @entity.looks "text/body/idle" null) {}))))
+            (let ((ringL (default (object/get @entity.looks (str/concat "learn/chart/" @config.highlightColor) null) @chartL)) (nb (+ @nParts 1)) (scl (/ @innerW @config.width)))
+              (let ((perRow (math/max 1 (math/floor (/ (+ @innerW @gap) (+ @config.buttonW @gap))))))
+                (let ((brows (math/ceil (/ @nb @perRow))))
+                  (let ((btnH (- (* @brows (+ @config.buttonH @gap)) @gap)) (y1 (+ (+ @r.y @pad) (+ @config.titleH (if @hasSum @config.summaryH 0)))) (ch (* @config.height @scl)))
+                    (let ((y2 (+ @y1 @gap)))
+                      (let ((y3 (+ (+ @y2 @btnH) @gap)))
+                        (let ((y4 (+ (+ @y3 @ch) @gap)) (measured (default (object/get @entity.heights (str/concat @rid ":caption") null) @config.captionLineH)))
+                          (let ((capH (+ (* 2 @pad) (+ (if @hasRead @config.metaH 0) (math/max @config.captionLineH @measured)))))
+                            (let ((total (- (+ (+ @y4 @capH) @pad) @r.y)))
+                              (let ((badge (if (= @sn.selectedId "") @config.overviewLabel (str/concat "Part " (str/concat "" (+ @sn.selectedIndex 1)) " of " (str/concat "" @nParts))))
+                                    (head : [RasmText] (array/concat
+                                      [{ id: (str/concat @rid ":title"), text: @sn.title, x: @xs, y: (+ (+ @r.y @pad) (/ @config.titleH 2)), z: (+ @z 2), align: @al, baseline: "middle", color: @titleL.textColor, font: @titleL.font, width: (- @innerW @config.badgeW), wrap: false },
+                                       { id: (str/concat @rid ":badge"), text: @badge, x: (if @rtl (+ @r.x @pad) (- (+ @r.x @r.w) @pad)), y: (+ (+ @r.y @pad) (/ @config.titleH 2)), z: (+ @z 2), align: (if @rtl "left" "right"), baseline: "middle", color: @bodyL.textColor, font: @bodyL.font, width: @config.badgeW, wrap: false }]
+                                      (if @hasSum [{ id: (str/concat @rid ":summary"), text: @config.summary, x: @xs, y: (+ (+ (+ @r.y @pad) @config.titleH) (/ @config.summaryH 2)), z: (+ @z 2), align: @al, baseline: "middle", color: @bodyL.textColor, font: @bodyL.font, width: @innerW, wrap: false }] []))))
+                                (let ((buttons : [LearnDiagramOut] (array/map (array/range @nb) (fn i
+                                  (let ((isClear (= @i @nParts)) (part (default (array/nth @sn.parts @i) { id: "", label: "", x: 0, y: 0, radius: 0 })) (col (math/mod @i @perRow)) (row (math/floor (/ @i @perRow))))
+                                    (let ((bid (if @isClear (str/concat @rid ":clear") (str/concat @rid ":btn:" @part.id))) (label (if @isClear @config.clearLabel @part.label)) (sel (and (not @isClear) (= @sn.selectedId @part.id))))
+                                      (let ((st (if (= @entity.pressId @bid) "pressed" (if (= @entity.focusId @bid) "focused" (if (= @entity.hotId @bid) "hovered" (if @sel "selected" "idle"))))) (bx (if @rtl (- @xs (+ @config.buttonW (* @col (+ @config.buttonW @gap)))) (+ @xs (* @col (+ @config.buttonW @gap))))) (by (+ @y2 (* @row (+ @config.buttonH @gap)))))
+                                        (let ((bl (object/get @entity.looks (str/concat "learn/button/" @st) null)))
+                                          (let ((fillL (default @bl (default (object/get @entity.looks "stack/card/idle" null) {}))) (txtL (default @bl @bodyL)) (tid (str/concat @bid ":label")))
+                                            (let ((out : LearnDiagramOut { nodes: [{ type: draw-shape, shape: "rect", id: @bid, anchor: "top-left", position: { x: @bx, y: @by, z: (+ @z 1) }, width: @config.buttonW, height: @config.buttonH, fill: @fillL.fill, stroke: @fillL.stroke, strokeWidth: @fillL.strokeWidth, inset: @fillL.inset, corners: @fillL.corners, shadow: @fillL.shadow, material: @fillL.material, spring: @fillL.spring, hit: true, semantic: { role: "button", labelledBy: @tid, disabled: false, order: (+ @config.order @i), focused: (= @entity.focusId @bid) } }], texts: [{ id: @tid, text: @label, x: (+ @bx (/ @config.buttonW 2)), y: (+ @by (/ @config.buttonH 2)), z: (+ @z 2), align: "center", baseline: "middle", color: @txtL.textColor, font: @txtL.font, width: (- @config.buttonW 16), wrap: false }] })) @out))))))))))
+                                  (let ((cx0 (+ @r.x @pad)))
+                                    (let ((links : [LearnDiagramOut] (array/map (array/range (array/len (default @sn.links []))) (fn k
+                                      (let ((lk (default (array/nth (default @sn.links []) @k) { from: "", to: "" })))
+                                        (let ((a (array/find @sn.parts (fn p (= @p.id @lk.from)))) (b (array/find @sn.parts (fn p (= @p.id @lk.to)))))
+                                          (if (or (= @a null) (= @b null))
+                                            { nodes: [], texts: [] }
+                                            (let ((ax (if @rtl (- (+ @cx0 @innerW) (* @a.x @scl)) (+ @cx0 (* @a.x @scl)))) (ay (+ @y3 (* @a.y @scl))) (bx2 (if @rtl (- (+ @cx0 @innerW) (* @b.x @scl)) (+ @cx0 (* @b.x @scl)))) (by2 (+ @y3 (* @b.y @scl))) (ll (default (object/get @entity.looks (str/concat "learn/chart/" (default @lk.color "idle")) null) @chartL)) (lbl (default @lk.label "")))
+                                              { nodes: [{ type: draw-shape, id: (str/concat @rid ":link:" @k), shape: "path", anchor: "top-left", position: { x: 0, y: 0, z: (+ @z 1) }, d: (str/concat "M" @ax " " @ay " L" @bx2 " " @by2), fill: "rgba(0,0,0,0)", stroke: (default @ll.stroke @ll.fill), strokeWidth: (default @ll.strokeWidth 2), hit: false }], texts: (if (= @lbl "") [] [{ id: (str/concat @rid ":link:" @k ":label"), text: @lbl, x: (/ (+ @ax @bx2) 2), y: (/ (+ @ay @by2) 2), z: (+ @z 2), align: "center", baseline: "middle", color: @chartL.textColor, font: @chartL.font, wrap: false }]) })))))))
+                                          (circles : [LearnDiagramOut] (array/map @sn.parts (fn p
+                                            (let ((sel (= @sn.selectedId @p.id)) (px (if @rtl (- (+ @cx0 @innerW) (* @p.x @scl)) (+ @cx0 (* @p.x @scl)))) (py (+ @y3 (* @p.y @scl))) (pl (default (object/get @entity.looks (str/concat "learn/chart/" (default @p.color "idle")) null) @chartL)))
+                                              (let ((rr (* (* @p.radius (if @sel 1.4 1)) @scl)))
+                                                { nodes: (array/concat
+                                                    (if @sel [{ type: draw-shape, shape: "ellipse", id: (str/concat @rid ":ring:" @p.id), anchor: "top-left", position: { x: (- @px (+ @rr (* 10 @scl))), y: (- @py (+ @rr (* 10 @scl))), z: (+ @z 2) }, width: (* 2 (+ @rr (* 10 @scl))), height: (* 2 (+ @rr (* 10 @scl))), fill: "rgba(0,0,0,0)", stroke: (default @ringL.stroke @ringL.fill), strokeWidth: (default @ringL.strokeWidth 3), hit: false }] [])
+                                                    [{ type: draw-shape, shape: "ellipse", id: (str/concat @rid ":node:" @p.id), anchor: "top-left", position: { x: (- @px @rr), y: (- @py @rr), z: (+ @z 3) }, width: (* 2 @rr), height: (* 2 @rr), fill: @pl.fill, stroke: @pl.stroke, strokeWidth: @pl.strokeWidth, hit: false }]),
+                                                  texts: [{ id: (str/concat @rid ":node:" @p.id ":label"), text: @p.label, x: @px, y: @py, z: (+ @z 4), align: "center", baseline: "middle", color: @chartL.textColor, font: @chartL.font, wrap: false }] }))))))
+                                      (do (emit RASM_EXTENT { n: @entity.paints, id: @rid, w: @r.w, h: @total })
+                                      (emit RASM_PAINT {
+                                        n: @entity.paints,
+                                        id: @rid,
+                                        z: @z,
+                                        texts: (array/concat @head
+                                          (array/flatten (array/map @buttons (fn o @o.texts)))
+                                          (array/flatten (array/map @links (fn o @o.texts)))
+                                          (array/flatten (array/map @circles (fn o @o.texts)))
+                                          (if @hasRead [{ id: (str/concat @rid ":readout"), text: @sn.readoutText, x: @xs, y: (+ (+ @y4 @pad) (/ @config.metaH 2)), z: (+ @z 2), align: @al, baseline: "middle", color: @capL.textColor, font: @capL.font, width: @innerW, wrap: false }] [])
+                                          [{ id: (str/concat @rid ":caption"), text: @sn.captionText, x: @xs, y: (+ (+ (+ @y4 @pad) (if @hasRead @config.metaH 0)) 0), z: (+ @z 2), align: @al, baseline: "top", color: @bodyL.textColor, font: @bodyL.font, width: @innerW, wrap: true, measure: true }]),
+                                        nodes: (array/concat
+                                          [{ type: draw-shape, shape: "rect", id: (str/concat @rid ":chart"), anchor: "top-left", position: { x: @cx0, y: @y3, z: @z }, width: @innerW, height: @ch, fill: @chartL.fill, stroke: @chartL.stroke, strokeWidth: @chartL.strokeWidth, corners: @chartL.corners, hit: false },
+                                           { type: draw-shape, shape: "rect", id: (str/concat @rid ":panel"), anchor: "top-left", position: { x: @cx0, y: @y4, z: @z }, width: @innerW, height: @capH, fill: @panelL.fill, stroke: @panelL.stroke, strokeWidth: @panelL.strokeWidth, inset: @panelL.inset, corners: @panelL.corners, shadow: @panelL.shadow, hit: false }]
+                                          (array/flatten (array/map @buttons (fn o @o.nodes)))
+                                          (array/flatten (array/map @links (fn o @o.nodes)))
+                                          (array/flatten (array/map @circles (fn o @o.nodes))))
+                                      })))))))))))))))))
+      DIAGRAM_RASM_PAINT -> ready when (= @entity.rect null)
+    }
+
+    emits {
+      DIAGRAM_RASM_PAINT -> internal {
+        n : number!
+      }
+        @description "Repaint the diagram from the stored rect, looks, scene and measured caption height."
+        @tier "internal"
+      RASM_PAINT -> external {
+        n : number!
+        id : string!
+        z : number!
+        nodes : [node]!
+        texts : [RasmText]!
+      }
+        @description "The title and badge, the part and Clear buttons, the chart (links and circles with the selection ring) and the caption card; empty when the scene is inactive."
+        @tier "primary"
+      RASM_EXTENT -> external {
+        n : number!
+        id : string!
+        w : number!
+        h : number!
+      }
+        @description "The diagram's whole height, so a parent stack grows; zero when the scene is inactive."
+        @tier "primary"
+      PART_PICKED -> external {
+        partId : string
+      }
+        @description "The learner pressed a part's button; LearnDiagramModel selects it."
+        @tier "presentation"
+      CLEAR_PRESSED -> external {
+      }
+        @description "The learner pressed Clear; LearnDiagramModel clears the selection."
+        @tier "presentation"
+    }
+
+    listens {
+      LearnDiagramModel.LEARN_DIAGRAM_SCENE -> LEARN_DIAGRAM_SCENE
+      LEARN_DIAGRAM_SCENE {
+        scene : LearnDiagramSceneView!
+      }
+        @description "The scene to paint; an inactive scene paints nothing."
+        @tier "presentation"
+      RASM_THEME { name : string!  looks : Map string RasmLook! }
+        @description "Store the looks and repaint."
+      RASM_DIRECTION { direction : "ltr" | "rtl"! }
+        @description "The reading direction: rtl mirrors the buttons, the chart and the text."
+      RASM_PLACE { placed : [RasmPlaced]!  n : number }
+        @description "Take the diagram's rect when it is placed."
+      RASM_MEASURED { items : [RasmMeasureItem]! }
+        @description "The canvas's measurement of the caption text; the card grows to fit it."
+      RASM_POINTER { kind : "down" | "up" | "enter" | "leave" | "move"!  id : string!  x : number!  y : number! }
+        @description "A press and release over a part button or Clear forwards PART_PICKED or CLEAR_PRESSED; enter and leave give the hovered look."
+      RASM_FOCUS { id : string! }
+        @description "The button whose id this is takes the focused look; any other id clears it."
+      RASM_ACTIVATE { id : string! }
+        @description "Keyboard activation of a part button or Clear forwards the same event a press does."
+    }
+
+    config {
+      id : string = "learn-diagram"
+        @label "Id"
+        @description "The diagram's RASM_PLACE key and paint id."
+        @tier "presentation"
+      z : number = 2
+        @label "Z"
+        @description "Paint order on the surface."
+        @tier "presentation"
+      padding : number = 16
+        @label "Padding"
+        @description "Space around the content in px."
+        @tier "presentation"
+      gap : number = 12
+        @label "Gap"
+        @description "Space between the sections and between buttons in px."
+        @tier "presentation"
+      titleH : number = 28
+        @label "Title height"
+        @description "The title row's height in px."
+        @tier "presentation"
+      summaryH : number = 20
+        @label "Summary height"
+        @description "The summary line's height in px, used when a summary is set."
+        @tier "presentation"
+      badgeW : number = 140
+        @label "Badge width"
+        @description "The width reserved for the overview or part badge in px."
+        @tier "presentation"
+      buttonW : number = 120
+        @label "Button width"
+        @description "A part button's width in px; buttons wrap to rows."
+        @tier "presentation"
+      buttonH : number = 36
+        @label "Button height"
+        @description "A part button's height in px."
+        @tier "presentation"
+      width : number = 600
+        @label "Chart width"
+        @description "The width of the part coordinate space; the chart scales it to the diagram's width."
+        @tier "presentation"
+      height : number = 400
+        @label "Chart height"
+        @description "The height of the part coordinate space."
+        @tier "presentation"
+      highlightColor : string = "highlight"
+        @label "Highlight Color"
+        @description "Names the learn/chart/<color> look drawn as the ring around the selected part."
+        @tier "presentation"
+      clearLabel : string = "Clear"
+        @label "Clear Button Label"
+        @description "Label text for the button that clears the current selection."
+        @tier "presentation"
+      summary : string = ""
+        @label "Concept"
+        @description "One line under the title saying what the learner is looking at. Empty shows no line."
+        @tier "presentation"
+      overviewLabel : string = "Overview"
+        @label "Overview badge"
+        @description "The badge text while no part is selected."
+        @tier "presentation"
+      captionLineH : number = 22
+        @label "Caption line height"
+        @description "The caption's height in px before the canvas has measured it."
+        @tier "presentation"
+      metaH : number = 20
+        @label "Readout height"
+        @description "The readout line's height in px."
+        @tier "presentation"
+      order : number = 0
+        @label "Order"
+        @description "Reading order of the first button's semantic node; each next button adds one."
+        @tier "domain"
+    }
+  }
+
+  page "/learn-diagram" as LearnDiagramPage -> LearnDiagramModel, LearnDiagramSim, LearnDiagramRasm
 }

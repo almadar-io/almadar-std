@@ -52,6 +52,36 @@ orbital ScenarioOrbital {
     scene : ScenarioSceneView = { active: false, title: "", choices: [], metricA: 0, metricB: 0, stepCount: 0, path: [], done: false, situation: "", feedback: "" }
   }
 
+  type RasmRect = { x : number!, y : number!, w : number!, h : number! }
+  type RasmPlaced = { id : string!, rect : RasmRect!, rotate : number }
+  type RasmMaterial = { wgsl : string!, params : [number]!, live : boolean! }
+  type RasmCorners = { radius : [number]!, kind : "round" | "bevel" | "notch" | "scoop" }
+  type RasmSpring = { stiffness : number!, damping : number! }
+  type RasmKeyframe = { at : number!, opacity : number, offsetY : number }
+  type RasmAnimation = { durationMs : number!, startMs : number, loop : boolean!, keyframes : [RasmKeyframe]! }
+  type RasmReveal = { startMs : number!, perGlyphMs : number!, durationMs : number! }
+  type RasmHalo = { color : string!, width : number! }
+  type RasmTextParams = Map string string
+  type RasmText = { id : string!, key : MessageKey?, text : string?, runs : [RasmTextRun]?, params : RasmTextParams?, x : number!, y : number!, z : number!, align : string!, baseline : string!, color : string?, font : string?, spring : RasmSpring?, width : number?, wrap : boolean?, measure : boolean?, role : string?, level : number?, animation : RasmAnimation?, reveal : RasmReveal?, height : number?, fit : "none" | "shrink"?, minSize : number?, rotate : number?, vertical : boolean?, pivotX : number?, pivotY : number?, halo : RasmHalo? }
+  type RasmShadow = { color : string!, blur : number!, offsetX : number, offsetY : number }
+  type RasmBackdrop = { blur : number!, tint : string, saturate : number }
+  type RasmLook = { fill : string, stroke : string, strokeWidth : number, corners : RasmCorners, shadow : RasmShadow, material : RasmMaterial, textColor : string, font : string, spring : RasmSpring, decor : string, backdrop : RasmBackdrop, on : string, backing : "none" | "halo" | "plate" }
+  type RasmTextRun = { from : number!, to : number!, color : string?, weight : number?, italic : boolean?, family : string?, hit : string?, href : string? }
+  type RasmMeasureItem = { id : string!, width : number!, height : number!, lines : number! }
+
+  entity ScenarioRasmView [runtime] {
+    id : string!
+    scene : ScenarioSceneView = { active: false, title: "", choices: [], metricA: 0, metricB: 0, stepCount: 0, path: [], done: false, situation: "", feedback: "" }
+    looks : Map string RasmLook @description "The announced look table." = {}
+    rect : RasmRect? @description "The rect RASM_PLACE gave the play, null until placed." = null
+    dir : "ltr" | "rtl" @description "The direction the surface announced; rtl mirrors the layout." = "ltr"
+    heights : Map string number @description "Measured text heights by text id." = {}
+    hover : string @description "The id of the control under the pointer." = ""
+    focus : string @description "The id of the focused control." = ""
+    armed : string @description "The id of the control a pointer went down on." = ""
+    paints : number @description "Counts paints, so each paint in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
+  }
+
   trait ScenarioModel -> @rebindable ScenarioScene [client] {
     @description "The branching-decision mechanism with no drawing: it holds the node graph, metrics and decision log and announces every change as SCENARIO_SCENE, which any view (web, Rasm) draws."
     initial: idle
@@ -175,6 +205,8 @@ orbital ScenarioOrbital {
     listens {
       ScenarioSim.CHOOSE_PICKED -> CHOOSE
       ScenarioSim.RESTART_PRESSED -> RESTART
+      ScenarioRasm.CHOOSE_PICKED -> CHOOSE
+      ScenarioRasm.RESTART_PRESSED -> RESTART
       MODE_SELECTED {
         mode : string
       }
@@ -372,5 +404,279 @@ orbital ScenarioOrbital {
     }
   }
 
-  page "/learn-scenario" as ScenarioPage -> ScenarioModel, ScenarioSim
+  trait ScenarioRasm -> ScenarioRasmView [client] {
+    @description "The Rasm view of std-learn-scenario: paints the scene ScenarioModel announces on the Rasm canvas (title, decision counter, both metrics, the situation or the outcome panel, one button per choice, the feedback, the decision log, restart) and hands the learner's presses back to it as CHOOSE_PICKED and RESTART_PRESSED, the same events the web view hands back."
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      SCENARIO_SCENE -> ready
+        (set @entity.scene ?scene)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit SCENARIO_RASM_PAINT { n: @entity.paints })
+      RASM_THEME -> ready
+        (set @entity.looks ?looks)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit SCENARIO_RASM_PAINT { n: @entity.paints })
+      RASM_DIRECTION -> ready
+        (set @entity.dir ?direction)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit SCENARIO_RASM_PAINT { n: @entity.paints })
+      RASM_PLACE -> ready when (array/some ?placed (fn p (= @p.id @config.id)))
+        (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) null @mine.rect)))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit SCENARIO_RASM_PAINT { n: @entity.paints })
+      RASM_PLACE -> ready when (not (array/some ?placed (fn p (= @p.id @config.id))))
+      RASM_MEASURED -> ready when (array/some ?items (fn it (and (str/startsWith @it.id (str/concat @config.id ":t:")) (!= (object/get @entity.heights @it.id -1) @it.height))))
+        (set @entity.heights (array/reduce ?items @entity.heights (fn acc it (if (str/startsWith @it.id (str/concat @config.id ":t:")) (object/set @acc @it.id @it.height) @acc))))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit SCENARIO_RASM_PAINT { n: @entity.paints })
+      RASM_MEASURED -> ready when (not (array/some ?items (fn it (and (str/startsWith @it.id (str/concat @config.id ":t:")) (!= (object/get @entity.heights @it.id -1) @it.height)))))
+      RASM_POINTER -> ready when (and (= ?kind "enter") (str/startsWith ?id (str/concat @config.id ":")))
+        (set @entity.hover ?id)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit SCENARIO_RASM_PAINT { n: @entity.paints })
+      RASM_POINTER -> ready when (and (= ?kind "leave") (str/startsWith ?id (str/concat @config.id ":")))
+        (set @entity.hover "")
+        (set @entity.armed "")
+        (set @entity.paints (+ @entity.paints 1))
+        (emit SCENARIO_RASM_PAINT { n: @entity.paints })
+      RASM_POINTER -> ready when (and (= ?kind "down") (str/startsWith ?id (str/concat @config.id ":")))
+        (set @entity.armed ?id)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit SCENARIO_RASM_PAINT { n: @entity.paints })
+      RASM_POINTER -> ready when (and (= ?kind "up") (and (str/startsWith ?id (str/concat @config.id ":")) (= @entity.armed ?id)))
+        (set @entity.armed "")
+        (let ((at (array/find (array/range (array/len @entity.scene.choices)) (fn k (= ?id (str/concat @config.id ":choice:" @k))))))
+          (do
+            (when (and (!= @at null) (and @entity.scene.active (not @entity.scene.done))) (emit CHOOSE_PICKED { index: @at }))
+            (when (and (= ?id (str/concat @config.id ":restart")) (and @entity.scene.active @entity.scene.done)) (emit RESTART_PRESSED {}))))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit SCENARIO_RASM_PAINT { n: @entity.paints })
+      RASM_POINTER -> ready when (and (= ?kind "up") (and (str/startsWith ?id (str/concat @config.id ":")) (!= @entity.armed ?id)))
+        (set @entity.armed "")
+      RASM_POINTER -> ready when (and (!= ?kind "enter") (and (!= ?kind "leave") (and (!= ?kind "down") (!= ?kind "up"))))
+      RASM_POINTER -> ready when (not (str/startsWith ?id (str/concat @config.id ":")))
+      RASM_FOCUS -> ready
+        (set @entity.focus ?id)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit SCENARIO_RASM_PAINT { n: @entity.paints })
+      RASM_ACTIVATE -> ready when (str/startsWith ?id (str/concat @config.id ":"))
+        (let ((at (array/find (array/range (array/len @entity.scene.choices)) (fn k (= ?id (str/concat @config.id ":choice:" @k))))))
+          (do
+            (when (and (!= @at null) (and @entity.scene.active (not @entity.scene.done))) (emit CHOOSE_PICKED { index: @at }))
+            (when (and (= ?id (str/concat @config.id ":restart")) (and @entity.scene.active @entity.scene.done)) (emit RESTART_PRESSED {}))))
+      RASM_ACTIVATE -> ready when (not (str/startsWith ?id (str/concat @config.id ":")))
+      SCENARIO_RASM_PAINT -> ready
+        (let ((r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 })))
+          (if (or (<= @r.w 0) (not @entity.scene.active))
+            (do
+              (emit RASM_PAINT { n: ?n, id: @config.id, z: @config.z, nodes: [], texts: [] })
+              (emit RASM_EXTENT { n: ?n, id: @config.id, w: @r.w, h: 0 }))
+            (let ((sc @entity.scene)
+                  (id @config.id)
+                  (rtl (= @entity.dir "rtl"))
+                  (ls @config.lookSet)
+                  (g @config.gap)
+                  (pad @config.pad)
+                  (bH @config.buttonH)
+                  (lh @config.lineH)
+                  (w @r.w)
+                  (n (array/len @sc.choices))
+                  (np (array/len @sc.path))
+                  (base (default (object/get @entity.looks "text/body/idle" null) {}))
+                  (card (default (object/get @entity.looks "stack/card/idle" null) @base))
+                  (tl (default (object/get @entity.looks (str/concat @ls "/title/idle") null) @base))
+                  (cp (default (object/get @entity.looks (str/concat @ls "/caption/idle") null) @base))
+                  (pl (default (object/get @entity.looks (str/concat @ls "/panel/idle") null) @card))
+                  (ch (default (object/get @entity.looks (str/concat @ls "/chart/idle") null) @base))
+                  (bi (default (object/get @entity.looks (str/concat @ls "/button/idle") null) @card))
+                  (bh (default (object/get @entity.looks (str/concat @ls "/button/hovered") null) @bi))
+                  (bp (default (object/get @entity.looks (str/concat @ls "/button/pressed") null) @bi))
+                  (bd (default (object/get @entity.looks (str/concat @ls "/button/disabled") null) @bi))
+                  (hT (let ((m (default (object/get @entity.heights (str/concat @config.id ":t:title") null) @lh))) (if (> @m @lh) @m @lh)))
+                  (hSum (if (= @config.summary "") 0 (default (object/get @entity.heights (str/concat @config.id ":t:summary") null) @lh)))
+                  (hSit (default (object/get @entity.heights (str/concat @config.id ":t:situation") null) @lh))
+                  (hFin (default (object/get @entity.heights (str/concat @config.id ":t:final") null) @lh))
+                  (hFeed (if (= @sc.feedback "") 0 (default (object/get @entity.heights (str/concat @config.id ":t:feedback") null) @lh)))
+                  (hp (array/map (array/range @np) (fn i (default (object/get @entity.heights (str/concat @config.id ":t:path:" @i) null) @lh)))))
+              (let ((yMet (+ (+ @r.y @hT) (+ @g (if (= @config.summary "") 0 (+ @hSum @g)))))
+                    (off (if @sc.done (+ @lh 4) 0))
+                    (finBlock (if @sc.done (+ 8 @hFin) 0)))
+                (let ((yPanel (+ @yMet (+ @lh @g)))
+                      (panelH (+ (* 2 @pad) (+ @off (+ @hSit @finBlock)))))
+                  (let ((yCh (+ @yPanel (+ @panelH @g)))
+                        (chH (if (= @n 0) 0 (+ (* @n @bH) (* (- @n 1) @config.buttonGap)))))
+                    (let ((yFeed (+ @yCh (+ @chH (if (= @n 0) 0 @g))))
+                          (feedBlock (if (= @sc.feedback "") 0 (+ @hFeed @g))))
+                      (let ((yPath (+ @yFeed @feedBlock))
+                            (pathH (if (= @np 0) 0 (- (array/reduce @hp 0 (fn acc q (+ @acc (+ @q 4)))) 4))))
+                        (let ((yRest (+ @yPath (+ @pathH (if (= @np 0) 0 @g))))
+                              (pys (array/map (array/range @np) (fn i (+ @yPath (array/reduce (array/filter (array/range @np) (fn q (< @q @i))) 0 (fn acc q (+ @acc (+ (default (array/nth @hp @q) 0) 4)))))))))
+                          (let ((total (- (+ @yRest @bH) @r.y))
+                                (ax (if @rtl (- (+ @r.x @w) 0) @r.x))
+                                (al (if @rtl "right" "left"))
+                                (restartLook (if (= @entity.armed (str/concat @config.id ":restart")) @bp (if (or (= @entity.hover (str/concat @config.id ":restart")) (= @entity.focus (str/concat @config.id ":restart"))) @bh (if @sc.done @bi @bd)))))
+                            (do
+                              (emit RASM_PAINT { n: ?n, id: @config.id, z: @config.z,
+                                nodes: (array/concat
+                                  [{ type: draw-shape, id: (str/concat @config.id ":panel"), shape: "rect", anchor: "top-left", position: { x: @r.x, y: @yPanel, z: @config.z }, width: @w, height: @panelH, fill: @pl.fill, stroke: @pl.stroke, strokeWidth: @pl.strokeWidth, corners: @pl.corners, shadow: @pl.shadow, backdrop: @pl.backdrop, spring: @pl.spring, hit: false }]
+                                  (array/map (array/range @n) (fn i (let ((cid (str/concat @config.id ":choice:" @i))
+                                                                           (lk (if @sc.done @bd (if (= @entity.armed (str/concat @config.id ":choice:" @i)) @bp (if (or (= @entity.hover (str/concat @config.id ":choice:" @i)) (= @entity.focus (str/concat @config.id ":choice:" @i))) @bh @bi)))))
+                                    { type: draw-shape, id: @cid, shape: "rect", anchor: "top-left", position: { x: @r.x, y: (+ @yCh (* @i (+ @bH @config.buttonGap))), z: @config.z }, width: @w, height: @bH, fill: @lk.fill, stroke: @lk.stroke, strokeWidth: @lk.strokeWidth, corners: @lk.corners, shadow: @lk.shadow, backdrop: @lk.backdrop, spring: @lk.spring, hit: (not @sc.done), semantic: { role: "button", labelledBy: (str/concat @cid ":label"), focused: (= @entity.focus @cid), order: (if (= @config.order 0) null (+ @config.order @i)) } })))
+                                  [{ type: draw-shape, id: (str/concat @config.id ":restart"), shape: "rect", anchor: "top-left", position: { x: (if @rtl (- (+ @r.x @w) @config.restartW) @r.x), y: @yRest, z: @config.z }, width: @config.restartW, height: @bH, fill: @restartLook.fill, stroke: @restartLook.stroke, strokeWidth: @restartLook.strokeWidth, corners: @restartLook.corners, shadow: @restartLook.shadow, backdrop: @restartLook.backdrop, spring: @restartLook.spring, hit: @sc.done, semantic: { role: "button", labelledBy: (str/concat @config.id ":restart:label"), focused: (= @entity.focus (str/concat @config.id ":restart")), order: (if (= @config.order 0) null (+ @config.order (+ @n 1))) } }])
+                                texts: (array/concat
+                                  [{ id: (str/concat @config.id ":t:title"), text: @sc.title, x: (if @rtl (- (+ @r.x @w) 0) (+ @r.x 0)), y: @r.y, z: @config.z, align: @al, baseline: "top", width: (* @w 0.7), wrap: true, measure: true, color: @tl.textColor, font: @tl.font, spring: @tl.spring, role: "heading", level: 2 },
+                                   { id: (str/concat @config.id ":status"), text: (if @sc.done @config.endedLabel (str/concat @config.decisionLabel " " (+ @sc.stepCount 1))), x: (if @rtl @r.x (+ @r.x @w)), y: @r.y, z: @config.z, align: (if @rtl "left" "right"), baseline: "top", width: (* @w 0.3), wrap: false, measure: false, color: @cp.textColor, font: @cp.font, spring: @cp.spring, role: "text" },
+                                   { id: (str/concat @config.id ":metricA"), text: (str/concat @config.metricALabel ": " (math/round @sc.metricA 0)), x: (if @rtl (- (+ @r.x @w) 0) (+ @r.x 0)), y: @yMet, z: @config.z, align: @al, baseline: "top", width: (* @w 0.5), wrap: false, measure: false, color: @ch.textColor, font: @ch.font, spring: @ch.spring, role: "text" },
+                                   { id: (str/concat @config.id ":metricB"), text: (str/concat @config.metricBLabel ": " (math/round @sc.metricB 0)), x: (if @rtl (- (+ @r.x @w) (* @w 0.5)) (+ @r.x (* @w 0.5))), y: @yMet, z: @config.z, align: @al, baseline: "top", width: (* @w 0.5), wrap: false, measure: false, color: @ch.textColor, font: @ch.font, spring: @ch.spring, role: "text" },
+                                   { id: (str/concat @config.id ":t:situation"), text: @sc.situation, x: (if @rtl (- (+ @r.x @w) @pad) (+ @r.x @pad)), y: (+ @yPanel (+ @pad @off)), z: @config.z, align: @al, baseline: "top", width: (- @w (* 2 @pad)), wrap: true, measure: true, color: @base.textColor, font: @base.font, spring: @base.spring, role: "text" },
+                                   { id: (str/concat @config.id ":restart:label"), key: @config.restartLabel, x: (if @rtl (- (+ @r.x @w) (/ @config.restartW 2)) (+ @r.x (/ @config.restartW 2))), y: (+ @yRest (/ @bH 2)), z: @config.z, align: "center", baseline: "middle", width: @config.restartW, wrap: false, measure: false, color: @restartLook.textColor, font: @restartLook.font, spring: @restartLook.spring, role: "text" },
+                                   { id: (str/concat @config.id ":decisions"), text: (str/concat @config.decisionsLabel " " @sc.stepCount), x: (if @rtl (- (+ @r.x @w) (+ @config.restartW 12)) (+ @r.x (+ @config.restartW 12))), y: (+ @yRest (/ @bH 2)), z: @config.z, align: @al, baseline: "middle", width: (- @w (+ @config.restartW 12)), wrap: false, measure: false, color: @cp.textColor, font: @cp.font, spring: @cp.spring, role: "text" }]
+                                  (if @sc.done
+                                    [{ id: (str/concat @config.id ":outcome"), text: @config.outcomeLabel, x: (if @rtl (- (+ @r.x @w) @pad) (+ @r.x @pad)), y: (+ @yPanel @pad), z: @config.z, align: @al, baseline: "top", width: (- @w (* 2 @pad)), wrap: false, measure: false, color: @tl.textColor, font: @tl.font, spring: @tl.spring, role: "text" },
+                                     { id: (str/concat @config.id ":t:final"), text: (str/concat "Final " @config.metricALabel ": " (math/round @sc.metricA 0) " · final " @config.metricBLabel ": " (math/round @sc.metricB 0) " after " (str/concat "" @sc.stepCount) " decisions."), x: (if @rtl (- (+ @r.x @w) @pad) (+ @r.x @pad)), y: (+ @yPanel (+ @pad (+ @off (+ @hSit 8)))), z: @config.z, align: @al, baseline: "top", width: (- @w (* 2 @pad)), wrap: true, measure: true, color: @base.textColor, font: @base.font, spring: @base.spring, role: "text" }]
+                                    [])
+                                  (if (= @config.summary "") [] [{ id: (str/concat @config.id ":t:summary"), text: @config.summary, x: (if @rtl (- (+ @r.x @w) 0) (+ @r.x 0)), y: (+ @r.y (+ @hT @g)), z: @config.z, align: @al, baseline: "top", width: @w, wrap: true, measure: true, color: @cp.textColor, font: @cp.font, spring: @cp.spring, role: "text" }])
+                                  (if (= @sc.feedback "") [] [{ id: (str/concat @config.id ":t:feedback"), text: @sc.feedback, x: (if @rtl (- (+ @r.x @w) 0) (+ @r.x 0)), y: @yFeed, z: @config.z, align: @al, baseline: "top", width: @w, wrap: true, measure: true, color: @base.textColor, font: @base.font, spring: @base.spring, role: "text" }])
+                                  (array/map (array/range @n) (fn i (let ((lk (if @sc.done @bd (if (= @entity.armed (str/concat @config.id ":choice:" @i)) @bp (if (or (= @entity.hover (str/concat @config.id ":choice:" @i)) (= @entity.focus (str/concat @config.id ":choice:" @i))) @bh @bi)))))
+                                    { id: (str/concat @config.id ":choice:" @i ":label"), text: (object/get (default (array/nth @sc.choices @i) { label: "", next: "" }) label), x: (if @rtl (- (+ @r.x @w) @pad) (+ @r.x @pad)), y: (+ @yCh (+ (* @i (+ @bH @config.buttonGap)) (/ @bH 2))), z: @config.z, align: @al, baseline: "middle", width: (- @w (* 2 @pad)), wrap: false, measure: false, color: @lk.textColor, font: @lk.font, spring: @lk.spring, role: "text" })))
+                                  (array/map (array/range @np) (fn i { id: (str/concat @config.id ":t:path:" @i), text: (default (array/nth @sc.path @i) ""), x: (if @rtl (- (+ @r.x @w) 0) (+ @r.x 0)), y: (default (array/nth @pys @i) @yPath), z: @config.z, align: @al, baseline: "top", width: @w, wrap: true, measure: true, color: @cp.textColor, font: @cp.font, spring: @cp.spring, role: "text" }))) })
+                              (emit RASM_EXTENT { n: ?n, id: @config.id, w: @w, h: @total }))))))))))))
+    }
+
+    listens {
+      ScenarioModel.SCENARIO_SCENE -> SCENARIO_SCENE
+      SCENARIO_SCENE {
+        scene : ScenarioSceneView!
+      }
+        @description "The scene to paint; an inactive scene paints nothing."
+        @tier "presentation"
+      RASM_THEME { name : string!  looks : Map string RasmLook! }
+        @description "Store the looks and repaint."
+      RASM_DIRECTION { direction : "ltr" | "rtl"! }
+        @description "The surface's reading direction: rtl mirrors the layout."
+      RASM_PLACE { placed : [RasmPlaced]!  n : number }
+        @description "Take this play's rect when it is placed and repaint."
+      RASM_MEASURED { items : [RasmMeasureItem]! }
+        @description "Store the measured heights of this play's wrapping texts and lay it out again."
+      RASM_POINTER { kind : "down" | "up" | "enter" | "leave" | "move"!  id : string!  x : number!  y : number! }
+        @description "Pointer events over a choice or restart button: hover, press, and a release on the same button forwards its event."
+      RASM_FOCUS { id : string! }
+        @description "Focus moved; the button with that id paints focused."
+      RASM_ACTIVATE { id : string! }
+        @description "Keyboard or assistive-technology activation of a choice or restart button forwards its event."
+    }
+
+    emits {
+      SCENARIO_RASM_PAINT -> internal {
+        n : number!
+      }
+        @description "Repaint from the stored scene, rect, looks and measured heights."
+        @tier "internal"
+      RASM_PAINT -> external {
+        n : number!
+        id : string!
+        z : number!
+        nodes : [node]!
+        texts : [RasmText]!
+      }
+        @description "The panel, the buttons and the literal texts; the surface paints them."
+        @tier "primary"
+      RASM_EXTENT -> external {
+        n : number!
+        id : string!
+        w : number!
+        h : number!
+      }
+        @description "The height of the laid-out play after each layout; a parent stack sizes this atom by it."
+        @tier "primary"
+      CHOOSE_PICKED -> external {
+        index : number
+      }
+        @description "The learner picked a choice; ScenarioModel applies it."
+        @tier "presentation"
+      RESTART_PRESSED -> external {
+      }
+        @description "The learner asked to restart the scenario."
+        @tier "presentation"
+    }
+
+    config {
+      id : string = "scenario"
+        @label "Id"
+        @description "The play's id: its RASM_PLACE key, measure ids and the ids of its buttons."
+        @tier "presentation"
+      lookSet : string = "learn"
+        @label "Look set"
+        @description "The look prefix: <lookSet>/title/idle, caption/idle, panel/idle, chart/idle and button/<idle|hovered|pressed|disabled>, each falling back to text/body/idle or stack/card/idle."
+        @tier "presentation"
+      z : number = 0
+        @label "Z"
+        @description "Paint order on the surface."
+        @tier "presentation"
+      order : number = 0
+        @label "Order"
+        @description "Reading and tab order of the first button's semantic node; 0 leaves the order to the surface."
+        @tier "presentation"
+      gap : number = 12
+        @label "Gap"
+        @description "The px between the blocks."
+        @tier "presentation"
+      pad : number = 12
+        @label "Panel padding"
+        @description "The px inside the situation panel and the button labels."
+        @tier "presentation"
+      buttonH : number = 44
+        @label "Button height"
+        @description "The height in px of a choice or restart button."
+        @tier "presentation"
+      buttonGap : number = 8
+        @label "Button gap"
+        @description "The px between one choice button and the next."
+        @tier "presentation"
+      restartW : number = 160
+        @label "Restart width"
+        @description "The width in px of the restart button."
+        @tier "presentation"
+      lineH : number = 24
+        @label "Line height"
+        @description "The height in px a text takes until the canvas has measured it."
+        @tier "presentation"
+      summary : string = ""
+        @label "Summary"
+        @description "A line under the title."
+        @tier "presentation"
+      metricALabel : string = "Budget"
+        @label "Metric A label"
+        @description "Display name of the first metric."
+        @tier "presentation"
+      metricBLabel : string = "Support"
+        @label "Metric B label"
+        @description "Display name of the second metric."
+        @tier "presentation"
+      restartLabel : MessageKey = "playAgain"
+        @label "Restart label"
+        @description "The label of the restart button."
+        @tier "presentation"
+      decisionLabel : string = "Decision"
+        @label "Decision label"
+        @description "The word before the number of the decision in progress."
+        @tier "presentation"
+      endedLabel : string = "Ended"
+        @label "Ended label"
+        @description "The status shown once the run has ended."
+        @tier "presentation"
+      outcomeLabel : string = "Outcome"
+        @label "Outcome label"
+        @description "The heading of the ending panel."
+        @tier "presentation"
+      decisionsLabel : string = "Decisions"
+        @label "Decisions label"
+        @description "The word before the decision count beside the restart button."
+        @tier "presentation"
+    }
+  }
+
+  page "/learn-scenario" as ScenarioPage -> ScenarioModel, ScenarioSim, ScenarioRasm
 }

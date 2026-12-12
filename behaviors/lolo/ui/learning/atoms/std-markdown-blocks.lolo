@@ -3,10 +3,11 @@ app std-markdown-blocks [
   description: "std-markdown-blocks — markdown text as blocks, for a painter that does not parse. MARKDOWN_PARSE { key, text } answers MARKDOWN_BLOCKS { key, blocks }. A block is one of: heading (level 1 to 6, ATX `# ` or setext `===`/`---` underline), paragraph, bullet (an item of a `-`, `+` or `*` list, with its nesting depth from 0), numbered (an item of a `1.` or `1)` list, with the number as written and its depth), code (a fenced block of backticks or tildes: its language is the info line's first word and its content is verbatim, never parsed inline, with up to the fence's indent removed), quote (consecutive `>` lines, lazy continuations included, as one block of inline text) and rule (`---`, `***` or `___`, three or more, spaces allowed). A text block (heading, paragraph, bullet, numbered, quote) carries `spans`, its inline runs in order: plain, bold (`**x**` or `__x__`), italic (`*x*` or `_x_`; an underscore inside a word stays plain), code (`` `x` ``) and link (`[text](href)`); `content` is the spans' text joined. Lines of one block are joined with a single space. A lone `*` or an unclosed marker stays plain. Blocks follow CommonMark for these constructs; out of scope, and read as paragraph text: tables, raw HTML, images, footnotes, indented code, nested emphasis, backslash escapes, link titles and reference links, hard line breaks, blocks nested inside a quote or list item. Deterministic and pure: it reads only the text."
 ]
 
-type MarkdownBlockKind = "heading" | "paragraph" | "bullet" | "numbered" | "code" | "quote" | "rule"
+type RasmTextParams = Map string string
+type MarkdownBlockKind = "heading" | "paragraph" | "bullet" | "numbered" | "code" | "quote" | "rule" | "action"
 type MarkdownSpanKind = "plain" | "bold" | "italic" | "code" | "link"
 type MarkdownSpan = { kind : MarkdownSpanKind!, text : string!, href : string! }
-type MarkdownBlock = { kind : MarkdownBlockKind!, level : number!, depth : number!, number : number!, language : string!, spans : [MarkdownSpan]!, content : string! }
+type MarkdownBlock = { kind : MarkdownBlockKind!, level : number!, depth : number!, number : number!, language : string!, spans : [MarkdownSpan]!, content : string!, labelKey : MessageKey?, labelParams : RasmTextParams?, href : string? }
 type MarkdownOpen = "none" | "paragraph" | "quote" | "bullet" | "numbered"
 type MarkdownMatch = { start : number!, end : number!, text : string! }
 type MarkdownScan = { blocks : [MarkdownBlock]!, open : MarkdownOpen!, lines : [string]!, depth : number!, number : number!, cols : [number]!, fence : string!, fenceIndent : number!, language : string! }

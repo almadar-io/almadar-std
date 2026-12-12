@@ -3,6 +3,26 @@ app std-learn-stepper [
   locales: [en, ar, sl],
   description: "Generic staged-sequence instrument — the learner moves a Next/Prev cursor across an ordered roster of stages laid out as a timeline: a legend names each category color, the cursor stage rings and grows while past/future stages stay visually distinct by reveal state, the current stage label and description render prominently in a card, a per-category running tally updates live, progress reads stage k of n, and the Prev/Next cursor clamps deliberately at either end with a narrated note rather than silently doing nothing. The category-lens filter dims non-matching stages instead of hiding them, keeping the whole timeline in view. Stage and category vocabulary is entirely config-declared, so the same mechanism serves any ordered-sequence domain (periodization timelines, phase cycles, stellar evolution, and beyond) on a math-canvas. Standalone by default; behind a lab router set matchMode and it renders only when MODE_SELECTED matches."
 ]
+type RasmRect = { x : number!, y : number!, w : number!, h : number! }
+type RasmPlaced = { id : string!, rect : RasmRect!, rotate : number }
+type RasmMaterial = { wgsl : string!, params : [number]!, live : boolean! }
+type RasmCorners = { radius : [number]!, kind : "round" | "bevel" | "notch" | "scoop" }
+type RasmSpring = { stiffness : number!, damping : number! }
+type RasmKeyframe = { at : number!, opacity : number, offsetY : number }
+type RasmAnimation = { durationMs : number!, startMs : number, loop : boolean!, keyframes : [RasmKeyframe]! }
+type RasmReveal = { startMs : number!, perGlyphMs : number!, durationMs : number! }
+type RasmHalo = { color : string!, width : number! }
+type RasmTextParams = Map string string
+type RasmText = { id : string!, key : MessageKey?, text : string?, runs : [RasmTextRun]?, params : RasmTextParams?, x : number!, y : number!, z : number!, align : string!, baseline : string!, color : string?, font : string?, spring : RasmSpring?, width : number?, wrap : boolean?, measure : boolean?, role : string?, level : number?, animation : RasmAnimation?, reveal : RasmReveal?, height : number?, fit : "none" | "shrink"?, minSize : number?, rotate : number?, vertical : boolean?, pivotX : number?, pivotY : number?, halo : RasmHalo? }
+type RasmShadow = { color : string!, blur : number!, offsetX : number, offsetY : number }
+type RasmBackdrop = { blur : number!, tint : string, saturate : number }
+type RasmLook = { fill : string, stroke : string, strokeWidth : number, corners : RasmCorners, shadow : RasmShadow, material : RasmMaterial, textColor : string, font : string, spring : RasmSpring, decor : string, backdrop : RasmBackdrop, on : string, backing : "none" | "halo" | "plate" }
+type RasmTextRun = { from : number!, to : number!, color : string?, weight : number?, italic : boolean?, family : string?, hit : string?, href : string? }
+type RasmMeasureItem = { id : string!, width : number!, height : number!, lines : number! }
+type LearnStepperCtl = { id : string!, o : number!, y : number!, w : number!, h : number!, key : MessageKey?, text : string!, role : string!, dis : boolean!, sel : boolean! }
+type LearnStepperMark = { id : string!, o : number!, color : string!, ring : string!, cur : boolean!, opacity : number! }
+type LearnStepperTextSpec = { id : string!, key : MessageKey?, text : string!, o : number!, y : number!, w : number!, h : number!, al : string!, mid : boolean!, wrap : boolean!, measure : boolean!, role : string!, part : string!, group : string! }
+
 orbital LearnStepperOrbital {
   type LearnStepperShapePoint = {
     x : number!
@@ -103,6 +123,19 @@ orbital LearnStepperOrbital {
     id : string!
     shapes : [LearnStepperShape] = []
     scene : LearnStepperSceneView = { active: false, title: "", stages: [], categories: [], cursorIndex: -1, activeFilter: "all", currentStageLabel: "", currentStageDescription: "", tallyItems: [], visibleThreadNote: "", currentPosition: 0, minPosition: 0, maxPosition: 0 }
+  }
+
+  entity LearnStepperRasmItem [runtime] {
+    id : string!
+    looks : Map string RasmLook @description "The announced look table." = {}
+    rect : RasmRect? @description "The rect RASM_PLACE gave the stepper, null until placed." = null
+    dir : "ltr" | "rtl" @description "The direction the surface announced; rtl mirrors the layout." = "ltr"
+    scene : LearnStepperSceneView = { active: false, title: "", stages: [], categories: [], cursorIndex: -1, activeFilter: "all", currentStageLabel: "", currentStageDescription: "", tallyItems: [], visibleThreadNote: "", currentPosition: 0, minPosition: 0, maxPosition: 0 }
+    heights : Map string number @description "Measured text heights by text id." = {}
+    hover : string @description "The control id the pointer is over, empty for none." = ""
+    armed : string @description "The control id the pointer went down on, empty for none." = ""
+    focus : string @description "The control id that has focus, empty for none." = ""
+    paints : number @description "Counts paints, so each paint in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
   }
 
   trait LearnStepperModel -> @rebindable LearnStepperScene [client] {
@@ -359,6 +392,10 @@ orbital LearnStepperOrbital {
       LearnStepperSim.PREV_PRESSED -> PREV
       LearnStepperSim.FILTER_PICKED -> FILTER_CATEGORY
       LearnStepperSim.RESET_PRESSED -> RESET_STEPPER
+      LearnStepperRasm.NEXT_PRESSED -> NEXT
+      LearnStepperRasm.PREV_PRESSED -> PREV
+      LearnStepperRasm.FILTER_PICKED -> FILTER_CATEGORY
+      LearnStepperRasm.RESET_PRESSED -> RESET_STEPPER
       MODE_SELECTED {
         mode : string
       }
@@ -654,5 +691,352 @@ orbital LearnStepperOrbital {
     }
   }
 
-  page "/learn-stepper" as LearnStepperPage -> LearnStepperModel, LearnStepperSim
+  trait LearnStepperRasm -> LearnStepperRasmItem [client] {
+    @description "The Rasm view of std-learn-stepper: paints the scene LearnStepperModel announces on the Rasm canvas (title, concept line, stage badge, Next, Prev and Reset buttons, stage caption, progress bar, category lens buttons, the timeline with legend, axis, stage markers and the current ring, the stage card, the tally and the lens note) and hands the learner's presses back to the model as the same NEXT_PRESSED, PREV_PRESSED, FILTER_PICKED and RESET_PRESSED events the web view forwards. A press is a pointer down then up on one control, or RASM_ACTIVATE for its id; Next and Prev ignore a press at the end they are disabled at. An inactive scene paints nothing. Mirrored under rtl. Looks (prefix `lookSet`, default learn): learn/button/<idle|hovered|pressed|selected|focused|disabled>, learn/panel/idle, learn/chart/idle, learn/progress/idle and learn/progress/selected (track and fill), learn/title/idle, learn/body/idle and learn/caption/idle, each falling back to text/body/idle or stack/card/idle."
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      RASM_THEME -> ready
+        (set @entity.looks ?looks)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit STEPPER_RASM_PAINT { n: @entity.paints })
+      RASM_DIRECTION -> ready
+        (set @entity.dir ?direction)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit STEPPER_RASM_PAINT { n: @entity.paints })
+      RASM_PLACE -> ready when (array/some ?placed (fn p (= @p.id @config.id)))
+        (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) null @mine.rect)))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit STEPPER_RASM_PAINT { n: @entity.paints })
+      RASM_PLACE -> ready when (not (array/some ?placed (fn p (= @p.id @config.id))))
+      LEARN_STEPPER_SCENE -> ready
+        (set @entity.scene ?scene)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit STEPPER_RASM_PAINT { n: @entity.paints })
+      RASM_MEASURED -> ready when (array/some ?items (fn it (and (str/startsWith @it.id (str/concat @config.id ":t:")) (!= (object/get @entity.heights @it.id -1) @it.height))))
+        (set @entity.heights (array/reduce ?items @entity.heights (fn acc it (if (str/startsWith @it.id (str/concat @config.id ":t:")) (object/set @acc @it.id @it.height) @acc))))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit STEPPER_RASM_PAINT { n: @entity.paints })
+      RASM_MEASURED -> ready when (not (array/some ?items (fn it (and (str/startsWith @it.id (str/concat @config.id ":t:")) (!= (object/get @entity.heights @it.id -1) @it.height)))))
+      RASM_POINTER -> ready when (and (= ?kind "enter") (str/startsWith ?id (str/concat @config.id ":")))
+        (set @entity.hover ?id)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit STEPPER_RASM_PAINT { n: @entity.paints })
+      RASM_POINTER -> ready when (and (and (= ?kind "leave") (str/startsWith ?id (str/concat @config.id ":"))) (= @entity.hover ?id))
+        (set @entity.hover "")
+        (set @entity.armed "")
+        (set @entity.paints (+ @entity.paints 1))
+        (emit STEPPER_RASM_PAINT { n: @entity.paints })
+      RASM_POINTER -> ready when (and (= ?kind "down") (str/startsWith ?id (str/concat @config.id ":")))
+        (set @entity.armed ?id)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit STEPPER_RASM_PAINT { n: @entity.paints })
+      RASM_POINTER -> ready when (and (and (= ?kind "up") (str/startsWith ?id (str/concat @config.id ":"))) (= @entity.armed ?id))
+        (set @entity.armed "")
+        (set @entity.paints (+ @entity.paints 1))
+        (emit STEPPER_RASM_PRESS { ctl: ?id })
+        (emit STEPPER_RASM_PAINT { n: @entity.paints })
+      RASM_POINTER -> ready when (not (and (str/startsWith ?id (str/concat @config.id ":")) (or (or (= ?kind "enter") (= ?kind "down")) (or (and (= ?kind "leave") (= @entity.hover ?id)) (and (= ?kind "up") (= @entity.armed ?id))))))
+      RASM_FOCUS -> ready
+        (set @entity.focus ?id)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit STEPPER_RASM_PAINT { n: @entity.paints })
+      RASM_ACTIVATE -> ready when (str/startsWith ?id (str/concat @config.id ":"))
+        (emit STEPPER_RASM_PRESS { ctl: ?id })
+      RASM_ACTIVATE -> ready when (not (str/startsWith ?id (str/concat @config.id ":")))
+      STEPPER_RASM_PRESS -> ready when (and (and (= ?ctl (str/concat @config.id ":next")) @entity.scene.active) (< @entity.scene.cursorIndex (- (array/len @entity.scene.stages) 1)))
+        (emit NEXT_PRESSED {})
+      STEPPER_RASM_PRESS -> ready when (and (and (= ?ctl (str/concat @config.id ":prev")) @entity.scene.active) (> @entity.scene.cursorIndex -1))
+        (emit PREV_PRESSED {})
+      STEPPER_RASM_PRESS -> ready when (and (= ?ctl (str/concat @config.id ":reset")) @entity.scene.active)
+        (emit RESET_PRESSED {})
+      STEPPER_RASM_PRESS -> ready when (and (= ?ctl (str/concat @config.id ":lens:all")) @entity.scene.active)
+        (emit FILTER_PICKED { category: "all" })
+      STEPPER_RASM_PRESS -> ready when (and (and (str/startsWith ?ctl (str/concat @config.id ":lens:")) @entity.scene.active) (!= (array/nth @entity.scene.categories (default (str/to-int (str/slice ?ctl (str/len (str/concat @config.id ":lens:")))) -1)) null))
+        (emit FILTER_PICKED { category: (object/get (array/nth @entity.scene.categories (default (str/to-int (str/slice ?ctl (str/len (str/concat @config.id ":lens:")))) -1)) category) })
+      STEPPER_RASM_PAINT -> ready
+        (let ((r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 }))
+              (sc @entity.scene))
+          (if (or (<= @r.w 0) (not @sc.active))
+            (do (emit RASM_PAINT { n: ?n, id: @config.id, z: @config.z, nodes: [], texts: [] })
+              (emit RASM_EXTENT { n: ?n, id: @config.id, w: @r.w, h: 0 }))
+            (let ((rtl (= @entity.dir "rtl"))
+                  (ex (+ @r.x @r.w))
+                  (base (default (object/get @entity.looks "text/body/idle" null) {}))
+                  (card (default (object/get @entity.looks "stack/card/idle" null) {}))
+                  (nst (array/len @sc.stages))
+                  (ncat (array/len @sc.categories))
+                  (cur @sc.cursorIndex)
+                  (gap @config.gap)
+                  (pad @config.pad)
+                  (ls @config.lookSet))
+              (let ((pnl (default (object/get @entity.looks (str/concat @ls "/panel/idle") null) @card))
+                    (cht (default (object/get @entity.looks (str/concat @ls "/chart/idle") null) @card))
+                    (trk (default (object/get @entity.looks (str/concat @ls "/progress/idle") null) @card))
+                    (fil (default (object/get @entity.looks (str/concat @ls "/progress/selected") null) @base))
+                    (th (default (object/get @entity.heights (str/concat @config.id ":t:title") null) @config.lineH))
+                    (sh (if (= @config.summary "") 0 (default (object/get @entity.heights (str/concat @config.id ":t:summary") null) @config.lineH)))
+                    (dh (default (object/get @entity.heights (str/concat @config.id ":t:desc") null) @config.lineH))
+                    (nh (if (= @sc.visibleThreadNote null) 0 (if (= @sc.visibleThreadNote "") 0 (default (object/get @entity.heights (str/concat @config.id ":t:note") null) @config.lineH))))
+                    (hdr (math/max (+ @th (if (> @sh 0) (+ 4 @sh) 0)) @config.pillH))
+                    (cols (math/max 1 (math/floor (/ (+ @r.w @config.rowGap) (+ @config.lensW @config.rowGap)))))
+                    (tcols (math/max 1 (math/floor (/ (+ @r.w @config.rowGap) (+ @config.tallyW @config.rowGap)))))
+                    (nlens (+ @ncat 1))
+                    (ntally (array/len @sc.tallyItems)))
+                (let ((yCtl (+ @hdr @gap))
+                      (yBar (+ (+ @hdr @gap) (+ @config.btnH @gap)))
+                      (lrows (math/ceil (/ @nlens @cols)))
+                      (trows (math/ceil (/ @ntally @tcols))))
+                  (let ((yLens (+ @yBar (+ @config.barH @gap)))
+                        (lensH (+ (* @lrows @config.lensH) (* (- @lrows 1) @config.rowGap)))
+                        (tallyH (if (= @ntally 0) 0 (+ (* @trows @config.pillH) (* (- @trows 1) @config.rowGap)))))
+                    (let ((yChart (+ @yLens (+ @lensH @gap)))
+                          (cardH (+ (* 2 @pad) (+ @config.cardTitleH (+ 4 @dh)))))
+                      (let ((yCard (+ @yChart (+ @config.chartH @gap)))
+                            (axisW (- @r.w (+ @config.axisMarginLeft @config.axisMarginRight)))
+                            (axisTop (+ @yChart @config.axisY)))
+                        (let ((yTally (+ @yCard (+ @cardH @gap))))
+                          (let ((yNote (+ @yTally (if (= @tallyH 0) 0 (+ @tallyH @gap))))
+                                (stageText (if (<= @cur -1) "Not started" (if (>= @cur (- @nst 1)) "Complete" (str/concat "Stage " (+ @cur 1) " of " @nst))))
+                                (fixed : [LearnStepperCtl] [{ id: (str/concat @config.id ":next"), o: 0, y: @yCtl, w: @config.btnW, h: @config.btnH, key: @config.nextKey, text: "", role: "button", dis: (>= @cur (- @nst 1)), sel: false },
+                                   { id: (str/concat @config.id ":prev"), o: (+ @config.btnW @gap), y: @yCtl, w: @config.btnW, h: @config.btnH, key: @config.prevKey, text: "", role: "button", dis: (<= @cur -1), sel: false },
+                                   { id: (str/concat @config.id ":reset"), o: (* 2 (+ @config.btnW @gap)), y: @yCtl, w: @config.btnW, h: @config.btnH, key: @config.resetKey, text: "", role: "button", dis: false, sel: false }])
+                                (lens : [LearnStepperCtl] (array/map (array/range @nlens) (fn i
+                                    (let ((c (default (array/nth @sc.categories (math/max 0 (- @i 1))) { category: "", color: "", label: "" }))
+                                          (col (- @i (* @cols (math/floor (/ @i @cols)))))
+                                          (row (math/floor (/ @i @cols))))
+                                      { id: (if (= @i 0) (str/concat @config.id ":lens:all") (str/concat @config.id ":lens:" (- @i 1))), o: (* @col (+ @config.lensW @config.rowGap)), y: (+ @yLens (* @row (+ @config.lensH @config.rowGap))), w: @config.lensW, h: @config.lensH, text: (if (= @i 0) @config.allLabel (default @c.label "")), role: "button", dis: false, sel: (if (= @i 0) (= @sc.activeFilter "all") (= @sc.activeFilter @c.category)) }))))
+                                (ctls : [LearnStepperCtl] (array/concat @fixed @lens))
+                                (marks : [LearnStepperMark] (array/map @sc.stages (fn s
+                                  (let ((cc (array/first (array/filter @sc.categories (fn q (= @q.category @s.category)))))
+                                        (rev (<= @s.position @sc.currentPosition))
+                                        (flt (or (= @sc.activeFilter "all") (= @s.category @sc.activeFilter)))
+                                        (cur2 (= @s.position @sc.currentPosition))
+                                        (frac (default (/ (- @s.position @sc.minPosition) (- @sc.maxPosition @sc.minPosition)) 0)))
+                                    { id: (str/concat @config.id ":mark:" @s.position), o: (+ @config.axisMarginLeft (* @frac @axisW)), color: (if @rev (if (= @cc null) @config.unreachedColor (object/get @cc color)) @config.unreachedColor), ring: (if (= @cc null) @config.unreachedColor (object/get @cc color)), cur: @cur2, opacity: (* (if @rev 0.9 0.35) (if @flt 1 0.25)) })))))
+                            (let ((ctlNodes : [node] (array/map @ctls (fn c
+                                    (let ((st (if @c.dis "disabled" (if (= @entity.armed @c.id) "pressed" (if (= @entity.hover @c.id) "hovered" (if @c.sel "selected" (if (= @entity.focus @c.id) "focused" "idle")))))))
+                                      (let ((lk (default (object/get @entity.looks (str/concat @ls "/button/" @st) null) (default (object/get @entity.looks (str/concat @ls "/button/idle") null) @base))))
+                                        { type: draw-shape, id: @c.id, shape: rect, anchor: "top-left", position: { x: (if @rtl (- @ex (+ @c.o @c.w)) (+ @r.x @c.o)), y: (+ @r.y @c.y), z: @config.z }, width: @c.w, height: @c.h, fill: @lk.fill, backdrop: @lk.backdrop, stroke: @lk.stroke, strokeWidth: @lk.strokeWidth, corners: @lk.corners, shadow: @lk.shadow, material: @lk.material, spring: @lk.spring, hit: true, semantic: { role: @c.role, labelledBy: (str/concat @c.id ":label"), disabled: @c.dis, checked: (if @c.sel true null), focused: (= @entity.focus @c.id) } }))))))
+                              (let ((pillNodes : [node] (array/concat
+                                      [{ type: draw-shape, id: (str/concat @config.id ":badge"), shape: rect, anchor: "top-left", position: { x: (if @rtl @r.x (- @ex @config.pillW)), y: @r.y, z: @config.z }, width: @config.pillW, height: @config.pillH, fill: @pnl.fill, stroke: @pnl.stroke, strokeWidth: @pnl.strokeWidth, corners: @pnl.corners, hit: false }]
+                                      (array/map (array/range @ntally) (fn i
+                                        (let ((col (- @i (* @tcols (math/floor (/ @i @tcols)))))
+                                              (row (math/floor (/ @i @tcols))))
+                                          { type: draw-shape, id: (str/concat @config.id ":tally:" @i), shape: rect, anchor: "top-left", position: { x: (if @rtl (- @ex (+ (* @col (+ @config.tallyW @config.rowGap)) @config.tallyW)) (+ @r.x (* @col (+ @config.tallyW @config.rowGap)))), y: (+ @r.y (+ @yTally (* @row (+ @config.pillH @config.rowGap)))), z: @config.z }, width: @config.tallyW, height: @config.pillH, fill: @pnl.fill, stroke: @pnl.stroke, strokeWidth: @pnl.strokeWidth, corners: @pnl.corners, hit: false }))))))
+                                (let ((chartNodes : [node] (array/concat
+                                        [{ type: draw-shape, id: (str/concat @config.id ":bar"), shape: rect, anchor: "top-left", position: { x: @r.x, y: (+ @r.y @yBar), z: @config.z }, width: @r.w, height: @config.barH, fill: @trk.fill, corners: @trk.corners, hit: false },
+                                         { type: draw-shape, id: (str/concat @config.id ":bar-fill"), shape: rect, anchor: "top-left", position: { x: (if @rtl (- @ex (* @r.w (default (/ (+ @cur 1) @nst) 0))) @r.x), y: (+ @r.y @yBar), z: (+ @config.z 1) }, width: (* @r.w (default (/ (+ @cur 1) @nst) 0)), height: @config.barH, fill: (default @fil.fill @fil.textColor), corners: @trk.corners, hit: false },
+                                         { type: draw-shape, id: (str/concat @config.id ":chart"), shape: rect, anchor: "top-left", position: { x: @r.x, y: (+ @r.y @yChart), z: @config.z }, width: @r.w, height: @config.chartH, fill: @cht.fill, stroke: @cht.stroke, strokeWidth: @cht.strokeWidth, corners: @cht.corners, hit: false },
+                                         { type: draw-shape, id: (str/concat @config.id ":axis"), shape: rect, anchor: "top-left", position: { x: (if @rtl (- @ex (+ @config.axisMarginLeft @axisW)) (+ @r.x @config.axisMarginLeft)), y: (+ @r.y @axisTop), z: (+ @config.z 1) }, width: @axisW, height: 2, fill: (default @cht.stroke (default @cht.textColor "foreground")), hit: false },
+                                         { type: draw-shape, id: (str/concat @config.id ":card"), shape: rect, anchor: "top-left", position: { x: @r.x, y: (+ @r.y @yCard), z: @config.z }, width: @r.w, height: @cardH, fill: @pnl.fill, stroke: @pnl.stroke, strokeWidth: @pnl.strokeWidth, corners: @pnl.corners, shadow: @pnl.shadow, hit: false }]
+                                        (array/map (array/range @ncat) (fn i
+                                          (let ((c (default (array/nth @sc.categories @i) { category: "", color: "", label: "" }))
+                                                (lo (+ @config.axisMarginLeft (* @i (default (/ @axisW @ncat) 0)))))
+                                            { type: draw-shape, id: (str/concat @config.id ":legend-dot:" @i), shape: "ellipse", anchor: "top-left", position: { x: (if @rtl (- @ex @lo) (+ @r.x @lo)), y: (+ @r.y (+ @yChart @config.legendY)), z: (+ @config.z 1) }, radiusX: 5, radiusY: 5, fill: @c.color, opacity: 1, hit: false })))
+                                        (array/flatten (array/map @marks (fn m
+                                          (array/concat
+                                            (if @m.cur [{ type: draw-shape, id: (str/concat @m.id ":ring"), shape: "ellipse", anchor: "top-left", position: { x: (if @rtl (- @ex @m.o) (+ @r.x @m.o)), y: (+ @r.y @axisTop), z: (+ @config.z 2) }, radiusX: (+ @config.markerHighlightRadius 5), radiusY: (+ @config.markerHighlightRadius 5), fill: "", stroke: @m.ring, strokeWidth: 3, opacity: 1, hit: false }] [])
+                                            [{ type: draw-shape, id: @m.id, shape: "ellipse", anchor: "top-left", position: { x: (if @rtl (- @ex @m.o) (+ @r.x @m.o)), y: (+ @r.y @axisTop), z: (+ @config.z 2) }, radiusX: (if @m.cur @config.markerHighlightRadius @config.markerRadius), radiusY: (if @m.cur @config.markerHighlightRadius @config.markerRadius), fill: @m.color, opacity: @m.opacity, hit: false }]))))))
+                                      (specs : [LearnStepperTextSpec] (array/concat
+                                        [{ id: (str/concat @config.id ":t:title"), key: null, text: (default @sc.title ""), o: 0, y: 0, w: (- @r.w (+ @config.pillW @gap)), h: 0, al: "start", mid: false, wrap: true, measure: true, role: "heading", part: "title/idle", group: "title" },
+                                         { id: (str/concat @config.id ":t:summary"), key: null, text: @config.summary, o: 0, y: (+ @th 4), w: (- @r.w (+ @config.pillW @gap)), h: 0, al: "start", mid: false, wrap: true, measure: true, role: "text", part: "caption/idle", group: "caption" },
+                                         { id: (str/concat @config.id ":badge-label"), key: null, text: @stageText, o: (if @rtl 0 (- @r.w @config.pillW)), y: 0, w: @config.pillW, h: @config.pillH, al: "center", mid: true, wrap: false, measure: false, role: "text", part: "caption/idle", group: "caption" },
+                                         { id: (str/concat @config.id ":t:caption"), key: null, text: (str/concat "Stage " (+ @cur 1) " of " @nst), o: (* 3 (+ @config.btnW @gap)), y: @yCtl, w: (math/max 0 (- @r.w (* 3 (+ @config.btnW @gap)))), h: @config.btnH, al: "start", mid: true, wrap: false, measure: false, role: "text", part: "caption/idle", group: "caption" },
+                                         { id: (str/concat @config.id ":t:min"), key: null, text: (str/concat "" @sc.minPosition), o: @config.axisMarginLeft, y: (+ @yChart (+ @config.axisY 14)), w: 60, h: 0, al: "start", mid: false, wrap: false, measure: false, role: "text", part: "caption/idle", group: "caption" },
+                                         { id: (str/concat @config.id ":t:max"), key: null, text: (str/concat "" @sc.maxPosition), o: (- @r.w @config.axisMarginRight), y: (+ @yChart (+ @config.axisY 14)), w: 60, h: 0, al: "end", mid: false, wrap: false, measure: false, role: "text", part: "caption/idle", group: "caption" },
+                                         { id: (str/concat @config.id ":t:card-title"), key: null, text: (if (!= @sc.currentStageLabel "") (default @sc.currentStageLabel "Not Started") "Not Started"), o: @pad, y: (+ @yCard @pad), w: (- @r.w (* 2 @pad)), h: 0, al: "start", mid: false, wrap: false, measure: false, role: "heading", part: "title/idle", group: "title" },
+                                         { id: (str/concat @config.id ":t:desc"), key: null, text: (default @sc.currentStageDescription ""), o: @pad, y: (+ @yCard (+ @pad (+ @config.cardTitleH 4))), w: (- @r.w (* 2 @pad)), h: 0, al: "start", mid: false, wrap: true, measure: true, role: "text", part: "body/idle", group: "body" },
+                                         { id: (str/concat @config.id ":t:note"), key: null, text: (default @sc.visibleThreadNote ""), o: 0, y: @yNote, w: @r.w, h: 0, al: "start", mid: false, wrap: true, measure: true, role: "text", part: "caption/idle", group: "caption" }]
+                                        (array/map @ctls (fn c
+                                          (let ((st (if @c.dis "disabled" (if (= @entity.armed @c.id) "pressed" (if (= @entity.hover @c.id) "hovered" (if @c.sel "selected" (if (= @entity.focus @c.id) "focused" "idle")))))))
+                                            { id: (str/concat @c.id ":label"), key: @c.key, text: @c.text, o: @c.o, y: @c.y, w: @c.w, h: @c.h, al: "center", mid: true, wrap: false, measure: false, role: "text", part: (str/concat "button/" @st), group: "button" })))
+                                        (array/map (array/range @ncat) (fn i
+                                          (let ((c (default (array/nth @sc.categories @i) { category: "", color: "", label: "" }))
+                                                (lo (+ @config.axisMarginLeft (* @i (default (/ @axisW @ncat) 0)))))
+                                            { id: (str/concat @config.id ":t:legend:" @i), key: null, text: (default @c.label ""), o: (+ @lo 12), y: (+ @yChart (- @config.legendY 8)), w: 120, h: 0, al: "start", mid: false, wrap: false, measure: false, role: "text", part: "caption/idle", group: "caption" })))
+                                        (array/map (array/range @ntally) (fn i
+                                          (let ((t (default (array/nth @sc.tallyItems @i) { label: "", count: 0 }))
+                                                (col (- @i (* @tcols (math/floor (/ @i @tcols)))))
+                                                (row (math/floor (/ @i @tcols))))
+                                            { id: (str/concat @config.id ":t:tally:" @i), key: null, text: (str/concat @t.label ": " @t.count), o: (* @col (+ @config.tallyW @config.rowGap)), y: (+ @yTally (* @row (+ @config.pillH @config.rowGap))), w: @config.tallyW, h: @config.pillH, al: "center", mid: true, wrap: false, measure: false, role: "text", part: "caption/idle", group: "caption" })))))
+                                      (texts : [RasmText] (array/map (array/filter @specs (fn q (or (!= @q.text "") (!= @q.key null)))) (fn s
+                                        (let ((lk (default (object/get @entity.looks (str/concat @ls "/" @s.part) null) (default (object/get @entity.looks (str/concat @ls "/" @s.group "/idle") null) @base))))
+                                          { id: @s.id, key: @s.key, text: (if (= @s.key null) @s.text null), x: (if (= @s.al "center") (if @rtl (- @ex (+ @s.o (/ @s.w 2))) (+ @r.x (+ @s.o (/ @s.w 2)))) (if (= @s.al "end") (if @rtl (- @ex @s.o) (+ @r.x @s.o)) (if @rtl (- @ex @s.o) (+ @r.x @s.o)))), y: (+ @r.y (if @s.mid (+ @s.y (/ @s.h 2)) @s.y)), z: (+ @config.z 3), align: (if (= @s.al "center") "center" (if (= @s.al "end") (if @rtl "left" "right") (if @rtl "right" "left"))), baseline: (if @s.mid "middle" "top"), width: @s.w, wrap: @s.wrap, measure: @s.measure, color: @lk.textColor, font: @lk.font, spring: @lk.spring, role: @s.role, level: (if (= @s.role "heading") 4 null) })))))
+                                  (do (emit RASM_PAINT { n: ?n, id: @config.id, z: @config.z, nodes: (array/concat @pillNodes (array/concat @chartNodes @ctlNodes)), texts: @texts })
+                                    (emit RASM_EXTENT { n: ?n, id: @config.id, w: @r.w, h: (+ @yNote @nh) })))))))))))))))
+    }
+
+    emits {
+      STEPPER_RASM_PAINT -> internal {
+        n : number!
+      }
+        @description "Repaint from the stored scene, rect, looks and measured heights."
+        @tier "internal"
+      STEPPER_RASM_PRESS -> internal {
+        ctl : string!
+      }
+        @description "A control was released after its own pointer down, or activated by assistive technology; carries its hit id."
+        @tier "internal"
+      RASM_PAINT -> external {
+        n : number!
+        id : string!
+        z : number!
+        nodes : [node]!
+        texts : [RasmText]!
+      }
+        @description "The stepper as backing, chart and control nodes with hit regions and literal text entries; the surface paints them."
+        @tier "primary"
+      RASM_EXTENT -> external {
+        n : number!
+        id : string!
+        w : number!
+        h : number!
+      }
+        @description "The total height of the laid-out stepper after each layout; a parent stack sizes this atom by it."
+        @tier "primary"
+      NEXT_PRESSED -> external {
+      }
+        @description "Next was pressed; the model advances the cursor."
+        @tier "presentation"
+      PREV_PRESSED -> external {
+      }
+        @description "Previous was pressed; the model steps the cursor back."
+        @tier "presentation"
+      FILTER_PICKED -> external {
+        category : string
+      }
+        @description "A category lens was picked; the model applies it."
+        @tier "presentation"
+      RESET_PRESSED -> external {
+      }
+        @description "Reset was pressed; the model clears the cursor and lens."
+        @tier "presentation"
+    }
+
+    listens {
+      LearnStepperModel.LEARN_STEPPER_SCENE -> LEARN_STEPPER_SCENE
+      LEARN_STEPPER_SCENE {
+        scene : LearnStepperSceneView!
+      }
+        @description "The scene to paint; an inactive scene paints nothing."
+        @tier "presentation"
+      RASM_THEME { name : string!  looks : Map string RasmLook! }
+        @description "Store the looks and repaint."
+      RASM_DIRECTION { direction : "ltr" | "rtl"! }
+        @description "The surface's reading direction: rtl mirrors the layout."
+      RASM_PLACE { placed : [RasmPlaced]!  n : number }
+        @description "Take this atom's rect when it is placed and repaint."
+      RASM_MEASURED { items : [RasmMeasureItem]! }
+        @description "Store the measured heights of the wrapping texts and lay out again."
+      RASM_POINTER { kind : "down" | "up" | "enter" | "leave" | "move"!  id : string!  x : number!  y : number! }
+        @description "Hover, press and release on a control's hit region <id>:<control>; a release after its own down presses it."
+      RASM_FOCUS { id : string! }
+        @description "Focus moved; the control with that id is painted focused."
+      RASM_ACTIVATE { id : string! }
+        @description "An assistive-technology or keyboard activate on a control presses it."
+    }
+
+    config {
+      id : string = "stepper"
+        @label "Id"
+        @description "The stepper's id: its RASM_PLACE key, measure ids and the prefix of its control ids."
+        @tier "presentation"
+      lookSet : string = "learn"
+        @label "Look set"
+        @description "The look prefix: <lookSet>/button/<state>, panel, chart, progress, title, body and caption."
+        @tier "presentation"
+      z : number = 0
+        @label "Z"
+        @description "Paint order on the surface."
+        @tier "presentation"
+      summary : string = ""
+        @label "Concept"
+        @description "One line under the title saying what the learner is looking at. Empty shows no line."
+        @tier "presentation"
+      allLabel : string = "All"
+        @label "All Filter Label"
+        @tier "presentation"
+      nextKey : MessageKey = "next"
+        @label "Next label"
+        @tier "presentation"
+      prevKey : MessageKey = "prev"
+        @label "Prev label"
+        @tier "presentation"
+      resetKey : MessageKey = "reset"
+        @label "Reset label"
+        @tier "presentation"
+      gap : number = 12
+        @label "Gap"
+        @description "The px between sections and between buttons."
+        @tier "presentation"
+      rowGap : number = 8
+        @label "Row gap"
+        @description "The px between lens buttons and between tally pills."
+        @tier "presentation"
+      pad : number = 16
+        @label "Card padding"
+        @tier "presentation"
+      lineH : number = 24
+        @label "Line height"
+        @description "The height in px a wrapping text takes until the canvas has measured it."
+        @tier "presentation"
+      btnW : number = 96
+        @label "Button width"
+        @tier "presentation"
+      btnH : number = 40
+        @label "Button height"
+        @tier "presentation"
+      lensW : number = 96
+        @label "Lens button width"
+        @tier "presentation"
+      lensH : number = 32
+        @label "Lens button height"
+        @tier "presentation"
+      pillW : number = 120
+        @label "Badge width"
+        @tier "presentation"
+      tallyW : number = 120
+        @label "Tally pill width"
+        @tier "presentation"
+      pillH : number = 28
+        @label "Pill height"
+        @tier "presentation"
+      barH : number = 8
+        @label "Progress bar height"
+        @tier "presentation"
+      cardTitleH : number = 24
+        @label "Card title height"
+        @tier "presentation"
+      chartH : number = 120
+        @label "Timeline height"
+        @tier "presentation"
+      axisY : number = 70
+        @label "Axis Y"
+        @description "The axis's distance in px from the top of the timeline."
+        @tier "presentation"
+      legendY : number = 22
+        @label "Legend Y"
+        @description "The legend dots' distance in px from the top of the timeline."
+        @tier "presentation"
+      axisMarginLeft : number = 40
+        @label "Axis Left Margin"
+        @tier "presentation"
+      axisMarginRight : number = 40
+        @label "Axis Right Margin"
+        @tier "presentation"
+      markerRadius : number = 8
+        @label "Marker Radius"
+        @tier "presentation"
+      markerHighlightRadius : number = 14
+        @label "Marker Highlight Radius"
+        @tier "presentation"
+      unreachedColor : string = "muted"
+        @label "Unreached Marker Color"
+        @tier "presentation"
+    }
+  }
+
+  page "/learn-stepper" as LearnStepperPage -> LearnStepperModel, LearnStepperSim, LearnStepperRasm
 }
