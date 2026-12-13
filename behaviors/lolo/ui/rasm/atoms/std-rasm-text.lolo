@@ -69,6 +69,7 @@ orbital RasmTextOrbital {
         (emit TEXT_PAINT { n: @entity.paints })
       RASM_TEXT_KEY -> ready when (= ?id @config.id)
         (set @entity.key ?key)
+        (set @entity.value (default ?n @entity.value))
         (set @entity.paints (+ @entity.paints 1))
         (emit TEXT_PAINT { n: @entity.paints })
       RASM_TEXT_KEY -> ready when (!= ?id @config.id)
@@ -132,7 +133,7 @@ orbital RasmTextOrbital {
       RASM_THEME { name : string!  looks : Map string RasmLook! }
         @description "Store the looks and repaint."
       RASM_TEXT_KEY { id : string!  key : MessageKey!  n : number }
-        @description "Show this catalog key in place of the configured text when the id is this text's, and repaint. `n` is a sender's count, so a key that comes back in one dispatch is a distinct delivery (EXEC-QUEUE-4)."
+        @description "Show this catalog key in place of the configured text when the id is this text's, and repaint. `n` fills the param placeholder (a wave, a level) and is the sender's count, so a key that comes back in one dispatch is a distinct delivery (EXEC-QUEUE-4)."
       RASM_TEXT_SET { id : string!  text : string  key : MessageKey  params : RasmTextParams }
         @description "Paint this literal text in place of the key for this id, wrapped and measured like key text, and repaint (the measure is announced again so a parent stack re-lays out); an empty text returns to painting the key. For the program's own data: a concept name, a lesson sentence. A `key` wins over the text: the paragraph paints that catalog key, translated by the surface in the reader's locale, with `params` filling its placeholders (none clears them)."
       RASM_TEXT_VALUE { id : string!  value : number! }

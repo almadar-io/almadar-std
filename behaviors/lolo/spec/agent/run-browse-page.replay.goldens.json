@@ -1,0 +1,33 @@
+{
+  "atom": "agent/atoms/std-agent-trace.lolo",
+  "trait": "AgentRunBrowse",
+  "note": "The run list's pager: a page change sets the page it shows and fetches that page of runs; a new run sends it back to the first page.",
+  "cases": [
+    {
+      "id": "a page change sets the page and fetches the runs",
+      "entity": { "id": "v", "page": 1 },
+      "steps": [
+        {
+          "from": "browsing",
+          "event": "REFETCH_PAGE",
+          "identity": { "id": "u1", "role": "member" },
+          "payload": { "page": 3 },
+          "expect": { "fired": true, "state": "browsing", "entity": { "page": 3 }, "effects": [{ "type": "fetch", "arg0": "AgentRun" }] }
+        }
+      ]
+    },
+    {
+      "id": "control: a new run brings the list back to its first page",
+      "entity": { "id": "v", "page": 3 },
+      "steps": [
+        {
+          "from": "browsing",
+          "event": "RUN_RECORDED",
+          "identity": { "id": "u1", "role": "member" },
+          "payload": {},
+          "expect": { "fired": true, "entity": { "page": 1 }, "effects": [{ "type": "fetch", "arg0": "AgentRun" }] }
+        }
+      ]
+    }
+  ]
+}
