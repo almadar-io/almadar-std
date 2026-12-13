@@ -208,7 +208,7 @@ orbital FleetCliOrbital {
         (let ((t (array/find @config.targets (fn x (= @x.name @entity.target)))))
           (let ((dir (default (object/get (default @t {}) "releasesDir") ""))
                 (c (default (object/get (default (object/get (default @t {}) "runtime") {}) "context") "")))
-            (let ((releases (array/map (array/filter @payload.value.entries (fn e (= @e.kind "dir"))) (fn e (let ((r : FleetCliRelease { app: @e.name, path: (str/concat (if (str/startsWith @dir "/") @dir (str/concat @entity.cwd "/" @dir)) "/apps/" @e.name "/current/app.orb") })) @r)))))
+            (let ((releases (array/map (array/filter @payload.value.entries (fn e (and (= @e.kind "dir") (not (array/some @entity.apps (fn a (and (= @a.name @e.name) (or (= (array/len @entity.only) 0) (array/includes @entity.only @a.name)) (or (= @a.deployTo null) (array/includes (default @a.deployTo []) @entity.target))))))))) (fn e (let ((r : FleetCliRelease { app: @e.name, path: (str/concat (if (str/startsWith @dir "/") @dir (str/concat @entity.cwd "/" @dir)) "/apps/" @e.name "/current/app.orb") })) @r)))))
               (if (= (array/len @releases) 0)
                 (emit FLEET_SECRET_NEXT { left: (array/len @entity.secretsLeft) })
                 (do

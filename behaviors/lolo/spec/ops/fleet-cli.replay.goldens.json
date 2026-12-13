@@ -6098,6 +6098,228 @@
      }
     }
    ]
+  },
+  {
+   "id": "--runtime --only shop checks no release of shop: the same call redeploys shop, so its stale live release is judged by its new build, and with nothing else live the runtime goes ahead",
+   "config": {
+    "apps": [
+     {
+      "name": "shop",
+      "program": "p/shop.lolo",
+      "site": "",
+      "staticDir": "",
+      "env": {},
+      "firestoreDatabase": ""
+     },
+     {
+      "name": "blog",
+      "program": "p/blog.lolo",
+      "site": "",
+      "staticDir": "",
+      "env": {},
+      "firestoreDatabase": ""
+     }
+    ],
+    "targets": [
+     {
+      "name": "local",
+      "env": {},
+      "indexes": false,
+      "releasesDir": "srv",
+      "runtime": {
+       "steps": [
+        "date +%Y"
+       ],
+       "context": "/w/ctx",
+       "stack": "/w/stack"
+      }
+     }
+    ],
+    "defaultTarget": "local"
+   },
+   "steps": [
+    {
+     "event": "FLEET_RELEASES_LISTED",
+     "from": "ready",
+     "entity": {
+      "id": "c",
+      "busy": true,
+      "target": "local",
+      "only": [
+       "shop"
+      ],
+      "apps": [
+       {
+        "name": "shop",
+        "program": "p/shop.lolo",
+        "site": "",
+        "staticDir": "",
+        "env": {},
+        "firestoreDatabase": ""
+       },
+       {
+        "name": "blog",
+        "program": "p/blog.lolo",
+        "site": "",
+        "staticDir": "",
+        "env": {},
+        "firestoreDatabase": ""
+       }
+      ],
+      "withRuntime": true,
+      "cwd": "/w",
+      "secretsLeft": [],
+      "deploy": {
+       "target": "local",
+       "contextDir": "/w/ctx",
+       "stackDir": "/w/stack",
+       "tag": "2026",
+       "env": {}
+      }
+     },
+     "payload": {
+      "value": {
+       "entries": [
+        {
+         "name": "shop",
+         "kind": "dir"
+        }
+       ]
+      },
+      "key": "releases"
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "FLEET_SECRET_NEXT",
+        "payload": {
+         "left": 0
+        }
+       }
+      ],
+      "neverEmits": [
+       "FLEET_ANSWERED",
+       "FLEET_OPENER_UNREAD"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: --runtime --only shop still checks the live release of blog, which this call does not redeploy",
+   "config": {
+    "apps": [
+     {
+      "name": "shop",
+      "program": "p/shop.lolo",
+      "site": "",
+      "staticDir": "",
+      "env": {},
+      "firestoreDatabase": ""
+     },
+     {
+      "name": "blog",
+      "program": "p/blog.lolo",
+      "site": "",
+      "staticDir": "",
+      "env": {},
+      "firestoreDatabase": ""
+     }
+    ],
+    "targets": [
+     {
+      "name": "local",
+      "env": {},
+      "indexes": false,
+      "releasesDir": "srv",
+      "runtime": {
+       "steps": [
+        "date +%Y"
+       ],
+       "context": "/w/ctx",
+       "stack": "/w/stack"
+      }
+     }
+    ],
+    "defaultTarget": "local"
+   },
+   "steps": [
+    {
+     "event": "FLEET_RELEASES_LISTED",
+     "from": "ready",
+     "entity": {
+      "id": "c",
+      "busy": true,
+      "target": "local",
+      "only": [
+       "shop"
+      ],
+      "apps": [
+       {
+        "name": "shop",
+        "program": "p/shop.lolo",
+        "site": "",
+        "staticDir": "",
+        "env": {},
+        "firestoreDatabase": ""
+       },
+       {
+        "name": "blog",
+        "program": "p/blog.lolo",
+        "site": "",
+        "staticDir": "",
+        "env": {},
+        "firestoreDatabase": ""
+       }
+      ],
+      "withRuntime": true,
+      "cwd": "/w",
+      "secretsLeft": [],
+      "deploy": {
+       "target": "local",
+       "contextDir": "/w/ctx",
+       "stackDir": "/w/stack",
+       "tag": "2026",
+       "env": {}
+      }
+     },
+     "payload": {
+      "value": {
+       "entries": [
+        {
+         "name": "shop",
+         "kind": "dir"
+        },
+        {
+         "name": "blog",
+         "kind": "dir"
+        }
+       ]
+      },
+      "key": "releases"
+     },
+     "expect": {
+      "emits": [
+       {
+        "event": "FLEET_OPENER_UNREAD",
+        "payload": {
+         "key": "opener"
+        }
+       },
+       {
+        "event": "FLEET_ANSWERED",
+        "payload": {
+         "status": 500
+        }
+       }
+      ],
+      "neverEmits": [
+       "FLEET_SECRET_NEXT",
+       "FLEET_RUNTIME_DEPLOY"
+      ]
+     }
+    }
+   ]
   }
  ]
 }
