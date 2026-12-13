@@ -15,13 +15,15 @@ orbital ApiKeyVerifierOrbital {
 
   entity ApiKeyRecord [persistent: api_keys] {
     @read server "Looked up by the program's own traits to resolve a presented key before any viewer exists; no viewer reads the key rows."
-    @create none "The API key store writes its records as the program, server side; no viewer creates them."
+    @create server "The API key store writes its records as the program, server side; no viewer creates them."
+    @update none "No viewer changes a key: every field below is written only by the program's own steps, such as a revoke."
+    @delete false
     id : string! @description "The key's scrypt hash: what a presented bearer is looked up by."
-    lastFour : string @description "The key's last four characters." = ""
-    label : string @description "A name the owner gave the key." = ""
-    owner : string @description "Who the key acts as." = ""
-    revoked : boolean @description "Whether the key has been revoked and no longer works." = false
-    expiresAt : instant @description "When the key stops working; absent means never."
+    lastFour : string @update server "Written only by the program's own steps." @description "The key's last four characters." = ""
+    label : string @update server "Written only by the program's own steps." @description "A name the owner gave the key." = ""
+    owner : string @update server "Written only by the program's own steps." @description "Who the key acts as." = ""
+    revoked : boolean @update server "Written only by the program's own steps." @description "Whether the key has been revoked and no longer works." = false
+    expiresAt : instant @update server "Written only by the program's own steps." @description "When the key stops working; absent means never."
   }
 
   trait ApiKeyVerifier -> ApiKeyCheck {

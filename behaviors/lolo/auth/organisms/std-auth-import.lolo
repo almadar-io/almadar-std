@@ -20,19 +20,19 @@ orbital AuthImportOrbital {
 
   entity AuthAccount [persistent: auth_accounts] {
     @read server "Accounts are read by the issuer's own traits, server side, to sign a person in; no visitor lists them."
-    @create none "The import writes accounts as the program, server side."
+    @create server "The import writes accounts as the program, server side."
     @update none "The import writes accounts as the program, server side."
     @delete none "No visitor deletes an account."
     id : string! @description "The account id, the Firebase localId."
-    email : string @description "The person's email, lower-cased." = ""
-    emailVerified : boolean @description "Whether the email is proven." = false
-    name : string @description "The person's display name." = ""
-    picture : string @description "The person's picture URL." = ""
-    googleSub : string @description "The Google account's sub; empty when the account has no Google provider." = ""
-    passwordHash : string @description "Always empty on import; the Firebase hash is never imported." = ""
-    passwordSalt : string @description "Always empty on import; the issuer draws a fresh salt when the person sets a password." = ""
-    passwordResetRequired : boolean @description "True for an account that had a Firebase password." = false
-    createdAt : instant @description "When the account was imported."
+    email : string @update server "Written only by the issuer's and the import's own program steps." @description "The person's email, lower-cased." = ""
+    emailVerified : boolean @update server "Written only by the issuer's and the import's own program steps." @description "Whether the email is proven." = false
+    name : string @update server "Written only by the issuer's and the import's own program steps." @description "The person's display name." = ""
+    picture : string @update server "Written only by the issuer's and the import's own program steps." @description "The person's picture URL." = ""
+    googleSub : string @update server "Written only by the issuer's and the import's own program steps." @description "The Google account's sub; empty when the account has no Google provider." = ""
+    passwordHash : string @update server "Written only by the issuer's and the import's own program steps." @description "Always empty on import; the Firebase hash is never imported." = ""
+    passwordSalt : string @update server "Written only by the issuer's and the import's own program steps." @description "Always empty on import; the issuer draws a fresh salt when the person sets a password." = ""
+    passwordResetRequired : boolean @update server "Written only by the issuer's and the import's own program steps." @description "True for an account that had a Firebase password." = false
+    createdAt : instant @update server "Written only by the issuer's and the import's own program steps." @description "When the account was imported."
   }
 
   trait AuthImport -> ImportRun {

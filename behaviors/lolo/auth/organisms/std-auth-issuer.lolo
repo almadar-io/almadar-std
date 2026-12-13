@@ -54,26 +54,26 @@ orbital AuthIssuerOrbital {
 
   entity AuthAccount [persistent: auth_accounts] {
     @read server "Accounts are read by the issuer's own traits, server side, to sign a person in; no visitor lists them."
-    @create none "The issuer writes accounts as the program, server side, after it has verified who is signing in."
+    @create server "The issuer writes accounts as the program, server side, after it has verified who is signing in."
     @update none "The issuer writes accounts as the program, server side."
     @delete none "No visitor deletes an account."
     @index { fields: ["email"] }
     @index { fields: ["googleSub"] }
     id : string! @description "The account id, the uid every app sees as the token subject; an imported Firebase account keeps its Firebase localId."
-    email : string @description "The person's email, lower-cased." = ""
-    emailVerified : boolean @description "Whether the email is proven: by Google, by an email link or by a set-password link." = false
-    name : string @description "The person's display name." = ""
-    picture : string @description "The person's picture URL." = ""
-    googleSub : string @description "The Google account's sub; empty when the account has not signed in with Google." = ""
-    passwordHash : string @description "The scrypt hash of the password; empty when the account has no password." = ""
-    passwordSalt : string @description "The account's own random salt, mixed into the password before scrypt; empty when the account has no password." = ""
-    passwordResetRequired : boolean @description "An imported account whose Firebase password was not imported: its next password sign-in mails a set-password link." = false
-    createdAt : instant @description "When the account was created."
+    email : string @update server "Written only by the issuer's and the import's own program steps." @description "The person's email, lower-cased." = ""
+    emailVerified : boolean @update server "Written only by the issuer's and the import's own program steps." @description "Whether the email is proven: by Google, by an email link or by a set-password link." = false
+    name : string @update server "Written only by the issuer's and the import's own program steps." @description "The person's display name." = ""
+    picture : string @update server "Written only by the issuer's and the import's own program steps." @description "The person's picture URL." = ""
+    googleSub : string @update server "Written only by the issuer's and the import's own program steps." @description "The Google account's sub; empty when the account has not signed in with Google." = ""
+    passwordHash : string @update server "Written only by the issuer's and the import's own program steps." @description "The scrypt hash of the password; empty when the account has no password." = ""
+    passwordSalt : string @update server "Written only by the issuer's and the import's own program steps." @description "The account's own random salt, mixed into the password before scrypt; empty when the account has no password." = ""
+    passwordResetRequired : boolean @update server "Written only by the issuer's and the import's own program steps." @description "An imported account whose Firebase password was not imported: its next password sign-in mails a set-password link." = false
+    createdAt : instant @update server "Written only by the issuer's and the import's own program steps." @description "When the account was created."
   }
 
   entity AuthCode [persistent: auth_codes] {
     @read server "A code is found only by the hash of the code, on the server."
-    @create none "Only the issuer's own mint trait writes codes."
+    @create server "Only the issuer's own mint trait writes codes."
     @update none "Only the issuer's own trait writes codes, addressed by the hash of a code only its holder has."
     @delete none "Only the issuer's own trait spends a code."
     id : string! @description "SHA-256 (hex) of the code."
@@ -89,7 +89,7 @@ orbital AuthIssuerOrbital {
 
   entity AuthRefresh [persistent: auth_refresh] {
     @read server "A refresh token is found only by the hash of the token, on the server."
-    @create none "Only the issuer's own mint trait writes refresh tokens."
+    @create server "Only the issuer's own mint trait writes refresh tokens."
     @update none "Only the issuer's own trait writes refresh tokens, addressed by the hash of a token only its holder has."
     @delete none "Only the issuer's own trait spends a refresh token."
     id : string! @description "SHA-256 (hex) of the refresh token."
