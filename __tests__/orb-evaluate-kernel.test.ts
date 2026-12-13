@@ -47,19 +47,19 @@ describe('UI factory event defaults lower without duplicate dispatches', () => {
   }
 
   it('uses one default press and release event while retaining optional callback names', () => {
-    const button = defaults('../behaviors/lolo/ui/game/atoms/ui-control-button.lolo');
+    const button = defaults('../behaviors/lolo/ui/game/hud/atoms/ui-control-button.lolo');
     expect([button.onPress, button.pressEvent]).toEqual(['', 'PRESS']);
     expect([button.onRelease, button.releaseEvent]).toEqual(['', 'RELEASE']);
   });
 
   it('uses one default action and direction event while retaining optional callback names', () => {
-    const grid = defaults('../behaviors/lolo/ui/game/atoms/ui-control-grid.lolo');
+    const grid = defaults('../behaviors/lolo/ui/game/hud/atoms/ui-control-grid.lolo');
     expect([grid.onAction, grid.actionEvent]).toEqual(['', 'ACTION']);
     expect([grid.onDirection, grid.directionEvent]).toEqual(['', 'DIRECTION']);
   });
 
   it('keeps intentionally distinct choice callback and declarative events', () => {
-    const choice = defaults('../behaviors/lolo/ui/game/atoms/ui-choice-button.lolo');
+    const choice = defaults('../behaviors/lolo/ui/game/hud/atoms/ui-choice-button.lolo');
     expect([choice.onClick, choice.action]).toEqual(['CLICK', 'ACTION']);
   });
 });

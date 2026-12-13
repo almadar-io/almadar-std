@@ -597,7 +597,7 @@ orbital MapInteractionOrbital {
               (fn a g { x0: (math/min @a.x0 @g.x), y0: (math/min @a.y0 @g.y), x1: (math/max @a.x1 (+ @g.x @g.w)), y1: (math/max @a.y1 (+ @g.y @g.h)) })))
             (bw (math/max 1 (- @b.x1 @b.x0)))
             (bh (math/max 1 (- @b.y1 @b.y0)))
-            (z (math/clamp (math/min (/ (- @entity.width (* 2 @config.fitPadding)) @bw) (/ (- @entity.height (* 2 @config.fitPadding)) @bh)) @config.zoomMin @config.zoomMax))
+            (z (math/clamp (math/min (/ (- @entity.width (* 2 @config.fitPadding)) @bw) (/ (- @entity.height (* 2 @config.fitPadding)) @bh)) @config.zoomMin (math/min @config.zoomMax @config.fitZoomMax)))
           )
           (set @entity.viewport { x: (- (/ (+ @b.x0 @b.x1) 2) (default (/ (/ @entity.width 2) @z) 0)), y: (- (/ (+ @b.y0 @b.y1) 2) (default (/ (/ @entity.height 2) @z) 0)), zoom: @z }))
         (emit MAP_DIRTY {})
@@ -826,6 +826,10 @@ orbital MapInteractionOrbital {
         @tier "presentation"
       zoomMax : number = 4
         @label "Zoom maximum"
+        @tier "presentation"
+      fitZoomMax : number = 4
+        @label "Fit zoom maximum"
+        @description "The most a fit magnifies: a small map is fitted at this zoom at most, centred, instead of filling the view."
         @tier "presentation"
       zoomStep : number = 1.2
         @label "Zoom step"

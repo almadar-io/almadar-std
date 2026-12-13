@@ -1,0 +1,184 @@
+app std-rasm-scene [
+  version: "0.1.0",
+  description: "std-rasm-scene — a 3D scene drawn on the Rasm canvas with no meshes: an orbiting camera projects declared objects into the placed rect each paint. A sphere is one rect shaded by a lit-sphere material (lit from the scene's point light, or glowing when its glow is above 0), an arrow and every trail are SVG paths through the projected points, a label is text beside its point, and an optional ground grid shows the x-y plane. Objects paint far to near, so nearer spheres cover farther ones. RASM_SCENE replaces the objects and trails for its id; dragging on the rect turns the camera (azimuth and elevation). Coordinates are scene units with z up.",
+  locales: [en, ar, sl]
+]
+
+type RasmRect = { x : number!, y : number!, w : number!, h : number! }
+type RasmPlaced = { id : string!, rect : RasmRect!, rotate : number }
+type RasmText = { id : string!, key : MessageKey!, x : number!, y : number!, z : number!, align : string!, baseline : string!, color : string? }
+type RasmScenePoint = { x : number!, y : number!, z : number! }
+type RasmSceneObject = { id : string!, kind : "sphere" | "arrow" | "label"!, x : number!, y : number!, z : number!, r : number, tone : string!, glow : number, tx : number, ty : number, tz : number, label : string }
+type RasmSceneTrail = { id : string!, tone : string!, points : [RasmScenePoint]! }
+
+orbital RasmSceneOrbital {
+  entity RasmSceneRun [runtime] {
+    id : string!
+    rect : RasmRect? @description "The rect RASM_PLACE gave this scene, null until placed." = null
+    objects : [RasmSceneObject] @description "The objects the last RASM_SCENE carried." = []
+    trails : [RasmSceneTrail] @description "The trails the last RASM_SCENE carried." = []
+    azimuth : number @description "The camera's turn about the z axis, in radians." = 0
+    elevation : number @description "The camera's height angle above the x-y plane, in radians." = 0
+    lastX : number @description "The pointer x at the last drag step." = 0
+    lastY : number @description "The pointer y at the last drag step." = 0
+    paints : number @description "Counts paints, so each paint in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
+  }
+
+  trait RasmScene -> RasmSceneRun [client] {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+        (set @entity.azimuth @config.azimuth)
+        (set @entity.elevation @config.elevation)
+      RASM_PLACE -> ready when (array/some ?placed (fn p (= @p.id @config.id)))
+        (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) null @mine.rect)))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit SCENE_PAINT { n: @entity.paints })
+      RASM_PLACE -> ready when (not (array/some ?placed (fn p (= @p.id @config.id))))
+      RASM_SCENE -> ready when (= ?id @config.id)
+        (set @entity.objects ?objects)
+        (set @entity.trails ?trails)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit SCENE_PAINT { n: @entity.paints })
+      RASM_SCENE -> ready when (!= ?id @config.id)
+      RASM_POINTER -> dragging when (and (= ?id @config.id) (= ?kind "down"))
+        (set @entity.lastX ?x)
+        (set @entity.lastY ?y)
+      RASM_POINTER -> ready when (not (and (= ?id @config.id) (= ?kind "down")))
+      SCENE_PAINT -> ready
+        (when (!= @entity.rect null)
+          (emit RASM_PAINT { id: @config.id, z: @config.z, texts: [], nodes: (let ((r @entity.rect) (ca (math/cos @entity.azimuth)) (sa (math/sin @entity.azimuth)) (ce (math/cos @entity.elevation)) (se (math/sin @entity.elevation)) (fp (/ (/ @r.h 2) (math/tan (/ (* @config.fov 0.0174533) 2)))) (cx (+ @r.x (/ @r.w 2))) (cy (+ @r.y (/ @r.h 2))) (dist @config.distance))
+            (let ((array/concat [{ type: draw-shape, id: (str/concat @config.id ":o:" @o.id), shape: rect, anchor: "top-left", position: { x: (- @p.x (* @rad @halo)), y: (- @p.y (* @rad @halo)), z: @zi }, width: (* 2 (* @rad @halo)), height: (* 2 (* @rad @halo)), fill: @o.tone, material: { wgsl: @config.sphereWgsl, params: [(/ @lx @ln), (/ @ly @ln), @glow, (/ 1 @halo), 0, 0, 0, 0], live: false }, hit: false }]
+                          (if (= (default @o.label "") "") [] [{ type: draw-text, id: (str/concat @config.id ":l:" @o.id), text: (default @o.label ""), anchor: "top-left", position: { x: (+ (+ @p.x @rad) 6), y: (- @p.y @rad), z: (+ @zi 0.005) }, align: "left", baseline: "bottom", color: @config.labelTone, font: @config.labelFont, wrap: false, hit: false }]))))
+                    (if (= @o.kind "arrow")
+                      (let ((q (let ((pp { x: (default @o.tx @o.x), y: (default @o.ty @o.y), z: (default @o.tz @o.z) })) (let ((x1 (- (* @pp.x @ca) (* @pp.y @sa))) (y1 (+ (* @pp.x @sa) (* @pp.y @ca)))) (let ((dep (math/max 0.1 (- (+ @dist (* @y1 @ce)) (* @pp.z @se))))) (let ((s (/ @fp @dep))) { x: (+ @cx (* @x1 @s)), y: (- @cy (* (+ (* @y1 @se) (* @pp.z @ce)) @s)), d: @dep, s: @s }))))))
+                        (let ((dx (- @q.x @p.x)) (dy (- @q.y @p.y)))
+                          (let ((len (math/max 0.0001 (math/sqrt (+ (* @dx @dx) (* @dy @dy))))) (hd (math/min 9 (* 0.35 (math/sqrt (+ (* @dx @dx) (* @dy @dy)))))))
+                            (let ((ux (/ @dx @len)) (uy (/ @dy @len)))
+                              [{ type: draw-shape, id: (str/concat @config.id ":a:" @o.id), shape: path, anchor: "top-left", position: { x: 0, y: 0, z: @zi }, d: (str/concat "M " @p.x " " @p.y " L " @q.x " " @q.y " M " (- (- @q.x (* @ux @hd)) (* @uy (* @hd 0.5))) " " (+ (- @q.y (* @uy @hd)) (* @ux (* @hd 0.5))) " L " @q.x " " @q.y " L " (+ (- @q.x (* @ux @hd)) (* @uy (* @hd 0.5))) " " (- (- @q.y (* @uy @hd)) (* @ux (* @hd 0.5)))), stroke: @o.tone, strokeWidth: 2, hit: false }]))))
+                      [{ type: draw-text, id: (str/concat @config.id ":l:" @o.id), text: (default @o.label ""), anchor: "top-left", position: { x: @p.x, y: @p.y, z: @zi }, align: "center", baseline: "middle", color: (if (= @o.tone "") @config.labelTone @o.tone), font: @config.labelFont, wrap: false, hit: false }])))))))))
+                  (array/concat (array/concat (array/concat @back @grid) @trails) @items)))))) }))
+    }
+
+    state dragging {
+      RASM_POINTER -> dragging when (= ?kind "move")
+        (set @entity.azimuth (- @entity.azimuth (* (- ?x @entity.lastX) @config.dragRate)))
+        (set @entity.elevation (math/max -1.45 (math/min 1.45 (+ @entity.elevation (* (- ?y @entity.lastY) @config.dragRate)))))
+        (set @entity.lastX ?x)
+        (set @entity.lastY ?y)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit SCENE_PAINT { n: @entity.paints })
+      RASM_POINTER -> ready when (or (= ?kind "up") (= ?kind "leave"))
+      RASM_POINTER -> dragging when (not (or (= ?kind "move") (or (= ?kind "up") (= ?kind "leave"))))
+      RASM_PLACE -> dragging when (array/some ?placed (fn p (= @p.id @config.id)))
+        (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) null @mine.rect)))
+      RASM_PLACE -> dragging when (not (array/some ?placed (fn p (= @p.id @config.id))))
+      RASM_SCENE -> dragging when (= ?id @config.id)
+        (set @entity.objects ?objects)
+        (set @entity.trails ?trails)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit SCENE_PAINT { n: @entity.paints })
+      RASM_SCENE -> dragging when (!= ?id @config.id)
+      SCENE_PAINT -> ready
+        (emit SCENE_PAINT { n: @entity.paints })
+    }
+
+    emits {
+      SCENE_PAINT -> internal {
+        n : number!
+      }
+        @description "Repaint from the stored rect, camera, objects and trails."
+        @tier "internal"
+      RASM_PAINT -> external {
+        id : string!
+        z : number!
+        nodes : [node]!
+        texts : [RasmText]!
+      }
+        @description "The scene: its backing rect, the ground grid, the trails, then every object far to near."
+        @tier "primary"
+    }
+
+    listens {
+      RASM_PLACE { placed : [RasmPlaced]! }
+        @description "Take this scene's rect when it is placed."
+        @tier "domain"
+      RASM_SCENE { id : string!  objects : [RasmSceneObject]!  trails : [RasmSceneTrail]! }
+        @description "Replace the objects and trails of the scene with this id and repaint."
+        @tier "domain"
+      RASM_POINTER { kind : "down" | "up" | "enter" | "leave" | "move"!  id : string!  x : number!  y : number! }
+        @description "A press on the scene starts a drag; each move turns the camera; release ends it."
+        @tier "domain"
+    }
+
+    config {
+      id : string = "scene"
+        @label "Id"
+        @description "The scene's RASM_PLACE key, paint id and RASM_SCENE id."
+        @tier "presentation"
+      z : number = 0
+        @label "Z"
+        @description "Paint order on the surface; the scene's own layers sit just above it."
+        @tier "presentation"
+      fill : string = "background"
+        @label "Fill"
+        @description "The backing rect's colour: a palette name or a colour the canvas theme resolves."
+        @tier "presentation"
+      radius : number = 12
+        @label "Corner radius"
+        @description "The backing rect's corner radius in pixels."
+        @tier "presentation"
+      azimuth : number = 0.6
+        @label "Azimuth"
+        @description "The camera's starting turn about the z axis, in radians."
+        @tier "presentation"
+      elevation : number = 0.45
+        @label "Elevation"
+        @description "The camera's starting height angle above the x-y plane, in radians."
+        @tier "presentation"
+      distance : number = 22
+        @label "Distance"
+        @description "The camera's distance from the origin, in scene units."
+        @tier "presentation"
+      fov : number = 50
+        @label "Field of view"
+        @description "The vertical field of view in degrees."
+        @tier "presentation"
+      dragRate : number = 0.01
+        @label "Drag rate"
+        @description "Radians the camera turns per pixel of drag."
+        @tier "presentation"
+      light : RasmScenePoint = { x: 0, y: 0, z: 0 }
+        @label "Light"
+        @description "The point light every non-glowing sphere is lit from."
+        @tier "presentation"
+      gridHalf : number = 8
+        @label "Grid half-size"
+        @description "Grid lines each side of the origin on the x-y plane; 0 draws no grid."
+        @tier "presentation"
+      gridStep : number = 1
+        @label "Grid step"
+        @description "Scene units between grid lines."
+        @tier "presentation"
+      gridTone : string = "border"
+        @label "Grid colour"
+        @description "The grid's stroke colour: a palette name or a colour."
+        @tier "presentation"
+      labelTone : string = "foreground"
+        @label "Label colour"
+        @description "The colour of object labels with no tone of their own."
+        @tier "presentation"
+      labelFont : string = "600 12px display"
+        @label "Label font"
+        @description "The font of object labels."
+        @tier "presentation"
+      sphereWgsl : string = "fn shade(px: Pixel) -> vec4<f32> {\n  let k = max(px.a.w, 0.05);\n  let p = (px.uv - vec2<f32>(0.5, 0.5)) * 2.0 / k;\n  let d = length(p);\n  let base = px.color.rgb;\n  let edge = 2.0 / max(px.size.x * k * 0.5, 1.0);\n  if (d > 1.0) {\n    let halo = px.a.z * exp(-(d - 1.0) * 3.0) * (1.0 - smoothstep(1.0 / k - 0.05, 1.0 / k, d));\n    return vec4<f32>(base * 1.2 + vec3<f32>(0.15, 0.15, 0.15), clamp(halo, 0.0, 1.0) * 0.55);\n  }\n  let n = vec3<f32>(p.x, -p.y, sqrt(max(1.0 - d * d, 0.0)));\n  let l = normalize(vec3<f32>(px.a.x, px.a.y, 0.7));\n  let diff = max(dot(n, l), 0.0);\n  let spec = pow(max(dot(reflect(-l, n), vec3<f32>(0.0, 0.0, 1.0)), 0.0), 24.0);\n  let lit = base * (0.16 + 0.84 * diff) + vec3<f32>(spec * 0.35);\n  let hot = base * (1.05 + 0.25 * n.z) + vec3<f32>(0.2, 0.18, 0.1) * n.z;\n  let c = mix(lit, hot, clamp(px.a.z, 0.0, 1.0));\n  return vec4<f32>(c, 1.0 - smoothstep(1.0 - edge, 1.0, d));\n}\n"
+        @label "Sphere material"
+        @description "The WGSL every sphere is shaded with: params 0-1 the light direction on screen, 2 the glow, 3 the sphere's share of its rect."
+        @tier "domain"
+    }
+  }
+
+  page boot as RasmSceneStart -> RasmScene
+}

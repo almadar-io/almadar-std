@@ -1,0 +1,380 @@
+app stage-crew-flat [
+  locales: [en, ar, sl],
+  version: "1.0.0",
+  description: "2D multi-unit crew-management board FRAME: composes hero-nav (unit-by-id move authority, no combat) + fx-particles onto one shared GameState with a canvas-2d render and select/deselect/move intent. Games consume this molecule and supply only theme/assets/units/tiles via config."
+  egress: ["https://almadar-public.fsn1.your-objectstorage.com"]
+]
+uses NotFound from "std/behaviors/std-not-found"
+orbital CrewBoard2DOrbital {
+  uses Nav from "std/behaviors/std-hero-nav"
+  uses Particles from "std/behaviors/std-fx-particles"
+  uses AnimTick from "std/behaviors/std-anim-tick"
+  uses Pack from "std/behaviors/std-asset-pack"
+
+  type Asset = {
+    url : asset
+    atlas : asset
+    sprite : string
+    role : string
+    category : string
+    animations : [string]
+    style : string
+    dimension : string
+    aspect : string
+    name : string
+    thumbnailUrl : string
+  }
+  type Unit = {
+    id : string!
+    position : { x : number!  y : number! }!
+    x : number
+    y : number
+    z : number
+    team : string
+    health : number!
+    maxHealth : number!
+    unitType : string
+    name : string
+    modelUrl : Asset
+    assetKey : string
+  }
+  type Tile = {
+    id : string
+    x : number!
+    y : number!
+    z : number
+    terrain : string
+    passable : boolean
+    terrainSprite : Asset
+    assetKey : string
+  }
+  type Fx = {
+    id : string!
+    type : string!
+    x : number!
+    z : number
+    y : number
+    message : string
+    ttl : number!
+    maxTtl : number
+    bornAt : instant
+    space : string
+    effect : string
+    color : string
+    size : number
+    vx : number
+    vy : number
+    vz : number
+    particleCount : number
+  }
+  type FxPreset = {
+    type : string!
+    color : string
+    color2 : string
+    size : number
+    shape : string
+    count : number
+    glow : number
+    gravity : number!
+    vx : number!
+    vy : number!
+    vz : number!
+    space : string
+    effect : string
+    particleCount : number
+  }
+  type ValidMove = { x : number!  z : number! }
+  type Feature = {
+    id : string
+    x : number!
+    y : number!
+    z : number
+    type : string
+    assetUrl : Asset
+    assetKey : string
+    color : string
+    elevation : number
+  }
+  type AssetManifest = {
+    terrains : Map string Asset!
+    units : Map string Asset!
+    features : Map string Asset!
+    effects : Map string Asset!
+    ui : Map string Asset!
+  }
+
+  entity GameState [runtime, shared] {
+    id : string!
+    units : [Unit] = [
+      { id: "c1", position: { x: 1, y: 1 }, x: 1, y: 1, z: 0, team: "player", health: 10, maxHealth: 10, unitType: "crew", name: "Crew", modelUrl: {}, assetKey: "unit-art/soldier" }
+    ]
+    tiles : [Tile] = [
+      { id: "t-0-0", x: 0, y: 0, z: 0, terrain: "grass", passable: true, terrainSprite: {}, assetKey: "tile-art/grass" },
+      { id: "t-0-1", x: 0, y: 1, z: 0, terrain: "grass", passable: true, terrainSprite: {}, assetKey: "tile-art/grass" },
+      { id: "t-1-0", x: 1, y: 0, z: 0, terrain: "grass", passable: true, terrainSprite: {}, assetKey: "tile-art/grass" },
+      { id: "t-1-1", x: 1, y: 1, z: 0, terrain: "grass", passable: true, terrainSprite: {}, assetKey: "tile-art/grass" }
+    ]
+    movesLeft : number = 0
+    fx : [Fx] = []
+    selectedUnitId : string = ""
+    validMoves : [ValidMove] = []
+    phase : string = "idle"
+    oxygen : number = 100
+    crewCount : number = 3
+    animCounter : number = 0
+    frameName : string = ""
+    animUnitId : string = ""
+    animState : string = "idle"
+    animTicksLeft : number = 0
+    assetByKey : Map string Asset = {}
+    assetManifest : Map string Map string Asset = { terrains: {}, units: {}, features: {}, effects: {}, ui: {} }
+    assetPackStatus : string = "idle"
+    assetPackMissing : [string] = []
+    assetPackCursor : number = 0
+  }
+
+  trait CrewAuthority = Nav.traits.HeroNav -> GameState {
+    config {
+      running: true
+      gridWidth: 7
+      gridHeight: 7
+      moveBudget: 999999
+      units: [ { id: "c1", position: { x: 1, y: 1 }, x: 1, y: 1, z: 0, team: "player", health: 10, maxHealth: 10, unitType: "crew", name: "Crew", modelUrl: {}, assetKey: "unit-art/soldier" } ]
+      tiles: [
+        { id: "t-0-0", x: 0, y: 0, z: 0, terrain: "grass", passable: true, terrainSprite: {}, assetKey: "tile-art/grass" },
+        { id: "t-0-1", x: 0, y: 1, z: 0, terrain: "grass", passable: true, terrainSprite: {}, assetKey: "tile-art/grass" },
+        { id: "t-1-0", x: 1, y: 0, z: 0, terrain: "grass", passable: true, terrainSprite: {}, assetKey: "tile-art/grass" },
+        { id: "t-1-1", x: 1, y: 1, z: 0, terrain: "grass", passable: true, terrainSprite: {}, assetKey: "tile-art/grass" }
+      ]
+    }
+
+    listens {
+      MOVE { unitId : string, x : number, y : number }
+      WANDER { tick : number }
+      RESTART { id : string }
+      CrewIntent.MOVE -> MOVE
+    }
+  }
+
+  trait FxDecay = Particles.traits.FxParticles -> GameState {
+    config { running: true }
+  }
+
+  trait AnimClock = AnimTick.traits.AnimTick -> GameState {
+    config { frames: [] }
+  }
+
+  trait AssetPack = Pack.traits.AssetPackLoader -> GameState {
+    config {
+      assetPack: "kflow/std-board-demo"
+      transport: "http"
+      packPath: "/shared/std-board-demo/assets.json"
+      groups: ["tile-art", "unit-art"]
+      expectedKeys: ["tile-art/grass", "unit-art/soldier"]
+    }
+  }
+  trait AssetPackFetch = Pack.traits.AssetPackFetch {
+    listens {
+      AssetPack.PACK_HTTP_SEND -> HTTP_SEND
+    }
+  }
+
+  trait CrewIntent -> GameState [client] {
+    initial: playing
+
+    state playing {
+      INIT -> playing
+        (set @entity.selectedUnitId "")
+        (set @entity.validMoves [])
+        (set @entity.phase "idle")
+        (set @entity.oxygen @config.oxygen)
+        (set @entity.crewCount @config.crewCount)
+        (render-ui main {
+          type: game-shell
+          backgroundAsset: (if (!= @config.backgroundAssetKey "") (object/get @entity.assetByKey @config.backgroundAssetKey) @config.backgroundAsset)
+          hudBackgroundAsset: (if (!= @config.hudBackgroundAssetKey "") (object/get @entity.assetByKey @config.hudBackgroundAssetKey) @config.hudBackgroundAsset)
+          hud: { type: stack, direction: horizontal, gap: md, justify: between, children: [ { type: game-hud, stats: [ { label: "Crew", value: @entity.crewCount, iconUrl: (if (!= @config.crewIconKey "") (object/get @entity.assetByKey @config.crewIconKey) @config.crewIcon) }, { label: "Oxygen", value: @entity.oxygen, iconUrl: (if (!= @config.oxygenIconKey "") (object/get @entity.assetByKey @config.oxygenIconKey) @config.oxygenIcon) } ] }, { type: stack, direction: horizontal, gap: xs, align: center, children: [ { type: typography, variant: caption, content: "Status" }, { type: badge, label: @entity.phase, variant: (if (== @entity.phase "movement") "info" "neutral") } ] }, { type: timer-display, value: @entity.oxygen, label: "O2" }, { type: button, action: CANCEL, label: "Cancel", iconAsset: (if (!= @config.cancelIconKey "") (object/get @entity.assetByKey @config.cancelIconKey) @config.cancelIcon), variant: secondary } ] }
+          children: [ { type: canvas, camera: { zoom: (math/min 1 (default (/ 5 (+ 1 (math/max (default (array/max @entity.tiles "x") 0) (default (array/max @entity.tiles "y") 0)))) 1)), pos: { x: (/ (+ (default (array/min @entity.tiles "x") 0) (default (array/max @entity.tiles "x") 0)) 2), y: (/ (+ (default (array/min @entity.tiles "y") 0) (default (array/max @entity.tiles "y") 0)) 2) } }, projection: @config.projection, showMinimap: @config.showMinimap, tileClickEvent: TILE_CLICK, unitClickEvent: UNIT_CLICK, children: [
+            { type: draw-shape-layer, items: (array/map @entity.tiles (fn t { type: draw-shape, shape: "cell", position: { x: (object/get @t x), y: (object/get @t y) }, fill: "#5c94fc", stroke: "rgba(255,255,255,0.35)", strokeWidth: 1 })) }
+            { type: draw-sprite-layer, items: (array/map @entity.tiles (fn t { type: draw-sprite, position: { x: (object/get @t x), y: (object/get @t y) }, asset: (if (validate/required (object/get (default (object/get @t terrainSprite) {}) url)) (object/get @t terrainSprite) (if (and (validate/required (object/get @t assetKey)) (object/has @entity.assetByKey (object/get @t assetKey))) (default (object/get @entity.assetByKey (default (object/get @t assetKey) "")) {}) (object/get (object/merge (object/get @config.assetManifest terrains {}) (default (object/get @entity.assetManifest terrains {}) {})) (default (object/get @t terrain) "")))), anchor: "center", width: 1, height: 1 })) }
+            { type: draw-sprite-layer, items: (array/map @config.features (fn f { type: draw-sprite, position: { x: (object/get @f x), y: (object/get @f y) }, asset: (if (validate/required (object/get (default (object/get @f assetUrl) {}) url)) (object/get @f assetUrl) (if (validate/required (object/get @f assetKey)) (default (object/get @entity.assetByKey (default (object/get @f assetKey) "")) {}) (object/get (object/merge (object/get @config.assetManifest features {}) (default (object/get @entity.assetManifest features {}) {})) (default (object/get @f type) "")))), anchor: "ground", width: 1, height: 1 })) }
+            { type: draw-shape-layer, items: (array/map @entity.validMoves (fn m { type: draw-shape, shape: "cell", position: { x: (object/get @m x), y: (object/get @m z) }, fill: "rgba(74,222,128,0.4)" })) }
+            { type: draw-shape-layer, items: (array/map (array/filter @entity.units (fn u (== (object/get @u id) @entity.selectedUnitId))) (fn u { type: draw-shape, shape: "ellipse", position: (object/get @u position), radiusX: 0.5, radiusY: 0.2, stroke: "rgba(0,200,255,0.8)", strokeWidth: 3 })) }
+            { type: draw-sprite-layer, items: (array/filter (array/map @entity.units (fn u (let ((unitAsset : Asset (default (as (if (validate/required (object/get (default (object/get @u modelUrl) {}) url)) (object/get @u modelUrl) (if (validate/required (object/get @u assetKey)) (default (object/get @entity.assetByKey (default (object/get @u assetKey) "")) {}) (object/get (object/merge (object/get @config.assetManifest units {}) (default (object/get @entity.assetManifest units {}) {})) (default (object/get @u unitType) "")))) Asset) {})) (unitUrl : string (default (object/get (default @unitAsset {}) url) "")) (unitAnim (if (== (object/get @u id) @entity.animUnitId) @entity.animState "idle"))) { type: draw-sprite, position: (object/get @u position), asset: (if (and (!= @unitUrl "") (str/includes @unitUrl ".svg")) (object/merge (default @unitAsset {}) { url: (let ((svgBase : string (default (array/nth (str/split @unitUrl ".svg") 0) ""))) (str/concat @svgBase (str/concat "." (str/concat @unitAnim (str/concat "-" (str/concat (if (== @unitAnim "walk") (% @entity.animCounter 2) (if (== @unitAnim "idle") (% (math/floor (/ @entity.animCounter 3)) 4) 0))) ".svg"))))) }) @unitAsset), id: (object/get @u id), anchor: "ground", width: 0.5, height: 0.5 }))) (fn s (validate/required (object/get (default (object/get @s asset) {}) url)))) }
+            { type: draw-shape-layer, items: (array/map @entity.units (fn u { type: draw-shape, shape: "rect", position: (object/get @u position), anchor: "ground", offsetX: -0.25, offsetY: -0.6, width: 0.5, height: 0.12, fill: "rgba(0,0,0,0.6)" })) }
+            { type: draw-shape-layer, items: (array/map @entity.units (fn u { type: draw-shape, shape: "rect", position: (object/get @u position), anchor: "ground", offsetX: -0.25, offsetY: -0.6, width: (* 0.5 (default (/ (object/get @u health) (object/get @u maxHealth)) 0)), height: 0.12, fill: "#22c55e" })) }
+            { type: draw-text-layer, items: (array/map @entity.units (fn u { type: draw-text, text: (object/get @u name), position: (object/get @u position), offsetY: -0.85, color: "#ffffff" })) }
+            { type: draw-fx-layer, items: @entity.fx, tickMs: 500, presets: @config.fxPresets, sprites: (object/merge (object/get @config.assetManifest effects {}) (default (object/get @entity.assetManifest effects {}) {})) }
+            { type: draw-sprite-layer, items: (array/map (array/filter (array/flatten (array/map @entity.units (fn u (array/flatten (array/map [ ["idle", 4], ["walk", 2], ["attack", 1], ["hit", 1], ["death", 1] ] (fn st (array/map (array/range 0 (array/nth @st 1)) (fn i (let ((mu : string (default (object/get (default (object/get @u modelUrl) {}) url) ""))) (if (and (!= @mu "") (str/includes @mu ".svg")) (str/concat (default (array/nth (str/split @mu ".svg") 0) "") (str/concat "." (str/concat (array/nth @st 0) (str/concat "-" (str/concat @i ".svg"))))) "")))))))))) (fn w (!= @w ""))) (fn warmUrl { type: draw-sprite, position: { x: 0, y: 0 }, asset: { url: @warmUrl }, opacity: 0, width: 0.5, height: 0.5 })) }
+          ] } ]
+        })
+
+      UNIT_CLICK -> playing when (and (== @entity.selectedUnitId ?unitId) (and (!= (array/find @entity.units (fn u (== @u.id ?unitId))) null) (== (object/get (array/find @entity.units (fn u (== @u.id ?unitId))) team) "player")))
+        (set @entity.phase "idle")
+        (set @entity.selectedUnitId "")
+        (set @entity.validMoves [])
+
+      UNIT_CLICK -> playing when (and (!= (array/find @entity.units (fn u (== @u.id ?unitId))) null) (== (object/get (array/find @entity.units (fn u (== @u.id ?unitId))) team) "player"))
+        (set @entity.selectedUnitId ?unitId)
+        (set @entity.validMoves (array/map (array/filter @entity.tiles (fn t (and (grid/in-bounds { x: (object/get @t x), y: (object/get @t y) } @config.gridWidth @config.gridHeight) (and (== (object/get @t passable) true) (and (<= (grid/manhattan-distance (object/get (array/find @entity.units (fn u (== @u.id ?unitId))) position) { x: (object/get @t x), y: (object/get @t y) }) @config.movementRange) (== (array/len (array/filter @entity.units (fn u (and (== (object/get (object/get @u position) x) (object/get @t x)) (== (object/get (object/get @u position) y) (object/get @t y)))))) 0)))))) (fn t { x: (object/get @t x), z: (object/get @t y) })))
+        (set @entity.phase "movement")
+
+      TILE_CLICK -> playing when (and (!= (array/find @entity.units (fn u (== @u.id @entity.selectedUnitId))) null) (and (!= (array/find @entity.tiles (fn t (and (== (object/get @t x) ?x) (== (object/get @t y) ?y)))) null) (and (!= @entity.selectedUnitId "") (and (grid/in-bounds { x: ?x, y: ?y } @config.gridWidth @config.gridHeight) (and (<= (grid/manhattan-distance (object/get (array/find @entity.units (fn u (== @u.id @entity.selectedUnitId))) position) { x: ?x, y: ?y }) @config.movementRange) (and (== (array/len (array/filter @entity.units (fn u (and (== (object/get (object/get @u position) x) ?x) (== (object/get (object/get @u position) y) ?y))))) 0) (== (object/get (array/find @entity.tiles (fn t (and (== (object/get @t x) ?x) (== (object/get @t y) ?y)))) passable) true)))))))
+        (emit MOVE { unitId: @entity.selectedUnitId, x: ?x, y: ?y })
+        (set @entity.selectedUnitId "")
+        (set @entity.validMoves [])
+        (set @entity.phase "idle")
+
+      MOVE -> playing
+        (set @entity.animUnitId ?unitId)
+        (set @entity.animState "walk")
+        (set @entity.animTicksLeft 6)
+
+      CANCEL -> playing when (!= @entity.selectedUnitId "")
+        (set @entity.selectedUnitId "")
+        (set @entity.validMoves [])
+        (set @entity.phase "idle")
+    }
+
+    ticks {
+      renderTick every 100ms
+        (set @entity.animTicksLeft (if (> @entity.animTicksLeft 0) (- @entity.animTicksLeft 1) 0))
+        (set @entity.animState (if (== @entity.animTicksLeft 0) "idle" @entity.animState))
+        (set @entity.animUnitId (if (== @entity.animTicksLeft 0) "" @entity.animUnitId))
+        (render-ui main {
+          type: game-shell
+          backgroundAsset: (if (!= @config.backgroundAssetKey "") (object/get @entity.assetByKey @config.backgroundAssetKey) @config.backgroundAsset)
+          hudBackgroundAsset: (if (!= @config.hudBackgroundAssetKey "") (object/get @entity.assetByKey @config.hudBackgroundAssetKey) @config.hudBackgroundAsset)
+          hud: { type: stack, direction: horizontal, gap: md, justify: between, children: [ { type: game-hud, stats: [ { label: "Crew", value: @entity.crewCount, iconUrl: (if (!= @config.crewIconKey "") (object/get @entity.assetByKey @config.crewIconKey) @config.crewIcon) }, { label: "Oxygen", value: @entity.oxygen, iconUrl: (if (!= @config.oxygenIconKey "") (object/get @entity.assetByKey @config.oxygenIconKey) @config.oxygenIcon) } ] }, { type: stack, direction: horizontal, gap: xs, align: center, children: [ { type: typography, variant: caption, content: "Status" }, { type: badge, label: @entity.phase, variant: (if (== @entity.phase "movement") "info" "neutral") } ] }, { type: timer-display, value: @entity.oxygen, label: "O2" }, { type: button, action: CANCEL, label: "Cancel", iconAsset: (if (!= @config.cancelIconKey "") (object/get @entity.assetByKey @config.cancelIconKey) @config.cancelIcon), variant: secondary } ] }
+          children: [ { type: canvas, camera: { zoom: (math/min 1 (default (/ 5 (+ 1 (math/max (default (array/max @entity.tiles "x") 0) (default (array/max @entity.tiles "y") 0)))) 1)), pos: { x: (/ (+ (default (array/min @entity.tiles "x") 0) (default (array/max @entity.tiles "x") 0)) 2), y: (/ (+ (default (array/min @entity.tiles "y") 0) (default (array/max @entity.tiles "y") 0)) 2) } }, projection: @config.projection, showMinimap: @config.showMinimap, tileClickEvent: TILE_CLICK, unitClickEvent: UNIT_CLICK, children: [
+            { type: draw-shape-layer, items: (array/map @entity.tiles (fn t { type: draw-shape, shape: "cell", position: { x: (object/get @t x), y: (object/get @t y) }, fill: "#5c94fc", stroke: "rgba(255,255,255,0.35)", strokeWidth: 1 })) }
+            { type: draw-sprite-layer, items: (array/map @entity.tiles (fn t { type: draw-sprite, position: { x: (object/get @t x), y: (object/get @t y) }, asset: (if (validate/required (object/get (default (object/get @t terrainSprite) {}) url)) (object/get @t terrainSprite) (if (and (validate/required (object/get @t assetKey)) (object/has @entity.assetByKey (object/get @t assetKey))) (default (object/get @entity.assetByKey (default (object/get @t assetKey) "")) {}) (object/get (object/merge (object/get @config.assetManifest terrains {}) (default (object/get @entity.assetManifest terrains {}) {})) (default (object/get @t terrain) "")))), anchor: "center", width: 1, height: 1 })) }
+            { type: draw-sprite-layer, items: (array/map @config.features (fn f { type: draw-sprite, position: { x: (object/get @f x), y: (object/get @f y) }, asset: (if (validate/required (object/get (default (object/get @f assetUrl) {}) url)) (object/get @f assetUrl) (if (validate/required (object/get @f assetKey)) (default (object/get @entity.assetByKey (default (object/get @f assetKey) "")) {}) (object/get (object/merge (object/get @config.assetManifest features {}) (default (object/get @entity.assetManifest features {}) {})) (default (object/get @f type) "")))), anchor: "ground", width: 1, height: 1 })) }
+            { type: draw-shape-layer, items: (array/map @entity.validMoves (fn m { type: draw-shape, shape: "cell", position: { x: (object/get @m x), y: (object/get @m z) }, fill: "rgba(74,222,128,0.4)" })) }
+            { type: draw-shape-layer, items: (array/map (array/filter @entity.units (fn u (== (object/get @u id) @entity.selectedUnitId))) (fn u { type: draw-shape, shape: "ellipse", position: (object/get @u position), radiusX: 0.5, radiusY: 0.2, stroke: "rgba(0,200,255,0.8)", strokeWidth: 3 })) }
+            { type: draw-sprite-layer, items: (array/filter (array/map @entity.units (fn u (let ((unitAsset : Asset (default (as (if (validate/required (object/get (default (object/get @u modelUrl) {}) url)) (object/get @u modelUrl) (if (validate/required (object/get @u assetKey)) (default (object/get @entity.assetByKey (default (object/get @u assetKey) "")) {}) (object/get (object/merge (object/get @config.assetManifest units {}) (default (object/get @entity.assetManifest units {}) {})) (default (object/get @u unitType) "")))) Asset) {})) (unitUrl : string (default (object/get (default @unitAsset {}) url) "")) (unitAnim (if (== (object/get @u id) @entity.animUnitId) @entity.animState "idle"))) { type: draw-sprite, position: (object/get @u position), asset: (if (and (!= @unitUrl "") (str/includes @unitUrl ".svg")) (object/merge (default @unitAsset {}) { url: (let ((svgBase : string (default (array/nth (str/split @unitUrl ".svg") 0) ""))) (str/concat @svgBase (str/concat "." (str/concat @unitAnim (str/concat "-" (str/concat (if (== @unitAnim "walk") (% @entity.animCounter 2) (if (== @unitAnim "idle") (% (math/floor (/ @entity.animCounter 3)) 4) 0))) ".svg"))))) }) @unitAsset), id: (object/get @u id), anchor: "ground", width: 0.5, height: 0.5 }))) (fn s (validate/required (object/get (default (object/get @s asset) {}) url)))) }
+            { type: draw-shape-layer, items: (array/map @entity.units (fn u { type: draw-shape, shape: "rect", position: (object/get @u position), anchor: "ground", offsetX: -0.25, offsetY: -0.6, width: 0.5, height: 0.12, fill: "rgba(0,0,0,0.6)" })) }
+            { type: draw-shape-layer, items: (array/map @entity.units (fn u { type: draw-shape, shape: "rect", position: (object/get @u position), anchor: "ground", offsetX: -0.25, offsetY: -0.6, width: (* 0.5 (default (/ (object/get @u health) (object/get @u maxHealth)) 0)), height: 0.12, fill: "#22c55e" })) }
+            { type: draw-text-layer, items: (array/map @entity.units (fn u { type: draw-text, text: (object/get @u name), position: (object/get @u position), offsetY: -0.85, color: "#ffffff" })) }
+            { type: draw-fx-layer, items: @entity.fx, tickMs: 500, presets: @config.fxPresets, sprites: (object/merge (object/get @config.assetManifest effects {}) (default (object/get @entity.assetManifest effects {}) {})) }
+            { type: draw-sprite-layer, items: (array/map (array/filter (array/flatten (array/map @entity.units (fn u (array/flatten (array/map [ ["idle", 4], ["walk", 2], ["attack", 1], ["hit", 1], ["death", 1] ] (fn st (array/map (array/range 0 (array/nth @st 1)) (fn i (let ((mu : string (default (object/get (default (object/get @u modelUrl) {}) url) ""))) (if (and (!= @mu "") (str/includes @mu ".svg")) (str/concat (default (array/nth (str/split @mu ".svg") 0) "") (str/concat "." (str/concat (array/nth @st 0) (str/concat "-" (str/concat @i ".svg"))))) "")))))))))) (fn w (!= @w ""))) (fn warmUrl { type: draw-sprite, position: { x: 0, y: 0 }, asset: { url: @warmUrl }, opacity: 0, width: 0.5, height: 0.5 })) }
+          ] } ]
+        })
+    }
+
+    emits {
+      MOVE -> external {
+        unitId : string!
+        x : number!
+        y : number!
+      }
+        @description "Crew move intent applied by the hero-nav authority"
+        @tier "domain"
+      TILE_CLICK -> external {
+        x : number!
+        y : number!
+      }
+        @description "Emits UI:{tileClickEvent} with { x, y } on tile click"
+        @tier "domain"
+      UNIT_CLICK -> external {
+        unitId : string!
+      }
+        @description "Emits UI:{unitClickEvent} with { unitId } on unit click"
+        @tier "domain"
+      CANCEL -> external {
+        id : string
+      }
+        @description "Emits UI:{cancelEvent} with {} on cancel"
+        @tier "domain"
+    }
+
+    config {
+      gridWidth : number = 7
+        @label "Grid Width"
+        @description "Grid column count (matches CrewAuthority.gridWidth)."
+        @tier "presentation"
+      gridHeight : number = 7
+        @label "Grid Height"
+        @description "Grid row count (matches CrewAuthority.gridHeight)."
+        @tier "presentation"
+      movementRange : number = 2
+        @label "Movement Range"
+        @description "Max manhattan distance a selected crew unit may move."
+        @tier "domain"
+      oxygen : number = 100
+        @label "Oxygen"
+        @description "Initial HUD oxygen display value. Cosmetic only: the source board never depletes it, so no atom writes it after INIT."
+        @tier "domain"
+      crewCount : number = 3
+        @label "Crew Count"
+        @description "Initial HUD crew-count display value. Cosmetic only: the source board never changes it after INIT."
+        @tier "domain"
+      features : [Feature] = []
+        @label "Features"
+        @description "Decorative environment features (e.g. consoles) drawn on the board."
+        @tier "presentation"
+      fxPresets : [FxPreset] = []
+        @label "Fx Presets"
+        @description "This board's effect vocabulary — one look/recipe row per fx type; its composed mechanics currently emit none, so the channel is forward-compat only."
+        @tier "presentation"
+      assetManifest : AssetManifest = { terrains: {}, units: {}, features: {}, effects: {}, ui: {} }
+        @label "Asset Manifest"
+        @description "Terrain/unit/feature/effect sprite manifest."
+        @tier "presentation"
+      projection : string = "flat"
+        @label "Projection"
+        @description "canvas-2d projection: flat or isometric."
+        @tier "presentation"
+      showMinimap : boolean = false
+        @label "Show Minimap"
+        @description "Whether the canvas draws a minimap."
+        @tier "presentation"
+      backgroundAsset : Asset = {}
+        @label "Background Asset"
+        @description "Game-shell background panel sprite (theme chrome)."
+        @tier "presentation"
+      hudBackgroundAsset : Asset = {}
+        @label "HUD Background Asset"
+        @description "HUD panel background sprite (theme chrome)."
+        @tier "presentation"
+      backgroundAssetKey : string = ""
+        @label "backgroundAssetKey"
+        @description "Game-shell background sprite key in the loaded pack (assetByKey); empty uses backgroundAsset."
+        @tier "presentation"
+      hudBackgroundAssetKey : string = ""
+        @label "hudBackgroundAssetKey"
+        @description "HUD panel background key in the loaded pack; empty uses hudBackgroundAsset."
+        @tier "presentation"
+      crewIconKey : string = ""
+        @label "crewIconKey"
+        @description "Crew HUD icon key in the loaded pack; empty uses crewIcon."
+        @tier "presentation"
+      oxygenIconKey : string = ""
+        @label "oxygenIconKey"
+        @description "Oxygen HUD icon key in the loaded pack; empty uses oxygenIcon."
+        @tier "presentation"
+      cancelIconKey : string = ""
+        @label "cancelIconKey"
+        @description "Cancel button icon key in the loaded pack; empty uses cancelIcon."
+        @tier "presentation"
+      crewIcon : Asset = {}
+        @label "Crew Icon"
+        @description "Icon asset for the Crew HUD stat."
+        @tier "presentation"
+      oxygenIcon : Asset = {}
+        @label "Oxygen Icon"
+        @description "Icon asset for the Oxygen HUD stat."
+        @tier "presentation"
+      cancelIcon : Asset = {}
+        @label "Cancel Icon"
+        @description "Icon asset for the Cancel button."
+        @tier "presentation"
+    }
+  }
+
+  page "/crew-board-2d" as CrewBoard2DPage -> CrewAuthority, FxDecay, CrewIntent, AnimClock, AssetPack, AssetPackFetch
+}
+
+orbital NotFound = NotFound.orbitals.NotFoundOrbital {
+  config { primaryHref: "/crew-board-2d" }
+}
