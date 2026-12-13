@@ -51,6 +51,7 @@ orbital FleetCliOrbital {
     withRuntime : boolean @description "Whether the call in flight builds the target's runtime first." = false
     cwd : string @description "The working directory of the call in flight; a relative preview file is read from it." = ""
     force : boolean @description "Whether the call in flight deploys the runtime without checking the live releases against its grants." = false
+    replaceUnreadable : boolean @description "Whether the call in flight replaces a stored program the kernel cannot read as if there were none (--replace-unreadable)." = false
     releases : [FleetCliRelease] @description "Each app folder under the target's releasesDir and the path of its live release, while they are checked against the new runtime's host program." = []
   }
 
@@ -92,7 +93,7 @@ orbital FleetCliOrbital {
         (let ((args (json/parse @payload.rawBody FleetCommandArgs)))
           (if (= @args null)
             (emit FLEET_ANSWERED { status: 400, body: "error: malformed cli command arguments" })
-            (do (set @entity.cwd (default (object/get @args "cwd") "")) (emit FLEET_ARGS_PARSE { stage: "fleet", argv: (object/get @args "argv"), flags: [{ name: "target", aliases: [], takesValue: true, repeatable: false }, { name: "only", aliases: [], takesValue: true, repeatable: true }, { name: "runtime", aliases: [], takesValue: false, repeatable: false }, { name: "name", aliases: [], takesValue: true, repeatable: false }, { name: "app", aliases: [], takesValue: true, repeatable: false }, { name: "force", aliases: [], takesValue: false, repeatable: false }] }))))
+            (do (set @entity.cwd (default (object/get @args "cwd") "")) (emit FLEET_ARGS_PARSE { stage: "fleet", argv: (object/get @args "argv"), flags: [{ name: "target", aliases: [], takesValue: true, repeatable: false }, { name: "only", aliases: [], takesValue: true, repeatable: true }, { name: "runtime", aliases: [], takesValue: false, repeatable: false }, { name: "name", aliases: [], takesValue: true, repeatable: false }, { name: "app", aliases: [], takesValue: true, repeatable: false }, { name: "force", aliases: [], takesValue: false, repeatable: false }, { name: "replace-unreadable", aliases: [], takesValue: false, repeatable: false }] }))))
       FLEET_ARGS_DONE -> ready when (not (and (= (array/len @payload.errors) 0) (or (and (= (default (array/first @payload.positionals) "") "deploy") (= (array/len @payload.positionals) 1)) (and (array/includes ["preview", "stop"] (default (array/first @payload.positionals) "")) (= (array/len @payload.positionals) 2)))))
         (let ((targets (str/join (array/map @config.targets (fn t @t.name)) "|")))
           (emit FLEET_ANSWERED { status: 400, body: (str/concat (str/join (array/map @payload.errors (fn e (str/concat "error: " @e "\n"))) "") "usage: deploy [--target " @targets "] [--only <app>[,<app>…]] [--runtime]\n       preview <file> [--name <name>] [--app <app>] [--target " @targets "]\n       stop <name> [--target " @targets "]") }))
@@ -123,6 +124,7 @@ orbital FleetCliOrbital {
                         (set @entity.apps @placed)
                         (set @entity.withRuntime (object/has @payload.flags "runtime"))
                         (set @entity.force (object/has @payload.flags "force"))
+                        (set @entity.replaceUnreadable (object/has @payload.flags "replace-unreadable"))
                         (let ((host (default @t.hostProgram "")))
                           (if (= @host "")
                             (emit FLEET_DEPLOY_GO {})
@@ -269,7 +271,7 @@ orbital FleetCliOrbital {
         (let ((next (default (array/first @entity.appSecretsLeft) { app: "", name: "", file: "" })))
           (os/read-file { anchor: { env: "HOME" }, path: (str/concat @config.secretDir @next.file) } { key: (str/concat @next.app "|" @next.name) emit: { success: FLEET_APP_SECRET_READ, failure: FLEET_APP_SECRET_UNREAD } }))
       FLEET_APP_SECRET_NEXT -> ready when (= (array/len @entity.appSecretsLeft) 0)
-        (emit FLEET_DEPLOY { target: @entity.target, only: @entity.only, apps: @entity.apps })
+        (emit FLEET_DEPLOY { target: @entity.target, only: @entity.only, apps: @entity.apps, replaceUnreadable: @entity.replaceUnreadable })
       FLEET_APP_SECRET_READ -> ready
         (let ((next (default (array/first @entity.appSecretsLeft) { app: "", name: "", file: "" })))
           (do
@@ -321,7 +323,7 @@ orbital FleetCliOrbital {
       FLEET_RUNTIME_DEPLOY -> external { target : string!  contextDir : string!  stackDir : string!  tag : string!  env : Map string string }
         @description "Start the built runtime on the target; the composer routes it to that target's std-deploy-host as DEPLOY_RUNTIME and its RUNTIME_DEPLOYED back as FLEET_RUNTIME_UP, its RUNTIME_ROLLED_BACK or runtime DEPLOY_FAILED as FLEET_RUNTIME_DOWN."
         @tier "primary"
-      FLEET_DEPLOY -> external { target : string!  apps : [FleetCliApp]!  only : [string]! }
+      FLEET_DEPLOY -> external { target : string!  apps : [FleetCliApp]!  only : [string]!  replaceUnreadable : boolean! }
         @description "Deploy these apps (or only those named) to the named target; the composer routes it to that target's std-deploy-host as DEPLOY_FLEET and its FLEET_DONE back as FLEET_RESULTS."
         @tier "primary"
     }

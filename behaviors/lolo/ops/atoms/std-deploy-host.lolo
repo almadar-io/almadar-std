@@ -49,6 +49,7 @@ orbital DeployHostOrbital {
     dataDir : string @description "The local folder copied into <root>/data/<app>/ on deploy; empty for none." = ""
     firestoreDatabase : string = ""
     database : string @description "The Postgres database and role ensured on the server before the release goes live; empty for none." = ""
+    replaceUnreadable : boolean @description "Whether a stored program the kernel cannot read is replaced as if there were none (--replace-unreadable)." = false
     authIssuer : string @description "The issuer written to the client's __/auth.json; empty when the app declares no auth." = ""
     client : boolean @description "Whether the app has a web client: a hosting site, an auth or a client origin." = false
     googleClientId : string @description "The Google web client id written to the client's __/auth.json." = ""
@@ -74,6 +75,7 @@ orbital DeployHostOrbital {
     dataDir : string @description "The local folder whose files go to <root>/data/<app>/ before the release is linked; empty for none." = ""
     owner : string @description "DeployHost's owner knob, carried with the run: the data folder is handed to it." = ""
     database : string @description "The Postgres database and role ensured before the release is numbered; empty for none." = ""
+    replaceUnreadable : boolean @description "Whether a stored program the kernel cannot read is replaced as if there were none, carried with the run." = false
     storedProgram : string @description "The app.orb of the release current held, read before the new release is checked against it; empty when there was none." = ""
     sampleSize : number @description "DeployHost's sampleSize knob, carried with the run: the most rows read per entity from the store." = 9007199254740991
     sampleTargets : [string] @description "The persistent entities holding a field whose declared type or values changed since the release current held (row/fits `changed`), each checked against the stored values before the release goes live." = []
@@ -176,6 +178,7 @@ orbital DeployHostOrbital {
         (set @entity.dataDir @payload.dataDir)
         (set @entity.owner @payload.owner)
         (set @entity.database (default @payload.database ""))
+        (set @entity.replaceUnreadable (default @payload.replaceUnreadable false))
         (set @entity.sampleSize (default @payload.sampleSize 9007199254740991))
         (set @entity.version 0)
         (emit AR_REMOTE { stage: (str/concat @payload.app "|number"), host: @payload.host, cmd: (str/concat "mkdir -p '" (str/join (str/split (str/concat @payload.root "/apps/" @payload.app "/releases") "'") "'\\''") "' && cd '" (str/join (str/split (str/concat @payload.root "/apps/" @payload.app) "'") "'\\''") "' && ls -1 releases | grep -E '^[0-9]+$' | sort -n | tail -n 1; true") })
@@ -188,6 +191,7 @@ orbital DeployHostOrbital {
         (set @entity.dataDir @payload.dataDir)
         (set @entity.owner @payload.owner)
         (set @entity.database (default @payload.database ""))
+        (set @entity.replaceUnreadable (default @payload.replaceUnreadable false))
         (set @entity.sampleSize (default @payload.sampleSize 9007199254740991))
         (set @entity.version 0)
         (emit AR_REMOTE { stage: (str/concat @payload.app "|database"), host: @payload.host, cmd: (str/concat "cd '" (str/join (str/split (str/concat @payload.root "/stack") "'") "'\\''") "' && for i in $(seq 1 30); do docker compose exec -T postgres pg_isready -U postgres -q && break; sleep 2; done && PW0=$(grep '^POSTGRES_PASSWORD=' .env | cut -d= -f2-) && PW=$(printf '%s' \"$PW0\" | sed \"s/'/''/g\") && PP=$(printf '%s' \"$PW0\" | sed 's/[\\\\:]/\\\\&/g') && { docker compose exec -T postgres psql -U postgres -tAc \"SELECT 1 FROM pg_roles WHERE rolname='" @payload.database "'\" | grep -q 1 || printf \"CREATE ROLE " @payload.database " LOGIN PASSWORD '%s';
@@ -265,6 +269,12 @@ orbital DeployHostOrbital {
 
     state fitStored {
       INIT -> fitStored
+      AR_REMOTE_DONE -> linking when (and (= @payload.exitCode 0) @entity.replaceUnreadable (= @entity.dataDir "") (!= (str/trim @payload.stdout) "") (= (row/fits @payload.stdout @payload.stdout) null))
+        (log (str/concat "deploy-host.replace-unreadable: " @entity.app " release " @entity.version "; the stored program could not be read and is replaced") warn)
+        (emit AR_REMOTE { stage: (str/concat @entity.app "|link"), host: @entity.host, cmd: (str/concat "cd '" (str/join (str/split (str/concat @entity.root "/apps/" @entity.app) "'") "'\\''") "' && if [ -d current ] && [ ! -L current ]; then mkdir -p releases && rm -rf releases/0 && mv current releases/0; fi && ln -sfn 'releases/" @entity.version "' current.next && perl -e 'rename shift, shift or exit 1' current.next current && { cd releases && ls -1 | sort -rn | tail -n +" (+ (if (< @entity.keep 1) 1 @entity.keep) 1) " | while read -r d; do rm -rf -- \"$d\"; done; true; }") })
+      AR_REMOTE_DONE -> dataFolder when (and (= @payload.exitCode 0) @entity.replaceUnreadable (!= @entity.dataDir "") (!= (str/trim @payload.stdout) "") (= (row/fits @payload.stdout @payload.stdout) null))
+        (log (str/concat "deploy-host.replace-unreadable: " @entity.app " release " @entity.version "; the stored program could not be read and is replaced") warn)
+        (emit AR_REMOTE { stage: (str/concat @entity.app "|data-folder"), host: @entity.host, cmd: (str/concat "mkdir -p '" (str/join (str/split (str/concat @entity.root "/data/" @entity.app) "'") "'\\''") "'") })
       AR_REMOTE_DONE -> linking when (and (= @payload.exitCode 0) (= @entity.dataDir "") (= (str/trim @payload.stdout) ""))
         (emit AR_REMOTE { stage: (str/concat @entity.app "|link"), host: @entity.host, cmd: (str/concat "cd '" (str/join (str/split (str/concat @entity.root "/apps/" @entity.app) "'") "'\\''") "' && if [ -d current ] && [ ! -L current ]; then mkdir -p releases && rm -rf releases/0 && mv current releases/0; fi && ln -sfn 'releases/" @entity.version "' current.next && perl -e 'rename shift, shift or exit 1' current.next current && { cd releases && ls -1 | sort -rn | tail -n +" (+ (if (< @entity.keep 1) 1 @entity.keep) 1) " | while read -r d; do rm -rf -- \"$d\"; done; true; }") })
       AR_REMOTE_DONE -> dataFolder when (and (= @payload.exitCode 0) (!= @entity.dataDir "") (= (str/trim @payload.stdout) ""))
@@ -514,7 +524,7 @@ orbital DeployHostOrbital {
     listens {
       AR_SAMPLE_PLAN { app : string! }
         @tier "internal"
-      AR_START { app : string!  localDir : string!  host : string!  root : string!  keep : number!  dataDir : string!  owner : string!  database : string? extensions : [string]? sampleSize : number? }
+      AR_START { app : string!  localDir : string!  host : string!  root : string!  keep : number!  dataDir : string!  owner : string!  database : string? extensions : [string]? sampleSize : number? replaceUnreadable : boolean? }
         @tier "internal"
       AR_RSYNC_DONE { stage : string!  exitCode : number!  signal : number!  stdout : string!  stdoutBytes : bytes!  stderr : string! }
         @tier "internal"
@@ -632,7 +642,7 @@ orbital DeployHostOrbital {
     state idle {
       INIT -> idle
       DEPLOY_FLEET -> idle
-        (emit DH_FLEET { apps: @payload.apps, only: @payload.only, workDir: @config.workDir, apiOrigin: @config.apiOrigin, shellOrigin: @config.shellOrigin })
+        (emit DH_FLEET { apps: @payload.apps, only: @payload.only, replaceUnreadable: (default ?replaceUnreadable false), workDir: @config.workDir, apiOrigin: @config.apiOrigin, shellOrigin: @config.shellOrigin })
       DEPLOY_APP -> idle when (= @config.host "")
         (emit DEPLOY_FAILED { app: @payload.app, step: "config", error: "the host knob is empty" })
         (emit DH_APP_FAILED { app: @payload.app, step: "config", error: "the host knob is empty" })
@@ -647,7 +657,7 @@ orbital DeployHostOrbital {
         (emit DH_APP_FAILED { app: @payload.app, step: "busy", error: "a deploy of this app is in flight" })
       DEPLOY_APP -> idle when (and (!= @config.host "") (validate/pattern @payload.app "^[A-Za-z0-9_-][A-Za-z0-9._-]*$") (or (= (default ?database "") "") (validate/pattern (default ?database "") "^[a-z_][a-z0-9_]{0,62}$")) (not (array/includes @entity.apps @payload.app)))
         (set @entity.apps (array/append @entity.apps @payload.app))
-        (emit DH_APP_START { app: @payload.app, localDir: @payload.localDir, host: @config.host, root: @config.root, keep: @config.keep, dataDir: (default ?dataDir ""), owner: @config.owner, database: (default ?database ""), extensions: @config.appExtensions, sampleSize: @config.sampleSize })
+        (emit DH_APP_START { app: @payload.app, localDir: @payload.localDir, host: @config.host, root: @config.root, keep: @config.keep, dataDir: (default ?dataDir ""), owner: @config.owner, database: (default ?database ""), replaceUnreadable: (default ?replaceUnreadable false), extensions: @config.appExtensions, sampleSize: @config.sampleSize })
       PUBLISH_CLIENT -> idle when (= @config.host "")
         (emit CLIENT_RELEASE_FAILED { app: @payload.app, step: "config", error: "the host knob is empty" })
       PUBLISH_CLIENT -> idle when (and (!= @config.host "") (not (validate/pattern @payload.app "^[A-Za-z0-9_-][A-Za-z0-9._-]*$")))
@@ -710,7 +720,7 @@ orbital DeployHostOrbital {
     state running {
       INIT -> running
       DEPLOY_FLEET -> running
-        (emit DH_FLEET { apps: @payload.apps, only: @payload.only, workDir: @config.workDir, apiOrigin: @config.apiOrigin, shellOrigin: @config.shellOrigin })
+        (emit DH_FLEET { apps: @payload.apps, only: @payload.only, replaceUnreadable: (default ?replaceUnreadable false), workDir: @config.workDir, apiOrigin: @config.apiOrigin, shellOrigin: @config.shellOrigin })
       DEPLOY_APP -> running
         (emit DEPLOY_FAILED { app: @payload.app, step: "busy", error: (str/concat "a " @entity.op " call is in flight") })
         (emit DH_APP_FAILED { app: @payload.app, step: "busy", error: (str/concat "a " @entity.op " call is in flight") })
@@ -956,12 +966,12 @@ orbital DeployHostOrbital {
         @tier "primary"
       DH_CLIENT_START -> internal { app : string!  dir : string!  shellDir : string!  authIssuer : string!  googleClientId : string!  authApp : string!  host : string!  root : string!  keep : number!  firebaseInit : string! }
         @tier "internal"
-      DH_FLEET -> internal { apps : [FleetAppSpec]!  only : [string]!  workDir : string!  apiOrigin : string!  shellOrigin : string! }
+      DH_FLEET -> internal { apps : [FleetAppSpec]!  only : [string]!  replaceUnreadable : boolean?  workDir : string!  apiOrigin : string!  shellOrigin : string! }
         @tier "internal"
       DH_APP_FAILED -> internal { app : string!  step : string!  error : string! }
         @description "An app deploy failed: DEPLOY_FAILED for an app, never empty, so a per-app listener can key on it."
         @tier "internal"
-      DH_APP_START -> internal { app : string!  localDir : string!  host : string!  root : string!  keep : number!  dataDir : string!  owner : string!  database : string! extensions : [string]! sampleSize : number! }
+      DH_APP_START -> internal { app : string!  localDir : string!  host : string!  root : string!  keep : number!  dataDir : string!  owner : string!  database : string! extensions : [string]! sampleSize : number! replaceUnreadable : boolean? }
         @tier "internal"
       DH_RSYNC_RUN -> internal { stage : string!  argv : [string]! }
         @tier "internal"
@@ -1009,6 +1019,7 @@ orbital DeployHostOrbital {
         app : string!
         localDir : string!
         dataDir : string? @description "A local folder whose files are copied into <root>/data/<app>/ (the app's cwd-relative data/<app>/ on the central host) before the release is linked; files the app wrote there and that the folder does not hold are kept. Empty or absent: no data."
+        replaceUnreadable : boolean? @description "A stored program the kernel cannot read is replaced as if there were none; absent or false: the deploy fails on it."
         database : string? @description "A Postgres database and role of this name are ensured in the stack's postgres service (created when absent, left alone when present, the role's password the stack's POSTGRES_PASSWORD; the pg_stat_statements extension is ensured in the postgres database too) before the release is numbered; a failure answers DEPLOY_FAILED step database and ships nothing. Empty or absent: none."
       }
         @description "Upload localDir as the app's next release, copy its data folder when it names one, and switch current to it; other apps deploy at the same time."
@@ -1026,6 +1037,7 @@ orbital DeployHostOrbital {
       DEPLOY_FLEET -> input {
         apps : [FleetAppSpec]!
         only : [string]!
+        replaceUnreadable : boolean? @description "Replace a stored program the kernel cannot read as if there were none; absent or false: such a deploy fails."
       }
         @description "Build and deploy every app listed (or only the names in only, when not empty), each in parallel: resolve it, ship its release to the server, compile its web client against the central host (apiOrigin) and hand it to the publisher (CLIENT_PUBLISH), and hand its store indexes over (INDEXES_PUBLISH); answered once with FLEET_DONE."
         @synonyms "deploy all apps, release apps, ship fleet"
@@ -1356,7 +1368,7 @@ orbital DeployHostOrbital {
         (set @entity.workDir @payload.workDir)
         (set @entity.apiOrigin @payload.apiOrigin)
         (set @entity.shellOrigin @payload.shellOrigin)
-        (emit FL_NEXT { apps: (array/filter @payload.apps (fn a (or (= (array/len @payload.only) 0) (array/includes @payload.only @a.name)))), index: 0 })
+        (emit FL_NEXT { apps: (array/filter @payload.apps (fn a (or (= (array/len @payload.only) 0) (array/includes @payload.only @a.name)))), index: 0, replaceUnreadable: (default @payload.replaceUnreadable false) })
     }
 
     state running {
@@ -1366,8 +1378,8 @@ orbital DeployHostOrbital {
       FL_NEXT -> running when (< @payload.index (array/len @payload.apps))
         (let ((a (array/nth @payload.apps @payload.index)))
           (do
-            (emit FL_APP_START { name: (default @a.name ""), program: (default @a.program ""), clientBuild: (default @a.clientBuild ""), clientDir: (default @a.clientDir ""), site: (default @a.site ""), staticDir: (default @a.staticDir ""), dataDir: (default @a.dataDir ""), env: (default @a.env {}), firestoreDatabase: (default @a.firestoreDatabase ""), database: (default @a.database ""), authIssuer: (default (object/get (default @a.auth {}) "issuer") ""), googleClientId: (default (object/get (default @a.auth {}) "googleClientId") ""), authApp: (default (object/get (default @a.auth {}) "app") ""), client: (or (!= (default @a.site "") "") (!= (default (object/get (default @a.auth {}) "issuer") "") "") (!= (default @a.clientOrigin "") "")), stageDir: (str/concat @entity.workDir "/" (default @a.name "")), shellOrigin: (if (= (default @a.site "") "") @entity.shellOrigin ""), origin: (if (= (default @a.clientOrigin "") "") (str/concat @entity.apiOrigin "/apps/" (default @a.name "")) @a.clientOrigin) })
-            (emit FL_NEXT { apps: @payload.apps, index: (+ @payload.index 1) })))
+            (emit FL_APP_START { name: (default @a.name ""), program: (default @a.program ""), clientBuild: (default @a.clientBuild ""), clientDir: (default @a.clientDir ""), site: (default @a.site ""), staticDir: (default @a.staticDir ""), dataDir: (default @a.dataDir ""), env: (default @a.env {}), firestoreDatabase: (default @a.firestoreDatabase ""), database: (default @a.database ""), authIssuer: (default (object/get (default @a.auth {}) "issuer") ""), googleClientId: (default (object/get (default @a.auth {}) "googleClientId") ""), authApp: (default (object/get (default @a.auth {}) "app") ""), client: (or (!= (default @a.site "") "") (!= (default (object/get (default @a.auth {}) "issuer") "") "") (!= (default @a.clientOrigin "") "")), stageDir: (str/concat @entity.workDir "/" (default @a.name "")), replaceUnreadable: @payload.replaceUnreadable, shellOrigin: (if (= (default @a.site "") "") @entity.shellOrigin ""), origin: (if (= (default @a.clientOrigin "") "") (str/concat @entity.apiOrigin "/apps/" (default @a.name "")) @a.clientOrigin) })
+            (emit FL_NEXT { apps: @payload.apps, index: (+ @payload.index 1), replaceUnreadable: @payload.replaceUnreadable })))
       FL_NEXT -> running when (>= @payload.index (array/len @payload.apps))
       CLIENT_PUBLISHED -> running
         (emit FL_PART_OK { app: @payload.app })
@@ -1394,13 +1406,13 @@ orbital DeployHostOrbital {
       }
         @description "Every selected app finished: per app, the release number deployed (0 when none), ok, and each failed step as text (server, client or indexes)."
         @tier "primary"
-      FL_NEXT -> internal { apps : [FleetAppSpec]!  index : number! }
+      FL_NEXT -> internal { apps : [FleetAppSpec]!  index : number!  replaceUnreadable : boolean! }
         @tier "internal"
       FL_PART_OK -> internal { app : string! }
         @tier "internal"
       FL_PART_BAD -> internal { app : string!  error : string! }
         @tier "internal"
-      FL_APP_START -> internal { name : string!  program : string!  clientBuild : string!  clientDir : string!  site : string!  staticDir : string!  dataDir : string!  env : Map string string  firestoreDatabase : string!  database : string!  authIssuer : string!  googleClientId : string!  authApp : string!  client : boolean!  stageDir : string!  origin : string!  shellOrigin : string! }
+      FL_APP_START -> internal { name : string!  program : string!  clientBuild : string!  clientDir : string!  site : string!  staticDir : string!  dataDir : string!  env : Map string string  firestoreDatabase : string!  database : string!  authIssuer : string!  googleClientId : string!  authApp : string!  client : boolean!  stageDir : string!  origin : string!  shellOrigin : string!  replaceUnreadable : boolean! }
         @tier "internal"
     }
 
@@ -1416,7 +1428,7 @@ orbital DeployHostOrbital {
         @description "The composer published the app's store indexes (the answer to INDEXES_PUBLISH)."
       INDEXES_PUBLISH_FAILED { app : string!  error : string! }
         @description "The composer could not publish the app's store indexes."
-      PLAN { apps : [FleetAppSpec]!  only : [string]!  workDir : string!  apiOrigin : string!  shellOrigin : string! }
+      PLAN { apps : [FleetAppSpec]!  only : [string]!  replaceUnreadable : boolean?  workDir : string!  apiOrigin : string!  shellOrigin : string! }
         @tier "internal"
       DeployHost.DH_FLEET -> PLAN
     }
@@ -1463,6 +1475,7 @@ orbital DeployHostOrbital {
         (set @entity.dataDir @payload.dataDir)
         (set @entity.firestoreDatabase @payload.firestoreDatabase)
         (set @entity.database @payload.database)
+        (set @entity.replaceUnreadable @payload.replaceUnreadable)
         (set @entity.authIssuer @payload.authIssuer)
         (set @entity.authApp @payload.authApp)
         (set @entity.googleClientId @payload.googleClientId)
@@ -1511,7 +1524,7 @@ orbital DeployHostOrbital {
     state resolving {
       INIT -> resolving
       FL_ORB_DONE -> shipping when (and (= @payload.stage (str/concat @entity.app "|f-resolve")) (= @payload.exitCode 0))
-        (emit FL_DEPLOY_APP { app: @entity.app, localDir: (str/concat @entity.stageDir "/release"), dataDir: @entity.dataDir, database: @entity.database })
+        (emit FL_DEPLOY_APP { app: @entity.app, localDir: (str/concat @entity.stageDir "/release"), dataDir: @entity.dataDir, database: @entity.database, replaceUnreadable: @entity.replaceUnreadable })
         (when @entity.client
           (emit FL_ORB_RUN { stage: (str/concat @entity.app "|f-client"), argv: (array/concat ["compile", @entity.program, "--mode", "client", "--web-client"] (if (= @entity.shellOrigin "") [] ["--shell-origin", @entity.shellOrigin]) ["-o", (str/concat @entity.stageDir "/client")]), env: { ORB_PUBLIC_ORIGIN: @entity.origin } }))
         (when (and @config.publishIndexes (!= @entity.firestoreDatabase ""))
@@ -1581,7 +1594,7 @@ orbital DeployHostOrbital {
         @tier "internal"
       FL_ORB_RUN -> internal { stage : string!  argv : [string]!  env : (Map string string)? }
         @tier "internal"
-      FL_DEPLOY_APP -> internal { app : string!  localDir : string!  dataDir : string!  database : string! }
+      FL_DEPLOY_APP -> internal { app : string!  localDir : string!  dataDir : string!  database : string!  replaceUnreadable : boolean! }
         @tier "internal"
       CLIENT_PUBLISH -> external { app : string!  site : string!  dir : string!  shellDir : string!  authIssuer : string!  googleClientId : string!  authApp : string! }
         @description "An app's compiled web client is ready in dir (its pages naming the shell build in shellDir when that is not empty) for its hosting site (empty for a client served from disk) with the auth it declares; the composer publishes it and answers CLIENT_PUBLISHED or CLIENT_PUBLISH_FAILED with the app."
@@ -1592,7 +1605,7 @@ orbital DeployHostOrbital {
     }
 
     listens {
-      FL_START { name : string!  program : string!  clientBuild : string!  clientDir : string!  site : string!  staticDir : string!  dataDir : string!  env : Map string string  firestoreDatabase : string!  database : string!  authIssuer : string!  googleClientId : string!  authApp : string!  client : boolean!  stageDir : string!  origin : string!  shellOrigin : string! }
+      FL_START { name : string!  program : string!  clientBuild : string!  clientDir : string!  site : string!  staticDir : string!  dataDir : string!  env : Map string string  firestoreDatabase : string!  database : string!  authIssuer : string!  googleClientId : string!  authApp : string!  client : boolean!  stageDir : string!  origin : string!  shellOrigin : string!  replaceUnreadable : boolean! }
         @tier "internal"
       FL_SH_DONE { stage : string!  exitCode : number!  signal : number!  stdout : string!  stdoutBytes : bytes!  stderr : string! }
         @tier "internal"
