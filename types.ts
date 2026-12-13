@@ -453,7 +453,6 @@ export interface OperatorEffectMeta {
     | 'emit'
     | 'persist'
     | 'fetch'
-    | 'fetch-stream'
     | 'render-ui'
     | 'navigate'
     | 'navigate-back'
@@ -474,11 +473,7 @@ export interface OperatorEffectMeta {
     | 'credential-test'
     | 'credential-mode'
     | 'credential-rotate'
-    | 'oauth-authorize'
-    | 'oauth-connection-status'
-    | 'oauth-connection-forget'
     | 'log'
-    | 'send-server'
     | 'custom';
   /** What the effect puts onto the bus / state when it resolves. */
   produces?: OperatorTypeRef;

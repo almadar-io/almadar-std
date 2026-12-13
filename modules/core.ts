@@ -52,15 +52,6 @@ const OAUTH_CLIENT: OperatorTypeRef = openShape({
   clientAuth: union(lit('basic'), lit('post'), lit('none')),
 });
 
-const OAUTH_CONNECTION: OperatorTypeRef = shape({
-  provider: OAUTH_PROVIDER,
-  connected: BOOLEAN,
-  account: STRING,
-  avatarUrl: STRING,
-  scope: list(STRING),
-  connectedAt: STRING,
-});
-
 const PERSIST_ACTION: OperatorTypeRef = {
   kind: 'union',
   of: [
@@ -81,16 +72,6 @@ const SET_OPERATION: OperatorTypeRef = {
     { kind: 'literal', value: 'multiply' },
     { kind: 'literal', value: 'append' },
     { kind: 'literal', value: 'remove' },
-  ],
-};
-
-const NOTIFY_CHANNEL: OperatorTypeRef = {
-  kind: 'union',
-  of: [
-    { kind: 'literal', value: 'email' },
-    { kind: 'literal', value: 'push' },
-    { kind: 'literal', value: 'sms' },
-    { kind: 'literal', value: 'in-app' },
   ],
 };
 
@@ -711,17 +692,17 @@ export const CORE_OPERATORS: Record<string, StdOperatorMeta> = {
     visual: { form: 'actuator', glyph: 'M0 -1 L0.9 0.6 L-0.9 0.6 Z' },
     module: 'core',
     category: 'effect',
-    minArity: 1,
+    minArity: 2,
     maxArity: 2,
-    description: 'Show a notification (in-app, email, push, sms)',
+    description: 'Show a toast: (notify level message)',
     hasSideEffects: true,
     runsOn: 'any',
     returnType: 'void',
     params: [
-      { name: 'channel', type: NOTIFY_CHANNEL, description: 'Delivery channel' },
-      { name: 'message', type: STRING, description: 'Message body', optional: true },
+      { name: 'level', type: STRING, description: 'Toast level' },
+      { name: 'message', type: STRING, description: 'Toast message' },
     ],
-    example: '["notify", "in-app", "Task created successfully"]',
+    example: '["notify", "info", "Task created successfully"]',
     effect: { kind: 'notify' },
   },
   log: {
@@ -829,61 +810,6 @@ export const CORE_OPERATORS: Record<string, StdOperatorMeta> = {
         open: false,
       },
     },
-  },
-  'fetch-stream': {
-    module: 'core',
-    // emit key order: effect/fetch.rs:451
-    emitKeys: ['onMessage', 'success', 'failure'],
-    category: 'effect',
-    minArity: 1,
-    maxArity: 2,
-    description: 'Stream an LLM or HTTP response, emitting on_message per chunk, success on completion, failure on error',
-    hasSideEffects: true,
-    runsOn: 'server',
-    returnType: 'void',
-    params: [
-      { name: 'entity', type: { kind: 'entity' }, description: 'Target entity name' },
-      {
-        name: 'options',
-        type: {
-          kind: 'object',
-          fields: {
-            id: STRING,
-            filter: SEXPR,
-            emit: openShape({ success: EVENT_KEY, failure: EVENT_KEY }),
-          },
-          open: true,
-        },
-        description: 'Stream options: id | filter | emit',
-        optional: true,
-      },
-    ],
-    example: '["fetch-stream", "Message", { "emit": { "on_message": "CHUNK_RECEIVED", "success": "STREAM_DONE", "failure": "STREAM_FAILED" } }]',
-    effect: {
-      kind: 'fetch-stream',
-      produces: { kind: 'entity' },
-    },
-  },
-  'send-server': {
-    module: 'core',
-    category: 'effect',
-    minArity: 1,
-    maxArity: 2,
-    description: 'Send an orbital event to the server over WebSocket (client-side; chat/real-time trigger)',
-    hasSideEffects: true,
-    runsOn: 'client',
-    returnType: 'void',
-    params: [
-      { name: 'event', type: EVENT_KEY, description: 'Target orbital event name on the server' },
-      {
-        name: 'payload',
-        type: rec('P'),
-        description: 'Event payload to forward to the server',
-        optional: true,
-      },
-    ],
-    example: '["send-server", "CHAT_MESSAGE", { "text": "hello" }]',
-    effect: { kind: 'send-server' },
   },
   'call-service': {
     visual: { form: 'actuator', glyph: 'M-1 0 L-0.3 0 M0.3 0 L1 0 M-0.3 -0.7 L-0.3 0.7 M0.3 -0.7 L0.3 0.7' },
@@ -1365,83 +1291,6 @@ export const CORE_OPERATORS: Record<string, StdOperatorMeta> = {
     ],
     example: '["credential-rotate", { "emit": { "success": "ROTATED" } }]',
     effect: { kind: 'credential-rotate', produces: shape({ rotated: NUMBER, alreadyCurrent: NUMBER, unreadable: NUMBER }), failure: 'credential-admin' },
-  },
-  'oauth-authorize': {
-    module: 'core',
-    // emit key order: effect/oauth.rs:20
-    emitKeys: ['success', 'failure'],
-    category: 'effect',
-    minArity: 2,
-    maxArity: 3,
-    description:
-      'Start an OAuth authorization for a client: (oauth-authorize CLIENT { redirectUri, scope?, subject?, params? } { emit }). The state and the PKCE verifier are drawn from the host CSPRNG (journaled); the pending grant, verifier included, stays with the host and is consumed once by an oauth-client connect or code. A client described by an issuer needs its discovery to have run first. A host that can open the consent page for the person (a browser extension) does so and returns the authorization code it got in code; every other host answers code as empty text and the program carries authUrl to the person. The success payload is { authUrl, state, code }; the failure payload is { error, code, reason }.',
-    hasSideEffects: true,
-    runsOn: 'server',
-    returnType: 'void',
-    params: [
-      { name: 'client', type: OAUTH_CLIENT, description: 'The OAuth client: tag, mode, issuer XOR endpoints, secret-knob clientId / clientSecret, clientAuth' },
-      {
-        name: 'authorize',
-        type: openShape({ redirectUri: STRING, scope: union(STRING, list(STRING)), subject: STRING, params: mapOf(STRING, STRING) }),
-        description: 'The redirect URI, the scopes, the subject that must complete the grant, extra authorization parameters',
-      },
-      {
-        name: 'options',
-        type: openShape({ key: STRING, emit: openShape({ success: EVENT_KEY, failure: EVENT_KEY }) }),
-        description: 'Optional trailing options: { key } is a non-empty string echoed as key in the success and failure payloads; { emit: { success, failure } } routes the result',
-        optional: true,
-      },
-    ],
-    example: '["oauth-authorize", { "tag": "google", "mode": "real", "issuer": "@config.issuer", "clientId": "@config.id", "clientSecret": "@config.secret", "clientAuth": "post" }, { "redirectUri": "https://app.example.com/cb", "scope": ["openid"] }, { "emit": { "success": "AUTH_URL" } }]',
-    effect: { kind: 'oauth-authorize', produces: shape({ authUrl: STRING, state: STRING, code: STRING }) },
-  },
-  'oauth-connection-status': {
-    module: 'core',
-    // emit key order: effect/oauth.rs:20
-    emitKeys: ['success', 'failure'],
-    category: 'effect',
-    minArity: 1,
-    maxArity: 2,
-    description:
-      'The signed-in viewer\'s connection to a provider (google, github or auth0): (oauth-connection-status PROVIDER { emit }). The success payload is the connection row { provider, connected, account, avatarUrl, scope, connectedAt }; the tokens are never readable. Fails not-signed-in when nobody is signed in.',
-    hasSideEffects: true,
-    runsOn: 'server',
-    returnType: 'void',
-    params: [
-      { name: 'provider', type: OAUTH_PROVIDER, description: 'google, github or auth0' },
-      {
-        name: 'options',
-        type: HOST_CALL_ENVELOPE,
-        description: 'Optional trailing options: { emit: { success, failure } }',
-        optional: true,
-      },
-    ],
-    example: '["oauth-connection-status", "google", { "emit": { "success": "CONNECTION" } }]',
-    effect: { kind: 'oauth-connection-status', produces: OAUTH_CONNECTION },
-  },
-  'oauth-connection-forget': {
-    module: 'core',
-    // emit key order: effect/oauth.rs:20
-    emitKeys: ['success', 'failure'],
-    category: 'effect',
-    minArity: 1,
-    maxArity: 2,
-    description:
-      'Drop the signed-in viewer\'s connection to a provider: (oauth-connection-forget PROVIDER { emit }). The success payload is the disconnected connection row. Fails not-signed-in when nobody is signed in.',
-    hasSideEffects: true,
-    runsOn: 'server',
-    returnType: 'void',
-    params: [
-      { name: 'provider', type: OAUTH_PROVIDER, description: 'google, github or auth0' },
-      {
-        name: 'options',
-        type: HOST_CALL_ENVELOPE,
-        description: 'Optional trailing options: { emit: { success, failure } }',
-        optional: true,
-      },
-    ],
-    example: '["oauth-connection-forget", "google", { "emit": { "success": "DISCONNECTED" } }]',
-    effect: { kind: 'oauth-connection-forget', produces: OAUTH_CONNECTION },
   },
   'render-ui': {
     visual: { form: 'actuator', glyph: 'M-1 -1 L1 -1 L1 1 L-1 1 Z M0 -1 L0 1 M-1 0 L1 0' },
