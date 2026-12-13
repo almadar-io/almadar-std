@@ -14651,7 +14651,8 @@
               "name": "B",
               "orbitals": []
             },
-            "signedIn": false
+            "signedIn": false,
+            "digest": ""
           },
           "entity": {
             "id": "s",
@@ -21128,6 +21129,113 @@
                 "event": "GUEST_SHOWN"
               }
             ]
+          }
+        }
+      ],
+      "now": 1760531445678
+    },
+    {
+      "id": "split-a-program-the-viewer-keeps-is-handed-over-by-its-hash",
+      "config": { "split": true },
+      "steps": [
+        {
+          "trait": "GuestSession",
+          "event": "GUEST_PERSONAS_FAILED",
+          "payload": { "error": "no handler" },
+          "entity": { "id": "g", "guestHandle": "guest-2", "guestPaints": [], "guestError": "", "guestClientHeld": { "name": "B", "orbitals": [] }, "guestClientDigest": "d1", "guestViewerHolds": ["d1"] },
+          "from": "live",
+          "expect": {
+            "fired": true,
+            "state": "live",
+            "emits": [
+              { "event": "GUEST_PERSONAS", "payload": { "guest": "guest-2" } },
+              { "event": "GUEST_CLIENT", "payload": { "guest": "guest-2", "digest": "d1" } }
+            ],
+            "entity": { "guestClientHeld": null, "guestClientSent": { "name": "B", "orbitals": [] } }
+          }
+        }
+      ],
+      "now": 1760531445678
+    },
+    {
+      "id": "control-split-a-program-the-viewer-does-not-keep-is-handed-over-whole",
+      "config": { "split": true },
+      "steps": [
+        {
+          "trait": "GuestSession",
+          "event": "GUEST_PERSONAS_FAILED",
+          "payload": { "error": "no handler" },
+          "entity": { "id": "g", "guestHandle": "guest-2", "guestPaints": [], "guestError": "", "guestClientHeld": { "name": "B", "orbitals": [] }, "guestClientDigest": "d1", "guestViewerHolds": ["d0"] },
+          "from": "live",
+          "expect": {
+            "fired": true,
+            "state": "live",
+            "emits": [
+              { "event": "GUEST_PERSONAS", "payload": { "guest": "guest-2" } },
+              { "event": "GUEST_CLIENT", "payload": { "guest": "guest-2", "digest": "d1", "program": { "name": "B", "orbitals": [] } } }
+            ],
+            "entity": { "guestClientHeld": null, "guestClientSent": null }
+          }
+        }
+      ],
+      "now": 1760531445678
+    },
+    {
+      "id": "split-a-hash-the-stage-does-not-keep-is-sent-again-whole",
+      "config": { "split": true },
+      "steps": [
+        {
+          "trait": "GuestSession",
+          "event": "GUEST_CLIENT_HELD",
+          "payload": { "guest": "guest-2", "digests": [], "missing": true },
+          "entity": { "id": "g", "guestHandle": "guest-2", "guestClientDigest": "d1", "guestViewerHolds": ["d1"], "guestClientSent": { "name": "B", "orbitals": [] } },
+          "from": "live",
+          "expect": {
+            "fired": true,
+            "state": "live",
+            "emits": [ { "event": "GUEST_CLIENT", "payload": { "guest": "guest-2", "digest": "d1", "program": { "name": "B", "orbitals": [] } } } ],
+            "entity": { "guestViewerHolds": [], "guestClientSent": null }
+          }
+        }
+      ],
+      "now": 1760531445678
+    },
+    {
+      "id": "stage-a-kept-hash-boots-the-kept-program",
+      "steps": [
+        {
+          "trait": "GuestStage",
+          "event": "GUEST_CLIENT",
+          "payload": { "guest": "guest-2", "digest": "d1", "signedIn": false },
+          "entity": { "id": "s", "guestHandle": "guest-1", "guestPrograms": [ { "digest": "d1", "program": { "name": "B", "orbitals": [] } } ] },
+          "from": "idle",
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "entity": { "guestHandle": "guest-2", "guestClient": { "name": "B", "orbitals": [] } },
+            "emits": [
+              { "event": "GUEST_SHOWN" },
+              { "event": "GUEST_CLIENT_HELD", "payload": { "guest": "guest-2", "digests": ["d1"], "missing": false } }
+            ]
+          }
+        }
+      ],
+      "now": 1760531445678
+    },
+    {
+      "id": "stage-a-hash-not-kept-asks-for-the-program-whole",
+      "steps": [
+        {
+          "trait": "GuestStage",
+          "event": "GUEST_CLIENT",
+          "payload": { "guest": "guest-2", "digest": "d1", "signedIn": false },
+          "entity": { "id": "s", "guestHandle": "guest-1", "guestPrograms": [] },
+          "from": "idle",
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "entity": { "guestHandle": "guest-1" },
+            "emits": [ { "event": "GUEST_CLIENT_HELD", "payload": { "guest": "guest-2", "digests": [], "missing": true } } ]
           }
         }
       ],

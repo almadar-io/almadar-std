@@ -89,9 +89,10 @@ type GuestMove = { trait : string!, event : string?, from : string!, to : string
 type GuestSeed = { trait : string!, event : string! }
 type GuestHeldRun = { run : string!, trait : string!, kind : "tick"?, tick : string?, event : string? }
 type GuestKernelWork = { kind : "attach" | "mount" | "leg" | "viewer" | "plain" | "run"!, then : string!, address : string, payload : GuestJson?, row : string, orbital : string, leg : string, body : string, run : string, route : string, seeds : [GuestSeed], persona : string, clientId : string }
-type GuestOpened = { guest : string!, page : [string]!, route : string, rendered : [GuestPaint]!, outcomes : [GuestMove]!, hostAsks : [GuestHostAsk]?, client : GuestProgram?, seeds : [GuestSeed]?, browserRuns : [string]? }
+type GuestOpened = { guest : string!, page : [string]!, route : string, rendered : [GuestPaint]!, outcomes : [GuestMove]!, hostAsks : [GuestHostAsk]?, client : GuestProgram?, clientDigest : string?, seeds : [GuestSeed]?, browserRuns : [string]? }
 type GuestJson = string | number | boolean | [GuestJson?] | Map string GuestJson?
 type GuestLegBody = { event : string, targetTrait : string, entityId : string, payload : GuestJson, clientId : string, locale : string, traits : [GuestJson], mount : [GuestJson], unmount : [string], route : string, crumb : string, entityByTrait : GuestJson, delivery : GuestJson, dispatchLog : GuestJson, framesSince : number, framesProtocol : number, tick : string }
+type GuestKeptProgram = { digest : string!, program : SExpr! }
 type GuestLegAnswer = { leg : string!, response : string?, error : string? }
 type GuestLazyAnswer = { file : string!, program : SExpr?, error : string? }
 type GuestLazyPage = { file : string!, program : SExpr! }
@@ -137,6 +138,9 @@ orbital GuestSessionOrbital {
     guestViewer : string @description "A split guest's viewer kernel: the client session its legs name, signed in as the guest's persona before its first leg runs; empty until one posts." = ""
     guestViewerOrbital : string @description "The orbital the viewer kernel's legs name, which a persona sign-in into its session names too." = ""
     guestClientHeld : GuestProgram? @description "A split guest's client program, held until its persona sign-in settles so the viewer's first leg already runs as that persona."
+    guestClientDigest : string @description "The content hash program/open answered for the client program (clientDigest)." = ""
+    guestViewerHolds : [string] @description "The client program hashes the viewer's stage says it keeps: such a program is handed over as its hash alone." = []
+    guestClientSent : GuestProgram? @description "A client program handed over as its hash, held until the viewer's stage says it took it or asks for it whole."
     guestPage : [string] @description "The traits of the page the guest shows: its page-root paints are the ones drawn." = []
     guestError : string = ""
     guestSigningIn : boolean @description "A credential was handed to the guest and its IDENTITY_BOUND or IDENTITY_AL_REFUSED has not arrived yet." = false
@@ -205,6 +209,7 @@ orbital GuestSessionOrbital {
     guestInputText : string @description "The payload text, JSON, of the input being composed." = ""
     guestAsks : [GuestHostAsk] @description "The guest's client asks the stage relays to this viewer's host, oldest first; the first is the one being answered." = []
     guestClient : GuestProgram? @description "A split guest's client program, which the view runs in a kernel of its own; none for a guest that runs every trait itself."
+    guestPrograms : [GuestKeptProgram] @description "The client programs this stage was handed whole, by content hash; a later hand-over may name one by its hash alone." = []
     guestLegs : [GuestLegAnswer] @description "Answered server legs of a split guest the view has not taken yet." = []
     guestLazy : [GuestLazyAnswer] @description "Answered lazy page asks of a split guest's view (program/lazy) the view has not taken yet." = []
     guestDispatches : [GuestStagedDispatch] @description "Dispatches the split guest's host ran on its own in this viewer's session that the view has not folded yet, each with its running seq." = []
@@ -341,6 +346,7 @@ orbital GuestSessionOrbital {
         (set @entity.guestPendingToken "")
         (set @entity.guestViewer "")
         (set @entity.guestClientHeld null)
+        (set @entity.guestClientSent null)
         (emit GUEST_PREPARE {})
       GUEST_FAIL -> idle
         (emit GUEST_ERROR { message: ?message })
@@ -439,10 +445,12 @@ orbital GuestSessionOrbital {
         (set @entity.guestPendingToken "")
         (set @entity.guestViewer "")
         (set @entity.guestClientHeld null)
+        (set @entity.guestClientSent null)
         (emit GUEST_PREPARE {})
       GUEST_OPENED -> live when (= @entity.guestKernel "lolo")
         (set @entity.guestHandle ?value.guest)
         (set @entity.guestClientHeld ?value.client)
+        (set @entity.guestClientDigest (default ?value.clientDigest ""))
         (set @entity.guestPage ?value.page)
         (set @entity.guestRoute (if (and @config.split (!= @entity.guestStartRoute "")) @entity.guestStartRoute (default ?value.route "")))
         (set @entity.guestKernelHostAsks (default ?value.hostAsks []))
@@ -452,6 +460,7 @@ orbital GuestSessionOrbital {
       GUEST_OPENED -> live when (= @entity.guestKernel "native")
         (set @entity.guestHandle ?value.guest)
         (set @entity.guestClientHeld ?value.client)
+        (set @entity.guestClientDigest (default ?value.clientDigest ""))
         (set @entity.guestPage ?value.page)
         (set @entity.guestRoute (if (and @config.split (!= @entity.guestStartRoute "")) @entity.guestStartRoute (default ?value.route "")))
         (set @entity.guestPaints (array/reduce ?value.rendered [] (fn acc p (array/concat (array/filter @acc (fn q (or (!= @q.trait @p.trait) (!= @q.slot @p.slot)))) (array/filter [@p] (fn x (!= @x.content null)))))))
@@ -652,6 +661,7 @@ orbital GuestSessionOrbital {
         (set @entity.guestPendingToken "")
         (set @entity.guestViewer "")
         (set @entity.guestClientHeld null)
+        (set @entity.guestClientSent null)
         (emit GUEST_PREPARE {})
       GUEST_OPENED -> live when (= @entity.guestKernel "lolo")
         (if @entity.guestLocal (emit GUEST_LOCAL_OP { kind: "close", guest: @entity.guestHandle }) (program/close @entity.guestHandle { emit: { success: GUEST_CLOSED, failure: GUEST_CLOSE_FAILED } }))
@@ -660,6 +670,7 @@ orbital GuestSessionOrbital {
         (set @entity.guestKernelLeg "")
         (set @entity.guestHandle ?value.guest)
         (set @entity.guestClientHeld ?value.client)
+        (set @entity.guestClientDigest (default ?value.clientDigest ""))
         (set @entity.guestPage ?value.page)
         (set @entity.guestRoute (if (and @config.split (!= @entity.guestStartRoute "")) @entity.guestStartRoute (default ?value.route "")))
         (set @entity.guestKernelHostAsks (default ?value.hostAsks []))
@@ -670,6 +681,7 @@ orbital GuestSessionOrbital {
         (if @entity.guestLocal (emit GUEST_LOCAL_OP { kind: "close", guest: @entity.guestHandle }) (program/close @entity.guestHandle { emit: { success: GUEST_CLOSED, failure: GUEST_CLOSE_FAILED } }))
         (set @entity.guestHandle ?value.guest)
         (set @entity.guestClientHeld ?value.client)
+        (set @entity.guestClientDigest (default ?value.clientDigest ""))
         (set @entity.guestPage ?value.page)
         (set @entity.guestRoute (if (and @config.split (!= @entity.guestStartRoute "")) @entity.guestStartRoute (default ?value.route "")))
         (set @entity.guestPaints (array/reduce ?value.rendered [] (fn acc p (array/concat (array/filter @acc (fn q (or (!= @q.trait @p.trait) (!= @q.slot @p.slot)))) (array/filter [@p] (fn x (!= @x.content null)))))))
@@ -710,16 +722,36 @@ orbital GuestSessionOrbital {
       GUEST_PERSONAS_STEPPED -> live when (not (and (= @entity.guestPersona "") (!= @entity.guestDefaultRole "") (array/some (let ((seeded (array/find (default ?value.emitted []) (fn e (= @e.event "SEED_PERSONAS"))))) (if (!= @seeded null) (let ((none : [GuestPersonaOption] [])) (default (object/get (default (as (object/get @seeded "payload") GuestPersonasReply) { success: true, personas: @none }) "personas") @none)) (default (object/get (default (json/parse (default (object/get (default (as (object/get (default (array/find (default ?value.emitted []) (fn e (= @e.event "PERSONAS_ANSWERED"))) {}) "payload") GuestTextPayload) {}) "body") "") GuestPersonasReply) {}) "personas") []))) (fn r (= (object/get @r "role" "") @entity.guestDefaultRole)))))
         (set @entity.guestPersonas (let ((seeded (array/find (default ?value.emitted []) (fn e (= @e.event "SEED_PERSONAS"))))) (if (!= @seeded null) (let ((none : [GuestPersonaOption] [])) (default (object/get (default (as (object/get @seeded "payload") GuestPersonasReply) { success: true, personas: @none }) "personas") @none)) (default (object/get (default (json/parse (default (object/get (default (as (object/get (default (array/find (default ?value.emitted []) (fn e (= @e.event "PERSONAS_ANSWERED"))) {}) "payload") GuestTextPayload) {}) "body") "") GuestPersonasReply) {}) "personas") []))))
         (emit GUEST_PERSONAS { guest: @entity.guestHandle, personas: @entity.guestPersonas, current: @entity.guestPersona })
-        (when (!= @entity.guestClientHeld null) (emit GUEST_CLIENT { guest: @entity.guestHandle, program: @entity.guestClientHeld, signedIn: (!= @entity.guestPersona "") }))
+        (when (!= @entity.guestClientHeld null)
+          (if (array/includes @entity.guestViewerHolds @entity.guestClientDigest)
+            (do
+              (emit GUEST_CLIENT { guest: @entity.guestHandle, digest: @entity.guestClientDigest, signedIn: (!= @entity.guestPersona "") })
+              (set @entity.guestClientSent @entity.guestClientHeld))
+            (do
+              (emit GUEST_CLIENT { guest: @entity.guestHandle, digest: @entity.guestClientDigest, program: @entity.guestClientHeld, signedIn: (!= @entity.guestPersona "") })
+              (set @entity.guestClientSent null))))
         (set @entity.guestClientHeld null)
       GUEST_PERSONAS_FAILED -> live
         (set @entity.guestPersonas [])
         (emit GUEST_PERSONAS { guest: @entity.guestHandle, personas: [], current: @entity.guestPersona })
-        (when (!= @entity.guestClientHeld null) (emit GUEST_CLIENT { guest: @entity.guestHandle, program: @entity.guestClientHeld, signedIn: (!= @entity.guestPersona "") }))
+        (when (!= @entity.guestClientHeld null)
+          (if (array/includes @entity.guestViewerHolds @entity.guestClientDigest)
+            (do
+              (emit GUEST_CLIENT { guest: @entity.guestHandle, digest: @entity.guestClientDigest, signedIn: (!= @entity.guestPersona "") })
+              (set @entity.guestClientSent @entity.guestClientHeld))
+            (do
+              (emit GUEST_CLIENT { guest: @entity.guestHandle, digest: @entity.guestClientDigest, program: @entity.guestClientHeld, signedIn: (!= @entity.guestPersona "") })
+              (set @entity.guestClientSent null))))
         (set @entity.guestClientHeld null)
       GUEST_PERSONA_PICK -> live when (= ?guest @entity.guestHandle)
         (if @entity.guestLocal (emit GUEST_LOCAL_OP { kind: "persona-act", guest: ?guest, address: (if (= @entity.guestPersonaTrait "") "PERSONA_ACT_AS" (str/concat @entity.guestPersonaTrait ".PERSONA_ACT_AS")), persona: ?persona }) (if (= @entity.guestKernel "lolo") (emit GUEST_KERNEL_WORK { work: { kind: "plain", then: "persona-acted", address: (if (= @entity.guestPersonaTrait "") "PERSONA_ACT_AS" (str/concat @entity.guestPersonaTrait ".PERSONA_ACT_AS")), payload: { persona: ?persona } } }) (program/dispatch (if (= @entity.guestPersonaTrait "") "PERSONA_ACT_AS" (str/concat @entity.guestPersonaTrait ".PERSONA_ACT_AS")) { persona: ?persona } { guest: ?guest, emit: { success: GUEST_PERSONA_ACTED, failure: GUEST_STEP_FAILED } })))
       GUEST_PERSONA_PICK -> live when (!= ?guest @entity.guestHandle)
+      GUEST_CLIENT_HELD -> live when (= ?guest @entity.guestHandle)
+        (set @entity.guestViewerHolds ?digests)
+        (when (and ?missing (!= @entity.guestClientSent null))
+          (emit GUEST_CLIENT { guest: @entity.guestHandle, digest: @entity.guestClientDigest, program: @entity.guestClientSent, signedIn: (!= @entity.guestPersona "") }))
+        (set @entity.guestClientSent null)
+      GUEST_CLIENT_HELD -> live when (!= ?guest @entity.guestHandle)
       GUEST_KERNEL_PICK -> live when (and (= ?guest @entity.guestHandle) (!= ?kernel @entity.guestKernel))
         (set @entity.guestKernel ?kernel)
         (emit GUEST_REOPEN {})
@@ -775,13 +807,27 @@ orbital GuestSessionOrbital {
         (set @entity.guestPersona (default (object/get (default (as (object/get (default (array/find (default ?value.emitted []) (fn e (= @e.event "PERSONA_SIGNED_IN"))) {}) "payload") GuestTextPayload) {}) "subject") ""))
         (emit GUEST_PERSONAS { guest: @entity.guestHandle, personas: @entity.guestPersonas, current: @entity.guestPersona })
         (if @entity.guestLocal (emit GUEST_LOCAL_OP { kind: "navigate", guest: @entity.guestHandle, route: @entity.guestRoute, remount: true }) (program/navigate { mount: (= @entity.guestKernel "native"), guest: @entity.guestHandle, route: @entity.guestRoute, remount: true } { emit: { success: GUEST_NAVIGATED, failure: GUEST_NAVIGATE_FAILED } }))
-        (when (!= @entity.guestClientHeld null) (emit GUEST_CLIENT { guest: @entity.guestHandle, program: @entity.guestClientHeld, signedIn: (!= @entity.guestPersona "") }))
+        (when (!= @entity.guestClientHeld null)
+          (if (array/includes @entity.guestViewerHolds @entity.guestClientDigest)
+            (do
+              (emit GUEST_CLIENT { guest: @entity.guestHandle, digest: @entity.guestClientDigest, signedIn: (!= @entity.guestPersona "") })
+              (set @entity.guestClientSent @entity.guestClientHeld))
+            (do
+              (emit GUEST_CLIENT { guest: @entity.guestHandle, digest: @entity.guestClientDigest, program: @entity.guestClientHeld, signedIn: (!= @entity.guestPersona "") })
+              (set @entity.guestClientSent null))))
         (set @entity.guestClientHeld null)
       GUEST_PERSONA_ACTED -> live when (and @config.split (not @entity.guestLocal) (array/some (default ?value.emitted []) (fn e (= @e.event "PERSONA_SIGNED_IN"))))
         (let ((m (array/find (default ?value.outcomes []) (fn o (and (= (default @o.event "") "PERSONA_ACT_AS") @o.fired))))) (when (!= @m null) (set @entity.guestPersonaTrait @m.trait)))
         (set @entity.guestPersona (default (object/get (default (as (object/get (default (array/find (default ?value.emitted []) (fn e (= @e.event "PERSONA_SIGNED_IN"))) {}) "payload") GuestTextPayload) {}) "subject") ""))
         (emit GUEST_PERSONAS { guest: @entity.guestHandle, personas: @entity.guestPersonas, current: @entity.guestPersona })
-        (when (!= @entity.guestClientHeld null) (emit GUEST_CLIENT { guest: @entity.guestHandle, program: @entity.guestClientHeld, signedIn: (!= @entity.guestPersona "") }))
+        (when (!= @entity.guestClientHeld null)
+          (if (array/includes @entity.guestViewerHolds @entity.guestClientDigest)
+            (do
+              (emit GUEST_CLIENT { guest: @entity.guestHandle, digest: @entity.guestClientDigest, signedIn: (!= @entity.guestPersona "") })
+              (set @entity.guestClientSent @entity.guestClientHeld))
+            (do
+              (emit GUEST_CLIENT { guest: @entity.guestHandle, digest: @entity.guestClientDigest, program: @entity.guestClientHeld, signedIn: (!= @entity.guestPersona "") })
+              (set @entity.guestClientSent null))))
         (set @entity.guestClientHeld null)
         (when (and (!= @entity.guestViewer "") (!= @entity.guestPersonaTrait "")) (if (= @entity.guestKernel "lolo") (emit GUEST_KERNEL_WORK { work: { kind: "viewer", then: "viewer", address: (str/concat @entity.guestViewerOrbital "." @entity.guestPersonaTrait ".PERSONA_ACT_AS"), orbital: @entity.guestViewerOrbital, persona: @entity.guestPersona, clientId: @entity.guestViewer } }) (do (program/dispatch (str/concat @entity.guestViewerOrbital "..$MOUNT") {} { guest: @entity.guestHandle, wire: true, client: false, orbital: @entity.guestViewerOrbital, event: "$MOUNT", mount: [], clientId: @entity.guestViewer } { emit: { failure: GUEST_STEP_FAILED } }) (program/dispatch (str/concat @entity.guestViewerOrbital "." @entity.guestPersonaTrait ".PERSONA_ACT_AS") { persona: @entity.guestPersona, clientId: @entity.guestViewer } { guest: @entity.guestHandle, wire: true, client: false, orbital: @entity.guestViewerOrbital, targetTrait: @entity.guestPersonaTrait, event: "PERSONA_ACT_AS", clientId: @entity.guestViewer } { emit: { success: GUEST_VIEWER_SIGNED, failure: GUEST_STEP_FAILED } }))))
         (when (!= @entity.guestViewer "") (emit GUEST_VIEW_RESET { guest: @entity.guestHandle }))
@@ -792,7 +838,14 @@ orbital GuestSessionOrbital {
       GUEST_PERSONA_ACTED -> live when (and (not (array/some (default ?value.emitted []) (fn e (= @e.event "PERSONA_SIGNED_IN")))) (array/some (default ?value.emitted []) (fn e (= @e.event "PERSONA_SIGN_IN_REFUSED"))))
         (set @entity.guestPersonaActing false)
         (emit GUEST_NOTICE { message: (default (object/get (default (as (object/get (default (array/find (default ?value.emitted []) (fn e (= @e.event "PERSONA_SIGN_IN_REFUSED"))) {}) "payload") GuestTextPayload) {}) "error") "The persona could not be signed in") })
-        (when (!= @entity.guestClientHeld null) (emit GUEST_CLIENT { guest: @entity.guestHandle, program: @entity.guestClientHeld, signedIn: (!= @entity.guestPersona "") }))
+        (when (!= @entity.guestClientHeld null)
+          (if (array/includes @entity.guestViewerHolds @entity.guestClientDigest)
+            (do
+              (emit GUEST_CLIENT { guest: @entity.guestHandle, digest: @entity.guestClientDigest, signedIn: (!= @entity.guestPersona "") })
+              (set @entity.guestClientSent @entity.guestClientHeld))
+            (do
+              (emit GUEST_CLIENT { guest: @entity.guestHandle, digest: @entity.guestClientDigest, program: @entity.guestClientHeld, signedIn: (!= @entity.guestPersona "") })
+              (set @entity.guestClientSent null))))
         (set @entity.guestClientHeld null)
       GUEST_SEND -> live when (= ?guest @entity.guestHandle)
         (if @entity.guestLocal (emit GUEST_LOCAL_OP { kind: "send", guest: ?guest, address: ?address, payload: ?payload }) (if (= @entity.guestKernel "lolo") (emit GUEST_KERNEL_WORK { work: { kind: "plain", then: "stepped", address: ?address, payload: (as ?payload GuestJson) } }) (program/dispatch ?address ?payload { guest: ?guest, emit: { success: GUEST_STEPPED, failure: GUEST_STEP_FAILED } })))
@@ -1015,7 +1068,14 @@ orbital GuestSessionOrbital {
         (when (and @config.followNavigations (> (array/len (default ?value.navigations [])) 0)) (if @entity.guestLocal (emit GUEST_LOCAL_OP { kind: "follow", guest: @entity.guestHandle, route: (object/get (default (array/last (default ?value.navigations [])) { trait: "", path: "" }) "path") }) (program/navigate { mount: (= @entity.guestKernel "native"), guest: @entity.guestHandle, route: (object/get (default (array/last (default ?value.navigations [])) { trait: "", path: "" }) "path") } { emit: { success: GUEST_FOLLOWED, failure: GUEST_NAVIGATE_FAILED } })))
       GUEST_STEP_FAILED -> live
         (emit GUEST_NOTICE { message: ?error })
-        (when (!= @entity.guestClientHeld null) (emit GUEST_CLIENT { guest: @entity.guestHandle, program: @entity.guestClientHeld, signedIn: (!= @entity.guestPersona "") }))
+        (when (!= @entity.guestClientHeld null)
+          (if (array/includes @entity.guestViewerHolds @entity.guestClientDigest)
+            (do
+              (emit GUEST_CLIENT { guest: @entity.guestHandle, digest: @entity.guestClientDigest, signedIn: (!= @entity.guestPersona "") })
+              (set @entity.guestClientSent @entity.guestClientHeld))
+            (do
+              (emit GUEST_CLIENT { guest: @entity.guestHandle, digest: @entity.guestClientDigest, program: @entity.guestClientHeld, signedIn: (!= @entity.guestPersona "") })
+              (set @entity.guestClientSent null))))
         (set @entity.guestClientHeld null)
       GUEST_TICKED -> live when (= ?value.guest @entity.guestHandle)
         (when (and (= @entity.guestKernel "lolo") (> (array/len (default ?value.runs [])) 0))
@@ -1170,10 +1230,11 @@ orbital GuestSessionOrbital {
         @description "An operation on the guest that runs in the viewer's browser (runs client), for GuestLocal: open, send, persona-list, identity-seed, persona-act, navigate, follow or close."
       GUEST_CLIENT -> external {
         guest : string!
-        program : SExpr!
+        digest : string!
+        program : SExpr
         signedIn : boolean!
       }
-        @description "The guest was opened split: its client program, which the viewer's kernel runs."
+        @description "The guest was opened split: its client program, which the viewer's kernel runs, or only its hash when the stage said it keeps it."
       GUEST_LEG_DONE -> external {
         guest : string!
         leg : string!
@@ -1512,6 +1573,13 @@ orbital GuestSessionOrbital {
       }
         @description "The host could not obtain a program to open: report it as the guest's error."
       GuestStage.GUEST_SEND -> GUEST_SEND
+      GuestStage.GUEST_CLIENT_HELD -> GUEST_CLIENT_HELD
+      GUEST_CLIENT_HELD {
+        guest : string!
+        digests : [string]!
+        missing : boolean!
+      }
+        @description "The stage says which client programs it keeps; missing says it was named one it does not keep, so it is sent whole."
       GuestStage.GUEST_LEG -> GUEST_LEG
       GUEST_LEG {
         guest : string!
@@ -1934,7 +2002,7 @@ orbital GuestSessionOrbital {
         (when (> (array/len @entity.guestAsks) 1) (program/host-ask (default (object/get (array/nth @entity.guestAsks 1) "ask") "") { emit: { success: GUEST_ASK_ANSWERED, failure: GUEST_ASK_FAILED } }))
         (set @entity.guestAsks (array/drop @entity.guestAsks 1))
       GUEST_ASK_FAILED -> idle when (= (array/len @entity.guestAsks) 0)
-      GUEST_CLIENT -> idle
+      GUEST_CLIENT -> idle when (!= ?program null)
         (set @entity.guestSignedIn ?signedIn)
         (set @entity.guestHandle ?guest)
         (set @entity.guestError "")
@@ -1943,6 +2011,22 @@ orbital GuestSessionOrbital {
         (set @entity.guestLazy [])
         (set @entity.guestDispatches [])
         (emit GUEST_SHOWN {})
+        (when (!= ?digest "")
+          (do
+            (set @entity.guestPrograms (array/append (array/filter @entity.guestPrograms (fn p (!= @p.digest ?digest))) { digest: ?digest, program: ?program }))
+            (emit GUEST_CLIENT_HELD { guest: ?guest, digests: (array/map @entity.guestPrograms (fn p @p.digest)), missing: false })))
+      GUEST_CLIENT -> idle when (and (= ?program null) (array/some @entity.guestPrograms (fn p (= @p.digest ?digest))))
+        (set @entity.guestSignedIn ?signedIn)
+        (set @entity.guestHandle ?guest)
+        (set @entity.guestError "")
+        (let ((kept (array/find @entity.guestPrograms (fn p (= @p.digest ?digest))))) (when (!= @kept null) (set @entity.guestClient @kept.program)))
+        (set @entity.guestLegs [])
+        (set @entity.guestLazy [])
+        (set @entity.guestDispatches [])
+        (emit GUEST_SHOWN {})
+        (emit GUEST_CLIENT_HELD { guest: ?guest, digests: (array/map @entity.guestPrograms (fn p @p.digest)), missing: false })
+      GUEST_CLIENT -> idle when (and (= ?program null) (not (array/some @entity.guestPrograms (fn p (= @p.digest ?digest)))))
+        (emit GUEST_CLIENT_HELD { guest: ?guest, digests: (array/map @entity.guestPrograms (fn p @p.digest)), missing: true })
       GUEST_LEG_SENT -> idle when (= ?guest @entity.guestHandle)
         (emit GUEST_LEG { guest: ?guest, leg: ?leg, orbital: ?orbital, body: ?body })
       GUEST_LEG_SENT -> idle when (!= ?guest @entity.guestHandle)
@@ -2029,6 +2113,12 @@ orbital GuestSessionOrbital {
 
     emits {
       GUEST_SHOWN
+      GUEST_CLIENT_HELD -> external {
+        guest : string!
+        digests : [string]!
+        missing : boolean!
+      }
+        @description "The client programs this stage keeps, by hash; missing says it was handed a hash it does not keep."
       GUEST_SEND -> external {
         guest : string!
         address : string!
@@ -2113,7 +2203,8 @@ orbital GuestSessionOrbital {
       GuestSession.GUEST_CLIENT -> GUEST_CLIENT
       GUEST_CLIENT {
         guest : string!
-        program : SExpr!
+        digest : string!
+        program : SExpr
         signedIn : boolean!
       }
       GuestSession.GUEST_LEG_DONE -> GUEST_LEG_DONE

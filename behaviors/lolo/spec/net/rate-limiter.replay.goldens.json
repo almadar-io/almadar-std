@@ -1,0 +1,53 @@
+{
+ "atom": "net/atoms/std-rate-limiter.lolo",
+ "trait": "RateBucketRateLimiter",
+ "cases": [
+  {
+   "id": "a-non-positive-limit-leaves-the-limiter-closed",
+   "config": {
+    "enabled": true,
+    "requestsPerMinute": 0,
+    "windowSeconds": 10
+   },
+   "steps": [
+    {
+     "event": "INIT",
+     "payload": {},
+     "from": "open",
+     "expect": {
+      "state": "refused",
+      "emits": [
+       {
+        "event": "CONFIGURE_REFUSED",
+        "payload": {
+         "limit": 0
+        }
+       }
+      ]
+     }
+    },
+    {
+     "event": "REQUEST",
+     "payload": {
+      "requestId": 1
+     },
+     "from": "refused",
+     "expect": {
+      "state": "refused",
+      "emits": [
+       {
+        "event": "THROTTLED",
+        "payload": {
+         "requestId": 1,
+         "resetIn": 0,
+         "limit": 0,
+         "window": 10
+        }
+       }
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}

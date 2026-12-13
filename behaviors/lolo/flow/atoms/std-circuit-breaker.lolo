@@ -146,7 +146,27 @@ orbital ServiceNodeOrbital {
     initial: closed
 
     state closed {
-      INIT -> closed
+      INIT -> refused when (<= @config.failureThreshold 0)
+        (render-ui main {
+          children: [{
+            align: center
+            children: [{
+              align: center
+              children: [@trait.AlertTriangleIcon, @trait.ServiceNodeLabel]
+              direction: horizontal
+              gap: md
+              type: stack
+            }, @trait.OpenStatusDot]
+            direction: horizontal
+            gap: md
+            justify: between
+            type: stack
+          }, @trait.CircuitDivider, @trait.ErrorAlert]
+          direction: vertical
+          gap: lg
+          type: stack
+        })
+      INIT -> closed when (> @config.failureThreshold 0)
         @ensures (and (= @entity.failureCount 0) (= @entity.successCount 0))
         (set @entity.failureCount 0)
         (set @entity.successCount 0)
@@ -240,7 +260,7 @@ orbital ServiceNodeOrbital {
     }
 
     state open {
-      INIT -> closed
+      INIT -> closed when (> @config.failureThreshold 0)
         @ensures (and (= @entity.failureCount 0) (= @entity.successCount 0))
         (set @entity.failureCount 0)
         (set @entity.successCount 0)
@@ -309,7 +329,7 @@ orbital ServiceNodeOrbital {
     }
 
     state halfOpen {
-      INIT -> closed
+      INIT -> closed when (> @config.failureThreshold 0)
         @ensures (and (= @entity.failureCount 0) (= @entity.successCount 0))
         (set @entity.failureCount 0)
         (set @entity.successCount 0)
@@ -402,6 +422,29 @@ orbital ServiceNodeOrbital {
         })
     }
 
+    state refused {
+      INIT -> refused
+        (render-ui main {
+          children: [{
+            align: center
+            children: [{
+              align: center
+              children: [@trait.AlertTriangleIcon, @trait.ServiceNodeLabel]
+              direction: horizontal
+              gap: md
+              type: stack
+            }, @trait.OpenStatusDot]
+            direction: horizontal
+            gap: md
+            justify: between
+            type: stack
+          }, @trait.CircuitDivider, @trait.ErrorAlert]
+          direction: vertical
+          gap: lg
+          type: stack
+        })
+    }
+
     ticks {
       cooldownCheck at (if (!= @entity.openedAt null) (time/add @entity.openedAt @config.cooldownMs "ms") null) in open
         (emit TIMEOUT)
@@ -426,7 +469,7 @@ orbital ServiceNodeOrbital {
     config {
       failureThreshold : number = 5
         @label "Failure threshold"
-        @description "Number of consecutive failures before the circuit opens and starts rejecting requests."
+        @description "Number of consecutive failures before the circuit opens and starts rejecting requests. Must be > 0: a value of 0 or less leaves the breaker refused, shown open and counting nothing."
         @synonyms "open trigger, failure count"
         @tier "domain"
       cooldownMs : number = 30000
