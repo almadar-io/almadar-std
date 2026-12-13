@@ -238,9 +238,6 @@ orbital ModalRecordOrbital {
         @description "Signals that the modal's data has been successfully loaded."
         @synonyms "loaded, data ready, populated"
         @tier "internal"
-    }
-
-    listens {
       ModalOptionsLoaded {
         data : [ModalOptionRow]!
         key : string!
@@ -259,6 +256,9 @@ orbital ModalRecordOrbital {
       }
         @description "Internal: ask for the next relation field's options."
         @tier "internal"
+    }
+
+    listens {
       ModalRecordModal.SAVE_PRESSED -> SUBMIT
       ModalRecordModal.CLOSE_PRESSED -> CLOSE
       ModalRecordRasm.CLOSE_PRESSED -> CLOSE
@@ -337,6 +337,11 @@ orbital ModalRecordOrbital {
         @description "The success message shown when an awaited save is confirmed (awaitSave). Empty says Added. in create mode and Saved. in edit mode."
         @synonyms "success message, saved toast, confirmation text"
         @tier "presentation"
+      fields : [field @entity] = []
+        @label "Which fields does the form show?"
+        @description "The entity fields the form edits; a relation field among them gets its options read from its target entity unless relationFields names the pickers."
+        @synonyms "form fields, inputs, editable fields, field list"
+        @tier "domain"
       relationFields : [ModalRelationField] = []
         @label "Which relation fields does the form pick from?"
         @description "Which relation fields the form picks from, one entry per field: `field`, `entity` (the entity it points at) and `labelField` (the field of that entity that names each option). Empty takes the entity's own relation fields that the form lists in `fields`, read with entity/relations and labelled by the relation's `@display` field (the record id when it declares none); give entries to replace that. On INIT the modal reads the rows of each entry's `entity` itself, one `fetch` with `entityName`, keyed by the field, and keeps them as that field's picker options ({ value: id, label: the labelField, scope: the relationScopes field }); policies and limits apply to the target entity as to any fetch."

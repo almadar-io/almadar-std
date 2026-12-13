@@ -348,7 +348,7 @@ orbital RecordDrawerOrbital {
           gap: xs
           children: (array/concat (if (if (= (array/len @config.kinds) 0) @entity.scene.openPage (and @entity.scene.openPage (array/some (array/filter @config.kinds (fn k (= @k.kind @entity.scene.recordKind))) (fn k (default @k.openPage true))))) [(if @entity.scene.expanded { type: button, variant: ghost, size: sm, icon: minimize-2, label: "", "aria-label": @config.collapseLabel, title: @config.collapseLabel, action: EXPAND } { type: button, variant: ghost, size: sm, icon: maximize-2, label: "", "aria-label": @config.expandLabel, title: @config.expandLabel, action: EXPAND }), { type: button, variant: ghost, size: sm, icon: external-link, label: "", "aria-label": @config.openPageLabel, title: @config.openPageLabel, action: OPEN_PAGE }] [(if @entity.scene.expanded { type: button, variant: ghost, size: sm, icon: minimize-2, label: "", "aria-label": @config.collapseLabel, title: @config.collapseLabel, action: EXPAND } { type: button, variant: ghost, size: sm, icon: maximize-2, label: "", "aria-label": @config.expandLabel, title: @config.expandLabel, action: EXPAND })]) [])
         }
-        children: (if (= (array/len @config.kinds) 0) [@config.bodyHeader, { type: stack, direction: vertical, gap: none, children: [@config.contentTrait] }] [@config.bodyHeader, { type: stack, direction: vertical, gap: none, children: (array/flatten (array/map (array/filter @config.kinds (fn k (= @k.kind @entity.scene.recordKind))) (fn k @k.children))) }])
+        children: (if (= (array/len @config.kinds) 0) [@config.bodyHeader, { type: stack, direction: vertical, gap: none, children: [@config.contentTrait] }] [@config.bodyHeader, { type: stack, direction: vertical, gap: none, children: (array/flatten (array/map (array/filter @config.kinds (fn k (= @k.kind @entity.scene.recordKind))) (fn k (default @k.children [])))) }])
         })
       DRAWER_SCENE -> idle when (not ?scene.open)
         (set @entity.scene ?scene)
@@ -414,8 +414,8 @@ orbital RecordDrawerOrbital {
         @description "The drawer was dismissed; RecordDrawerModel closes."
         @tier "presentation"
       ACTION_PRESSED -> external {
-        event : string
-        itemId : string
+        event : string?
+        itemId : string?
       }
         @description "A title-row action was pressed; RecordDrawerModel emits DRAWER_ACTION with the shown record."
         @tier "presentation"
