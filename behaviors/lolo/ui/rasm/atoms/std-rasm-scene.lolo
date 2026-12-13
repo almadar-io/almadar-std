@@ -1,6 +1,6 @@
 app std-rasm-scene [
   version: "0.1.0",
-  description: "std-rasm-scene — a 3D scene drawn on the Rasm canvas with no meshes: an orbiting camera projects declared objects into the placed rect each paint. A sphere is one rect shaded by a lit-sphere material (lit from the scene's point light, or glowing when its glow is above 0), an arrow and every trail are SVG paths through the projected points, a label is text beside its point, and an optional ground grid shows the x-y plane. Objects paint far to near, so nearer spheres cover farther ones. RASM_SCENE replaces the objects and trails for its id; dragging on the rect turns the camera (azimuth and elevation). Coordinates are scene units with z up.",
+  description: "std-rasm-scene — a 3D scene drawn on the Rasm canvas with no meshes: an orbiting camera projects declared objects into the placed rect each paint. A sphere is one rect shaded by a lit-sphere material (lit from the scene's point light, or glowing when its glow is above 0), an arrow and every trail are SVG paths through the projected points, a surface is a height grid drawn as filled quads coloured by the band its height falls in, a label is text beside its point, and an optional ground grid shows the x-y plane. Objects paint far to near, so nearer spheres cover farther ones. RASM_SCENE replaces the objects, trails and surfaces for its id; dragging on the rect turns the camera (azimuth and elevation), and a click without a drag emits RASM_SCENE_PICK with the object nearest the pointer. Coordinates are scene units with z up.",
   locales: [en, ar, sl]
 ]
 
@@ -10,6 +10,10 @@ type RasmText = { id : string!, key : MessageKey!, x : number!, y : number!, z :
 type RasmScenePoint = { x : number!, y : number!, z : number! }
 type RasmSceneObject = { id : string!, kind : "sphere" | "arrow" | "label"!, x : number!, y : number!, z : number!, r : number, tone : string!, glow : number, tx : number, ty : number, tz : number, label : string }
 type RasmSceneTrail = { id : string!, tone : string!, points : [RasmScenePoint]! }
+type RasmSceneBand = { min : number, tone : string! }
+type RasmSceneSurface = { id : string!, nx : int!, ny : int!, spacing : number!, heights : [number]!, bands : [RasmSceneBand]!, opacity : number }
+type RasmSceneLight = { color : string, intensity : number!, position : [number] }
+type RasmSceneLighting = { ambient : RasmSceneLight!, directional : RasmSceneLight! }
 
 orbital RasmSceneOrbital {
   entity RasmSceneRun [runtime] {
@@ -17,10 +21,13 @@ orbital RasmSceneOrbital {
     rect : RasmRect? @description "The rect RASM_PLACE gave this scene, null until placed." = null
     objects : [RasmSceneObject] @description "The objects the last RASM_SCENE carried." = []
     trails : [RasmSceneTrail] @description "The trails the last RASM_SCENE carried." = []
+    surfaces : [RasmSceneSurface] @description "The height surfaces the last RASM_SCENE carried." = []
     azimuth : number @description "The camera's turn about the z axis, in radians." = 0
     elevation : number @description "The camera's height angle above the x-y plane, in radians." = 0
     lastX : number @description "The pointer x at the last drag step." = 0
     lastY : number @description "The pointer y at the last drag step." = 0
+    dragging : boolean @description "True between a press on the scene and its release." = false
+    moved : boolean @description "True once a drag has turned the camera more than a few pixels, so its release is not a pick." = false
     paints : number @description "Counts paints, so each paint in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
   }
 
@@ -39,57 +46,117 @@ orbital RasmSceneOrbital {
       RASM_SCENE -> ready when (= ?id @config.id)
         (set @entity.objects ?objects)
         (set @entity.trails ?trails)
+        (set @entity.surfaces (default ?surfaces []))
         (set @entity.paints (+ @entity.paints 1))
         (emit SCENE_PAINT { n: @entity.paints })
       RASM_SCENE -> ready when (!= ?id @config.id)
-      RASM_POINTER -> dragging when (and (= ?id @config.id) (= ?kind "down"))
+      RASM_POINTER -> ready when (and (= ?id @config.id) (= ?kind "down"))
+        (set @entity.dragging true)
+        (set @entity.moved false)
         (set @entity.lastX ?x)
         (set @entity.lastY ?y)
-      RASM_POINTER -> ready when (not (and (= ?id @config.id) (= ?kind "down")))
-      SCENE_PAINT -> ready
-        (when (!= @entity.rect null)
-          (emit RASM_PAINT { id: @config.id, z: @config.z, texts: [], nodes: (let ((r @entity.rect) (ca (math/cos @entity.azimuth)) (sa (math/sin @entity.azimuth)) (ce (math/cos @entity.elevation)) (se (math/sin @entity.elevation)) (fp (/ (/ @r.h 2) (math/tan (/ (* @config.fov 0.0174533) 2)))) (cx (+ @r.x (/ @r.w 2))) (cy (+ @r.y (/ @r.h 2))) (dist @config.distance))
-            (let ((array/concat [{ type: draw-shape, id: (str/concat @config.id ":o:" @o.id), shape: rect, anchor: "top-left", position: { x: (- @p.x (* @rad @halo)), y: (- @p.y (* @rad @halo)), z: @zi }, width: (* 2 (* @rad @halo)), height: (* 2 (* @rad @halo)), fill: @o.tone, material: { wgsl: @config.sphereWgsl, params: [(/ @lx @ln), (/ @ly @ln), @glow, (/ 1 @halo), 0, 0, 0, 0], live: false }, hit: false }]
-                          (if (= (default @o.label "") "") [] [{ type: draw-text, id: (str/concat @config.id ":l:" @o.id), text: (default @o.label ""), anchor: "top-left", position: { x: (+ (+ @p.x @rad) 6), y: (- @p.y @rad), z: (+ @zi 0.005) }, align: "left", baseline: "bottom", color: @config.labelTone, font: @config.labelFont, wrap: false, hit: false }]))))
-                    (if (= @o.kind "arrow")
-                      (let ((q (let ((pp { x: (default @o.tx @o.x), y: (default @o.ty @o.y), z: (default @o.tz @o.z) })) (let ((x1 (- (* @pp.x @ca) (* @pp.y @sa))) (y1 (+ (* @pp.x @sa) (* @pp.y @ca)))) (let ((dep (math/max 0.1 (- (+ @dist (* @y1 @ce)) (* @pp.z @se))))) (let ((s (/ @fp @dep))) { x: (+ @cx (* @x1 @s)), y: (- @cy (* (+ (* @y1 @se) (* @pp.z @ce)) @s)), d: @dep, s: @s }))))))
-                        (let ((dx (- @q.x @p.x)) (dy (- @q.y @p.y)))
-                          (let ((len (math/max 0.0001 (math/sqrt (+ (* @dx @dx) (* @dy @dy))))) (hd (math/min 9 (* 0.35 (math/sqrt (+ (* @dx @dx) (* @dy @dy)))))))
-                            (let ((ux (/ @dx @len)) (uy (/ @dy @len)))
-                              [{ type: draw-shape, id: (str/concat @config.id ":a:" @o.id), shape: path, anchor: "top-left", position: { x: 0, y: 0, z: @zi }, d: (str/concat "M " @p.x " " @p.y " L " @q.x " " @q.y " M " (- (- @q.x (* @ux @hd)) (* @uy (* @hd 0.5))) " " (+ (- @q.y (* @uy @hd)) (* @ux (* @hd 0.5))) " L " @q.x " " @q.y " L " (+ (- @q.x (* @ux @hd)) (* @uy (* @hd 0.5))) " " (- (- @q.y (* @uy @hd)) (* @ux (* @hd 0.5)))), stroke: @o.tone, strokeWidth: 2, hit: false }]))))
-                      [{ type: draw-text, id: (str/concat @config.id ":l:" @o.id), text: (default @o.label ""), anchor: "top-left", position: { x: @p.x, y: @p.y, z: @zi }, align: "center", baseline: "middle", color: (if (= @o.tone "") @config.labelTone @o.tone), font: @config.labelFont, wrap: false, hit: false }])))))))))
-                  (array/concat (array/concat (array/concat @back @grid) @trails) @items)))))) }))
-    }
-
-    state dragging {
-      RASM_POINTER -> dragging when (= ?kind "move")
+      RASM_POINTER -> ready when (and @entity.dragging (= ?kind "move"))
+        (set @entity.moved (or @entity.moved (> (+ (math/abs (- ?x @entity.lastX)) (math/abs (- ?y @entity.lastY))) 3)))
         (set @entity.azimuth (- @entity.azimuth (* (- ?x @entity.lastX) @config.dragRate)))
         (set @entity.elevation (math/max -1.45 (math/min 1.45 (+ @entity.elevation (* (- ?y @entity.lastY) @config.dragRate)))))
         (set @entity.lastX ?x)
         (set @entity.lastY ?y)
         (set @entity.paints (+ @entity.paints 1))
         (emit SCENE_PAINT { n: @entity.paints })
-      RASM_POINTER -> ready when (or (= ?kind "up") (= ?kind "leave"))
-      RASM_POINTER -> dragging when (not (or (= ?kind "move") (or (= ?kind "up") (= ?kind "leave"))))
-      RASM_PLACE -> dragging when (array/some ?placed (fn p (= @p.id @config.id)))
-        (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) null @mine.rect)))
-      RASM_PLACE -> dragging when (not (array/some ?placed (fn p (= @p.id @config.id))))
-      RASM_SCENE -> dragging when (= ?id @config.id)
-        (set @entity.objects ?objects)
-        (set @entity.trails ?trails)
-        (set @entity.paints (+ @entity.paints 1))
-        (emit SCENE_PAINT { n: @entity.paints })
-      RASM_SCENE -> dragging when (!= ?id @config.id)
-      SCENE_PAINT -> ready
-        (emit SCENE_PAINT { n: @entity.paints })
-    }
+      RASM_POINTER -> ready when (and @entity.dragging (and (= ?kind "up") (not @entity.moved)))
+        (set @entity.dragging false)
+        (emit SCENE_PICK { x: ?x, y: ?y })
+      RASM_POINTER -> ready when (and @entity.dragging (or (and (= ?kind "up") @entity.moved) (= ?kind "leave")))
+        (set @entity.dragging false)
+      RASM_POINTER -> ready when (not (or (and (= ?id @config.id) (= ?kind "down")) (and @entity.dragging (or (= ?kind "move") (or (= ?kind "up") (= ?kind "leave"))))))
+      SCENE_PICK -> ready when (!= @entity.rect null)
+        (let ((r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 })) (ca (math/cos @entity.azimuth)) (sa (math/sin @entity.azimuth)) (ce (math/cos @entity.elevation)) (se (math/sin @entity.elevation)) (dist @config.distance))
+          (let ((fp (default (/ (/ @r.h 2) (math/max 0.01 (math/tan (/ (* @config.fov 0.0174533) 2)))) 1)) (cx (+ @r.x (/ @r.w 2))) (cy (+ @r.y (/ @r.h 2))))
+            (let ((hits (array/sort (array/filter (array/map @entity.objects (fn o (let ((p (let ((pp @o)) (let ((x1 (- (* @pp.x @ca) (* @pp.y @sa))) (y1 (+ (* @pp.x @sa) (* @pp.y @ca)))) (let ((dep (math/max 0.1 (- (+ @dist (* @y1 @ce)) (* @pp.z @se))))) (let ((s (default (/ @fp @dep) 1))) { x: (+ @cx (* @x1 @s)), y: (- @cy (* (+ (* @y1 @se) (* @pp.z @ce)) @s)), d: @dep, s: @s })))))) { id: @o.id, dd: (math/hypot (- @p.x ?x) (- @p.y ?y)) }))) (fn h (<= @h.dd @config.pickRadius))) dd asc)))
+              (when (> (array/len @hits) 0)
+                (emit RASM_SCENE_PICK { id: @config.id, objectId: (object/get (default (array/nth @hits 0) { id: "", dd: 0 }) id) })))))
+      SCENE_PICK -> ready when (= @entity.rect null)
+      SCENE_PAINT -> ready when (!= @entity.rect null)
+        (let ((r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 })) (ca (math/cos @entity.azimuth)) (sa (math/sin @entity.azimuth)) (ce (math/cos @entity.elevation)) (se (math/sin @entity.elevation)) (dist @config.distance))
+          (let ((fp (default (/ (/ @r.h 2) (math/max 0.01 (math/tan (/ (* @config.fov 0.0174533) 2)))) 1)) (cx (+ @r.x (/ @r.w 2))) (cy (+ @r.y (/ @r.h 2))))
+            (let ((light (let ((pp @config.light)) (let ((x1 (- (* @pp.x @ca) (* @pp.y @sa))) (y1 (+ (* @pp.x @sa) (* @pp.y @ca)))) (let ((dep (math/max 0.1 (- (+ @dist (* @y1 @ce)) (* @pp.z @se))))) (let ((s (default (/ @fp @dep) 1))) { x: (+ @cx (* @x1 @s)), y: (- @cy (* (+ (* @y1 @se) (* @pp.z @ce)) @s)), d: @dep, s: @s }))))))
+              (emit RASM_PAINT {
+                id: @config.id,
+                z: @config.z,
+                texts: [],
+                nodes: (array/concat [{ type: draw-shape, id: @config.id, shape: rect, anchor: "top-left", position: { x: @r.x, y: @r.y, z: @config.z }, width: @r.w, height: @r.h, fill: @config.fill, corners: { radius: [@config.radius, @config.radius, @config.radius, @config.radius], kind: "round" }, hit: true }] (if (= @config.renderer "flat") [{ type: draw-group, id: (str/concat @config.id ":view"), position: { x: 0, y: 0, z: (+ @config.z 1) }, clip: { x: @r.x, y: @r.y, width: (math/max 1 @r.w), height: (math/max 1 @r.h), radius: @config.radius }, items: (array/concat (array/concat (array/concat
+                  (if (<= @config.gridHalf 0) [] [{ type: draw-shape, id: (str/concat @config.id ":grid"), shape: path, anchor: "top-left", position: { x: 0, y: 0, z: (+ @config.z 1) }, d: (str/join (array/map (array/range (+ (* 2 @config.gridHalf) 1)) (fn i (let ((g (* (- @i @config.gridHalf) @config.gridStep)) (e (* @config.gridHalf @config.gridStep))) (let ((a (let ((pp { x: @g, y: (- 0 @e), z: 0 })) (let ((x1 (- (* @pp.x @ca) (* @pp.y @sa))) (y1 (+ (* @pp.x @sa) (* @pp.y @ca)))) (let ((dep (math/max 0.1 (- (+ @dist (* @y1 @ce)) (* @pp.z @se))))) (let ((s (default (/ @fp @dep) 1))) { x: (+ @cx (* @x1 @s)), y: (- @cy (* (+ (* @y1 @se) (* @pp.z @ce)) @s)), d: @dep, s: @s }))))) (b (let ((pp { x: @g, y: @e, z: 0 })) (let ((x1 (- (* @pp.x @ca) (* @pp.y @sa))) (y1 (+ (* @pp.x @sa) (* @pp.y @ca)))) (let ((dep (math/max 0.1 (- (+ @dist (* @y1 @ce)) (* @pp.z @se))))) (let ((s (default (/ @fp @dep) 1))) { x: (+ @cx (* @x1 @s)), y: (- @cy (* (+ (* @y1 @se) (* @pp.z @ce)) @s)), d: @dep, s: @s }))))) (c (let ((pp { x: (- 0 @e), y: @g, z: 0 })) (let ((x1 (- (* @pp.x @ca) (* @pp.y @sa))) (y1 (+ (* @pp.x @sa) (* @pp.y @ca)))) (let ((dep (math/max 0.1 (- (+ @dist (* @y1 @ce)) (* @pp.z @se))))) (let ((s (default (/ @fp @dep) 1))) { x: (+ @cx (* @x1 @s)), y: (- @cy (* (+ (* @y1 @se) (* @pp.z @ce)) @s)), d: @dep, s: @s }))))) (k (let ((pp { x: @e, y: @g, z: 0 })) (let ((x1 (- (* @pp.x @ca) (* @pp.y @sa))) (y1 (+ (* @pp.x @sa) (* @pp.y @ca)))) (let ((dep (math/max 0.1 (- (+ @dist (* @y1 @ce)) (* @pp.z @se))))) (let ((s (default (/ @fp @dep) 1))) { x: (+ @cx (* @x1 @s)), y: (- @cy (* (+ (* @y1 @se) (* @pp.z @ce)) @s)), d: @dep, s: @s })))))) (str/concat "M " @a.x " " @a.y " L " @b.x " " @b.y " M " @c.x " " @c.y " L " @k.x " " @k.y))))) " "), stroke: @config.gridTone, strokeWidth: 1, opacity: 0.35, hit: false }])
+                  (array/map (array/filter @entity.trails (fn t (> (array/len @t.points) 1))) (fn t { type: draw-shape, id: (str/concat @config.id ":t:" @t.id), shape: path, anchor: "top-left", position: { x: 0, y: 0, z: (+ @config.z 2) }, d: (str/join (array/map @t.points (fn (q index) (let ((v (let ((pp @q)) (let ((x1 (- (* @pp.x @ca) (* @pp.y @sa))) (y1 (+ (* @pp.x @sa) (* @pp.y @ca)))) (let ((dep (math/max 0.1 (- (+ @dist (* @y1 @ce)) (* @pp.z @se))))) (let ((s (default (/ @fp @dep) 1))) { x: (+ @cx (* @x1 @s)), y: (- @cy (* (+ (* @y1 @se) (* @pp.z @ce)) @s)), d: @dep, s: @s })))))) (str/concat (if (= @index 0) "M " "L ") @v.x " " @v.y)))) " "), stroke: @t.tone, strokeWidth: 2, opacity: 0.75, hit: false })))
+                  (array/flatten (array/map @entity.surfaces (fn sf (let ((m (math/max 1 (- @sf.ny 1))) (hx (/ (- @sf.nx 1) 2)) (hy (/ (- @sf.ny 1) 2)))
+                    (array/map (array/sort (array/map (array/range (* (math/max 0 (- @sf.nx 1)) (math/max 0 (- @sf.ny 1)))) (fn qi (let ((i (math/floor (default (/ @qi @m) 0)))) (let ((j (- @qi (* @i @m))))
+                      (let ((h00 (default (array/nth @sf.heights (+ (* @i @sf.ny) @j)) 0)) (h10 (default (array/nth @sf.heights (+ (* (+ @i 1) @sf.ny) @j)) 0)) (h11 (default (array/nth @sf.heights (+ (* (+ @i 1) @sf.ny) (+ @j 1))) 0)) (h01 (default (array/nth @sf.heights (+ (* @i @sf.ny) (+ @j 1))) 0)) (xa (* (- @i @hx) @sf.spacing)) (xb (* (- (+ @i 1) @hx) @sf.spacing)) (ya (* (- @j @hy) @sf.spacing)) (yb (* (- (+ @j 1) @hy) @sf.spacing)))
+                        (let ((qa (let ((pp { x: @xa, y: @ya, z: @h00 })) (let ((x1 (- (* @pp.x @ca) (* @pp.y @sa))) (y1 (+ (* @pp.x @sa) (* @pp.y @ca)))) (let ((dep (math/max 0.1 (- (+ @dist (* @y1 @ce)) (* @pp.z @se))))) (let ((s (default (/ @fp @dep) 1))) { x: (+ @cx (* @x1 @s)), y: (- @cy (* (+ (* @y1 @se) (* @pp.z @ce)) @s)), d: @dep, s: @s }))))) (qb (let ((pp { x: @xb, y: @ya, z: @h10 })) (let ((x1 (- (* @pp.x @ca) (* @pp.y @sa))) (y1 (+ (* @pp.x @sa) (* @pp.y @ca)))) (let ((dep (math/max 0.1 (- (+ @dist (* @y1 @ce)) (* @pp.z @se))))) (let ((s (default (/ @fp @dep) 1))) { x: (+ @cx (* @x1 @s)), y: (- @cy (* (+ (* @y1 @se) (* @pp.z @ce)) @s)), d: @dep, s: @s }))))) (qc (let ((pp { x: @xb, y: @yb, z: @h11 })) (let ((x1 (- (* @pp.x @ca) (* @pp.y @sa))) (y1 (+ (* @pp.x @sa) (* @pp.y @ca)))) (let ((dep (math/max 0.1 (- (+ @dist (* @y1 @ce)) (* @pp.z @se))))) (let ((s (default (/ @fp @dep) 1))) { x: (+ @cx (* @x1 @s)), y: (- @cy (* (+ (* @y1 @se) (* @pp.z @ce)) @s)), d: @dep, s: @s }))))) (qd (let ((pp { x: @xa, y: @yb, z: @h01 })) (let ((x1 (- (* @pp.x @ca) (* @pp.y @sa))) (y1 (+ (* @pp.x @sa) (* @pp.y @ca)))) (let ((dep (math/max 0.1 (- (+ @dist (* @y1 @ce)) (* @pp.z @se))))) (let ((s (default (/ @fp @dep) 1))) { x: (+ @cx (* @x1 @s)), y: (- @cy (* (+ (* @y1 @se) (* @pp.z @ce)) @s)), d: @dep, s: @s }))))) (h (* (+ (+ @h00 @h10) (+ @h11 @h01)) 0.25)))
+                          { qi: @qi, dep: (* (+ (+ @qa.d @qb.d) (+ @qc.d @qd.d)) 0.25), d: (str/concat "M " @qa.x " " @qa.y " L " @qb.x " " @qb.y " L " @qc.x " " @qc.y " L " @qd.x " " @qd.y " Z"), tone: (array/reduce @sf.bands "" (fn acc band (if (>= @h (default @band.min -1000000000)) @band.tone @acc))) })))))) dep desc)
+                      (fn (q index) { type: draw-shape, id: (str/concat @config.id ":s:" @sf.id ":" @q.qi), shape: path, anchor: "top-left", position: { x: 0, y: 0, z: (+ (+ @config.z 2.5) (* @index 0.0001)) }, d: @q.d, fill: @q.tone, stroke: @config.gridTone, strokeWidth: 0.5, opacity: (default @sf.opacity 0.92), hit: false })))))))
 
+                  (array/flatten (array/map (array/sort (array/map @entity.objects (fn o (let ((p (let ((pp @o)) (let ((x1 (- (* @pp.x @ca) (* @pp.y @sa))) (y1 (+ (* @pp.x @sa) (* @pp.y @ca)))) (let ((dep (math/max 0.1 (- (+ @dist (* @y1 @ce)) (* @pp.z @se))))) (let ((s (default (/ @fp @dep) 1))) { x: (+ @cx (* @x1 @s)), y: (- @cy (* (+ (* @y1 @se) (* @pp.z @ce)) @s)), d: @dep, s: @s })))))) { o: @o, d: @p.d }))) d desc) (fn (e index) (let ((o @e.o) (p (let ((pp @e.o)) (let ((x1 (- (* @pp.x @ca) (* @pp.y @sa))) (y1 (+ (* @pp.x @sa) (* @pp.y @ca)))) (let ((dep (math/max 0.1 (- (+ @dist (* @y1 @ce)) (* @pp.z @se))))) (let ((s (default (/ @fp @dep) 1))) { x: (+ @cx (* @x1 @s)), y: (- @cy (* (+ (* @y1 @se) (* @pp.z @ce)) @s)), d: @dep, s: @s }))))) (zi (+ (+ @config.z 3) (* @index 0.01))))
+                    (array/concat (array/concat (if (= @o.kind "sphere")
+                      (let ((rad (* (default @o.r 0.3) @p.s)) (glow (default @o.glow 0)) (halo (+ 1 (* (default @o.glow 0) 1.6))) (lx (- @light.x @p.x)) (ly (- @p.y @light.y)))
+                        (let ((ln (math/max 0.0001 (math/sqrt (+ (* @lx @lx) (* @ly @ly))))))
+                          (array/concat [{ type: draw-shape, id: (str/concat @config.id ":o:" @o.id), shape: rect, anchor: "top-left", position: { x: (- @p.x (* @rad @halo)), y: (- @p.y (* @rad @halo)), z: @zi }, width: (* 2 (* @rad @halo)), height: (* 2 (* @rad @halo)), fill: @o.tone, material: { wgsl: @config.sphereWgsl, params: [(default (/ @lx @ln) 0), (default (/ @ly @ln) 0), @glow, (default (/ 1 @halo) 1), 0, 0, 0, 0], live: false }, hit: false }]
+                            (if (= (default @o.label "") "") [] [{ type: draw-text, id: (str/concat @config.id ":l:" @o.id), text: (default @o.label ""), anchor: "top-left", position: { x: (+ (+ @p.x @rad) 6), y: (- @p.y @rad), z: (+ @zi 0.005) }, align: "left", baseline: "bottom", color: @config.labelTone, font: @config.labelFont, wrap: false, hit: false }])))) [])
+                      (if (= @o.kind "arrow")
+                        (let ((q (let ((pp { x: (default @o.tx @o.x), y: (default @o.ty @o.y), z: (default @o.tz @o.z) })) (let ((x1 (- (* @pp.x @ca) (* @pp.y @sa))) (y1 (+ (* @pp.x @sa) (* @pp.y @ca)))) (let ((dep (math/max 0.1 (- (+ @dist (* @y1 @ce)) (* @pp.z @se))))) (let ((s (default (/ @fp @dep) 1))) { x: (+ @cx (* @x1 @s)), y: (- @cy (* (+ (* @y1 @se) (* @pp.z @ce)) @s)), d: @dep, s: @s }))))))
+                          (let ((dx (- @q.x @p.x)) (dy (- @q.y @p.y)))
+                            (let ((len (math/max 0.0001 (math/sqrt (+ (* @dx @dx) (* @dy @dy))))))
+                              (let ((ux (default (/ @dx @len) 0)) (uy (default (/ @dy @len) 0)) (hd (math/min 9 (* 0.35 @len))))
+                                [{ type: draw-shape, id: (str/concat @config.id ":a:" @o.id), shape: path, anchor: "top-left", position: { x: 0, y: 0, z: @zi }, d: (str/concat "M " @p.x " " @p.y " L " @q.x " " @q.y " M " (- (- @q.x (* @ux @hd)) (* @uy (* @hd 0.5))) " " (+ (- @q.y (* @uy @hd)) (* @ux (* @hd 0.5))) " L " @q.x " " @q.y " L " (+ (- @q.x (* @ux @hd)) (* @uy (* @hd 0.5))) " " (- (- @q.y (* @uy @hd)) (* @ux (* @hd 0.5)))), stroke: @o.tone, strokeWidth: 2, hit: false }])))) []))
+                        (if (= @o.kind "label") [{ type: draw-text, id: (str/concat @config.id ":l:" @o.id), text: (default @o.label ""), anchor: "top-left", position: { x: @p.x, y: (- @p.y 6), z: @zi }, align: "center", baseline: "bottom", color: (if (= @o.tone "") @config.labelTone @o.tone), font: @config.labelFont, wrap: false, hit: false }] []))))))) }]
+                  (array/concat [{ type: draw-scene3d, id: (str/concat @config.id ":3d"), anchor: "top-left", position: { x: @r.x, y: @r.y, z: (+ @config.z 1) }, width: (math/max 1 @r.w), height: (math/max 1 @r.h), scene: { camera: { mode: "perspective", fov: @config.fov, pos: { x: (* (- 0 @dist) (* @ce @sa)), y: (* @dist (* @ce @ca)), z: (* @dist @se) }, target: { x: 0, y: 0, z: 0 }, controls: false }, lighting: @config.lighting, drawables: (array/concat (array/concat (array/concat
+                    (if (<= @config.gridHalf 0) [] (array/flatten (array/map (array/range (+ (* 2 @config.gridHalf) 1)) (fn gi (let ((v (* (- @gi @config.gridHalf) @config.gridStep)) (span (* 2 (* @config.gridHalf @config.gridStep))))
+                      [{ type: draw-mesh, id: (str/concat @config.id ":gx:" @gi), shape: "cylinder", position: { x: 0, y: @v, z: 0 }, radius: @config.gpuLine, height: @span, rotation: [0, 3.14159, 1.5708], pivot: "center", segments: 6, material: { kind: "basic", color: @config.gridTone } },
+                       { type: draw-mesh, id: (str/concat @config.id ":gy:" @gi), shape: "cylinder", position: { x: @v, y: 0, z: 0 }, radius: @config.gpuLine, height: @span, rotation: [0, 1.5708, 1.5708], pivot: "center", segments: 6, material: { kind: "basic", color: @config.gridTone } }])))))
+                    (array/flatten (array/map (array/filter @entity.trails (fn t (> (array/len @t.points) 1))) (fn t (let ((np (array/len @t.points))) (let ((segs (math/min @config.gpuTrailSegments (- @np 1))))
+                      (array/map (array/range @segs) (fn si (let ((a (default (array/nth @t.points (math/floor (default (/ (* @si (- @np 1)) @segs) 0))) { x: 0, y: 0, z: 0 })) (b (default (array/nth @t.points (math/floor (default (/ (* (+ @si 1) (- @np 1)) @segs) 0))) { x: 0, y: 0, z: 0 })))
+                        (let ((dx (- @b.x @a.x)) (dy (- @b.y @a.y)) (dz (- @b.z @a.z)))
+                          (let ((len (math/max 0.000001 (math/sqrt (+ (+ (* @dx @dx) (* @dy @dy)) (* @dz @dz))))))
+                            { type: draw-mesh, id: (str/concat @config.id ":t:" @t.id ":" @si), shape: "cylinder", position: { x: (/ (+ @a.x @b.x) 2), y: (- 0 (/ (+ @a.y @b.y) 2)), z: (/ (+ @a.z @b.z) 2) }, radius: @config.gpuLine, height: @len, rotation: [0, (math/atan2 (- 0 @dy) (- 0 @dx)), (math/acos (math/max -1 (math/min 1 (default (/ @dz @len) 1))))], pivot: "center", segments: 6, material: { kind: "basic", color: @t.tone, opacity: 0.7 } })))))))))))
+                    (array/flatten (array/map @entity.surfaces (fn sf (let ((hx (/ (- @sf.nx 1) 2)) (hy (/ (- @sf.ny 1) 2)) (cells (* (math/max 0 (- @sf.nx 1)) (math/max 0 (- @sf.ny 1)))) (m (math/max 1 (- @sf.ny 1))))
+                      (let ((verts (array/map (array/range (* @sf.nx @sf.ny)) (fn vi (let ((i (math/floor (default (/ @vi @sf.ny) 0)))) (let ((j (- @vi (* @i @sf.ny)))) [(* (- @i @hx) @sf.spacing), (- 0 (* (- @j @hy) @sf.spacing)), (default (array/nth @sf.heights @vi) 0)]))))))
+                        (array/filter (array/map (array/range (array/len @sf.bands)) (fn bi (let ((band (default (array/nth @sf.bands @bi) { min: 0, tone: "" })) (next (array/nth @sf.bands (+ @bi 1))))
+                          { type: draw-mesh, id: (str/concat @config.id ":s:" @sf.id ":" @bi), shape: "polyhedron", position: { x: 0, y: 0, z: 0 }, pivot: "center", vertices: @verts, faces: (array/flatten (array/map (array/filter (array/range @cells) (fn qi (let ((i (math/floor (default (/ @qi @m) 0)))) (let ((j (- @qi (* @i @m)))) (let ((h (* 0.25 (+ (+ (default (array/nth @sf.heights (+ (* @i @sf.ny) @j)) 0) (default (array/nth @sf.heights (+ (* (+ @i 1) @sf.ny) @j)) 0)) (+ (default (array/nth @sf.heights (+ (* @i @sf.ny) (+ @j 1))) 0) (default (array/nth @sf.heights (+ (* (+ @i 1) @sf.ny) (+ @j 1))) 0))))))
+                              (and (>= @h (default @band.min -1000000000)) (or (= @next null) (< @h (default (object/get @next min null) 1000000000))))))))) (fn qi (let ((i (math/floor (default (/ @qi @m) 0)))) (let ((j (- @qi (* @i @m)))) (let ((v00 (+ (* @i @sf.ny) @j))) [[@v00, (+ @v00 @sf.ny), (+ @v00 1)], [(+ @v00 @sf.ny), (+ (+ @v00 @sf.ny) 1), (+ @v00 1)]])))))), material: { kind: "standard", color: @band.tone, side: "double", roughness: 0.6, metalness: 0, opacity: (default @sf.opacity 0.92) } })))
+                          (fn mesh (> (array/len (object/get @mesh faces [])) 0)))))))))
+                    (array/concat
+                      (array/flatten (array/map (array/filter @entity.objects (fn o (= @o.kind "sphere"))) (fn o
+                        (array/concat [{ type: draw-mesh, id: (str/concat @config.id ":o:" @o.id), shape: "sphere", position: { x: @o.x, y: (- 0 @o.y), z: @o.z }, radius: (default @o.r 0.3), pivot: "center", segments: 48, material: (if (> (default @o.glow 0) 0) { kind: "shader", wgsl: @config.glowWgsl, color: @o.tone, uniforms: { a: [(default @o.glow 0), 0, 0, 0], b: [0, 0, 0, 0] }, blend: "opaque" } { kind: "standard", color: @o.tone, roughness: 0.45, metalness: 0.1 }) }]
+                          (if (> (default @o.glow 0) 0) [{ type: draw-mesh, id: (str/concat @config.id ":h:" @o.id), shape: "sphere", position: { x: @o.x, y: (- 0 @o.y), z: @o.z }, radius: (* (default @o.r 0.3) @config.haloScale), pivot: "center", segments: 48, material: { kind: "shader", wgsl: @config.haloWgsl, color: @o.tone, uniforms: { a: [(* (default @o.glow 0) @config.haloStrength), @config.haloEdge, 0, 0], b: [0, 0, 0, 0] }, blend: "additive" } }] [])))))
+                      (array/flatten (array/map (array/filter @entity.objects (fn o (= @o.kind "arrow"))) (fn o (let ((dx (- (default @o.tx @o.x) @o.x)) (dy (- (default @o.ty @o.y) @o.y)) (dz (- (default @o.tz @o.z) @o.z)))
+                        (let ((len (math/sqrt (+ (+ (* @dx @dx) (* @dy @dy)) (* @dz @dz)))))
+                          (if (< @len 0.000001) [] (let ((tip (math/min (* @config.gpuArrow 8) (* @len 0.35))) (rot [0, (math/atan2 (- 0 @dy) (- 0 @dx)), (math/acos (math/max -1 (math/min 1 (default (/ @dz @len) 1))))]))
+                            (let ((k (default (/ (- @len @tip) @len) 0)) (kh (default (/ (- @len (* @tip 0.5)) @len) 0)))
+                              [{ type: draw-mesh, id: (str/concat @config.id ":a:" @o.id), shape: "cylinder", position: { x: (+ @o.x (* @dx (* @k 0.5))), y: (- 0 (+ @o.y (* @dy (* @k 0.5)))), z: (+ @o.z (* @dz (* @k 0.5))) }, radius: @config.gpuArrow, height: (- @len @tip), rotation: @rot, pivot: "center", segments: 10, material: { kind: "standard", color: @o.tone, roughness: 0.5, metalness: 0 } },
+                               { type: draw-mesh, id: (str/concat @config.id ":ah:" @o.id), shape: "cone", position: { x: (+ @o.x (* @dx @kh)), y: (- 0 (+ @o.y (* @dy @kh))), z: (+ @o.z (* @dz @kh)) }, radius: (* @config.gpuArrow 3), height: @tip, rotation: @rot, pivot: "center", segments: 12, material: { kind: "standard", color: @o.tone, roughness: 0.5, metalness: 0 } }])))))))))) } }]
+                  (array/map (array/filter @entity.objects (fn o (!= (default @o.label "") ""))) (fn o (let ((p (let ((pp @o)) (let ((x1 (- (* @pp.x @ca) (* @pp.y @sa))) (y1 (+ (* @pp.x @sa) (* @pp.y @ca)))) (let ((dep (math/max 0.1 (- (+ @dist (* @y1 @ce)) (* @pp.z @se))))) (let ((s (default (/ @fp @dep) 1))) { x: (+ @cx (* @x1 @s)), y: (- @cy (* (+ (* @y1 @se) (* @pp.z @ce)) @s)), d: @dep, s: @s }))))) (rad (* (default @o.r 0.3) 1)))
+                    { type: draw-text, id: (str/concat @config.id ":l:" @o.id), text: (default @o.label ""), anchor: "top-left", position: { x: (if (= @o.kind "sphere") (+ (+ @p.x (* @rad @p.s)) 6) @p.x), y: (if (= @o.kind "sphere") (- @p.y (* @rad @p.s)) (- @p.y 6)), z: (+ @config.z 3) }, align: (if (= @o.kind "sphere") "left" "center"), baseline: "bottom", color: (if (and (= @o.kind "label") (!= @o.tone "")) @o.tone @config.labelTone), font: @config.labelFont, wrap: false, hit: false }))))
+))
+              }))))
+      SCENE_PAINT -> ready when (= @entity.rect null)
+
+    }
     emits {
       SCENE_PAINT -> internal {
         n : number!
       }
         @description "Repaint from the stored rect, camera, objects and trails."
         @tier "internal"
+      SCENE_PICK -> internal {
+        x : number!
+        y : number!
+      }
+        @description "A press and release on the scene with no drag: find the object nearest the pointer."
+        @tier "internal"
+      RASM_SCENE_PICK -> external {
+        id : string!
+        objectId : string!
+      }
+        @description "The object nearest a click on the scene (within pickRadius of its projected point), for the page to act on."
+        @tier "primary"
       RASM_PAINT -> external {
         id : string!
         z : number!
@@ -104,7 +171,7 @@ orbital RasmSceneOrbital {
       RASM_PLACE { placed : [RasmPlaced]! }
         @description "Take this scene's rect when it is placed."
         @tier "domain"
-      RASM_SCENE { id : string!  objects : [RasmSceneObject]!  trails : [RasmSceneTrail]! }
+      RASM_SCENE { id : string!  objects : [RasmSceneObject]!  trails : [RasmSceneTrail]!  surfaces : [RasmSceneSurface] }
         @description "Replace the objects and trails of the scene with this id and repaint."
         @tier "domain"
       RASM_POINTER { kind : "down" | "up" | "enter" | "leave" | "move"!  id : string!  x : number!  y : number! }
@@ -145,6 +212,10 @@ orbital RasmSceneOrbital {
         @label "Field of view"
         @description "The vertical field of view in degrees."
         @tier "presentation"
+      pickRadius : number = 18
+        @label "Pick radius"
+        @description "How near, in px, a click must land to an object's projected point to pick it."
+        @tier "presentation"
       dragRate : number = 0.01
         @label "Drag rate"
         @description "Radians the camera turns per pixel of drag."
@@ -177,6 +248,46 @@ orbital RasmSceneOrbital {
         @label "Sphere material"
         @description "The WGSL every sphere is shaded with: params 0-1 the light direction on screen, 2 the glow, 3 the sphere's share of its rect."
         @tier "domain"
+      glowWgsl : string = "fn starHash(p: vec3<f32>) -> f32 {\n  var q = fract(p * vec3<f32>(0.1031, 0.1030, 0.0973));\n  q = q + dot(q, q.yxz + 33.33);\n  return fract((q.x + q.y) * q.z);\n}\nfn starNoise(p: vec3<f32>) -> f32 {\n  let i = floor(p);\n  let f = fract(p);\n  let u = f * f * (3.0 - 2.0 * f);\n  let x00 = mix(starHash(i), starHash(i + vec3<f32>(1.0, 0.0, 0.0)), u.x);\n  let x10 = mix(starHash(i + vec3<f32>(0.0, 1.0, 0.0)), starHash(i + vec3<f32>(1.0, 1.0, 0.0)), u.x);\n  let x01 = mix(starHash(i + vec3<f32>(0.0, 0.0, 1.0)), starHash(i + vec3<f32>(1.0, 0.0, 1.0)), u.x);\n  let x11 = mix(starHash(i + vec3<f32>(0.0, 1.0, 1.0)), starHash(i + vec3<f32>(1.0, 1.0, 1.0)), u.x);\n  return mix(mix(x00, x10, u.y), mix(x01, x11, u.y), u.z);\n}\nfn starFbm(p: vec3<f32>) -> f32 {\n  return 0.5 * starNoise(p) + 0.25 * starNoise(p * 2.03) + 0.125 * starNoise(p * 4.01) + 0.0625 * starNoise(p * 8.02);\n}\nfn shade(px: Pixel) -> vec4<f32> {\n  let n = normalize(px.normal);\n  let v = normalize(px.view);\n  let facing = clamp(dot(n, v), 0.0, 1.0);\n  let t = px.time * 0.3;\n  let q = normalize(px.local) * 2.6 + vec3<f32>(t, t * 0.7, -t * 0.5);\n  let churn = starFbm(q + vec3<f32>(starFbm(q * 1.9 + vec3<f32>(0.0, t, 0.0))) * 1.6);\n  let base = px.color.rgb;\n  let hot = mix(base, vec3<f32>(1.0, 1.0, 1.0), 0.35);\n  let surface = mix(base * 0.45, hot, smoothstep(0.35, 0.75, churn));\n  let limb = pow(1.0 - facing, 2.2);\n  let pulse = 1.0 + 0.05 * sin(px.time * 2.3);\n  let lift = 1.0 + 0.2 * max(px.a.x, 0.0);\n  return vec4<f32>((surface * (0.7 + 0.3 * facing) + hot * limb * 0.9) * lift * pulse, 1.0);\n}"
+        @label "Glow surface"
+        @description "The gpu renderer's WGSL for a glowing sphere's surface: churning noise on the sphere, brighter at the limb; a.x is the object's glow."
+        @tier "domain"
+      haloWgsl : string = "fn starHash(p: vec3<f32>) -> f32 {\n  var q = fract(p * vec3<f32>(0.1031, 0.1030, 0.0973));\n  q = q + dot(q, q.yxz + 33.33);\n  return fract((q.x + q.y) * q.z);\n}\nfn starNoise(p: vec3<f32>) -> f32 {\n  let i = floor(p);\n  let f = fract(p);\n  let u = f * f * (3.0 - 2.0 * f);\n  let x00 = mix(starHash(i), starHash(i + vec3<f32>(1.0, 0.0, 0.0)), u.x);\n  let x10 = mix(starHash(i + vec3<f32>(0.0, 1.0, 0.0)), starHash(i + vec3<f32>(1.0, 1.0, 0.0)), u.x);\n  let x01 = mix(starHash(i + vec3<f32>(0.0, 0.0, 1.0)), starHash(i + vec3<f32>(1.0, 0.0, 1.0)), u.x);\n  let x11 = mix(starHash(i + vec3<f32>(0.0, 1.0, 1.0)), starHash(i + vec3<f32>(1.0, 1.0, 1.0)), u.x);\n  return mix(mix(x00, x10, u.y), mix(x01, x11, u.y), u.z);\n}\nfn starFbm(p: vec3<f32>) -> f32 {\n  return 0.5 * starNoise(p) + 0.25 * starNoise(p * 2.03) + 0.125 * starNoise(p * 4.01) + 0.0625 * starNoise(p * 8.02);\n}\nfn shade(px: Pixel) -> vec4<f32> {\n  let n = normalize(px.normal);\n  let v = normalize(px.view);\n  let facing = clamp(dot(n, v), 0.0, 1.0);\n  let inner = clamp((facing - px.a.y) / max(1.0 - px.a.y, 0.001), 0.0, 1.0);\n  let flicker = 0.85 + 0.3 * starFbm(normalize(px.local) * 3.0 + vec3<f32>(0.0, 0.0, px.time * 0.6));\n  let k = pow(inner, 1.6) * max(px.a.x, 0.0) * flicker;\n  return vec4<f32>(px.color.rgb * k, k);\n}"
+        @label "Glow halo"
+        @description "The gpu renderer's WGSL for the additive shell round a glowing sphere: bright where the shell faces the camera, fading to its edge; a.x the strength, a.y the facing below which it is dark."
+        @tier "domain"
+      haloScale : number = 1.8
+        @label "Halo size"
+        @description "The halo shell's radius as a multiple of its sphere's."
+        @tier "presentation"
+      haloStrength : number = 0.9
+        @label "Halo strength"
+        @description "How bright the halo is per unit of the object's glow."
+        @tier "presentation"
+      haloEdge : number = 0.15
+        @label "Halo edge"
+        @description "The facing (0 at the shell's rim, 1 at its centre) where the halo fades to nothing."
+        @tier "presentation"
+      renderer : "flat" | "gpu" = "flat"
+        @label "Renderer"
+        @description "flat projects every point in .lolo and paints 2D shapes; gpu hands the objects, trails, surfaces and grid to the 3D renderer as one draw-scene3d (depth-tested meshes, a GPU camera, scene lighting), keeping labels and picking on the .lolo projection."
+        @tier "presentation"
+      lighting : RasmSceneLighting = { ambient: { color: "#ffffff", intensity: 0.55 }, directional: { color: "#ffffff", intensity: 1.6, position: [6, 10, 4] } }
+        @label "Lighting"
+        @description "The gpu renderer's ambient and key light; the key light's position is in renderer world axes (y up)."
+        @tier "presentation"
+      gpuLine : number = 0.03
+        @label "Line radius"
+        @description "The gpu renderer's radius for grid lines and trails, in scene units."
+        @tier "presentation"
+      gpuArrow : number = 0.06
+        @label "Arrow radius"
+        @description "The gpu renderer's arrow shaft radius, in scene units; the head is three times wider."
+        @tier "presentation"
+      gpuTrailSegments : number = 64
+        @label "Trail segments"
+        @description "The most cylinders the gpu renderer draws one trail with; longer trails are sampled evenly."
+        @tier "presentation"
     }
   }
 

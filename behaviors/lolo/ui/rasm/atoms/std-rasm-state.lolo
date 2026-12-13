@@ -53,10 +53,11 @@ orbital RasmStateOrbital {
     initial: ready
 
     state ready {
-      INIT -> ready
+      INIT -> ready when (= @entity.kind "")
         (set @entity.kind @config.kind)
         (set @entity.paints (+ @entity.paints 1))
         (emit STATE_PAINT { n: @entity.paints })
+      INIT -> ready when (!= @entity.kind "")
       RASM_DIRECTION -> ready
         (set @entity.dir ?direction)
         (set @entity.paints (+ @entity.paints 1))

@@ -156,6 +156,7 @@ type AgentDispatchAnswer = {
   ok : boolean!
   error : string
   emitted : [Map string AgentJson?]
+  reply : Map string AgentJson?
   hostAsks : [AgentGuestAsk]
 }
 type AgentReadAnswer = {
@@ -725,11 +726,11 @@ orbital AgentToolLoopOrbital {
         (set @entity.cursor (+ @entity.cursor 1))
         (emit RUN_NEXT {})
       DISPATCHED -> running when (and @payload.result.ok (= (array/len (default @payload.result.hostAsks [])) 0))
-        (set @entity.results (array/append @entity.results { id: @entity.current.id, tool: @entity.binding.label, kind: input, success: true, content: (if (!= (default @entity.binding.done "") "") (default @entity.binding.done "") (if (default @entity.binding.reporting false) (json/stringify { ok: true, emitted: (array/filter (object/get ?result emitted []) (fn e (array/includes (default @entity.binding.reports []) (object/get @e "event" "")))) }) (json/stringify ?result))), startedAt: @entity.callStartedAt, endedAt: (time/now) }))
+        (set @entity.results (array/append @entity.results { id: @entity.current.id, tool: @entity.binding.label, kind: input, success: true, content: (if (!= (default @entity.binding.done "") "") (default @entity.binding.done "") (if (object/has ?result "reply") (json/stringify { ok: true, reply: ?result.reply }) (if (default @entity.binding.reporting false) (json/stringify { ok: true, emitted: (array/filter (object/get ?result emitted []) (fn e (array/includes (default @entity.binding.reports []) (object/get @e "event" "")))) }) (json/stringify ?result)))), startedAt: @entity.callStartedAt, endedAt: (time/now) }))
         (set @entity.cursor (+ @entity.cursor 1))
         (emit RUN_NEXT {})
       DISPATCHED -> running when (and @payload.result.ok (> (array/len (default @payload.result.hostAsks [])) 0))
-        (set @entity.results (array/append @entity.results { id: @entity.current.id, tool: @entity.binding.label, kind: input, success: true, content: (if (!= (default @entity.binding.done "") "") (default @entity.binding.done "") (if (default @entity.binding.reporting false) (json/stringify { ok: true, emitted: (array/filter (object/get ?result emitted []) (fn e (array/includes (default @entity.binding.reports []) (object/get @e "event" "")))) }) (json/stringify ?result))), startedAt: @entity.callStartedAt, endedAt: (time/now) }))
+        (set @entity.results (array/append @entity.results { id: @entity.current.id, tool: @entity.binding.label, kind: input, success: true, content: (if (!= (default @entity.binding.done "") "") (default @entity.binding.done "") (if (object/has ?result "reply") (json/stringify { ok: true, reply: ?result.reply }) (if (default @entity.binding.reporting false) (json/stringify { ok: true, emitted: (array/filter (object/get ?result emitted []) (fn e (array/includes (default @entity.binding.reports []) (object/get @e "event" "")))) }) (json/stringify ?result)))), startedAt: @entity.callStartedAt, endedAt: (time/now) }))
         (let ((asks (default @payload.result.hostAsks [])))
           (do
             (set @entity.guestAsks @asks)

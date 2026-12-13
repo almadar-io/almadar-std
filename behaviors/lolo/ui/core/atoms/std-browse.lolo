@@ -45,8 +45,13 @@ orbital BrowseItemOrbital {
     browseTotalCount : number @intrinsic @description "Rows the list's filter matches, across every page." = 0
     browseTerm : string @intrinsic @description "The search text a relation search is matching, kept for the row's own searchField match." = ""
     browseParentId : string @intrinsic @description "The detail page's :id the list is scoped to when parentField is set." = ""
-    browsePageCount : number @intrinsic @description "The pages the list's filter fills, as the Rasm view last drew them." = 1
-    browseKeptKey : string @intrinsic @description "The kept-copy key the Rasm view waits for while the list opens; empty when the list keeps no copy." = ""
+  }
+
+  entity BrowseItemRasmView [runtime] {
+    id : string!
+    browsePage : number @description "The page the list shows, as BrowseItemModel last announced it." = 1
+    browsePageCount : number @description "The pages the list's filter fills, as the Rasm view last drew them." = 1
+    browseKeptKey : string @description "The kept-copy key the Rasm view waits for while the list opens; empty when the list keeps no copy." = ""
   }
 
   uses Typography from "std/behaviors/ui-typography"
@@ -1239,8 +1244,8 @@ orbital BrowseItemOrbital {
     }
   }
 
-  trait BrowseItemRasm -> @rebindable BrowseItem {
-    @description "The Rasm view of std-browse: it drives, by id, a std-rasm-list of the loaded rows (title, subtitle, mark and trailing text from the configured fields), a std-rasm-state block (loading while the list opens, empty, the load error), a std-rasm-pressable pager (previous and next, disabled at the ends) and a std-rasm-text page counter from the scene BrowseItemModel announces; while the list opens with a kept copy it shows the kept rows read under the scene's key. It hands the list's row and trailing presses back as ROW_PRESSED and ROW_ACTION_PRESSED { id }, the pager as REFETCH_PAGE_PRESSED and a std-rasm-textfield search as REFETCH_QUERY_PRESSED. The composing Rasm page routes the kit atoms' events to BROWSE_ROW_PICKED, BROWSE_ROW_TRAIL, BROWSE_PREV, BROWSE_NEXT and BROWSE_SEARCH_CHANGED. It paints nothing itself."
+  trait BrowseItemRasm -> BrowseItemRasmView [client] {
+    @description "The Rasm view of std-browse, run in the browser beside the kit atoms it drives (the list's rows come from `rowEntity`, BrowseItemModel's entity): it drives, by id, a std-rasm-list of the loaded rows (title, subtitle, mark and trailing text from the configured fields), a std-rasm-state block (loading while the list opens, empty, the load error), a std-rasm-pressable pager (previous and next, disabled at the ends) and a std-rasm-text page counter from the scene BrowseItemModel announces; while the list opens with a kept copy it shows the kept rows read under the scene's key. It hands the list's row and trailing presses back as ROW_PRESSED and ROW_ACTION_PRESSED { id }, the pager as REFETCH_PAGE_PRESSED and a std-rasm-textfield search as REFETCH_QUERY_PRESSED. The composing Rasm page routes the kit atoms' events to BROWSE_ROW_PICKED, BROWSE_ROW_TRAIL, BROWSE_PREV, BROWSE_NEXT and BROWSE_SEARCH_CHANGED. It paints nothing itself."
     initial: waiting
 
     state waiting {
@@ -1370,7 +1375,7 @@ orbital BrowseItemOrbital {
       *.BrowseKeptRead -> BROWSE_KEPT
       BROWSE_SCENE {
         phase : "opening" | "reopening" | "loaded" | "failed" | "reshown"!
-        data : [@entity]!
+        data : [@entity @config.rowEntity]!
         totalCount : number!
         page : number!
         pageCount : number!
@@ -1383,7 +1388,7 @@ orbital BrowseItemOrbital {
         @tier "presentation"
       BROWSE_KEPT {
         key : string
-        rows : [BrowseItem]!
+        rows : [@entity @config.rowEntity]!
       }
         @description "Rows kept from a visit; shown while the list opens, and only when the key is this list's own."
         @tier "internal"
@@ -1435,19 +1440,23 @@ orbital BrowseItemOrbital {
         @label "Page counter id"
         @description "The id of the std-rasm-text that paints the page counter."
         @tier "presentation"
-      titleField : field @entity = name
+      rowEntity : entity = BrowseItem
+        @label "Row entity"
+        @description "The entity of the rows BROWSE_SCENE carries: the entity BrowseItemModel is bound to. The row field knobs name its columns."
+        @tier "internal"
+      titleField : field (@entity @config.rowEntity) = name
         @label "Row title field"
         @description "The field each row shows as its title."
         @tier "presentation"
-      subtitleField : (field @entity)?
+      subtitleField : (field (@entity @config.rowEntity))?
         @label "Row subtitle field"
         @description "The field each row shows under its title; unset shows none."
         @tier "presentation"
-      markField : (field @entity)?
+      markField : (field (@entity @config.rowEntity))?
         @label "Row mark field"
         @description "The field each row shows as its mark; unset shows none."
         @tier "presentation"
-      trailField : (field @entity)?
+      trailField : (field (@entity @config.rowEntity))?
         @label "Row trailing field"
         @description "The field each row shows as its trailing text, pressed as ROW_ACTION_PRESSED; unset shows none."
         @tier "presentation"

@@ -1,0 +1,199 @@
+app std-rasm-board-3d [
+  locales: [en, ar, sl],
+  version: "0.1.0",
+  description: "std-rasm-board-3d — a std-rasm-board's actors drawn as real 3D models in one draw-scene3d over the placed board rect. It takes the same RASM_BOARD { id, actors } a std-rasm-board takes (board units, y up from the floor, each actor centred at (x, y) with size w by h) and draws each actor's `art` kind as a model from `models`: primitive parts (box, sphere, cylinder, cone, capsule, torus) in model units, feet at 0, facing +x, each with a `role`. A `groundKinds` actor is drawn as a floor tile tipped up toward the camera by `tileTilt`; every other actor stands on a small base, turned by its face (1 right, -1 left) and turn (1 toward the viewer, -1 away), and moves by its state (idle breathes, walk bobs, jump hops, attack lunges, hit recoils, death topples) as a looping group animation. The look (material kind, lighting, background and a colour per role) comes from RASM_BOARD_LOOK3D, which a std-rasm-board-look3d sends for its art kit; a neon look shades every part with its own WGSL, which reads the part's role glow in `a.x`, its ground grid in `a.y`, and a box's half size in `b.xyz` with `b.w` 1 (0 for other shapes)."
+]
+;; @capabilities "3d game board, model sheet, 3d art bible, turnaround, primitive models, art kit look"
+
+type RasmRect = { x : number!, y : number!, w : number!, h : number! }
+type RasmPlaced = { id : string!, rect : RasmRect!, rotate : number, origin : string }
+type RasmText = { id : string!, key : MessageKey!, x : number!, y : number!, z : number!, align : string!, baseline : string!, color : string?, font : string? }
+type RasmBoardActor = { id : string!, x : number!, y : number!, w : number!, h : number!, tone : string!, shape : "rect" | "pill", label : string, art : string, state : string, face : number, turn : number, rotate : number, hp : number, cut : "square" | "diamond" | "hex", groundX : number, groundY : number }
+type RasmModelPart = { shape : "box" | "sphere" | "cylinder" | "cone" | "capsule" | "torus"!, role : string!, x : number!, y : number!, z : number!, w : number, h : number, d : number, r : number, t : number, rx : number, ry : number, rz : number }
+type RasmLook3D = { kind : "standard" | "toon" | "neon"!, flat : boolean!, segments : int!, roughness : number!, metalness : number!, outline : number!, bloom : number!, background : string!, ambient : number!, key : number!, palette : Map string string!, wgsl : string! }
+type RasmKey3D = { at : number!, offsetX : number!, offsetZ : number!, rotateZ : number!, scale : number! }
+
+orbital RasmBoard3DOrbital {
+  entity RasmBoard3DRun [runtime] {
+    id : string!
+    rect : RasmRect? @description "The rect RASM_PLACE gave the board, null until placed." = null
+    actors : [RasmBoardActor] @description "The actors the last RASM_BOARD carried." = []
+    look : RasmLook3D? @description "The look the last RASM_BOARD_LOOK3D carried; null draws with `look`." = null
+    paints : number @description "Counts paints, so each paint in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
+  }
+
+  trait RasmBoard3D -> RasmBoard3DRun [client] {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      RASM_PLACE -> ready when (array/some ?placed (fn p (= @p.id @config.id)))
+        (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) null @mine.rect)))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit BOARD3D_PAINT { n: @entity.paints })
+      RASM_PLACE -> ready when (not (array/some ?placed (fn p (= @p.id @config.id))))
+      RASM_BOARD -> ready when (= ?id @config.id)
+        (set @entity.actors ?actors)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit BOARD3D_PAINT { n: @entity.paints })
+      RASM_BOARD -> ready when (!= ?id @config.id)
+      RASM_BOARD_LOOK3D -> ready when (= ?id @config.id)
+        (set @entity.look ?look)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit BOARD3D_PAINT { n: @entity.paints })
+      RASM_BOARD_LOOK3D -> ready when (!= ?id @config.id)
+      BOARD3D_PAINT -> ready when (!= @entity.rect null)
+        (let ((r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 })) (lk (default @entity.look @config.look)) (hw (/ @config.width 2)) (hh (/ @config.height 2)) (dist (default (/ (* (/ @config.height 2) 1.08) (math/max 0.01 (math/tan (/ (* @config.fov 0.0174533) 2)))) 20)))
+          (let ((seg (if @lk.flat (math/max 4 (math/min @lk.segments 7)) @lk.segments)))
+            (emit RASM_PAINT {
+              n: @entity.paints,
+              id: @config.paintId,
+              z: @config.z,
+              texts: [],
+              nodes: [{ type: draw-scene3d, id: @config.paintId, anchor: "top-left", position: { x: @r.x, y: @r.y, z: @config.z }, width: (math/max 1 @r.w), height: (math/max 1 @r.h),
+                scene: { backgroundColor: @lk.background, shadows: (!= @lk.kind "neon"), post: { bloom: { intensity: @lk.bloom, threshold: 0.55, smoothing: 0.4 } },
+                  camera: { mode: "perspective", fov: @config.fov, pos: { x: 0, y: (* @dist (math/cos @config.tilt)), z: (+ @hh (* @dist (math/sin @config.tilt))) }, target: { x: 0, y: 0, z: @hh }, controls: false },
+                  lighting: { ambient: { color: "#ffffff", intensity: @lk.ambient }, directional: { color: "#fff4e6", intensity: @lk.key, position: [6, 12, 12] } },
+                  drawables: (array/map @entity.actors (fn a (let ((tile (array/includes @config.groundKinds (default @a.art ""))) (s (if (array/includes @config.groundKinds (default @a.art "")) @a.w (math/min @a.w @a.h))) (f (if (< (default @a.face 1) 0) -1 1)) (st (default @a.state "idle")) (parts (array/concat (default (object/get @config.models (default @a.art "") null) []) (if (array/includes @config.groundKinds (default @a.art "")) [] [{ shape: "cylinder", role: "base", x: 0, y: 0, z: 0.01, r: 0.36, h: 0.02 }]))))
+                    { type: draw-group, id: (str/concat @config.paintId ":" @a.id), scale: (if @tile (* @s 0.96) @s),
+                      position: (if @tile { x: (- @a.x @hw), y: 0, z: @a.y } { x: (- @a.x @hw), y: 0, z: (- @a.y (/ @a.h 2)) }),
+                      animation: (if @tile null { durationMs: (if (= @st "walk") 520 (if (= @st "jump") 1100 (if (= @st "attack") 900 (if (= @st "idle") 1600 1800)))), loop: true,
+                        keyframes: (if (= @st "walk") (let ((kf : [RasmKey3D] [{ at: 0.0, offsetX: 0.0, offsetZ: 0.0, rotateZ: (* 0.06 @f), scale: 1.0 }, { at: 0.25, offsetX: 0.0, offsetZ: (* 0.06 @s), rotateZ: 0.0, scale: 1.0 }, { at: 0.5, offsetX: 0.0, offsetZ: 0.0, rotateZ: (* -0.06 @f), scale: 1.0 }, { at: 0.75, offsetX: 0.0, offsetZ: (* 0.06 @s), rotateZ: 0.0, scale: 1.0 }, { at: 1.0, offsetX: 0.0, offsetZ: 0.0, rotateZ: (* 0.06 @f), scale: 1.0 }])) @kf)
+                          (if (= @st "jump") (let ((kf : [RasmKey3D] [{ at: 0.0, offsetX: 0.0, offsetZ: 0.0, rotateZ: 0.0, scale: 1.0 }, { at: 0.15, offsetX: 0.0, offsetZ: 0.0, rotateZ: 0.0, scale: 0.94 }, { at: 0.5, offsetX: 0.0, offsetZ: (* 0.5 @s), rotateZ: 0.0, scale: 1.04 }, { at: 0.85, offsetX: 0.0, offsetZ: 0.0, rotateZ: 0.0, scale: 1.0 }, { at: 1.0, offsetX: 0.0, offsetZ: 0.0, rotateZ: 0.0, scale: 1.0 }])) @kf)
+                          (if (= @st "attack") (let ((kf : [RasmKey3D] [{ at: 0.0, offsetX: 0.0, offsetZ: 0.0, rotateZ: 0.0, scale: 1.0 }, { at: 0.35, offsetX: (* -0.08 (* @s @f)), offsetZ: 0.0, rotateZ: (* 0.12 @f), scale: 1.0 }, { at: 0.5, offsetX: (* 0.22 (* @s @f)), offsetZ: 0.0, rotateZ: (* -0.25 @f), scale: 1.05 }, { at: 0.7, offsetX: (* 0.1 (* @s @f)), offsetZ: 0.0, rotateZ: 0.0, scale: 1.0 }, { at: 1.0, offsetX: 0.0, offsetZ: 0.0, rotateZ: 0.0, scale: 1.0 }])) @kf)
+                          (if (= @st "hit") (let ((kf : [RasmKey3D] [{ at: 0.0, offsetX: 0.0, offsetZ: 0.0, rotateZ: 0.0, scale: 1.0 }, { at: 0.05, offsetX: (* -0.12 (* @s @f)), offsetZ: 0.0, rotateZ: (* 0.15 @f), scale: 0.95 }, { at: 0.12, offsetX: (* 0.08 (* @s @f)), offsetZ: 0.0, rotateZ: 0.0, scale: 1.0 }, { at: 0.2, offsetX: (* -0.04 (* @s @f)), offsetZ: 0.0, rotateZ: 0.0, scale: 1.0 }, { at: 0.3, offsetX: 0.0, offsetZ: 0.0, rotateZ: 0.0, scale: 1.0 }, { at: 1.0, offsetX: 0.0, offsetZ: 0.0, rotateZ: 0.0, scale: 1.0 }])) @kf)
+                          (if (= @st "death") (let ((kf : [RasmKey3D] [{ at: 0.0, offsetX: 0.0, offsetZ: 0.0, rotateZ: 0.0, scale: 1.0 }, { at: 0.45, offsetX: 0.0, offsetZ: 0.0, rotateZ: (* -1.45 @f), scale: 1.0 }, { at: 0.75, offsetX: 0.0, offsetZ: 0.0, rotateZ: (* -1.45 @f), scale: 0.92 }, { at: 1.0, offsetX: 0.0, offsetZ: 0.0, rotateZ: (* -1.45 @f), scale: 0.92 }])) @kf)
+                            (let ((kf : [RasmKey3D] [{ at: 0.0, offsetX: 0.0, offsetZ: 0.0, rotateZ: 0.0, scale: 1.0 }, { at: 0.5, offsetX: 0.0, offsetZ: 0.0, rotateZ: 0.0, scale: 1.03 }, { at: 1.0, offsetX: 0.0, offsetZ: 0.0, rotateZ: 0.0, scale: 1.0 }])) @kf)))))) }),
+                      items: [{ type: draw-group, id: (str/concat @config.paintId ":" @a.id ":turn"), position: { x: 0, y: 0, z: 0 },
+                        rotation: [(if @tile @config.tileTilt 0), (if @tile 0 (if (> (default @a.turn 0) 0) (+ -1.5708 (* @config.yawBias 0.5)) (if (< (default @a.turn 0) 0) 1.5708 (if (< @f 0) (+ 3.1416 @config.yawBias) (- 0 @config.yawBias))))), 0],
+                        items: (array/concat (array/concat (array/concat (array/concat (array/concat
+                          (array/map (array/filter @parts (fn p (= @p.shape "box"))) (fn p { type: draw-mesh, shape: "box", position: { x: @p.x, y: @p.y, z: @p.z }, width: (default @p.w 1), height: (default @p.h 1), depth: (default @p.d 1), rotation: [(default @p.rx 0), (default @p.ry 0), (default @p.rz 0)], pivot: "center", castShadow: true, receiveShadow: true, outline: { width: @lk.outline }, material: (let ((c (default (object/get @lk.palette @p.role null) "#ff00ff")) (g (if (array/includes @config.glowRoles @p.role) 1 0)) (gr (if (array/includes @config.groundRoles @p.role) 1 0))) (if (= @lk.kind "neon") { kind: "shader", wgsl: @lk.wgsl, color: @c, uniforms: { a: [@g, @gr, 0, 0], b: [(* (default @p.w 1) 0.5), (* (default @p.h 1) 0.5), (* (default @p.d 1) 0.5), (if (= @p.shape "box") 1 0)] }, blend: "opaque" } (if (= @lk.kind "toon") { kind: "toon", color: @c } { kind: "standard", color: @c, roughness: @lk.roughness, metalness: @lk.metalness, flatShading: @lk.flat }))) }))
+                          (array/map (array/filter @parts (fn p (= @p.shape "sphere"))) (fn p { type: draw-mesh, shape: "sphere", position: { x: @p.x, y: @p.y, z: @p.z }, radius: (default @p.r 0.5), segments: @seg, rotation: [(default @p.rx 0), (default @p.ry 0), (default @p.rz 0)], pivot: "center", castShadow: true, receiveShadow: true, outline: { width: @lk.outline }, material: (let ((c (default (object/get @lk.palette @p.role null) "#ff00ff")) (g (if (array/includes @config.glowRoles @p.role) 1 0)) (gr (if (array/includes @config.groundRoles @p.role) 1 0))) (if (= @lk.kind "neon") { kind: "shader", wgsl: @lk.wgsl, color: @c, uniforms: { a: [@g, @gr, 0, 0], b: [(* (default @p.w 1) 0.5), (* (default @p.h 1) 0.5), (* (default @p.d 1) 0.5), (if (= @p.shape "box") 1 0)] }, blend: "opaque" } (if (= @lk.kind "toon") { kind: "toon", color: @c } { kind: "standard", color: @c, roughness: @lk.roughness, metalness: @lk.metalness, flatShading: @lk.flat }))) })))
+                          (array/map (array/filter @parts (fn p (= @p.shape "cylinder"))) (fn p { type: draw-mesh, shape: "cylinder", position: { x: @p.x, y: @p.y, z: @p.z }, radius: (default @p.r 0.5), height: (default @p.h 1), segments: @seg, rotation: [(default @p.rx 0), (default @p.ry 0), (default @p.rz 0)], pivot: "center", castShadow: true, receiveShadow: true, outline: { width: @lk.outline }, material: (let ((c (default (object/get @lk.palette @p.role null) "#ff00ff")) (g (if (array/includes @config.glowRoles @p.role) 1 0)) (gr (if (array/includes @config.groundRoles @p.role) 1 0))) (if (= @lk.kind "neon") { kind: "shader", wgsl: @lk.wgsl, color: @c, uniforms: { a: [@g, @gr, 0, 0], b: [(* (default @p.w 1) 0.5), (* (default @p.h 1) 0.5), (* (default @p.d 1) 0.5), (if (= @p.shape "box") 1 0)] }, blend: "opaque" } (if (= @lk.kind "toon") { kind: "toon", color: @c } { kind: "standard", color: @c, roughness: @lk.roughness, metalness: @lk.metalness, flatShading: @lk.flat }))) })))
+                          (array/map (array/filter @parts (fn p (= @p.shape "cone"))) (fn p { type: draw-mesh, shape: "cone", position: { x: @p.x, y: @p.y, z: @p.z }, radius: (default @p.r 0.5), height: (default @p.h 1), segments: @seg, rotation: [(default @p.rx 0), (default @p.ry 0), (default @p.rz 0)], pivot: "center", castShadow: true, receiveShadow: true, outline: { width: @lk.outline }, material: (let ((c (default (object/get @lk.palette @p.role null) "#ff00ff")) (g (if (array/includes @config.glowRoles @p.role) 1 0)) (gr (if (array/includes @config.groundRoles @p.role) 1 0))) (if (= @lk.kind "neon") { kind: "shader", wgsl: @lk.wgsl, color: @c, uniforms: { a: [@g, @gr, 0, 0], b: [(* (default @p.w 1) 0.5), (* (default @p.h 1) 0.5), (* (default @p.d 1) 0.5), (if (= @p.shape "box") 1 0)] }, blend: "opaque" } (if (= @lk.kind "toon") { kind: "toon", color: @c } { kind: "standard", color: @c, roughness: @lk.roughness, metalness: @lk.metalness, flatShading: @lk.flat }))) })))
+                          (array/map (array/filter @parts (fn p (= @p.shape "capsule"))) (fn p { type: draw-mesh, shape: "capsule", position: { x: @p.x, y: @p.y, z: @p.z }, radius: (default @p.r 0.5), height: (default @p.h 1), segments: @seg, rotation: [(default @p.rx 0), (default @p.ry 0), (default @p.rz 0)], pivot: "center", castShadow: true, receiveShadow: true, outline: { width: @lk.outline }, material: (let ((c (default (object/get @lk.palette @p.role null) "#ff00ff")) (g (if (array/includes @config.glowRoles @p.role) 1 0)) (gr (if (array/includes @config.groundRoles @p.role) 1 0))) (if (= @lk.kind "neon") { kind: "shader", wgsl: @lk.wgsl, color: @c, uniforms: { a: [@g, @gr, 0, 0], b: [(* (default @p.w 1) 0.5), (* (default @p.h 1) 0.5), (* (default @p.d 1) 0.5), (if (= @p.shape "box") 1 0)] }, blend: "opaque" } (if (= @lk.kind "toon") { kind: "toon", color: @c } { kind: "standard", color: @c, roughness: @lk.roughness, metalness: @lk.metalness, flatShading: @lk.flat }))) })))
+                          (array/map (array/filter @parts (fn p (= @p.shape "torus"))) (fn p { type: draw-mesh, shape: "torus", position: { x: @p.x, y: @p.y, z: @p.z }, radius: (default @p.r 0.5), tube: (default @p.t 0.15), segments: @seg, rotation: [(default @p.rx 0), (default @p.ry 0), (default @p.rz 0)], pivot: "center", castShadow: true, receiveShadow: true, outline: { width: @lk.outline }, material: (let ((c (default (object/get @lk.palette @p.role null) "#ff00ff")) (g (if (array/includes @config.glowRoles @p.role) 1 0)) (gr (if (array/includes @config.groundRoles @p.role) 1 0))) (if (= @lk.kind "neon") { kind: "shader", wgsl: @lk.wgsl, color: @c, uniforms: { a: [@g, @gr, 0, 0], b: [(* (default @p.w 1) 0.5), (* (default @p.h 1) 0.5), (* (default @p.d 1) 0.5), (if (= @p.shape "box") 1 0)] }, blend: "opaque" } (if (= @lk.kind "toon") { kind: "toon", color: @c } { kind: "standard", color: @c, roughness: @lk.roughness, metalness: @lk.metalness, flatShading: @lk.flat }))) }))) }] }))) } }]
+            })))
+      BOARD3D_PAINT -> ready when (= @entity.rect null)
+    }
+
+    emits {
+      BOARD3D_PAINT -> internal {
+        n : number!
+      }
+        @description "Repaint from the stored rect, actors and look."
+        @tier "internal"
+      RASM_PAINT -> external {
+        n : number!
+        id : string!
+        z : number!
+        nodes : [node]!
+        texts : [RasmText]!
+      }
+        @description "The board as one draw-scene3d over its placed rect."
+        @tier "primary"
+    }
+
+    listens {
+      RASM_PLACE { placed : [RasmPlaced]!  n : number }
+        @description "Take the board's rect when it is placed."
+        @tier "domain"
+      RASM_BOARD { id : string!  actors : [RasmBoardActor]! }
+        @description "Replace the actors drawn and repaint."
+        @tier "domain"
+      RASM_BOARD_LOOK3D { id : string!  terrain : string!  look : RasmLook3D!  n : number }
+        @description "An art kit's 3D look for this board: draw with it from now on."
+        @tier "domain"
+        @synonyms "switch style, change skin, art kit"
+    }
+
+    config {
+      id : string = "board"
+        @label "Board id"
+        @description "The RASM_PLACE key whose rect the scene fills, and the RASM_BOARD and RASM_BOARD_LOOK3D id it takes."
+        @tier "presentation"
+      paintId : string = "board3d"
+        @label "Paint id"
+        @description "The scene's own RASM_PAINT id, apart from the 2D board's."
+        @tier "presentation"
+      z : number = 2
+        @label "Z"
+        @description "Paint order on the surface."
+        @tier "presentation"
+      width : number = 16
+        @label "Board width"
+        @description "The board's width in board units, as its actors are laid out."
+        @tier "presentation"
+      height : number = 12
+        @label "Board height"
+        @description "The board's height in board units."
+        @tier "presentation"
+      fov : number = 32
+        @label "Field of view"
+        @description "The camera's vertical field of view in degrees; the camera frames the board's height."
+        @tier "presentation"
+      tilt : number = 0.22
+        @label "Camera tilt"
+        @description "How far, in radians, the camera looks down on the board."
+        @tier "presentation"
+      yawBias : number = 0.45
+        @label "Three-quarter turn"
+        @description "Radians a side-facing actor is turned toward the camera, so its depth shows."
+        @tier "presentation"
+      tileTilt : number = 1.2
+        @label "Tile tilt"
+        @description "Radians a ground tile is tipped up from the floor toward the camera, so a tile sheet reads as a top view."
+        @tier "presentation"
+      groundKinds : [string] = ["floor", "road", "edge", "water"]
+        @label "Ground kinds"
+        @description "Art kinds laid flat as floor tiles instead of standing."
+        @tier "domain"
+      glowRoles : [string] = ["light", "eye", "line"]
+        @label "Glow roles"
+        @description "Roles a neon look lights up."
+        @tier "presentation"
+      groundRoles : [string] = ["ground", "road", "water"]
+        @label "Ground roles"
+        @description "Roles a neon look draws grid lines on."
+        @tier "presentation"
+      look : RasmLook3D = { kind: "standard", flat: false, segments: 24, roughness: 0.7, metalness: 0, outline: 0, bloom: 0, background: "#20232b", ambient: 0.6, key: 1.4, palette: {}, wgsl: "" }
+        @label "Look"
+        @description "The look before any RASM_BOARD_LOOK3D arrives."
+        @tier "presentation"
+      models : Map string [RasmModelPart] = {
+        "ally": [{ shape: "capsule", role: "ally", x: 0, y: 0, z: 0.399, h: 0.304, r: 0.19 }, { shape: "sphere", role: "skin", x: 0, y: 0, z: 0.817, r: 0.19 }, { shape: "sphere", role: "eye", x: 0.152, y: 0.0712, z: 0.855, r: 0.0427 }, { shape: "sphere", role: "eye", x: 0.152, y: -0.0712, z: 0.855, r: 0.0427 }, { shape: "capsule", role: "trim", x: 0.038, y: 0.095, z: 0.095, h: 0.076, r: 0.0665 }, { shape: "capsule", role: "trim", x: 0.038, y: -0.095, z: 0.095, h: 0.076, r: 0.0665 }, { shape: "capsule", role: "ally", x: 0.019, y: 0.228, z: 0.456, h: 0.171, r: 0.057, rx: 0.35 }, { shape: "capsule", role: "ally", x: 0.019, y: -0.228, z: 0.456, h: 0.171, r: 0.057, rx: -0.35 }, { shape: "torus", role: "accent", x: 0, y: 0, z: 1.02, r: 0.13, t: 0.03, rx: 1.5708 }],
+        "ball": [{ shape: "sphere", role: "accent", x: 0, y: 0, z: 0.3, r: 0.3 }, { shape: "torus", role: "trim", x: 0, y: 0, z: 0.3, r: 0.3, t: 0.025, rx: 1.5708 }],
+        "boss": [{ shape: "capsule", role: "boss", x: 0, y: 0, z: 0.525, h: 0.4, r: 0.25 }, { shape: "sphere", role: "skin", x: 0, y: 0, z: 1.075, r: 0.25 }, { shape: "sphere", role: "eye", x: 0.2, y: 0.0938, z: 1.125, r: 0.0562 }, { shape: "sphere", role: "eye", x: 0.2, y: -0.0938, z: 1.125, r: 0.0562 }, { shape: "capsule", role: "trim", x: 0.05, y: 0.125, z: 0.125, h: 0.1, r: 0.0875 }, { shape: "capsule", role: "trim", x: 0.05, y: -0.125, z: 0.125, h: 0.1, r: 0.0875 }, { shape: "capsule", role: "boss", x: 0.025, y: 0.3, z: 0.6, h: 0.225, r: 0.075, rx: 0.35 }, { shape: "capsule", role: "boss", x: 0.025, y: -0.3, z: 0.6, h: 0.225, r: 0.075, rx: -0.35 }, { shape: "cone", role: "danger", x: 0, y: 0.16, z: 1.38, h: 0.26, r: 0.07 }, { shape: "cone", role: "danger", x: 0, y: -0.16, z: 1.38, h: 0.26, r: 0.07 }, { shape: "torus", role: "light", x: 0, y: 0, z: 0.55, r: 0.27, t: 0.03, rx: 1.5708 }],
+        "brick": [{ shape: "box", role: "accent", x: 0, y: 0, z: 0.2, w: 0.9, h: 0.4, d: 0.4 }, { shape: "box", role: "trim", x: 0, y: 0, z: 0.41, w: 0.92, h: 0.03, d: 0.42 }],
+        "brick-ghost": [{ shape: "box", role: "glass", x: 0, y: 0, z: 0.2, w: 0.9, h: 0.4, d: 0.4 }, { shape: "box", role: "line", x: 0, y: 0, z: 0.41, w: 0.92, h: 0.02, d: 0.42 }],
+        "building": [{ shape: "box", role: "wall", x: 0, y: 0, z: 0.32, w: 0.8, h: 0.64, d: 0.6 }, { shape: "box", role: "trim", x: 0, y: 0, z: 0.655, w: 0.86, h: 0.03, d: 0.66 }, { shape: "cone", role: "roof", x: 0, y: 0, z: 0.84, h: 0.34, r: 0.5, ry: 0.7854 }, { shape: "box", role: "trim", x: 0.405, y: 0, z: 0.15, w: 0.02, h: 0.3, d: 0.16 }, { shape: "box", role: "glass", x: 0.405, y: 0.2, z: 0.42, w: 0.02, h: 0.16, d: 0.13 }, { shape: "box", role: "glass", x: 0.405, y: -0.2, z: 0.42, w: 0.02, h: 0.16, d: 0.13 }, { shape: "box", role: "glass", x: 0.2, y: 0.305, z: 0.42, w: 0.16, h: 0.16, d: 0.02 }, { shape: "box", role: "glass", x: -0.2, y: 0.305, z: 0.42, w: 0.16, h: 0.16, d: 0.02 }, { shape: "box", role: "glass", x: 0.2, y: -0.305, z: 0.42, w: 0.16, h: 0.16, d: 0.02 }, { shape: "box", role: "glass", x: -0.2, y: -0.305, z: 0.42, w: 0.16, h: 0.16, d: 0.02 }],
+        "card": [{ shape: "box", role: "paper", x: 0, y: 0, z: 0.4, w: 0.56, h: 0.8, d: 0.03, rz: 0.12 }, { shape: "sphere", role: "accent", x: 0.04, y: 0.02, z: 0.42, r: 0.1 }],
+        "edge": [{ shape: "box", role: "ground", x: 0, y: 0, z: 0.06, w: 1, h: 0.12, d: 1 }, { shape: "box", role: "trim", x: 0, y: 0.42, z: 0.15, w: 1, h: 0.08, d: 0.16 }],
+        "enemy": [{ shape: "capsule", role: "enemy", x: 0, y: 0, z: 0.399, h: 0.304, r: 0.19 }, { shape: "sphere", role: "skin", x: 0, y: 0, z: 0.817, r: 0.19 }, { shape: "sphere", role: "eye", x: 0.152, y: 0.0712, z: 0.855, r: 0.0427 }, { shape: "sphere", role: "eye", x: 0.152, y: -0.0712, z: 0.855, r: 0.0427 }, { shape: "capsule", role: "trim", x: 0.038, y: 0.095, z: 0.095, h: 0.076, r: 0.0665 }, { shape: "capsule", role: "trim", x: 0.038, y: -0.095, z: 0.095, h: 0.076, r: 0.0665 }, { shape: "capsule", role: "enemy", x: 0.019, y: 0.228, z: 0.456, h: 0.171, r: 0.057, rx: 0.35 }, { shape: "capsule", role: "enemy", x: 0.019, y: -0.228, z: 0.456, h: 0.171, r: 0.057, rx: -0.35 }, { shape: "cone", role: "danger", x: 0, y: 0.12, z: 1.08, h: 0.18, r: 0.05 }, { shape: "cone", role: "danger", x: 0, y: -0.12, z: 1.08, h: 0.18, r: 0.05 }],
+        "floor": [{ shape: "box", role: "ground", x: 0, y: 0, z: 0.06, w: 1, h: 0.12, d: 1 }],
+        "goal": [{ shape: "cylinder", role: "trim", x: 0, y: 0.42, z: 0.45, h: 0.9, r: 0.04 }, { shape: "cylinder", role: "trim", x: 0, y: -0.42, z: 0.45, h: 0.9, r: 0.04 }, { shape: "box", role: "accent", x: 0, y: 0, z: 0.86, w: 0.06, h: 0.18, d: 0.9 }, { shape: "box", role: "light", x: 0.031, y: 0, z: 0.86, w: 0.02, h: 0.06, d: 0.6 }],
+        "hazard": [{ shape: "cone", role: "danger", x: 0, y: 0, z: 0.275, h: 0.55, r: 0.12 }, { shape: "cone", role: "danger", x: 0.2, y: 0.16, z: 0.18, h: 0.36, r: 0.12 }, { shape: "cone", role: "danger", x: -0.18, y: 0.14, z: 0.2, h: 0.4, r: 0.12 }, { shape: "cone", role: "danger", x: 0.12, y: -0.2, z: 0.16, h: 0.32, r: 0.12 }, { shape: "cone", role: "danger", x: -0.16, y: -0.16, z: 0.15, h: 0.3, r: 0.12 }, { shape: "cylinder", role: "stone", x: 0, y: 0, z: 0.02, h: 0.04, r: 0.34 }],
+        "hero": [{ shape: "capsule", role: "hero", x: 0, y: 0, z: 0.42, h: 0.32, r: 0.2 }, { shape: "sphere", role: "skin", x: 0, y: 0, z: 0.86, r: 0.2 }, { shape: "sphere", role: "eye", x: 0.16, y: 0.075, z: 0.9, r: 0.045 }, { shape: "sphere", role: "eye", x: 0.16, y: -0.075, z: 0.9, r: 0.045 }, { shape: "capsule", role: "trim", x: 0.04, y: 0.1, z: 0.1, h: 0.08, r: 0.07 }, { shape: "capsule", role: "trim", x: 0.04, y: -0.1, z: 0.1, h: 0.08, r: 0.07 }, { shape: "capsule", role: "hero", x: 0.02, y: 0.24, z: 0.48, h: 0.18, r: 0.06, rx: 0.35 }, { shape: "capsule", role: "hero", x: 0.02, y: -0.24, z: 0.48, h: 0.18, r: 0.06, rx: -0.35 }, { shape: "cone", role: "accent", x: -0.02, y: 0, z: 1.1, h: 0.2, r: 0.12 }],
+        "marker": [{ shape: "cylinder", role: "trim", x: 0, y: 0, z: 0.45, h: 0.9, r: 0.03 }, { shape: "box", role: "accent", x: 0.17, y: 0, z: 0.78, w: 0.3, h: 0.2, d: 0.02 }, { shape: "cylinder", role: "stone", x: 0, y: 0, z: 0.03, h: 0.06, r: 0.14 }],
+        "npc": [{ shape: "capsule", role: "npc", x: 0, y: 0, z: 0.378, h: 0.288, r: 0.18 }, { shape: "sphere", role: "skin", x: 0, y: 0, z: 0.774, r: 0.18 }, { shape: "sphere", role: "eye", x: 0.144, y: 0.0675, z: 0.81, r: 0.0405 }, { shape: "sphere", role: "eye", x: 0.144, y: -0.0675, z: 0.81, r: 0.0405 }, { shape: "capsule", role: "trim", x: 0.036, y: 0.09, z: 0.09, h: 0.072, r: 0.063 }, { shape: "capsule", role: "trim", x: 0.036, y: -0.09, z: 0.09, h: 0.072, r: 0.063 }, { shape: "capsule", role: "npc", x: 0.018, y: 0.216, z: 0.432, h: 0.162, r: 0.054, rx: 0.35 }, { shape: "capsule", role: "npc", x: 0.018, y: -0.216, z: 0.432, h: 0.162, r: 0.054, rx: -0.35 }, { shape: "cylinder", role: "trim", x: 0, y: 0, z: 1.06, h: 0.04, r: 0.24 }, { shape: "cylinder", role: "trim", x: 0, y: 0, z: 1.13, h: 0.14, r: 0.13 }],
+        "paddle": [{ shape: "box", role: "vehicle", x: 0, y: 0, z: 0.12, w: 1, h: 0.18, d: 0.3 }, { shape: "box", role: "light", x: 0, y: 0, z: 0.22, w: 0.9, h: 0.03, d: 0.22 }],
+        "pickup": [{ shape: "torus", role: "accent", x: 0, y: 0, z: 0.5, r: 0.22, t: 0.06 }, { shape: "sphere", role: "light", x: 0, y: 0, z: 0.5, r: 0.11 }],
+        "projectile": [{ shape: "sphere", role: "light", x: 0, y: 0, z: 0.4, r: 0.14 }, { shape: "cone", role: "accent", x: -0.2, y: 0, z: 0.4, h: 0.26, r: 0.1, rz: 1.5708 }],
+        "road": [{ shape: "box", role: "road", x: 0, y: 0, z: 0.06, w: 1, h: 0.12, d: 1 }, { shape: "box", role: "line", x: 0, y: 0, z: 0.125, w: 0.4, h: 0.01, d: 0.06 }],
+        "rock": [{ shape: "sphere", role: "stone", x: 0, y: 0, z: 0.2, r: 0.3 }, { shape: "sphere", role: "stone", x: 0.2, y: 0.12, z: 0.12, r: 0.17 }, { shape: "sphere", role: "trim", x: -0.18, y: -0.1, z: 0.1, r: 0.12 }],
+        "ship": [{ shape: "cylinder", role: "vehicle", x: 0, y: 0, z: 0.4, h: 0.6, r: 0.16, rz: 1.5708 }, { shape: "cone", role: "accent", x: 0.45, y: 0, z: 0.4, h: 0.3, r: 0.16, rz: -1.5708 }, { shape: "sphere", role: "glass", x: 0.14, y: 0, z: 0.52, r: 0.1 }, { shape: "box", role: "trim", x: -0.14, y: 0.26, z: 0.36, w: 0.3, h: 0.04, d: 0.3 }, { shape: "box", role: "trim", x: -0.14, y: -0.26, z: 0.36, w: 0.3, h: 0.04, d: 0.3 }, { shape: "box", role: "trim", x: -0.2, y: 0, z: 0.6, w: 0.24, h: 0.2, d: 0.04 }, { shape: "cone", role: "light", x: -0.36, y: 0, z: 0.4, h: 0.14, r: 0.1, rz: 1.5708 }],
+        "toy_arch": [{ shape: "cylinder", role: "accent", x: 0, y: 0.42, z: 0.36, h: 0.72, r: 0.08 }, { shape: "cylinder", role: "accent", x: 0, y: -0.42, z: 0.36, h: 0.72, r: 0.08 }, { shape: "box", role: "paper", x: 0, y: 0, z: 0.78, w: 0.14, h: 0.16, d: 1 }, { shape: "box", role: "trim", x: 0.071, y: 0, z: 0.78, w: 0.01, h: 0.06, d: 0.96 }],
+        "toy_car": [{ shape: "capsule", role: "vehicle", x: 0, y: 0, z: 0.3, h: 0.55, r: 0.2, rz: 1.5708 }, { shape: "sphere", role: "glass", x: -0.06, y: 0, z: 0.46, r: 0.17 }, { shape: "cylinder", role: "wheel", x: 0.28, y: 0.2, z: 0.13, h: 0.08, r: 0.13, rx: 1.5708 }, { shape: "cylinder", role: "wheel", x: 0.28, y: -0.2, z: 0.13, h: 0.08, r: 0.13, rx: 1.5708 }, { shape: "cylinder", role: "wheel", x: -0.28, y: 0.2, z: 0.13, h: 0.08, r: 0.13, rx: 1.5708 }, { shape: "cylinder", role: "wheel", x: -0.28, y: -0.2, z: 0.13, h: 0.08, r: 0.13, rx: 1.5708 }, { shape: "sphere", role: "light", x: 0.47, y: 0, z: 0.32, r: 0.05 }],
+        "tree": [{ shape: "cylinder", role: "trunk", x: 0, y: 0, z: 0.2, h: 0.4, r: 0.07 }, { shape: "sphere", role: "leaf", x: 0, y: 0, z: 0.58, r: 0.3 }, { shape: "sphere", role: "leaf2", x: 0.06, y: 0.05, z: 0.86, r: 0.2 }, { shape: "sphere", role: "leaf2", x: -0.14, y: -0.08, z: 0.66, r: 0.17 }],
+        "vehicle": [{ shape: "box", role: "vehicle", x: 0, y: 0, z: 0.28, w: 1.1, h: 0.26, d: 0.56 }, { shape: "box", role: "glass", x: -0.08, y: 0, z: 0.5, w: 0.5, h: 0.2, d: 0.46 }, { shape: "box", role: "vehicle", x: -0.08, y: 0, z: 0.62, w: 0.42, h: 0.04, d: 0.44 }, { shape: "box", role: "trim", x: -0.56, y: 0, z: 0.5, w: 0.06, h: 0.05, d: 0.6 }, { shape: "box", role: "trim", x: 0.5, y: 0, z: 0.2, w: 0.14, h: 0.08, d: 0.58 }, { shape: "cylinder", role: "wheel", x: 0.34, y: 0.3, z: 0.15, h: 0.1, r: 0.15, rx: 1.5708 }, { shape: "cylinder", role: "wheel", x: 0.34, y: -0.3, z: 0.15, h: 0.1, r: 0.15, rx: 1.5708 }, { shape: "cylinder", role: "wheel", x: -0.34, y: 0.3, z: 0.15, h: 0.1, r: 0.15, rx: 1.5708 }, { shape: "cylinder", role: "wheel", x: -0.34, y: -0.3, z: 0.15, h: 0.1, r: 0.15, rx: 1.5708 }, { shape: "sphere", role: "light", x: 0.55, y: 0.18, z: 0.31, r: 0.05 }, { shape: "sphere", role: "light", x: 0.55, y: -0.18, z: 0.31, r: 0.05 }],
+        "wall": [{ shape: "box", role: "stone", x: 0, y: 0, z: 0.25, w: 1, h: 0.5, d: 0.26 }, { shape: "box", role: "trim", x: 0, y: 0, z: 0.53, w: 1.04, h: 0.06, d: 0.3 }],
+        "water": [{ shape: "box", role: "water", x: 0, y: 0, z: 0.04, w: 1, h: 0.08, d: 1 }]
+      }
+        @label "Models"
+        @description "The shared model per art kind: primitive parts in model units (feet at z 0, facing +x, about one unit tall), each with a role the look colours."
+        @tier "domain"
+    }
+  }
+
+  page boot as RasmBoard3DStart -> RasmBoard3D
+}

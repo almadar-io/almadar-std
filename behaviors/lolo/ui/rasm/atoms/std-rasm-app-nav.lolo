@@ -1,0 +1,337 @@
+app std-rasm-app-nav [
+  version: "0.1.0",
+  description: "std-rasm-app-nav — an app's navigation as Rasm traits a page orbital composes: up to eight destination tabs (navTab0 to navTab7), drawn as a rail docked at the start edge from tablet up and as a bottom tab bar under the tablet breakpoint, mirrored under rtl. Each tab is a link pressable: the call site sets its `label` catalog key and `href` route, and lists the tabs it uses in the bar's `children` (a tab not listed is not placed and paints nothing). The `current` knob of RasmAppNav names the tab of the page that composes the navigation; on boot it is marked selected with RASM_PRESS_SET and every other tab unselected. The page leaves room for it: `railWidth` at the start edge from tablet up, `barHeight` at the bottom on a phone.",
+  locales: [en, ar, sl]
+]
+;; @capabilities "app navigation, tab bar, navigation rail, sidebar"
+uses Shell from "std/behaviors/std-rasm-page"
+uses StackAtom from "std/behaviors/std-rasm-stack"
+uses PressAtom from "std/behaviors/std-rasm-pressable"
+uses DockAtom from "std/behaviors/std-rasm-dock"
+
+orbital RasmAppNavOrbital = Shell.orbitals.RasmPage {
+  entity RasmAppNavView
+  config {
+    fixed: ["nav"]
+    sections: [{ id: "nav", size: "fill" }]
+  }
+
+  trait RasmNavBar = StackAtom.traits.RasmStack {
+    config {
+      id: "nav"
+      axis: "vertical"
+      look: "stack/bar/idle"
+      gap: 8
+      padding: 12
+      z: 5
+      variantBy: "breakpoint"
+      children: [{ id: "navTab0", size: "fixed", main: 52 }, { id: "navTab1", size: "fixed", main: 52 }, { id: "navTab2", size: "fixed", main: 52 }, { id: "navTab3", size: "fixed", main: 52 }, { id: "navTab4", size: "fixed", main: 52 }, { id: "navTab5", size: "fixed", main: 52 }, { id: "navTab6", size: "fixed", main: 52 }, { id: "navTab7", size: "fixed", main: 52 }]
+      variants: { phone: { axis: "horizontal", gap: 4, padding: 8, look: "stack/bar/idle", children: [{ id: "navTab0", size: "fill" }, { id: "navTab1", size: "fill" }, { id: "navTab2", size: "fill" }, { id: "navTab3", size: "fill" }, { id: "navTab4", size: "fill" }, { id: "navTab5", size: "fill" }, { id: "navTab6", size: "fill" }, { id: "navTab7", size: "fill" }] } }
+    }
+    listens {
+      RasmNavBottomDock.RASM_PLACE -> RASM_PLACE
+      RasmNavRailDock.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_PAGE_ORIGINS -> RASM_PAGE_ORIGINS
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Surface.RASM_MEASURED -> RASM_MEASURED
+    }
+  }
+
+  trait RasmNavBottomDock = DockAtom.traits.RasmDock {
+    config {
+      child: "nav"
+      edge: bottom
+      align: stretch
+      height: 72
+      margin: 0
+      idleOn: ["tablet", "desktop", "wide"]
+    }
+    listens {
+      Surface.RASM_RESIZE -> RASM_RESIZE
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+    }
+  }
+
+  trait RasmNavRailDock = DockAtom.traits.RasmDock {
+    config {
+      child: "nav"
+      edge: top
+      align: start
+      width: 200
+      height: 0
+      margin: 0
+      idleOn: ["phone"]
+    }
+    listens {
+      Surface.RASM_RESIZE -> RASM_RESIZE
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+    }
+  }
+
+  trait RasmNavTab0 = PressAtom.traits.RasmPressable {
+    config {
+      id: "navTab0"
+      label: "nav.tab"
+      link: true
+      href: "/"
+      intent: "secondary"
+      action: RASM_NAV_PRESSED_0
+      order: 900
+      z: 6
+    }
+    listens {
+      Surface.RASM_BOOT -> RASM_BOOT
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Surface.RASM_POINTER -> RASM_POINTER
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Focus.RASM_FOCUS -> RASM_FOCUS
+      Focus.RASM_ACTIVATE -> RASM_ACTIVATE
+      RasmNavBar.RASM_PLACE -> RASM_PLACE
+      RasmAppNav.RASM_PRESS_SET -> RASM_PRESS_SET
+    }
+  }
+
+  trait RasmNavTab1 = PressAtom.traits.RasmPressable {
+    config {
+      id: "navTab1"
+      label: "nav.tab"
+      link: true
+      href: "/"
+      intent: "secondary"
+      action: RASM_NAV_PRESSED_1
+      order: 901
+      z: 6
+    }
+    listens {
+      Surface.RASM_BOOT -> RASM_BOOT
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Surface.RASM_POINTER -> RASM_POINTER
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Focus.RASM_FOCUS -> RASM_FOCUS
+      Focus.RASM_ACTIVATE -> RASM_ACTIVATE
+      RasmNavBar.RASM_PLACE -> RASM_PLACE
+      RasmAppNav.RASM_PRESS_SET -> RASM_PRESS_SET
+    }
+  }
+
+  trait RasmNavTab2 = PressAtom.traits.RasmPressable {
+    config {
+      id: "navTab2"
+      label: "nav.tab"
+      link: true
+      href: "/"
+      intent: "secondary"
+      action: RASM_NAV_PRESSED_2
+      order: 902
+      z: 6
+    }
+    listens {
+      Surface.RASM_BOOT -> RASM_BOOT
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Surface.RASM_POINTER -> RASM_POINTER
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Focus.RASM_FOCUS -> RASM_FOCUS
+      Focus.RASM_ACTIVATE -> RASM_ACTIVATE
+      RasmNavBar.RASM_PLACE -> RASM_PLACE
+      RasmAppNav.RASM_PRESS_SET -> RASM_PRESS_SET
+    }
+  }
+
+  trait RasmNavTab3 = PressAtom.traits.RasmPressable {
+    config {
+      id: "navTab3"
+      label: "nav.tab"
+      link: true
+      href: "/"
+      intent: "secondary"
+      action: RASM_NAV_PRESSED_3
+      order: 903
+      z: 6
+    }
+    listens {
+      Surface.RASM_BOOT -> RASM_BOOT
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Surface.RASM_POINTER -> RASM_POINTER
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Focus.RASM_FOCUS -> RASM_FOCUS
+      Focus.RASM_ACTIVATE -> RASM_ACTIVATE
+      RasmNavBar.RASM_PLACE -> RASM_PLACE
+      RasmAppNav.RASM_PRESS_SET -> RASM_PRESS_SET
+    }
+  }
+
+  trait RasmNavTab4 = PressAtom.traits.RasmPressable {
+    config {
+      id: "navTab4"
+      label: "nav.tab"
+      link: true
+      href: "/"
+      intent: "secondary"
+      action: RASM_NAV_PRESSED_4
+      order: 904
+      z: 6
+    }
+    listens {
+      Surface.RASM_BOOT -> RASM_BOOT
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Surface.RASM_POINTER -> RASM_POINTER
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Focus.RASM_FOCUS -> RASM_FOCUS
+      Focus.RASM_ACTIVATE -> RASM_ACTIVATE
+      RasmNavBar.RASM_PLACE -> RASM_PLACE
+      RasmAppNav.RASM_PRESS_SET -> RASM_PRESS_SET
+    }
+  }
+
+  trait RasmNavTab5 = PressAtom.traits.RasmPressable {
+    config {
+      id: "navTab5"
+      label: "nav.tab"
+      link: true
+      href: "/"
+      intent: "secondary"
+      action: RASM_NAV_PRESSED_5
+      order: 905
+      z: 6
+    }
+    listens {
+      Surface.RASM_BOOT -> RASM_BOOT
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Surface.RASM_POINTER -> RASM_POINTER
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Focus.RASM_FOCUS -> RASM_FOCUS
+      Focus.RASM_ACTIVATE -> RASM_ACTIVATE
+      RasmNavBar.RASM_PLACE -> RASM_PLACE
+      RasmAppNav.RASM_PRESS_SET -> RASM_PRESS_SET
+    }
+  }
+
+  trait RasmNavTab6 = PressAtom.traits.RasmPressable {
+    config {
+      id: "navTab6"
+      label: "nav.tab"
+      link: true
+      href: "/"
+      intent: "secondary"
+      action: RASM_NAV_PRESSED_6
+      order: 906
+      z: 6
+    }
+    listens {
+      Surface.RASM_BOOT -> RASM_BOOT
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Surface.RASM_POINTER -> RASM_POINTER
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Focus.RASM_FOCUS -> RASM_FOCUS
+      Focus.RASM_ACTIVATE -> RASM_ACTIVATE
+      RasmNavBar.RASM_PLACE -> RASM_PLACE
+      RasmAppNav.RASM_PRESS_SET -> RASM_PRESS_SET
+    }
+  }
+
+  trait RasmNavTab7 = PressAtom.traits.RasmPressable {
+    config {
+      id: "navTab7"
+      label: "nav.tab"
+      link: true
+      href: "/"
+      intent: "secondary"
+      action: RASM_NAV_PRESSED_7
+      order: 907
+      z: 6
+    }
+    listens {
+      Surface.RASM_BOOT -> RASM_BOOT
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Surface.RASM_POINTER -> RASM_POINTER
+      Surface.RASM_MEASURED -> RASM_MEASURED
+      Surface.RASM_BREAKPOINT -> RASM_BREAKPOINT
+      Focus.RASM_FOCUS -> RASM_FOCUS
+      Focus.RASM_ACTIVATE -> RASM_ACTIVATE
+      RasmNavBar.RASM_PLACE -> RASM_PLACE
+      RasmAppNav.RASM_PRESS_SET -> RASM_PRESS_SET
+    }
+  }
+
+  trait RasmAppNav -> RasmAppNavView [client] {
+    @description "Marks the tab of the current page selected and every other tab unselected when the surface boots."
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      RASM_BOOT -> ready
+        (emit RASM_PRESS_SET { id: "navTab0", selected: (= @config.current "navTab0") })
+        (emit RASM_PRESS_SET { id: "navTab1", selected: (= @config.current "navTab1") })
+        (emit RASM_PRESS_SET { id: "navTab2", selected: (= @config.current "navTab2") })
+        (emit RASM_PRESS_SET { id: "navTab3", selected: (= @config.current "navTab3") })
+        (emit RASM_PRESS_SET { id: "navTab4", selected: (= @config.current "navTab4") })
+        (emit RASM_PRESS_SET { id: "navTab5", selected: (= @config.current "navTab5") })
+        (emit RASM_PRESS_SET { id: "navTab6", selected: (= @config.current "navTab6") })
+        (emit RASM_PRESS_SET { id: "navTab7", selected: (= @config.current "navTab7") })
+    }
+
+    emits {
+      RASM_PRESS_SET -> external {
+        id : string!
+        selected : boolean
+      }
+        @description "Mark one tab selected or not; the tab with that id repaints."
+        @tier "presentation"
+    }
+
+    config {
+      current : string = "navTab0"
+        @label "Current tab"
+        @description "The id (navTab0 to navTab7) of the tab whose route is the page that composes the navigation; it is drawn selected."
+        @tier "domain"
+    }
+
+    listens {
+      Surface.RASM_BOOT -> RASM_BOOT
+      RASM_BOOT { }
+        @description "The surface mounted: mark the current tab selected."
+    }
+  }
+
+  traits {
+    Focus { config { order: ["navTab0", "navTab1", "navTab2", "navTab3", "navTab4", "navTab5", "navTab6", "navTab7"] } }
+  }
+
+  listens {
+    RasmNavBar.RASM_ORIGIN -> Surface.RASM_ORIGIN
+    RasmNavBar.RASM_EXTENT -> Page.RASM_EXTENT
+    RasmNavBottomDock.RASM_PLACE -> Surface.RASM_PLACE
+    RasmNavRailDock.RASM_PLACE -> Surface.RASM_PLACE
+    RasmNavBar.RASM_PLACE -> Surface.RASM_PLACE
+    RasmNavBar.RASM_PAINT -> Surface.RASM_PAINT
+    RasmNavTab0.RASM_PAINT -> Surface.RASM_PAINT
+    RasmNavTab1.RASM_PAINT -> Surface.RASM_PAINT
+    RasmNavTab2.RASM_PAINT -> Surface.RASM_PAINT
+    RasmNavTab3.RASM_PAINT -> Surface.RASM_PAINT
+    RasmNavTab4.RASM_PAINT -> Surface.RASM_PAINT
+    RasmNavTab5.RASM_PAINT -> Surface.RASM_PAINT
+    RasmNavTab6.RASM_PAINT -> Surface.RASM_PAINT
+    RasmNavTab7.RASM_PAINT -> Surface.RASM_PAINT
+  }
+
+  pages { "/page": "/nav" -> Theme, Trend, Layers, Surface, Focus, Page, RasmNavBar, RasmNavBottomDock, RasmNavRailDock, RasmNavTab0, RasmNavTab1, RasmNavTab2, RasmNavTab3, RasmNavTab4, RasmNavTab5, RasmNavTab6, RasmNavTab7, RasmAppNav }
+}

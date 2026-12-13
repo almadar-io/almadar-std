@@ -1,4 +1,4 @@
-// G-STD-613: std-browse's Rasm view binds the list's own entity, so it must not be [client]-local.
+// G-STD-613: std-browse's Rasm view runs in the browser on its own view entity and names the list's entity as rowEntity.
 import { describe, expect, it } from 'vitest';
 import { spawnSync } from 'node:child_process';
 import { dirname, resolve } from 'node:path';

@@ -547,8 +547,8 @@ orbital StatsItemOrbital {
             (let (
                 (base (default (object/get @entity.looks "text/body/idle" null) {}))
                 (cardLook (default (object/get @entity.looks (str/concat @config.lookSet "/card/idle") null) (default (object/get @entity.looks "stack/card/idle" null) @base)))
-                (labelLook (default (object/get @entity.looks (str/concat @config.lookSet "/label/idle") null) @base))
-                (valueLook (default (object/get @entity.looks (str/concat @config.lookSet "/value/idle") null) @base))
+                (labelLook (default (object/get @entity.looks (str/concat @config.lookSet "/label/idle") null) (default (object/get @entity.looks "text/eyebrow/idle" null) @base)))
+                (valueLook (default (object/get @entity.looks (str/concat @config.lookSet "/value/idle") null) (default (object/get @entity.looks "text/title/idle" null) @base)))
                 (upLook (default (object/get @entity.looks (str/concat @config.lookSet "/up/idle") null) @base))
                 (downLook (default (object/get @entity.looks (str/concat @config.lookSet "/down/idle") null) @base))
                 (n (array/len @cards))
@@ -580,8 +580,8 @@ orbital StatsItemOrbital {
                     )
                     (array/concat
                       [{ id: (str/concat @pre ":label"), text: @labelText, x: @tx, y: (+ @cy @config.pad), z: @config.z, align: @sa, baseline: "top", width: @innerW, wrap: false, measure: false, color: @labelLook.textColor, font: @labelLook.font, spring: @labelLook.spring, role: "text" }, { id: (str/concat @pre ":value"), text: @valueText, x: @tx, y: (+ @cy (+ @config.pad @config.lineH)), z: @config.z, align: @sa, baseline: "top", width: @innerW, wrap: false, measure: false, color: @valueLook.textColor, font: @valueLook.font, spring: @valueLook.spring, role: "text" }]
-                      (if (= @c.trend null) [] [{ id: (str/concat @pre ":trend"), text: @tText, x: @tx, y: (+ @cy (+ @config.pad (* 2 @config.lineH))), z: @config.z, align: @sa, baseline: "top", width: @innerW, wrap: false, measure: false, color: @tLook.textColor, font: @tLook.font, spring: @tLook.spring, role: "text" }])
-                      (if (= @cap "") [] [{ id: (str/concat @pre ":caption"), text: @cap, x: @tx, y: (+ @cy (+ @config.pad (* 3 @config.lineH))), z: @config.z, align: @sa, baseline: "top", width: @innerW, wrap: false, measure: false, color: @base.textColor, font: @base.font, spring: @base.spring, role: "text" }]))))))
+                      (if (= @c.trend null) [] [{ id: (str/concat @pre ":trend"), text: @tText, x: @tx, y: (+ @cy (+ @config.pad (+ @config.lineH @config.valueH))), z: @config.z, align: @sa, baseline: "top", width: @innerW, wrap: false, measure: false, color: @tLook.textColor, font: @tLook.font, spring: @tLook.spring, role: "text" }])
+                      (if (= @cap "") [] [{ id: (str/concat @pre ":caption"), text: @cap, x: @tx, y: (+ @cy (+ @config.pad (+ (* 2 @config.lineH) @config.valueH))), z: @config.z, align: @sa, baseline: "top", width: @innerW, wrap: false, measure: false, color: @base.textColor, font: @base.font, spring: @base.spring, role: "text" }]))))))
                   (cardTexts : [RasmText] (array/flatten @cardGroups))
                 )
                 (do
@@ -655,7 +655,7 @@ orbital StatsItemOrbital {
         @label "Narrowest card (px)"
         @description "Cards share a row until each would be narrower than this."
         @tier "presentation"
-      cardH : number = 120
+      cardH : number = 140
         @label "Card height"
         @tier "presentation"
       pad : number = 16
@@ -666,6 +666,10 @@ orbital StatsItemOrbital {
         @tier "presentation"
       lineH : number = 24
         @label "Line height"
+        @tier "presentation"
+      valueH : number = 44
+        @label "Value row height"
+        @description "The height of the value row, which paints in the value look (the system's title look by default), so the trend and caption start below it."
         @tier "presentation"
     }
   }
