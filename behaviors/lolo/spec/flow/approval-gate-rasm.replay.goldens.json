@@ -1,0 +1,81 @@
+{
+ "atom": "flow/atoms/std-approval-gate.lolo",
+ "trait": "ApprovalGateRasm",
+ "cases": [
+  {
+   "id": "a queue scene sets the pager and hides the buttons the viewer's role may not use",
+   "config": { "approveRoles": ["cto"], "denyRoles": ["cto"], "viewerRole": "dev" },
+   "entity": { "id": "v" },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "APPROVAL_SCENE",
+     "payload": { "scene": { "phase": "queue", "rows": [], "totalCount": 60, "page": 2, "pageSize": 25, "denyId": "", "subjectLabel": "", "error": "" } },
+     "expect": {
+      "state": "ready",
+      "emits": [
+       { "event": "RASM_PRESS_SET", "payload": { "id": "approval-approve", "disabled": true, "hidden": true } },
+       { "event": "RASM_PRESS_SET", "payload": { "id": "approval-deny", "disabled": true, "hidden": true } },
+       { "event": "RASM_PRESS_SET", "payload": { "id": "approval-view", "disabled": true, "hidden": false } },
+       { "event": "RASM_PAGER_SET", "payload": { "id": "approval-pager", "page": 2, "pages": 3 } }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control a viewer whose role is listed sees the buttons",
+   "config": { "approveRoles": ["cto"], "denyRoles": ["cto"], "viewerRole": "cto" },
+   "entity": { "id": "v" },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "APPROVAL_SCENE",
+     "payload": { "scene": { "phase": "queue", "rows": [], "totalCount": 0, "page": 1, "pageSize": 25, "denyId": "", "subjectLabel": "", "error": "" } },
+     "expect": {
+      "state": "ready",
+      "emits": [
+       { "event": "RASM_PRESS_SET", "payload": { "id": "approval-approve", "hidden": false } },
+       { "event": "RASM_PRESS_SET", "payload": { "id": "approval-deny", "hidden": false } },
+       { "event": "RASM_PAGER_SET", "payload": { "id": "approval-pager", "page": 1, "pages": 1 } }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "show view false hides view for every role",
+   "config": { "showView": false },
+   "entity": { "id": "v" },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "APPROVAL_SCENE",
+     "payload": { "scene": { "phase": "queue", "rows": [], "totalCount": 0, "page": 1, "pageSize": 25, "denyId": "", "subjectLabel": "", "error": "" } },
+     "expect": {
+      "state": "ready",
+      "emits": [
+       { "event": "RASM_PRESS_SET", "payload": { "id": "approval-approve", "hidden": false } },
+       { "event": "RASM_PRESS_SET", "payload": { "id": "approval-view", "hidden": true } }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "the pager's page request is handed to the model",
+   "entity": { "id": "v" },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "APPROVAL_PAGE_TAPPED",
+     "payload": { "id": "approval-pager", "page": 3 },
+     "expect": {
+      "state": "ready",
+      "exactEmits": [{ "event": "REFETCH_PAGE_PRESSED", "payload": { "page": 3 } }]
+     }
+    }
+   ]
+  }
+ ]
+}

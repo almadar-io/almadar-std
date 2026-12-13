@@ -25,7 +25,7 @@ orbital LearnSim3DOrbital {
         (set @entity.speedMultiplier 1)
         (set @entity.steps 0)
         (set @entity.simTime 0)
-        (render-ui main {
+        (when @config.chrome (render-ui main {
           type: box
           padding: md
           children: [
@@ -50,13 +50,13 @@ orbital LearnSim3DOrbital {
                   ] }
               ] }
           ]
-        })
+        }))
         (emit SIM_3D_UPDATED { running: @entity.running, speedMultiplier: @entity.speedMultiplier, steps: @entity.steps, simTime: @entity.simTime })
 
       MODE_SELECTED -> idle when (and (not (== @config.matchMode "")) (not (== ?mode @config.matchMode)))
         (set @entity.active false)
         (set @entity.running false)
-        (render-ui main null)
+        (when @config.chrome (render-ui main null))
 
       MODE_SELECTED -> idle when (== ?mode @config.matchMode)
         (set @entity.active true)
@@ -65,7 +65,7 @@ orbital LearnSim3DOrbital {
         (set @entity.speedMultiplier 1)
         (set @entity.steps 0)
         (set @entity.simTime 0)
-        (render-ui main {
+        (when @config.chrome (render-ui main {
           type: box
           padding: md
           children: [
@@ -90,12 +90,12 @@ orbital LearnSim3DOrbital {
                   ] }
               ] }
           ]
-        })
+        }))
         (emit SIM_3D_UPDATED { running: @entity.running, speedMultiplier: @entity.speedMultiplier, steps: @entity.steps, simTime: @entity.simTime })
 
       TOGGLE_RUN -> idle when (== @entity.active true)
         (set @entity.running (not @entity.running))
-        (render-ui main {
+        (when @config.chrome (render-ui main {
           type: box
           padding: md
           children: [
@@ -120,12 +120,12 @@ orbital LearnSim3DOrbital {
                   ] }
               ] }
           ]
-        })
+        }))
         (emit SIM_3D_UPDATED { running: @entity.running, speedMultiplier: @entity.speedMultiplier, steps: @entity.steps, simTime: @entity.simTime })
 
       SPEED_SET -> idle when (and (== @entity.active true) (validate/required ?speed))
         (set @entity.speedMultiplier ?speed)
-        (render-ui main {
+        (when @config.chrome (render-ui main {
           type: box
           padding: md
           children: [
@@ -150,12 +150,12 @@ orbital LearnSim3DOrbital {
                   ] }
               ] }
           ]
-        })
+        }))
         (emit SIM_3D_UPDATED { running: @entity.running, speedMultiplier: @entity.speedMultiplier, steps: @entity.steps, simTime: @entity.simTime })
 
       RUN -> idle when (== @entity.active true)
         (set @entity.running true)
-        (render-ui main {
+        (when @config.chrome (render-ui main {
           type: box
           padding: md
           children: [
@@ -180,12 +180,12 @@ orbital LearnSim3DOrbital {
                   ] }
               ] }
           ]
-        })
+        }))
         (emit SIM_3D_UPDATED { running: @entity.running, speedMultiplier: @entity.speedMultiplier, steps: @entity.steps, simTime: @entity.simTime })
 
       PAUSE -> idle when (== @entity.active true)
         (set @entity.running false)
-        (render-ui main {
+        (when @config.chrome (render-ui main {
           type: box
           padding: md
           children: [
@@ -210,7 +210,7 @@ orbital LearnSim3DOrbital {
                   ] }
               ] }
           ]
-        })
+        }))
         (emit SIM_3D_UPDATED { running: @entity.running, speedMultiplier: @entity.speedMultiplier, steps: @entity.steps, simTime: @entity.simTime })
 
       RESET -> idle when (== @entity.active true)
@@ -218,7 +218,7 @@ orbital LearnSim3DOrbital {
         (set @entity.speedMultiplier 1)
         (set @entity.steps 0)
         (set @entity.simTime 0)
-        (render-ui main {
+        (when @config.chrome (render-ui main {
           type: box
           padding: md
           children: [
@@ -243,7 +243,7 @@ orbital LearnSim3DOrbital {
                   ] }
               ] }
           ]
-        })
+        }))
         (emit SIM_3D_UPDATED { running: @entity.running, speedMultiplier: @entity.speedMultiplier, steps: @entity.steps, simTime: @entity.simTime })
 
     }
@@ -320,6 +320,10 @@ orbital LearnSim3DOrbital {
         @label "Running"
         @description "When true the clock starts ticking on INIT; the Reset arm restores this value."
         @tier "domain"
+      chrome : boolean = true
+        @label "Chrome"
+        @description "When true the atom draws its own title, Play/Pause, Reset and speed bar in main; false keeps only the clock, for a page that draws its own controls (a Rasm page) and sends TOGGLE_RUN, RESET and SPEED_SET."
+        @tier "presentation"
     }
   }
 

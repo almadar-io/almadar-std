@@ -1,0 +1,70 @@
+{
+ "atom": "agent/atoms/std-agent-suggestions.lolo",
+ "trait": "AgentSuggestionsRasm",
+ "cases": [
+  {
+   "id": "releasing the pointer on the armed Accept hands back its suggestion",
+   "entity": { "id": "r", "pressed": "suggestions:accept:s1", "scene": { "open": true, "rows": [{ "id": "s1", "ownerId": "u1", "kind": "tip", "title": "T", "body": "B", "status": "pending" }], "pages": 1, "page": 1, "expanded": [] } },
+   "steps": [
+    { "from": "ready", "event": "RASM_POINTER", "payload": { "kind": "up", "id": "suggestions:accept:s1", "x": 1, "y": 1 }, "expect": { "fired": true, "emits": [{ "event": "ACCEPT_PRESSED", "payload": { "id": "s1" } }], "neverEmits": ["DISMISS_PRESSED"] } }
+   ]
+  },
+  {
+   "id": "control: releasing on a control that was not armed hands nothing back",
+   "entity": { "id": "r", "pressed": "suggestions:dismiss:s1", "scene": { "open": true, "rows": [{ "id": "s1", "ownerId": "u1", "kind": "tip", "title": "T", "body": "B", "status": "pending" }], "pages": 1, "page": 1, "expanded": [] } },
+   "steps": [
+    { "from": "ready", "event": "RASM_POINTER", "payload": { "kind": "up", "id": "suggestions:accept:s1", "x": 1, "y": 1 }, "expect": { "neverEmits": ["ACCEPT_PRESSED", "DISMISS_PRESSED"] } }
+   ]
+  },
+  {
+   "id": "activating Dismiss from the keyboard hands back its suggestion",
+   "entity": { "id": "r", "scene": { "open": true, "rows": [{ "id": "s1", "ownerId": "u1", "kind": "tip", "title": "T", "body": "B", "status": "pending" }, { "id": "s2", "ownerId": "u1", "kind": "tip", "title": "U", "body": "C", "status": "pending" }], "pages": 1, "page": 1, "expanded": [] } },
+   "steps": [
+    { "from": "ready", "event": "RASM_ACTIVATE", "payload": { "id": "suggestions:dismiss:s2" }, "expect": { "exactEmits": [{ "event": "DISMISS_PRESSED", "payload": { "id": "s2" } }] } }
+   ]
+  },
+  {
+   "id": "control: activating a card while the scene is closed hands nothing back",
+   "entity": { "id": "r" },
+   "steps": [
+    { "from": "ready", "event": "RASM_ACTIVATE", "payload": { "id": "suggestions:dismiss:s2" }, "expect": { "neverEmits": ["DISMISS_PRESSED", "ACCEPT_PRESSED"] } }
+   ]
+  },
+  {
+   "id": "the empty look-again button asks the model to look again",
+   "entity": { "id": "r", "scene": { "open": true, "rows": [], "pages": 1, "page": 1, "expanded": [] } },
+   "steps": [
+    { "from": "ready", "event": "RASM_ACTIVATE", "payload": { "id": "suggestions:analyze" }, "expect": { "exactEmits": [{ "event": "ANALYZE_PRESSED", "payload": {} }] } }
+   ]
+  },
+  {
+   "id": "Escape closes only a closable inbox",
+   "config": { "closable": true },
+   "entity": { "id": "r", "scene": { "open": true, "rows": [], "pages": 1, "page": 1, "expanded": [] } },
+   "steps": [
+    { "from": "ready", "event": "RASM_KEYPRESS", "payload": { "target": "x", "key": "Escape", "shift": false, "alt": false, "ctrl": false, "meta": false }, "expect": { "exactEmits": [{ "event": "CLOSE_PRESSED", "payload": {} }] } }
+   ]
+  },
+  {
+   "id": "control: Escape does nothing when not closable",
+   "entity": { "id": "r", "scene": { "open": true, "rows": [], "pages": 1, "page": 1, "expanded": [] } },
+   "steps": [
+    { "from": "ready", "event": "RASM_KEYPRESS", "payload": { "target": "x", "key": "Escape", "shift": false, "alt": false, "ctrl": false, "meta": false }, "expect": { "neverEmits": ["CLOSE_PRESSED"] } }
+   ]
+  },
+  {
+   "id": "a closed scene paints nothing",
+   "entity": { "id": "r", "paints": 1 },
+   "steps": [
+    { "from": "ready", "event": "SUGGESTIONS_RASM_PAINT", "payload": { "n": 1 }, "expect": { "emits": [{ "event": "RASM_PAINT", "payload": { "id": "suggestions", "nodes": [], "texts": [] } }] } }
+   ]
+  },
+  {
+   "id": "an open scene with one suggestion paints its card, two buttons and five texts",
+   "entity": { "id": "r", "scene": { "open": true, "rows": [{ "id": "s1", "ownerId": "u1", "kind": "tip", "title": "T", "body": "B", "status": "pending" }], "pages": 1, "page": 1, "expanded": [] }, "looks": { "text/body/idle": { "textColor": "#fff", "font": "400 15px serif" }, "card/idle": { "fill": "#111" } } },
+   "steps": [
+    { "from": "ready", "event": "SUGGESTIONS_RASM_PAINT", "payload": { "n": 2 }, "expect": { "emitCounts": { "RASM_PAINT": 1 }, "emits": [{ "event": "RASM_PAINT", "payload": { "n": 2, "id": "suggestions" } }] } }
+   ]
+  }
+ ]
+}

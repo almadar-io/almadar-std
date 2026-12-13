@@ -1,7 +1,7 @@
 app std-calendar [
-  version: "1.4.0",
+  version: "2.0.0",
   locales: [en, ar, sl],
-  description: "std-calendar as a Function — owns the fetch + SELECT_DAY state machine; default bodyContent renders the month-grid + upcoming-events tree. `config.calendarLook` switches the body between the default month-grid ('month'), a day-grouped agenda list ('agenda-list'), and a 7-column week timeline ('week-timeline') while inheriting the same trait, state machine, emits, and listens."
+  description: "std-calendar as a Function, split into a model and a web view. CalendarEventCalendarModel owns the fetch, the range (SELECT_DAY), the week (CALENDAR_PREV_WEEK / CALENDAR_NEXT_WEEK), search (REFETCH_QUERY, with a relation search), filters (REFETCH_FILTER), the caps and RETRY, and announces CALENDAR_SCENE { scene } with phase loading|loaded|failed, the rows (rowWhen applied), the selected range, the week anchor and the start column. CalendarEventCalendar is the web view: `config.calendarLook` draws the scene as the month grid + upcoming events ('month'), a day-grouped agenda list ('agenda-list') or a 7-column week timeline ('week-timeline'), and hands presses back as *_PRESSED. CalendarEventCalendarRasm is the Rasm view: it drives a std-rasm-calendar (week or month) from the same scene and hands event presses and week moves back. A consumer composes the model and the views it shows, rebinds both with `linkedEntity`, puts fetch knobs (scopeField, parentField, rowWhen, include, startField, searchField, caps, relation search) on the model and presentation knobs on the view, and restates the model's `<View>.*_PRESSED` listens and the view's `<Model>.CALENDAR_SCENE` listen. External SELECT_DAY / REFETCH_QUERY / REFETCH_FILTER / week events go to the model."
 ]
 type CalendarInstant = instant
 type ItemAction = { label : string!, event : event, navigatesTo : string | SExpr, variant : primary | secondary | ghost | danger, icon : string, roles : [string], when : SExpr }
@@ -9,6 +9,7 @@ type FilterSpec = { field : string!, label : string, options : [string], optionL
 type CalendarFieldSpec = { name : field @entity!, label : string, variant : h3 | h4 | body | caption | badge | small | progress, icon : string, format : date | currency | number | boolean | percent }
 type CalendarEventRelatedRow = { id : string! }
 type CalendarFilterSelection = { field : string!, value : string! }
+type RasmCalendarEvent = { id : string!, title : string!, titleKey : MessageKey?, day : date!, start : string!, end : string!, tone : string! }
 orbital CalendarEventOrbital {
     type IncludeRows = Event { rows : [CalendarEvent]! } "The fetched rows, handed to the relation includes the app composes (std-relation-include)."
 
@@ -34,11 +35,13 @@ orbital CalendarEventOrbital {
     duration : number @description "event length in minutes" @synonyms "minutes, length, span, duration" = 60
     selectedRange : string @intrinsic = month
     weekAnchor : instant @intrinsic
+    rasmRows : [CalendarEvent] @intrinsic @description "The rows the Rasm view last painted, so a pressed event id opens its row." = []
     calendarParentId : string @intrinsic @description "The detail page's :id the list is scoped to when parentField is set." = ""
     calendarFilterSelections : [CalendarFilterSelection] @intrinsic @description "Every facet the embedded filter bar holds; each facet keeps its own value and an empty value clears it." = []
   }
 
-  trait CalendarEventCalendar -> @rebindable CalendarEvent {
+  trait CalendarEventCalendarModel -> @rebindable CalendarEvent {
+    @description "The calendar with no drawing: reads the events (scoped by scopeField / parentField, narrowed by the range, the week, the search and the filters), refuses a read over the caps, keeps the selected range and the week anchor, and announces every change as CALENDAR_SCENE for a web or Rasm view to draw."
     initial: loading
 
     state loading {
@@ -50,7 +53,7 @@ orbital CalendarEventOrbital {
           limit: @config.maxRows
           filter: (and (or (not (validate/required @config.scopeField)) (= (object/get @entity @config.scopeField) @user.id)) (or (not (validate/required @config.parentField)) (= (object/get @entity @config.parentField) (default ?id ""))))
         })
-        (render-ui main { type: skeleton, variant: card })
+        (emit CALENDAR_SCENE { phase: "loading", data: [], selectedRange: @entity.selectedRange, weekAnchor: @entity.weekAnchor, error: "" })
       CalendarEventRelatedLoaded -> loading when (> ?totalCount (array/len ?data))
         (emit CalendarEventLoadFailed { error: (str/concat @config.relatedEntity " has " ?totalCount " rows matching the search, over the relatedMaxRows cap of " @config.relatedMaxRows), code: "CALENDAR_RELATED_OVER_CAP" })
       CalendarEventRelatedLoaded -> loading
@@ -69,40 +72,9 @@ orbital CalendarEventOrbital {
       CalendarEventLoaded -> loading when (> ?totalCount (array/len ?data))
         (emit CalendarEventLoadFailed { error: (str/concat "CalendarEvent has " ?totalCount " events, over the maxRows cap of " @config.maxRows), code: "CALENDAR_OVER_CAP" })
       CalendarEventLoaded -> month-view
-        (if (= @config.calendarLook agenda-list)
-          (render-ui main @config.agendaListBodyContent)
-          (if (= @config.calendarLook week-timeline)
-            (render-ui main @config.weekTimelineBodyContent)
-            (render-ui main @config.bodyContent)))
+        (emit CALENDAR_SCENE { phase: "loaded", data: (array/filter ?data (fn item @config.rowWhen)), selectedRange: @entity.selectedRange, weekAnchor: @entity.weekAnchor, error: "" })
       CalendarEventLoadFailed -> error
-        (render-ui main {
-          align: center
-          children: [{
-            color: error
-            name: alert-triangle
-            size: lg
-            type: icon
-          }, {
-            content: (i18n/t "failedToLoad")
-            type: typography
-            variant: h3
-          }, {
-            color: muted
-            content: ?error
-            type: typography
-            variant: body
-          }, {
-            action: RETRY
-            icon: rotate-ccw
-            label: (i18n/t "retry")
-            type: button
-            variant: primary
-          }]
-          className: py-12
-          direction: vertical
-          gap: md
-          type: stack
-        })
+        (emit CALENDAR_SCENE { phase: "failed", data: [], selectedRange: @entity.selectedRange, weekAnchor: @entity.weekAnchor, error: (default ?error "") })
     }
 
     state month-view {
@@ -113,7 +85,7 @@ orbital CalendarEventOrbital {
           limit: @config.maxRows
           filter: (and (or (not (validate/required @config.scopeField)) (= (object/get @entity @config.scopeField) @user.id)) (or (not (validate/required @config.parentField)) (= (object/get @entity @config.parentField) (default ?id ""))))
         })
-        (render-ui main { type: skeleton, variant: card })
+        (emit CALENDAR_SCENE { phase: "loading", data: [], selectedRange: @entity.selectedRange, weekAnchor: @entity.weekAnchor, error: "" })
       SELECT_DAY -> loading
         (set @entity.selectedRange ?value)
         ;; filter reads the candidate ROW's configured start column — never a
@@ -171,7 +143,7 @@ orbital CalendarEventOrbital {
           limit: @config.maxRows
           filter: (and (or (not (validate/required @config.scopeField)) (= (object/get @entity @config.scopeField) @user.id)) (or (not (validate/required @config.parentField)) (= (object/get @entity @config.parentField) (default ?id ""))))
         })
-        (render-ui main { type: skeleton, variant: card })
+        (emit CALENDAR_SCENE { phase: "loading", data: [], selectedRange: @entity.selectedRange, weekAnchor: @entity.weekAnchor, error: "" })
       ;; the error screen's Retry button: INIT is lifecycle-only and the bus never
       ;; delivers it, so the affordance must target a first-class user event
       RETRY -> loading
@@ -180,7 +152,7 @@ orbital CalendarEventOrbital {
           limit: @config.maxRows
           filter: (and (or (not (validate/required @config.scopeField)) (= (object/get @entity @config.scopeField) @user.id)) (or (not (validate/required @config.parentField)) (= (object/get @entity @config.parentField) @entity.calendarParentId)))
         })
-        (render-ui main { type: skeleton, variant: card })
+        (emit CALENDAR_SCENE { phase: "loading", data: [], selectedRange: @entity.selectedRange, weekAnchor: @entity.weekAnchor, error: "" })
     }
 
     emits {
@@ -203,16 +175,30 @@ orbital CalendarEventOrbital {
         @description "Indicates a failure to load calendar events."
         @synonyms "error, failed, problem, loading issue"
         @tier "internal"
-      @config.onEventClick -> external {
-        event : @entity
-        id : string
-        row : @entity
+      CALENDAR_SCENE -> external {
+        phase : "loading" | "loaded" | "failed"!
+        data : [CalendarEvent]!
+        selectedRange : string!
+        weekAnchor : instant?
+        error : string
       }
-        @description "Emitted when a calendar chip is clicked ({ event } carries the clicked row) or an agenda/upcoming row action fires ({ id, row }). Consumers routing it should read the row from ?event or ?row, whichever the payload carries."
+        @description "The calendar changed: the phase (loading, loaded, failed), the rows to place (rowWhen applied), the selected range, the week anchor and the error, for a view to draw."
         @tier "presentation"
     }
 
     listens {
+      CalendarEventCalendar.SELECT_DAY_PRESSED -> SELECT_DAY
+      CalendarEventCalendar.CALENDAR_PREV_WEEK_PRESSED -> CALENDAR_PREV_WEEK
+      CalendarEventCalendar.CALENDAR_NEXT_WEEK_PRESSED -> CALENDAR_NEXT_WEEK
+      CalendarEventCalendar.REFETCH_QUERY_PRESSED -> REFETCH_QUERY
+      CalendarEventCalendar.REFETCH_FILTER_PRESSED -> REFETCH_FILTER
+      CalendarEventCalendar.RETRY_PRESSED -> RETRY
+      CalendarEventCalendarRasm.CALENDAR_PREV_WEEK_PRESSED -> CALENDAR_PREV_WEEK
+      CalendarEventCalendarRasm.CALENDAR_NEXT_WEEK_PRESSED -> CALENDAR_NEXT_WEEK
+      RETRY
+        @description "Read the events again after a failed load."
+        @synonyms "retry, try again, reload"
+        @tier "domain"
       RowsIncluded {
         rows : [CalendarEvent]!
       }
@@ -285,6 +271,215 @@ orbital CalendarEventOrbital {
         @description "A condition evaluated for each loaded row with the row bound as @item (e.g. (!= @item.status \"cancelled\")). Rows where it is false are left out of the month grid, the upcoming list, the agenda and the week timeline, while search and filters keep working over the rest. Default true keeps every row."
         @synonyms "row filter, row predicate, show only, hide rows, visible when"
         @tier "policy"
+      relationsIncluded : boolean = false
+        @label "Do the loaded rows pass through relation includes?"
+        @description "false paints the rows as the store read them. true hands every load to IncludeRows { rows } and paints what RowsIncluded { rows } answers, so related rows reach the cards and columns. Wire it in the app: compose std-relation-include's RelationInclude trait once per relation (relatedEntity, foreignKeyField, attachAs, toMany) with listens { *.IncludeRows -> IncludeRows }, chain a second relation by listening to the first's RowsIncluded, and route the last RowsIncluded back to this trait. The kernel attaches no relation on its own."
+        @synonyms "relation hydration, populate relations, joined fields, hydrate relations"
+        @tier "internal"
+      startField : field @entity = date
+        @label "Start field"
+        @description "Row column holding the timestamp the calendar grid places each chip by and the range filter reads; carried in the scene to the views. Rebound hosts point this at their own column (e.g. startTime, startsAt, dueAt); the chip's LABEL comes from the view's titleBinding, not from here."
+        @synonyms "start column, date column, when field, timestamp field"
+        @tier "presentation"
+      searchField : field @entity string = name
+        @label "Which column does the search box match against?"
+        @description "Name the field on this entity the search box's str/includes filter matches against. Declared, never inferred: an entity with no `name` column must set this to a real field (e.g. title, description) or the search box can never match a row."
+        @synonyms "search column, search on field, match field, search key"
+        @tier "policy"
+      maxRows : number = 1000
+        @label "Calendar event cap"
+        @description "Most events one calendar load may return. The month grid, agenda and week timeline place every event, so a partial read would hide events; a calendar holding more is refused through CalendarEventLoadFailed instead of showing part of it."
+        @synonyms "calendar limit, event cap, max events"
+        @tier "policy"
+      relatedMaxRows : number = 500
+        @label "Related rows matched per search"
+        @description "Most related-entity rows one relation search may match. The search turns the matches into the ids that narrow the main read, so a partial set would hide results; a search matching more is refused through the failure event instead of showing part of it."
+        @synonyms "relation search cap, related match limit, search match cap"
+        @tier "policy"
+      relatedEntity : entity = CalendarEvent
+        @label "Related entity"
+        @description "The entity a relation search matches through: the target of searchRelation."
+        @tier "presentation"
+      searchRelation : (field @entity (@entity @config.relatedEntity))?
+        @label "Search through relation"
+        @description "A relation field of the searched entity. When set, the query matches the related rows' relatedSearchField and the results are the rows pointing at them; unset, searchField on the row itself is matched."
+        @tier "presentation"
+      relatedSearchField : (field (@entity @config.relatedEntity) string)?
+        @label "Related search field"
+        @description "Field of the related entity matched against the query when searchRelation is set."
+        @tier "presentation"
+    }
+  }
+
+  trait CalendarEventCalendar -> @rebindable CalendarEvent {
+    @description "The web view of std-calendar: draws the scene CalendarEventCalendarModel announces (skeleton, the month grid with the upcoming list, the day-grouped agenda or the week timeline by calendarLook, or the error with Retry) and hands the person's presses back to it as SELECT_DAY_PRESSED, CALENDAR_PREV_WEEK_PRESSED, CALENDAR_NEXT_WEEK_PRESSED, REFETCH_QUERY_PRESSED, REFETCH_FILTER_PRESSED and RETRY_PRESSED. A chip or row press emits config.onEventClick."
+    initial: loading
+
+    state loading {
+      INIT -> loading
+        (render-ui main { type: skeleton, variant: card })
+      CALENDAR_SCENE -> loading when (= ?phase "loading")
+        (set @entity.selectedRange ?selectedRange)
+        (render-ui main { type: skeleton, variant: card })
+      CALENDAR_SCENE -> ready when (= ?phase "loaded")
+        (set @entity.selectedRange ?selectedRange)
+        (set @entity.weekAnchor (default ?weekAnchor (time/now)))
+        (if (= @config.calendarLook agenda-list)
+          (render-ui main @config.agendaListBodyContent)
+          (if (= @config.calendarLook week-timeline)
+            (render-ui main @config.weekTimelineBodyContent)
+            (render-ui main @config.bodyContent)))
+      CALENDAR_SCENE -> ready when (= ?phase "failed")
+        (render-ui main @config.errorContent)
+    }
+
+    state ready {
+      INIT -> loading
+        (render-ui main { type: skeleton, variant: card })
+      CALENDAR_SCENE -> loading when (= ?phase "loading")
+        (set @entity.selectedRange ?selectedRange)
+        (render-ui main { type: skeleton, variant: card })
+      CALENDAR_SCENE -> ready when (= ?phase "loaded")
+        (set @entity.selectedRange ?selectedRange)
+        (set @entity.weekAnchor (default ?weekAnchor (time/now)))
+        (if (= @config.calendarLook agenda-list)
+          (render-ui main @config.agendaListBodyContent)
+          (if (= @config.calendarLook week-timeline)
+            (render-ui main @config.weekTimelineBodyContent)
+            (render-ui main @config.bodyContent)))
+      CALENDAR_SCENE -> ready when (= ?phase "failed")
+        (render-ui main @config.errorContent)
+      SELECT_DAY -> ready
+        (emit SELECT_DAY_PRESSED { value: ?value })
+      CALENDAR_PREV_WEEK -> ready
+        (emit CALENDAR_PREV_WEEK_PRESSED {})
+      CALENDAR_NEXT_WEEK -> ready
+        (emit CALENDAR_NEXT_WEEK_PRESSED {})
+      REFETCH_QUERY -> ready
+        (emit REFETCH_QUERY_PRESSED { searchTerm: ?searchTerm })
+      REFETCH_FILTER -> ready
+        (emit REFETCH_FILTER_PRESSED { entity: ?entity, field: ?field, value: ?value, query: ?query })
+      RETRY -> ready
+        (emit RETRY_PRESSED {})
+    }
+
+    emits {
+      SELECT_DAY_PRESSED -> external {
+        value : string!
+      }
+        @description "A range button (1W / 1M / 3M / 1Y) was pressed; the model narrows the read."
+        @tier "presentation"
+      CALENDAR_PREV_WEEK_PRESSED -> external {
+      }
+        @description "The previous-week arrow was pressed or the timeline swiped; the model moves the week back."
+        @tier "presentation"
+      CALENDAR_NEXT_WEEK_PRESSED -> external {
+      }
+        @description "The next-week arrow was pressed or the timeline swiped; the model moves the week on."
+        @tier "presentation"
+      REFETCH_QUERY_PRESSED -> external {
+        searchTerm : string!
+      }
+        @description "The calendar's own search box changed; the model reads again."
+        @tier "presentation"
+      REFETCH_FILTER_PRESSED -> external {
+        entity : string!
+        field : string!
+        value : string!
+        query : string
+      }
+        @description "The calendar's own filter bar changed; the model reads again."
+        @tier "presentation"
+      RETRY_PRESSED -> external {
+      }
+        @description "Retry was pressed on the error screen; the model reads again."
+        @tier "presentation"
+      @config.onEventClick -> external {
+        event : @entity
+        id : string
+        row : @entity
+      }
+        @description "Emitted when a calendar chip is clicked ({ event } carries the clicked row) or an agenda/upcoming row action fires ({ id, row }). Consumers routing it should read the row from ?event or ?row, whichever the payload carries."
+        @tier "presentation"
+    }
+
+    listens {
+      CalendarEventCalendarModel.CALENDAR_SCENE -> CALENDAR_SCENE
+      CALENDAR_SCENE {
+        phase : "loading" | "loaded" | "failed"!
+        data : [CalendarEvent]!
+        selectedRange : string!
+        weekAnchor : instant?
+        error : string
+      }
+        @description "The scene to draw."
+        @tier "presentation"
+      SELECT_DAY {
+        value : string!
+      }
+        @description "A range button was pressed."
+        @tier "presentation"
+      CALENDAR_PREV_WEEK
+        @description "The previous-week arrow was pressed."
+        @tier "presentation"
+      CALENDAR_NEXT_WEEK
+        @description "The next-week arrow was pressed."
+        @tier "presentation"
+      REFETCH_QUERY {
+        searchTerm : string!
+      }
+        @description "The search box changed."
+        @tier "presentation"
+      REFETCH_FILTER {
+        entity : string!
+        field : string!
+        value : string!
+        query : string
+      }
+        @description "The filter bar changed."
+        @tier "presentation"
+      RETRY
+        @description "Retry was pressed."
+        @tier "presentation"
+    }
+
+    config {
+      startField : field @entity = date
+        @label "Start field"
+        @description "Row column the calendar grid places each chip by and the upcoming list sorts by; set it to the same column as the model's startField."
+        @synonyms "start column, date column, when field, timestamp field"
+        @tier "presentation"
+      errorContent : render-ui = {
+        align: center
+        children: [{
+          color: error
+          name: alert-triangle
+          size: lg
+          type: icon
+        }, {
+          content: (i18n/t "failedToLoad")
+          type: typography
+          variant: h3
+        }, {
+          color: muted
+          content: ?error
+          type: typography
+          variant: body
+        }, {
+          action: RETRY
+          icon: rotate-ccw
+          label: (i18n/t "retry")
+          type: button
+          variant: primary
+        }]
+        className: py-12
+        direction: vertical
+        gap: md
+        type: stack
+      }
+        @label "Error content tree"
+        @description "Render-ui SExpr drawn for a failed scene: the message and Retry."
+        @tier "internal"
       tableLook : "dense" | "spacious" | "striped" | "borderless" | "card-rows" = dense
         @label "Table look"
         @description "Layer 2 visual treatment for the data table rendered by this atom."
@@ -309,16 +504,6 @@ orbital CalendarEventOrbital {
         @label "Upcoming-events columns"
         @description "Row field descriptors for the 'Upcoming Events' data-list under calendarLook='month'. Rebound hosts must override this — it is a literal entity[field.name] lookup, unlike titleBinding/timeBinding/descriptionBinding (expression bindings), so it does not follow a rebind automatically."
         @synonyms "upcoming events columns, month view fields, event list columns"
-        @tier "presentation"
-      relationsIncluded : boolean = false
-        @label "Do the loaded rows pass through relation includes?"
-        @description "false paints the rows as the store read them. true hands every load to IncludeRows { rows } and paints what RowsIncluded { rows } answers, so related rows reach the cards and columns. Wire it in the app: compose std-relation-include's RelationInclude trait once per relation (relatedEntity, foreignKeyField, attachAs, toMany) with listens { *.IncludeRows -> IncludeRows }, chain a second relation by listening to the first's RowsIncluded, and route the last RowsIncluded back to this trait. The kernel attaches no relation on its own."
-        @synonyms "relation hydration, populate relations, joined fields, hydrate relations"
-        @tier "internal"
-      startField : field @entity = date
-        @label "Start field"
-        @description "Row column holding the timestamp the calendar grid places each chip by. Rebound hosts point this at their own column (e.g. startTime, startsAt, dueAt); the chip's LABEL comes from titleBinding, not from here."
-        @synonyms "start column, date column, when field, timestamp field"
         @tier "presentation"
       onEventClick : event = CALENDAR_EVENT_OPENED
         @label "On Event Click"
@@ -351,33 +536,6 @@ orbital CalendarEventOrbital {
         @label "Agenda group-by field"
         @description "Row field the agenda list groups its day sections by; defaults to startField, so a rebound host that names its timestamp column there groups by it too."
         @synonyms "group field, section field, day field"
-        @tier "presentation"
-      searchField : field @entity string = name
-        @label "Which column does the search box match against?"
-        @description "Name the field on this entity the search box's str/includes filter matches against. Declared, never inferred: an entity with no `name` column must set this to a real field (e.g. title, description) or the search box can never match a row."
-        @synonyms "search column, search on field, match field, search key"
-        @tier "policy"
-      maxRows : number = 1000
-        @label "Calendar event cap"
-        @description "Most events one calendar load may return. The month grid, agenda and week timeline place every event, so a partial read would hide events; a calendar holding more is refused through CalendarEventLoadFailed instead of showing part of it."
-        @synonyms "calendar limit, event cap, max events"
-        @tier "policy"
-      relatedMaxRows : number = 500
-        @label "Related rows matched per search"
-        @description "Most related-entity rows one relation search may match. The search turns the matches into the ids that narrow the main read, so a partial set would hide results; a search matching more is refused through the failure event instead of showing part of it."
-        @synonyms "relation search cap, related match limit, search match cap"
-        @tier "policy"
-      relatedEntity : entity = CalendarEvent
-        @label "Related entity"
-        @description "The entity a relation search matches through: the target of searchRelation."
-        @tier "presentation"
-      searchRelation : (field @entity (@entity @config.relatedEntity))?
-        @label "Search through relation"
-        @description "A relation field of the searched entity. When set, the query matches the related rows' relatedSearchField and the results are the rows pointing at them; unset, searchField on the row itself is matched."
-        @tier "presentation"
-      relatedSearchField : (field (@entity @config.relatedEntity) string)?
-        @label "Related search field"
-        @description "Field of the related entity matched against the query when searchRelation is set."
         @tier "presentation"
       bodySearch : boolean = false
         @label "Show the calendar's own search box?"
@@ -458,7 +616,7 @@ orbital CalendarEventOrbital {
           gap: none
           type: stack
         }), (if @config.showHeader { type: divider } { children: [], gap: none, type: stack }), {
-          events: (array/filter ?data (fn item @config.rowWhen))
+          events: ?data
           onEventClick: @config.onEventClick
           renderItem: (fn item {
             content: @config.titleBinding
@@ -473,7 +631,7 @@ orbital CalendarEventOrbital {
           type: typography
           variant: h4
         }, {
-          entity: (array/sort (array/filter ?data (fn item (and @config.rowWhen (validate/required (object/get @item @config.startField)) (not (time/isBefore (time/toDate (object/get @item @config.startField)) (time/toDate (time/now))))))) @config.startField "asc")
+          entity: (array/sort (array/filter ?data (fn item (and (validate/required (object/get @item @config.startField)) (not (time/isBefore (time/toDate (object/get @item @config.startField)) (time/toDate (time/now))))))) @config.startField "asc")
           fields: @config.fields
           itemActions: (array/filter @config.agendaItemActions (fn action (or (= (array/len (object/get @action roles [])) 0) (array/includes (object/get @action roles []) @config.viewerRole))))
           itemClickEvent: @config.onEventClick
@@ -547,7 +705,7 @@ orbital CalendarEventOrbital {
           gap: none
           type: stack
         }), (if @config.showHeader { type: divider } { children: [], gap: none, type: stack }), {
-          entity: (array/filter ?data (fn item @config.rowWhen))
+          entity: ?data
           fields: []
           gap: md
           groups: (array/reduce (array/filter ?data (fn item @config.rowWhen)) [] (fn (acc row) (let ((k (if (validate/required (object/get @row @config.agendaGroupBy)) (time/format-locale (object/get @row @config.agendaGroupBy) "date") ""))) (if (array/some (default @acc []) (fn g (= (object/get @g label) @k))) (array/map (default @acc []) (fn g (if (= (object/get @g label) @k) (object/set @g "items" (array/append (object/get @g items) @row)) @g))) (array/append (default @acc []) { label: @k, items: [@row] })))))
@@ -709,7 +867,7 @@ orbital CalendarEventOrbital {
         }), (if @config.showHeader { type: divider } { children: [], gap: none, type: stack }), {
           className: w-full
           dayWindow: 7
-          events: (array/filter ?data (fn item @config.rowWhen))
+          events: ?data
           onEventClick: @config.onEventClick
           renderItem: (fn item {
             content: @config.titleBinding
@@ -732,5 +890,102 @@ orbital CalendarEventOrbital {
     }
   }
 
-  page "/calendarevents/calendar" as CalendarEventCalendarPage -> CalendarEventCalendar
+  trait CalendarEventCalendarRasm -> @rebindable CalendarEvent {
+    @description "The Rasm view of std-calendar: drives a std-rasm-calendar (by config.calendarId) from the scene CalendarEventCalendarModel announces. Each loaded row becomes a calendar event { id, title from titleBinding, day and start (HH:mm) from the scene's start column }; mode week anchors on the model's week, mode month on today. A press on an event plate or chip (the kit's eventPress set to CALENDAR_RASM_EVENT_TAPPED) emits config.onEventClick { event, id, row } with the row; the kit's prev / next in week mode (its navigate set to CALENDAR_RASM_NAVIGATED) hand CALENDAR_PREV_WEEK_PRESSED / CALENDAR_NEXT_WEEK_PRESSED back. Loading and failed scenes clear the events; the Rasm view has no error text or Retry, no agenda list, no range bar, search or filter bar."
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      CALENDAR_SCENE -> ready when (= ?phase "loaded")
+        (set @entity.rasmRows ?data)
+        (emit RASM_CALENDAR_SET { id: @config.calendarId, mode: @config.mode, anchor: (if (and (= @config.mode "week") (!= ?weekAnchor null)) (time/format ?weekAnchor "YYYY-MM-DD") (time/format (time/now) "YYYY-MM-DD")), events: (array/map (array/filter ?data (fn item (validate/required (as (object/get @item @config.startField) CalendarInstant)))) (fn item (let ((t (default (as (object/get @item @config.startField) CalendarInstant) (time/now)))) { id: @item.id, title: @config.titleBinding, day: (time/format @t "YYYY-MM-DD"), start: (time/format @t "HH:mm"), end: "", tone: "" }))), today: (time/format (time/now) "YYYY-MM-DD") })
+      CALENDAR_SCENE -> ready when (!= ?phase "loaded")
+        (set @entity.rasmRows [])
+        (emit RASM_CALENDAR_SET { id: @config.calendarId, mode: @config.mode, anchor: (time/format (time/now) "YYYY-MM-DD"), events: [], today: (time/format (time/now) "YYYY-MM-DD") })
+      CALENDAR_RASM_EVENT_TAPPED -> ready
+        (emit @config.onEventClick { event: (array/find @entity.rasmRows (fn r (= @r.id ?id))), id: ?id, row: (array/find @entity.rasmRows (fn r (= @r.id ?id))) })
+      CALENDAR_RASM_NAVIGATED -> ready when (and (= @config.mode "week") (= ?direction "prev"))
+        (emit CALENDAR_PREV_WEEK_PRESSED {})
+      CALENDAR_RASM_NAVIGATED -> ready when (and (= @config.mode "week") (= ?direction "next"))
+        (emit CALENDAR_NEXT_WEEK_PRESSED {})
+      CALENDAR_RASM_NAVIGATED -> ready when (or (!= @config.mode "week") (= ?direction "today"))
+    }
+
+    emits {
+      RASM_CALENDAR_SET -> external {
+        id : string!
+        mode : "week" | "month"!
+        anchor : date!
+        events : [RasmCalendarEvent]!
+        today : date
+      }
+        @description "Hand the calendar kit atom its mode, anchor, events and today."
+        @tier "presentation"
+      CALENDAR_PREV_WEEK_PRESSED -> external {
+      }
+        @description "The kit's previous control was pressed in week mode; the model moves the week back."
+        @tier "presentation"
+      CALENDAR_NEXT_WEEK_PRESSED -> external {
+      }
+        @description "The kit's next control was pressed in week mode; the model moves the week on."
+        @tier "presentation"
+      @config.onEventClick -> external {
+        event : CalendarEvent?
+        id : string
+        row : CalendarEvent?
+      }
+        @description "An event plate or chip was pressed; { event } and { row } carry the pressed row."
+        @tier "presentation"
+    }
+
+    listens {
+      CalendarEventCalendarModel.CALENDAR_SCENE -> CALENDAR_SCENE
+      CALENDAR_SCENE {
+        phase : "loading" | "loaded" | "failed"!
+        data : [CalendarEvent]!
+        selectedRange : string!
+        weekAnchor : instant?
+        error : string
+      }
+        @description "The scene to draw."
+        @tier "presentation"
+      CALENDAR_RASM_EVENT_TAPPED {
+        id : string!
+        day : date
+      }
+        @description "The calendar kit's event plate or chip was pressed."
+        @tier "presentation"
+      CALENDAR_RASM_NAVIGATED {
+        direction : "prev" | "next" | "today"!
+        anchor : date
+      }
+        @description "The calendar kit's prev, today or next control was pressed."
+        @tier "presentation"
+    }
+
+    config {
+      startField : field @entity = date
+        @label "Start field"
+        @description "Row column each event is placed by; set it to the same column as the model's startField. Rows without a value are not placed."
+        @tier "presentation"
+      calendarId : string = "calendar"
+        @label "Calendar kit id"
+        @description "The id of the std-rasm-calendar this view drives (its RASM_CALENDAR_SET address)."
+        @tier "presentation"
+      mode : "week" | "month" = "month"
+        @label "Calendar mode"
+        @description "week paints the model's week as time slots; month paints today's month as day cells."
+        @tier "presentation"
+      titleBinding : string = @item.name
+        @label "Title binding"
+        @description "Per-row binding for the event title."
+        @tier "presentation"
+      onEventClick : event = CALENDAR_EVENT_OPENED
+        @label "On Event Click"
+        @description "Event emitted when an event is pressed, with { event, id, row }; set it to the web view's onEventClick so both views open the same way."
+        @tier "presentation"
+    }
+  }
+
+  page "/calendarevents/calendar" as CalendarEventCalendarPage -> CalendarEventCalendarModel, CalendarEventCalendar, CalendarEventCalendarRasm
 }

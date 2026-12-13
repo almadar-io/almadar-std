@@ -1,1152 +1,1531 @@
 {
-  "atom": "ui/core/atoms/std-selection-bar.lolo",
-  "trait": "SelectionBar",
-  "note": "Generic multi-select set plus a bulk-action bar; an action outside its count range is refused.",
-  "cases": [
+ "atom": "ui/core/atoms/std-selection-bar.lolo",
+ "trait": "SelectionBarModel",
+ "note": "Generic multi-select set plus a bulk-action bar; an action outside its count range is refused.",
+ "cases": [
+  {
+   "id": "toggle adds an id and announces the change",
+   "steps": [
     {
-      "id": "toggle adds an id and announces the change",
-      "steps": [
-        {
-          "trait": "SelectionBar",
-          "event": "SELECT_TOGGLE",
-          "from": "ready",
-          "payload": {
-            "id": "b",
-            "label": "Bee"
-          },
-          "entity": {
-            "id": "s",
-            "selectedIds": [
-              "a"
-            ],
-            "labels": [
-              "Ant"
-            ],
-            "mode": true
-          },
-          "expect": {
-            "fired": true,
-            "state": "ready",
-            "emits": [
-              {
-                "event": "SELECTION_CHANGED",
-                "payload": {
-                  "ids": [
-                    "a",
-                    "b"
-                  ],
-                  "count": 2
-                }
-              }
-            ]
-          }
+     "trait": "SelectionBarModel",
+     "event": "SELECT_TOGGLE",
+     "from": "ready",
+     "payload": {
+      "id": "b",
+      "label": "Bee"
+     },
+     "entity": {
+      "id": "s",
+      "selectedIds": [
+       "a"
+      ],
+      "labels": [
+       "Ant"
+      ],
+      "mode": true
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "emits": [
+       {
+        "event": "SELECTION_CHANGED",
+        "payload": {
+         "ids": [
+          "a",
+          "b"
+         ],
+         "count": 2
         }
+       }
       ]
-    },
-    {
-      "id": "the bar key travels with its action",
-      "config": {
-        "actions": [
-          {
-            "event": "DELETE_ROWS",
-            "label": "Delete",
-            "icon": "trash",
-            "variant": "danger"
-          },
-          {
-            "event": "RENAME_ROW",
-            "label": "Rename",
-            "icon": "edit",
-            "variant": "secondary",
-            "maxCount": 1
-          }
-        ],
-        "key": "PathOrganize"
-      },
-      "steps": [
-        {
-          "trait": "SelectionBar",
-          "event": "SELECTION_ACTION_PRESSED",
-          "from": "ready",
-          "payload": {
-            "action": "DELETE_ROWS"
-          },
-          "entity": {
-            "id": "s",
-            "selectedIds": [
-              "a",
-              "b"
-            ],
-            "labels": [
-              "Ant",
-              "Bee"
-            ],
-            "mode": true
-          },
-          "expect": {
-            "fired": true,
-            "state": "ready",
-            "emits": [
-              {
-                "event": "SELECTION_ACTION",
-                "payload": {
-                  "action": "DELETE_ROWS",
-                  "ids": [
-                    "a",
-                    "b"
-                  ],
-                  "labels": [
-                    "Ant",
-                    "Bee"
-                  ],
-                  "key": "PathOrganize"
-                }
-              }
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "toggle of a selected id removes it",
-      "steps": [
-        {
-          "trait": "SelectionBar",
-          "event": "SELECT_TOGGLE",
-          "from": "ready",
-          "payload": {
-            "id": "a"
-          },
-          "entity": {
-            "id": "s",
-            "selectedIds": [
-              "a",
-              "b"
-            ],
-            "labels": [
-              "Ant",
-              "Bee"
-            ],
-            "mode": true
-          },
-          "expect": {
-            "fired": true,
-            "state": "ready",
-            "emits": [
-              {
-                "event": "SELECTION_CHANGED",
-                "payload": {
-                  "ids": [
-                    "b"
-                  ],
-                  "count": 1
-                }
-              }
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "clear empties the set",
-      "steps": [
-        {
-          "trait": "SelectionBar",
-          "event": "SELECT_CLEAR",
-          "from": "ready",
-          "payload": {},
-          "entity": {
-            "id": "s",
-            "selectedIds": [
-              "a",
-              "b"
-            ],
-            "labels": [
-              "Ant",
-              "Bee"
-            ],
-            "mode": true
-          },
-          "expect": {
-            "fired": true,
-            "state": "ready",
-            "emits": [
-              {
-                "event": "SELECTION_CHANGED",
-                "payload": {
-                  "ids": [],
-                  "count": 0
-                }
-              }
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "an action inside its range emits SELECTION_ACTION with the ids",
-      "config": {
-        "actions": [
-          {
-            "event": "DELETE_ROWS",
-            "label": "Delete",
-            "icon": "trash",
-            "variant": "danger"
-          },
-          {
-            "event": "RENAME_ROW",
-            "label": "Rename",
-            "icon": "edit",
-            "variant": "secondary",
-            "maxCount": 1
-          }
-        ]
-      },
-      "steps": [
-        {
-          "trait": "SelectionBar",
-          "event": "SELECTION_ACTION_PRESSED",
-          "from": "ready",
-          "payload": {
-            "action": "DELETE_ROWS"
-          },
-          "entity": {
-            "id": "s",
-            "selectedIds": [
-              "a",
-              "b"
-            ],
-            "labels": [
-              "Ant",
-              "Bee"
-            ],
-            "mode": true
-          },
-          "expect": {
-            "fired": true,
-            "state": "ready",
-            "emits": [
-              {
-                "event": "SELECTION_ACTION",
-                "payload": {
-                  "action": "DELETE_ROWS",
-                  "ids": [
-                    "a",
-                    "b"
-                  ],
-                  "labels": [
-                    "Ant",
-                    "Bee"
-                  ]
-                }
-              }
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "control: an action pressed outside its maxCount is refused",
-      "config": {
-        "actions": [
-          {
-            "event": "DELETE_ROWS",
-            "label": "Delete",
-            "icon": "trash",
-            "variant": "danger"
-          },
-          {
-            "event": "RENAME_ROW",
-            "label": "Rename",
-            "icon": "edit",
-            "variant": "secondary",
-            "maxCount": 1
-          }
-        ]
-      },
-      "steps": [
-        {
-          "trait": "SelectionBar",
-          "event": "SELECTION_ACTION_PRESSED",
-          "from": "ready",
-          "payload": {
-            "action": "RENAME_ROW"
-          },
-          "entity": {
-            "id": "s",
-            "selectedIds": [
-              "a",
-              "b"
-            ],
-            "labels": [
-              "Ant",
-              "Bee"
-            ],
-            "mode": true
-          },
-          "expect": {
-            "fired": false,
-            "state": "ready",
-            "neverEmits": [
-              "SELECTION_ACTION"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "a companion action hands the selection and asks its intent",
-      "config": {
-        "kind": "concept",
-        "actions": [
-          {
-            "event": "MERGE",
-            "label": "Merge",
-            "icon": "merge",
-            "variant": "primary",
-            "minCount": 2,
-            "run": "companion",
-            "prompt": "Merge these concepts into one."
-          },
-          {
-            "event": "ASK",
-            "label": "Ask",
-            "icon": "sparkles",
-            "variant": "secondary",
-            "run": "companion"
-          }
-        ]
-      },
-      "steps": [
-        {
-          "trait": "SelectionBar",
-          "event": "SELECTION_ACTION_PRESSED",
-          "from": "ready",
-          "payload": {
-            "action": "MERGE"
-          },
-          "entity": {
-            "id": "s",
-            "selectedIds": [
-              "g1:n1",
-              "g2:n7"
-            ],
-            "labels": [
-              "Ownership",
-              "Borrowing"
-            ],
-            "refs": [
-              "graphId=g1 nodeId=n1",
-              "graphId=g2 nodeId=n7"
-            ],
-            "mode": true
-          },
-          "expect": {
-            "fired": true,
-            "state": "ready",
-            "emits": [
-              {
-                "event": "ASSISTANT_CONTEXT",
-                "payload": {
-                  "items": [
-                    {
-                      "kind": "concept",
-                      "id": "g1:n1",
-                      "label": "Ownership",
-                      "ref": "graphId=g1 nodeId=n1"
-                    },
-                    {
-                      "kind": "concept",
-                      "id": "g2:n7",
-                      "label": "Borrowing",
-                      "ref": "graphId=g2 nodeId=n7"
-                    }
-                  ],
-                  "prompt": "Merge these concepts into one."
-                }
-              },
-              {
-                "event": "ASSISTANT_OPEN",
-                "payload": {}
-              },
-              {
-                "event": "ASSISTANT_ASK",
-                "payload": {
-                  "message": "Merge these concepts into one."
-                }
-              }
-            ],
-            "neverEmits": [
-              "SELECTION_ACTION"
-            ],
-            "entity": {
-              "selectedIds": [],
-              "refs": []
-            }
-          }
-        }
-      ]
-    },
-    {
-      "id": "control: a companion action without a prompt hands the selection and asks nothing",
-      "config": {
-        "kind": "concept",
-        "actions": [
-          {
-            "event": "MERGE",
-            "label": "Merge",
-            "icon": "merge",
-            "variant": "primary",
-            "minCount": 2,
-            "run": "companion",
-            "prompt": "Merge these concepts into one."
-          },
-          {
-            "event": "ASK",
-            "label": "Ask",
-            "icon": "sparkles",
-            "variant": "secondary",
-            "run": "companion"
-          }
-        ]
-      },
-      "steps": [
-        {
-          "trait": "SelectionBar",
-          "event": "SELECTION_ACTION_PRESSED",
-          "from": "ready",
-          "payload": {
-            "action": "ASK"
-          },
-          "entity": {
-            "id": "s",
-            "selectedIds": [
-              "g1:n1",
-              "g2:n7"
-            ],
-            "labels": [
-              "Ownership",
-              "Borrowing"
-            ],
-            "refs": [
-              "graphId=g1 nodeId=n1",
-              "graphId=g2 nodeId=n7"
-            ],
-            "mode": true
-          },
-          "expect": {
-            "fired": true,
-            "state": "ready",
-            "emits": [
-              {
-                "event": "ASSISTANT_CONTEXT",
-                "payload": {
-                  "items": [
-                    {
-                      "kind": "concept",
-                      "id": "g1:n1",
-                      "label": "Ownership",
-                      "ref": "graphId=g1 nodeId=n1"
-                    },
-                    {
-                      "kind": "concept",
-                      "id": "g2:n7",
-                      "label": "Borrowing",
-                      "ref": "graphId=g2 nodeId=n7"
-                    }
-                  ],
-                  "prompt": ""
-                }
-              },
-              {
-                "event": "ASSISTANT_OPEN",
-                "payload": {}
-              }
-            ],
-            "neverEmits": [
-              "ASSISTANT_ASK",
-              "SELECTION_ACTION"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "toggle keeps each item's ref beside its id",
-      "config": {
-        "kind": "concept",
-        "actions": [
-          {
-            "event": "MERGE",
-            "label": "Merge",
-            "icon": "merge",
-            "variant": "primary",
-            "minCount": 2,
-            "run": "companion",
-            "prompt": "Merge these concepts into one."
-          },
-          {
-            "event": "ASK",
-            "label": "Ask",
-            "icon": "sparkles",
-            "variant": "secondary",
-            "run": "companion"
-          }
-        ]
-      },
-      "steps": [
-        {
-          "trait": "SelectionBar",
-          "event": "SELECT_TOGGLE",
-          "from": "ready",
-          "payload": {
-            "id": "g1:n1",
-            "label": "Ownership",
-            "ref": "graphId=g1 nodeId=n1"
-          },
-          "entity": {
-            "id": "s",
-            "selectedIds": [],
-            "labels": [],
-            "refs": [],
-            "mode": true
-          },
-          "expect": {
-            "fired": true,
-            "entity": {
-              "selectedIds": [
-                "g1:n1"
-              ],
-              "labels": [
-                "Ownership"
-              ],
-              "refs": [
-                "graphId=g1 nodeId=n1"
-              ]
-            }
-          }
-        }
-      ]
-    },
-    {
-      "id": "a fact that holds puts its action in the bar and offers it above",
-      "config": {
-        "actions": [
-          {
-            "event": "ASK",
-            "label": "Ask",
-            "icon": "sparkles",
-            "variant": "secondary",
-            "pinned": true,
-            "run": "event"
-          },
-          {
-            "event": "MERGE",
-            "label": "Merge",
-            "icon": "merge",
-            "variant": "secondary",
-            "minCount": 2,
-            "rank": 1,
-            "boostFacts": [
-              "shares-concepts"
-            ],
-            "suggestFacts": [
-              "shares-concepts"
-            ],
-            "suggestKey": "mergeTip"
-          },
-          {
-            "event": "LINK",
-            "label": "Link",
-            "icon": "link",
-            "variant": "secondary",
-            "minCount": 2,
-            "maxCount": 2,
-            "whenFacts": [
-              "concepts"
-            ]
-          },
-          {
-            "event": "CHECK",
-            "label": "Check",
-            "icon": "shield-check",
-            "variant": "secondary",
-            "rank": 2
-          },
-          {
-            "event": "ARCHIVE",
-            "label": "Archive",
-            "icon": "archive",
-            "variant": "secondary"
-          }
-        ],
-        "maxInline": 2,
-        "key": "paths"
-      },
-      "steps": [
-        {
-          "trait": "SelectionBar",
-          "event": "SELECT_FACTS",
-          "from": "ready",
-          "entity": {
-            "id": "s",
-            "selectedIds": [
-              "a",
-              "b"
-            ],
-            "labels": [
-              "A",
-              "B"
-            ],
-            "refs": [
-              "",
-              ""
-            ],
-            "mode": false,
-            "facts": [],
-            "usage": [],
-            "dismissed": []
-          },
-          "payload": {
-            "facts": [
-              "shares-concepts"
-            ]
-          },
-          "options": {
-            "render": true,
-            "renderProps": true
-          },
-          "expect": {
-            "fired": true,
-            "rendered": [
-              {
-                "slot": "floating",
-                "props": {
-                  "children.0.children.2.label": "Do it",
-                  "children.1.children.1.label": "Ask",
-                  "children.1.children.2.label": "Merge",
-                  "children.1.children.3.type": "menu",
-                  "children.1.children.3.items.0.label": "Check",
-                  "children.1.children.3.items.1.label": "Archive"
-                }
-              }
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "control: with no facts the bar ranks by rank alone and hides what needs a fact",
-      "config": {
-        "actions": [
-          {
-            "event": "ASK",
-            "label": "Ask",
-            "icon": "sparkles",
-            "variant": "secondary",
-            "pinned": true,
-            "run": "event"
-          },
-          {
-            "event": "MERGE",
-            "label": "Merge",
-            "icon": "merge",
-            "variant": "secondary",
-            "minCount": 2,
-            "rank": 1,
-            "boostFacts": [
-              "shares-concepts"
-            ],
-            "suggestFacts": [
-              "shares-concepts"
-            ],
-            "suggestKey": "mergeTip"
-          },
-          {
-            "event": "LINK",
-            "label": "Link",
-            "icon": "link",
-            "variant": "secondary",
-            "minCount": 2,
-            "maxCount": 2,
-            "whenFacts": [
-              "concepts"
-            ]
-          },
-          {
-            "event": "CHECK",
-            "label": "Check",
-            "icon": "shield-check",
-            "variant": "secondary",
-            "rank": 2
-          },
-          {
-            "event": "ARCHIVE",
-            "label": "Archive",
-            "icon": "archive",
-            "variant": "secondary"
-          }
-        ],
-        "maxInline": 2,
-        "key": "paths"
-      },
-      "steps": [
-        {
-          "trait": "SelectionBar",
-          "event": "SELECT_FACTS",
-          "from": "ready",
-          "entity": {
-            "id": "s",
-            "selectedIds": [
-              "a",
-              "b"
-            ],
-            "labels": [
-              "A",
-              "B"
-            ],
-            "refs": [
-              "",
-              ""
-            ],
-            "mode": false,
-            "facts": [],
-            "usage": [],
-            "dismissed": []
-          },
-          "payload": {
-            "facts": []
-          },
-          "options": {
-            "render": true,
-            "renderProps": true
-          },
-          "expect": {
-            "fired": true,
-            "rendered": [
-              {
-                "slot": "floating",
-                "props": {
-                  "children.0.children.1.label": "Ask",
-                  "children.0.children.2.label": "Check",
-                  "children.0.children.3.items.0.label": "Merge",
-                  "children.0.children.3.items.1.label": "Archive"
-                }
-              }
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "an action the person often uses ranks into the bar",
-      "config": {
-        "actions": [
-          {
-            "event": "ASK",
-            "label": "Ask",
-            "icon": "sparkles",
-            "variant": "secondary",
-            "pinned": true,
-            "run": "event"
-          },
-          {
-            "event": "MERGE",
-            "label": "Merge",
-            "icon": "merge",
-            "variant": "secondary",
-            "minCount": 2,
-            "rank": 1,
-            "boostFacts": [
-              "shares-concepts"
-            ],
-            "suggestFacts": [
-              "shares-concepts"
-            ],
-            "suggestKey": "mergeTip"
-          },
-          {
-            "event": "LINK",
-            "label": "Link",
-            "icon": "link",
-            "variant": "secondary",
-            "minCount": 2,
-            "maxCount": 2,
-            "whenFacts": [
-              "concepts"
-            ]
-          },
-          {
-            "event": "CHECK",
-            "label": "Check",
-            "icon": "shield-check",
-            "variant": "secondary",
-            "rank": 2
-          },
-          {
-            "event": "ARCHIVE",
-            "label": "Archive",
-            "icon": "archive",
-            "variant": "secondary"
-          }
-        ],
-        "maxInline": 2,
-        "key": "paths"
-      },
-      "steps": [
-        {
-          "trait": "SelectionBar",
-          "event": "SELECT_FACTS",
-          "from": "ready",
-          "entity": {
-            "id": "s",
-            "selectedIds": [
-              "a",
-              "b"
-            ],
-            "labels": [
-              "A",
-              "B"
-            ],
-            "refs": [
-              "",
-              ""
-            ],
-            "mode": false,
-            "facts": [],
-            "usage": [
-              {
-                "event": "ARCHIVE",
-                "count": 5
-              }
-            ],
-            "dismissed": []
-          },
-          "payload": {
-            "facts": []
-          },
-          "options": {
-            "render": true,
-            "renderProps": true
-          },
-          "expect": {
-            "fired": true,
-            "rendered": [
-              {
-                "slot": "floating",
-                "props": {
-                  "children.0.children.2.label": "Archive"
-                }
-              }
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "an action picked from More runs and is counted",
-      "config": {
-        "actions": [
-          {
-            "event": "ASK",
-            "label": "Ask",
-            "icon": "sparkles",
-            "variant": "secondary",
-            "pinned": true,
-            "run": "event"
-          },
-          {
-            "event": "MERGE",
-            "label": "Merge",
-            "icon": "merge",
-            "variant": "secondary",
-            "minCount": 2,
-            "rank": 1,
-            "boostFacts": [
-              "shares-concepts"
-            ],
-            "suggestFacts": [
-              "shares-concepts"
-            ],
-            "suggestKey": "mergeTip"
-          },
-          {
-            "event": "LINK",
-            "label": "Link",
-            "icon": "link",
-            "variant": "secondary",
-            "minCount": 2,
-            "maxCount": 2,
-            "whenFacts": [
-              "concepts"
-            ]
-          },
-          {
-            "event": "CHECK",
-            "label": "Check",
-            "icon": "shield-check",
-            "variant": "secondary",
-            "rank": 2
-          },
-          {
-            "event": "ARCHIVE",
-            "label": "Archive",
-            "icon": "archive",
-            "variant": "secondary"
-          }
-        ],
-        "maxInline": 2,
-        "key": "paths"
-      },
-      "steps": [
-        {
-          "trait": "SelectionBar",
-          "event": "SELECTION_ACTION_PRESSED",
-          "from": "ready",
-          "entity": {
-            "id": "s",
-            "selectedIds": [
-              "a",
-              "b"
-            ],
-            "labels": [
-              "A",
-              "B"
-            ],
-            "refs": [
-              "",
-              ""
-            ],
-            "mode": false,
-            "facts": [],
-            "usage": [],
-            "dismissed": []
-          },
-          "payload": {
-            "itemId": "CHECK"
-          },
-          "expect": {
-            "fired": true,
-            "emits": [
-              {
-                "event": "SELECTION_ACTION",
-                "payload": {
-                  "action": "CHECK",
-                  "ids": [
-                    "a",
-                    "b"
-                  ],
-                  "key": "paths"
-                }
-              }
-            ],
-            "entity": {
-              "usage": [
-                {
-                  "event": "CHECK",
-                  "count": 1
-                }
-              ]
-            }
-          }
-        }
-      ]
-    },
-    {
-      "id": "control: an action whose fact does not hold cannot run",
-      "config": {
-        "actions": [
-          {
-            "event": "ASK",
-            "label": "Ask",
-            "icon": "sparkles",
-            "variant": "secondary",
-            "pinned": true,
-            "run": "event"
-          },
-          {
-            "event": "MERGE",
-            "label": "Merge",
-            "icon": "merge",
-            "variant": "secondary",
-            "minCount": 2,
-            "rank": 1,
-            "boostFacts": [
-              "shares-concepts"
-            ],
-            "suggestFacts": [
-              "shares-concepts"
-            ],
-            "suggestKey": "mergeTip"
-          },
-          {
-            "event": "LINK",
-            "label": "Link",
-            "icon": "link",
-            "variant": "secondary",
-            "minCount": 2,
-            "maxCount": 2,
-            "whenFacts": [
-              "concepts"
-            ]
-          },
-          {
-            "event": "CHECK",
-            "label": "Check",
-            "icon": "shield-check",
-            "variant": "secondary",
-            "rank": 2
-          },
-          {
-            "event": "ARCHIVE",
-            "label": "Archive",
-            "icon": "archive",
-            "variant": "secondary"
-          }
-        ],
-        "maxInline": 2,
-        "key": "paths"
-      },
-      "steps": [
-        {
-          "trait": "SelectionBar",
-          "event": "SELECTION_ACTION_PRESSED",
-          "from": "ready",
-          "entity": {
-            "id": "s",
-            "selectedIds": [
-              "a",
-              "b"
-            ],
-            "labels": [
-              "A",
-              "B"
-            ],
-            "refs": [
-              "",
-              ""
-            ],
-            "mode": false,
-            "facts": [],
-            "usage": [],
-            "dismissed": []
-          },
-          "payload": {
-            "action": "LINK"
-          },
-          "expect": {
-            "fired": false
-          }
-        }
-      ]
-    },
-    {
-      "id": "a dismissed suggestion leaves the bar alone",
-      "config": {
-        "actions": [
-          {
-            "event": "ASK",
-            "label": "Ask",
-            "icon": "sparkles",
-            "variant": "secondary",
-            "pinned": true,
-            "run": "event"
-          },
-          {
-            "event": "MERGE",
-            "label": "Merge",
-            "icon": "merge",
-            "variant": "secondary",
-            "minCount": 2,
-            "rank": 1,
-            "boostFacts": [
-              "shares-concepts"
-            ],
-            "suggestFacts": [
-              "shares-concepts"
-            ],
-            "suggestKey": "mergeTip"
-          },
-          {
-            "event": "LINK",
-            "label": "Link",
-            "icon": "link",
-            "variant": "secondary",
-            "minCount": 2,
-            "maxCount": 2,
-            "whenFacts": [
-              "concepts"
-            ]
-          },
-          {
-            "event": "CHECK",
-            "label": "Check",
-            "icon": "shield-check",
-            "variant": "secondary",
-            "rank": 2
-          },
-          {
-            "event": "ARCHIVE",
-            "label": "Archive",
-            "icon": "archive",
-            "variant": "secondary"
-          }
-        ],
-        "maxInline": 2,
-        "key": "paths"
-      },
-      "steps": [
-        {
-          "trait": "SelectionBar",
-          "event": "SELECTION_SUGGESTION_DISMISS",
-          "from": "ready",
-          "entity": {
-            "id": "s",
-            "selectedIds": [
-              "a",
-              "b"
-            ],
-            "labels": [
-              "A",
-              "B"
-            ],
-            "refs": [
-              "",
-              ""
-            ],
-            "mode": false,
-            "facts": [
-              "shares-concepts"
-            ],
-            "usage": [],
-            "dismissed": []
-          },
-          "payload": {
-            "action": "MERGE"
-          },
-          "options": {
-            "render": true,
-            "renderProps": true
-          },
-          "expect": {
-            "fired": true,
-            "rendered": [
-              {
-                "slot": "floating",
-                "props": {
-                  "children.0.children.1.label": "Ask",
-                  "children.0.children.2.label": "Merge"
-                }
-              }
-            ],
-            "entity": {
-              "dismissed": [
-                "MERGE"
-              ]
-            }
-          }
-        }
-      ]
+     }
     }
-  ]
+   ]
+  },
+  {
+   "id": "the bar key travels with its action",
+   "config": {
+    "actions": [
+     {
+      "event": "DELETE_ROWS",
+      "label": "Delete",
+      "icon": "trash",
+      "variant": "danger"
+     },
+     {
+      "event": "RENAME_ROW",
+      "label": "Rename",
+      "icon": "edit",
+      "variant": "secondary",
+      "maxCount": 1
+     }
+    ],
+    "key": "PathOrganize"
+   },
+   "steps": [
+    {
+     "trait": "SelectionBarModel",
+     "event": "SELECTION_ACTION_PRESSED",
+     "from": "ready",
+     "payload": {
+      "action": "DELETE_ROWS"
+     },
+     "entity": {
+      "id": "s",
+      "selectedIds": [
+       "a",
+       "b"
+      ],
+      "labels": [
+       "Ant",
+       "Bee"
+      ],
+      "mode": true
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "emits": [
+       {
+        "event": "SELECTION_ACTION",
+        "payload": {
+         "action": "DELETE_ROWS",
+         "ids": [
+          "a",
+          "b"
+         ],
+         "labels": [
+          "Ant",
+          "Bee"
+         ],
+         "key": "PathOrganize"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "toggle of a selected id removes it",
+   "steps": [
+    {
+     "trait": "SelectionBarModel",
+     "event": "SELECT_TOGGLE",
+     "from": "ready",
+     "payload": {
+      "id": "a"
+     },
+     "entity": {
+      "id": "s",
+      "selectedIds": [
+       "a",
+       "b"
+      ],
+      "labels": [
+       "Ant",
+       "Bee"
+      ],
+      "mode": true
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "emits": [
+       {
+        "event": "SELECTION_CHANGED",
+        "payload": {
+         "ids": [
+          "b"
+         ],
+         "count": 1
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "clear empties the set",
+   "steps": [
+    {
+     "trait": "SelectionBarModel",
+     "event": "SELECT_CLEAR",
+     "from": "ready",
+     "payload": {},
+     "entity": {
+      "id": "s",
+      "selectedIds": [
+       "a",
+       "b"
+      ],
+      "labels": [
+       "Ant",
+       "Bee"
+      ],
+      "mode": true
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "emits": [
+       {
+        "event": "SELECTION_CHANGED",
+        "payload": {
+         "ids": [],
+         "count": 0
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "an action inside its range emits SELECTION_ACTION with the ids",
+   "config": {
+    "actions": [
+     {
+      "event": "DELETE_ROWS",
+      "label": "Delete",
+      "icon": "trash",
+      "variant": "danger"
+     },
+     {
+      "event": "RENAME_ROW",
+      "label": "Rename",
+      "icon": "edit",
+      "variant": "secondary",
+      "maxCount": 1
+     }
+    ]
+   },
+   "steps": [
+    {
+     "trait": "SelectionBarModel",
+     "event": "SELECTION_ACTION_PRESSED",
+     "from": "ready",
+     "payload": {
+      "action": "DELETE_ROWS"
+     },
+     "entity": {
+      "id": "s",
+      "selectedIds": [
+       "a",
+       "b"
+      ],
+      "labels": [
+       "Ant",
+       "Bee"
+      ],
+      "mode": true
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "emits": [
+       {
+        "event": "SELECTION_ACTION",
+        "payload": {
+         "action": "DELETE_ROWS",
+         "ids": [
+          "a",
+          "b"
+         ],
+         "labels": [
+          "Ant",
+          "Bee"
+         ]
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: an action pressed outside its maxCount is refused",
+   "config": {
+    "actions": [
+     {
+      "event": "DELETE_ROWS",
+      "label": "Delete",
+      "icon": "trash",
+      "variant": "danger"
+     },
+     {
+      "event": "RENAME_ROW",
+      "label": "Rename",
+      "icon": "edit",
+      "variant": "secondary",
+      "maxCount": 1
+     }
+    ]
+   },
+   "steps": [
+    {
+     "trait": "SelectionBarModel",
+     "event": "SELECTION_ACTION_PRESSED",
+     "from": "ready",
+     "payload": {
+      "action": "RENAME_ROW"
+     },
+     "entity": {
+      "id": "s",
+      "selectedIds": [
+       "a",
+       "b"
+      ],
+      "labels": [
+       "Ant",
+       "Bee"
+      ],
+      "mode": true
+     },
+     "expect": {
+      "fired": false,
+      "state": "ready",
+      "neverEmits": [
+       "SELECTION_ACTION"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a companion action hands the selection and asks its intent",
+   "config": {
+    "kind": "concept",
+    "actions": [
+     {
+      "event": "MERGE",
+      "label": "Merge",
+      "icon": "merge",
+      "variant": "primary",
+      "minCount": 2,
+      "run": "companion",
+      "prompt": "Merge these concepts into one."
+     },
+     {
+      "event": "ASK",
+      "label": "Ask",
+      "icon": "sparkles",
+      "variant": "secondary",
+      "run": "companion"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "trait": "SelectionBarModel",
+     "event": "SELECTION_ACTION_PRESSED",
+     "from": "ready",
+     "payload": {
+      "action": "MERGE"
+     },
+     "entity": {
+      "id": "s",
+      "selectedIds": [
+       "g1:n1",
+       "g2:n7"
+      ],
+      "labels": [
+       "Ownership",
+       "Borrowing"
+      ],
+      "refs": [
+       "graphId=g1 nodeId=n1",
+       "graphId=g2 nodeId=n7"
+      ],
+      "mode": true
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "emits": [
+       {
+        "event": "ASSISTANT_CONTEXT",
+        "payload": {
+         "items": [
+          {
+           "kind": "concept",
+           "id": "g1:n1",
+           "label": "Ownership",
+           "ref": "graphId=g1 nodeId=n1"
+          },
+          {
+           "kind": "concept",
+           "id": "g2:n7",
+           "label": "Borrowing",
+           "ref": "graphId=g2 nodeId=n7"
+          }
+         ],
+         "prompt": "Merge these concepts into one."
+        }
+       },
+       {
+        "event": "ASSISTANT_OPEN",
+        "payload": {}
+       },
+       {
+        "event": "ASSISTANT_ASK",
+        "payload": {
+         "message": "Merge these concepts into one."
+        }
+       }
+      ],
+      "neverEmits": [
+       "SELECTION_ACTION"
+      ],
+      "entity": {
+       "selectedIds": [],
+       "refs": []
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: a companion action without a prompt hands the selection and asks nothing",
+   "config": {
+    "kind": "concept",
+    "actions": [
+     {
+      "event": "MERGE",
+      "label": "Merge",
+      "icon": "merge",
+      "variant": "primary",
+      "minCount": 2,
+      "run": "companion",
+      "prompt": "Merge these concepts into one."
+     },
+     {
+      "event": "ASK",
+      "label": "Ask",
+      "icon": "sparkles",
+      "variant": "secondary",
+      "run": "companion"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "trait": "SelectionBarModel",
+     "event": "SELECTION_ACTION_PRESSED",
+     "from": "ready",
+     "payload": {
+      "action": "ASK"
+     },
+     "entity": {
+      "id": "s",
+      "selectedIds": [
+       "g1:n1",
+       "g2:n7"
+      ],
+      "labels": [
+       "Ownership",
+       "Borrowing"
+      ],
+      "refs": [
+       "graphId=g1 nodeId=n1",
+       "graphId=g2 nodeId=n7"
+      ],
+      "mode": true
+     },
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "emits": [
+       {
+        "event": "ASSISTANT_CONTEXT",
+        "payload": {
+         "items": [
+          {
+           "kind": "concept",
+           "id": "g1:n1",
+           "label": "Ownership",
+           "ref": "graphId=g1 nodeId=n1"
+          },
+          {
+           "kind": "concept",
+           "id": "g2:n7",
+           "label": "Borrowing",
+           "ref": "graphId=g2 nodeId=n7"
+          }
+         ],
+         "prompt": ""
+        }
+       },
+       {
+        "event": "ASSISTANT_OPEN",
+        "payload": {}
+       }
+      ],
+      "neverEmits": [
+       "ASSISTANT_ASK",
+       "SELECTION_ACTION"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "toggle keeps each item's ref beside its id",
+   "config": {
+    "kind": "concept",
+    "actions": [
+     {
+      "event": "MERGE",
+      "label": "Merge",
+      "icon": "merge",
+      "variant": "primary",
+      "minCount": 2,
+      "run": "companion",
+      "prompt": "Merge these concepts into one."
+     },
+     {
+      "event": "ASK",
+      "label": "Ask",
+      "icon": "sparkles",
+      "variant": "secondary",
+      "run": "companion"
+     }
+    ]
+   },
+   "steps": [
+    {
+     "trait": "SelectionBarModel",
+     "event": "SELECT_TOGGLE",
+     "from": "ready",
+     "payload": {
+      "id": "g1:n1",
+      "label": "Ownership",
+      "ref": "graphId=g1 nodeId=n1"
+     },
+     "entity": {
+      "id": "s",
+      "selectedIds": [],
+      "labels": [],
+      "refs": [],
+      "mode": true
+     },
+     "expect": {
+      "fired": true,
+      "entity": {
+       "selectedIds": [
+        "g1:n1"
+       ],
+       "labels": [
+        "Ownership"
+       ],
+       "refs": [
+        "graphId=g1 nodeId=n1"
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "a fact that holds puts its action in the bar and offers it above",
+   "config": {
+    "actions": [
+     {
+      "event": "ASK",
+      "label": "Ask",
+      "icon": "sparkles",
+      "variant": "secondary",
+      "pinned": true,
+      "run": "event"
+     },
+     {
+      "event": "MERGE",
+      "label": "Merge",
+      "icon": "merge",
+      "variant": "secondary",
+      "minCount": 2,
+      "rank": 1,
+      "boostFacts": [
+       "shares-concepts"
+      ],
+      "suggestFacts": [
+       "shares-concepts"
+      ],
+      "suggestKey": "mergeTip"
+     },
+     {
+      "event": "LINK",
+      "label": "Link",
+      "icon": "link",
+      "variant": "secondary",
+      "minCount": 2,
+      "maxCount": 2,
+      "whenFacts": [
+       "concepts"
+      ]
+     },
+     {
+      "event": "CHECK",
+      "label": "Check",
+      "icon": "shield-check",
+      "variant": "secondary",
+      "rank": 2
+     },
+     {
+      "event": "ARCHIVE",
+      "label": "Archive",
+      "icon": "archive",
+      "variant": "secondary"
+     }
+    ],
+    "maxInline": 2,
+    "key": "paths"
+   },
+   "steps": [
+    {
+     "trait": "SelectionBarModel",
+     "event": "SELECT_FACTS",
+     "from": "ready",
+     "entity": {
+      "id": "s",
+      "selectedIds": [
+       "a",
+       "b"
+      ],
+      "labels": [
+       "A",
+       "B"
+      ],
+      "refs": [
+       "",
+       ""
+      ],
+      "mode": false,
+      "facts": [],
+      "usage": [],
+      "dismissed": []
+     },
+     "payload": {
+      "facts": [
+       "shares-concepts"
+      ]
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "SELECTION_BAR_SCENE",
+        "payload": {
+         "scene": {
+          "open": true,
+          "count": 2,
+          "shown": [
+           {
+            "event": "ASK",
+            "label": "Ask",
+            "labelKey": null,
+            "icon": "sparkles",
+            "variant": "secondary"
+           },
+           {
+            "event": "MERGE",
+            "label": "Merge",
+            "labelKey": null,
+            "icon": "merge",
+            "variant": "secondary"
+           }
+          ],
+          "more": [
+           {
+            "event": "CHECK",
+            "label": "Check",
+            "labelKey": null,
+            "icon": "shield-check",
+            "variant": "secondary"
+           },
+           {
+            "event": "ARCHIVE",
+            "label": "Archive",
+            "labelKey": null,
+            "icon": "archive",
+            "variant": "secondary"
+           }
+          ],
+          "tip": [
+           {
+            "event": "MERGE",
+            "label": "Merge",
+            "labelKey": null,
+            "icon": "merge",
+            "variant": "secondary"
+           }
+          ],
+          "tipKey": "mergeTip"
+         }
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: with no facts the bar ranks by rank alone and hides what needs a fact",
+   "config": {
+    "actions": [
+     {
+      "event": "ASK",
+      "label": "Ask",
+      "icon": "sparkles",
+      "variant": "secondary",
+      "pinned": true,
+      "run": "event"
+     },
+     {
+      "event": "MERGE",
+      "label": "Merge",
+      "icon": "merge",
+      "variant": "secondary",
+      "minCount": 2,
+      "rank": 1,
+      "boostFacts": [
+       "shares-concepts"
+      ],
+      "suggestFacts": [
+       "shares-concepts"
+      ],
+      "suggestKey": "mergeTip"
+     },
+     {
+      "event": "LINK",
+      "label": "Link",
+      "icon": "link",
+      "variant": "secondary",
+      "minCount": 2,
+      "maxCount": 2,
+      "whenFacts": [
+       "concepts"
+      ]
+     },
+     {
+      "event": "CHECK",
+      "label": "Check",
+      "icon": "shield-check",
+      "variant": "secondary",
+      "rank": 2
+     },
+     {
+      "event": "ARCHIVE",
+      "label": "Archive",
+      "icon": "archive",
+      "variant": "secondary"
+     }
+    ],
+    "maxInline": 2,
+    "key": "paths"
+   },
+   "steps": [
+    {
+     "trait": "SelectionBarModel",
+     "event": "SELECT_FACTS",
+     "from": "ready",
+     "entity": {
+      "id": "s",
+      "selectedIds": [
+       "a",
+       "b"
+      ],
+      "labels": [
+       "A",
+       "B"
+      ],
+      "refs": [
+       "",
+       ""
+      ],
+      "mode": false,
+      "facts": [],
+      "usage": [],
+      "dismissed": []
+     },
+     "payload": {
+      "facts": []
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "SELECTION_BAR_SCENE",
+        "payload": {
+         "scene": {
+          "open": true,
+          "count": 2,
+          "shown": [
+           {
+            "event": "ASK",
+            "label": "Ask",
+            "labelKey": null,
+            "icon": "sparkles",
+            "variant": "secondary"
+           },
+           {
+            "event": "CHECK",
+            "label": "Check",
+            "labelKey": null,
+            "icon": "shield-check",
+            "variant": "secondary"
+           }
+          ],
+          "more": [
+           {
+            "event": "MERGE",
+            "label": "Merge",
+            "labelKey": null,
+            "icon": "merge",
+            "variant": "secondary"
+           },
+           {
+            "event": "ARCHIVE",
+            "label": "Archive",
+            "labelKey": null,
+            "icon": "archive",
+            "variant": "secondary"
+           }
+          ],
+          "tip": [],
+          "tipKey": null
+         }
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "an action the person often uses ranks into the bar",
+   "config": {
+    "actions": [
+     {
+      "event": "ASK",
+      "label": "Ask",
+      "icon": "sparkles",
+      "variant": "secondary",
+      "pinned": true,
+      "run": "event"
+     },
+     {
+      "event": "MERGE",
+      "label": "Merge",
+      "icon": "merge",
+      "variant": "secondary",
+      "minCount": 2,
+      "rank": 1,
+      "boostFacts": [
+       "shares-concepts"
+      ],
+      "suggestFacts": [
+       "shares-concepts"
+      ],
+      "suggestKey": "mergeTip"
+     },
+     {
+      "event": "LINK",
+      "label": "Link",
+      "icon": "link",
+      "variant": "secondary",
+      "minCount": 2,
+      "maxCount": 2,
+      "whenFacts": [
+       "concepts"
+      ]
+     },
+     {
+      "event": "CHECK",
+      "label": "Check",
+      "icon": "shield-check",
+      "variant": "secondary",
+      "rank": 2
+     },
+     {
+      "event": "ARCHIVE",
+      "label": "Archive",
+      "icon": "archive",
+      "variant": "secondary"
+     }
+    ],
+    "maxInline": 2,
+    "key": "paths"
+   },
+   "steps": [
+    {
+     "trait": "SelectionBarModel",
+     "event": "SELECT_FACTS",
+     "from": "ready",
+     "entity": {
+      "id": "s",
+      "selectedIds": [
+       "a",
+       "b"
+      ],
+      "labels": [
+       "A",
+       "B"
+      ],
+      "refs": [
+       "",
+       ""
+      ],
+      "mode": false,
+      "facts": [],
+      "usage": [
+       {
+        "event": "ARCHIVE",
+        "count": 5
+       }
+      ],
+      "dismissed": []
+     },
+     "payload": {
+      "facts": []
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "SELECTION_BAR_SCENE",
+        "payload": {
+         "scene": {
+          "open": true,
+          "count": 2,
+          "shown": [
+           {
+            "event": "ASK",
+            "label": "Ask",
+            "labelKey": null,
+            "icon": "sparkles",
+            "variant": "secondary"
+           },
+           {
+            "event": "ARCHIVE",
+            "label": "Archive",
+            "labelKey": null,
+            "icon": "archive",
+            "variant": "secondary"
+           }
+          ],
+          "more": [
+           {
+            "event": "CHECK",
+            "label": "Check",
+            "labelKey": null,
+            "icon": "shield-check",
+            "variant": "secondary"
+           },
+           {
+            "event": "MERGE",
+            "label": "Merge",
+            "labelKey": null,
+            "icon": "merge",
+            "variant": "secondary"
+           }
+          ],
+          "tip": [],
+          "tipKey": null
+         }
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "an action picked from More runs and is counted",
+   "config": {
+    "actions": [
+     {
+      "event": "ASK",
+      "label": "Ask",
+      "icon": "sparkles",
+      "variant": "secondary",
+      "pinned": true,
+      "run": "event"
+     },
+     {
+      "event": "MERGE",
+      "label": "Merge",
+      "icon": "merge",
+      "variant": "secondary",
+      "minCount": 2,
+      "rank": 1,
+      "boostFacts": [
+       "shares-concepts"
+      ],
+      "suggestFacts": [
+       "shares-concepts"
+      ],
+      "suggestKey": "mergeTip"
+     },
+     {
+      "event": "LINK",
+      "label": "Link",
+      "icon": "link",
+      "variant": "secondary",
+      "minCount": 2,
+      "maxCount": 2,
+      "whenFacts": [
+       "concepts"
+      ]
+     },
+     {
+      "event": "CHECK",
+      "label": "Check",
+      "icon": "shield-check",
+      "variant": "secondary",
+      "rank": 2
+     },
+     {
+      "event": "ARCHIVE",
+      "label": "Archive",
+      "icon": "archive",
+      "variant": "secondary"
+     }
+    ],
+    "maxInline": 2,
+    "key": "paths"
+   },
+   "steps": [
+    {
+     "trait": "SelectionBarModel",
+     "event": "SELECTION_ACTION_PRESSED",
+     "from": "ready",
+     "entity": {
+      "id": "s",
+      "selectedIds": [
+       "a",
+       "b"
+      ],
+      "labels": [
+       "A",
+       "B"
+      ],
+      "refs": [
+       "",
+       ""
+      ],
+      "mode": false,
+      "facts": [],
+      "usage": [],
+      "dismissed": []
+     },
+     "payload": {
+      "itemId": "CHECK"
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "SELECTION_ACTION",
+        "payload": {
+         "action": "CHECK",
+         "ids": [
+          "a",
+          "b"
+         ],
+         "key": "paths"
+        }
+       }
+      ],
+      "entity": {
+       "usage": [
+        {
+         "event": "CHECK",
+         "count": 1
+        }
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: an action whose fact does not hold cannot run",
+   "config": {
+    "actions": [
+     {
+      "event": "ASK",
+      "label": "Ask",
+      "icon": "sparkles",
+      "variant": "secondary",
+      "pinned": true,
+      "run": "event"
+     },
+     {
+      "event": "MERGE",
+      "label": "Merge",
+      "icon": "merge",
+      "variant": "secondary",
+      "minCount": 2,
+      "rank": 1,
+      "boostFacts": [
+       "shares-concepts"
+      ],
+      "suggestFacts": [
+       "shares-concepts"
+      ],
+      "suggestKey": "mergeTip"
+     },
+     {
+      "event": "LINK",
+      "label": "Link",
+      "icon": "link",
+      "variant": "secondary",
+      "minCount": 2,
+      "maxCount": 2,
+      "whenFacts": [
+       "concepts"
+      ]
+     },
+     {
+      "event": "CHECK",
+      "label": "Check",
+      "icon": "shield-check",
+      "variant": "secondary",
+      "rank": 2
+     },
+     {
+      "event": "ARCHIVE",
+      "label": "Archive",
+      "icon": "archive",
+      "variant": "secondary"
+     }
+    ],
+    "maxInline": 2,
+    "key": "paths"
+   },
+   "steps": [
+    {
+     "trait": "SelectionBarModel",
+     "event": "SELECTION_ACTION_PRESSED",
+     "from": "ready",
+     "entity": {
+      "id": "s",
+      "selectedIds": [
+       "a",
+       "b"
+      ],
+      "labels": [
+       "A",
+       "B"
+      ],
+      "refs": [
+       "",
+       ""
+      ],
+      "mode": false,
+      "facts": [],
+      "usage": [],
+      "dismissed": []
+     },
+     "payload": {
+      "action": "LINK"
+     },
+     "expect": {
+      "fired": false
+     }
+    }
+   ]
+  },
+  {
+   "id": "a dismissed suggestion leaves the bar alone",
+   "config": {
+    "actions": [
+     {
+      "event": "ASK",
+      "label": "Ask",
+      "icon": "sparkles",
+      "variant": "secondary",
+      "pinned": true,
+      "run": "event"
+     },
+     {
+      "event": "MERGE",
+      "label": "Merge",
+      "icon": "merge",
+      "variant": "secondary",
+      "minCount": 2,
+      "rank": 1,
+      "boostFacts": [
+       "shares-concepts"
+      ],
+      "suggestFacts": [
+       "shares-concepts"
+      ],
+      "suggestKey": "mergeTip"
+     },
+     {
+      "event": "LINK",
+      "label": "Link",
+      "icon": "link",
+      "variant": "secondary",
+      "minCount": 2,
+      "maxCount": 2,
+      "whenFacts": [
+       "concepts"
+      ]
+     },
+     {
+      "event": "CHECK",
+      "label": "Check",
+      "icon": "shield-check",
+      "variant": "secondary",
+      "rank": 2
+     },
+     {
+      "event": "ARCHIVE",
+      "label": "Archive",
+      "icon": "archive",
+      "variant": "secondary"
+     }
+    ],
+    "maxInline": 2,
+    "key": "paths"
+   },
+   "steps": [
+    {
+     "trait": "SelectionBarModel",
+     "event": "SELECTION_SUGGESTION_DISMISS",
+     "from": "ready",
+     "entity": {
+      "id": "s",
+      "selectedIds": [
+       "a",
+       "b"
+      ],
+      "labels": [
+       "A",
+       "B"
+      ],
+      "refs": [
+       "",
+       ""
+      ],
+      "mode": false,
+      "facts": [
+       "shares-concepts"
+      ],
+      "usage": [],
+      "dismissed": []
+     },
+     "payload": {
+      "action": "MERGE"
+     },
+     "expect": {
+      "fired": true,
+      "entity": {
+       "dismissed": [
+        "MERGE"
+       ]
+      },
+      "emits": [
+       {
+        "event": "SELECTION_BAR_SCENE",
+        "payload": {
+         "scene": {
+          "open": true,
+          "count": 2,
+          "shown": [
+           {
+            "event": "ASK",
+            "label": "Ask",
+            "labelKey": null,
+            "icon": "sparkles",
+            "variant": "secondary"
+           },
+           {
+            "event": "MERGE",
+            "label": "Merge",
+            "labelKey": null,
+            "icon": "merge",
+            "variant": "secondary"
+           }
+          ],
+          "more": [
+           {
+            "event": "CHECK",
+            "label": "Check",
+            "labelKey": null,
+            "icon": "shield-check",
+            "variant": "secondary"
+           },
+           {
+            "event": "ARCHIVE",
+            "label": "Archive",
+            "labelKey": null,
+            "icon": "archive",
+            "variant": "secondary"
+           }
+          ],
+          "tip": [],
+          "tipKey": null
+         }
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a selection of none announces a closed scene",
+   "config": {
+    "actions": [
+     {
+      "event": "ASK",
+      "label": "Ask",
+      "icon": "sparkles",
+      "variant": "secondary",
+      "pinned": true,
+      "run": "event"
+     },
+     {
+      "event": "MERGE",
+      "label": "Merge",
+      "icon": "merge",
+      "variant": "secondary",
+      "minCount": 2,
+      "rank": 1,
+      "boostFacts": [
+       "shares-concepts"
+      ],
+      "suggestFacts": [
+       "shares-concepts"
+      ],
+      "suggestKey": "mergeTip"
+     },
+     {
+      "event": "LINK",
+      "label": "Link",
+      "icon": "link",
+      "variant": "secondary",
+      "minCount": 2,
+      "maxCount": 2,
+      "whenFacts": [
+       "concepts"
+      ]
+     },
+     {
+      "event": "CHECK",
+      "label": "Check",
+      "icon": "shield-check",
+      "variant": "secondary",
+      "rank": 2
+     },
+     {
+      "event": "ARCHIVE",
+      "label": "Archive",
+      "icon": "archive",
+      "variant": "secondary"
+     }
+    ],
+    "maxInline": 2,
+    "key": "paths"
+   },
+   "steps": [
+    {
+     "trait": "SelectionBarModel",
+     "event": "SELECT_CLEAR",
+     "from": "ready",
+     "entity": {
+      "id": "s",
+      "selectedIds": [
+       "a",
+       "b"
+      ],
+      "labels": [
+       "A",
+       "B"
+      ],
+      "refs": [
+       "",
+       ""
+      ],
+      "mode": false,
+      "facts": [],
+      "usage": [],
+      "dismissed": []
+     },
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "SELECTION_BAR_SCENE",
+        "payload": {
+         "scene": {
+          "open": false,
+          "count": 0,
+          "shown": [],
+          "more": [],
+          "tip": [],
+          "tipKey": null
+         }
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: fed actions are offered beside the configured ones",
+   "config": {
+    "actions": [
+     {
+      "event": "ASK",
+      "label": "Ask",
+      "icon": "sparkles",
+      "variant": "secondary",
+      "pinned": true,
+      "run": "event"
+     },
+     {
+      "event": "MERGE",
+      "label": "Merge",
+      "icon": "merge",
+      "variant": "secondary",
+      "minCount": 2,
+      "rank": 1,
+      "boostFacts": [
+       "shares-concepts"
+      ],
+      "suggestFacts": [
+       "shares-concepts"
+      ],
+      "suggestKey": "mergeTip"
+     },
+     {
+      "event": "LINK",
+      "label": "Link",
+      "icon": "link",
+      "variant": "secondary",
+      "minCount": 2,
+      "maxCount": 2,
+      "whenFacts": [
+       "concepts"
+      ]
+     },
+     {
+      "event": "CHECK",
+      "label": "Check",
+      "icon": "shield-check",
+      "variant": "secondary",
+      "rank": 2
+     },
+     {
+      "event": "ARCHIVE",
+      "label": "Archive",
+      "icon": "archive",
+      "variant": "secondary"
+     }
+    ],
+    "maxInline": 2,
+    "key": "paths"
+   },
+   "steps": [
+    {
+     "trait": "SelectionBarModel",
+     "event": "SELECT_ACTIONS",
+     "from": "ready",
+     "entity": {
+      "id": "s",
+      "selectedIds": [
+       "a",
+       "b"
+      ],
+      "labels": [
+       "A",
+       "B"
+      ],
+      "refs": [
+       "",
+       ""
+      ],
+      "mode": false,
+      "facts": [],
+      "usage": [],
+      "dismissed": []
+     },
+     "payload": {
+      "actions": [
+       {
+        "event": "SEND",
+        "label": "Send",
+        "icon": "send",
+        "rank": 9
+       }
+      ]
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "SELECTION_BAR_SCENE",
+        "payload": {
+         "scene": {
+          "open": true,
+          "count": 2,
+          "shown": [
+           {
+            "event": "ASK",
+            "label": "Ask",
+            "labelKey": null,
+            "icon": "sparkles",
+            "variant": "secondary"
+           },
+           {
+            "event": "SEND",
+            "label": "Send",
+            "labelKey": null,
+            "icon": "send",
+            "variant": "secondary"
+           }
+          ],
+          "more": [
+           {
+            "event": "CHECK",
+            "label": "Check",
+            "labelKey": null,
+            "icon": "shield-check",
+            "variant": "secondary"
+           },
+           {
+            "event": "MERGE",
+            "label": "Merge",
+            "labelKey": null,
+            "icon": "merge",
+            "variant": "secondary"
+           },
+           {
+            "event": "ARCHIVE",
+            "label": "Archive",
+            "labelKey": null,
+            "icon": "archive",
+            "variant": "secondary"
+           }
+          ],
+          "tip": [],
+          "tipKey": null
+         }
+        }
+       }
+      ]
+     }
+    }
+   ]
+  }
+ ]
 }

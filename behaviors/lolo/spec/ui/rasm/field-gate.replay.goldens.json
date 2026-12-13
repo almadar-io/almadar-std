@@ -1,0 +1,76 @@
+{
+  "atom": "../ui/rasm/atoms/std-rasm-field-gate.lolo",
+  "trait": "RasmFieldGate",
+  "cases": [
+    {
+      "id": "setting-empty-text-disables-the-control",
+      "config": { "fieldId": "f", "pressId": "save" },
+      "entity": { "id": "g" },
+      "steps": [
+        {
+          "from": "following",
+          "event": "RASM_TEXTFIELD_SET",
+          "payload": { "id": "f", "text": "" },
+          "expect": {
+            "state": "following",
+            "exactEmits": [{ "event": "RASM_PRESS_SET", "payload": { "id": "save", "disabled": true } }]
+          }
+        }
+      ]
+    },
+    {
+      "id": "setting-text-enables-the-control",
+      "config": { "fieldId": "f", "pressId": "save" },
+      "entity": { "id": "g" },
+      "steps": [
+        {
+          "from": "following",
+          "event": "RASM_TEXTFIELD_SET",
+          "payload": { "id": "f", "text": "hi" },
+          "expect": {
+            "state": "following",
+            "exactEmits": [{ "event": "RASM_PRESS_SET", "payload": { "id": "save", "disabled": false } }]
+          }
+        }
+      ]
+    },
+    {
+      "id": "each-committed-edit-follows-the-text",
+      "config": { "fieldId": "f", "pressId": "save" },
+      "entity": { "id": "g" },
+      "steps": [
+        {
+          "from": "following",
+          "event": "FIELD_CHANGED",
+          "payload": { "value": "a" },
+          "expect": {
+            "state": "following",
+            "exactEmits": [{ "event": "RASM_PRESS_SET", "payload": { "id": "save", "disabled": false } }]
+          }
+        },
+        {
+          "from": "following",
+          "event": "FIELD_CHANGED",
+          "payload": { "value": "" },
+          "expect": {
+            "state": "following",
+            "exactEmits": [{ "event": "RASM_PRESS_SET", "payload": { "id": "save", "disabled": true } }]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a-set-for-another-field-emits-nothing",
+      "config": { "fieldId": "f", "pressId": "save" },
+      "entity": { "id": "g" },
+      "steps": [
+        {
+          "from": "following",
+          "event": "RASM_TEXTFIELD_SET",
+          "payload": { "id": "other", "text": "" },
+          "expect": { "state": "following", "exactEmits": [] }
+        }
+      ]
+    }
+  ]
+}

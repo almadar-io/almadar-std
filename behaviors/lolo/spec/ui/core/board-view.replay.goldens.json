@@ -1,0 +1,124 @@
+{
+ "atom": "../ui/core/atoms/std-board.lolo",
+ "trait": "BoardItemBoard",
+ "cases": [
+  {
+   "id": "the-add-form-starts-from-the-entity-declared-defaults",
+   "entity": {
+    "id": "b"
+   },
+   "steps": [
+    {
+     "from": "board",
+     "event": "BOARD_SCENE",
+     "payload": { "phase": "adding", "boards": [], "currentId": "", "currentRow": {}, "errorKind": "none", "errorMessage": "" },
+     "expect": {
+      "state": "adding",
+      "effects": [
+       {
+        "type": "render-ui",
+        "arg1": {
+         "children": [
+          {
+           "align": "center",
+           "children": [
+            {
+             "action": "CANCEL_ADD",
+             "icon": "x",
+             "label": ["i18n/t", "std-board:cancel"],
+             "type": "button",
+             "variant": "ghost"
+            },
+            {
+             "name": "plus",
+             "size": "lg",
+             "type": "icon"
+            },
+            {
+             "content": ["i18n/t", "std-board:newBoardItem"],
+             "type": "typography",
+             "variant": "h3"
+            }
+           ],
+           "direction": "horizontal",
+           "gap": "sm",
+           "type": "stack"
+          },
+          {
+           "type": "divider"
+          },
+          {
+           "cancelEvent": "CANCEL_ADD",
+           "entity": "@entity",
+           "fields": [
+            "list",
+            "title",
+            "description",
+            "stage",
+            "notes"
+           ],
+           "initialData": "@entity",
+           "mode": "create",
+           "submitEvent": "SAVE_CARD",
+           "type": "form-section"
+          }
+         ],
+         "direction": "vertical",
+         "gap": "md",
+         "type": "stack"
+        },
+        "arg0": "main"
+       }
+      ],
+      "rendered": [
+       {
+        "slot": "main",
+        "props": {
+         "children.2.type": "form-section",
+         "children.2.mode": "create",
+         "children.2.initialData.stage": "todo"
+        }
+       }
+      ]
+     },
+     "options": {
+      "render": true,
+      "renderProps": true
+     }
+    }
+   ]
+  },
+  {
+   "id": "a-search-on-the-board-is-handed-to-the-model",
+   "entity": { "id": "b" },
+   "steps": [
+    { "from": "board", "event": "REFETCH_QUERY", "payload": { "searchTerm": "api" },
+      "expect": { "fired": true, "state": "board", "exactEmits": [{ "event": "BOARD_SEARCH_PRESSED", "payload": { "searchTerm": "api" } }] } }
+   ]
+  },
+  {
+   "id": "control-a-search-while-loading-is-not-handed-on",
+   "entity": { "id": "b" },
+   "steps": [
+    { "from": "loading", "event": "REFETCH_QUERY", "payload": { "searchTerm": "api" },
+      "expect": { "neverEmits": ["BOARD_SEARCH_PRESSED"] } }
+   ]
+  },
+  {
+   "id": "a-board-scene-in-loading-draws-the-board",
+   "entity": { "id": "b" },
+   "steps": [
+    { "from": "loading", "event": "BOARD_SCENE", "payload": { "phase": "board", "boards": [], "currentId": "", "currentRow": {}, "errorKind": "none", "errorMessage": "" },
+      "expect": { "fired": true, "state": "board" } }
+   ]
+  },
+  {
+   "id": "control-a-load-error-scene-goes-to-error-not-board",
+   "entity": { "id": "b" },
+   "steps": [
+    { "from": "loading", "event": "BOARD_SCENE", "payload": { "phase": "error", "boards": [], "currentId": "", "currentRow": {}, "errorKind": "load", "errorMessage": "boom" },
+      "expect": { "fired": true, "state": "error" } }
+   ]
+  }
+ ]
+}

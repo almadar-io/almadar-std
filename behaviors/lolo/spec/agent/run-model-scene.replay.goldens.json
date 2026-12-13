@@ -1,0 +1,57 @@
+{
+  "atom": "agent/atoms/std-agent-trace.lolo",
+  "trait": "AgentRunModel",
+  "note": "The run model speaks std-browse's BROWSE_SCENE, so a Rasm page draws runs with BrowseItemRasm; the page it announces is the page it holds.",
+  "cases": [
+    {
+      "id": "loaded runs announce the page the model holds and the page count",
+      "entity": { "id": "r", "page": 2 },
+      "steps": [
+        {
+          "from": "browsing",
+          "event": "AgentRunsLoaded",
+          "payload": { "data": [], "totalCount": 60 },
+          "expect": { "fired": true, "emits": [{ "event": "BROWSE_SCENE", "payload": { "phase": "loaded", "data": [], "totalCount": 60, "page": 2, "pageCount": 3, "parentId": "", "kept": false, "keptKey": "", "error": "" } }] }
+        }
+      ]
+    },
+    {
+      "id": "edge: no runs still announce one page",
+      "entity": { "id": "r", "page": 1 },
+      "steps": [
+        {
+          "from": "browsing",
+          "event": "AgentRunsLoaded",
+          "payload": { "data": [], "totalCount": 0 },
+          "expect": { "emits": [{ "event": "BROWSE_SCENE", "payload": { "phase": "loaded", "data": [], "totalCount": 0, "page": 1, "pageCount": 1, "parentId": "", "kept": false, "keptKey": "", "error": "" } }] }
+        }
+      ]
+    },
+    {
+      "id": "a page change keeps the asked page and fetches that page of runs",
+      "entity": { "id": "r", "page": 1 },
+      "steps": [
+        {
+          "from": "browsing",
+          "event": "REFETCH_PAGE",
+          "identity": { "id": "u1", "role": "member" },
+          "payload": { "page": 3 },
+          "expect": { "fired": true, "entity": { "page": 3 }, "effects": [{ "type": "fetch", "arg0": "AgentRun" }] }
+        }
+      ]
+    },
+    {
+      "id": "control: a new run goes back to the first page and reopens the list",
+      "entity": { "id": "r", "page": 3 },
+      "steps": [
+        {
+          "from": "browsing",
+          "event": "RUN_RECORDED",
+          "identity": { "id": "u1", "role": "member" },
+          "payload": {},
+          "expect": { "fired": true, "entity": { "page": 1 }, "emits": [{ "event": "BROWSE_SCENE", "payload": { "phase": "reopening", "data": [], "totalCount": 0, "page": 1, "pageCount": 1, "parentId": "", "kept": false, "keptKey": "", "error": "" } }] }
+        }
+      ]
+    }
+  ]
+}

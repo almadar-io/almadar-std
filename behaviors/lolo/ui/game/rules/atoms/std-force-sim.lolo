@@ -1,0 +1,125 @@
+app std-force-sim [
+  version: "1.0.0",
+  description: "A deterministic 2D particle-physics step solver, headless and subject-free. FORCE_SIM_REQUEST { key, bodies, springs, charges, wells, bounds, collide, damping, iterations, alphaDecay, seed } answers FORCE_SIM_DONE { key, bodies } with each body's settled { id, x, y }. A body has a position, a mass, a radius and a fixed flag; a fixed body never moves and still acts on the others. A spring between two bodies pulls or pushes them toward its rest length, the lighter end moving further. Charges push the bodies listed together in each scope list apart by an inverse-square force; with collide on, bodies of one scope whose radii overlap are also pushed out of each other. A well pulls its members toward a point (or toward a body when anchor names one, the point then an offset from it). A bounds rect keeps its members inside it (or an offset rect around the anchor body). Each iteration t sums every force on every body from the previous positions (in parallel, with a fixed grouping), adds it to the body's velocity, multiplies the velocity by damping (the share kept each tick) and moves the body; forces scale by alpha, which starts at the alpha of the request (1 when absent) and shrinks by the factor (1 - alphaDecay) every tick. A body that carries vx and vy starts exactly there with that velocity (a warm start: a request with a low alpha and few iterations settles from the given positions without scrambling them); only a body without vx gets the tiny seeded nudge that separates bodies placed on the same point. Same request, same answer."
+]
+;; @capabilities "particle physics, springs, repulsion, gravity wells, collision, bounds, deterministic simulation"
+
+type SimBody = { id : string!, x : number!, y : number!, mass : number!, radius : number!, fixed : boolean!, vx : number, vy : number }
+type SimSpring = { a : string!, b : string!, length : number!, strength : number! }
+type SimCharges = { strength : number!, scope : [[string]]! }
+type SimWell = { x : number!, y : number!, strength : number!, members : [string]!, anchor : string }
+type SimBounds = { members : [string]!, x : number!, y : number!, w : number!, h : number!, anchor : string }
+type SimPlaced = { id : string!, x : number!, y : number! }
+type SimLink = { i : number!, o : number!, d : number!, s : number! }
+type SimPull = { x : number!, y : number!, k : number!, anchor : number! }
+type SimBox = { x : number!, y : number!, w : number!, h : number!, anchor : number! }
+type SimRig = { fixed : boolean!, r : number!, adj : [SimLink]!, peers : [number]!, pulls : [SimPull]!, boxes : [SimBox]! }
+type SimVec = { x : number!, y : number! }
+type SimMotion = { x : number!, y : number!, vx : number!, vy : number! }
+
+orbital ForceSimOrbital {
+  entity ForceSimRun [runtime] {
+    id : string!
+    count : number @description "How many bodies the last request moved." = 0
+  }
+
+  trait ForceSim -> ForceSimRun [client] {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      FORCE_SIM_REQUEST -> ready
+        (let ((n (array/len ?bodies))
+              (ids : [string] (array/map ?bodies (fn b @b.id)))
+              (zb : SimBody { id: "", x: 0, y: 0, mass: 0, radius: 0, fixed: false })
+              (zr : SimRig { fixed: false, r: 0, adj: [], peers: [], pulls: [], boxes: [] })
+              (zm : SimMotion { x: 0, y: 0, vx: 0, vy: 0 })
+              (z0 { x: 0, y: 0 })
+              (damp ?damping)
+              (strength ?charges.strength)
+              (collide ?collide)
+              (decay ?alphaDecay)
+              (alpha0 (default ?alpha 1)))
+          (let ((links : [SimLink]
+                  (array/flatten
+                    (array/map ?springs (fn sp
+                      (let ((ia (array/indexOf @ids @sp.a)) (ib (array/indexOf @ids @sp.b)))
+                        (if (or (< @ia 0) (< @ib 0) (= @ia @ib)) []
+                          (let ((ma (object/get (default (array/nth ?bodies @ia) @zb) "mass"))
+                                (mb (object/get (default (array/nth ?bodies @ib) @zb) "mass")))
+                            (let ((share (default (/ @mb (+ @ma @mb)) 0.5)))
+                              [{ i: @ia, o: @ib, d: @sp.length, s: (* @sp.strength @share) },
+                               { i: @ib, o: @ia, d: @sp.length, s: (* @sp.strength (- 1 @share)) }]))))))))
+                (scopes : [[number]]
+                  (array/map ?charges.scope (fn sc (array/filter (array/map @sc (fn id (array/indexOf @ids @id))) (fn j (>= @j 0)))))))
+            (let ((rigs : [SimRig]
+                    (array/pmap (array/range 0 @n) (fn i
+                      (let ((b (default (array/nth ?bodies @i) @zb)))
+                        { fixed: @b.fixed, r: @b.radius,
+                          adj: (array/filter @links (fn l (= @l.i @i))),
+                          peers: (array/filter (array/unique (array/flatten (array/filter @scopes (fn sc (array/includes @sc @i))))) (fn j (!= @j @i))),
+                          pulls: (array/map (array/filter ?wells (fn w (array/includes @w.members @b.id)))
+                                   (fn w { x: @w.x, y: @w.y, k: @w.strength, anchor: (array/indexOf @ids (default @w.anchor "")) })),
+                          boxes: (array/map (array/filter ?bounds (fn w (array/includes @w.members @b.id)))
+                                   (fn w { x: @w.x, y: @w.y, w: @w.w, h: @w.h, anchor: (array/indexOf @ids (default @w.anchor "")) })) })))))
+              (let ((starts : [SimMotion]
+                      (array/map (array/range 0 @n) (fn i
+                        (let ((b (default (array/nth ?bodies @i) @zb)))
+                          (if @b.fixed { x: @b.x, y: @b.y, vx: 0, vy: 0 }
+                            (if (!= @b.vx null) { x: @b.x, y: @b.y, vx: @b.vx, vy: (default @b.vy 0) }
+                            (let ((ang (+ (* ?seed 0.7) (* @i 2.399963))))
+                              { x: (+ @b.x (* 0.001 (math/cos @ang))), y: (+ @b.y (* 0.001 (math/sin @ang))), vx: 0, vy: 0 }))))))))
+                (let ((settled : [SimMotion]
+                        (array/reduce (array/range 0 ?iterations) @starts (fn (S t)
+                          (let ((alpha (* @alpha0 (default (math/pow (- 1 @decay) (+ @t 1)) 0))))
+                            (let ((moved : [SimMotion]
+                                    (array/pmap (array/range 0 @n) (fn i
+                                      (let ((r (default (array/nth @rigs @i) @zr))
+                                            (s (default (array/nth @S @i) @zm)))
+                                        (if @r.fixed { x: @s.x, y: @s.y, vx: 0, vy: 0 }
+                                          (let ((spring (array/preduce (array/map @r.adj (fn l
+                                                  (let ((d (vec/sub (default (array/nth @S @l.o) @zm) @s)))
+                                                    (let ((len (math/max (vec/length @d) 0.000001)))
+                                                      (vec/scale @d (* (default (/ (- @len @l.d) @len) 0) @alpha @l.s)))))) @z0 (fn (a b) (vec/add @a @b))))
+                                                (push (array/preduce (array/map @r.peers (fn j
+                                                  (let ((o (default (array/nth @S @j) @zm)) (orr (object/get (default (array/nth @rigs @j) @zr) "r")))
+                                                    (let ((d (vec/sub @o @s)))
+                                                      (let ((d2 (math/max (vec/length-sq @d) 1)))
+                                                        (let ((dist (math/sqrt @d2)) (rr (+ @r.r @orr)))
+                                                          (let ((rep (default (/ (* @strength @alpha) @d2) 0))
+                                                                (hit (if (and @collide (geo/circle-overlap { x: @s.x, y: @s.y, r: @r.r } { x: @o.x, y: @o.y, r: @orr }))
+                                                                       (* (default (/ (- @rr @dist) @dist) 0) 0.9 (default (/ (* @orr @orr) (+ (* @r.r @r.r) (* @orr @orr))) 0.5))
+                                                                       0)))
+                                                            (vec/scale @d (- 0 (+ @rep @hit)))))))))) @z0 (fn (a b) (vec/add @a @b))))
+                                                (pull (array/preduce (array/map @r.pulls (fn p
+                                                  (let ((origin (if (>= @p.anchor 0) (default (array/nth @S @p.anchor) @zm) @z0)))
+                                                    (vec/scale (vec/sub { x: (+ @origin.x @p.x), y: (+ @origin.y @p.y) } @s) (* @p.k @alpha))))) @z0 (fn (a b) (vec/add @a @b)))))
+                                            (let ((v : SimVec (default (as (vec/scale (vec/add (vec/add { x: @s.vx, y: @s.vy } @spring) (vec/add @push @pull)) @damp) SimVec) @z0)))
+                                              { x: (+ @s.x @v.x), y: (+ @s.y @v.y), vx: @v.x, vy: @v.y }))))))))
+                              (array/pmap (array/range 0 @n) (fn i
+                                (let ((r (default (array/nth @rigs @i) @zr)) (m (default (array/nth @moved @i) @zm)))
+                                  (array/reduce @r.boxes @m (fn (p bx)
+                                    (let ((origin (if (>= @bx.anchor 0) (default (array/nth @moved @bx.anchor) @zm) @z0)))
+                                      (let ((left (+ @origin.x @bx.x)) (top (+ @origin.y @bx.y)))
+                                        (if (geo/point-in-rect { x: @p.x, y: @p.y } { x: @left, y: @top, w: @bx.w, h: @bx.h }) @p
+                                          { x: (math/clamp @p.x @left (+ @left @bx.w)), y: (math/clamp @p.y @top (+ @top @bx.h)), vx: @p.vx, vy: @p.vy }))))))))))))))
+                  (do (set @entity.count @n)
+                    (emit FORCE_SIM_DONE
+                      { key: ?key,
+                        bodies: (array/map (array/range 0 @n) (fn i
+                          (let ((m (default (array/nth @settled @i) @zm)))
+                            { id: (default (array/nth @ids @i) ""), x: @m.x, y: @m.y }))) })))))))
+    }
+
+    listens {
+      FORCE_SIM_REQUEST { key : CallKey!  bodies : [SimBody]!  springs : [SimSpring]!  charges : SimCharges!  wells : [SimWell]!  bounds : [SimBounds]!  collide : boolean!  damping : number!  iterations : number!  alphaDecay : number!  seed : number!  alpha : number }
+        @description "Settle the bodies under the springs, charges, wells and bounds for the given number of iterations."
+        @synonyms "physics step, particle simulation, relax bodies"
+    }
+
+    emits {
+      FORCE_SIM_DONE -> external { key : CallKey!  bodies : [SimPlaced]! }
+        @description "Each body's settled position, in request order."
+    }
+  }
+}

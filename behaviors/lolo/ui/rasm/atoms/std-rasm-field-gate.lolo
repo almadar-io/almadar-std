@@ -1,0 +1,53 @@
+app std-rasm-field-gate [
+  version: "0.1.0",
+  description: "std-rasm-field-gate — keeps one control disabled while one text field is empty. It follows the field's text, the text the program sets (RASM_TEXTFIELD_SET naming `fieldId`) and each committed edit (the field's changed event), and tells the control `pressId` through RASM_PRESS_SET, so a Save button cannot be pressed on an empty answer. Mount it once per sheet, route the field's set and changed events in, and route its RASM_PRESS_SET to the control."
+]
+;; @capabilities "disable a save control while a text field is empty, gate a button on a field"
+
+orbital RasmFieldGateOrbital {
+  entity RasmFieldGateRun [runtime] {
+    id : string!
+  }
+
+  trait RasmFieldGate -> RasmFieldGateRun [client] {
+    initial: following
+
+    state following {
+      INIT -> following
+      RASM_TEXTFIELD_SET -> following when (= ?id @config.fieldId)
+        (emit RASM_PRESS_SET { id: @config.pressId, disabled: (= (default ?text "") "") })
+      RASM_TEXTFIELD_SET -> following when (!= ?id @config.fieldId)
+      FIELD_CHANGED -> following
+        (emit RASM_PRESS_SET { id: @config.pressId, disabled: (= (default ?value "") "") })
+    }
+
+    emits {
+      RASM_PRESS_SET -> external {
+        id : string!
+        disabled : boolean
+      }
+        @description "The gated control, disabled while the field's text is empty."
+        @tier "primary"
+    }
+
+    listens {
+      RASM_TEXTFIELD_SET { id : string!  text : string }
+        @description "The program set the field's text (route the owning view's RASM_TEXTFIELD_SET in); an id other than `fieldId` is ignored."
+      FIELD_CHANGED { value : string }
+        @description "A committed edit changed the field's text (route the field's changed event in)."
+    }
+
+    config {
+      fieldId : string = "field"
+        @label "Field id"
+        @description "The id of the std-rasm-textfield whose text gates the control."
+        @tier "presentation"
+      pressId : string = "save"
+        @label "Control id"
+        @description "The id of the std-rasm-pressable disabled while the field is empty."
+        @tier "presentation"
+    }
+  }
+
+  page boot as RasmFieldGateStart -> RasmFieldGate
+}

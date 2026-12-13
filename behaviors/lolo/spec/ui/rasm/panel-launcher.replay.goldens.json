@@ -1,0 +1,596 @@
+{
+ "atom": "../ui/core/atoms/std-panel-launcher.lolo",
+ "trait": "PanelLauncherRasm",
+ "cases": [
+  {
+   "id": "an open scene opens the overlay",
+   "entity": {
+    "id": "r"
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "PANEL_SCENE",
+     "payload": {
+      "scene": {
+       "open": true,
+       "busy": false,
+       "hint": "",
+       "heading": ""
+      }
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "RASM_OVERLAY_OPEN",
+        "payload": {
+         "id": "launcher-sheet"
+        }
+       }
+      ],
+      "neverEmits": [
+       "RASM_OVERLAY_CLOSE"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: a closed scene closes the overlay and opens nothing",
+   "entity": {
+    "id": "r"
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "PANEL_SCENE",
+     "payload": {
+      "scene": {
+       "open": false,
+       "busy": false,
+       "hint": "",
+       "heading": ""
+      }
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "RASM_OVERLAY_CLOSE",
+        "payload": {
+         "id": "launcher-sheet"
+        }
+       }
+      ],
+      "neverEmits": [
+       "RASM_OVERLAY_OPEN"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a press and release on the button hands OPEN_PRESSED",
+   "entity": {
+    "id": "r",
+    "scene": {
+     "open": false,
+     "busy": false,
+     "hint": "",
+     "heading": ""
+    }
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_POINTER",
+     "payload": {
+      "kind": "down",
+      "id": "launcher:open",
+      "x": 1,
+      "y": 1
+     },
+     "expect": {
+      "fired": true,
+      "neverEmits": [
+       "OPEN_PRESSED"
+      ]
+     }
+    },
+    {
+     "from": "ready",
+     "event": "RASM_POINTER",
+     "payload": {
+      "kind": "up",
+      "id": "launcher:open",
+      "x": 1,
+      "y": 1
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "OPEN_PRESSED",
+        "payload": {}
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: a release on a button that was never pressed hands nothing",
+   "entity": {
+    "id": "r",
+    "scene": {
+     "open": false,
+     "busy": false,
+     "hint": "",
+     "heading": ""
+    }
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_POINTER",
+     "payload": {
+      "kind": "up",
+      "id": "launcher:open",
+      "x": 1,
+      "y": 1
+     },
+     "expect": {
+      "neverEmits": [
+       "OPEN_PRESSED",
+       "CLOSE_PRESSED"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: the button does nothing while the sheet is open",
+   "entity": {
+    "id": "r",
+    "scene": {
+     "open": true,
+     "busy": false,
+     "hint": "",
+     "heading": ""
+    },
+    "pressed": "launcher:open"
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_POINTER",
+     "payload": {
+      "kind": "up",
+      "id": "launcher:open",
+      "x": 1,
+      "y": 1
+     },
+     "expect": {
+      "neverEmits": [
+       "OPEN_PRESSED"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a press and release on Close hands CLOSE_PRESSED",
+   "entity": {
+    "id": "r",
+    "scene": {
+     "open": true,
+     "busy": false,
+     "hint": "",
+     "heading": ""
+    },
+    "hasBody": true
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_POINTER",
+     "payload": {
+      "kind": "down",
+      "id": "launcher:close",
+      "x": 1,
+      "y": 1
+     },
+     "expect": {
+      "fired": true
+     }
+    },
+    {
+     "from": "ready",
+     "event": "RASM_POINTER",
+     "payload": {
+      "kind": "up",
+      "id": "launcher:close",
+      "x": 1,
+      "y": 1
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "CLOSE_PRESSED",
+        "payload": {}
+       }
+      ],
+      "neverEmits": [
+       "OPEN_PRESSED"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "activating Close by keyboard hands CLOSE_PRESSED",
+   "entity": {
+    "id": "r",
+    "scene": {
+     "open": true,
+     "busy": false,
+     "hint": "",
+     "heading": ""
+    }
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_ACTIVATE",
+     "payload": {
+      "id": "launcher:close"
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "CLOSE_PRESSED",
+        "payload": {}
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: activating Close while closed hands nothing",
+   "entity": {
+    "id": "r",
+    "scene": {
+     "open": false,
+     "busy": false,
+     "hint": "",
+     "heading": ""
+    }
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_ACTIVATE",
+     "payload": {
+      "id": "launcher:close"
+     },
+     "expect": {
+      "neverEmits": [
+       "CLOSE_PRESSED"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "activating the button by keyboard hands OPEN_PRESSED",
+   "entity": {
+    "id": "r",
+    "scene": {
+     "open": false,
+     "busy": false,
+     "hint": "",
+     "heading": ""
+    }
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_ACTIVATE",
+     "payload": {
+      "id": "launcher:open"
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "OPEN_PRESSED",
+        "payload": {}
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "pressing the hint bubble hushes its line",
+   "entity": {
+    "id": "r",
+    "scene": {
+     "open": false,
+     "busy": false,
+     "hint": "Ask me",
+     "heading": ""
+    }
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_ACTIVATE",
+     "payload": {
+      "id": "launcher:hint"
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "HINT_HUSHED_PRESSED",
+        "payload": {
+         "hint": "Ask me"
+        }
+       }
+      ],
+      "neverEmits": [
+       "OPEN_PRESSED"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "the overlay dismissed by its scrim or Escape hands CLOSE_PRESSED",
+   "entity": {
+    "id": "r",
+    "scene": {
+     "open": true,
+     "busy": false,
+     "hint": "",
+     "heading": ""
+    }
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_OVERLAY_DISMISSED",
+     "payload": {
+      "id": "launcher-sheet",
+      "reason": "escape"
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "CLOSE_PRESSED",
+        "payload": {}
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: another overlay's dismissal hands nothing",
+   "entity": {
+    "id": "r",
+    "scene": {
+     "open": true,
+     "busy": false,
+     "hint": "",
+     "heading": ""
+    }
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_OVERLAY_DISMISSED",
+     "payload": {
+      "id": "other",
+      "reason": "escape"
+     },
+     "expect": {
+      "neverEmits": [
+       "CLOSE_PRESSED"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "the overlay's content rect places the content below the header",
+   "entity": {
+    "id": "r",
+    "scene": {
+     "open": true,
+     "busy": false,
+     "hint": "",
+     "heading": ""
+    }
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_PLACE",
+     "payload": {
+      "n": 1,
+      "placed": [
+       {
+        "id": "launcher-body",
+        "rect": {
+         "x": 100,
+         "y": 10,
+         "w": 300,
+         "h": 400
+        }
+       }
+      ]
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "RASM_PLACE",
+        "payload": {
+         "n": 1,
+         "placed": [
+          {
+           "id": "launcher-content",
+           "origin": "",
+           "rect": {
+            "x": 100,
+            "y": 70,
+            "w": 300,
+            "h": 340
+           }
+          }
+         ]
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: another id's placement places no content",
+   "entity": {
+    "id": "r",
+    "scene": {
+     "open": true,
+     "busy": false,
+     "hint": "",
+     "heading": ""
+    }
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "RASM_PLACE",
+     "payload": {
+      "n": 1,
+      "placed": [
+       {
+        "id": "other",
+        "rect": {
+         "x": 0,
+         "y": 0,
+         "w": 10,
+         "h": 10
+        }
+       }
+      ]
+     },
+     "expect": {
+      "neverEmits": [
+       "RASM_PLACE"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "closed with a button paints the pill and its label",
+   "entity": {
+    "id": "r",
+    "scene": {
+     "open": false,
+     "busy": false,
+     "hint": "",
+     "heading": ""
+    }
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "LAUNCHER_RASM_PAINT",
+     "payload": {
+      "n": 1
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "RASM_PAINT"
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "open before the overlay placed its rect paints nothing",
+   "entity": {
+    "id": "r",
+    "scene": {
+     "open": true,
+     "busy": false,
+     "hint": "",
+     "heading": ""
+    }
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "LAUNCHER_RASM_PAINT",
+     "payload": {
+      "n": 1
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "RASM_PAINT",
+        "payload": {
+         "n": 1,
+         "id": "launcher",
+         "z": 101,
+         "nodes": [],
+         "texts": []
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: closed with a button paints at least one node",
+   "entity": {
+    "id": "r",
+    "scene": {
+     "open": false,
+     "busy": false,
+     "hint": "",
+     "heading": ""
+    }
+   },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "LAUNCHER_RASM_PAINT",
+     "payload": {
+      "n": 2
+     },
+     "expect": {
+      "fired": true,
+      "neverEmits": [
+       "OPEN_PRESSED"
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}

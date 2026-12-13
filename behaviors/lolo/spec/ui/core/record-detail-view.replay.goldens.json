@@ -1,0 +1,56 @@
+{
+  "atom": "../ui/core/atoms/std-record-detail.lolo",
+  "trait": "RecordItemDetail",
+  "cases": [
+    {
+      "id": "a viewing scene is stored and the record drawn",
+      "entity": { "id": "v" },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "DETAIL_SCENE",
+          "payload": { "scene": { "phase": "viewing", "id": "r1", "name": "Alpha", "description": "", "content": "", "coverUrl": "", "iconName": "", "row": { "id": "r1" }, "openTab": "", "error": "" } },
+          "expect": { "fired": true, "state": "idle", "entity": { "id": "r1", "name": "Alpha" }, "neverEmits": ["EDIT", "DELETE", "TITLE_COMMITTED", "CONTENT_CHANGE"] }
+        }
+      ]
+    },
+    {
+      "id": "control: a blank scene draws nothing",
+      "entity": { "id": "v" },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "DETAIL_SCENE",
+          "payload": { "scene": { "phase": "blank", "id": "", "name": "", "description": "", "content": "", "coverUrl": "", "iconName": "", "row": {}, "openTab": "", "error": "" } },
+          "expect": { "fired": true, "state": "idle", "rendered": [] },
+          "options": { "render": true }
+        }
+      ]
+    },
+    {
+      "id": "a failed scene draws the error alert with its message",
+      "entity": { "id": "v" },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "DETAIL_SCENE",
+          "payload": { "scene": { "phase": "failed", "id": "r1", "name": "", "description": "", "content": "", "coverUrl": "", "iconName": "", "row": {}, "openTab": "", "error": "boom" } },
+          "expect": { "fired": true, "state": "idle", "rendered": [{ "slot": "main", "props": { "type": "alert", "message": "boom" } }] },
+          "options": { "render": true, "renderProps": true }
+        }
+      ]
+    },
+    {
+      "id": "control: a loading scene draws no alert",
+      "entity": { "id": "v" },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "DETAIL_SCENE",
+          "payload": { "scene": { "phase": "loading", "id": "r1", "name": "", "description": "", "content": "", "coverUrl": "", "iconName": "", "row": {}, "openTab": "", "error": "" } },
+          "expect": { "fired": true, "state": "idle", "neverEmits": ["EDIT", "DELETE"] }
+        }
+      ]
+    }
+  ]
+}

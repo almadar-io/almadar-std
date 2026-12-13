@@ -1,7 +1,7 @@
 app std-global-search [
   version: "1.0.0",
   locales: [en, ar, sl],
-  description: "std-global-search — cross-module federated search. Use when a user voices that one search box should query several modules at once (global search, search everything, unified search, cross-module search, federated search, search across records, omnisearch, one search box, aggregated results, grouped results). One SEARCH event fans out to every module key listed in the `modules` config (comma-separated, deterministic — no registry magic): the trait walks the parsed key list with an internal FAN_OUT_STEP sentinel and emits one scoped MODULE_SEARCH_REQUESTED { moduleKey, queryText, typeFilter, scopeClientId, scopePersonId, scopeFrom, scopeTo } -> external per key, so modules respond in parallel rather than in sequence. Modules answer with SEARCH_RESULTS { moduleKey, resultsJson }; each answer appends a SearchResultGroup to the entity, so the merged view stays grouped by module. A module that answers twice is counted once, a keyless answer is filed under the answering module's name, and every group records which behavior answered it. Client/person/date/type filters ride the typed `scopeClientId`, `scopePersonId`, `scopeFrom` and `scopeTo` fields (ISO dates, blank = no bound) — the atom never interprets them. Every query persists as a SearchQuery row (recent/saved searches) when `saveHistory` is on. The input is the mapped `search-input` type rendered inline with event renamed to SEARCH (the std-geosearch idiom); its native {searchTerm}/{value} payloads are bridged via default, so programmatic SEARCH { queryText, typeFilter, scopeClientId, scopePersonId, scopeFrom, scopeTo } emitters and the UI box drive the same arm."
+  description: "std-global-search — cross-module federated search. Use when a user voices that one search box should query several modules at once (global search, search everything, unified search, cross-module search, federated search, search across records, omnisearch, one search box, aggregated results, grouped results). One SEARCH event fans out to every module key listed in the `modules` config (comma-separated, deterministic — no registry magic): the trait walks the parsed key list with an internal FAN_OUT_STEP sentinel and emits one scoped MODULE_SEARCH_REQUESTED { moduleKey, queryText, typeFilter, scopeClientId, scopePersonId, scopeFrom, scopeTo } -> external per key, so modules respond in parallel rather than in sequence. Modules answer with SEARCH_RESULTS { moduleKey, resultsJson }; each answer appends a SearchResultGroup to the entity, so the merged view stays grouped by module. A module that answers twice is counted once, a keyless answer is filed under the answering module's name, and every group records which behavior answered it. Client/person/date/type filters ride the typed `scopeClientId`, `scopePersonId`, `scopeFrom` and `scopeTo` fields (ISO dates, blank = no bound) — the atom never interprets them. Every query persists as a SearchQuery row (recent/saved searches) when `saveHistory` is on. The input is the mapped `search-input` type rendered inline with event renamed to SEARCH (the std-geosearch idiom); its native {searchTerm}/{value} payloads are bridged via default, so programmatic SEARCH { queryText, typeFilter, scopeClientId, scopePersonId, scopeFrom, scopeTo } emitters and the UI box drive the same arm. GlobalSearchRasm is the Rasm view: it drives the composer's std-rasm text field, state block and list (RASM_TEXTFIELD_SET, RASM_STATE_SET, RASM_VISIBLE, RASM_LIST_ROWS) from the scene and hands the submitted query and a pressed hit back."
 ]
 type SearchHitTone = "default" | "primary" | "secondary" | "success" | "warning" | "danger" | "info" | "neutral"
 type SearchHit = { id : string!, title : string!, href : string, kind : string, badge : string, badgeTone : SearchHitTone, detail : string }
@@ -51,6 +51,14 @@ orbital GlobalSearchOrbital {
   }
 
   type GlobalSearchSceneView = { queryText : string!, createdAt : instant?, fanOutDone : boolean!, requestedCount : number!, respondedCount : number!, results : [SearchResultGroup]! }
+
+  type RasmListRow = { id : string!, title : string!, subtitle : string, mark : string, trailing : string, selected : boolean }
+
+  entity GlobalSearchRasmView [runtime] {
+    id : string!
+    scene : GlobalSearchSceneView = { queryText: "", createdAt: null, fanOutDone: false, requestedCount: 0, respondedCount: 0, results: [] }
+    failed : boolean @description "True once a module lookup failed for the current search." = false
+  }
 
   entity GlobalSearchView [runtime] {
     id : string!
@@ -268,6 +276,8 @@ orbital GlobalSearchOrbital {
       *.SEARCH_RESULTS -> SEARCH_RESULTS
       GlobalSearch.SEARCH_SUBMITTED -> SEARCH
       GlobalSearch.HIT_PICKED -> HIT_OPENED
+      GlobalSearchRasm.SEARCH_SUBMITTED -> SEARCH
+      GlobalSearchRasm.HIT_PICKED -> HIT_OPENED
     }
 
     config {
@@ -462,6 +472,144 @@ orbital GlobalSearchOrbital {
     }
   }
 
+  trait GlobalSearchRasm -> @rebindable GlobalSearchRasmView [client] {
+    @description "The Rasm view of std-global-search: it paints through the std-rasm atoms the composer mounts for the search (a text field, a state block, a list) by driving their data inputs. From the scene GlobalSearchModel announces it sets the query field's text (RASM_TEXTFIELD_SET to fieldId, only when the query changed), puts the state block (stateId) into loading while modules are still answering, empty when all answered with no hit, error after SEARCH_FAILED, or hidden once there are hits or before any search, shows the list (listId) or the state block through RASM_VISIBLE, and sets the list rows (RASM_LIST_ROWS): one caption row per group (moduleLabels, else the module key) followed by its hits, each with its title, its detail as the subtitle and its badge (badgeLabels, else the badge as sent) as the trailing tag. Groups follow `groups`, or the order the modules answered when it is empty. The composer wires the list's row press to SEARCH_ROW_PRESSED, the field's submit to SEARCH_QUERY_SUBMITTED and a failed module lookup to SEARCH_FAILED; the view hands the submitted query back as SEARCH_SUBMITTED and a pressed hit as HIT_PICKED."
+    initial: shown
+
+    state shown {
+      INIT -> shown
+      GLOBAL_SEARCH_SCENE -> shown
+        (when (!= ?scene.queryText @entity.scene.queryText) (emit RASM_TEXTFIELD_SET { id: @config.fieldId, text: ?scene.queryText }))
+        (when (== ?scene.respondedCount 0) (set @entity.failed false))
+        (set @entity.scene ?scene)
+        (emit SEARCH_PAINT {})
+      SEARCH_FAILED -> shown
+        (set @entity.failed true)
+        (emit SEARCH_PAINT {})
+      SEARCH_PAINT -> shown
+        (let (
+            (total (array/len (array/flatten (array/map @entity.scene.results (fn g (object/get @g hits))))))
+            (waiting (not (and @entity.scene.fanOutDone (>= @entity.scene.respondedCount @entity.scene.requestedCount))))
+            (keys (if (> (array/len @config.groups) 0) @config.groups (array/map @entity.scene.results (fn g @g.moduleKey))))
+          )
+          (do
+            (emit RASM_VISIBLE { owner: @config.owner, shown: (if (> @total 0) [@config.listId] (if (= @entity.scene.createdAt null) [] [@config.stateId])), hidden: (if (> @total 0) [@config.stateId] (if (= @entity.scene.createdAt null) [@config.stateId, @config.listId] [@config.listId])) })
+            (emit RASM_STATE_SET { id: @config.stateId, kind: (if (or (> @total 0) (= @entity.scene.createdAt null)) "hidden" (if @waiting "loading" (if @entity.failed "error" "empty"))) })
+            (emit RASM_LIST_ROWS { id: @config.listId, rows: (array/flatten (array/map (array/filter @keys (fn m (array/some @entity.scene.results (fn g (and (= @g.moduleKey @m) (> (array/len @g.hits) 0)))))) (fn m (array/concat [{ id: (str/concat "caption|" @m), title: (default (object/get @config.moduleLabels @m) @m), subtitle: "", mark: "", trailing: "", selected: false }] (array/flatten (array/map (array/filter @entity.scene.results (fn g (= @g.moduleKey @m))) (fn g (array/map @g.hits (fn h { id: (str/concat "hit|" @m "|" @h.id), title: @h.title, subtitle: (default @h.detail ""), mark: "", trailing: (if (= (default @h.badge "") "") "" (object/get @config.badgeLabels @h.badge @h.badge)), selected: false }))))))))) })))
+      SEARCH_ROW_PRESSED -> shown
+        (let ((hit (default (array/find (array/flatten (array/map @entity.scene.results (fn g (array/map @g.hits (fn h { moduleKey: @g.moduleKey, id: @h.id, href: (default @h.href ""), kind: (default @h.kind "") }))))) (fn r (= (str/concat "hit|" @r.moduleKey "|" @r.id) ?id))) { moduleKey: "", id: "", href: "", kind: "" })))
+          (when (!= @hit.id "") (emit HIT_PICKED { moduleKey: @hit.moduleKey, id: @hit.id, href: @hit.href, kind: @hit.kind })))
+      SEARCH_QUERY_SUBMITTED -> shown
+        (emit SEARCH_SUBMITTED { queryText: ?value, value: ?value })
+    }
+
+    listens {
+      GlobalSearchModel.GLOBAL_SEARCH_SCENE -> GLOBAL_SEARCH_SCENE
+      GLOBAL_SEARCH_SCENE {
+        scene : GlobalSearchSceneView!
+      }
+        @description "The search to draw."
+        @tier "presentation"
+      SEARCH_FAILED {
+      }
+        @description "One of the module lookups failed; with every module answered and no hit the state block shows the failed state."
+        @tier "presentation"
+      SEARCH_PAINT {
+      }
+        @description "Set the state block, visibility and list rows from the scene held."
+        @tier "presentation"
+      SEARCH_ROW_PRESSED {
+        index : number!
+        id : string!
+      }
+        @description "A list row was pressed."
+        @tier "presentation"
+      SEARCH_QUERY_SUBMITTED {
+        value : string!
+      }
+        @description "The query field was submitted."
+        @tier "presentation"
+    }
+
+    emits {
+      SEARCH_PAINT -> internal {
+      }
+        @description "Set the state block, visibility and list rows from the scene held."
+        @tier "presentation"
+      RASM_VISIBLE -> external {
+        owner : string!
+        shown : [string]!
+        hidden : [string]!
+      }
+        @description "Show the list or the state block, whichever the search calls for."
+        @tier "presentation"
+      RASM_STATE_SET -> external {
+        id : string!
+        kind : "loading" | "empty" | "error" | "notice" | "hidden"
+        body : string
+      }
+        @description "Put the state block into searching, no results, failed or hidden."
+        @tier "presentation"
+      RASM_TEXTFIELD_SET -> external {
+        id : string!
+        text : string!
+      }
+        @description "Set the query field's text when the query of the search changed."
+        @tier "presentation"
+      RASM_LIST_ROWS -> external {
+        id : string!
+        rows : [RasmListRow]!
+      }
+        @description "Set the list rows: a caption row per group, then its hits."
+        @tier "presentation"
+      SEARCH_SUBMITTED -> external {
+        queryText : string
+        value : string
+      }
+        @description "The query as the field submitted it; GlobalSearchModel runs it."
+        @tier "presentation"
+      HIT_PICKED -> external {
+        moduleKey : string
+        id : string
+        href : string
+        kind : string
+      }
+        @description "A hit row was pressed; GlobalSearchModel opens it."
+        @tier "presentation"
+    }
+
+    config {
+      fieldId : string = "queryField"
+        @label "Query field id"
+        @description "The id of the std-rasm-textfield that holds the query."
+        @tier "presentation"
+      stateId : string = "searchState"
+        @label "State block id"
+        @description "The id of the std-rasm-state block for searching, no results and failed."
+        @tier "presentation"
+      listId : string = "hitsList"
+        @label "Hit list id"
+        @description "The id of the std-rasm-list that shows the hits."
+        @tier "presentation"
+      owner : string = "search"
+        @label "Visibility owner"
+        @description "The owner name the show and hide of the list and the state block is announced under."
+        @tier "presentation"
+      groups : [string] = []
+        @label "Group order"
+        @description "The module keys in the order their groups are listed; empty lists the groups in the order the modules answered."
+        @tier "presentation"
+      moduleLabels : Map string string = {}
+        @label "Group captions"
+        @description "The caption row each group of hits starts with, by module key; a module not named here shows its key."
+        @tier "presentation"
+      badgeLabels : Map string string = {}
+        @label "Hit tags"
+        @description "The text of a hit's tag, by the badge key the module sent; a key not named here is shown as sent."
+        @tier "presentation"
+    }
+  }
+
   trait GlobalSearchFromRoute -> @rebindable SearchQuery {
     @description "Runs the search a results page was opened with: on mount it reads the page's `q` route parameter and, when it is not blank, emits ROUTE_QUERY with it decoded; the composer binds ROUTE_QUERY to GlobalSearch's SEARCH."
     initial: idle
@@ -488,5 +636,5 @@ orbital GlobalSearchOrbital {
     }
   }
 
-  page "/global-search" as GlobalSearchPage -> GlobalSearchModel, GlobalSearch, GlobalSearchFromRoute
+  page "/global-search" as GlobalSearchPage -> GlobalSearchModel, GlobalSearch, GlobalSearchRasm, GlobalSearchFromRoute
 }

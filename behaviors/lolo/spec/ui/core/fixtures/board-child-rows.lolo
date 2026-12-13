@@ -9,20 +9,42 @@ orbital Work {
   entity Task [runtime] {
     id : string!
     title : string
+    description : string
+    notes : string
     stage : string
     position : number
     parentTaskId : string = ""
   }
 
-  trait TaskBoard = Board.traits.BoardItemBoard -> Task {
+  trait TaskBoardModel = Board.traits.BoardItemBoardModel -> Task {
     config {
-      formFields: (title stage)
       childRowsField: parentTaskId
-      cardDescriptionBinding: ""
-      cardNotesBinding: ""
-      cardChildGroups: [{ label: "Subtasks", rows: (array/map (default @item.childRows []) (fn c { id: @c.id, title: @c.title, detail: (default (object/get @c stage) "") })) }]
+    }
+    listens {
+      TaskBoard.OPEN_CARD -> OPEN_CARD
+      TaskBoard.CLOSE_CARD -> CLOSE_CARD
+      TaskBoard.ADD_CARD -> ADD_CARD
+      TaskBoard.CANCEL_ADD -> CANCEL_ADD
+      TaskBoard.SAVE_CARD -> SAVE_CARD
+      TaskBoard.MOVE_CARD -> MOVE_CARD
+      TaskBoard.MOVE_PICKED -> MOVE_PICKED
+      TaskBoard.REORDER_CARD -> REORDER_CARD
+      TaskBoard.BOARD_POSITION_PRESSED -> REORDER_POSITION
+      TaskBoard.DELETE_CARD -> DELETE_CARD
+      TaskBoard.BOARD_SEARCH_PRESSED -> REFETCH_QUERY
+      TaskBoard.BOARD_FILTERS_PRESSED -> APPLY_FILTERS
     }
   }
 
-  page "/tasks" as TasksPage -> TaskBoard
+  trait TaskBoard = Board.traits.BoardItemBoard -> Task {
+    config {
+      formFields: (title stage)
+      cardChildGroups: [{ label: "Subtasks", rows: (array/map (default @item.childRows []) (fn c { id: @c.id, title: @c.title, detail: (default (object/get @c stage) "") })) }]
+    }
+    listens {
+      TaskBoardModel.BOARD_SCENE -> BOARD_SCENE
+    }
+  }
+
+  page "/tasks" as TasksPage -> TaskBoardModel, TaskBoard
 }

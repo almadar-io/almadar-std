@@ -1,0 +1,78 @@
+{
+ "atom": "../ui/core/atoms/std-billable-hour.lolo",
+ "trait": "BillableHourRasm",
+ "cases": [
+  {
+   "id": "an invoicing scene shows the invoicing text by key",
+   "entity": { "id": "r" },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "BILLABLE_HOUR_SCENE",
+     "payload": { "scene": { "phase": "invoicing", "rows": [], "totalCount": 0, "page": 1, "pageSize": 50, "viewerRole": "", "error": "" } },
+     "expect": { "fired": true, "emits": [
+      { "event": "RASM_STATE_SET", "payload": { "id": "billable-state", "kind": "loading", "bodyKey": "std-billable-hour:invoicingHours" } }
+     ] }
+    }
+   ]
+  },
+  {
+   "id": "a writing off scene shows the writing off text by key",
+   "entity": { "id": "r" },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "BILLABLE_HOUR_SCENE",
+     "payload": { "scene": { "phase": "writingOff", "rows": [], "totalCount": 0, "page": 1, "pageSize": 50, "viewerRole": "", "error": "" } },
+     "expect": { "fired": true, "emits": [
+      { "event": "RASM_STATE_SET", "payload": { "id": "billable-state", "kind": "loading", "bodyKey": "std-billable-hour:writingOffHours" } }
+     ] }
+    }
+   ]
+  },
+  {
+   "id": "a list scene gives each row the write off trailing key",
+   "entity": { "id": "r" },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "BILLABLE_HOUR_SCENE",
+     "payload": { "scene": { "phase": "list", "rows": [{ "id": "h1", "workerId": "w1", "workerName": "Ana", "workDate": "2026-01-02", "matterId": "m1", "hours": 2, "invoiceStatus": "unbilled" }], "totalCount": 1, "page": 1, "pageSize": 50, "viewerRole": "", "error": "" } },
+     "expect": { "fired": true, "emits": [
+      { "event": "RASM_LIST_ROWS", "payload": { "id": "billable-list", "rows": [{ "id": "h1", "title": "Ana", "subtitle": "2026-01-02 · m1 · 2", "mark": "unbilled", "trailing": "", "trailKey": "std-billable-hour:writeOff", "selected": false }] } }
+     ] }
+    }
+   ]
+  },
+  {
+   "id": "a detail scene labels the Invoice, Write Off and Back buttons by key",
+   "entity": { "id": "r" },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "BILLABLE_HOUR_SCENE",
+     "payload": { "scene": { "phase": "detail", "rows": [], "totalCount": 0, "page": 1, "pageSize": 50, "viewerRole": "", "row": { "id": "h1", "workerName": "Ana" }, "error": "" } },
+     "expect": { "fired": true, "emits": [
+      { "event": "RASM_PRESS_SET", "payload": { "id": "billable-invoice", "labelKey": "std-billable-hour:invoice", "disabled": false } },
+      { "event": "RASM_PRESS_SET", "payload": { "id": "billable-write-off", "labelKey": "std-billable-hour:writeOff", "disabled": false } },
+      { "event": "RASM_PRESS_SET", "payload": { "id": "billable-back", "labelKey": "std-billable-hour:back", "disabled": false } }
+     ] }
+    }
+   ]
+  },
+  {
+   "id": "a loading scene sends no body key",
+   "entity": { "id": "r" },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "BILLABLE_HOUR_SCENE",
+     "payload": { "scene": { "phase": "loading", "rows": [], "totalCount": 0, "page": 1, "pageSize": 50, "viewerRole": "", "error": "" } },
+     "expect": { "fired": true, "emits": [
+      { "event": "RASM_STATE_SET", "payload": { "id": "billable-state", "kind": "loading" } }
+     ] }
+    }
+   ]
+  }
+ ]
+}

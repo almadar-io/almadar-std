@@ -1,16 +1,13 @@
 {
  "atom": "../ui/core/atoms/std-modal.lolo",
- "trait": "ModalRecordModal",
+ "trait": "ModalRecordModel",
  "note": "With awaitSave the form stays open until the save is confirmed, and a refusal comes back into the same form.",
  "cases": [
   {
    "id": "an-awaited-save-keeps-the-form-open",
    "config": {
     "awaitSave": true,
-    "mode": "create",
-    "fields": [
-     "name"
-    ]
+    "mode": "create"
    },
    "steps": [
     {
@@ -18,7 +15,7 @@
      "entity": {
       "id": ""
      },
-     "event": "SAVE",
+     "event": "SUBMIT",
      "payload": {
       "data": {
        "id": "r1",
@@ -31,7 +28,9 @@
       "entity": {
        "saveError": "",
        "saveInFlight": true
-      }
+      },
+      "emits": [{ "event": "SAVE", "payload": { "data": { "id": "r1", "name": "Draft" } } }],
+      "neverEmits": ["MODAL_SCENE"]
      }
     }
    ]
@@ -40,10 +39,7 @@
    "id": "control-without-awaitsave-the-form-closes-on-save",
    "config": {
     "awaitSave": false,
-    "mode": "create",
-    "fields": [
-     "name"
-    ]
+    "mode": "create"
    },
    "steps": [
     {
@@ -51,7 +47,7 @@
      "entity": {
       "id": ""
      },
-     "event": "SAVE",
+     "event": "SUBMIT",
      "payload": {
       "data": {
        "id": "r1",
@@ -60,7 +56,11 @@
      },
      "expect": {
       "fired": true,
-      "state": "closed"
+      "state": "closed",
+      "emits": [
+       { "event": "MODAL_SCENE", "payload": { "open": false, "error": "", "mode": "create" } },
+       { "event": "SAVE", "payload": { "data": { "id": "r1", "name": "Draft" } } }
+      ]
      }
     }
    ]
@@ -69,10 +69,7 @@
    "id": "a-confirmed-save-closes-the-form",
    "config": {
     "awaitSave": true,
-    "mode": "create",
-    "fields": [
-     "name"
-    ]
+    "mode": "create"
    },
    "steps": [
     {
@@ -94,10 +91,7 @@
    "id": "a-refused-save-reopens-the-form-with-the-reason",
    "config": {
     "awaitSave": true,
-    "mode": "create",
-    "fields": [
-     "name"
-    ]
+    "mode": "create"
    },
    "steps": [
     {
@@ -129,10 +123,7 @@
    "id": "edge-a-refusal-with-no-save-in-flight-changes-nothing",
    "config": {
     "awaitSave": true,
-    "mode": "create",
-    "fields": [
-     "name"
-    ]
+    "mode": "create"
    },
    "steps": [
     {
@@ -155,10 +146,7 @@
    "id": "edge-a-late-confirmation-with-no-save-in-flight-changes-nothing",
    "config": {
     "awaitSave": true,
-    "mode": "create",
-    "fields": [
-     "name"
-    ]
+    "mode": "create"
    },
    "steps": [
     {
@@ -179,10 +167,7 @@
    "id": "a-confirmed-save-shows-a-success-message",
    "config": {
     "awaitSave": true,
-    "mode": "edit",
-    "fields": [
-     "name"
-    ]
+    "mode": "edit"
    },
    "steps": [
     {
@@ -196,17 +181,7 @@
      "expect": {
       "fired": true,
       "state": "closed",
-      "effects": [
-       {
-        "type": "set"
-       },
-       {
-        "type": "render-ui"
-       },
-       {
-        "type": "render-ui"
-       }
-      ]
+      "emits": [{ "event": "MODAL_SCENE", "payload": { "open": false, "error": "", "mode": "edit" } }]
      }
     }
    ]
@@ -215,10 +190,7 @@
    "id": "control-a-refused-save-shows-no-success-message",
    "config": {
     "awaitSave": true,
-    "mode": "edit",
-    "fields": [
-     "name"
-    ]
+    "mode": "edit"
    },
    "steps": [
     {
@@ -234,17 +206,8 @@
      "expect": {
       "fired": true,
       "state": "open",
-      "effects": [
-       {
-        "type": "set"
-       },
-       {
-        "type": "set"
-       },
-       {
-        "type": "render-ui"
-       }
-      ]
+      "emits": [{ "event": "MODAL_SCENE", "payload": { "open": true, "error": "no", "mode": "edit" } }],
+      "neverEmits": ["SAVE", "CLOSE"]
      }
     }
    ]

@@ -3558,6 +3558,46 @@
      }
     }
    ]
+  },
+  {
+   "id": "a tap on a pinnable bubble's pin says whether it is pinned now, and a tap on its link opens the linked record",
+   "config": { "id": "ch", "title": "chat.title", "placeholder": "chat.placeholder", "messages": [], "pinnable": true },
+   "entity": { "id": "x", "rect": { "x": 0, "y": 0, "w": 360, "h": 600 }, "live": true, "records": [
+    { "id": "m1", "side": "agent", "text": "Hi", "pinned": true, "linkLabel": "Task 7", "linkHref": "/tasks/7" },
+    { "id": "m2", "side": "user", "text": "Yo" }
+   ] },
+   "steps": [
+    { "from": "ready", "event": "RASM_POINTER", "payload": { "kind": "up", "id": "ch:pin:0", "x": 300, "y": 64 },
+     "expect": { "exactEmits": [ { "event": "CHAT_PIN_PRESSED", "payload": { "id": "m1", "pinned": true } } ] } },
+    { "from": "ready", "event": "RASM_POINTER", "payload": { "kind": "up", "id": "ch:pin:1", "x": 40, "y": 200 },
+     "expect": { "exactEmits": [ { "event": "CHAT_PIN_PRESSED", "payload": { "id": "m2", "pinned": false } } ] } },
+    { "from": "ready", "event": "RASM_POINTER", "payload": { "kind": "up", "id": "ch:link:0", "x": 46, "y": 108 },
+     "expect": { "exactEmits": [ { "event": "CHAT_LINK_PRESSED", "payload": { "id": "m1", "href": "/tasks/7" } } ] } }
+   ]
+  },
+  {
+   "id": "control: with pinnable off a pin tap does nothing, and a record with no link href opens nothing",
+   "config": { "id": "ch", "title": "chat.title", "placeholder": "chat.placeholder", "messages": [] },
+   "entity": { "id": "x", "rect": { "x": 0, "y": 0, "w": 360, "h": 600 }, "live": true, "records": [
+    { "id": "m1", "side": "agent", "text": "Hi", "pinned": true, "linkLabel": "Task 7", "linkHref": "" }
+   ] },
+   "steps": [
+    { "from": "ready", "event": "RASM_POINTER", "payload": { "kind": "up", "id": "ch:pin:0", "x": 300, "y": 64 },
+     "expect": { "neverEmits": ["CHAT_PIN_PRESSED"] } },
+    { "from": "ready", "event": "RASM_POINTER", "payload": { "kind": "up", "id": "ch:link:0", "x": 46, "y": 108 },
+     "expect": { "neverEmits": ["CHAT_LINK_PRESSED"] } }
+   ]
+  },
+  {
+   "id": "a live paint lays out the avatar, link, attachment, replies, reactions and meta lines in one bubble",
+   "config": { "id": "ch", "title": "chat.title", "placeholder": "chat.placeholder", "messages": [], "showSender": true, "pinnable": true },
+   "entity": { "id": "x", "rect": { "x": 0, "y": 0, "w": 360, "h": 600 }, "live": true, "records": [
+    { "id": "m1", "side": "agent", "text": "Hi", "sender": "Sam", "avatar": "https://orb.test/sam.png", "at": "09:00", "replyCount": 2, "repliers": ["Lee", "Kim"], "pinned": true, "linkLabel": "Task 7", "linkHref": "/tasks/7", "attachmentName": "plan.pdf", "reactionSummary": "👍 1" }
+   ] },
+   "steps": [
+    { "from": "ready", "event": "CHAT_PAINT", "payload": { "n": 1 },
+     "expect": { "emitCounts": { "RASM_PAINT": 1 } } }
+   ]
   }
  ]
 }

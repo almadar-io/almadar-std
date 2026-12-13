@@ -1,12 +1,12 @@
 {
  "atom": "../ui/core/atoms/std-quick-search.lolo",
- "trait": "QuickSearch",
+ "trait": "QuickSearchModel",
  "cases": [
   {
    "id": "mounting-asks-the-app-for-nothing",
    "steps": [
     {
-     "trait": "QuickSearch",
+     "trait": "QuickSearchModel",
      "from": "idle",
      "event": "INIT",
      "entity": {
@@ -30,7 +30,7 @@
    "id": "the-first-typed-text-asks-the-app-for-its-records-once",
    "steps": [
     {
-     "trait": "QuickSearch",
+     "trait": "QuickSearchModel",
      "from": "idle",
      "event": "QUICK_SEARCH_TYPED",
      "entity": {
@@ -61,7 +61,7 @@
    "id": "control-later-typing-does-not-ask-again",
    "steps": [
     {
-     "trait": "QuickSearch",
+     "trait": "QuickSearchModel",
      "from": "idle",
      "event": "QUICK_SEARCH_TYPED",
      "entity": {
@@ -91,7 +91,7 @@
    "id": "control-clearing-the-box-before-asking-asks-for-nothing",
    "steps": [
     {
-     "trait": "QuickSearch",
+     "trait": "QuickSearchModel",
      "from": "idle",
      "event": "QUICK_SEARCH_TYPED",
      "entity": {
@@ -120,7 +120,7 @@
    "id": "a-new-mount-asks-again-on-its-first-typed-text",
    "steps": [
     {
-     "trait": "QuickSearch",
+     "trait": "QuickSearchModel",
      "from": "idle",
      "event": "INIT",
      "entity": {
@@ -146,7 +146,7 @@
    "id": "rows-of-one-kind-are-held-with-their-address-and-kind",
    "steps": [
     {
-     "trait": "QuickSearch",
+     "trait": "QuickSearchModel",
      "from": "idle",
      "event": "QUICK_SEARCH_ROWS",
      "entity": {
@@ -188,7 +188,7 @@
    "id": "rows-of-a-second-kind-merge-with-the-first",
    "steps": [
     {
-     "trait": "QuickSearch",
+     "trait": "QuickSearchModel",
      "from": "idle",
      "event": "QUICK_SEARCH_ROWS",
      "entity": {
@@ -250,7 +250,7 @@
    },
    "steps": [
     {
-     "trait": "QuickSearch",
+     "trait": "QuickSearchModel",
      "from": "idle",
      "event": "QUICK_SEARCH_PAINT",
      "entity": {
@@ -286,39 +286,36 @@
      "payload": {},
      "expect": {
       "fired": true,
-      "rendered": [
+      "exactEmits": [
        {
-        "slot": "main",
-        "props": {
-         "suggestions": [
-          {
-           "value": "/search/acm",
-           "label": "See all results for “acm”",
-           "badge": "Search",
-           "badgeVariant": "neutral"
-          },
-          {
-           "value": "/clients/c1",
-           "label": "Acme",
-           "badge": "Client",
-           "badgeVariant": "neutral",
-           "description": ""
-          },
-          {
-           "value": "/projects/p1",
-           "label": "Acme site",
-           "badge": "Project",
-           "badgeVariant": "neutral",
-           "description": ""
-          }
-         ]
+        "event": "QUICK_SEARCH_SCENE",
+        "payload": {
+         "scene": {
+          "enabled": true,
+          "query": "acm",
+          "resultsValue": "/search/acm",
+          "suggestions": [
+           {
+            "value": "/clients/c1",
+            "label": "Acme",
+            "kind": "clients",
+            "badge": "Client",
+            "badgeVariant": "neutral",
+            "description": ""
+           },
+           {
+            "value": "/projects/p1",
+            "label": "Acme site",
+            "kind": "projects",
+            "badge": "Project",
+            "badgeVariant": "neutral",
+            "description": ""
+           }
+          ]
+         }
         }
        }
       ]
-     },
-     "options": {
-      "render": true,
-      "renderProps": true
      }
     }
    ]
@@ -327,7 +324,7 @@
    "id": "picking-a-record-navigates-to-it",
    "steps": [
     {
-     "trait": "QuickSearch",
+     "trait": "QuickSearchModel",
      "from": "idle",
      "event": "QUICK_SEARCH_PICKED",
      "entity": {
@@ -353,7 +350,7 @@
    "id": "picking-the-results-suggestion-navigates-to-the-results-page",
    "steps": [
     {
-     "trait": "QuickSearch",
+     "trait": "QuickSearchModel",
      "from": "idle",
      "event": "QUICK_SEARCH_PICKED",
      "entity": {
@@ -379,7 +376,7 @@
    "id": "control-a-typed-event-never-navigates",
    "steps": [
     {
-     "trait": "QuickSearch",
+     "trait": "QuickSearchModel",
      "from": "idle",
      "event": "QUICK_SEARCH_TYPED",
      "entity": {
@@ -401,6 +398,17 @@
        {
         "event": "QUICK_SEARCH_PAINT",
         "payload": {}
+       },
+       {
+        "event": "QUICK_SEARCH_SCENE",
+        "payload": {
+         "scene": {
+          "enabled": true,
+          "query": "acme",
+          "resultsValue": "/search/acme",
+          "suggestions": []
+         }
+        }
        }
       ]
      }
@@ -411,7 +419,7 @@
    "id": "control-an-empty-query-suggests-nothing",
    "steps": [
     {
-     "trait": "QuickSearch",
+     "trait": "QuickSearchModel",
      "from": "idle",
      "event": "QUICK_SEARCH_PAINT",
      "entity": {
@@ -431,18 +439,19 @@
      "payload": {},
      "expect": {
       "fired": true,
-      "rendered": [
+      "exactEmits": [
        {
-        "slot": "main",
-        "props": {
-         "suggestions": []
+        "event": "QUICK_SEARCH_SCENE",
+        "payload": {
+         "scene": {
+          "enabled": true,
+          "query": "  ",
+          "resultsValue": "/search/",
+          "suggestions": []
+         }
         }
        }
       ]
-     },
-     "options": {
-      "render": true,
-      "renderProps": true
      }
     }
    ]
@@ -451,7 +460,7 @@
    "id": "control-an-empty-pick-does-not-navigate",
    "steps": [
     {
-     "trait": "QuickSearch",
+     "trait": "QuickSearchModel",
      "from": "idle",
      "event": "QUICK_SEARCH_PICKED",
      "entity": {
@@ -474,7 +483,7 @@
    },
    "steps": [
     {
-     "trait": "QuickSearch",
+     "trait": "QuickSearchModel",
      "from": "idle",
      "event": "INIT",
      "entity": {
@@ -497,7 +506,7 @@
    },
    "steps": [
     {
-     "trait": "QuickSearch",
+     "trait": "QuickSearchModel",
      "from": "idle",
      "event": "QUICK_SEARCH_SUBMITTED",
      "entity": {
@@ -525,7 +534,7 @@
    },
    "steps": [
     {
-     "trait": "QuickSearch",
+     "trait": "QuickSearchModel",
      "from": "idle",
      "event": "QUICK_SEARCH_SUBMITTED",
      "entity": {
@@ -544,7 +553,7 @@
    "id": "a-row-detail-is-the-second-line-under-its-label",
    "steps": [
     {
-     "trait": "QuickSearch",
+     "trait": "QuickSearchModel",
      "from": "idle",
      "event": "QUICK_SEARCH_ROWS",
      "entity": {
@@ -587,14 +596,11 @@
   {
    "id": "a-kind-named-in-kind-labels-shows-that-tag-and-its-detail-line",
    "config": {
-    "resultsPath": "/search",
-    "kindLabels": {
-     "concepts": "Pojem"
-    }
+    "resultsPath": "/search"
    },
    "steps": [
     {
-     "trait": "QuickSearch",
+     "trait": "QuickSearchModel",
      "from": "idle",
      "event": "QUICK_SEARCH_PAINT",
      "entity": {
@@ -622,21 +628,36 @@
      "payload": {},
      "expect": {
       "fired": true,
-      "rendered": [
+      "exactEmits": [
        {
-        "slot": "main",
-        "props": {
-         "suggestions.1.badge": "Pojem",
-         "suggestions.1.badgeVariant": "primary",
-         "suggestions.1.description": "Compiler Design",
-         "suggestions.2.badge": "Path"
+        "event": "QUICK_SEARCH_SCENE",
+        "payload": {
+         "scene": {
+          "enabled": true,
+          "query": "lex",
+          "resultsValue": "/search/lex",
+          "suggestions": [
+           {
+            "value": "/paths/g1/concepts/TGV4aW5n",
+            "label": "Lexing",
+            "kind": "concepts",
+            "badge": "Concept",
+            "badgeVariant": "primary",
+            "description": "Compiler Design"
+           },
+           {
+            "value": "/paths/g2",
+            "label": "Lexers in Rust",
+            "kind": "paths",
+            "badge": "Path",
+            "badgeVariant": "neutral",
+            "description": ""
+           }
+          ]
+         }
         }
        }
       ]
-     },
-     "options": {
-      "render": true,
-      "renderProps": true
      }
     }
    ]
@@ -648,7 +669,7 @@
    },
    "steps": [
     {
-     "trait": "QuickSearch",
+     "trait": "QuickSearchModel",
      "from": "idle",
      "event": "QUICK_SEARCH_TYPED",
      "entity": {
@@ -689,7 +710,7 @@
    },
    "steps": [
     {
-     "trait": "QuickSearch",
+     "trait": "QuickSearchModel",
      "from": "idle",
      "event": "QUICK_SEARCH_TYPED",
      "entity": {
@@ -734,7 +755,7 @@
    },
    "steps": [
     {
-     "trait": "QuickSearch",
+     "trait": "QuickSearchModel",
      "from": "idle",
      "event": "QUICK_SEARCH_ROWS",
      "entity": {
@@ -783,7 +804,7 @@
    },
    "steps": [
     {
-     "trait": "QuickSearch",
+     "trait": "QuickSearchModel",
      "from": "idle",
      "event": "QUICK_SEARCH_ROWS",
      "entity": {
@@ -820,7 +841,7 @@
    "id": "control-load-once-asks-with-an-empty-search-term",
    "steps": [
     {
-     "trait": "QuickSearch",
+     "trait": "QuickSearchModel",
      "from": "idle",
      "event": "QUICK_SEARCH_TYPED",
      "entity": {

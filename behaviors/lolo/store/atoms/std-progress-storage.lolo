@@ -1,6 +1,6 @@
 app std-progress-storage [
-  version: "1.0.0",
-  description: "std-progress-storage — saves a progress object through object storage. Renders its form slot (formTrait); UPLOAD emits STORAGE_UPLOAD with the configured bucket, access level and size limit, and the storage answer (PROGRESS_STORED, PROGRESS_STORE_FAILED) is reported as a toast. Rebind linkedEntity and restate the storage client's STORAGE_UPLOADED and STORAGE_FAILED routes."
+  version: "1.1.0",
+  description: "std-progress-storage — saves a progress object through object storage, split into a model and a view. ProgressStorageModel handles UPLOAD (a toast, then STORAGE_UPLOAD with the configured bucket, access level and size limit) and reports the storage answer (PROGRESS_STORED, PROGRESS_STORE_FAILED) as a toast. ProgressStorage renders the form slot (formTrait) only; it draws nothing that depends on the model, so it takes no scene. Rebind linkedEntity and restate the storage client's STORAGE_UPLOADED and STORAGE_FAILED routes on the model."
 ]
 ;; @capabilities "save progress to object storage, upload progress object, progress backup, storage upload toast"
 uses Spec from "almadar-std/progress-storage"
@@ -10,14 +10,12 @@ orbital ProgressStorageOrbital {
     id : string!
   }
 
-  trait ProgressStorage -> @rebindable ProgressTarget [client] {
+  trait ProgressStorageModel -> @rebindable ProgressTarget {
+    @description "The progress upload mechanism with no drawing: UPLOAD asks object storage to store the progress object, and the storage answer is reported as a toast."
     initial: ready
 
     state ready {
       INIT -> ready
-        (render-ui main <Stack direction={vertical} gap={md}>
-          {@config.formTrait}
-        </Stack>)
       UPLOAD -> ready
         (notify info "Running Object Storage operation...")
         (emit STORAGE_UPLOAD { bucket: @config.bucket, acl: @config.acl, maxSize: @config.maxSize })
@@ -52,10 +50,6 @@ orbital ProgressStorageOrbital {
     }
 
     config {
-      formTrait : trait?
-        @label "Form trait"
-        @description "Trait rendered as the upload form"
-        @tier "presentation"
       bucket : string?
         @label "Bucket"
         @description "Target bucket for the progress object."
@@ -71,5 +65,24 @@ orbital ProgressStorageOrbital {
     }
   }
 
-  page "/progress-storage" as ProgressStoragePage -> ProgressStorage
+  trait ProgressStorage -> ProgressTarget [client] {
+    @description "The web view of std-progress-storage: renders the form trait slot. It draws nothing that depends on ProgressStorageModel, so it listens to no scene."
+    initial: ready
+
+    state ready {
+      INIT -> ready
+        (render-ui main <Stack direction={vertical} gap={md}>
+          {@config.formTrait}
+        </Stack>)
+    }
+
+    config {
+      formTrait : trait?
+        @label "Form trait"
+        @description "Trait rendered as the upload form"
+        @tier "presentation"
+    }
+  }
+
+  page "/progress-storage" as ProgressStoragePage -> ProgressStorageModel, ProgressStorage
 }

@@ -1,0 +1,40 @@
+app browse-rasm-persistent [
+  version: "1.0.0",
+  description: "std-browse's Rasm view bound to a persistent list entity"
+]
+uses Browse from "std/behaviors/std-browse"
+
+orbital TicketOrbital {
+  entity Ticket [persistent: tickets] {
+    @create none "a test fixture with no sign-in"
+    @read none "a test fixture with no sign-in"
+    id : string!
+    subject : string!
+    body : string
+  }
+  trait TicketListModel = Browse.traits.BrowseItemModel -> Ticket {
+    config {
+      searchField: subject
+    }
+
+    listens {
+      TicketListRasm.REFETCH_QUERY_PRESSED -> REFETCH_QUERY
+      TicketListRasm.REFETCH_PAGE_PRESSED -> REFETCH_PAGE
+    }
+  }
+
+  trait TicketListRasm = Browse.traits.BrowseItemRasm {
+    config {
+      rowEntity: Ticket
+      listId: "ticketList"
+      stateId: "ticketState"
+      titleField: subject
+    }
+
+    listens {
+      TicketListModel.BROWSE_SCENE -> BROWSE_SCENE
+    }
+  }
+
+  page "/tickets" as TicketsPage -> TicketListModel, TicketListRasm
+}

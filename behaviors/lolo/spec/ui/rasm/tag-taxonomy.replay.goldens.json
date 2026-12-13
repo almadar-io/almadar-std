@@ -1,0 +1,146 @@
+{
+ "atom": "../ui/core/atoms/std-tag-taxonomy.lolo",
+ "trait": "TagBrowseRasm",
+ "cases": [
+  {
+   "id": "a browsing scene fills the level list and disables back at the root",
+   "config": { "levelListId": "tagLevel", "backId": "tagBack" },
+   "entity": { "id": "r" },
+   "steps": [
+    {
+     "from": "shown",
+     "event": "TAG_BROWSE_SCENE",
+     "payload": { "scene": { "phase": "browsing", "rows": [{ "id": "t1", "name": "News" }], "levelId": "", "drilled": false, "page": 1, "totalCount": 1, "pageCount": 1, "canCreate": true, "creating": false, "error": "" } },
+     "expect": {
+      "fired": true,
+      "emits": [
+       { "event": "RASM_LIST_ROWS", "payload": { "id": "tagLevel", "rows": [{ "id": "t1", "title": "News", "subtitle": "", "mark": "", "trailing": "0", "selected": false }] } },
+       { "event": "RASM_PRESS_SET", "payload": { "id": "tagBack", "disabled": true } }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: a drilled scene enables the back pressable",
+   "config": { "backId": "tagBack" },
+   "entity": { "id": "r" },
+   "steps": [
+    {
+     "from": "shown",
+     "event": "TAG_BROWSE_SCENE",
+     "payload": { "scene": { "phase": "browsing", "rows": [], "levelId": "t1", "drilled": true, "page": 1, "totalCount": 0, "pageCount": 1, "canCreate": false, "creating": false, "error": "" } },
+     "expect": {
+      "fired": true,
+      "emits": [{ "event": "RASM_PRESS_SET", "payload": { "id": "tagBack", "disabled": false } }]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a creating scene opens the dialog and clears the name field",
+   "config": { "dialogId": "tagDialog", "nameFieldId": "tagName" },
+   "entity": { "id": "r" },
+   "steps": [
+    {
+     "from": "shown",
+     "event": "TAG_BROWSE_SCENE",
+     "payload": { "scene": { "phase": "creating", "rows": [], "levelId": "", "drilled": false, "page": 1, "totalCount": 0, "pageCount": 1, "canCreate": true, "creating": true, "error": "" } },
+     "expect": {
+      "fired": true,
+      "emits": [
+       { "event": "RASM_TEXTFIELD_SET", "payload": { "id": "tagName", "text": "" } },
+       { "event": "RASM_OVERLAY_OPEN", "payload": { "id": "tagDialog" } }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: a browsing scene never opens the dialog",
+   "entity": { "id": "r" },
+   "steps": [
+    {
+     "from": "shown",
+     "event": "TAG_BROWSE_SCENE",
+     "payload": { "scene": { "phase": "browsing", "rows": [], "levelId": "", "drilled": false, "page": 1, "totalCount": 0, "pageCount": 1, "canCreate": false, "creating": false, "error": "" } },
+     "expect": { "fired": true, "neverEmits": ["RASM_OVERLAY_OPEN", "RASM_TEXTFIELD_SET"] }
+    }
+   ]
+  },
+  {
+   "id": "a row press is handed to the model as TAG_OPEN_PRESSED",
+   "entity": { "id": "r" },
+   "steps": [
+    {
+     "from": "shown",
+     "event": "TAG_LEVEL_ROW_PRESSED",
+     "payload": { "index": 0, "id": "t1" },
+     "expect": { "fired": true, "exactEmits": [{ "event": "TAG_OPEN_PRESSED", "payload": { "tagId": "t1" } }] }
+    }
+   ]
+  },
+  {
+   "id": "control: the back press is handed over as SHOW_ROOT_PRESSED only",
+   "entity": { "id": "r" },
+   "steps": [
+    {
+     "from": "shown",
+     "event": "TAG_BACK_PRESSED",
+     "payload": {},
+     "expect": { "fired": true, "exactEmits": [{ "event": "SHOW_ROOT_PRESSED", "payload": {} }] }
+    }
+   ]
+  },
+  {
+   "id": "the typed name and open level travel with the commit",
+   "entity": { "id": "r", "draft": "Sports", "scene": { "phase": "creating", "rows": [], "levelId": "t1", "drilled": true, "page": 1, "totalCount": 0, "pageCount": 1, "canCreate": true, "creating": true, "error": "" } },
+   "steps": [
+    {
+     "from": "shown",
+     "event": "TAG_COMMIT_PRESSED",
+     "payload": {},
+     "expect": { "fired": true, "exactEmits": [{ "event": "COMMIT_PRESSED", "payload": { "data": { "name": "Sports", "parentId": "t1" } } }] }
+    }
+   ]
+  },
+  {
+   "id": "control: cancel is handed over as CANCEL_PRESSED and never commits",
+   "entity": { "id": "r" },
+   "steps": [
+    {
+     "from": "shown",
+     "event": "TAG_CANCEL_PRESSED",
+     "payload": {},
+     "expect": { "fired": true, "neverEmits": ["COMMIT_PRESSED"], "exactEmits": [{ "event": "CANCEL_PRESSED", "payload": {} }] }
+    }
+   ]
+  },
+  {
+   "id": "dismissing the create dialog closes the create flow",
+   "config": { "dialogId": "tagDialog" },
+   "entity": { "id": "r" },
+   "steps": [
+    {
+     "from": "shown",
+     "event": "RASM_OVERLAY_DISMISSED",
+     "payload": { "id": "tagDialog", "reason": "scrim" },
+     "expect": { "fired": true, "exactEmits": [{ "event": "CLOSE_PRESSED", "payload": {} }] }
+    }
+   ]
+  },
+  {
+   "id": "control: another overlay's dismissal is ignored",
+   "config": { "dialogId": "tagDialog" },
+   "entity": { "id": "r" },
+   "steps": [
+    {
+     "from": "shown",
+     "event": "RASM_OVERLAY_DISMISSED",
+     "payload": { "id": "other", "reason": "escape" },
+     "expect": { "neverEmits": ["CLOSE_PRESSED"] }
+    }
+   ]
+  }
+ ]
+}

@@ -25,7 +25,7 @@ orbital LearnTransportOrbital {
         (set @entity.running @config.autoRun)
         (set @entity.steps 0)
         (set @entity.elapsedMs 0)
-        (render-ui main { type: animated-reveal, trigger: scroll, animation: none, revealEvent: (if (and @config.runWhenVisible (not @entity.running)) TOGGLE_RUN ""), children: [{
+        (when @config.chrome (render-ui main { type: animated-reveal, trigger: scroll, animation: none, revealEvent: (if (and @config.runWhenVisible (not @entity.running)) TOGGLE_RUN ""), children: [{
           type: box
           padding: md
           children: [
@@ -51,7 +51,7 @@ orbital LearnTransportOrbital {
                   ] }
               ] }
           ]
-        }] })
+        }] }))
         (emit LEARN_UPDATED { running: @entity.running, steps: @entity.steps })
 
       MODE_SELECTED -> idle when (== ?mode @config.matchMode)
@@ -60,7 +60,7 @@ orbital LearnTransportOrbital {
         (set @entity.running @config.autoRun)
         (set @entity.steps 0)
         (set @entity.elapsedMs 0)
-        (render-ui main { type: animated-reveal, trigger: scroll, animation: none, revealEvent: (if (and @config.runWhenVisible (not @entity.running)) TOGGLE_RUN ""), children: [{
+        (when @config.chrome (render-ui main { type: animated-reveal, trigger: scroll, animation: none, revealEvent: (if (and @config.runWhenVisible (not @entity.running)) TOGGLE_RUN ""), children: [{
           type: box
           padding: md
           children: [
@@ -86,17 +86,17 @@ orbital LearnTransportOrbital {
                   ] }
               ] }
           ]
-        }] })
+        }] }))
         (emit LEARN_UPDATED { running: @entity.running, steps: @entity.steps })
 
       MODE_SELECTED -> idle when (and (not (== @config.matchMode "")) (not (== ?mode @config.matchMode)))
         (set @entity.active false)
         (set @entity.running false)
-        (render-ui main null)
+        (when @config.chrome (render-ui main null))
 
       STEP -> idle when (and (== @entity.active true) (not (== @entity.done true)))
         (set @entity.steps (+ @entity.steps 1))
-        (render-ui main { type: animated-reveal, trigger: scroll, animation: none, revealEvent: (if (and @config.runWhenVisible (not @entity.running)) TOGGLE_RUN ""), children: [{
+        (when @config.chrome (render-ui main { type: animated-reveal, trigger: scroll, animation: none, revealEvent: (if (and @config.runWhenVisible (not @entity.running)) TOGGLE_RUN ""), children: [{
           type: box
           padding: md
           children: [
@@ -122,12 +122,12 @@ orbital LearnTransportOrbital {
                   ] }
               ] }
           ]
-        }] })
+        }] }))
         (emit LEARN_STEP { steps: @entity.steps })
 
       TOGGLE_RUN -> idle when (== @entity.active true)
         (set @entity.running (not @entity.running))
-        (render-ui main { type: animated-reveal, trigger: scroll, animation: none, revealEvent: (if (and @config.runWhenVisible (not @entity.running)) TOGGLE_RUN ""), children: [{
+        (when @config.chrome (render-ui main { type: animated-reveal, trigger: scroll, animation: none, revealEvent: (if (and @config.runWhenVisible (not @entity.running)) TOGGLE_RUN ""), children: [{
           type: box
           padding: md
           children: [
@@ -153,14 +153,14 @@ orbital LearnTransportOrbital {
                   ] }
               ] }
           ]
-        }] })
+        }] }))
         (emit LEARN_UPDATED { running: @entity.running, steps: @entity.steps })
 
       RESET -> idle when (== @entity.active true)
         (set @entity.running @config.autoRun)
         (set @entity.steps 0)
         (set @entity.elapsedMs 0)
-        (render-ui main { type: animated-reveal, trigger: scroll, animation: none, revealEvent: (if (and @config.runWhenVisible (not @entity.running)) TOGGLE_RUN ""), children: [{
+        (when @config.chrome (render-ui main { type: animated-reveal, trigger: scroll, animation: none, revealEvent: (if (and @config.runWhenVisible (not @entity.running)) TOGGLE_RUN ""), children: [{
           type: box
           padding: md
           children: [
@@ -186,12 +186,12 @@ orbital LearnTransportOrbital {
                   ] }
               ] }
           ]
-        }] })
+        }] }))
         (emit LEARN_RESET { })
 
       SPEED_SET -> idle when (and (== @entity.active true) (!= ?speed null))
         (set @entity.speed ?speed)
-        (render-ui main { type: animated-reveal, trigger: scroll, animation: none, revealEvent: (if (and @config.runWhenVisible (not @entity.running)) TOGGLE_RUN ""), children: [{
+        (when @config.chrome (render-ui main { type: animated-reveal, trigger: scroll, animation: none, revealEvent: (if (and @config.runWhenVisible (not @entity.running)) TOGGLE_RUN ""), children: [{
           type: box
           padding: md
           children: [
@@ -217,7 +217,7 @@ orbital LearnTransportOrbital {
                   ] }
               ] }
           ]
-        }] })
+        }] }))
     }
 
     ticks {
@@ -334,6 +334,10 @@ orbital LearnTransportOrbital {
       ofWord : string = "of"
         @label "Of word"
         @description "Text of the word between the step and the total; set it per language"
+        @tier "presentation"
+      chrome : boolean = true
+        @label "Chrome"
+        @description "When true the atom draws its own title, transport buttons and status in main; false keeps only the step clock, for a page that draws its own controls (a Rasm page) and sends its events."
         @tier "presentation"
       speedLabel : string = "Speed"
         @label "Speed label"

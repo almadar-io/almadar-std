@@ -1,0 +1,148 @@
+{
+  "atom": "../ui/core/atoms/std-tag-strip.lolo",
+  "trait": "TagStripModel",
+  "cases": [
+    {
+      "id": "the loaded store splits into attached and available tags in a ready scene",
+      "steps": [
+        {
+          "from": "loading",
+          "event": "TagStripOptions",
+          "entity": { "id": "t", "docId": "d1", "docTagIds": ["a"] },
+          "payload": { "data": [{ "id": "a", "name": "A" }, { "id": "b", "name": "B" }], "totalCount": 2 },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [{ "event": "TAG_STRIP_SCENE", "payload": { "scene": { "phase": "ready", "readOnly": false, "attached": [{ "id": "a", "name": "A" }], "available": [{ "id": "b", "name": "B" }], "error": "" } } }]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-a store over the cap fails and announces an error scene, never a ready one",
+      "steps": [
+        {
+          "from": "loading",
+          "event": "TagStripOptions",
+          "entity": { "id": "t", "docId": "d1", "docTagIds": [] },
+          "payload": { "data": [{ "id": "a", "name": "A" }], "totalCount": 3 },
+          "expect": {
+            "fired": true,
+            "state": "loading",
+            "emits": [
+              { "event": "TagStripLoadFailed", "payload": { "code": "TAG_STORE_OVER_CAP" } },
+              { "event": "TAG_STRIP_SCENE", "payload": { "scene": { "phase": "error", "readOnly": false, "attached": [], "available": [], "error": "StripTag has 3 tags, over the maxRows cap of 500" } } }
+            ],
+            "neverEmits": ["TAGS_CHANGED"]
+          }
+        }
+      ]
+    },
+    {
+      "id": "adding a tag announces a busy scene",
+      "steps": [
+        {
+          "from": "ready",
+          "event": "ADD_TAG",
+          "entity": { "id": "t", "docId": "d1", "docTagIds": ["a"] },
+          "payload": { "tag": "B" },
+          "expect": {
+            "fired": true,
+            "state": "adding",
+            "entity": { "pendingTagName": "B" },
+            "emits": [{ "event": "TAG_STRIP_SCENE", "payload": { "scene": { "phase": "busy", "readOnly": false, "attached": [], "available": [], "error": "" } } }]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a typed name that matches an existing tag attaches its id",
+      "steps": [
+        {
+          "from": "adding",
+          "event": "TagStripAddOptions",
+          "entity": { "id": "t", "docId": "d1", "docTagIds": ["a"], "pendingTagName": "B" },
+          "payload": { "data": [{ "id": "a", "name": "A" }, { "id": "b", "name": "B" }], "totalCount": 2 },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [{ "event": "TAGS_CHANGED", "payload": { "id": "d1", "tagIds": ["a", "b"] } }]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-an unknown typed name is created and attaches the new tag, not an existing one",
+      "steps": [
+        {
+          "from": "adding",
+          "event": "TagStripAddOptions",
+          "entity": { "id": "t", "docId": "d1", "docTagIds": ["a"], "pendingTagName": "Z" },
+          "payload": { "data": [{ "id": "a", "name": "A" }, { "id": "b", "name": "B" }], "totalCount": 2 },
+          "expect": { "fired": true, "state": "creating", "emits": [{ "event": "TAGS_CHANGED", "payload": { "id": "d1", "tagIds": ["a", "StripTag-1"] } }] }
+        }
+      ]
+    },
+    {
+      "id": "removing a chip announces a busy scene",
+      "steps": [
+        {
+          "from": "ready",
+          "event": "REMOVE_TAG",
+          "entity": { "id": "t", "docId": "d1", "docTagIds": ["a", "b"] },
+          "payload": { "tag": "B", "index": 1, "value": ["A"] },
+          "expect": {
+            "fired": true,
+            "state": "removing",
+            "entity": { "pendingNames": ["A"] },
+            "emits": [{ "event": "TAG_STRIP_SCENE", "payload": { "scene": { "phase": "busy", "readOnly": false, "attached": [], "available": [], "error": "" } } }]
+          }
+        }
+      ]
+    },
+    {
+      "id": "the names that remain resolve to the ids of TAGS_CHANGED",
+      "steps": [
+        {
+          "from": "removing",
+          "event": "TagStripRemoveOptions",
+          "entity": { "id": "t", "docId": "d1", "docTagIds": ["a", "b"], "pendingNames": ["A"] },
+          "payload": { "data": [{ "id": "a", "name": "A" }, { "id": "b", "name": "B" }], "totalCount": 2 },
+          "expect": {
+            "fired": true,
+            "state": "ready",
+            "emits": [{ "event": "TAGS_CHANGED", "payload": { "id": "d1", "tagIds": ["a"] } }]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a failed load announces an error scene",
+      "steps": [
+        {
+          "from": "loading",
+          "event": "TagStripLoadFailed",
+          "entity": { "id": "t" },
+          "payload": { "error": "boom" },
+          "expect": {
+            "fired": true,
+            "state": "idle",
+            "emits": [{ "event": "TAG_STRIP_SCENE", "payload": { "scene": { "phase": "error", "readOnly": false, "attached": [], "available": [], "error": "boom" } } }]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-the ready load announces no error scene and no tag change",
+      "steps": [
+        {
+          "from": "loading",
+          "event": "TagStripOptions",
+          "entity": { "id": "t", "docId": "d1", "docTagIds": [] },
+          "payload": { "data": [], "totalCount": 0 },
+          "expect": { "fired": true, "state": "ready", "neverEmits": ["TAGS_CHANGED", "TagStripLoadFailed"] }
+        }
+      ]
+    }
+  ]
+}

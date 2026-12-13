@@ -161,7 +161,7 @@
             "state": "open",
             "emits": [
               {
-                "event": "MEMBER_REMOVE_REQUESTED",
+                "event": "MEMBER_REMOVE_PRESSED",
                 "payload": {
                   "id": "design:u3",
                   "channel": "design",
@@ -202,7 +202,7 @@
           "expect": {
             "state": "closed",
             "neverEmits": [
-              "MEMBER_REMOVE_REQUESTED"
+              "MEMBER_REMOVE_PRESSED"
             ]
           }
         }
@@ -235,7 +235,7 @@
       "steps": [
         {
           "from": "open",
-          "event": "PanelMembersLoaded",
+          "event": "MEMBERS_FED",
           "identity": {
             "id": "u1",
             "name": "Ana",
@@ -243,7 +243,7 @@
             "role": "member"
           },
           "payload": {
-            "data": [
+            "rows": [
               {
                 "id": "design:u1",
                 "member": "u1",
@@ -305,7 +305,7 @@
       "steps": [
         {
           "from": "open",
-          "event": "PanelMembersLoaded",
+          "event": "MEMBERS_FED",
           "identity": {
             "id": "u1",
             "name": "Ana",
@@ -313,7 +313,7 @@
             "role": "member"
           },
           "payload": {
-            "data": [
+            "rows": [
               {
                 "id": "design:u1",
                 "member": "u1",
@@ -344,6 +344,168 @@
             "render": true,
             "renderProps": true
           }
+        }
+      ]
+    },
+    {
+      "id": "the-data-trait-reads-the-members-when-asked",
+      "entity": {
+        "id": "x"
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "MEMBERS_REQUESTED",
+          "payload": {
+            "channel": "design"
+          },
+          "expect": {
+            "state": "idle",
+            "effects": [
+              {
+                "type": "fetch",
+                "arg0": "WorkspaceMembership"
+              }
+            ]
+          },
+          "trait": "MembersPanelData"
+        }
+      ]
+    },
+    {
+      "id": "the-loaded-members-are-announced-as-MEMBERS_FED",
+      "entity": {
+        "id": "x"
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "PanelMembersLoaded",
+          "payload": {
+            "data": [
+              {
+                "id": "design:u3",
+                "member": "u3"
+              }
+            ]
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "MEMBERS_FED",
+                "payload": {
+                  "rows": [
+                    {
+                      "id": "design:u3",
+                      "member": "u3"
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          "trait": "MembersPanelData"
+        }
+      ]
+    },
+    {
+      "id": "a-remove-press-announces-MEMBER_REMOVE_REQUESTED",
+      "entity": {
+        "id": "x"
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "MEMBER_REMOVE_PRESSED",
+          "payload": {
+            "id": "design:u3",
+            "channel": "design",
+            "member": "u3"
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "MEMBER_REMOVE_REQUESTED",
+                "payload": {
+                  "id": "design:u3",
+                  "channel": "design",
+                  "member": "u3"
+                }
+              }
+            ]
+          },
+          "trait": "MembersPanelData"
+        }
+      ]
+    },
+    {
+      "id": "control-a-members-request-announces-no-removal",
+      "entity": {
+        "id": "x"
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "MEMBERS_REQUESTED",
+          "payload": {
+            "channel": "design"
+          },
+          "expect": {
+            "state": "idle",
+            "neverEmits": [
+              "MEMBER_REMOVE_REQUESTED"
+            ]
+          },
+          "trait": "MembersPanelData"
+        }
+      ]
+    },
+    {
+      "id": "a-refresh-asks-for-the-open-channel-s-members",
+      "entity": {
+        "id": "x",
+        "panelChannel": "design"
+      },
+      "steps": [
+        {
+          "from": "open",
+          "event": "REFRESH",
+          "payload": {
+            "channel": "design"
+          },
+          "expect": {
+            "state": "open",
+            "effects": [
+              {
+                "type": "emit",
+                "arg0": "MEMBERS_REQUESTED"
+              }
+            ]
+          },
+          "trait": "MembersPanel"
+        }
+      ]
+    },
+    {
+      "id": "control-a-refresh-for-another-channel-asks-for-nothing",
+      "entity": {
+        "id": "x",
+        "panelChannel": "design"
+      },
+      "steps": [
+        {
+          "from": "open",
+          "event": "REFRESH",
+          "payload": {
+            "channel": "other"
+          },
+          "expect": {
+            "state": "open",
+            "effects": []
+          },
+          "trait": "MembersPanel"
         }
       ]
     }

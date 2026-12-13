@@ -1,0 +1,183 @@
+{
+  "atom": "../ui/rasm/atoms/std-rasm-fields.lolo",
+  "trait": "RasmFields",
+  "cases": [
+    {
+      "id": "a-placed-fields-list-paints",
+      "config": { "id": "f" },
+      "entity": { "id": "x" },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "RASM_PLACE",
+          "payload": { "placed": [{ "id": "f", "rect": { "x": 0, "y": 0, "w": 600, "h": 200 } }] },
+          "expect": { "state": "ready", "emitCounts": { "FIELDS_PAINT": 1 } }
+        }
+      ]
+    },
+    {
+      "id": "a-paint-emits-the-rows-and-the-extent",
+      "config": { "id": "f" },
+      "entity": {
+        "id": "x",
+        "rect": { "x": 0, "y": 0, "w": 600, "h": 200 },
+        "fields": [
+          { "id": "a", "label": "Name", "value": "Ada", "tone": "", "section": "", "link": false },
+          { "id": "b", "label": "Status", "value": "Open", "tone": "ok", "section": "", "link": false }
+        ]
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "FIELDS_PAINT",
+          "payload": { "n": 1 },
+          "expect": {
+            "state": "ready",
+            "emitCounts": { "RASM_PAINT": 1, "RASM_EXTENT": 1 },
+            "emits": [{ "event": "RASM_EXTENT", "payload": { "n": 1, "id": "f", "w": 600, "h": 120 } }]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-set-for-its-id-paints",
+      "config": { "id": "f" },
+      "entity": { "id": "x", "rect": { "x": 0, "y": 0, "w": 600, "h": 200 } },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "RASM_FIELDS_SET",
+          "payload": {
+            "id": "f",
+            "fields": [{ "id": "a", "label": "Name", "value": "Ada", "tone": "", "section": "", "link": false }]
+          },
+          "expect": { "state": "ready", "emitCounts": { "FIELDS_PAINT": 1 } }
+        }
+      ]
+    },
+    {
+      "id": "control-set-for-another-id-paints-nothing",
+      "config": { "id": "f" },
+      "entity": { "id": "x", "rect": { "x": 0, "y": 0, "w": 600, "h": 200 } },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "RASM_FIELDS_SET",
+          "payload": {
+            "id": "other",
+            "fields": [{ "id": "a", "label": "Name", "value": "Ada", "tone": "", "section": "", "link": false }]
+          },
+          "expect": { "state": "ready", "neverEmits": ["FIELDS_PAINT"] }
+        }
+      ]
+    },
+    {
+      "id": "a-link-row-release-emits-the-field-press",
+      "config": { "id": "f" },
+      "entity": {
+        "id": "x",
+        "rect": { "x": 0, "y": 0, "w": 600, "h": 200 },
+        "pressId": "f:row:1",
+        "fields": [
+          { "id": "a", "label": "Name", "value": "Ada", "tone": "", "section": "", "link": false },
+          { "id": "b", "label": "Site", "value": "example.org", "tone": "", "section": "", "link": true }
+        ]
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "RASM_POINTER",
+          "payload": { "kind": "up", "id": "f:row:1", "x": 10, "y": 60 },
+          "expect": {
+            "state": "ready",
+            "emitCounts": { "RASM_FIELDS_PRESS": 1 },
+            "emits": [{ "event": "RASM_FIELDS_PRESS", "payload": { "id": "b", "index": 1 } }]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-non-link-row-release-emits-nothing",
+      "config": { "id": "f" },
+      "entity": {
+        "id": "x",
+        "rect": { "x": 0, "y": 0, "w": 600, "h": 200 },
+        "pressId": "f:row:0",
+        "fields": [
+          { "id": "a", "label": "Name", "value": "Ada", "tone": "", "section": "", "link": false }
+        ]
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "RASM_POINTER",
+          "payload": { "kind": "up", "id": "f:row:0", "x": 10, "y": 20 },
+          "expect": { "state": "ready", "neverEmits": ["RASM_FIELDS_PRESS"] }
+        }
+      ]
+    },
+    {
+      "id": "a-two-column-layout-paints",
+      "config": { "id": "f", "columns": 2 },
+      "entity": {
+        "id": "x",
+        "rect": { "x": 0, "y": 0, "w": 600, "h": 200 },
+        "fields": [
+          { "id": "a", "label": "A", "value": "1", "tone": "", "section": "", "link": false },
+          { "id": "b", "label": "B", "value": "2", "tone": "", "section": "", "link": false },
+          { "id": "c", "label": "C", "value": "3", "tone": "", "section": "", "link": false }
+        ]
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "FIELDS_PAINT",
+          "payload": { "n": 1 },
+          "expect": {
+            "state": "ready",
+            "emitCounts": { "RASM_PAINT": 1, "RASM_EXTENT": 1 },
+            "emits": [{ "event": "RASM_EXTENT", "payload": { "n": 1, "id": "f", "w": 600, "h": 120 } }]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-rtl-fields-list-paints",
+      "config": { "id": "f" },
+      "entity": {
+        "id": "x",
+        "rect": { "x": 0, "y": 0, "w": 600, "h": 200 },
+        "dir": "rtl",
+        "fields": [
+          { "id": "a", "label": "Name", "value": "Ada", "tone": "", "section": "", "link": false },
+          { "id": "b", "label": "Site", "value": "example.org", "tone": "", "section": "", "link": true }
+        ]
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "FIELDS_PAINT",
+          "payload": { "n": 1 },
+          "expect": {
+            "state": "ready",
+            "emitCounts": { "RASM_PAINT": 1, "RASM_EXTENT": 1 },
+            "emits": [{ "event": "RASM_EXTENT", "payload": { "n": 1, "id": "f", "w": 600, "h": 120 } }]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-an-unplaced-fields-list-paints-nothing",
+      "config": { "id": "f" },
+      "entity": { "id": "x" },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "FIELDS_PAINT",
+          "payload": { "n": 1 },
+          "expect": { "state": "ready", "neverEmits": ["RASM_PAINT"] }
+        }
+      ]
+    }
+  ]
+}

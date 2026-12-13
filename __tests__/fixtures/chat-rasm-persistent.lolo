@@ -1,0 +1,41 @@
+app chat-rasm-persistent [
+  version: "1.0.0",
+  description: "std-chat-workspace's Rasm browse panel bound to a persistent channel entity"
+]
+uses Workspace from "std/behaviors/std-chat-workspace"
+
+orbital ChannelOrbital {
+  entity Channel [persistent: channels] {
+    @create none "a test fixture with no sign-in"
+    @read none "a test fixture with no sign-in"
+    id : string!
+    name : string!
+    description : string
+    isPrivate : boolean
+    archived : boolean
+  }
+  trait ChannelBrowseData = Workspace.traits.ChannelBrowserData -> Channel {
+    listens {
+      ChannelBrowseRasm.BROWSE_REQUESTED -> BROWSE_REQUESTED
+      ChannelBrowseRasm.JOIN_PRESSED -> JOIN_PRESSED
+    }
+  }
+
+  trait ChannelBrowseRasm = Workspace.traits.ChannelBrowserRasm -> Channel {
+    listens {
+      ChannelBrowseData.BROWSE_FED -> BROWSE_FED
+      ChannelBrowseData.BROWSE_FAILED -> BROWSE_FAILED
+    }
+  }
+
+  trait ChannelHeading -> Channel {
+    initial: shown
+
+    state shown {
+      INIT -> shown
+        (render-ui main { type: typography, variant: h2, content: "Channels" })
+    }
+  }
+
+  page "/channels" as ChannelsPage -> ChannelBrowseData, ChannelBrowseRasm, ChannelHeading
+}

@@ -1,15 +1,37 @@
 app std-version-history [
-  version: "1.0.0",
+  version: "1.1.0",
   locales: [en, ar, sl],
-  description: "std-version-history — wiki/CMS revision history with diff + rollback. Browses revisions; opens detail in `viewing_single`; compares the opened revision with the newest in `comparing`; Rollback emits RevisionRolledBack { row } for the consumer to restore onto its source document. `RevisionManage` is a rebindable single-entity trait: a consumer rebinds it to its own entity via `linkedEntity`. `config.scopeField` names the Revision field holding the parent document id; a page-mounted `{id}` route param scopes INIT's own fetch, and a consumer forwards SHOW_HISTORY { key } (via a `listens` override) to rescope the feed to one document — unset scopeField (default) or no id keeps today's unfiltered global feed. Rollback and retry refetches stay scoped."
+  description: "std-version-history — wiki/CMS revision history with diff + rollback, split into a model and a web view. RevisionModel holds the revisions: it browses them, opens detail, compares the opened revision with the newest, rolls back by emitting RevisionRolledBack { row } for the consumer to restore onto its source document, and announces every change as REVISION_SCENE { scene } with a phase (loading, browsing, single, comparing, failed, rollingBack) and the values that phase draws. RevisionManage is the web view: a rebindable single-entity trait that draws the scene as the skeleton, the revision grid with its pager, the single-revision page, the side-by-side diff, the error alert or the rolling-back spinner, and hands its presses (OPEN_REVISION, COMPARE, CLOSE_VIEW, ROLLBACK, REFETCH_PAGE) back to the model. RevisionRasm drives the Rasm kit's list, pager, state block, fields and Back, Compare and Restore buttons from the same scene and hands its presses back as OPEN_PRESSED, CLOSE_PRESSED, COMPARE_PRESSED, ROLLBACK_PRESSED and PAGE_PRESSED. A consumer rebinds both to its own entity via `linkedEntity`. `config.scopeField` (on the model) names the Revision field holding the parent document id; a page-mounted `{id}` route param scopes INIT's own fetch, and a consumer forwards SHOW_HISTORY { key } (via a `listens` override) to rescope the feed to one document — unset scopeField (default) or no id keeps today's unfiltered global feed. Rollback and retry refetches stay scoped."
 ]
 type ItemAction = { label : string!, event : event, navigatesTo : string | SExpr, variant : primary | secondary | ghost | danger, icon : string, roles : [string], when : SExpr }
+type RasmTextParams = Map string string
+type RasmRowAction = { id : string!, label : string, labelKey : MessageKey?, labelParams : RasmTextParams?, intent : string, disabled : boolean, hidden : boolean }
+type RasmListRow = { id : string!, title : string!, subtitle : string, mark : string, trailing : string, selected : boolean, actions : [RasmRowAction]? }
+type RasmField = { id : string!, label : string!, labelKey : MessageKey?, value : string!, valueKey : MessageKey?, tone : string, section : string, sectionKey : MessageKey?, link : boolean }
 orbital RevisionOrbital {
     type RevisionLoaded = Event { data : [Revision]!, totalCount : number! } "Fired when the revision collection finishes loading"
 
     type RevisionLoadFailed = Event { error : string, code : string } "Fired when the revision collection fails to load"
 
     type RevisionRolledBack = Event { row : Revision! } "The revision to roll back to: the consumer restores row.content onto its source document (listen for it)"
+
+  type RevisionDiffEntry = { id : string!, label : string!, author : string!, timestamp : string!, content : string! }
+
+  type RevisionOpenedView = { id : string!, documentType : string?, versionNumber : number!, authorName : string?, content : string?, summary : string?, createdAt : string? }
+
+  type RevisionSceneView = {
+    phase : "loading" | "browsing" | "single" | "comparing" | "failed" | "rollingBack"!
+    rows : [Revision]
+    totalCount : number
+    totalPages : number
+    page : number
+    opened : RevisionOpenedView
+    openedRow : Revision
+    beforeId : string
+    afterId : string
+    diff : [RevisionDiffEntry]
+    error : string
+  }
 
   entity Revision [persistent: revisions] {
     @create none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no creator of its own."
@@ -27,9 +49,11 @@ orbital RevisionOrbital {
     page : number @intrinsic @description "The page the list shows." = 1
     scopeKey : string @intrinsic @description "The parent document id the feed is currently scoped to, set by SHOW_HISTORY. Empty when browsing the unfiltered global feed." @synonyms "scope, filter key, document scope" = ""
     revisions : [Revision] @intrinsic @description "The loaded revisions, newest first — what Compare diffs against." @synonyms "versions, history" = []
+    rasmOpenedId : string @intrinsic @description "The id of the revision the Rasm view last showed opened or compared." = ""
   }
 
-  trait RevisionManage -> @rebindable Revision {
+  trait RevisionModel -> @rebindable Revision {
+    @description "The revision-history mechanism with no drawing: it loads revisions (scoped by scopeField), opens one, compares it with the newest, rolls back by emitting RevisionRolledBack, and announces every change as REVISION_SCENE, which any view draws."
     initial: loading
 
     state loading {
@@ -43,68 +67,12 @@ orbital RevisionOrbital {
           offset: 0
           orderBy: "versionNumber:desc"
         })
-        (render-ui main {
-          type: stack
-          direction: vertical
-          gap: lg
-          children: [{ type: skeleton, variant: header }, { type: skeleton, variant: grid, rows: 6 }]
-        })
+        (emit REVISION_SCENE { scene: { phase: "loading" } })
       RevisionLoaded -> browsing
         (set @entity.revisions (array/sort ?data "versionNumber" "desc"))
-        (render-ui main {
-          children: [{
-            align: center
-            children: [{ name: history, size: lg, type: icon }, {
-              content: @config.title
-              type: typography
-              variant: h3
-            }]
-            direction: horizontal
-            gap: sm
-            type: stack
-          }, {
-            cols: 1
-            entity: ?data
-            fields: [{
-              label: (i18n/t "version")
-              name: versionNumber
-              variant: badge
-            }, {
-              label: (i18n/t "author")
-              name: authorName
-              variant: caption
-            }, {
-              label: (i18n/t "summary")
-              name: summary
-              variant: h4
-            }, {
-              label: (i18n/t "saved")
-              format: date
-              name: createdAt
-              variant: caption
-            }]
-            gap: sm
-            itemClickEvent: @config.itemClickEvent
-            itemActions: (array/filter @config.itemActions (fn action (or (= (array/len (object/get @action roles [])) 0) (array/includes (object/get @action roles []) @config.viewerRole))))
-            look: @config.tableLook
-            type: data-grid
-          }, {
-            currentPage: @entity.page
-            pageChangeEvent: REFETCH_PAGE
-            showPageSize: false
-            totalPages: (math/max 1 (math/ceil (/ ?totalCount @config.pageSize)))
-            type: pagination
-          }]
-          direction: vertical
-          gap: md
-          type: stack
-        })
+        (emit REVISION_SCENE { scene: { phase: "browsing", rows: ?data, totalCount: ?totalCount, totalPages: (math/max 1 (math/ceil (/ ?totalCount @config.pageSize))), page: @entity.page } })
       RevisionLoadFailed -> error
-        (render-ui main {
-          message: ?error
-          type: alert
-          variant: error
-        })
+        (emit REVISION_SCENE { scene: { phase: "failed", error: ?error } })
       SHOW_HISTORY -> loading
         (set @entity.scopeKey ?key)
         (set @entity.page 1)
@@ -115,12 +83,7 @@ orbital RevisionOrbital {
           offset: 0
           orderBy: "versionNumber:desc"
         })
-        (render-ui main {
-          type: stack
-          direction: vertical
-          gap: lg
-          children: [{ type: skeleton, variant: header }, { type: skeleton, variant: grid, rows: 6 }]
-        })
+        (emit REVISION_SCENE { scene: { phase: "loading" } })
     }
 
     state browsing {
@@ -143,12 +106,7 @@ orbital RevisionOrbital {
           offset: 0
           orderBy: "versionNumber:desc"
         })
-        (render-ui main {
-          type: stack
-          direction: vertical
-          gap: lg
-          children: [{ type: skeleton, variant: header }, { type: skeleton, variant: grid, rows: 6 }]
-        })
+        (emit REVISION_SCENE { scene: { phase: "loading" } })
       OPEN_REVISION -> viewing_single when (!= (if (= ?row null) (array/find @entity.revisions (fn x (= (object/get @x id) ?id))) ?row) null)
         (let ((rev (if (= ?row null) (array/find @entity.revisions (fn x (= (object/get @x id) ?id))) ?row)))
           ;; the arm guard proved the revision exists, so the null branch is unreachable
@@ -165,120 +123,7 @@ orbital RevisionOrbital {
             (set @entity.summary (default (object/get @rev summary) ""))
             (set @entity.createdAt (object/get @rev createdAt)))
             null))
-        (render-ui main {
-          children: [{
-            align: center
-            children: [{
-              action: CLOSE_VIEW
-              label: (i18n/t "back")
-              type: button
-              variant: ghost
-            }, { name: file-text, size: lg, type: icon }, {
-              content: @entity.summary
-              type: typography
-              variant: h3
-            }, {
-              label: @entity.versionNumber
-              type: badge
-              variant: default
-            }]
-            direction: horizontal
-            gap: sm
-            type: stack
-          }, { type: divider }, {
-            children: [{
-              children: [{
-                color: muted
-                content: (i18n/t "author")
-                type: typography
-                variant: caption
-              }, {
-                content: @entity.authorName
-                type: typography
-                variant: body
-              }]
-              direction: horizontal
-              gap: md
-              type: stack
-            }, {
-              children: [{
-                color: muted
-                content: (i18n/t "saved")
-                type: typography
-                variant: caption
-              }, {
-                content: (time/format-locale @entity.createdAt "date")
-                type: typography
-                variant: body
-              }]
-              direction: horizontal
-              gap: md
-              type: stack
-            }, {
-              children: [{
-                color: muted
-                content: (i18n/t "content")
-                type: typography
-                variant: caption
-              }, {
-                content: @entity.content
-                type: typography
-                variant: body
-              }]
-              direction: horizontal
-              gap: md
-              type: stack
-            }]
-            direction: vertical
-            gap: sm
-            type: stack
-          }, { type: divider }, {
-            children: [{
-              icon: tag
-              label: (i18n/t "version")
-              look: @config.statLook
-              type: stat-display
-              value: @entity.versionNumber
-            }, {
-              icon: file
-              label: (i18n/t "document")
-              look: @config.statLook
-              type: stat-display
-              ;; The captured title, never the raw foreign id — also keeps this
-              ;; binding scalar when a consumer retypes documentId as a relation.
-              value: (default @entity.summary "")
-            }, {
-              icon: layers
-              label: (i18n/t "type")
-              look: @config.statLook
-              type: stat-display
-              value: @entity.documentType
-            }]
-            cols: 3
-            type: simple-grid
-          }, {
-            align: center
-            children: [{
-              action: COMPARE
-              actionPayload: { id: @entity.id }
-              label: (i18n/t "compare")
-              type: button
-              variant: secondary
-            }, {
-              action: ROLLBACK
-              actionPayload: { row: @entity }
-              label: (i18n/t "rollback")
-              type: button
-              variant: danger
-            }]
-            direction: horizontal
-            gap: sm
-            type: stack
-          }]
-          direction: vertical
-          gap: md
-          type: stack
-        })
+        (emit REVISION_SCENE { scene: { phase: "single", opened: { id: @entity.id, documentType: @entity.documentType, versionNumber: @entity.versionNumber, authorName: @entity.authorName, content: @entity.content, summary: @entity.summary, createdAt: @entity.createdAt }, openedRow: @entity } })
       ROLLBACK -> loading
         (emit RevisionRolledBack { row: ?row })
         (set @entity.scopeKey (if (validate/required @config.scopeField) (let ((sv (object/get ?row @config.scopeField ""))) (if (validate/string @sv) (str/concat "" @sv) "")) ""))
@@ -290,19 +135,7 @@ orbital RevisionOrbital {
           offset: 0
           orderBy: "versionNumber:desc"
         })
-        (render-ui main {
-          align: center
-          children: [{ type: spinner }, {
-            color: muted
-            content: (i18n/t "rollingBack")
-            type: typography
-            variant: caption
-          }]
-          className: py-12
-          direction: vertical
-          gap: md
-          type: stack
-        })
+        (emit REVISION_SCENE { scene: { phase: "rollingBack" } })
       SHOW_HISTORY -> loading
         (set @entity.scopeKey ?key)
         (set @entity.page 1)
@@ -313,12 +146,7 @@ orbital RevisionOrbital {
           offset: 0
           orderBy: "versionNumber:desc"
         })
-        (render-ui main {
-          type: stack
-          direction: vertical
-          gap: lg
-          children: [{ type: skeleton, variant: header }, { type: skeleton, variant: grid, rows: 6 }]
-        })
+        (emit REVISION_SCENE { scene: { phase: "loading" } })
       ;; A selected id that is no longer in the loaded history cannot be opened; say so instead of showing nothing.
       OPEN_REVISION -> browsing when (= (if (= ?row null) (array/find @entity.revisions (fn x (= (object/get @x id) ?id))) ?row) null)
         (notify error (i18n/t "revisionGone"))
@@ -335,12 +163,7 @@ orbital RevisionOrbital {
           offset: 0
           orderBy: "versionNumber:desc"
         })
-        (render-ui main {
-          type: stack
-          direction: vertical
-          gap: lg
-          children: [{ type: skeleton, variant: header }, { type: skeleton, variant: grid, rows: 6 }]
-        })
+        (emit REVISION_SCENE { scene: { phase: "loading" } })
       CLOSE_VIEW -> loading
         (set @entity.page 1)
         (fetch Revision {
@@ -350,54 +173,18 @@ orbital RevisionOrbital {
           offset: 0
           orderBy: "versionNumber:desc"
         })
-        (render-ui main {
-          type: stack
-          direction: vertical
-          gap: lg
-          children: [{ type: skeleton, variant: header }, { type: skeleton, variant: grid, rows: 6 }]
-        })
+        (emit REVISION_SCENE { scene: { phase: "loading" } })
       COMPARE -> comparing
         (set @entity.id ?id)
-        (render-ui main {
-          children: [{
-            align: center
-            children: [{
-              action: CLOSE_VIEW
-              label: (i18n/t "back")
-              type: button
-              variant: ghost
-            }, { name: git-compare, size: lg, type: icon }, {
-              content: (i18n/t "compareVersions")
-              type: typography
-              variant: h3
-            }]
-            direction: horizontal
-            gap: sm
-            type: stack
-          }, { type: divider }, {
-            ;; no revisions leaves no anchor id
-            afterId: (let ((newest (array/first @entity.revisions))) (if (= @newest null) "" (object/get @newest "id" "")))
-            beforeId: @entity.id
-            revisions: (array/map @entity.revisions (fn r { id: @r.id, label: (str/concat "v" @r.versionNumber), author: @r.authorName, timestamp: @r.createdAt, content: @r.content }))
-            type: version-diff
-            view: side-by-side
-          }, {
-            align: center
-            children: [{
-              action: ROLLBACK
-              actionPayload: { row: @entity }
-              label: (i18n/t "rollback")
-              type: button
-              variant: danger
-            }]
-            direction: horizontal
-            gap: sm
-            type: stack
-          }]
-          direction: vertical
-          gap: md
-          type: stack
-        })
+        (emit REVISION_SCENE { scene: {
+          phase: "comparing"
+          opened: { id: @entity.id, documentType: @entity.documentType, versionNumber: @entity.versionNumber, authorName: @entity.authorName, content: @entity.content, summary: @entity.summary, createdAt: @entity.createdAt }
+          openedRow: @entity
+          ;; no revisions leaves no anchor id
+          afterId: (let ((newest (array/first @entity.revisions))) (if (= @newest null) "" (object/get @newest "id" "")))
+          beforeId: @entity.id
+          diff: (array/map @entity.revisions (fn r { id: @r.id, label: (str/concat "v" @r.versionNumber), author: (default @r.authorName ""), timestamp: @r.createdAt, content: (default @r.content "") }))
+        } })
       ROLLBACK -> loading
         (emit RevisionRolledBack { row: ?row })
         (set @entity.scopeKey (if (validate/required @config.scopeField) (let ((sv (object/get ?row @config.scopeField ""))) (if (validate/string @sv) (str/concat "" @sv) "")) ""))
@@ -409,19 +196,7 @@ orbital RevisionOrbital {
           offset: 0
           orderBy: "versionNumber:desc"
         })
-        (render-ui main {
-          align: center
-          children: [{ type: spinner }, {
-            color: muted
-            content: (i18n/t "rollingBack")
-            type: typography
-            variant: caption
-          }]
-          className: py-12
-          direction: vertical
-          gap: md
-          type: stack
-        })
+        (emit REVISION_SCENE { scene: { phase: "rollingBack" } })
       SHOW_HISTORY -> loading
         (set @entity.scopeKey ?key)
         (set @entity.page 1)
@@ -432,12 +207,7 @@ orbital RevisionOrbital {
           offset: 0
           orderBy: "versionNumber:desc"
         })
-        (render-ui main {
-          type: stack
-          direction: vertical
-          gap: lg
-          children: [{ type: skeleton, variant: header }, { type: skeleton, variant: grid, rows: 6 }]
-        })
+        (emit REVISION_SCENE { scene: { phase: "loading" } })
     }
 
     state comparing {
@@ -451,12 +221,7 @@ orbital RevisionOrbital {
           offset: 0
           orderBy: "versionNumber:desc"
         })
-        (render-ui main {
-          type: stack
-          direction: vertical
-          gap: lg
-          children: [{ type: skeleton, variant: header }, { type: skeleton, variant: grid, rows: 6 }]
-        })
+        (emit REVISION_SCENE { scene: { phase: "loading" } })
       CLOSE_VIEW -> loading
         (set @entity.page 1)
         (fetch Revision {
@@ -466,12 +231,7 @@ orbital RevisionOrbital {
           offset: 0
           orderBy: "versionNumber:desc"
         })
-        (render-ui main {
-          type: stack
-          direction: vertical
-          gap: lg
-          children: [{ type: skeleton, variant: header }, { type: skeleton, variant: grid, rows: 6 }]
-        })
+        (emit REVISION_SCENE { scene: { phase: "loading" } })
       ROLLBACK -> loading
         (emit RevisionRolledBack { row: ?row })
         (set @entity.scopeKey (if (validate/required @config.scopeField) (let ((sv (object/get ?row @config.scopeField ""))) (if (validate/string @sv) (str/concat "" @sv) "")) ""))
@@ -483,19 +243,7 @@ orbital RevisionOrbital {
           offset: 0
           orderBy: "versionNumber:desc"
         })
-        (render-ui main {
-          align: center
-          children: [{ type: spinner }, {
-            color: muted
-            content: (i18n/t "rollingBack")
-            type: typography
-            variant: caption
-          }]
-          className: py-12
-          direction: vertical
-          gap: md
-          type: stack
-        })
+        (emit REVISION_SCENE { scene: { phase: "rollingBack" } })
       SHOW_HISTORY -> loading
         (set @entity.scopeKey ?key)
         (set @entity.page 1)
@@ -506,12 +254,7 @@ orbital RevisionOrbital {
           offset: 0
           orderBy: "versionNumber:desc"
         })
-        (render-ui main {
-          type: stack
-          direction: vertical
-          gap: lg
-          children: [{ type: skeleton, variant: header }, { type: skeleton, variant: grid, rows: 6 }]
-        })
+        (emit REVISION_SCENE { scene: { phase: "loading" } })
     }
 
     state error {
@@ -525,12 +268,7 @@ orbital RevisionOrbital {
           offset: 0
           orderBy: "versionNumber:desc"
         })
-        (render-ui main {
-          type: stack
-          direction: vertical
-          gap: lg
-          children: [{ type: skeleton, variant: header }, { type: skeleton, variant: grid, rows: 6 }]
-        })
+        (emit REVISION_SCENE { scene: { phase: "loading" } })
       SHOW_HISTORY -> loading
         (set @entity.scopeKey ?key)
         (set @entity.page 1)
@@ -541,38 +279,20 @@ orbital RevisionOrbital {
           offset: 0
           orderBy: "versionNumber:desc"
         })
-        (render-ui main {
-          type: stack
-          direction: vertical
-          gap: lg
-          children: [{ type: skeleton, variant: header }, { type: skeleton, variant: grid, rows: 6 }]
+        (emit REVISION_SCENE { scene: { phase: "loading" } })
+      REFETCH_PAGE -> loading
+        (set @entity.page ?page)
+        (fetch Revision {
+          filter: (or (not (validate/required @config.scopeField)) (= @entity.scopeKey "") (= (object/get @entity @config.scopeField) @entity.scopeKey))
+          emit: { failure: RevisionLoadFailed, success: RevisionLoaded }
+          limit: @config.pageSize
+          offset: (* (- ?page 1) @config.pageSize)
+          orderBy: "versionNumber:desc"
         })
+        (emit REVISION_SCENE { scene: { phase: "loading" } })
     }
 
     emits {
-      OPEN_REVISION {
-        id : string!
-        row : Revision
-      }
-        @description "Signals a revision has been selected for viewing."
-        @synonyms "select, choose, display"
-        @tier "domain"
-      CLOSE_VIEW
-        @description "Indicates the view has been closed or dismissed."
-        @synonyms "dismiss, hide, close"
-        @tier "domain"
-      COMPARE {
-        id : string!
-      }
-        @description "Signals a request to compare the opened revision with the newest one."
-        @synonyms "compare, diff, contrast"
-        @tier "presentation"
-      ROLLBACK {
-        row : Revision!
-      }
-        @description "Requests a rollback to this revision."
-        @synonyms "reverted, undone, restored"
-        @tier "domain"
       RevisionLoaded {
         data : [Revision]!
         totalCount : number!
@@ -593,9 +313,24 @@ orbital RevisionOrbital {
         @description "The revision to roll back to; the consumer restores row.content onto its source document."
         @synonyms "restored, reverted, undone"
         @tier "domain"
+      REVISION_SCENE -> external {
+        scene : RevisionSceneView!
+      }
+        @description "The history changed: its phase (loading, browsing, single, comparing, failed, rollingBack) and the rows, page, opened revision, diff entries or error that phase draws, for a view to draw."
+        @tier "presentation"
     }
 
     listens {
+      RevisionManage.OPEN_REVISION -> OPEN_REVISION
+      RevisionManage.CLOSE_VIEW -> CLOSE_VIEW
+      RevisionManage.COMPARE -> COMPARE
+      RevisionManage.ROLLBACK -> ROLLBACK
+      RevisionManage.REFETCH_PAGE -> REFETCH_PAGE
+      RevisionRasm.OPEN_PRESSED -> OPEN_REVISION
+      RevisionRasm.CLOSE_PRESSED -> CLOSE_VIEW
+      RevisionRasm.COMPARE_PRESSED -> COMPARE
+      RevisionRasm.ROLLBACK_PRESSED -> ROLLBACK
+      RevisionRasm.PAGE_PRESSED -> REFETCH_PAGE
       INIT {
         id : string
       }
@@ -659,6 +394,524 @@ orbital RevisionOrbital {
         @description "Revisions fetched from the server per page request, newest version first; the list's own pager loads later pages through REFETCH_PAGE. Compare diffs against the newest revision of the loaded page."
         @synonyms "fetch limit, records per page, batch size, page limit"
         @tier "presentation"
+      scopeField : (field @entity)?
+        @label "Scope field"
+        @description "Revision entity field holding the parent document's id. When set, a page-mounted {id} route param scopes INIT's fetch, and a SHOW_HISTORY { key } event rescopes the feed, to rows whose scopeField equals the id/key; rollback and retry refetches stay scoped too. Unset (default) or no id = unfiltered global feed, unchanged from prior behavior."
+        @tier "domain"
+    }
+  }
+
+  trait RevisionManage -> @rebindable Revision {
+    @description "The web view of std-version-history: draws the scene RevisionModel announces (skeleton, revision grid with pager, single revision, side-by-side diff, error, rolling-back spinner) and hands the person's presses back to it."
+    initial: loading
+
+    state loading {
+      INIT -> loading
+        (render-ui main {
+          type: stack
+          direction: vertical
+          gap: lg
+          children: [{ type: skeleton, variant: header }, { type: skeleton, variant: grid, rows: 6 }]
+        })
+      REVISION_SCENE -> ready when (= ?scene.phase "browsing")
+        (render-ui main {
+          children: [{
+            align: center
+            children: [{ name: history, size: lg, type: icon }, {
+              content: @config.title
+              type: typography
+              variant: h3
+            }]
+            direction: horizontal
+            gap: sm
+            type: stack
+          }, {
+            cols: 1
+            entity: ?scene.rows
+            fields: [{
+              label: (i18n/t "version")
+              name: versionNumber
+              variant: badge
+            }, {
+              label: (i18n/t "author")
+              name: authorName
+              variant: caption
+            }, {
+              label: (i18n/t "summary")
+              name: summary
+              variant: h4
+            }, {
+              label: (i18n/t "saved")
+              format: date
+              name: createdAt
+              variant: caption
+            }]
+            gap: sm
+            itemClickEvent: @config.itemClickEvent
+            itemActions: (array/filter @config.itemActions (fn action (or (= (array/len (object/get @action roles [])) 0) (array/includes (object/get @action roles []) @config.viewerRole))))
+            look: @config.tableLook
+            type: data-grid
+          }, {
+            currentPage: (as ?scene.page number)
+            pageChangeEvent: REFETCH_PAGE
+            showPageSize: false
+            totalPages: (as ?scene.totalPages number)
+            type: pagination
+          }]
+          direction: vertical
+          gap: md
+          type: stack
+        })
+      REVISION_SCENE -> ready when (= ?scene.phase "failed")
+        (render-ui main {
+          type: stack
+          direction: vertical
+          gap: md
+          children: [{ type: alert, variant: error, message: (default ?scene.error "") }, { type: button, label: (i18n/t "retry"), variant: secondary, action: REFETCH_PAGE, actionPayload: { page: 1 } }]
+        })
+      REVISION_SCENE -> ready when (= ?scene.phase "single")
+        (render-ui main {
+          children: [{
+            align: center
+            children: [{
+              action: CLOSE_VIEW
+              label: (i18n/t "back")
+              type: button
+              variant: ghost
+            }, { name: file-text, size: lg, type: icon }, {
+              content: ?scene.opened.summary
+              type: typography
+              variant: h3
+            }, {
+              label: (as ?scene.opened.versionNumber number)
+              type: badge
+              variant: default
+            }]
+            direction: horizontal
+            gap: sm
+            type: stack
+          }, { type: divider }, {
+            children: [{
+              children: [{
+                color: muted
+                content: (i18n/t "author")
+                type: typography
+                variant: caption
+              }, {
+                content: ?scene.opened.authorName
+                type: typography
+                variant: body
+              }]
+              direction: horizontal
+              gap: md
+              type: stack
+            }, {
+              children: [{
+                color: muted
+                content: (i18n/t "saved")
+                type: typography
+                variant: caption
+              }, {
+                ;; a createdAt that does not parse shows as stored
+                content: (let ((at (time/parse (default ?scene.opened.createdAt "")))) (if (= @at null) ?scene.opened.createdAt (time/format-locale @at "date")))
+                type: typography
+                variant: body
+              }]
+              direction: horizontal
+              gap: md
+              type: stack
+            }, {
+              children: [{
+                color: muted
+                content: (i18n/t "content")
+                type: typography
+                variant: caption
+              }, {
+                content: ?scene.opened.content
+                type: typography
+                variant: body
+              }]
+              direction: horizontal
+              gap: md
+              type: stack
+            }]
+            direction: vertical
+            gap: sm
+            type: stack
+          }, { type: divider }, {
+            children: [{
+              icon: tag
+              label: (i18n/t "version")
+              look: @config.statLook
+              type: stat-display
+              value: (as ?scene.opened.versionNumber number)
+            }, {
+              icon: file
+              label: (i18n/t "document")
+              look: @config.statLook
+              type: stat-display
+              ;; The captured title, never the raw foreign id — also keeps this
+              ;; binding scalar when a consumer retypes documentId as a relation.
+              value: (default ?scene.opened.summary "")
+            }, {
+              icon: layers
+              label: (i18n/t "type")
+              look: @config.statLook
+              type: stat-display
+              value: (as ?scene.opened.documentType string)
+            }]
+            cols: 3
+            type: simple-grid
+          }, {
+            align: center
+            children: [{
+              action: COMPARE
+              actionPayload: { id: ?scene.opened.id }
+              label: (i18n/t "compare")
+              type: button
+              variant: secondary
+            }, {
+              action: ROLLBACK
+              actionPayload: { row: ?scene.openedRow }
+              label: (i18n/t "rollback")
+              type: button
+              variant: danger
+            }]
+            direction: horizontal
+            gap: sm
+            type: stack
+          }]
+          direction: vertical
+          gap: md
+          type: stack
+        })
+      REVISION_SCENE -> ready when (= ?scene.phase "comparing")
+        (render-ui main {
+          children: [{
+            align: center
+            children: [{
+              action: CLOSE_VIEW
+              label: (i18n/t "back")
+              type: button
+              variant: ghost
+            }, { name: git-compare, size: lg, type: icon }, {
+              content: (i18n/t "compareVersions")
+              type: typography
+              variant: h3
+            }]
+            direction: horizontal
+            gap: sm
+            type: stack
+          }, { type: divider }, {
+            afterId: (as ?scene.afterId string)
+            beforeId: (as ?scene.beforeId string)
+            revisions: ?scene.diff
+            type: version-diff
+            view: side-by-side
+          }, {
+            align: center
+            children: [{
+              action: ROLLBACK
+              actionPayload: { row: ?scene.openedRow }
+              label: (i18n/t "rollback")
+              type: button
+              variant: danger
+            }]
+            direction: horizontal
+            gap: sm
+            type: stack
+          }]
+          direction: vertical
+          gap: md
+          type: stack
+        })
+    }
+
+    state ready {
+      INIT -> loading
+        (render-ui main {
+          type: stack
+          direction: vertical
+          gap: lg
+          children: [{ type: skeleton, variant: header }, { type: skeleton, variant: grid, rows: 6 }]
+        })
+      REVISION_SCENE -> loading when (= ?scene.phase "loading")
+        (render-ui main {
+          type: stack
+          direction: vertical
+          gap: lg
+          children: [{ type: skeleton, variant: header }, { type: skeleton, variant: grid, rows: 6 }]
+        })
+      REVISION_SCENE -> ready when (= ?scene.phase "browsing")
+        (render-ui main {
+          children: [{
+            align: center
+            children: [{ name: history, size: lg, type: icon }, {
+              content: @config.title
+              type: typography
+              variant: h3
+            }]
+            direction: horizontal
+            gap: sm
+            type: stack
+          }, {
+            cols: 1
+            entity: ?scene.rows
+            fields: [{
+              label: (i18n/t "version")
+              name: versionNumber
+              variant: badge
+            }, {
+              label: (i18n/t "author")
+              name: authorName
+              variant: caption
+            }, {
+              label: (i18n/t "summary")
+              name: summary
+              variant: h4
+            }, {
+              label: (i18n/t "saved")
+              format: date
+              name: createdAt
+              variant: caption
+            }]
+            gap: sm
+            itemClickEvent: @config.itemClickEvent
+            itemActions: (array/filter @config.itemActions (fn action (or (= (array/len (object/get @action roles [])) 0) (array/includes (object/get @action roles []) @config.viewerRole))))
+            look: @config.tableLook
+            type: data-grid
+          }, {
+            currentPage: (as ?scene.page number)
+            pageChangeEvent: REFETCH_PAGE
+            showPageSize: false
+            totalPages: (as ?scene.totalPages number)
+            type: pagination
+          }]
+          direction: vertical
+          gap: md
+          type: stack
+        })
+      REVISION_SCENE -> ready when (= ?scene.phase "failed")
+        (render-ui main {
+          type: stack
+          direction: vertical
+          gap: md
+          children: [{ type: alert, variant: error, message: (default ?scene.error "") }, { type: button, label: (i18n/t "retry"), variant: secondary, action: REFETCH_PAGE, actionPayload: { page: 1 } }]
+        })
+      REVISION_SCENE -> ready when (= ?scene.phase "single")
+        (render-ui main {
+          children: [{
+            align: center
+            children: [{
+              action: CLOSE_VIEW
+              label: (i18n/t "back")
+              type: button
+              variant: ghost
+            }, { name: file-text, size: lg, type: icon }, {
+              content: ?scene.opened.summary
+              type: typography
+              variant: h3
+            }, {
+              label: (as ?scene.opened.versionNumber number)
+              type: badge
+              variant: default
+            }]
+            direction: horizontal
+            gap: sm
+            type: stack
+          }, { type: divider }, {
+            children: [{
+              children: [{
+                color: muted
+                content: (i18n/t "author")
+                type: typography
+                variant: caption
+              }, {
+                content: ?scene.opened.authorName
+                type: typography
+                variant: body
+              }]
+              direction: horizontal
+              gap: md
+              type: stack
+            }, {
+              children: [{
+                color: muted
+                content: (i18n/t "saved")
+                type: typography
+                variant: caption
+              }, {
+                ;; a createdAt that does not parse shows as stored
+                content: (let ((at (time/parse (default ?scene.opened.createdAt "")))) (if (= @at null) ?scene.opened.createdAt (time/format-locale @at "date")))
+                type: typography
+                variant: body
+              }]
+              direction: horizontal
+              gap: md
+              type: stack
+            }, {
+              children: [{
+                color: muted
+                content: (i18n/t "content")
+                type: typography
+                variant: caption
+              }, {
+                content: ?scene.opened.content
+                type: typography
+                variant: body
+              }]
+              direction: horizontal
+              gap: md
+              type: stack
+            }]
+            direction: vertical
+            gap: sm
+            type: stack
+          }, { type: divider }, {
+            children: [{
+              icon: tag
+              label: (i18n/t "version")
+              look: @config.statLook
+              type: stat-display
+              value: (as ?scene.opened.versionNumber number)
+            }, {
+              icon: file
+              label: (i18n/t "document")
+              look: @config.statLook
+              type: stat-display
+              ;; The captured title, never the raw foreign id — also keeps this
+              ;; binding scalar when a consumer retypes documentId as a relation.
+              value: (default ?scene.opened.summary "")
+            }, {
+              icon: layers
+              label: (i18n/t "type")
+              look: @config.statLook
+              type: stat-display
+              value: (as ?scene.opened.documentType string)
+            }]
+            cols: 3
+            type: simple-grid
+          }, {
+            align: center
+            children: [{
+              action: COMPARE
+              actionPayload: { id: ?scene.opened.id }
+              label: (i18n/t "compare")
+              type: button
+              variant: secondary
+            }, {
+              action: ROLLBACK
+              actionPayload: { row: ?scene.openedRow }
+              label: (i18n/t "rollback")
+              type: button
+              variant: danger
+            }]
+            direction: horizontal
+            gap: sm
+            type: stack
+          }]
+          direction: vertical
+          gap: md
+          type: stack
+        })
+      REVISION_SCENE -> ready when (= ?scene.phase "comparing")
+        (render-ui main {
+          children: [{
+            align: center
+            children: [{
+              action: CLOSE_VIEW
+              label: (i18n/t "back")
+              type: button
+              variant: ghost
+            }, { name: git-compare, size: lg, type: icon }, {
+              content: (i18n/t "compareVersions")
+              type: typography
+              variant: h3
+            }]
+            direction: horizontal
+            gap: sm
+            type: stack
+          }, { type: divider }, {
+            afterId: (as ?scene.afterId string)
+            beforeId: (as ?scene.beforeId string)
+            revisions: ?scene.diff
+            type: version-diff
+            view: side-by-side
+          }, {
+            align: center
+            children: [{
+              action: ROLLBACK
+              actionPayload: { row: ?scene.openedRow }
+              label: (i18n/t "rollback")
+              type: button
+              variant: danger
+            }]
+            direction: horizontal
+            gap: sm
+            type: stack
+          }]
+          direction: vertical
+          gap: md
+          type: stack
+        })
+      REVISION_SCENE -> loading when (= ?scene.phase "rollingBack")
+        (render-ui main {
+          align: center
+          children: [{ type: spinner }, {
+            color: muted
+            content: (i18n/t "rollingBack")
+            type: typography
+            variant: caption
+          }]
+          className: py-12
+          direction: vertical
+          gap: md
+          type: stack
+        })
+    }
+
+    emits {
+      OPEN_REVISION {
+        id : string!
+        row : Revision
+      }
+        @description "Signals a revision has been selected for viewing."
+        @synonyms "select, choose, display"
+        @tier "domain"
+      CLOSE_VIEW
+        @description "Indicates the view has been closed or dismissed."
+        @synonyms "dismiss, hide, close"
+        @tier "domain"
+      COMPARE {
+        id : string!
+      }
+        @description "Signals a request to compare the opened revision with the newest one."
+        @synonyms "compare, diff, contrast"
+        @tier "presentation"
+      ROLLBACK {
+        row : Revision!
+      }
+        @description "Requests a rollback to this revision."
+        @synonyms "reverted, undone, restored"
+        @tier "domain"
+      REFETCH_PAGE {
+        page : number!
+      }
+        @description "Requests another page of the revision list within the current scope."
+        @synonyms "reload, refresh, paginate"
+        @tier "domain"
+    }
+
+    listens {
+      RevisionModel.REVISION_SCENE -> REVISION_SCENE
+      REVISION_SCENE {
+        scene : RevisionSceneView!
+      }
+        @description "The scene to draw."
+        @tier "presentation"
+    }
+
+    config {
       title : string = (i18n/t "versionHistory")
         @label "Section title"
         @description "Heading shown above the revision list"
@@ -671,10 +924,6 @@ orbital RevisionOrbital {
         @label "Stat display look"
         @description "Layer 2 visual treatment for stat / KPI cards."
         @tier "presentation"
-      scopeField : (field @entity)?
-        @label "Scope field"
-        @description "Revision entity field holding the parent document's id. When set, a page-mounted {id} route param scopes INIT's fetch, and a SHOW_HISTORY { key } event rescopes the feed, to rows whose scopeField equals the id/key; rollback and retry refetches stay scoped too. Unset (default) or no id = unfiltered global feed, unchanged from prior behavior."
-        @tier "domain"
       itemClickEvent : event = OPEN_REVISION
         @label "Row click"
         @description "Event emitted when a row is clicked; opens the revision. Empty disables the row click."
@@ -700,5 +949,255 @@ orbital RevisionOrbital {
     }
   }
 
-  page "/revisions/manage" as RevisionManagePage -> RevisionManage
+  trait RevisionRasm -> @rebindable Revision {
+    @description "The Rasm view of std-version-history: from the scene RevisionModel announces it drives, by id, a std-rasm-list of the revisions (version, summary, author, with Open and Rollback row actions) and its std-rasm-pager, a std-rasm-state block (loading, rolling back, empty, the load error with retry), a std-rasm-fields list of the opened revision (or the two compared revisions, one section each) and the Back, Compare and Restore pressables, showing the list or the opened revision through RASM_VISIBLE. It hands its presses back as OPEN_PRESSED, CLOSE_PRESSED, COMPARE_PRESSED, ROLLBACK_PRESSED and PAGE_PRESSED. It paints nothing itself."
+    initial: shown
+
+    state shown {
+      INIT -> shown
+      REVISION_SCENE -> shown when (= ?scene.phase "browsing")
+        (emit RASM_VISIBLE { owner: @config.owner, shown: [@config.listId, @config.pagerId], hidden: [@config.fieldsId, @config.backId, @config.compareId, @config.restoreId] })
+        (emit RASM_STATE_SET { id: @config.stateId, kind: (if (= (array/len (default ?scene.rows [])) 0) "empty" "hidden"), title: "", body: "", action: "" })
+        (emit RASM_LIST_ROWS { id: @config.listId, rows: (array/map (default ?scene.rows []) (fn r { id: @r.id, title: (str/concat "v" @r.versionNumber), subtitle: (default @r.summary ""), mark: "", trailing: (default @r.authorName ""), selected: false, actions: [{ id: "open", label: "", labelKey: @config.openKey, intent: "", disabled: false, hidden: false }, { id: "rollback", label: "", labelKey: @config.rollbackKey, intent: "danger", disabled: false, hidden: (not @config.rollbackShown) }] })) })
+        (emit RASM_PAGER_SET { id: @config.pagerId, page: (default ?scene.page 1), pages: (default ?scene.totalPages 1) })
+      REVISION_SCENE -> shown when (= ?scene.phase "loading")
+        (emit RASM_VISIBLE { owner: @config.owner, shown: [@config.listId, @config.pagerId], hidden: [@config.fieldsId, @config.backId, @config.compareId, @config.restoreId] })
+        (emit RASM_STATE_SET { id: @config.stateId, kind: "loading", title: "", body: "", action: "" })
+        (emit RASM_LIST_ROWS { id: @config.listId, rows: [] })
+      REVISION_SCENE -> shown when (= ?scene.phase "rollingBack")
+        (emit RASM_VISIBLE { owner: @config.owner, shown: [@config.listId, @config.pagerId], hidden: [@config.fieldsId, @config.backId, @config.compareId, @config.restoreId] })
+        (emit RASM_STATE_SET { id: @config.stateId, kind: "loading", titleKey: @config.rollingBackKey })
+        (emit RASM_LIST_ROWS { id: @config.listId, rows: [] })
+      REVISION_SCENE -> shown when (= ?scene.phase "failed")
+        (emit RASM_VISIBLE { owner: @config.owner, shown: [@config.listId, @config.pagerId], hidden: [@config.fieldsId, @config.backId, @config.compareId, @config.restoreId] })
+        (emit RASM_STATE_SET { id: @config.stateId, kind: "error", title: "", body: (default ?scene.error ""), actionLabelKey: @config.retryKey })
+        (emit RASM_LIST_ROWS { id: @config.listId, rows: [] })
+      REVISION_SCENE -> shown when (= ?scene.phase "single")
+        (set @entity.rasmOpenedId (default ?scene.opened.id ""))
+        (emit RASM_VISIBLE { owner: @config.owner, shown: [@config.fieldsId, @config.backId, @config.compareId, @config.restoreId], hidden: [@config.listId, @config.pagerId] })
+        (emit RASM_STATE_SET { id: @config.stateId, kind: "hidden", title: "", body: "", action: "" })
+        (emit RASM_FIELDS_SET { id: @config.fieldsId, fields: [
+          { id: "version", label: "", labelKey: @config.versionKey, value: (str/concat "v" (default ?scene.opened.versionNumber 0)), tone: "", section: "", link: false },
+          { id: "author", label: "", labelKey: @config.authorKey, value: (default ?scene.opened.authorName ""), tone: "", section: "", link: false },
+          { id: "type", label: "", labelKey: @config.typeKey, value: (default ?scene.opened.documentType ""), tone: "", section: "", link: false },
+          { id: "saved", label: "", labelKey: @config.savedKey, value: (default ?scene.opened.createdAt ""), tone: "", section: "", link: false },
+          { id: "summary", label: "", labelKey: @config.summaryKey, value: (default ?scene.opened.summary ""), tone: "", section: "", link: false },
+          { id: "content", label: "", labelKey: @config.contentKey, value: (default ?scene.opened.content ""), tone: "", section: "", link: false }
+        ] })
+      REVISION_SCENE -> shown when (= ?scene.phase "comparing")
+        (set @entity.rasmOpenedId (default ?scene.opened.id ""))
+        (emit RASM_VISIBLE { owner: @config.owner, shown: [@config.fieldsId, @config.backId, @config.restoreId], hidden: [@config.listId, @config.pagerId, @config.compareId] })
+        (emit RASM_STATE_SET { id: @config.stateId, kind: "hidden", title: "", body: "", action: "" })
+        (emit RASM_FIELDS_SET { id: @config.fieldsId, fields: (array/flatten (array/map (array/concat (array/filter (default ?scene.diff []) (fn e (= @e.id (default ?scene.beforeId "")))) (array/filter (default ?scene.diff []) (fn e (= @e.id (default ?scene.afterId ""))))) (fn e [
+          { id: (str/concat @e.id ":author"), label: "", labelKey: @config.authorKey, value: @e.author, tone: "", section: @e.label, link: false },
+          { id: (str/concat @e.id ":saved"), label: "", labelKey: @config.savedKey, value: @e.timestamp, tone: "", section: @e.label, link: false },
+          { id: (str/concat @e.id ":content"), label: "", labelKey: @config.contentKey, value: @e.content, tone: "", section: @e.label, link: false }
+        ]))) })
+      REVISION_ROW_PICKED -> shown
+        (emit OPEN_PRESSED { id: ?id })
+      REVISION_ROW_ACTION -> shown when (= ?action "open")
+        (emit OPEN_PRESSED { id: ?id })
+      REVISION_ROW_ACTION -> shown when (and (= ?action "rollback") @config.rollbackShown (array/some @entity.revisions (fn r (= @r.id ?id))))
+        (emit ROLLBACK_PRESSED { row: (default (array/find @entity.revisions (fn r (= @r.id ?id))) @entity) })
+      REVISION_PAGE_TAPPED -> shown
+        (emit PAGE_PRESSED { page: ?page })
+      REVISION_RETRY -> shown
+        (emit PAGE_PRESSED { page: 1 })
+      REVISION_BACK_TAPPED -> shown
+        (emit CLOSE_PRESSED {})
+      REVISION_COMPARE_TAPPED -> shown when (!= @entity.rasmOpenedId "")
+        (emit COMPARE_PRESSED { id: @entity.rasmOpenedId })
+      REVISION_RESTORE_TAPPED -> shown when (and @config.rollbackShown (array/some @entity.revisions (fn r (= @r.id @entity.rasmOpenedId))))
+        (emit ROLLBACK_PRESSED { row: (default (array/find @entity.revisions (fn r (= @r.id @entity.rasmOpenedId))) @entity) })
+    }
+
+    listens {
+      RevisionModel.REVISION_SCENE -> REVISION_SCENE
+      REVISION_SCENE {
+        scene : RevisionSceneView!
+      }
+        @description "The scene to drive the kit atoms from."
+        @tier "presentation"
+      REVISION_ROW_PICKED {
+        index : number!
+        id : string!
+      }
+        @description "A revision row was picked; the composing Rasm page routes the std-rasm-list's row action to this event."
+        @tier "presentation"
+      REVISION_ROW_ACTION {
+        index : number!
+        id : string!
+        action : string!
+      }
+        @description "A row action (open or rollback) was pressed; the composing Rasm page routes the std-rasm-list's rowAction to this event."
+        @tier "presentation"
+      REVISION_PAGE_TAPPED {
+        id : string!
+        page : number!
+      }
+        @description "The pager asked for this page."
+        @tier "presentation"
+      REVISION_RETRY {
+      }
+        @description "The state block's retry action was pressed after a failed load."
+        @tier "presentation"
+      REVISION_BACK_TAPPED {
+      }
+        @description "The Back pressable was pressed."
+        @tier "presentation"
+      REVISION_COMPARE_TAPPED {
+      }
+        @description "The Compare pressable was pressed."
+        @tier "presentation"
+      REVISION_RESTORE_TAPPED {
+      }
+        @description "The Restore pressable was pressed on the opened revision."
+        @tier "presentation"
+    }
+
+    emits {
+      RASM_VISIBLE -> external {
+        owner : string!
+        shown : [string]!
+        hidden : [string]!
+      }
+        @description "Shows the list and pager, or the opened revision's fields and buttons."
+        @tier "presentation"
+      RASM_STATE_SET -> external {
+        id : string!
+        kind : "loading" | "empty" | "error" | "notice" | "hidden"
+        title : string
+        body : string
+        action : string
+        titleKey : MessageKey
+        actionLabelKey : MessageKey
+      }
+        @description "Sets the state block: loading (or rolling back), empty, the load error with retry, or hidden."
+        @tier "presentation"
+      RASM_LIST_ROWS -> external {
+        id : string!
+        rows : [RasmListRow]!
+      }
+        @description "Sets the revision rows; empty unless the list is browsing."
+        @tier "presentation"
+      RASM_PAGER_SET -> external {
+        id : string!
+        page : number!
+        pages : number!
+      }
+        @description "Sets the pager's page and page count."
+        @tier "presentation"
+      RASM_FIELDS_SET -> external {
+        id : string!
+        fields : [RasmField]!
+      }
+        @description "Sets the opened revision's fields, or the two compared revisions' fields in one section each."
+        @tier "presentation"
+      OPEN_PRESSED -> external {
+        id : string!
+      }
+        @description "The person opened a revision; RevisionModel shows it."
+        @tier "presentation"
+      CLOSE_PRESSED -> external {
+      }
+        @description "The person went back to the list; RevisionModel reloads it."
+        @tier "presentation"
+      COMPARE_PRESSED -> external {
+        id : string!
+      }
+        @description "The person compared the opened revision with the newest; RevisionModel diffs them."
+        @tier "presentation"
+      ROLLBACK_PRESSED -> external {
+        row : Revision!
+      }
+        @description "The person restored this revision; RevisionModel announces RevisionRolledBack."
+        @tier "presentation"
+      PAGE_PRESSED -> external {
+        page : number!
+      }
+        @description "The person asked for another page, or for the first page again after a failure."
+        @tier "presentation"
+    }
+
+    config {
+      owner : string = "revisions"
+        @label "Owner"
+        @description "The owner id RASM_VISIBLE carries."
+        @tier "presentation"
+      listId : string = "revisionList"
+        @label "List id"
+        @description "The id of the std-rasm-list of revisions."
+        @tier "presentation"
+      pagerId : string = "revisionPager"
+        @label "Pager id"
+        @description "The id of the std-rasm-pager under the list."
+        @tier "presentation"
+      stateId : string = "revisionState"
+        @label "State id"
+        @description "The id of the std-rasm-state block."
+        @tier "presentation"
+      fieldsId : string = "revisionFields"
+        @label "Fields id"
+        @description "The id of the std-rasm-fields list of the opened or compared revisions."
+        @tier "presentation"
+      backId : string = "revisionBack"
+        @label "Back id"
+        @description "The id of the Back pressable."
+        @tier "presentation"
+      compareId : string = "revisionCompare"
+        @label "Compare id"
+        @description "The id of the Compare pressable."
+        @tier "presentation"
+      restoreId : string = "revisionRestore"
+        @label "Restore id"
+        @description "The id of the Restore pressable."
+        @tier "presentation"
+      rollbackShown : boolean = true
+        @label "Offer rollback?"
+        @description "Whether the rows' Rollback action and the Restore button are offered; off hides them and ignores their presses."
+        @tier "policy"
+      openKey : MessageKey = "open"
+        @label "Open label"
+        @description "The catalog key of the rows' Open action."
+        @tier "presentation"
+      rollbackKey : MessageKey = "rollback"
+        @label "Rollback label"
+        @description "The catalog key of the rows' Rollback action."
+        @tier "presentation"
+      rollingBackKey : MessageKey = "rollingBack"
+        @label "Rolling back title"
+        @description "The catalog key of the state block's title while a rollback reloads the list."
+        @tier "presentation"
+      retryKey : MessageKey = "retry"
+        @label "Retry label"
+        @description "The catalog key of the state block's retry action after a failed load."
+        @tier "presentation"
+      versionKey : MessageKey = "version"
+        @label "Version label"
+        @description "The catalog key labelling the version field."
+        @tier "presentation"
+      authorKey : MessageKey = "author"
+        @label "Author label"
+        @description "The catalog key labelling the author field."
+        @tier "presentation"
+      typeKey : MessageKey = "type"
+        @label "Type label"
+        @description "The catalog key labelling the document type field."
+        @tier "presentation"
+      savedKey : MessageKey = "saved"
+        @label "Saved label"
+        @description "The catalog key labelling the saved-at field."
+        @tier "presentation"
+      summaryKey : MessageKey = "summary"
+        @label "Summary label"
+        @description "The catalog key labelling the summary field."
+        @tier "presentation"
+      contentKey : MessageKey = "content"
+        @label "Content label"
+        @description "The catalog key labelling the content field."
+        @tier "presentation"
+    }
+  }
+
+  page "/revisions/manage" as RevisionManagePage -> RevisionModel, RevisionManage, RevisionRasm
 }

@@ -1,0 +1,93 @@
+{
+ "atom": "../ui/core/atoms/std-signature-capture.lolo",
+ "trait": "SignatureCaptureRasm",
+ "cases": [
+  {
+   "id": "the submitting scene sets the state block to loading",
+   "entity": { "id": "r" },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "SIGNATURE_SCENE",
+     "payload": { "scene": { "phase": "submitting", "value": "data:x", "error": "" } },
+     "expect": {
+      "fired": true,
+      "neverEmits": ["RASM_SKETCH_CLEAR"],
+      "emits": [{ "event": "RASM_STATE_SET", "payload": { "id": "signatureState", "kind": "loading", "title": "", "body": "" } }]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: the submitted scene sets a notice, not loading",
+   "entity": { "id": "r" },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "SIGNATURE_SCENE",
+     "payload": { "scene": { "phase": "submitted", "value": "data:x", "error": "" } },
+     "expect": {
+      "fired": true,
+      "emits": [{ "event": "RASM_STATE_SET", "payload": { "id": "signatureState", "kind": "notice", "title": "Signature recorded. Thank you.", "body": "" } }]
+     }
+    }
+   ]
+  },
+  {
+   "id": "an emptied drawing scene clears the sketch pad",
+   "entity": { "id": "r" },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "SIGNATURE_SCENE",
+     "payload": { "scene": { "phase": "drawing", "value": "", "error": "" } },
+     "expect": {
+      "fired": true,
+      "emits": [{ "event": "RASM_SKETCH_CLEAR", "payload": { "id": "signaturePad" } }]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: a drawing scene that still holds a value leaves the pad alone",
+   "entity": { "id": "r" },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "SIGNATURE_SCENE",
+     "payload": { "scene": { "phase": "drawing", "value": "data:x", "error": "" } },
+     "expect": { "fired": true, "neverEmits": ["RASM_SKETCH_CLEAR", "CLEAR_PRESSED"] }
+    }
+   ]
+  },
+  {
+   "id": "the clear button action is handed to the model as CLEAR_PRESSED",
+   "entity": { "id": "r" },
+   "defaults": ["SignatureCaptureModel"],
+   "steps": [
+    {
+     "from": "ready",
+     "event": "CLEAR_ACTION",
+     "payload": {},
+     "expect": { "fired": true, "emits": [{ "event": "CLEAR_PRESSED", "payload": {} }], "neverEmits": ["SUBMIT_PRESSED", "CHANGE_PRESSED"] }
+    }
+   ]
+  },
+  {
+   "id": "control: a failed scene sets an error and hands nothing to the model",
+   "entity": { "id": "r" },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "SIGNATURE_SCENE",
+     "payload": { "scene": { "phase": "failed", "value": "data:x", "error": "boom" } },
+     "expect": {
+      "fired": true,
+      "neverEmits": ["CLEAR_PRESSED"],
+      "emits": [{ "event": "RASM_STATE_SET", "payload": { "id": "signatureState", "kind": "error", "title": "", "body": "boom" } }]
+     }
+    }
+   ]
+  }
+ ]
+}

@@ -1,9 +1,10 @@
 app std-approval-gate [
-  version: "1.1.0",
+  version: "1.2.0",
   locales: [en, ar, sl],
-  description: "std-approval-gate — generic approval gate / approver workflow. Use when a user voices that an action must be reviewed, approved, signed off, or authorized by a privileged role before it proceeds (admin approval, supervisor sign-off, manager approval, gatekeeper review, editor approval, senior editor approval, reviewer approval, publishing approval, draft approval, content review, submit drafts then editors review and approve or reject, needs approval before going live, requires sign-off before publish). Persists ApprovalRequest rows + surfaces the PENDING ones in a review queue showing what is being approved and who asked, with Approve / Deny actions — Deny captures a written reason. approverRoles is ENFORCED by the review transitions themselves: an APPROVE/DENY from a viewer whose role is not listed does not fire. blockSelfApproval additionally stops a reviewer approving their own request (four-eyes) — DENY stays allowed as self-withdrawal. On approval emits ApprovalGranted; on denial emits ApprovalDenied (with the reason). Hosts that replay the gated action MUST route a failed replay back via APPROVAL_REPLAY_FAILED so the request reopens instead of being silently consumed. Compose onto any orbital whose action you want to gate: the target orbital emits an external event, an ApprovalRequest row is created (stamp subjectLabel/subjectId/requestedBy so reviewers see what they are judging), and downstream effects wait on ApprovalGranted. Differs from std-mod-queue, which is content-moderation-specific."
+  description: "std-approval-gate — generic approval gate / approver workflow, split into a model, a web view and a Rasm view. Use when a user voices that an action must be reviewed, approved, signed off, or authorized by a privileged role before it proceeds (admin approval, supervisor sign-off, manager approval, gatekeeper review, editor approval, senior editor approval, reviewer approval, publishing approval, draft approval, content review, submit drafts then editors review and approve or reject, needs approval before going live, requires sign-off before publish). ApprovalGateModel persists ApprovalRequest rows, reads the PENDING ones and announces every change as APPROVAL_SCENE { scene }; ApprovalGateReview draws the scene as the web review queue (what is being approved and who asked, with Approve / Deny actions, Deny capturing a written reason); ApprovalGateRasm paints it on the Rasm canvas through the Rasm kit's data events (an overlay holding a state block, a selectable row list, Approve / Deny / View buttons, a pager and the deny form). approverRoles is ENFORCED by the model's review transitions themselves: an APPROVE/DENY from a viewer whose role is not listed does not fire, whichever view sent it. blockSelfApproval additionally stops a reviewer approving their own request (four-eyes) — DENY stays allowed as self-withdrawal. On approval emits ApprovalGranted; on denial emits ApprovalDenied (with the reason). Hosts that replay the gated action MUST route a failed replay back via APPROVAL_REPLAY_FAILED so the request reopens instead of being silently consumed. Compose onto any orbital whose action you want to gate: the target orbital emits an external event, an ApprovalRequest row is created (stamp subjectLabel/subjectId/requestedBy so reviewers see what they are judging), and downstream effects wait on ApprovalGranted. Differs from std-mod-queue, which is content-moderation-specific."
 ]
 type ItemAction = { label : string!, event : event, navigatesTo : string | SExpr, variant : primary | secondary | ghost | danger, icon : string, roles : [string], when : SExpr }
+type RasmListRow = { id : string!, title : string!, subtitle : string, mark : string, trailing : string, selected : boolean }
 uses Spec from "almadar-std/approval-gate"
 
 orbital ApprovalGateOrbital {
@@ -56,17 +57,40 @@ orbital ApprovalGateOrbital {
     page : number @intrinsic @description "The page the list shows." = 1
   }
 
-  trait LoadingSpinner = Spinner.traits.SpinnerRender -> ApprovalRequest {
+  type ApprovalGateSceneView = {
+    phase : "closed" | "loading" | "queue" | "denying" | "error" | "retrying"!
+    rows : [ApprovalRequest]!
+    totalCount : number!
+    page : number!
+    pageSize : number!
+    denyId : string!
+    subjectLabel : string!
+    error : string!
+  }
+
+  entity ApprovalGateView [runtime] {
+    id : string!
+    scene : ApprovalGateSceneView = { phase: "closed", rows: [], totalCount: 0, page: 1, pageSize: 25, denyId: "", subjectLabel: "", error: "" }
+  }
+
+  entity ApprovalGateRasmView [runtime] {
+    id : string!
+    scene : ApprovalGateSceneView = { phase: "closed", rows: [], totalCount: 0, page: 1, pageSize: 25, denyId: "", subjectLabel: "", error: "" }
+    selectedId : string @description "The queue row the reviewer selected, empty when none." = ""
+    notes : string @description "The reason typed into the deny form." = ""
+  }
+
+  trait LoadingSpinner = Spinner.traits.SpinnerRender -> ApprovalGateView {
     config {}
   }
 
-  trait ErrorSpinner = Spinner.traits.SpinnerRender -> ApprovalRequest {
+  trait ErrorSpinner = Spinner.traits.SpinnerRender -> ApprovalGateView {
     config {
       size: sm
     }
   }
 
-  trait LoadingText = Typography.traits.TypographyRender -> ApprovalRequest {
+  trait LoadingText = Typography.traits.TypographyRender -> ApprovalGateView {
     config {
       color: muted
       content: (i18n/t "loadingQueue")
@@ -74,27 +98,27 @@ orbital ApprovalGateOrbital {
     }
   }
 
-  trait ShieldCheckIcon = Icon.traits.IconRender -> ApprovalRequest {
+  trait ShieldCheckIcon = Icon.traits.IconRender -> ApprovalGateView {
     config {
       name: shield-check
     }
   }
 
-  trait ApprovalQueueTitle = Typography.traits.TypographyRender -> ApprovalRequest {
+  trait ApprovalQueueTitle = Typography.traits.TypographyRender -> ApprovalGateView {
     config {
       content: (i18n/t "approvalQueue")
       variant: h3
     }
   }
 
-  trait DenyReasonTitle = Typography.traits.TypographyRender -> ApprovalRequest {
+  trait DenyReasonTitle = Typography.traits.TypographyRender -> ApprovalGateView {
     config {
       content: (i18n/t "denyRequest")
       variant: h3
     }
   }
 
-  trait DenyReasonHint = Typography.traits.TypographyRender -> ApprovalRequest {
+  trait DenyReasonHint = Typography.traits.TypographyRender -> ApprovalGateView {
     config {
       color: muted
       content: (i18n/t "denyHint")
@@ -102,7 +126,7 @@ orbital ApprovalGateOrbital {
     }
   }
 
-  trait CloseButton = Button.traits.ButtonRender -> ApprovalRequest [server] {
+  trait CloseButton = Button.traits.ButtonRender -> ApprovalGateView [server] {
     config {
       action: CLOSE
       icon: x
@@ -111,18 +135,19 @@ orbital ApprovalGateOrbital {
     }
   }
 
-  trait ApprovalDivider = Divider.traits.DividerRender -> ApprovalRequest {
+  trait ApprovalDivider = Divider.traits.DividerRender -> ApprovalGateView {
     config {}
   }
 
-  trait ErrorAlert = Alert.traits.AlertRender -> ApprovalRequest {
+  trait ErrorAlert = Alert.traits.AlertRender -> ApprovalGateView {
     config {
-      message: ?error
+      message: @entity.scene.error
       variant: error
     }
   }
 
-  trait ApprovalGateReview (p : Entity) -> @rebindable ApprovalRequest {
+  trait ApprovalGateModel (p : Entity) -> @rebindable ApprovalRequest {
+    @description "The approval mechanism with no drawing: it reads the PENDING requests, takes APPROVE (role-guarded, four-eyes optional) and the two-step DENY, persists the decision, emits ApprovalGranted or ApprovalDenied, and announces every change as APPROVAL_SCENE, which any view (web, Rasm) draws."
     initial: idle
 
     ;; Every queue fetch is scoped to PENDING rows: a decided row must leave
@@ -160,19 +185,12 @@ orbital ApprovalGateOrbital {
           limit: @config.pageSize
           offset: 0
         })
-        (render-ui @config.reviewSlot {
-          align: center
-          children: [@trait.LoadingSpinner, @trait.LoadingText]
-          className: py-12
-          direction: vertical
-          gap: md
-          type: stack
-        })
+        (emit APPROVAL_SCENE { scene: { phase: "loading", rows: [], totalCount: 0, page: @entity.page, pageSize: @config.pageSize, denyId: "", subjectLabel: "", error: "" } })
     }
 
     state loading {
       INIT -> idle
-        (render-ui @config.reviewSlot null)
+        (emit APPROVAL_SCENE { scene: { phase: "closed", rows: [], totalCount: 0, page: @entity.page, pageSize: @config.pageSize, denyId: "", subjectLabel: "", error: "" } })
         (set @entity.page 1)
         (fetch ApprovalRequest {
           filter: (= (object/get @entity status) "pending")
@@ -181,64 +199,11 @@ orbital ApprovalGateOrbital {
           offset: 0
         })
       ApprovalRequestLoaded -> reviewing
-        (render-ui @config.reviewSlot {
-          children: [{
-            align: center
-            children: [{
-              align: center
-              children: [@trait.ShieldCheckIcon, @trait.ApprovalQueueTitle]
-              direction: horizontal
-              gap: sm
-              type: stack
-            }, @trait.CloseButton]
-            direction: horizontal
-            gap: sm
-            justify: between
-            type: stack
-          }, @trait.ApprovalDivider, {
-            cols: 1
-            entity: ?data
-            fields: [{
-              label: (i18n/t "what")
-              name: subjectLabel
-              variant: h4
-            }, {
-              label: (i18n/t "action")
-              name: gatedEvent
-              variant: badge
-            }, {
-              label: (i18n/t "requestedBy")
-              name: requestedByName
-              variant: caption
-            }, {
-              label: (i18n/t "requested")
-              format: date
-              name: requestedAt
-              variant: caption
-            }]
-            gap: sm
-            itemClickEvent: @config.itemClickEvent
-            itemActions: (array/filter @config.itemActions (fn action (or (= (array/len (object/get @action roles [])) 0) (array/includes (object/get @action roles []) @config.viewerRole))))
-            look: @config.tableLook
-            type: data-grid
-          }, {
-            currentPage: @entity.page
-            pageChangeEvent: REFETCH_PAGE
-            showPageSize: false
-            totalPages: (math/max 1 (math/ceil (/ ?totalCount @config.pageSize)))
-            type: pagination
-          }]
-          direction: vertical
-          gap: md
-          type: stack
-        })
+        (emit APPROVAL_SCENE { scene: { phase: "queue", rows: (default ?data []), totalCount: ?totalCount, page: @entity.page, pageSize: @config.pageSize, denyId: "", subjectLabel: "", error: "" } })
       ApprovalRequestLoadFailed -> error
-        (render-ui @config.reviewSlot {
-          children: [@trait.ErrorAlert]
-          type: stack
-        })
+        (emit APPROVAL_SCENE { scene: { phase: "error", rows: [], totalCount: 0, page: @entity.page, pageSize: @config.pageSize, denyId: "", subjectLabel: "", error: (default ?error "") } })
       CLOSE -> idle
-        (render-ui @config.reviewSlot null)
+        (emit APPROVAL_SCENE { scene: { phase: "closed", rows: [], totalCount: 0, page: @entity.page, pageSize: @config.pageSize, denyId: "", subjectLabel: "", error: "" } })
     }
 
     state reviewing {
@@ -251,7 +216,7 @@ orbital ApprovalGateOrbital {
           offset: (* (- ?page 1) @config.pageSize)
         })
       INIT -> idle
-        (render-ui @config.reviewSlot null)
+        (emit APPROVAL_SCENE { scene: { phase: "closed", rows: [], totalCount: 0, page: @entity.page, pageSize: @config.pageSize, denyId: "", subjectLabel: "", error: "" } })
         (set @entity.page 1)
         (fetch ApprovalRequest {
           filter: (= (object/get @entity status) "pending")
@@ -259,6 +224,8 @@ orbital ApprovalGateOrbital {
           limit: @config.pageSize
           offset: 0
         })
+      OPEN_SUBJECT_PRESSED -> reviewing
+        (emit OPEN_SUBJECT { id: ?id, row: ?row, subjectId: ?subjectId, subjectLabel: ?subjectLabel })
       ;; The role guard IS the enforcement (both execution paths honor
       ;; transition guards, for the button and for a bus-delivered event
       ;; alike): empty approverRoles = ungated, otherwise the viewer's role
@@ -280,26 +247,7 @@ orbital ApprovalGateOrbital {
       DENY -> denying when (or (= (array/len @config.approverRoles) 0) (array/includes @config.approverRoles @user.role))
         (set @entity.id ?id)
         (set @entity.subjectLabel (default (object/get ?row subjectLabel) ""))
-        (render-ui @config.reviewSlot {
-          children: [{
-            align: center
-            children: [@trait.DenyReasonTitle, @trait.CloseButton]
-            direction: horizontal
-            gap: sm
-            justify: between
-            type: stack
-          }, @trait.DenyReasonHint, @trait.ApprovalDivider, {
-            cancelEvent: CANCEL_DENY
-            entity: { id: @entity.id }
-            fields: [{ name: "notes", label: (i18n/t "notes") }]
-            mode: edit
-            submitEvent: CONFIRM_DENY
-            type: form-section
-          }]
-          direction: vertical
-          gap: md
-          type: stack
-        })
+        (emit APPROVAL_SCENE { scene: { phase: "denying", rows: [], totalCount: 0, page: @entity.page, pageSize: @config.pageSize, denyId: @entity.id, subjectLabel: @entity.subjectLabel, error: "" } })
       ApprovalRequestReviewed -> loading
         (set @entity.page 1)
         (fetch ApprovalRequest {
@@ -309,10 +257,7 @@ orbital ApprovalGateOrbital {
           offset: 0
         })
       ApprovalRequestReviewFailed -> reviewing
-        (render-ui @config.reviewSlot {
-          children: [@trait.ErrorAlert]
-          type: stack
-        })
+        (emit APPROVAL_SCENE { scene: { phase: "error", rows: [], totalCount: 0, page: @entity.page, pageSize: @config.pageSize, denyId: "", subjectLabel: "", error: (default ?error "") } })
       ;; A host reports the gated action could not be applied after approval
       ;; (an entity-access denial, a failed write): reopen the request so it
       ;; is never silently consumed.
@@ -326,12 +271,12 @@ orbital ApprovalGateOrbital {
         })
         (notify error (i18n/t "approvalNotApplied"))
       CLOSE -> idle
-        (render-ui @config.reviewSlot null)
+        (emit APPROVAL_SCENE { scene: { phase: "closed", rows: [], totalCount: 0, page: @entity.page, pageSize: @config.pageSize, denyId: "", subjectLabel: "", error: "" } })
     }
 
     state denying {
       INIT -> idle
-        (render-ui @config.reviewSlot null)
+        (emit APPROVAL_SCENE { scene: { phase: "closed", rows: [], totalCount: 0, page: @entity.page, pageSize: @config.pageSize, denyId: "", subjectLabel: "", error: "" } })
         (set @entity.page 1)
         (fetch ApprovalRequest {
           filter: (= (object/get @entity status) "pending")
@@ -366,17 +311,14 @@ orbital ApprovalGateOrbital {
           offset: 0
         })
       ApprovalRequestReviewFailed -> denying
-        (render-ui @config.reviewSlot {
-          children: [@trait.ErrorAlert]
-          type: stack
-        })
+        (emit APPROVAL_SCENE { scene: { phase: "error", rows: [], totalCount: 0, page: @entity.page, pageSize: @config.pageSize, denyId: "", subjectLabel: "", error: (default ?error "") } })
       CLOSE -> idle
-        (render-ui @config.reviewSlot null)
+        (emit APPROVAL_SCENE { scene: { phase: "closed", rows: [], totalCount: 0, page: @entity.page, pageSize: @config.pageSize, denyId: "", subjectLabel: "", error: "" } })
     }
 
     state error {
       INIT -> idle
-        (render-ui @config.reviewSlot null)
+        (emit APPROVAL_SCENE { scene: { phase: "closed", rows: [], totalCount: 0, page: @entity.page, pageSize: @config.pageSize, denyId: "", subjectLabel: "", error: "" } })
         (set @entity.page 1)
         (fetch ApprovalRequest {
           filter: (= (object/get @entity status) "pending")
@@ -392,29 +334,12 @@ orbital ApprovalGateOrbital {
           limit: @config.pageSize
           offset: 0
         })
-        (render-ui @config.reviewSlot {
-          children: [@trait.ErrorSpinner]
-          type: stack
-        })
+        (emit APPROVAL_SCENE { scene: { phase: "retrying", rows: [], totalCount: 0, page: @entity.page, pageSize: @config.pageSize, denyId: "", subjectLabel: "", error: "" } })
       CLOSE -> idle
-        (render-ui @config.reviewSlot null)
+        (emit APPROVAL_SCENE { scene: { phase: "closed", rows: [], totalCount: 0, page: @entity.page, pageSize: @config.pageSize, denyId: "", subjectLabel: "", error: "" } })
     }
 
     emits {
-      APPROVE {
-        id : string!
-        row : ApprovalRequest!
-      }
-        @description "Signals that an approval request has been approved."
-        @synonyms "accept, authorize, confirm, pass"
-        @tier "domain"
-      DENY {
-        id : string!
-        row : ApprovalRequest!
-      }
-        @description "Opens the deny step for a request; the decision commits with the written reason."
-        @synonyms "reject, decline"
-        @tier "domain"
       OPEN_SUBJECT -> external {
         id : string!
         row : ApprovalRequest!
@@ -423,20 +348,6 @@ orbital ApprovalGateOrbital {
       }
         @description "A reviewer clicked View on a queue row. Hosts route subjectId to the subject record's own surface so the reviewer can read what they are approving. Scalars only — the row stays in the queue."
         @synonyms "view subject, open record, inspect request, see the article"
-        @tier "domain"
-      CONFIRM_DENY {
-        data : DenyCommit!
-      }
-        @description "The deny form committed; data carries the request id + the written reason."
-        @synonyms "submit denial, confirm rejection"
-        @tier "internal"
-      CANCEL_DENY
-        @description "The deny form was dismissed without committing; the queue repaints."
-        @synonyms "cancel denial, back to queue"
-        @tier "internal"
-      CLOSE
-        @description "Dismisses the review queue overlay."
-        @synonyms "dismiss, hide, cancel, done"
         @tier "domain"
       ApprovalGranted -> external {
         requestId : string
@@ -477,9 +388,28 @@ orbital ApprovalGateOrbital {
         @description "Indicates a failure to load or process an approval request for review."
         @synonyms "load error, failed review, processing failure"
         @tier "internal"
+      APPROVAL_SCENE -> external {
+        scene : ApprovalGateSceneView!
+      }
+        @description "The review queue changed: its phase (closed, loading, queue, denying, error, retrying), the pending rows with their count, page and page size, the request being denied and its subject label, and the error text, for a view to draw; a closed scene is drawn as nothing."
+        @tier "presentation"
     }
 
     listens {
+      ApprovalGateReview.REFETCH_PAGE_PRESSED -> REFETCH_PAGE
+      ApprovalGateReview.APPROVE_PRESSED -> APPROVE
+      ApprovalGateReview.DENY_PRESSED -> DENY
+      ApprovalGateReview.OPEN_SUBJECT_PRESSED -> OPEN_SUBJECT_PRESSED
+      ApprovalGateReview.CONFIRM_DENY_PRESSED -> CONFIRM_DENY
+      ApprovalGateReview.CANCEL_DENY_PRESSED -> CANCEL_DENY
+      ApprovalGateReview.CLOSE_PRESSED -> CLOSE
+      ApprovalGateRasm.REFETCH_PAGE_PRESSED -> REFETCH_PAGE
+      ApprovalGateRasm.APPROVE_PRESSED -> APPROVE
+      ApprovalGateRasm.DENY_PRESSED -> DENY
+      ApprovalGateRasm.OPEN_SUBJECT_PRESSED -> OPEN_SUBJECT_PRESSED
+      ApprovalGateRasm.CONFIRM_DENY_PRESSED -> CONFIRM_DENY
+      ApprovalGateRasm.CANCEL_DENY_PRESSED -> CANCEL_DENY
+      ApprovalGateRasm.CLOSE_PRESSED -> CLOSE
       REFETCH_PAGE {
         page : number!
       }
@@ -516,6 +446,14 @@ orbital ApprovalGateOrbital {
         @description "A reviewer asked to view the subject of a queue row; the host routes the navigation."
         @synonyms "view subject, open record, inspect"
         @tier "domain"
+      OPEN_SUBJECT_PRESSED {
+        id : string!
+        row : ApprovalRequest!
+        subjectId : string
+        subjectLabel : string
+      }
+        @description "A view reports the reviewer asked to view a queue row's subject; the model announces it as OPEN_SUBJECT."
+        @tier "presentation"
       CONFIRM_DENY {
         data : DenyCommit!
       }
@@ -581,6 +519,248 @@ orbital ApprovalGateOrbital {
         @description "When on, a reviewer cannot APPROVE a request they submitted themselves (requestedBy = the viewer's id) — enforced by the APPROVE transition guard, from the button or from the bus. Requires hosts to stamp requestedBy at request creation. DENY stays allowed on your own request (denying your own request withdraws it). Off by default."
         @synonyms "self approval, self-approval, four eyes, four-eyes, separation of duties, cannot approve own, no self sign-off, dual control"
         @tier "policy"
+    }
+  }
+
+  trait ApprovalGateReview -> ApprovalGateView [client] {
+    @description "The web view of std-approval-gate: draws the scene ApprovalGateModel announces as the review queue (a data grid of pending requests with row actions and a pager), the deny-reason form, a loading spinner or an error alert, in the review slot, and hands every press back to the model."
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      APPROVAL_SCENE -> idle when (= ?scene.phase "closed")
+        (set @entity.scene ?scene)
+        (render-ui @config.reviewSlot null)
+      APPROVAL_SCENE -> idle when (= ?scene.phase "loading")
+        (set @entity.scene ?scene)
+        (render-ui @config.reviewSlot {
+          align: center
+          children: [@trait.LoadingSpinner, @trait.LoadingText]
+          className: py-12
+          direction: vertical
+          gap: md
+          type: stack
+        })
+      APPROVAL_SCENE -> idle when (= ?scene.phase "queue")
+        (set @entity.scene ?scene)
+        (render-ui @config.reviewSlot {
+          children: [{
+            align: center
+            children: [{
+              align: center
+              children: [@trait.ShieldCheckIcon, @trait.ApprovalQueueTitle]
+              direction: horizontal
+              gap: sm
+              type: stack
+            }, @trait.CloseButton]
+            direction: horizontal
+            gap: sm
+            justify: between
+            type: stack
+          }, @trait.ApprovalDivider, {
+            cols: 1
+            entity: @entity.scene.rows
+            fields: [{
+              label: (i18n/t "what")
+              name: subjectLabel
+              variant: h4
+            }, {
+              label: (i18n/t "action")
+              name: gatedEvent
+              variant: badge
+            }, {
+              label: (i18n/t "requestedBy")
+              name: requestedByName
+              variant: caption
+            }, {
+              label: (i18n/t "requested")
+              format: date
+              name: requestedAt
+              variant: caption
+            }]
+            gap: sm
+            itemClickEvent: @config.itemClickEvent
+            itemActions: (array/filter @config.itemActions (fn action (or (= (array/len (object/get @action roles [])) 0) (array/includes (object/get @action roles []) @config.viewerRole))))
+            look: @config.tableLook
+            type: data-grid
+          }, {
+            currentPage: @entity.scene.page
+            pageChangeEvent: REFETCH_PAGE
+            showPageSize: false
+            totalPages: (math/max 1 (math/ceil (default (/ @entity.scene.totalCount @entity.scene.pageSize) 1)))
+            type: pagination
+          }]
+          direction: vertical
+          gap: md
+          type: stack
+        })
+      APPROVAL_SCENE -> idle when (= ?scene.phase "denying")
+        (set @entity.scene ?scene)
+        (render-ui @config.reviewSlot {
+          children: [{
+            align: center
+            children: [@trait.DenyReasonTitle, @trait.CloseButton]
+            direction: horizontal
+            gap: sm
+            justify: between
+            type: stack
+          }, @trait.DenyReasonHint, @trait.ApprovalDivider, {
+            cancelEvent: CANCEL_DENY
+            entity: { id: @entity.scene.denyId }
+            fields: [{ name: "notes", label: (i18n/t "notes") }]
+            mode: edit
+            submitEvent: CONFIRM_DENY
+            type: form-section
+          }]
+          direction: vertical
+          gap: md
+          type: stack
+        })
+      APPROVAL_SCENE -> idle when (= ?scene.phase "error")
+        (set @entity.scene ?scene)
+        (render-ui @config.reviewSlot {
+          children: [@trait.ErrorAlert]
+          type: stack
+        })
+      APPROVAL_SCENE -> idle when (= ?scene.phase "retrying")
+        (set @entity.scene ?scene)
+        (render-ui @config.reviewSlot {
+          children: [@trait.ErrorSpinner]
+          type: stack
+        })
+      REFETCH_PAGE -> idle
+        (emit REFETCH_PAGE_PRESSED { page: ?page })
+      APPROVE -> idle
+        (emit APPROVE_PRESSED { id: ?id, row: ?row })
+      DENY -> idle
+        (emit DENY_PRESSED { id: ?id, row: ?row })
+      OPEN_SUBJECT_CLICK -> idle
+        (emit OPEN_SUBJECT_PRESSED { id: ?id, row: ?row, subjectId: ?subjectId, subjectLabel: ?subjectLabel })
+      CONFIRM_DENY -> idle
+        (emit CONFIRM_DENY_PRESSED { data: ?data })
+      CANCEL_DENY -> idle
+        (emit CANCEL_DENY_PRESSED {})
+      CLOSE -> idle
+        (emit CLOSE_PRESSED {})
+    }
+
+    listens {
+      ApprovalGateModel.APPROVAL_SCENE -> APPROVAL_SCENE
+      APPROVAL_SCENE {
+        scene : ApprovalGateSceneView!
+      }
+        @description "The scene to draw."
+        @tier "presentation"
+      REFETCH_PAGE {
+        page : number!
+      }
+        @description "The pager asked for another page."
+        @tier "presentation"
+      APPROVE {
+        id : string!
+        row : ApprovalRequest!
+      }
+        @description "The Approve action of a row was pressed."
+        @tier "presentation"
+      DENY {
+        id : string!
+        row : ApprovalRequest!
+      }
+        @description "The Deny action of a row was pressed."
+        @tier "presentation"
+      OPEN_SUBJECT_CLICK {
+        id : string!
+        row : ApprovalRequest!
+        subjectId : string
+        subjectLabel : string
+      }
+        @description "The View action or the click of a row was pressed."
+        @tier "presentation"
+      CONFIRM_DENY {
+        data : DenyCommit!
+      }
+        @description "The deny form was submitted."
+        @tier "presentation"
+      CANCEL_DENY {
+      }
+        @description "The deny form was cancelled."
+        @tier "presentation"
+      CLOSE {
+      }
+        @description "The close button was pressed."
+        @tier "presentation"
+    }
+
+    emits {
+      APPROVE {
+        id : string!
+        row : ApprovalRequest!
+      }
+        @description "Signals that an approval request has been approved."
+        @synonyms "accept, authorize, confirm, pass"
+        @tier "domain"
+      DENY {
+        id : string!
+        row : ApprovalRequest!
+      }
+        @description "Opens the deny step for a request; the decision commits with the written reason."
+        @synonyms "reject, decline"
+        @tier "domain"
+      CONFIRM_DENY {
+        data : DenyCommit!
+      }
+        @description "The deny form committed; data carries the request id + the written reason."
+        @synonyms "submit denial, confirm rejection"
+        @tier "internal"
+      CANCEL_DENY
+        @description "The deny form was dismissed without committing; the queue repaints."
+        @synonyms "cancel denial, back to queue"
+        @tier "internal"
+      CLOSE
+        @description "Dismisses the review queue overlay."
+        @synonyms "dismiss, hide, cancel, done"
+        @tier "domain"
+      REFETCH_PAGE_PRESSED -> external {
+        page : number!
+      }
+        @description "The reviewer chose a page; ApprovalGateModel answers REFETCH_PAGE."
+        @tier "presentation"
+      APPROVE_PRESSED -> external {
+        id : string!
+        row : ApprovalRequest!
+      }
+        @description "The reviewer pressed Approve on a row; ApprovalGateModel answers APPROVE if the role allows."
+        @tier "presentation"
+      DENY_PRESSED -> external {
+        id : string!
+        row : ApprovalRequest!
+      }
+        @description "The reviewer pressed Deny on a row; ApprovalGateModel answers DENY if the role allows."
+        @tier "presentation"
+      OPEN_SUBJECT_PRESSED -> external {
+        id : string!
+        row : ApprovalRequest!
+        subjectId : string
+        subjectLabel : string
+      }
+        @description "The reviewer asked to view a row's subject; ApprovalGateModel announces OPEN_SUBJECT."
+        @tier "presentation"
+      CONFIRM_DENY_PRESSED -> external {
+        data : DenyCommit!
+      }
+        @description "The reviewer submitted the deny reason; ApprovalGateModel answers CONFIRM_DENY."
+        @tier "presentation"
+      CANCEL_DENY_PRESSED -> external {
+      }
+        @description "The reviewer cancelled the deny form; ApprovalGateModel answers CANCEL_DENY."
+        @tier "presentation"
+      CLOSE_PRESSED -> external {
+      }
+        @description "The reviewer closed the queue; ApprovalGateModel answers CLOSE."
+        @tier "presentation"
+    }
+
+    config {
       tableLook : "dense" | "spacious" | "striped" | "borderless" | "card-rows" = dense
         @label "Review queue table style"
         @description "Visual treatment for the approval-queue data table."
@@ -590,12 +770,12 @@ orbital ApprovalGateOrbital {
         @label "Review slot"
         @description "UI slot the review queue renders into. Defaults to the modal overlay so the queue never seizes the host's main content; summoned via OPEN, cleared via CLOSE."
         @tier "internal"
-      itemClickEvent : event = OPEN_SUBJECT
+      itemClickEvent : event = OPEN_SUBJECT_CLICK
         @label "Row click"
         @description "Event emitted when a row is clicked; opens the subject under review. Empty disables the row click."
         @tier "presentation"
       itemActions : [ItemAction] = [{
-        event: OPEN_SUBJECT
+        event: OPEN_SUBJECT_CLICK
         icon: eye
         label: (i18n/t "view")
         variant: ghost
@@ -620,5 +800,250 @@ orbital ApprovalGateOrbital {
     }
   }
 
-  page "/approvals/queue" as ApprovalGateReviewPage -> ApprovalGateReview
+  trait ApprovalGateRasm -> ApprovalGateRasmView [client] {
+    @description "The Rasm view of std-approval-gate: paints the scene ApprovalGateModel announces through the Rasm kit's data events. Closed it closes the overlay; any other phase opens it. Loading and retrying show a loading state block, an error shows the error text, the queue shows a selectable row list (subject, requester, status) with Approve, Deny and View buttons enabled only for a selected row the viewer's role may act on, and a pager; denying shows the subject, a reason field and the Confirm and Cancel buttons. It holds no authority: the model's guards decide every Approve and Deny."
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      APPROVAL_SCENE -> ready when (= ?scene.phase "closed")
+        (set @entity.scene ?scene)
+        (emit RASM_OVERLAY_CLOSE { id: @config.overlayId })
+      APPROVAL_SCENE -> ready when (or (= ?scene.phase "loading") (= ?scene.phase "retrying"))
+        (set @entity.scene ?scene)
+        (emit RASM_OVERLAY_OPEN { id: @config.overlayId })
+        (emit RASM_STATE_SET { id: @config.stateId, kind: "loading" })
+      APPROVAL_SCENE -> ready when (= ?scene.phase "error")
+        (set @entity.scene ?scene)
+        (emit RASM_OVERLAY_OPEN { id: @config.overlayId })
+        (emit RASM_STATE_SET { id: @config.stateId, kind: "error", body: ?scene.error })
+      APPROVAL_SCENE -> ready when (= ?scene.phase "queue")
+        (set @entity.scene ?scene)
+        (set @entity.selectedId "")
+        (emit RASM_OVERLAY_OPEN { id: @config.overlayId })
+        (emit RASM_STATE_SET { id: @config.stateId, kind: "hidden" })
+        (emit RASM_LIST_ROWS { id: @config.listId, rows: (array/map ?scene.rows (fn r { id: @r.id, title: @r.subjectLabel, subtitle: @r.requestedByName, mark: @r.status, trailing: "", selected: false })) })
+        (emit RASM_PRESS_SET { id: @config.approveId, disabled: true, hidden: (not (or (= (array/len @config.approveRoles) 0) (array/includes @config.approveRoles @config.viewerRole))) })
+        (emit RASM_PRESS_SET { id: @config.denyId, disabled: true, hidden: (not (or (= (array/len @config.denyRoles) 0) (array/includes @config.denyRoles @config.viewerRole))) })
+        (emit RASM_PRESS_SET { id: @config.viewId, disabled: true, hidden: (not (and @config.showView (or (= (array/len @config.viewRoles) 0) (array/includes @config.viewRoles @config.viewerRole)))) })
+        (emit RASM_PAGER_SET { id: @config.pagerId, page: ?scene.page, pages: (math/max 1 (math/ceil (default (/ ?scene.totalCount ?scene.pageSize) 1))) })
+      APPROVAL_SCENE -> ready when (= ?scene.phase "denying")
+        (set @entity.scene ?scene)
+        (set @entity.notes "")
+        (emit RASM_OVERLAY_OPEN { id: @config.overlayId })
+        (emit RASM_STATE_SET { id: @config.stateId, kind: "hidden" })
+        (emit RASM_TEXT_SET { id: @config.denyTitleId, text: ?scene.subjectLabel })
+        (emit RASM_TEXTFIELD_SET { id: @config.notesFieldId, text: "" })
+        (emit RASM_PRESS_SET { id: @config.confirmDenyId, disabled: false })
+        (emit RASM_PRESS_SET { id: @config.cancelDenyId, disabled: false })
+      APPROVAL_ROW_TAPPED -> ready
+        (set @entity.selectedId ?id)
+        (emit RASM_LIST_ROWS { id: @config.listId, rows: (array/map @entity.scene.rows (fn r { id: @r.id, title: @r.subjectLabel, subtitle: @r.requestedByName, mark: @r.status, trailing: "", selected: (= @r.id ?id) })) })
+        (emit RASM_PRESS_SET { id: @config.approveId, disabled: false, hidden: (not (or (= (array/len @config.approveRoles) 0) (array/includes @config.approveRoles @config.viewerRole))) })
+        (emit RASM_PRESS_SET { id: @config.denyId, disabled: false, hidden: (not (or (= (array/len @config.denyRoles) 0) (array/includes @config.denyRoles @config.viewerRole))) })
+        (emit RASM_PRESS_SET { id: @config.viewId, disabled: false, hidden: (not (and @config.showView (or (= (array/len @config.viewRoles) 0) (array/includes @config.viewRoles @config.viewerRole)))) })
+      APPROVE_TAPPED -> ready when (and (!= @entity.selectedId "") (!= (array/find @entity.scene.rows (fn r (= @r.id @entity.selectedId))) null))
+        (emit APPROVE_PRESSED { id: @entity.selectedId, row: (array/find @entity.scene.rows (fn r (= @r.id @entity.selectedId))) })
+      DENY_TAPPED -> ready when (and (!= @entity.selectedId "") (!= (array/find @entity.scene.rows (fn r (= @r.id @entity.selectedId))) null))
+        (emit DENY_PRESSED { id: @entity.selectedId, row: (array/find @entity.scene.rows (fn r (= @r.id @entity.selectedId))) })
+      VIEW_TAPPED -> ready when (and (!= @entity.selectedId "") (!= (array/find @entity.scene.rows (fn r (= @r.id @entity.selectedId))) null))
+        (let ((row (array/find @entity.scene.rows (fn r (= @r.id @entity.selectedId)))))
+          (emit OPEN_SUBJECT_PRESSED { id: @entity.selectedId, row: @row, subjectId: @row.subjectId, subjectLabel: @row.subjectLabel }))
+      APPROVAL_PAGE_TAPPED -> ready
+        (emit REFETCH_PAGE_PRESSED { page: ?page })
+      APPROVAL_NOTES_CHANGED -> ready
+        (set @entity.notes ?value)
+      CONFIRM_DENY_TAPPED -> ready
+        (emit CONFIRM_DENY_PRESSED { data: { id: @entity.scene.denyId, notes: @entity.notes } })
+      CANCEL_DENY_TAPPED -> ready
+        (emit CANCEL_DENY_PRESSED {})
+      RASM_OVERLAY_DISMISSED -> ready when (= ?id @config.overlayId)
+        (emit CLOSE_PRESSED {})
+    }
+
+    emits {
+      RASM_OVERLAY_OPEN -> external { id : string! }
+        @description "Open the review overlay."
+        @tier "presentation"
+      RASM_OVERLAY_CLOSE -> external { id : string! }
+        @description "Close the review overlay."
+        @tier "presentation"
+      RASM_STATE_SET -> external { id : string!, kind : "loading" | "empty" | "error" | "notice" | "hidden", title : string, body : string }
+        @description "Show the loading or error block, or hide it while the queue or the deny form shows."
+        @tier "presentation"
+      RASM_LIST_ROWS -> external { id : string!, rows : [RasmListRow]! }
+        @description "The pending requests as rows, the selected one marked."
+        @tier "presentation"
+      RASM_PRESS_SET -> external { id : string!, disabled : boolean, hidden : boolean }
+        @description "Enable or disable one of the review buttons, and hide the ones the viewer's role may not use."
+        @tier "presentation"
+      RASM_PAGER_SET -> external { id : string!, page : number!, pages : number! }
+        @description "Set the pager's page and page count."
+        @tier "presentation"
+      RASM_TEXT_SET -> external { id : string!, text : string! }
+        @description "The subject label shown on the deny form."
+        @tier "presentation"
+      RASM_TEXTFIELD_SET -> external { id : string!, text : string! }
+        @description "Clear the deny reason field."
+        @tier "presentation"
+      REFETCH_PAGE_PRESSED -> external {
+        page : number!
+      }
+        @description "The reviewer chose the previous or next page; ApprovalGateModel answers REFETCH_PAGE."
+        @tier "presentation"
+      APPROVE_PRESSED -> external {
+        id : string!
+        row : ApprovalRequest?
+      }
+        @description "The reviewer pressed Approve on the selected row; ApprovalGateModel answers APPROVE if the role allows."
+        @tier "presentation"
+      DENY_PRESSED -> external {
+        id : string!
+        row : ApprovalRequest?
+      }
+        @description "The reviewer pressed Deny on the selected row; ApprovalGateModel answers DENY if the role allows."
+        @tier "presentation"
+      OPEN_SUBJECT_PRESSED -> external {
+        id : string!
+        row : ApprovalRequest?
+        subjectId : string
+        subjectLabel : string
+      }
+        @description "The reviewer pressed View on the selected row; ApprovalGateModel announces OPEN_SUBJECT."
+        @tier "presentation"
+      CONFIRM_DENY_PRESSED -> external {
+        data : DenyCommit!
+      }
+        @description "The reviewer confirmed the denial with the typed reason; ApprovalGateModel answers CONFIRM_DENY."
+        @tier "presentation"
+      CANCEL_DENY_PRESSED -> external {
+      }
+        @description "The reviewer cancelled the deny form; ApprovalGateModel answers CANCEL_DENY."
+        @tier "presentation"
+      CLOSE_PRESSED -> external {
+      }
+        @description "The reviewer dismissed the overlay; ApprovalGateModel answers CLOSE."
+        @tier "presentation"
+    }
+
+    listens {
+      ApprovalGateModel.APPROVAL_SCENE -> APPROVAL_SCENE
+      APPROVAL_SCENE {
+        scene : ApprovalGateSceneView!
+      }
+        @description "The scene to paint; a closed scene closes the overlay."
+        @tier "presentation"
+      APPROVAL_ROW_TAPPED {
+        index : number!
+        id : string!
+      }
+        @description "A queue row was tapped: it becomes the selected row."
+        @tier "presentation"
+      APPROVE_TAPPED {
+      }
+        @description "The Approve button was tapped."
+        @tier "presentation"
+      DENY_TAPPED {
+      }
+        @description "The Deny button was tapped."
+        @tier "presentation"
+      VIEW_TAPPED {
+      }
+        @description "The View button was tapped."
+        @tier "presentation"
+      APPROVAL_PAGE_TAPPED {
+        id : string!
+        page : number!
+      }
+        @description "The pager asked for this page."
+        @tier "presentation"
+      APPROVAL_NOTES_CHANGED {
+        value : string!
+      }
+        @description "The deny reason field was edited."
+        @tier "presentation"
+      CONFIRM_DENY_TAPPED {
+      }
+        @description "The Confirm button of the deny form was tapped."
+        @tier "presentation"
+      CANCEL_DENY_TAPPED {
+      }
+        @description "The Cancel button of the deny form was tapped."
+        @tier "presentation"
+      RASM_OVERLAY_DISMISSED {
+        id : string!
+      }
+        @description "The overlay was dismissed by its scrim or Escape."
+        @tier "presentation"
+    }
+
+    config {
+      overlayId : string = "approval-overlay"
+        @label "Overlay id"
+        @description "The id of the Rasm overlay that holds the review queue."
+        @tier "presentation"
+      stateId : string = "approval-state"
+        @label "State id"
+        @description "The id of the Rasm state block that shows loading and errors."
+        @tier "presentation"
+      listId : string = "approval-list"
+        @label "List id"
+        @description "The id of the Rasm list that shows the pending requests."
+        @tier "presentation"
+      approveId : string = "approval-approve"
+        @label "Approve button id"
+        @description "The id of the Approve button."
+        @tier "presentation"
+      denyId : string = "approval-deny"
+        @label "Deny button id"
+        @description "The id of the Deny button."
+        @tier "presentation"
+      viewId : string = "approval-view"
+        @label "View button id"
+        @description "The id of the View button."
+        @tier "presentation"
+      pagerId : string = "approval-pager"
+        @label "Pager id"
+        @description "The std-rasm-pager id of the page buttons."
+        @tier "presentation"
+      denyTitleId : string = "approval-deny-title"
+        @label "Deny title id"
+        @description "The id of the text that names the request being denied."
+        @tier "presentation"
+      notesFieldId : string = "approval-notes"
+        @label "Reason field id"
+        @description "The id of the deny reason text field."
+        @tier "presentation"
+      confirmDenyId : string = "approval-confirm-deny"
+        @label "Confirm deny button id"
+        @description "The id of the button that commits the denial."
+        @tier "presentation"
+      cancelDenyId : string = "approval-cancel-deny"
+        @label "Cancel deny button id"
+        @description "The id of the button that cancels the denial."
+        @tier "presentation"
+      showView : boolean = true
+        @label "Show View"
+        @description "Whether the queue offers the View button at all; set false where the web view's itemActions offer no View row action."
+        @tier "presentation"
+      viewRoles : [string] = []
+        @label "Roles that may view the subject"
+        @description "Roles (matched against viewerRole) who see the View button (hidden for any other role). Empty = everyone; set it to the roles the web view's View row action carries."
+        @tier "policy"
+      approveRoles : [string] = []
+        @label "Roles that see Approve"
+        @description "Roles (matched against viewerRole) who see the Approve button (hidden for any other role). Empty = everyone; set it to the roles the web view's Approve row action carries. The model's approverRoles guard still decides."
+        @tier "policy"
+      denyRoles : [string] = []
+        @label "Roles that see Deny"
+        @description "Roles (matched against viewerRole) who see the Deny button (hidden for any other role). Empty = everyone; set it to the roles the web view's Deny row action carries. The model's approverRoles guard still decides."
+        @tier "policy"
+      viewerRole : string = ""
+        @label "Viewer's role"
+        @description "The signed-in viewer's role that viewRoles, approveRoles and denyRoles are checked against."
+        @tier "policy"
+    }
+  }
+
+  page "/approvals/queue" as ApprovalGateReviewPage -> ApprovalGateModel, ApprovalGateReview, ApprovalGateRasm
 }

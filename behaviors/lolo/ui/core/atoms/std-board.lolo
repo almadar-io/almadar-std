@@ -1,7 +1,7 @@
 app std-board [
   version: "1.3.0",
   locales: [en, ar, sl],
-  description: "std-board — generic N-column board primitive. `config.columns` is an array of column definitions ({ key, label, icon, variant }); the trait `array/map`s them on `BoardItemsLoaded` into `@entity.boards` where each board carries its filtered items + a count. The render is a `data-grid` over `@entity.boards` (one card per column) whose `renderItem` lambda nests a `data-list` over `@col.items` (the cards in that stage). N is config-driven — pass any number of columns; the outer `data-grid`'s `cols` is bound to `@config.gridCols` so the grid wraps if you exceed it. Topology = loading / viewing_board / viewing_card / adding / error — distinct from the cookie-cutter `loading/browsing/viewing_single/error` CRUD shape. App-level atoms (e.g. std-pipeline) compose std-board via `uses` and add a sibling persistor + extended source entity. `config.boardLook` switches the board body between the default N-column grid ('columns') and a Trello-style wide-column kanban ('kanban-classic'). `viewing_board` listens for REFETCH_QUERY/REFETCH_FILTER/REFETCH_PAGE (the std-search/std-filter/std-pagination wiring targets, no render on refetch — @entity.boards is bound reactively) and can optionally render its own search box (config.bodySearch, default false) and a composed std-filter (config.filterTrait, routed to APPLY_FILTERS); no pagination control is rendered — a board's columns are not a paged list."
+  description: "std-board — generic N-column board primitive. `config.columns` is an array of column definitions ({ key, label, icon, variant }); the trait `array/map`s them on `BoardItemsLoaded` into `@entity.boards` where each board carries its filtered items + a count. The render is a `data-grid` over `@entity.boards` (one card per column) whose `renderItem` lambda nests a `data-list` over `@col.items` (the cards in that stage). N is config-driven — pass any number of columns; the outer `data-grid`'s `cols` is bound to `@config.gridCols` so the grid wraps if you exceed it. Topology = loading / viewing_board / viewing_card / adding / error — distinct from the cookie-cutter `loading/browsing/viewing_single/error` CRUD shape. App-level atoms (e.g. std-pipeline) compose std-board via `uses` and add a sibling persistor + extended source entity. `config.boardLook` switches the board body between the default N-column grid ('columns') and a Trello-style wide-column kanban ('kanban-classic'). `viewing_board` listens for REFETCH_QUERY/REFETCH_FILTER/REFETCH_PAGE (the std-search/std-filter/std-pagination wiring targets, no render on refetch — @entity.boards is bound reactively) and can optionally render its own search box (config.bodySearch, default false) and a composed std-filter (config.filterTrait, routed to APPLY_FILTERS); no pagination control is rendered — a board's columns are not a paged list. The board is split into BoardItemBoardModel (the mechanism, no drawing, announces BOARD_SCENE), BoardItemBoard (the web view, draws the scene and forwards the person's events to the model under the same names) and BoardItemBoardRasm (the Rasm view, one grouped list, a state block and an Add button on its own runtime entity), all mounted on one page."
 ]
 type ObjectSpec = { id : string, label : string, value : string }
 type BoardColumnSpec = { key : string!, label : string!, icon : string, variant : "default" | "primary" | "success" | "warning" | "error" | "info", statuses : [string] }
@@ -12,6 +12,7 @@ type CardChildRow = { id : string, title : string, detail : string }
 type BoardCrossRefRow = { id : string!, leftId : string, rightId : string }
 type CardChildGroup = { label : string!, rows : [CardChildRow] }
 type BoardLinkRow = { id : string!, ownerId : string, targetId : string, title : string }
+type RasmListRow = { id : string!, title : string!, subtitle : string, mark : string, trailing : string, selected : boolean }
 orbital BoardOrbital {
     type GUARDED_DELETE = Event { entity : string!, id : string! } "Delete a row only when no dependent row points at it."
 
@@ -89,7 +90,14 @@ orbital BoardOrbital {
     askQueue : [BoardRelationField] @intrinsic @description "Scratch: relation fields whose options have not been asked for yet." = []
   }
 
-  trait BoardItemBoard -> @rebindable BoardView {
+  entity BoardItemBoardRasmView [runtime] {
+    id : string!
+    phase : string = "loading"
+    boards : [BoardColumn] = []
+  }
+
+  trait BoardItemBoardModel -> @rebindable BoardView {
+    @description "The board mechanism with no drawing: it loads the cards from the store into columns, filters, searches and pages them, moves, reorders, adds, saves and deletes them, and announces every change of what the board shows as BOARD_SCENE, which any view (web, Rasm) draws."
     initial: loading
 
     state loading {
@@ -122,7 +130,7 @@ orbital BoardOrbital {
           limit: @config.maxRows
           filter: (and (or (= @config.matchField null) (= (default (object/get @entity @config.matchField) "") @config.matchValue)) (and (or (= @config.scopeField null) (= (object/get @entity @config.scopeField) @user.id)) (or (= @config.parentField null) (= (object/get @entity @config.parentField) @entity.boardParentId))))
         })
-        (render-ui main { type: skeleton, variant: card })
+        (emit BOARD_SCENE { phase: "loading", boards: @entity.boards, currentId: @entity.currentId, currentRow: (default @entity.currentRow {}), errorKind: "none", errorMessage: @entity.errorMessage })
       BoardItemsLoadedFetched -> loading when @config.relationsIncluded
         (set @entity.fetchedTotal (default ?totalCount 0))
         (set @entity.includeFor "BoardItemsLoaded")
@@ -144,16 +152,10 @@ orbital BoardOrbital {
         })))
         (when (not (= @config.childRowsField null)) (fetch BoardView { limit: @config.maxRows, filter: (and (validate/required @config.childRowsField) (!= (object/get @entity @config.childRowsField) "")), orderBy: @config.childRowsField, emit: { failure: BoardItemsLoadFailed, success: BoardChildRowsLoaded } }))
         (when @config.showLinks (fetch @config.linksEntity { limit: @config.maxRows, emit: { failure: BoardItemsLoadFailed, success: BoardLinkRowsLoaded } }))
-        (if (= @config.boardLook kanban-classic)
-          (render-ui main @config.kanbanClassicBodyContent)
-          (render-ui main @config.bodyContent))
+        (emit BOARD_SCENE { phase: "board", boards: @entity.boards, currentId: @entity.currentId, currentRow: (default @entity.currentRow {}), errorKind: "none", errorMessage: @entity.errorMessage })
       BoardItemsLoadFailed -> error
         (set @entity.errorMessage ?error)
-        (render-ui main {
-          message: @entity.errorMessage
-          title: (i18n/t "failedToLoadBoard")
-          type: error-state
-        })
+        (emit BOARD_SCENE { phase: "error", boards: @entity.boards, currentId: @entity.currentId, currentRow: (default @entity.currentRow {}), errorKind: "load", errorMessage: @entity.errorMessage })
       ;; Card move/delete and add-card save all land here from their own
       ;; states; without this the persist success is dropped and the spinner
       ;; never resolves (only the failure twin below used to recover).
@@ -163,7 +165,7 @@ orbital BoardOrbital {
           limit: @config.maxRows
           filter: (and (or (= @config.matchField null) (= (default (object/get @entity @config.matchField) "") @config.matchValue)) (and (or (= @config.scopeField null) (= (object/get @entity @config.scopeField) @user.id)) (or (= @config.parentField null) (= (object/get @entity @config.parentField) @entity.boardParentId))))
         })
-        (render-ui main { type: skeleton, variant: card })
+        (emit BOARD_SCENE { phase: "loading", boards: @entity.boards, currentId: @entity.currentId, currentRow: (default @entity.currentRow {}), errorKind: "none", errorMessage: @entity.errorMessage })
       ;; Same refresh, different contract: a delete emits { id, deleted }, not
       ;; the row, so it cannot ride BoardItemsSaved's payload.
       BoardItemDeleted -> loading
@@ -174,11 +176,7 @@ orbital BoardOrbital {
         })
       BoardItemsSaveFailed -> error
         (set @entity.errorMessage ?error)
-        (render-ui main {
-          message: @entity.errorMessage
-          title: (i18n/t "saveFailed")
-          type: error-state
-        })
+        (emit BOARD_SCENE { phase: "error", boards: @entity.boards, currentId: @entity.currentId, currentRow: (default @entity.currentRow {}), errorKind: "save", errorMessage: @entity.errorMessage })
     }
 
     state viewing_board {
@@ -210,103 +208,15 @@ orbital BoardOrbital {
           limit: @config.maxRows
           filter: (and (or (= @config.matchField null) (= (default (object/get @entity @config.matchField) "") @config.matchValue)) (and (or (= @config.scopeField null) (= (object/get @entity @config.scopeField) @user.id)) (or (= @config.parentField null) (= (object/get @entity @config.parentField) @entity.boardParentId))))
         })
-        (render-ui main { type: skeleton, variant: card })
+        (emit BOARD_SCENE { phase: "loading", boards: @entity.boards, currentId: @entity.currentId, currentRow: (default @entity.currentRow {}), errorKind: "none", errorMessage: @entity.errorMessage })
       OPEN_CARD -> viewing_card when @config.cardPanel
         (set @entity.currentId ?id)
         (set @entity.currentRow ?row)
-        (render-ui main {
-          children: [{
-            align: center
-            children: [{
-              action: CLOSE_CARD
-              icon: arrow-left
-              label: (i18n/t "back")
-              type: button
-              variant: ghost
-            }, { name: credit-card, size: lg, type: icon }, {
-              content: (default (array/first (array/map [@entity.currentRow] (fn item @config.cardTitleBinding))) "")
-              type: typography
-              variant: h3
-            }, {
-              label: (default (array/first (array/map [@entity.currentRow] (fn item @config.cardStageBinding))) "")
-              type: badge
-              variant: primary
-            }]
-            direction: horizontal
-            gap: sm
-            type: stack
-          }, { type: divider }, {
-            children: [{
-              children: [{
-                color: muted
-                content: (i18n/t "description")
-                type: typography
-                variant: caption
-              }, {
-                content: (default (array/first (array/map [@entity.currentRow] (fn item @config.cardDescriptionBinding))) "")
-                type: typography
-                variant: body
-              }, { type: divider }, {
-                color: muted
-                content: (i18n/t "notes")
-                type: typography
-                variant: caption
-              }, {
-                content: (default (array/first (array/map [@entity.currentRow] (fn item @config.cardNotesBinding))) "")
-                type: typography
-                variant: body
-              }]
-              direction: vertical
-              gap: sm
-              type: stack
-            }]
-            look: @config.cardLook
-            type: card
-          }, { type: divider }, {
-            action: MOVE_PICKED
-            label: (i18n/t "moveToStage")
-            placeholder: (i18n/t "pickAStage")
-            options: (array/filter (array/map (array/range (array/len @entity.boards)) (fn i (let ((col (array/nth @entity.boards @i))) { value: @col.key, label: (if (== (array/len @config.columnLabels) 0) @col.label (array/nth @config.columnLabels @i)) }))) (fn o (!= @o.value (default (array/first (array/map [@entity.currentRow] (fn item @config.cardStageBinding))) ""))))
-            type: select
-          }, @config.cardActionsContent]
-          direction: vertical
-          gap: md
-          type: stack
-        })
+        (emit BOARD_SCENE { phase: "card", boards: @entity.boards, currentId: @entity.currentId, currentRow: (default @entity.currentRow {}), errorKind: "none", errorMessage: @entity.errorMessage })
       ADD_CARD -> viewing_board when (= @config.addForm "external")
       ADD_CARD -> adding when (= @config.addForm "board")
         (set @entity.currentId "")
-        (render-ui main {
-          children: [{
-            align: center
-            children: [{
-              action: CANCEL_ADD
-              icon: x
-              label: (i18n/t "cancel")
-              type: button
-              variant: ghost
-            }, { name: plus, size: lg, type: icon }, {
-              content: (i18n/t "newBoardItem")
-              type: typography
-              variant: h3
-            }]
-            direction: horizontal
-            gap: sm
-            type: stack
-          }, { type: divider }, {
-            cancelEvent: CANCEL_ADD
-            entity: @entity
-            fields: @config.formFields
-            relationsData: @entity.relationsData
-            initialData: @entity
-            mode: create
-            submitEvent: SAVE_CARD
-            type: form-section
-          }]
-          direction: vertical
-          gap: md
-          type: stack
-        })
+        (emit BOARD_SCENE { phase: "adding", boards: @entity.boards, currentId: @entity.currentId, currentRow: (default @entity.currentRow {}), errorKind: "none", errorMessage: @entity.errorMessage, relationsData: @entity.relationsData })
       MOVE_CARD -> viewing_board
         (persist update BoardView (object/set { id: ?id } @config.groupByField ?targetGroup) {
           emit: { failure: BoardItemsSaveFailed, success: BoardItemsSaved }
@@ -404,17 +314,13 @@ orbital BoardOrbital {
           label: (object/get @col label)
           variant: (object/get @col variant default)
         })))
-        (if (= @config.boardLook kanban-classic)
-          (render-ui main @config.kanbanClassicBodyContent)
-          (render-ui main @config.bodyContent))
+        (emit BOARD_SCENE { phase: "board", boards: @entity.boards, currentId: @entity.currentId, currentRow: (default @entity.currentRow {}), errorKind: "none", errorMessage: @entity.errorMessage })
       BoardChildRowsLoaded -> viewing_board when (> ?totalCount (array/len ?data))
         (emit BoardItemsLoadFailed { error: (str/concat "BoardView has " ?totalCount " child rows, over the maxRows cap of " @config.maxRows), code: "BOARD_CHILD_ROWS_OVER_CAP" })
       BoardChildRowsLoaded -> viewing_board when (validate/required @config.childRowsField)
         (set @entity.childRows ?data)
         (set @entity.boards (array/map @entity.boards (fn col (object/merge @col { items: (array/map (object/get @col items []) (fn card (object/merge @card { childRows: (array/filter ?data (fn c (and (validate/required @config.childRowsField) (= (object/get @c @config.childRowsField) (object/get @card id))))) }))) }))))
-        (if (= @config.boardLook kanban-classic)
-          (render-ui main @config.kanbanClassicBodyContent)
-          (render-ui main @config.bodyContent))
+        (emit BOARD_SCENE { phase: "board", boards: @entity.boards, currentId: @entity.currentId, currentRow: (default @entity.currentRow {}), errorKind: "none", errorMessage: @entity.errorMessage })
       BOARD_LINKS_CHANGED -> viewing_board when @config.showLinks
         (fetch @config.linksEntity { limit: @config.maxRows, emit: { failure: BoardItemsLoadFailed, success: BoardLinkRowsLoaded } })
       BoardLinkRowsLoaded -> viewing_board when (> ?totalCount (array/len ?data))
@@ -422,9 +328,7 @@ orbital BoardOrbital {
       BoardLinkRowsLoaded -> viewing_board when @config.showLinks
         (set @entity.linkRows (let ((cards (array/concat (array/flatten (array/map @entity.boards (fn col (object/get @col items [])))) @entity.childRows))) (array/map ?data (fn r { id: @r.id, ownerId: (default @r.leftId ""), targetId: (default @r.rightId ""), title: (default (object/get (default (array/find @cards (fn c (= (object/get @c id) (default @r.rightId "")))) {}) title) "") }))))
         (set @entity.boards (array/map @entity.boards (fn col (object/merge @col { items: (array/map (object/get @col items []) (fn card (object/merge @card { linkRows: (array/filter @entity.linkRows (fn l (= (object/get @l ownerId) (object/get @card id)))) }))) }))))
-        (if (= @config.boardLook kanban-classic)
-          (render-ui main @config.kanbanClassicBodyContent)
-          (render-ui main @config.bodyContent))
+        (emit BOARD_SCENE { phase: "board", boards: @entity.boards, currentId: @entity.currentId, currentRow: (default @entity.currentRow {}), errorKind: "none", errorMessage: @entity.errorMessage })
       BoardItemsPageLoadedFetched -> viewing_board when @config.relationsIncluded
         (set @entity.fetchedTotal (default ?totalCount 0))
         (set @entity.includeFor "BoardItemsPageLoaded")
@@ -479,30 +383,24 @@ orbital BoardOrbital {
           limit: @config.maxRows
           filter: (and (or (= @config.matchField null) (= (default (object/get @entity @config.matchField) "") @config.matchValue)) (and (or (= @config.scopeField null) (= (object/get @entity @config.scopeField) @user.id)) (or (= @config.parentField null) (= (object/get @entity @config.parentField) @entity.boardParentId))))
         })
-        (render-ui main { type: skeleton, variant: card })
+        (emit BOARD_SCENE { phase: "loading", boards: @entity.boards, currentId: @entity.currentId, currentRow: (default @entity.currentRow {}), errorKind: "none", errorMessage: @entity.errorMessage })
       CLOSE_CARD -> loading
         (fetch BoardView {
           emit: { failure: BoardItemsLoadFailed, success: BoardItemsLoadedFetched }
           limit: @config.maxRows
           filter: (and (or (= @config.matchField null) (= (default (object/get @entity @config.matchField) "") @config.matchValue)) (and (or (= @config.scopeField null) (= (object/get @entity @config.scopeField) @user.id)) (or (= @config.parentField null) (= (object/get @entity @config.parentField) @entity.boardParentId))))
         })
-        (render-ui main { type: skeleton, variant: card })
+        (emit BOARD_SCENE { phase: "loading", boards: @entity.boards, currentId: @entity.currentId, currentRow: (default @entity.currentRow {}), errorKind: "none", errorMessage: @entity.errorMessage })
       MOVE_CARD -> loading
         (persist update BoardView (object/set { id: ?id } @config.groupByField ?targetGroup) {
           emit: { failure: BoardItemsSaveFailed, success: BoardItemsSaved }
         })
-        (render-ui main {
-          title: (i18n/t "movingItem")
-          type: loading-state
-        })
+        (emit BOARD_SCENE { phase: "moving", boards: @entity.boards, currentId: @entity.currentId, currentRow: (default @entity.currentRow {}), errorKind: "none", errorMessage: @entity.errorMessage })
       MOVE_PICKED -> loading
         (persist update BoardView (object/set { id: @entity.currentId } @config.groupByField ?value) {
           emit: { failure: BoardItemsSaveFailed, success: BoardItemsSaved }
         })
-        (render-ui main {
-          title: (i18n/t "movingItem")
-          type: loading-state
-        })
+        (emit BOARD_SCENE { phase: "moving", boards: @entity.boards, currentId: @entity.currentId, currentRow: (default @entity.currentRow {}), errorKind: "none", errorMessage: @entity.errorMessage })
       DELETE_CARD -> viewing_card
         (emit GUARDED_DELETE { entity: "BoardView", id: ?id })
       DELETED -> loading
@@ -537,16 +435,14 @@ orbital BoardOrbital {
           limit: @config.maxRows
           filter: (and (or (= @config.matchField null) (= (default (object/get @entity @config.matchField) "") @config.matchValue)) (and (or (= @config.scopeField null) (= (object/get @entity @config.scopeField) @user.id)) (or (= @config.parentField null) (= (object/get @entity @config.parentField) @entity.boardParentId))))
         })
-        (render-ui main { type: skeleton, variant: card })
+        (emit BOARD_SCENE { phase: "loading", boards: @entity.boards, currentId: @entity.currentId, currentRow: (default @entity.currentRow {}), errorKind: "none", errorMessage: @entity.errorMessage })
       SAVE_CARD -> loading
         (persist create BoardView ?data {
           emit: { failure: BoardItemsSaveFailed, success: BoardItemsSaved }
         })
       CANCEL_ADD -> viewing_board
-        (render-ui main {
-          title: (i18n/t "cancelling")
-          type: loading-state
-        })
+        (emit BOARD_SCENE { phase: "cancelling", boards: @entity.boards, currentId: @entity.currentId, currentRow: (default @entity.currentRow {}), errorKind: "none", errorMessage: @entity.errorMessage })
+        (emit BOARD_SCENE { phase: "board", boards: @entity.boards, currentId: @entity.currentId, currentRow: (default @entity.currentRow {}), errorKind: "none", errorMessage: @entity.errorMessage })
     }
 
     state error {
@@ -569,7 +465,7 @@ orbital BoardOrbital {
         (set @entity.askQueue (array/drop @entity.askQueue 1))
         (emit BoardAskNext { remaining: (array/len @entity.askQueue) })
       INIT -> loading
-        (render-ui main { type: skeleton, variant: card })
+        (emit BOARD_SCENE { phase: "loading", boards: @entity.boards, currentId: @entity.currentId, currentRow: (default @entity.currentRow {}), errorKind: "none", errorMessage: @entity.errorMessage })
     }
 
     emits {
@@ -611,69 +507,17 @@ orbital BoardOrbital {
         @description "Signals that the related rows matching the search query have loaded."
         @synonyms "related loaded, relation matched"
         @tier "internal"
-      OPEN_CARD {
-        id : string!
-        row : BoardView!
+      BOARD_SCENE -> external {
+        phase : "loading" | "board" | "card" | "adding" | "moving" | "cancelling" | "error"!
+        boards : [BoardColumn]!
+        currentId : string!
+        currentRow : BoardView
+        errorKind : "none" | "load" | "save"!
+        errorMessage : string!
+        relationsData : Map string [BoardRelationOption]
       }
-        @description "Indicates a card within the board has been selected."
-        @synonyms "select, choose, activate, display"
-        @tier "domain"
-      CLOSE_CARD
-        @description "Signals a card is being dismissed or closed."
-        @synonyms "dismiss, hide, close, remove"
-        @tier "domain"
-      ADD_CARD
-        @description "Signals a new card is being added to the board."
-        @synonyms "create, new, append"
-        @tier "domain"
-      CANCEL_ADD
-        @description "Aborts an in-progress addition operation."
-        @synonyms "discard, undo, reset"
+        @description "What the board shows now, for any view (web, Rasm) to draw."
         @tier "presentation"
-      SAVE_CARD {
-        data : @entity!
-      }
-        @description "Signals that a card's data has been successfully saved."
-        @synonyms "persist, update, store"
-        @tier "domain"
-      MOVE_CARD {
-        id : string!
-        sourceGroup : string
-        targetGroup : string!
-        newIndex : number
-      }
-        @description "Signals a card has been repositioned within a column."
-        @synonyms "reorder, drag, reposition"
-        @tier "presentation"
-      REORDER_CARD {
-        id : string!
-        oldIndex : number
-        newIndex : number
-      }
-        @description "Signals a change in the order of cards within a column."
-        @synonyms "rearrange, sort, shuffle, reposition"
-        @tier "presentation"
-      DELETE_CARD {
-        id : string!
-        row : @entity
-      }
-        @description "Signals removal of a card from the board."
-        @synonyms "remove, delete, discard"
-        @tier "presentation"
-      EDIT_CARD -> external {
-        id : string!
-        row : @entity
-      }
-        @description "Signals a request to edit the currently open card. The board renders no edit form itself — consumers override cardActionsContent with an Edit button and wire this emit to their edit modal/form trait."
-        @synonyms "edit, modify, update, change"
-        @tier "domain"
-      QUICK_EDIT_CARD -> external {
-        id : string
-        row : @entity
-      }
-        @description "A card's Edit button was pressed on the board; carries the card's id and row for the consumer's edit form."
-        @synonyms "edit card, quick edit, edit from board"
-        @tier "domain"
       BoardItemsLoaded {
         data : [@entity]!
         totalCount : number!
@@ -734,6 +578,20 @@ orbital BoardOrbital {
     }
 
     listens {
+      BoardItemBoard.OPEN_CARD -> OPEN_CARD
+      BoardItemBoard.CLOSE_CARD -> CLOSE_CARD
+      BoardItemBoard.ADD_CARD -> ADD_CARD
+      BoardItemBoard.CANCEL_ADD -> CANCEL_ADD
+      BoardItemBoard.SAVE_CARD -> SAVE_CARD
+      BoardItemBoard.MOVE_CARD -> MOVE_CARD
+      BoardItemBoard.MOVE_PICKED -> MOVE_PICKED
+      BoardItemBoard.REORDER_CARD -> REORDER_CARD
+      BoardItemBoard.BOARD_POSITION_PRESSED -> REORDER_POSITION
+      BoardItemBoard.DELETE_CARD -> DELETE_CARD
+      BoardItemBoard.BOARD_SEARCH_PRESSED -> REFETCH_QUERY
+      BoardItemBoard.BOARD_FILTERS_PRESSED -> APPLY_FILTERS
+      BoardItemBoardRasm.CARD_OPENED -> OPEN_CARD with { id: ?id, row: { id: ?id } }
+      BoardItemBoardRasm.ADD_CARD -> ADD_CARD
       DELETED {
         id : string!
       }
@@ -950,14 +808,6 @@ orbital BoardOrbital {
         @description "Blank by default, so a matchField alone keeps only cards where that field is empty."
         @synonyms "filter value, match value"
         @tier "policy"
-      showHeader : boolean = true
-        @label "Show the board's own title row?"
-        @description "Off when the page already carries a page header naming the same thing, so the page shows one title."
-        @tier "presentation"
-      title : string = (i18n/t "board")
-        @label "Board title"
-        @description "Heading shown above the column board"
-        @tier "presentation"
       searchField : field @entity string = title
         @label "Which column does the search box match against?"
         @description "Name the field on this entity the search box's str/includes filter matches against. Declared, never inferred: an entity with no `title` column must set this to a real field (e.g. name, summary) or the search box can never match a card."
@@ -999,6 +849,515 @@ orbital BoardOrbital {
         @label "Columns"
         @description "Board columns; each row's stage maps to a column key"
         @tier "domain"
+      groupByField : field @entity string = stage
+        @label "Group-by field"
+        @description "Entity field whose value matches a column key — items are filtered into columns by it. Default 'stage'; set to 'status' (or any field) for entities that track state under a different name."
+        @tier "presentation"
+      cardPanel : boolean = true
+        @label "Does the board show its own card panel?"
+        @description "true lets OPEN_CARD show the board's own card panel (the default); false leaves the board where it is, for an app that hands the card to a drawer through openEvent."
+        @synonyms "card panel, own card view, detached card, open in drawer"
+        @tier "presentation"
+      addForm : "board" | "external" = board
+        @label "Which form adds a card?"
+        @description "board (default): Add card opens the board's own add form. external: Add card only emits ADD_CARD, for an app whose own create dialog listens to it, so two forms never open at once."
+        @synonyms "add form, create dialog, own form, external form"
+        @tier "presentation"
+      formFields : [field @entity] = (title description stage notes)
+        @label "New-card fields"
+        @description "Fields shown in the add-card form"
+        @tier "presentation"
+      relationFields : [BoardRelationField] = []
+        @label "Which relation fields does the add form pick from?"
+        @description "One entry per relation field the add-card form picks from: `field`, `entity` (the entity it points at) and `labelField` (the field of that entity that names each option). Empty takes the entity's own relation fields listed in formFields."
+        @synonyms "relation pickers, foreign key dropdowns, lookup fields, options source"
+        @tier "domain"
+      relationsIncluded : boolean = false
+        @label "Do the loaded rows pass through relation includes?"
+        @description "false paints the rows as the store read them. true hands every load to IncludeRows { rows } and paints what RowsIncluded { rows } answers, so related rows reach the cards and columns. Wire it in the app: compose std-relation-include's RelationInclude trait once per relation (relatedEntity, foreignKeyField, attachAs, toMany) with listens { *.IncludeRows -> IncludeRows }, chain a second relation by listening to the first's RowsIncluded, and route the last RowsIncluded back to this trait. The kernel attaches no relation on its own."
+        @synonyms "relation hydration, populate relations, joined fields, hydrate relations"
+        @tier "internal"
+      childRowsField : (field @entity)?
+        @label "Which field holds the card a child row belongs to?"
+        @description "Name a field of this entity that holds another card's id (e.g. parentTaskId). The board then also reads every row whose that field is set, and gives each card its own children in that card's childRows, so cardChildGroups lists them with `rows: (array/map @item.childRows (fn c { ... }))`. Left blank nothing extra is read, which is the default."
+        @synonyms "child rows, subtasks field, parent field of children, nested rows"
+        @tier "domain"
+      linksEntity : entity = BoardView
+        @label "Entity of the link rows"
+        @description "The entity whose rows link one card to another (a task dependency link row holds the blocked task and the task blocking it). Read only when showLinks is on."
+        @tier "domain"
+      showLinks : boolean = false
+        @label "Show links between cards"
+        @description "Read every row of linksEntity, a cross-reference link (std-cross-reference's shape: leftId is the card the link belongs to, rightId the card it points at), resolve each to the title of the card it points at among the board's cards and subtask rows, and give each card its own links in its linkRows, so cardChildGroups lists them with `rows: (array/map @item.linkRows (fn l { id: @l.targetId, title: @l.title }))`. Off (the default) reads nothing."
+        @synonyms "dependency links, blocked-by links, related cards, card links"
+        @tier "domain"
+      maxRows : number = 500
+        @label "Board card cap"
+        @description "Most cards one whole-board load may return. The columns are built from every card, so a partial read would hide cards; a board holding more is refused through BoardItemsLoadFailed instead of showing part of it. REFETCH_PAGE is the consumer's deliberate pager and uses pageSize."
+        @synonyms "board limit, card cap, max cards"
+        @tier "policy"
+      pageSize : number = 10
+        @label "Fetch page size"
+        @description "Records fetched per REFETCH_PAGE request. std-board renders no pagination control itself — this only feeds the fetch limit/offset when a consumer wires a composed std-pagination to REFETCH_PAGE."
+        @synonyms "fetch limit, records per page, batch size, page limit"
+        @tier "presentation"
+    }
+  }
+
+  trait BoardItemBoard -> @rebindable BoardView {
+    @description "The web view of std-board: draws the scene BoardItemBoardModel announces (the loading skeleton, the board body, the open card, the add form, the moving and cancelling states, the error states) and forwards every UI event the person raises (open, close, add, cancel, save, move, reorder, delete, search, filter) to the model under the same name."
+    initial: loading
+
+    state loading {
+      INIT -> loading
+        (render-ui main { type: skeleton, variant: card })
+      BOARD_SCENE -> board when (= ?phase "board")
+        (set @entity.boards ?boards)
+        (set @entity.currentId ?currentId)
+        (set @entity.currentRow ?currentRow)
+        (set @entity.errorMessage ?errorMessage)
+        (if (= @config.boardLook kanban-classic)
+          (render-ui main @config.kanbanClassicBodyContent)
+          (render-ui main @config.bodyContent))
+      BOARD_SCENE -> error when (and (= ?phase "error") (= ?errorKind "load"))
+        (set @entity.boards ?boards)
+        (set @entity.currentId ?currentId)
+        (set @entity.currentRow ?currentRow)
+        (set @entity.errorMessage ?errorMessage)
+        (render-ui main {
+          message: @entity.errorMessage
+          title: (i18n/t "failedToLoadBoard")
+          type: error-state
+        })
+      BOARD_SCENE -> error when (and (= ?phase "error") (= ?errorKind "save"))
+        (set @entity.boards ?boards)
+        (set @entity.currentId ?currentId)
+        (set @entity.currentRow ?currentRow)
+        (set @entity.errorMessage ?errorMessage)
+        (render-ui main {
+          message: @entity.errorMessage
+          title: (i18n/t "saveFailed")
+          type: error-state
+        })
+    }
+
+    state board {
+      INIT -> loading
+        (render-ui main { type: skeleton, variant: card })
+      BOARD_SCENE -> board when (= ?phase "board")
+        (set @entity.boards ?boards)
+        (set @entity.currentId ?currentId)
+        (set @entity.currentRow ?currentRow)
+        (set @entity.errorMessage ?errorMessage)
+        (if (= @config.boardLook kanban-classic)
+          (render-ui main @config.kanbanClassicBodyContent)
+          (render-ui main @config.bodyContent))
+      BOARD_SCENE -> card when (= ?phase "card")
+        (set @entity.boards ?boards)
+        (set @entity.currentId ?currentId)
+        (set @entity.currentRow ?currentRow)
+        (set @entity.errorMessage ?errorMessage)
+        (render-ui main {
+          children: [{
+            align: center
+            children: [{
+              action: CLOSE_CARD
+              icon: arrow-left
+              label: (i18n/t "back")
+              type: button
+              variant: ghost
+            }, { name: credit-card, size: lg, type: icon }, {
+              content: (default (array/first (array/map [@entity.currentRow] (fn item @config.cardTitleBinding))) "")
+              type: typography
+              variant: h3
+            }, {
+              label: (default (array/first (array/map [@entity.currentRow] (fn item @config.cardStageBinding))) "")
+              type: badge
+              variant: primary
+            }]
+            direction: horizontal
+            gap: sm
+            type: stack
+          }, { type: divider }, {
+            children: [{
+              children: [{
+                color: muted
+                content: (i18n/t "description")
+                type: typography
+                variant: caption
+              }, {
+                content: (default (array/first (array/map [@entity.currentRow] (fn item @config.cardDescriptionBinding))) "")
+                type: typography
+                variant: body
+              }, { type: divider }, {
+                color: muted
+                content: (i18n/t "notes")
+                type: typography
+                variant: caption
+              }, {
+                content: (default (array/first (array/map [@entity.currentRow] (fn item @config.cardNotesBinding))) "")
+                type: typography
+                variant: body
+              }]
+              direction: vertical
+              gap: sm
+              type: stack
+            }]
+            look: @config.cardLook
+            type: card
+          }, { type: divider }, {
+            action: MOVE_PICKED
+            label: (i18n/t "moveToStage")
+            placeholder: (i18n/t "pickAStage")
+            options: (array/filter (array/map (array/range (array/len @entity.boards)) (fn i (let ((col (array/nth @entity.boards @i))) { value: @col.key, label: (if (== (array/len @config.columnLabels) 0) @col.label (array/nth @config.columnLabels @i)) }))) (fn o (!= @o.value (default (array/first (array/map [@entity.currentRow] (fn item @config.cardStageBinding))) ""))))
+            type: select
+          }, @config.cardActionsContent]
+          direction: vertical
+          gap: md
+          type: stack
+        })
+      BOARD_SCENE -> adding when (= ?phase "adding")
+        (set @entity.boards ?boards)
+        (set @entity.currentId ?currentId)
+        (set @entity.currentRow ?currentRow)
+        (set @entity.errorMessage ?errorMessage)
+        (set @entity.relationsData (default ?relationsData {}))
+        (render-ui main {
+          children: [{
+            align: center
+            children: [{
+              action: CANCEL_ADD
+              icon: x
+              label: (i18n/t "cancel")
+              type: button
+              variant: ghost
+            }, { name: plus, size: lg, type: icon }, {
+              content: (i18n/t "newBoardItem")
+              type: typography
+              variant: h3
+            }]
+            direction: horizontal
+            gap: sm
+            type: stack
+          }, { type: divider }, {
+            cancelEvent: CANCEL_ADD
+            entity: @entity
+            fields: @config.formFields
+            relationsData: @entity.relationsData
+            initialData: @entity
+            mode: create
+            submitEvent: SAVE_CARD
+            type: form-section
+          }]
+          direction: vertical
+          gap: md
+          type: stack
+        })
+      REFETCH_QUERY -> board
+        (emit BOARD_SEARCH_PRESSED { searchTerm: ?searchTerm })
+      REORDER_POSITION -> board
+        (emit BOARD_POSITION_PRESSED { id: ?id, position: ?position })
+      APPLY_FILTERS -> board
+        (emit BOARD_FILTERS_PRESSED { selections: ?selections })
+    }
+
+    state card {
+      INIT -> loading
+        (render-ui main { type: skeleton, variant: card })
+      BOARD_SCENE -> loading when (= ?phase "loading")
+        (set @entity.boards ?boards)
+        (set @entity.currentId ?currentId)
+        (set @entity.currentRow ?currentRow)
+        (set @entity.errorMessage ?errorMessage)
+        (render-ui main { type: skeleton, variant: card })
+      BOARD_SCENE -> busy when (= ?phase "moving")
+        (set @entity.boards ?boards)
+        (set @entity.currentId ?currentId)
+        (set @entity.currentRow ?currentRow)
+        (set @entity.errorMessage ?errorMessage)
+        (render-ui main {
+          title: (i18n/t "movingItem")
+          type: loading-state
+        })
+    }
+
+    state adding {
+      INIT -> loading
+        (render-ui main { type: skeleton, variant: card })
+      BOARD_SCENE -> loading when (= ?phase "loading")
+        (set @entity.boards ?boards)
+        (set @entity.currentId ?currentId)
+        (set @entity.currentRow ?currentRow)
+        (set @entity.errorMessage ?errorMessage)
+        (render-ui main { type: skeleton, variant: card })
+      BOARD_SCENE -> busy when (= ?phase "cancelling")
+        (set @entity.boards ?boards)
+        (set @entity.currentId ?currentId)
+        (set @entity.currentRow ?currentRow)
+        (set @entity.errorMessage ?errorMessage)
+        (render-ui main {
+          title: (i18n/t "cancelling")
+          type: loading-state
+        })
+    }
+
+    state busy {
+      INIT -> loading
+        (render-ui main { type: skeleton, variant: card })
+      BOARD_SCENE -> loading when (= ?phase "loading")
+        (set @entity.boards ?boards)
+        (set @entity.currentId ?currentId)
+        (set @entity.currentRow ?currentRow)
+        (set @entity.errorMessage ?errorMessage)
+        (render-ui main { type: skeleton, variant: card })
+      BOARD_SCENE -> board when (= ?phase "board")
+        (set @entity.boards ?boards)
+        (set @entity.currentId ?currentId)
+        (set @entity.currentRow ?currentRow)
+        (set @entity.errorMessage ?errorMessage)
+        (if (= @config.boardLook kanban-classic)
+          (render-ui main @config.kanbanClassicBodyContent)
+          (render-ui main @config.bodyContent))
+      BOARD_SCENE -> error when (and (= ?phase "error") (= ?errorKind "load"))
+        (set @entity.boards ?boards)
+        (set @entity.currentId ?currentId)
+        (set @entity.currentRow ?currentRow)
+        (set @entity.errorMessage ?errorMessage)
+        (render-ui main {
+          message: @entity.errorMessage
+          title: (i18n/t "failedToLoadBoard")
+          type: error-state
+        })
+      BOARD_SCENE -> error when (and (= ?phase "error") (= ?errorKind "save"))
+        (set @entity.boards ?boards)
+        (set @entity.currentId ?currentId)
+        (set @entity.currentRow ?currentRow)
+        (set @entity.errorMessage ?errorMessage)
+        (render-ui main {
+          message: @entity.errorMessage
+          title: (i18n/t "saveFailed")
+          type: error-state
+        })
+    }
+
+    state error {
+      INIT -> loading
+        (render-ui main { type: skeleton, variant: card })
+      BOARD_SCENE -> loading when (= ?phase "loading")
+        (set @entity.boards ?boards)
+        (set @entity.currentId ?currentId)
+        (set @entity.currentRow ?currentRow)
+        (set @entity.errorMessage ?errorMessage)
+        (render-ui main { type: skeleton, variant: card })
+    }
+
+    listens {
+      BoardItemBoardModel.BOARD_SCENE -> BOARD_SCENE
+      BOARD_SCENE {
+        phase : "loading" | "board" | "card" | "adding" | "moving" | "cancelling" | "error"!
+        boards : [BoardColumn]!
+        currentId : string!
+        currentRow : BoardView
+        errorKind : "none" | "load" | "save"!
+        errorMessage : string!
+        relationsData : Map string [BoardRelationOption]
+      }
+        @description "The scene to draw."
+        @tier "presentation"
+      INIT {
+        id : string
+      }
+        @description "The page mounted; on a detail page the route's :id arrives here."
+        @tier "internal"
+      OPEN_CARD {
+        id : string!
+        row : BoardView!
+      }
+        @description "A card within the board has been selected or activated."
+        @synonyms "select, activate, view, show"
+        @tier "domain"
+      CLOSE_CARD
+        @description "Indicates a card has been dismissed or removed."
+        @synonyms "dismiss, remove, hide, close"
+        @tier "presentation"
+      ADD_CARD
+        @description "Indicates a new card is being added to the board."
+        @synonyms "create, new, append"
+        @tier "domain"
+      CANCEL_ADD
+        @description "Aborts the addition or editing of a board item."
+        @synonyms "discard, undo, revert, dismiss"
+        @tier "domain"
+      SAVE_CARD {
+        data : @entity!
+      }
+        @description "Indicates a card's data has been successfully saved."
+        @synonyms "persist, update, store"
+        @tier "domain"
+      MOVE_PICKED {
+        value : string!
+      }
+        @description "The open card's Move to stage menu picked a stage; the card moves there."
+      MOVE_CARD {
+        id : string!
+        sourceGroup : string
+        targetGroup : string!
+        newIndex : number
+      }
+        @description "Indicates a card has been repositioned within the board."
+        @synonyms "reorder, drag, shuffle"
+        @tier "presentation"
+      REORDER_CARD {
+        id : string!
+        oldIndex : number
+        newIndex : number
+      }
+        @description "Indicates a card's position within a column has changed."
+        @synonyms "reposition, sort, rearrange"
+        @tier "presentation"
+      REORDER_POSITION {
+        id : string!
+        position : number!
+      }
+        @description "Indicates a change in the order of items within a column."
+        @synonyms "sort, rearrange, reposition"
+        @tier "presentation"
+      DELETE_CARD {
+        id : string!
+        row : @entity
+      }
+        @description "Indicates a board card has been removed."
+        @synonyms "remove, discard, delete"
+        @tier "presentation"
+      REFETCH_QUERY {
+        searchTerm : string!
+      }
+        @description "Triggers a board refresh based on the current search query."
+        @synonyms "refresh, reload, update, re-query"
+        @tier "domain"
+      APPLY_FILTERS {
+        selections : [BoardFilterSelection]!
+      }
+        @description "The composed std-filter's whole selection changed: the board reloads the cards that match every facet from the store."
+        @synonyms "filters applied, filter by person, filter by project, filter by client"
+        @tier "presentation"
+
+    }
+
+    emits {
+      OPEN_CARD -> external {
+        id : string!
+        row : BoardView!
+      }
+        @description "A card within the board has been selected or activated."
+        @synonyms "select, activate, view, show"
+        @tier "domain"
+      CLOSE_CARD -> external
+        @description "Indicates a card has been dismissed or removed."
+        @synonyms "dismiss, remove, hide, close"
+        @tier "presentation"
+      ADD_CARD -> external
+        @description "Indicates a new card is being added to the board."
+        @synonyms "create, new, append"
+        @tier "domain"
+      CANCEL_ADD -> external
+        @description "Aborts the addition or editing of a board item."
+        @synonyms "discard, undo, revert, dismiss"
+        @tier "domain"
+      SAVE_CARD -> external {
+        data : @entity!
+      }
+        @description "Indicates a card's data has been successfully saved."
+        @synonyms "persist, update, store"
+        @tier "domain"
+      MOVE_PICKED -> external {
+        value : string!
+      }
+        @description "The open card's Move to stage menu picked a stage; the card moves there."
+      MOVE_CARD -> external {
+        id : string!
+        sourceGroup : string
+        targetGroup : string!
+        newIndex : number
+      }
+        @description "Indicates a card has been repositioned within the board."
+        @synonyms "reorder, drag, shuffle"
+        @tier "presentation"
+      REORDER_CARD -> external {
+        id : string!
+        oldIndex : number
+        newIndex : number
+      }
+        @description "Indicates a card's position within a column has changed."
+        @synonyms "reposition, sort, rearrange"
+        @tier "presentation"
+      REORDER_POSITION -> external {
+        id : string!
+        position : number!
+      }
+        @description "Indicates a change in the order of items within a column."
+        @synonyms "sort, rearrange, reposition"
+        @tier "presentation"
+      DELETE_CARD -> external {
+        id : string!
+        row : @entity
+      }
+        @description "Indicates a board card has been removed."
+        @synonyms "remove, discard, delete"
+        @tier "presentation"
+      REFETCH_QUERY -> external {
+        searchTerm : string!
+      }
+        @description "Triggers a board refresh based on the current search query."
+        @synonyms "refresh, reload, update, re-query"
+        @tier "domain"
+      APPLY_FILTERS -> external {
+        selections : [BoardFilterSelection]!
+      }
+        @description "The composed std-filter's whole selection changed: the board reloads the cards that match every facet from the store."
+        @synonyms "filters applied, filter by person, filter by project, filter by client"
+        @tier "presentation"
+      BOARD_SEARCH_PRESSED -> external {
+        searchTerm : string!
+      }
+        @description "The board's search box changed; the model reloads the matching cards."
+        @tier "internal"
+      BOARD_POSITION_PRESSED -> external {
+        id : string!
+        position : number!
+      }
+        @description "A drag renumbered a card's position; the model persists it."
+        @tier "internal"
+      BOARD_FILTERS_PRESSED -> external {
+        selections : [BoardFilterSelection]!
+      }
+        @description "The composed filter's selection changed; the model reloads the matching cards."
+        @tier "internal"
+      EDIT_CARD -> external {
+        id : string!
+        row : @entity
+      }
+        @description "Signals a request to edit the currently open card. The board renders no edit form itself — consumers override cardActionsContent with an Edit button and wire this emit to their edit modal/form trait."
+        @synonyms "edit, modify, update, change"
+        @tier "domain"
+      QUICK_EDIT_CARD -> external {
+        id : string
+        row : @entity
+      }
+        @description "A card's Edit button was pressed on the board; carries the card's id and row for the consumer's edit form."
+        @synonyms "edit card, quick edit, edit from board"
+        @tier "domain"
+    }
+
+    config {
+      showHeader : boolean = true
+        @label "Show the board's own title row?"
+        @description "Off when the page already carries a page header naming the same thing, so the page shows one title."
+        @tier "presentation"
+      title : string = (i18n/t "board")
+        @label "Board title"
+        @description "Heading shown above the column board"
+        @tier "presentation"
       cardEnter : "none" | "fade" | "rise" | "scale" | "slide" = none
         @label "Card entrance"
         @description "Animation a card plays when it appears in a column, so a moved card visibly arrives"
@@ -1019,11 +1378,6 @@ orbital BoardOrbital {
         @label "New-card fields"
         @description "Fields shown in the add-card form"
         @tier "presentation"
-      relationFields : [BoardRelationField] = []
-        @label "Which relation fields does the add form pick from?"
-        @description "One entry per relation field the add-card form picks from: `field`, `entity` (the entity it points at) and `labelField` (the field of that entity that names each option). Empty takes the entity's own relation fields listed in formFields."
-        @synonyms "relation pickers, foreign key dropdowns, lookup fields, options source"
-        @tier "domain"
       cardLook : "elevated" | "flat-bordered" | "borderless-divider" | "ticket" | "invoice" | "chip" | "tile-image-first" = elevated
         @label "Card look"
         @description "Layer 2 visual treatment for cards rendered by this board."
@@ -1032,11 +1386,6 @@ orbital BoardOrbital {
         @label "Card title binding"
         @description "Per-card binding for the title slot."
         @tier "presentation"
-      relationsIncluded : boolean = false
-        @label "Do the loaded rows pass through relation includes?"
-        @description "false paints the rows as the store read them. true hands every load to IncludeRows { rows } and paints what RowsIncluded { rows } answers, so related rows reach the cards and columns. Wire it in the app: compose std-relation-include's RelationInclude trait once per relation (relatedEntity, foreignKeyField, attachAs, toMany) with listens { *.IncludeRows -> IncludeRows }, chain a second relation by listening to the first's RowsIncluded, and route the last RowsIncluded back to this trait. The kernel attaches no relation on its own."
-        @synonyms "relation hydration, populate relations, joined fields, hydrate relations"
-        @tier "internal"
       cardDescriptionBinding : string = @item.description
         @label "Card description binding"
         @description "Per-card binding for the description slot."
@@ -1058,19 +1407,10 @@ orbital BoardOrbital {
         @description "Optional std-filter trait drawn above the columns; route its FILTERS_APPLIED to APPLY_FILTERS. Unset draws no filter bar."
         @synonyms "filters, filter bar, filter by person, filter by project, filter by client"
         @tier "presentation"
-      groupByField : field @entity string = stage
-        @label "Group-by field"
-        @description "Entity field whose value matches a column key — items are filtered into columns by it. Default 'stage'; set to 'status' (or any field) for entities that track state under a different name."
-        @tier "presentation"
       openEvent : event = OPEN_CARD
         @label "What does a card's Open button do?"
         @description "The event a card's Open button sends with { id, row, title, description, stage, notes }. OPEN_CARD (the default) shows the board's own card panel; another event hands the card to the app, for example to open it in a side panel."
         @synonyms "open card, card click, open in panel"
-        @tier "presentation"
-      cardPanel : boolean = true
-        @label "Does the board show its own card panel?"
-        @description "true lets OPEN_CARD show the board's own card panel (the default); false leaves the board where it is, for an app that hands the card to a drawer through openEvent."
-        @synonyms "card panel, own card view, detached card, open in drawer"
         @tier "presentation"
       cardQuickEdit : boolean = false
         @label "Show an Edit button on each card?"
@@ -1092,11 +1432,6 @@ orbital BoardOrbital {
         @description "Extra buttons drawn in one row above the columns, ahead of the inline Add button (alone in the row when the Add button floats or is hidden); each emits its own event. Give an item `roles` to show it only to those viewer roles."
         @synonyms "toolbar buttons, header actions, from template button, extra board buttons"
         @tier "presentation"
-      addForm : "board" | "external" = board
-        @label "Which form adds a card?"
-        @description "board (default): Add card opens the board's own add form. external: Add card only emits ADD_CARD, for an app whose own create dialog listens to it, so two forms never open at once."
-        @synonyms "add form, create dialog, own form, external form"
-        @tier "presentation"
       addPlacement : "floating" | "inline" | "none" = floating
         @label "Add button placement"
         @description "Where the add-item button sits: 'floating' (default) pins a floating action button to the screen corner; 'inline' renders an ordinary Add button above the columns, for a board embedded in a card or panel.; none hides the add button (a read-only board)"
@@ -1116,34 +1451,10 @@ orbital BoardOrbital {
         @description "Hint text inside the board's embedded search box (e.g. 'Search cards…'). Only shown when bodySearch is true."
         @synonyms "search hint, placeholder, search box text, search label"
         @tier "presentation"
-      childRowsField : (field @entity)?
-        @label "Which field holds the card a child row belongs to?"
-        @description "Name a field of this entity that holds another card's id (e.g. parentTaskId). The board then also reads every row whose that field is set, and gives each card its own children in that card's childRows, so cardChildGroups lists them with `rows: (array/map @item.childRows (fn c { ... }))`. Left blank nothing extra is read, which is the default."
-        @synonyms "child rows, subtasks field, parent field of children, nested rows"
-        @tier "domain"
-      linksEntity : entity = BoardView
-        @label "Entity of the link rows"
-        @description "The entity whose rows link one card to another (a task dependency link row holds the blocked task and the task blocking it). Read only when showLinks is on."
-        @tier "domain"
-      showLinks : boolean = false
-        @label "Show links between cards"
-        @description "Read every row of linksEntity, a cross-reference link (std-cross-reference's shape: leftId is the card the link belongs to, rightId the card it points at), resolve each to the title of the card it points at among the board's cards and subtask rows, and give each card its own links in its linkRows, so cardChildGroups lists them with `rows: (array/map @item.linkRows (fn l { id: @l.targetId, title: @l.title }))`. Off (the default) reads nothing."
-        @synonyms "dependency links, blocked-by links, related cards, card links"
-        @tier "domain"
       cardChildGroups : [CardChildGroup] = []
         @label "Expandable child lists on each card"
         @description "Each entry is a labelled list of child rows (subtasks, dependencies, line items) read from the card's own row, e.g. `{ label: Subtasks, rows: @item.subtasks }`. A card shows one expandable section per entry that has rows, headed by its label and count, so a card stands for the whole record instead of each child being its own card. Empty (the default) draws no section."
         @synonyms "subtasks on card, expandable rows, child list, nested items, dependencies on card, accordion on card"
-        @tier "presentation"
-      maxRows : number = 500
-        @label "Board card cap"
-        @description "Most cards one whole-board load may return. The columns are built from every card, so a partial read would hide cards; a board holding more is refused through BoardItemsLoadFailed instead of showing part of it. REFETCH_PAGE is the consumer's deliberate pager and uses pageSize."
-        @synonyms "board limit, card cap, max cards"
-        @tier "policy"
-      pageSize : number = 10
-        @label "Fetch page size"
-        @description "Records fetched per REFETCH_PAGE request. std-board renders no pagination control itself — this only feeds the fetch limit/offset when a consumer wires a composed std-pagination to REFETCH_PAGE."
-        @synonyms "fetch limit, records per page, batch size, page limit"
         @tier "presentation"
       cardActions : [ItemAction] = [{
         event: DELETE_CARD
@@ -1652,5 +1963,117 @@ orbital BoardOrbital {
     }
   }
 
-  page "/board" as BoardPage -> BoardItemBoard
+  trait BoardItemBoardRasm -> BoardItemBoardRasmView [client] {
+    @description "The Rasm view of std-board: draws the scene BoardItemBoardModel announces as one grouped list (a caption row per column carrying its label and count, then its cards), a state block for loading, error and an empty board, and an Add button that is disabled while the board is not showing; a pressed card row opens the card and the Add button adds a card. The open card and the add form are drawn by std-modal ModalRecordRasm instances the page composes: BOARD_CARD_SCENE feeds a read-only one with the card's fields as text, BOARD_ADD_SCENE one with formFields. The Rasm kit has no side-by-side lanes and no drag, so those, the card's move-to-stage picker and its action buttons stay on the web view."
+    initial: shown
+
+    state shown {
+      INIT -> shown
+      BOARD_SCENE -> shown
+        (set @entity.phase ?phase)
+        (set @entity.boards ?boards)
+        (emit RASM_STATE_SET { id: @config.stateId, kind: (if (= ?phase "error") "error" (if (= ?phase "board") (if (= (array/len (array/flatten (array/map ?boards (fn c (object/get @c items []))))) 0) "empty" "hidden") "loading")), title: "", body: (if (= ?phase "error") ?errorMessage ""), action: "" })
+        (emit RASM_LIST_ROWS { id: @config.listId, rows: (if (= ?phase "board") (array/flatten (array/map ?boards (fn c (array/concat [{ id: (str/concat "col|" @c.key), title: (str/concat @c.label " (" (default @c.count 0) ")"), subtitle: "", mark: "", trailing: "", selected: false }] (array/map (object/get @c items []) (fn i { id: (str/concat "card|" @i.id), title: (default @i.title ""), subtitle: (default @i.description ""), mark: (default @c.variant ""), trailing: "", selected: false })))))) []) })
+        (if (= @config.addShown true) (emit RASM_PRESS_SET { id: @config.addId, disabled: (!= ?phase "board") }) null)
+        (emit BOARD_CARD_SCENE { open: (= ?phase "card"), rowText: (if (= ?phase "card") (let ((it (array/find (array/flatten (array/map ?boards (fn c (object/get @c items [])))) (fn i (= @i.id ?currentId))))) (if (= @it null) { id: ?currentId } (array/reduce (object/keys @it) {} (fn m k (object/set @m @k (str/template (str/concat "{{" @k "}}") @it)))))) {}), error: "", mode: "edit" })
+        (emit BOARD_ADD_SCENE { open: (= ?phase "adding"), rowText: {}, error: "", mode: "create" })
+      BOARD_ROW_PRESSED -> shown when (str/startsWith ?id "card|")
+        (emit CARD_OPENED { id: (str/replace ?id "card|" "") })
+      BOARD_ADD_PRESSED -> shown when (= @entity.phase "board")
+        (emit ADD_CARD {})
+    }
+
+    listens {
+      BoardItemBoardModel.BOARD_SCENE -> BOARD_SCENE
+      BOARD_SCENE {
+        phase : "loading" | "board" | "card" | "adding" | "moving" | "cancelling" | "error"!
+        boards : [BoardColumn]!
+        currentId : string!
+        errorKind : "none" | "load" | "save"!
+        errorMessage : string!
+      }
+        @description "The scene to draw."
+        @tier "presentation"
+      BOARD_ROW_PRESSED {
+        index : number!
+        id : string!
+      }
+        @description "A list row was pressed; the page routes the list's action here."
+        @tier "presentation"
+      BOARD_ADD_PRESSED {
+      }
+        @description "The Add button was pressed; the page routes the pressable's action here."
+        @tier "presentation"
+    }
+
+    emits {
+      RASM_STATE_SET -> external {
+        id : string!
+        kind : "loading" | "empty" | "error" | "notice" | "hidden"
+        title : string
+        body : string
+        action : string
+      }
+        @description "Put the state block into loading, empty, error or hidden."
+        @tier "presentation"
+      RASM_LIST_ROWS -> external {
+        id : string!
+        rows : [RasmListRow]!
+      }
+        @description "Set the list rows: a caption row per column, then its cards."
+        @tier "presentation"
+      RASM_PRESS_SET -> external {
+        id : string!
+        disabled : boolean
+      }
+        @description "Disable the Add button while the board is not showing."
+        @tier "presentation"
+      BOARD_CARD_SCENE -> external {
+        open : boolean!
+        rowText : Map string string
+        error : string!
+        mode : "create" | "edit"!
+      }
+        @description "The open card for a read-only std-modal ModalRecordRasm (its MODAL_SCENE): open while the scene is a card, the card's fields as text by name; its CLOSE_PRESSED goes to the model's CLOSE_CARD."
+        @tier "presentation"
+      BOARD_ADD_SCENE -> external {
+        open : boolean!
+        rowText : Map string string
+        error : string!
+        mode : "create" | "edit"!
+      }
+        @description "The add form for a std-modal ModalRecordRasm with formFields (its MODAL_SCENE): open while the scene is adding; its CLOSE_PRESSED goes to the model's CANCEL_ADD and its SAVE_VALUES_PRESSED, mapped to the entity, to SAVE_CARD."
+        @tier "presentation"
+      CARD_OPENED -> external {
+        id : string!
+      }
+        @description "A card row was pressed; BoardItemBoardModel opens that card."
+        @tier "presentation"
+      ADD_CARD -> external {
+      }
+        @description "The Add button was pressed; BoardItemBoardModel starts a new card."
+        @tier "presentation"
+    }
+
+    config {
+      listId : string = "boardList"
+        @label "Board list id"
+        @description "The id of the Rasm list the board rows are set on."
+        @tier "presentation"
+      stateId : string = "boardState"
+        @label "Board state block id"
+        @description "The id of the Rasm state block shown while loading, empty or failed."
+        @tier "presentation"
+      addId : string = "boardAdd"
+        @label "Add button id"
+        @description "The id of the Rasm pressable the Add button is."
+        @tier "presentation"
+      addShown : boolean = true
+        @label "Add button shown"
+        @description "Whether the page places an Add pressable for this board; false sends it nothing, for a page that cannot create on Rasm."
+        @tier "presentation"
+    }
+  }
+
+  page "/board" as BoardPage -> BoardItemBoardModel, BoardItemBoard, BoardItemBoardRasm
 }

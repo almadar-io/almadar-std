@@ -58,8 +58,8 @@
                 "type": "render-ui"
               },
               {
-                "type": "fetch",
-                "arg0": "WorkspaceChannel"
+                "type": "emit",
+                "arg0": "BROWSE_REQUESTED"
               }
             ],
             "rendered": [
@@ -99,6 +99,182 @@
               }
             ]
           }
+        }
+      ]
+    },
+    {
+      "id": "the-data-trait-reads-the-public-channels-when-asked",
+      "entity": {
+        "id": "x"
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "BROWSE_REQUESTED",
+          "payload": {},
+          "expect": {
+            "state": "idle",
+            "effects": [
+              {
+                "type": "fetch",
+                "arg0": "WorkspaceChannel"
+              }
+            ]
+          },
+          "trait": "ChannelBrowserData"
+        }
+      ]
+    },
+    {
+      "id": "the-loaded-channels-are-announced-as-BROWSE_FED",
+      "entity": {
+        "id": "x"
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "BrowseChannelsLoaded",
+          "payload": {
+            "data": [
+              {
+                "id": "c1",
+                "name": "design"
+              }
+            ]
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "BROWSE_FED",
+                "payload": {
+                  "rows": [
+                    {
+                      "id": "c1",
+                      "name": "design"
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          "trait": "ChannelBrowserData"
+        }
+      ]
+    },
+    {
+      "id": "control-a-failed-read-announces-BROWSE_FAILED-not-BROWSE_FED",
+      "entity": {
+        "id": "x"
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "BrowseLoadFailed",
+          "payload": {
+            "error": "denied"
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "BROWSE_FAILED",
+                "payload": {
+                  "error": "denied"
+                }
+              }
+            ],
+            "neverEmits": [
+              "BROWSE_FED"
+            ]
+          },
+          "trait": "ChannelBrowserData"
+        }
+      ]
+    },
+    {
+      "id": "a-join-press-announces-CHANNEL_JOIN-with-the-viewer",
+      "entity": {
+        "id": "x"
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "JOIN_PRESSED",
+          "payload": {
+            "channel": "c1",
+            "channelName": "design"
+          },
+          "identity": {
+            "id": "u1",
+            "name": "Ana",
+            "email": "a@x.si",
+            "role": "member"
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "CHANNEL_JOIN",
+                "payload": {
+                  "channel": "c1",
+                  "channelName": "design",
+                  "id": "u1",
+                  "name": "Ana"
+                }
+              }
+            ]
+          },
+          "trait": "ChannelBrowserData"
+        }
+      ]
+    },
+    {
+      "id": "control-a-browse-request-announces-no-join",
+      "entity": {
+        "id": "x"
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "BROWSE_REQUESTED",
+          "payload": {},
+          "expect": {
+            "state": "idle",
+            "neverEmits": [
+              "CHANNEL_JOIN"
+            ]
+          },
+          "trait": "ChannelBrowserData"
+        }
+      ]
+    },
+    {
+      "id": "the-fed-channels-are-kept-for-the-list",
+      "entity": {
+        "id": "x"
+      },
+      "steps": [
+        {
+          "from": "closed",
+          "event": "BROWSE_FED",
+          "payload": {
+            "rows": [
+              {
+                "id": "c1",
+                "name": "design"
+              }
+            ]
+          },
+          "expect": {
+            "state": "closed",
+            "effects": [
+              {
+                "type": "set"
+              }
+            ]
+          },
+          "trait": "ChannelBrowser"
         }
       ]
     }

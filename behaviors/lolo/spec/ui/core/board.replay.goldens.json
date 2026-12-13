@@ -1,6 +1,6 @@
 {
   "atom": "../ui/core/atoms/std-board.lolo",
-  "trait": "BoardItemBoard",
+  "trait": "BoardItemBoardModel",
   "cases": [
     {
       "id": "the-add-form-starts-from-the-entity-declared-defaults",
@@ -14,83 +14,14 @@
           "payload": {},
           "expect": {
             "state": "adding",
-            "effects": [
+            "emits": [
               {
-                "type": "render-ui",
-                "arg1": {
-                  "children": [
-                    {
-                      "align": "center",
-                      "children": [
-                        {
-                          "action": "CANCEL_ADD",
-                          "icon": "x",
-                          "label": [
-                            "i18n/t",
-                            "std-board:cancel"
-                          ],
-                          "type": "button",
-                          "variant": "ghost"
-                        },
-                        {
-                          "name": "plus",
-                          "size": "lg",
-                          "type": "icon"
-                        },
-                        {
-                          "content": [
-                            "i18n/t",
-                            "std-board:newBoardItem"
-                          ],
-                          "type": "typography",
-                          "variant": "h3"
-                        }
-                      ],
-                      "direction": "horizontal",
-                      "gap": "sm",
-                      "type": "stack"
-                    },
-                    {
-                      "type": "divider"
-                    },
-                    {
-                      "cancelEvent": "CANCEL_ADD",
-                      "entity": "@entity",
-                      "fields": [
-                        "list",
-                        "title",
-                        "description",
-                        "stage",
-                        "notes"
-                      ],
-                      "initialData": "@entity",
-                      "mode": "create",
-                      "submitEvent": "SAVE_CARD",
-                      "type": "form-section",
-                      "relationsData": "@entity.relationsData"
-                    }
-                  ],
-                  "direction": "vertical",
-                  "gap": "md",
-                  "type": "stack"
-                },
-                "arg0": "main"
-              }
-            ],
-            "rendered": [
-              {
-                "slot": "main",
-                "props": {
-                  "children.2.type": "form-section",
-                  "children.2.mode": "create",
-                  "children.2.initialData.stage": "todo"
+                "event": "BOARD_SCENE",
+                "payload": {
+                  "phase": "adding"
                 }
               }
             ]
-          },
-          "options": {
-            "render": true,
-            "renderProps": true
           }
         }
       ]
@@ -106,7 +37,21 @@
           "event": "CANCEL_ADD",
           "payload": {},
           "expect": {
-            "state": "viewing_board"
+            "state": "viewing_board",
+            "emits": [
+              {
+                "event": "BOARD_SCENE",
+                "payload": {
+                  "phase": "cancelling"
+                }
+              },
+              {
+                "event": "BOARD_SCENE",
+                "payload": {
+                  "phase": "board"
+                }
+              }
+            ]
           }
         }
       ]
@@ -166,7 +111,7 @@
       "id": "a-stage-picked-from-the-move-menu-moves-the-open-card-there",
       "steps": [
         {
-          "trait": "BoardItemBoard",
+          "trait": "BoardItemBoardModel",
           "event": "MOVE_PICKED",
           "from": "viewing_card",
           "entity": {

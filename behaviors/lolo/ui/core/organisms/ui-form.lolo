@@ -5,6 +5,8 @@ app ui-form [
 ]
 uses NotFound from "std/behaviors/std-not-found"
 ;; @pattern "form"
+uses CollectionFetch from "std/behaviors/std-collection-fetch"
+
 orbital FormOrbital {
     type FormLoaded = Event { data : FormItem } "Form row finished loading; payload.data holds the single row"
   type FormFieldsItem = {
@@ -148,60 +150,7 @@ orbital FormOrbital {
     initial: resolving
 
     state resolving {
-      INIT -> idle when (and @config.selfFetch (!= (default ?id "") "") (!= (default @config.mode "") "create"))
-        (fetch FormItem { id: ?id, emit: { failure: FormLoadFailed, success: FormLoaded } })
-        (render-ui main {
-          surface: @config.surface
-          skeleton: @config.skeleton
-          children: @config.children
-          onSubmit: @config.onSubmit
-          onCancel: @config.onCancel
-          layout: @config.layout
-          gap: @config.gap
-          className: @config.className
-          entity: @entity
-          mode: @config.mode
-          fields: @config.fields
-          initialData: @entity
-          isLoading: @config.isLoading
-          error: @config.error
-          submitLabel: @config.submitLabel
-          cancelLabel: @config.cancelLabel
-          showCancel: @config.showCancel
-          showSubmit: @config.showSubmit
-          title: @config.title
-          submitEvent: @config.submitEvent
-          cancelEvent: @config.cancelEvent
-          relationsData: @config.relationsData
-          relationsLoading: @config.relationsLoading
-          fieldOverrides: @config.fieldOverrides
-          conditionalFields: @config.conditionalFields
-          hiddenCalculations: @config.hiddenCalculations
-          violationTriggers: @config.violationTriggers
-          evaluationContext: @config.evaluationContext
-          sections: @config.sections
-          onFieldChange: @config.onFieldChange
-          configPath: @config.configPath
-          repeatable: @config.repeatable
-          enter: @config.enter
-          enterDelay: @config.enterDelay
-          aria-label: @config.ariaLabel
-          aria-labelledby: @config.ariaLabelledby
-          aria-describedby: @config.ariaDescribedby
-          aria-live: @config.ariaLive
-          aria-current: @config.ariaCurrent
-          aria-pressed: @config.ariaPressed
-          aria-expanded: @config.ariaExpanded
-          aria-selected: @config.ariaSelected
-          aria-hidden: @config.ariaHidden
-          aria-busy: @config.ariaBusy
-          role: @config.role
-          lang: @config.lang
-          dir: @config.dir
-          tabIndex: @config.tabIndex
-          type: form
-        })
-      INIT -> idle when (not (and @config.selfFetch (!= (default ?id "") "") (!= (default @config.mode "") "create")))
+      INIT -> idle
         (render-ui main {
           surface: @config.surface
           skeleton: @config.skeleton
@@ -378,6 +327,11 @@ orbital FormOrbital {
       }
         @description "Callback when any field value changes"
         @tier "essential"
+    }
+
+    listens {
+      FormRow.CollectionItemRowLoaded -> FormLoaded
+      FormRow.CollectionItemRowLoadFailed -> FormLoadFailed
       FormLoadFailed {
         error : string
         code : string
@@ -385,13 +339,12 @@ orbital FormOrbital {
         @description "Form could not be loaded."
         @synonyms "error, failure, rejected"
         @tier "internal"
-      FormLoaded
+      FormLoaded {
+        data : FormItem
+      }
         @description "Form row finished loading; payload.data holds the single row."
         @synonyms "loaded, fetched, retrieved"
         @tier "essential"
-    }
-
-    listens {
       INIT {
         id : string
       }
@@ -594,14 +547,16 @@ orbital FormOrbital {
         @label "Tab Index"
         @description "0 puts the element in the Tab order; -1 makes it focusable only programmatically."
         @tier "presentation"
-      selfFetch : boolean = true
-        @label "Fetch its own row on mount?"
-        @description "true (default) = a mount that carries an id loads that one row (never the collection); a create-mode mount skips the load. false = a composing atom owns the load."
-        @tier "internal"
     }
   }
 
-  page "/form" as FormPage -> FormRender
+  trait FormRow = CollectionFetch.traits.CollectionItemRowFetcher -> FormItem {
+    config {
+      notifyFailure: false
+    }
+  }
+
+  page "/form" as FormPage -> FormRow, FormRender
 }
 
 orbital NotFound = NotFound.orbitals.NotFoundOrbital {

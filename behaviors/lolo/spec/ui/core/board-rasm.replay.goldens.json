@@ -1,0 +1,152 @@
+{
+ "atom": "../ui/core/atoms/std-board.lolo",
+ "trait": "BoardItemBoardRasm",
+ "cases": [
+  {
+   "id": "a-board-scene-sets-a-caption-row-and-the-cards-of-its-column",
+   "entity": { "id": "r" },
+   "steps": [
+    { "from": "shown", "event": "BOARD_SCENE",
+      "payload": { "phase": "board", "currentId": "", "errorKind": "none", "errorMessage": "",
+        "boards": [{ "key": "todo", "label": "To Do", "count": 2, "icon": "circle", "variant": "default", "items": [{ "id": "a", "title": "Card a", "description": "First" }, { "id": "b", "title": "Card b", "description": "Second" }] }] },
+      "expect": { "state": "shown", "emits": [
+        { "event": "RASM_STATE_SET", "payload": { "id": "boardState", "kind": "hidden" } },
+        { "event": "RASM_LIST_ROWS", "payload": { "id": "boardList", "rows": [
+          { "id": "col|todo", "title": "To Do (2)", "subtitle": "", "mark": "", "trailing": "", "selected": false },
+          { "id": "card|a", "title": "Card a", "subtitle": "First", "mark": "default", "trailing": "", "selected": false },
+          { "id": "card|b", "title": "Card b", "subtitle": "Second", "mark": "default", "trailing": "", "selected": false }] } },
+        { "event": "RASM_PRESS_SET", "payload": { "id": "boardAdd", "disabled": false } }] } }
+   ]
+  },
+  {
+   "id": "a-scene-from-a-model-rebound-to-another-entity-draws-from-boards-alone",
+   "entity": { "id": "r" },
+   "steps": [
+    { "from": "shown", "event": "BOARD_SCENE",
+      "payload": { "phase": "board", "currentId": "t-1", "errorKind": "none", "errorMessage": "",
+        "currentRow": { "id": "t-1", "subject": "Printer jam", "priority": "high" },
+        "boards": [{ "key": "open", "label": "Open", "count": 1, "icon": "circle", "variant": "warning", "items": [{ "id": "t-1", "title": "Printer jam", "description": "Floor 2" }] }] },
+      "expect": { "state": "shown", "emits": [
+        { "event": "RASM_STATE_SET", "payload": { "id": "boardState", "kind": "hidden" } },
+        { "event": "RASM_LIST_ROWS", "payload": { "id": "boardList", "rows": [
+          { "id": "col|open", "title": "Open (1)", "subtitle": "", "mark": "", "trailing": "", "selected": false },
+          { "id": "card|t-1", "title": "Printer jam", "subtitle": "Floor 2", "mark": "warning", "trailing": "", "selected": false }] } },
+        { "event": "RASM_PRESS_SET", "payload": { "id": "boardAdd", "disabled": false } }] } }
+   ]
+  },
+  {
+   "id": "control-a-loading-scene-from-a-rebound-model-shows-loading-and-no-rows",
+   "entity": { "id": "r" },
+   "steps": [
+    { "from": "shown", "event": "BOARD_SCENE",
+      "payload": { "phase": "loading", "currentId": "", "errorKind": "none", "errorMessage": "",
+        "currentRow": { "id": "t-1", "subject": "Printer jam" }, "boards": [] },
+      "expect": { "state": "shown", "emits": [
+        { "event": "RASM_STATE_SET", "payload": { "id": "boardState", "kind": "loading" } },
+        { "event": "RASM_LIST_ROWS", "payload": { "id": "boardList", "rows": [] } },
+        { "event": "RASM_PRESS_SET", "payload": { "id": "boardAdd", "disabled": true } }] } }
+   ]
+  },
+  {
+   "id": "a-card-scene-opens-the-card-modal-with-that-cards-fields-as-text",
+   "entity": { "id": "r" },
+   "steps": [
+    { "from": "shown", "event": "BOARD_SCENE",
+      "payload": { "phase": "card", "currentId": "b", "errorKind": "none", "errorMessage": "",
+        "boards": [{ "key": "todo", "label": "To Do", "count": 2, "icon": "circle", "variant": "default", "items": [{ "id": "a", "title": "Card a", "description": "First" }, { "id": "b", "title": "Card b", "description": "Second", "position": 2 }] }] },
+      "expect": { "state": "shown", "emits": [
+        { "event": "RASM_PRESS_SET", "payload": { "id": "boardAdd", "disabled": true } },
+        { "event": "BOARD_CARD_SCENE", "payload": { "open": true, "mode": "edit", "error": "", "rowText": { "id": "b", "title": "Card b", "description": "Second", "position": "2" } } },
+        { "event": "BOARD_ADD_SCENE", "payload": { "open": false, "rowText": {} } }] } }
+   ]
+  },
+  {
+   "id": "control-a-card-scene-for-a-card-not-on-the-board-opens-with-its-id-alone",
+   "entity": { "id": "r" },
+   "steps": [
+    { "from": "shown", "event": "BOARD_SCENE",
+      "payload": { "phase": "card", "currentId": "z", "errorKind": "none", "errorMessage": "",
+        "boards": [{ "key": "todo", "label": "To Do", "count": 1, "icon": "circle", "variant": "default", "items": [{ "id": "a", "title": "Card a", "description": "First" }] }] },
+      "expect": { "state": "shown", "emits": [
+        { "event": "BOARD_CARD_SCENE", "payload": { "open": true, "rowText": { "id": "z" } } }] } }
+   ]
+  },
+  {
+   "id": "an-adding-scene-opens-the-add-form-and-keeps-the-card-modal-closed",
+   "entity": { "id": "r" },
+   "steps": [
+    { "from": "shown", "event": "BOARD_SCENE",
+      "payload": { "phase": "adding", "currentId": "", "errorKind": "none", "errorMessage": "", "boards": [] },
+      "expect": { "state": "shown", "emits": [
+        { "event": "BOARD_CARD_SCENE", "payload": { "open": false, "rowText": {} } },
+        { "event": "BOARD_ADD_SCENE", "payload": { "open": true, "mode": "create", "error": "", "rowText": {} } }] } }
+   ]
+  },
+  {
+   "id": "control-a-board-scene-closes-the-card-modal-and-the-add-form",
+   "entity": { "id": "r" },
+   "steps": [
+    { "from": "shown", "event": "BOARD_SCENE",
+      "payload": { "phase": "board", "currentId": "a", "errorKind": "none", "errorMessage": "",
+        "boards": [{ "key": "todo", "label": "To Do", "count": 1, "icon": "circle", "variant": "default", "items": [{ "id": "a", "title": "Card a", "description": "First" }] }] },
+      "expect": { "state": "shown", "emits": [
+        { "event": "BOARD_CARD_SCENE", "payload": { "open": false, "rowText": {} } },
+        { "event": "BOARD_ADD_SCENE", "payload": { "open": false, "rowText": {} } }] } }
+   ]
+  },
+  {
+   "id": "control-an-error-scene-shows-the-error-and-no-rows",
+   "entity": { "id": "r" },
+   "steps": [
+    { "from": "shown", "event": "BOARD_SCENE",
+      "payload": { "phase": "error", "currentId": "", "errorKind": "load", "errorMessage": "down", "boards": [] },
+      "expect": { "state": "shown", "emits": [
+        { "event": "RASM_STATE_SET", "payload": { "id": "boardState", "kind": "error", "body": "down" } },
+        { "event": "RASM_LIST_ROWS", "payload": { "id": "boardList", "rows": [] } },
+        { "event": "RASM_PRESS_SET", "payload": { "id": "boardAdd", "disabled": true } }] } }
+   ]
+  },
+  {
+   "id": "pressing-a-card-row-opens-that-card",
+   "entity": { "id": "r" },
+   "steps": [
+    { "from": "shown", "event": "BOARD_ROW_PRESSED", "payload": { "index": 1, "id": "card|a" },
+      "expect": { "fired": true, "state": "shown", "emits": [{ "event": "CARD_OPENED", "payload": { "id": "a" } }] } }
+   ]
+  },
+  {
+   "id": "control-pressing-a-caption-row-opens-nothing",
+   "entity": { "id": "r" },
+   "steps": [
+    { "from": "shown", "event": "BOARD_ROW_PRESSED", "payload": { "index": 0, "id": "col|todo" },
+      "expect": { "fired": false, "neverEmits": ["CARD_OPENED"] } }
+   ]
+  },
+  {
+   "id": "add-shown-false-sends-the-add-button-nothing-and-still-draws-the-board",
+   "config": { "addShown": false },
+   "entity": { "id": "r" },
+   "steps": [
+    { "from": "shown", "event": "BOARD_SCENE",
+      "payload": { "phase": "board", "currentId": "", "errorKind": "none", "errorMessage": "",
+        "boards": [{ "key": "todo", "label": "To Do", "count": 1, "icon": "circle", "variant": "default", "items": [{ "id": "a", "title": "Card a", "description": "First" }] }] },
+      "expect": { "state": "shown", "neverEmits": ["RASM_PRESS_SET"], "emits": [
+        { "event": "RASM_STATE_SET", "payload": { "id": "boardState", "kind": "hidden" } },
+        { "event": "RASM_LIST_ROWS", "payload": { "id": "boardList", "rows": [
+          { "id": "col|todo", "title": "To Do (1)", "subtitle": "", "mark": "", "trailing": "", "selected": false },
+          { "id": "card|a", "title": "Card a", "subtitle": "First", "mark": "default", "trailing": "", "selected": false }] } }] } }
+   ]
+  },
+  {
+   "id": "control-add-shown-true-disables-the-add-button-while-loading",
+   "config": { "addShown": true },
+   "entity": { "id": "r" },
+   "steps": [
+    { "from": "shown", "event": "BOARD_SCENE",
+      "payload": { "phase": "loading", "currentId": "", "errorKind": "none", "errorMessage": "", "boards": [] },
+      "expect": { "state": "shown", "emits": [
+        { "event": "RASM_PRESS_SET", "payload": { "id": "boardAdd", "disabled": true } }] } }
+   ]
+  }
+ ]
+}

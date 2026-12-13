@@ -1,0 +1,28 @@
+{
+ "atom": "../ui/core/atoms/std-undo-toast.lolo",
+ "trait": "UndoToastRasm",
+ "cases": [
+  {
+   "id": "a press and release on undo hands UNDO_CLICKED",
+   "entity": { "id": "r", "scene": { "open": true, "message": "Archived" } },
+   "steps": [
+    { "from": "ready", "event": "RASM_POINTER", "payload": { "kind": "down", "id": "undo:undo", "x": 1, "y": 1 }, "expect": { "fired": true, "neverEmits": ["UNDO_CLICKED"] } },
+    { "from": "ready", "event": "RASM_POINTER", "payload": { "kind": "up", "id": "undo:undo", "x": 1, "y": 1 }, "expect": { "fired": true, "emits": [{ "event": "UNDO_CLICKED", "payload": {} }], "neverEmits": ["DISMISS_CLICKED"] } }
+   ]
+  },
+  {
+   "id": "control: escape dismisses and does not undo",
+   "entity": { "id": "r", "scene": { "open": true, "message": "Archived" } },
+   "steps": [
+    { "from": "ready", "event": "RASM_KEYPRESS", "payload": { "target": "x", "key": "Escape", "shift": false, "alt": false, "ctrl": false, "meta": false }, "expect": { "fired": true, "emits": [{ "event": "DISMISS_CLICKED", "payload": {} }], "neverEmits": ["UNDO_CLICKED"] } }
+   ]
+  },
+  {
+   "id": "control: a closed scene paints nothing",
+   "entity": { "id": "r" },
+   "steps": [
+    { "from": "ready", "event": "UNDO_RASM_PAINT", "payload": { "n": 1 }, "expect": { "fired": true, "exactEmits": [{ "event": "RASM_PAINT", "payload": { "n": 1, "id": "undo", "z": 90, "nodes": [], "texts": [] } }] } }
+   ]
+  }
+ ]
+}

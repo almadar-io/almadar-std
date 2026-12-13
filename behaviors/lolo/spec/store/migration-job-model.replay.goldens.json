@@ -1,0 +1,135 @@
+{
+ "atom": "store/atoms/std-migration-job.lolo",
+ "trait": "MigrationJobModel",
+ "cases": [
+  {
+   "id": "host staging opens the review scene with the staged units and skipped",
+   "entity": { "id": "j", "status": "mapping" },
+   "steps": [
+    {
+     "from": "mapping",
+     "event": "MIGRATION_STAGED",
+     "payload": {
+      "stats": { "committed": 0, "failed": [] },
+      "units": [{ "ref": "u1", "targetEntity": "Task", "title": "One", "fields": {} }],
+      "skipped": [{ "ref": "s1", "reason": "no mapping" }]
+     },
+     "expect": {
+      "fired": true,
+      "state": "reviewing",
+      "emits": [
+       { "event": "MIGRATION_REVIEW_SCENE", "payload": { "scene": { "open": true, "units": [{ "ref": "u1", "targetEntity": "Task", "title": "One", "fields": {} }], "skipped": [{ "ref": "s1", "reason": "no mapping" }] } } }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: staging announced while idle opens no scene",
+   "entity": { "id": "j" },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "MIGRATION_STAGED",
+     "payload": { "stats": { "committed": 0, "failed": [] } },
+     "expect": { "state": "idle", "neverEmits": ["MIGRATION_REVIEW_SCENE"] }
+    }
+   ]
+  },
+  {
+   "id": "approve closes the scene and requests the commit",
+   "entity": { "id": "j", "status": "reviewing", "units": [{ "ref": "u1", "targetEntity": "Task", "title": "One", "fields": {} }] },
+   "steps": [
+    {
+     "from": "reviewing",
+     "event": "MIGRATION_APPROVED",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "state": "committing",
+      "emits": [
+       { "event": "MIGRATION_REVIEW_SCENE", "payload": { "scene": { "open": false, "units": [], "skipped": [] } } },
+       { "event": "MIGRATION_COMMIT_REQUESTED", "payload": { "jobId": "j", "units": [{ "ref": "u1", "targetEntity": "Task", "title": "One", "fields": {} }] } }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "discard closes the scene",
+   "entity": { "id": "j", "status": "reviewing" },
+   "steps": [
+    {
+     "from": "reviewing",
+     "event": "MIGRATION_DISCARDED",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "emits": [{ "event": "MIGRATION_REVIEW_SCENE", "payload": { "scene": { "open": false, "units": [], "skipped": [] } } }]
+     }
+    }
+   ]
+  },
+  {
+   "id": "reject closes the scene and returns to mapping",
+   "entity": { "id": "j", "status": "reviewing" },
+   "steps": [
+    {
+     "from": "reviewing",
+     "event": "MIGRATION_REJECTED",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "state": "mapping",
+      "emits": [{ "event": "MIGRATION_REVIEW_SCENE", "payload": { "scene": { "open": false, "units": [], "skipped": [] } } }]
+     }
+    }
+   ]
+  },
+  {
+   "id": "close closes the scene",
+   "entity": { "id": "j", "status": "reviewing" },
+   "steps": [
+    {
+     "from": "reviewing",
+     "event": "CLOSE",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "emits": [{ "event": "MIGRATION_REVIEW_SCENE", "payload": { "scene": { "open": false, "units": [], "skipped": [] } } }]
+     }
+    }
+   ]
+  },
+  {
+   "id": "INIT closes the scene",
+   "entity": { "id": "j", "status": "reviewing" },
+   "steps": [
+    {
+     "from": "reviewing",
+     "event": "INIT",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "emits": [{ "event": "MIGRATION_REVIEW_SCENE", "payload": { "scene": { "open": false, "units": [], "skipped": [] } } }]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: close while idle announces no scene",
+   "entity": { "id": "j" },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "CLOSE",
+     "payload": {},
+     "expect": { "neverEmits": ["MIGRATION_REVIEW_SCENE"] }
+    }
+   ]
+  }
+ ]
+}

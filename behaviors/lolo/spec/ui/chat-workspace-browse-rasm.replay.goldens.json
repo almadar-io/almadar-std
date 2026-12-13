@@ -1,0 +1,71 @@
+{
+  "atom": "ui/core/atoms/std-chat-workspace.lolo",
+  "trait": "ChannelBrowserRasm",
+  "note": "The Rasm view of the browse list reads ChannelBrowserData's BROWSE_FED and the rail's MY_CHANNELS, and hands a picked row back as JOIN_PRESSED.",
+  "cases": [
+    {
+      "id": "opening the list shows it loading and asks for the public channels",
+      "defaults": ["ChannelBrowserData", "ChannelBrowser"], "entity": { "id": "x" },
+      "steps": [
+        { "from": "ready", "event": "BROWSE_TOGGLED", "payload": {},
+          "expect": { "state": "ready", "emits": [
+            { "event": "RASM_VISIBLE", "payload": { "owner": "channelBrowser", "shown": ["browseList", "browseState"], "hidden": [] } },
+            { "event": "RASM_STATE_SET", "payload": { "id": "browseState", "kind": "loading", "title": "", "body": "", "action": "" } },
+            { "event": "BROWSE_REQUESTED", "payload": {} }
+          ] } },
+        { "from": "ready", "event": "BROWSE_TOGGLED", "payload": {},
+          "expect": { "state": "ready", "emits": [
+            { "event": "RASM_VISIBLE", "payload": { "owner": "channelBrowser", "shown": [], "hidden": ["browseList", "browseState"] } }
+          ] } }
+      ]
+    },
+    {
+      "id": "the channels arrive as rows by name, leaving out the ones the viewer joined",
+      "defaults": ["ChannelBrowserData", "ChannelBrowser"], "entity": { "id": "x", "rasmJoinedIds": ["c2"] },
+      "steps": [
+        { "from": "ready", "event": "BROWSE_FED", "payload": { "rows": [
+            { "id": "c3", "name": "zeta", "description": "Last" },
+            { "id": "c2", "name": "joined", "description": "" },
+            { "id": "c1", "name": "alpha", "description": "First" }
+          ] },
+          "expect": { "state": "ready", "emits": [
+            { "event": "RASM_STATE_SET", "payload": { "id": "browseState", "kind": "hidden" } },
+            { "event": "RASM_LIST_ROWS", "payload": { "id": "browseList", "rows": [
+              { "id": "c1", "title": "# alpha", "subtitle": "First", "mark": "", "trailing": "", "selected": false },
+              { "id": "c3", "title": "# zeta", "subtitle": "Last", "mark": "", "trailing": "", "selected": false }
+            ] } }
+          ] } },
+        { "from": "ready", "event": "CHANNEL_ROW_PICKED", "payload": { "index": 1, "id": "c3" },
+          "expect": { "state": "ready", "emits": [
+            { "event": "JOIN_PRESSED", "payload": { "channel": "c3", "channelName": "zeta" } }
+          ] } }
+      ]
+    },
+    {
+      "id": "control: joining every channel leaves the empty state",
+      "defaults": ["ChannelBrowserData", "ChannelBrowser"], "entity": { "id": "x", "rasmPublicRows": [{ "id": "c1", "name": "alpha", "description": "" }] },
+      "steps": [
+        { "from": "ready", "event": "JOINED", "payload": { "channels": ["c1"] },
+          "expect": { "state": "ready", "emits": [
+            { "event": "RASM_STATE_SET", "payload": { "id": "browseState", "kind": "empty" } },
+            { "event": "RASM_LIST_ROWS", "payload": { "id": "browseList", "rows": [] } }
+          ] } }
+      ]
+    },
+    {
+      "id": "a failed read shows the error with retry, and retry asks again",
+      "defaults": ["ChannelBrowserData", "ChannelBrowser"], "entity": { "id": "x" },
+      "steps": [
+        { "from": "ready", "event": "BROWSE_FAILED", "payload": { "error": "offline" },
+          "expect": { "state": "ready", "emits": [
+            { "event": "RASM_STATE_SET", "payload": { "id": "browseState", "kind": "error", "titleKey": "std-chat-workspace:couldntLoadChannelsToJoin", "body": "offline", "actionLabelKey": "std-chat-workspace:tryAgain" } }
+          ] } },
+        { "from": "ready", "event": "BROWSE_RETRY", "payload": {},
+          "expect": { "state": "ready", "emits": [
+            { "event": "RASM_STATE_SET", "payload": { "id": "browseState", "kind": "loading", "title": "", "body": "", "action": "" } },
+            { "event": "BROWSE_REQUESTED", "payload": {} }
+          ] } }
+      ]
+    }
+  ]
+}

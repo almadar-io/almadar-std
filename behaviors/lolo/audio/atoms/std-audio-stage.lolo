@@ -1,6 +1,6 @@
 app std-audio-stage [
   version: "1.0.0",
-  description: "A GPU canvas whose shader is the call site's WGSL and whose uniforms carry where the music is, so a look can pulse on every beat at full frame rate. STAGE_GRID takes the grid std-beat-grid emits (GRID_READY) and STAGE_POSITION takes the position std-audio-timeline reports (TIMELINE_POSITION); a call site wires them with listens rebinds. Each report repaints one canvas with a full-view quad whose material is the shader config.wgsl (it declares fn shade(px: Pixel) -> vec4<f32>) with two uniform vectors, anchored at the report's wall clock so the shader's px.since is the seconds since the report. Uniform a: a.x beats per second while playing (0 when stopped or before a grid), a.y the fractional beat index at the reported position (beats counted from the grid's first beat, negative before it), a.z beats per bar, a.w the RMS envelope value at the reported position (0 outside the file). Uniform b: b.x, b.y, b.z, b.w the first four band magnitudes at the reported position (0 when absent). The live beat is therefore a.y + a.x * px.since, and fract of it is the phase inside the beat. Before a grid arrives every uniform is zero. STAGE_STOPPED zeroes a.x and keeps the rest, so a look holds still. The atom reads the grid and the position and decides nothing about the music."
+  description: "A GPU canvas whose shader is the call site's WGSL and whose uniforms carry where the music is, so a look can pulse on every beat at full frame rate. STAGE_GRID takes the grid std-beat-grid emits (GRID_READY) and STAGE_POSITION takes the position std-audio-timeline reports (TIMELINE_POSITION); a call site wires them with listens rebinds. Each report repaints one 2D canvas with a full-view rect whose material is the shader config.wgsl (it declares fn shade(px: Pixel) -> vec4<f32>) with two uniform vectors, anchored at the report's wall clock so the shader's px.since is the seconds since the report. Uniform a: a.x beats per second while playing (0 when stopped or before a grid), a.y the fractional beat index at the reported position (beats counted from the grid's first beat, negative before it), a.z beats per bar, a.w the RMS envelope value at the reported position (0 outside the file). Uniform b: b.x, b.y, b.z, b.w the first four band magnitudes at the reported position (0 when absent). The live beat is therefore a.y + a.x * px.since, and fract of it is the phase inside the beat. Before a grid arrives every uniform is zero. STAGE_STOPPED zeroes a.x and keeps the rest, so a look holds still. The atom reads the grid and the position and decides nothing about the music."
 ]
 
 orbital AudioStageOrbital {
@@ -47,22 +47,25 @@ orbital AudioStageOrbital {
       STAGE_PAINT -> ready
         (render-ui main {
           type: canvas
-          mode: "3d"
+          mode: "2d"
+          projection: "free"
+          painter: "orbital"
           className: "!rounded-none h-full w-full"
           showGrid: false
           fillContainer: @config.fill
-          camera: { mode: "follow", fov: @config.fov, pos: { x: 0, y: (/ @config.height (* 2 (math/tan (math/deg-rad (/ @config.fov 2))))), z: 0 }, target: { x: 0, y: 0, z: 0 }, controls: false }
+          camera: { mode: "top-down", zoom: 1 }
+          worldWidth: @config.width
+          worldHeight: @config.height
           children: [{
-            type: draw-mesh
-            shape: "polyhedron"
+            type: draw-shape
+            id: "audio-stage"
+            shape: "rect"
+            anchor: "top-left"
             position: { x: 0, y: 0, z: 0 }
-            pivot: "center"
-            material: { kind: "shader", wgsl: @config.wgsl, uniforms: { a: @entity.a, b: @entity.b }, anchor: @entity.wall, blend: "alpha", side: "double" }
-            vertices: [[(/ @config.width -2), 0, (/ @config.height -2)], [(/ @config.width 2), 0, (/ @config.height -2)], [(/ @config.width 2), 0, (/ @config.height 2)], [(/ @config.width -2), 0, (/ @config.height 2)]]
-            faces: [[0, 1, 2], [0, 2, 3]]
-            uvs: [[0, 0], [1, 0], [1, 1], [0, 1]]
-            castShadow: false
-            receiveShadow: false
+            width: @config.width
+            height: @config.height
+            fill: "#000000"
+            material: { wgsl: @config.wgsl, params: (array/concat @entity.a @entity.b), anchor: @entity.wall, live: true }
           }]
         })
     }
@@ -92,20 +95,15 @@ orbital AudioStageOrbital {
         @description "The shader. It declares fn shade(px: Pixel) -> vec4<f32>; px.a is uniform a (beats per second, beat index, beats per bar, envelope), px.b the first four band magnitudes, and the live beat is px.a.y + px.a.x * px.since."
       width : number = 48
         @label "Width"
-        @description "The quad's world width; match the canvas aspect ratio times height."
+        @description "The stage rect's world width; match the canvas aspect ratio times height."
         @tier "infra"
       height : number = 27
         @label "Height"
-        @description "The quad's world height; the camera sits so the quad fills the view height."
+        @description "The stage rect's world height."
         @tier "infra"
       fill : boolean = false
         @label "Fill"
         @description "The canvas takes its container's full size; off keeps the canvas's own height."
-        @tier "presentation"
-      fov : number = 38
-        @label "Field of view"
-        @description "The camera's vertical field of view in degrees."
-        @tier "infra"
-    }
+        @tier "presentation"    }
   }
 }

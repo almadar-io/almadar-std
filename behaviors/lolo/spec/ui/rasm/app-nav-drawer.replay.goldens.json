@@ -1,0 +1,60 @@
+{
+  "atom": "../ui/rasm/atoms/std-rasm-app-nav.lolo",
+  "trait": "RasmAppNav",
+  "note": "The navigation column shows from tablet up whatever the closed drawer says, on a phone only while the drawer is open, and a row whose roles leave out the viewer's role never shows (the web sidebar's navItems roles rule).",
+  "cases": [
+    {
+      "id": "on a phone the column hides until the drawer opens, then shows",
+      "entity": { "id": "n" },
+      "steps": [
+        { "from": "wide", "event": "RASM_BREAKPOINT", "payload": { "name": "phone", "width": 375, "chain": ["phone"] },
+          "expect": { "state": "drawerClosed", "emits": [{ "event": "RASM_VISIBLE", "payload": { "owner": "navDrawer", "shown": [], "hidden": ["nav", "navBrand", "navTab0", "navTab1", "navTab2", "navTab3", "navTab4", "navTab5", "navTab6", "navTab7", "navTab8", "navTab9", "navTab10", "navTab11", "navTab12", "navTab13", "navTab14", "navTab15", "navTab16", "navTab17", "navTab18", "navTab19", "navTab20", "navTab21", "navTab22", "navTab23"] } }] } },
+        { "from": "drawerClosed", "event": "DRAWER_VISIBLE", "payload": { "owner": "navDrawer", "shown": ["nav", "navBrand"], "hidden": [] },
+          "expect": { "state": "drawerOpen", "emits": [{ "event": "RASM_VISIBLE", "payload": { "owner": "navDrawer", "shown": ["nav", "navBrand"], "hidden": [] } }] } }
+      ]
+    },
+    {
+      "id": "control: from tablet up the closed drawer does not hide the column",
+      "entity": { "id": "n" },
+      "steps": [
+        { "from": "wide", "event": "DRAWER_VISIBLE", "payload": { "owner": "navDrawer", "shown": [], "hidden": ["nav", "navBrand"] },
+          "expect": { "state": "wide", "neverEmits": ["RASM_VISIBLE"] } }
+      ]
+    },
+    {
+      "id": "edge: leaving the phone width with the drawer open shows the column",
+      "entity": { "id": "n" },
+      "steps": [
+        { "from": "drawerOpen", "event": "RASM_BREAKPOINT", "payload": { "name": "desktop", "width": 1280, "chain": ["phone", "tablet", "desktop"] },
+          "expect": { "state": "wide", "emits": [{ "event": "RASM_VISIBLE", "payload": { "owner": "navDrawer", "shown": ["nav", "navBrand", "navTab0", "navTab1", "navTab2", "navTab3", "navTab4", "navTab5", "navTab6", "navTab7", "navTab8", "navTab9", "navTab10", "navTab11", "navTab12", "navTab13", "navTab14", "navTab15", "navTab16", "navTab17", "navTab18", "navTab19", "navTab20", "navTab21", "navTab22", "navTab23"], "hidden": [] } }] } }
+      ]
+    },
+    {
+      "id": "a row gated to another role is hidden on desktop",
+      "entity": { "id": "n" },
+      "config": { "viewerRole": "member", "rowRoles": { "navTab1": ["admin"] } },
+      "steps": [
+        { "from": "wide", "event": "RASM_BOOT", "payload": {},
+          "expect": { "state": "wide", "emits": [{ "event": "RASM_VISIBLE", "payload": { "owner": "navDrawer", "shown": ["nav", "navBrand", "navTab0", "navTab2", "navTab3", "navTab4", "navTab5", "navTab6", "navTab7", "navTab8", "navTab9", "navTab10", "navTab11", "navTab12", "navTab13", "navTab14", "navTab15", "navTab16", "navTab17", "navTab18", "navTab19", "navTab20", "navTab21", "navTab22", "navTab23"], "hidden": ["navTab1"] } }] } }
+      ]
+    },
+    {
+      "id": "control: the viewer's own role sees the gated row",
+      "entity": { "id": "n" },
+      "config": { "viewerRole": "admin", "rowRoles": { "navTab1": ["admin"] } },
+      "steps": [
+        { "from": "wide", "event": "RASM_BOOT", "payload": {},
+          "expect": { "state": "wide", "emits": [{ "event": "RASM_VISIBLE", "payload": { "owner": "navDrawer", "shown": ["nav", "navBrand", "navTab0", "navTab1", "navTab2", "navTab3", "navTab4", "navTab5", "navTab6", "navTab7", "navTab8", "navTab9", "navTab10", "navTab11", "navTab12", "navTab13", "navTab14", "navTab15", "navTab16", "navTab17", "navTab18", "navTab19", "navTab20", "navTab21", "navTab22", "navTab23"], "hidden": [] } }] } }
+      ]
+    },
+    {
+      "id": "edge: the opened drawer still leaves the gated row hidden",
+      "entity": { "id": "n" },
+      "config": { "viewerRole": "", "rowRoles": { "navTab1": ["admin"] } },
+      "steps": [
+        { "from": "drawerClosed", "event": "DRAWER_VISIBLE", "payload": { "owner": "navDrawer", "shown": ["nav", "navTab0", "navTab1"], "hidden": [] },
+          "expect": { "state": "drawerOpen", "emits": [{ "event": "RASM_VISIBLE", "payload": { "owner": "navDrawer", "shown": ["nav", "navTab0"], "hidden": ["navTab1"] } }] } }
+      ]
+    }
+  ]
+}

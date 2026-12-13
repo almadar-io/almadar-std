@@ -1,0 +1,265 @@
+{
+  "atom": "../ui/rasm/atoms/std-rasm-form.lolo",
+  "trait": "RasmForm",
+  "cases": [
+    {
+      "id": "a set shows the active fields, hides the rest and sets each control",
+      "config": { "id": "f", "fields": [
+        { "name": "title", "control": "f-title", "kind": "text", "required": true, "errorId": "f-title-err" },
+        { "name": "qty", "control": "f-qty", "kind": "number", "required": false, "errorId": "" }
+      ] },
+      "entity": { "id": "r" },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "RASM_FORM_SET",
+          "payload": { "id": "f", "fields": [{ "name": "title", "control": "f-title", "kind": "text", "required": true, "errorId": "f-title-err" }], "texts": { "title": "Pump" } },
+          "expect": {
+            "state": "ready",
+            "exactEmits": [
+              { "event": "RASM_VISIBLE", "payload": { "owner": "f", "shown": ["f-title"], "hidden": ["f-qty", "f-title-err"] } },
+              { "event": "FORM_PUSH", "payload": { "i": 0, "n": 1 } },
+              { "event": "RASM_TEXTFIELD_SET", "payload": { "id": "f-title", "text": "Pump" } },
+              { "event": "FORM_PUSH", "payload": { "i": 1, "n": 1 } }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control a set for another form changes nothing",
+      "config": { "id": "f" },
+      "entity": { "id": "r" },
+      "steps": [
+        { "from": "ready", "event": "RASM_FORM_SET", "payload": { "id": "g", "texts": { "title": "x" } }, "expect": { "neverEmits": ["RASM_VISIBLE", "FORM_PUSH"] } }
+      ]
+    },
+    {
+      "id": "the walk sets each control by kind from the values and shows the program's error",
+      "config": { "id": "f" },
+      "entity": { "id": "r", "fields": [
+        { "name": "title", "control": "f-title", "kind": "text", "required": true, "errorId": "f-title-err" },
+        { "name": "priority", "control": "f-priority", "kind": "choice", "required": false, "errorId": "" },
+        { "name": "urgent", "control": "f-urgent", "kind": "toggle", "required": false, "errorId": "" },
+        { "name": "qty", "control": "f-qty", "kind": "number", "required": false, "errorId": "" },
+        { "name": "load", "control": "f-load", "kind": "range", "required": false, "errorId": "" }
+      ], "texts": { "title": "Pump", "priority": "high" }, "flags": { "urgent": true }, "numbers": { "qty": 3, "load": 40 }, "errors": { "title": "Taken" } },
+      "steps": [
+        { "from": "ready", "event": "FORM_PUSH", "payload": { "i": 0, "n": 1 }, "expect": { "exactEmits": [
+          { "event": "RASM_TEXTFIELD_SET", "payload": { "id": "f-title", "text": "Pump" } },
+          { "event": "RASM_TEXT_SET", "payload": { "id": "f-title-err", "text": "Taken" } },
+          { "event": "FORM_PUSH", "payload": { "i": 1, "n": 1 } },
+          { "event": "RASM_CHOICE_SET", "payload": { "id": "f-priority", "value": "high" } },
+          { "event": "FORM_PUSH", "payload": { "i": 2, "n": 1 } },
+          { "event": "RASM_TOGGLE_SET", "payload": { "id": "f-urgent", "checked": true } },
+          { "event": "FORM_PUSH", "payload": { "i": 3, "n": 1 } },
+          { "event": "RASM_TEXTFIELD_SET", "payload": { "id": "f-qty", "text": "3" } },
+          { "event": "FORM_PUSH", "payload": { "i": 4, "n": 1 } },
+          { "event": "RASM_RANGE_SET", "payload": { "id": "f-load", "value": 40 } },
+          { "event": "FORM_PUSH", "payload": { "i": 5, "n": 1 } }
+        ] } },
+        { "from": "ready", "event": "FORM_PUSH", "payload": { "i": 5, "n": 1 }, "expect": { "exactEmits": [] } }
+      ]
+    },
+    {
+      "id": "an edit of a field takes the value and hides its error",
+      "config": { "id": "f" },
+      "entity": { "id": "r", "fields": [{ "name": "title", "control": "f-title", "kind": "text", "required": true, "errorId": "f-title-err" }] },
+      "steps": [
+        { "from": "ready", "event": "RASM_TEXT_CHANGED", "payload": { "id": "f-title", "value": "Valve" }, "expect": { "exactEmits": [
+          { "event": "RASM_VISIBLE", "payload": { "owner": "f", "shown": [], "hidden": ["f-title-err"] } }
+        ] } },
+        { "from": "ready", "event": "RASM_FORM_SUBMIT", "payload": { "id": "f" }, "expect": { "emits": [
+          { "event": "RASM_FORM_SUBMITTED", "payload": { "id": "f", "texts": { "title": "Valve" }, "numbers": {}, "flags": {} } }
+        ] } }
+      ]
+    },
+    {
+      "id": "control an edit of a control outside the form is ignored",
+      "config": { "id": "f" },
+      "entity": { "id": "r", "fields": [{ "name": "title", "control": "f-title", "kind": "text", "required": true, "errorId": "f-title-err" }] },
+      "steps": [
+        { "from": "ready", "event": "RASM_TEXT_CHANGED", "payload": { "id": "search", "value": "x" }, "expect": { "exactEmits": [] } }
+      ]
+    },
+    {
+      "id": "control a submit for another form is ignored",
+      "config": { "id": "f" },
+      "entity": { "id": "r" },
+      "steps": [
+        { "from": "ready", "event": "RASM_FORM_SUBMIT", "payload": { "id": "g" }, "expect": { "neverEmits": ["FORM_CHECK", "RASM_FORM_SUBMITTED", "RASM_FORM_INVALID"] } }
+      ]
+    },
+    {
+      "id": "a valid form submits the active values typed by kind",
+      "config": { "id": "f" },
+      "entity": { "id": "r", "fields": [
+        { "name": "title", "control": "f-title", "kind": "text", "required": true, "errorId": "" },
+        { "name": "priority", "control": "f-priority", "kind": "choice", "required": false, "errorId": "" },
+        { "name": "urgent", "control": "f-urgent", "kind": "toggle", "required": false, "errorId": "" },
+        { "name": "qty", "control": "f-qty", "kind": "number", "required": false, "errorId": "" },
+        { "name": "load", "control": "f-load", "kind": "range", "required": false, "errorId": "" }
+      ], "texts": { "title": "Pump", "priority": "high", "stale": "gone" }, "raw": { "qty": "12.5" }, "numbers": { "load": 40 }, "flags": {} },
+      "steps": [
+        { "from": "ready", "event": "FORM_CHECK", "payload": {}, "expect": { "exactEmits": [
+          { "event": "RASM_FORM_SUBMITTED", "payload": { "id": "f", "texts": { "title": "Pump", "priority": "high" }, "numbers": { "qty": 12.5, "load": 40 }, "flags": { "urgent": false } } }
+        ] } }
+      ]
+    },
+    {
+      "id": "an empty required field and a bad number refuse the submit and mark both",
+      "config": { "id": "f" },
+      "entity": { "id": "r", "fields": [
+        { "name": "title", "control": "f-title", "kind": "text", "required": true, "errorId": "f-title-err" },
+        { "name": "qty", "control": "f-qty", "kind": "number", "required": false, "errorId": "f-qty-err" }
+      ], "texts": { "title": "  " }, "raw": { "qty": "12a" } },
+      "steps": [
+        { "from": "ready", "event": "FORM_CHECK", "payload": {}, "expect": {
+          "exactEmits": [
+            { "event": "FORM_MARK", "payload": { "i": 0, "n": 1 } },
+            { "event": "RASM_VISIBLE", "payload": { "owner": "f", "shown": ["f-title-err", "f-qty-err"], "hidden": [] } },
+            { "event": "RASM_FORM_INVALID", "payload": { "id": "f", "names": ["title", "qty"] } },
+            { "event": "RASM_TEXT_SET", "payload": { "id": "f-title-err", "key": "std-rasm-form:form.required" } },
+            { "event": "FORM_MARK", "payload": { "i": 1, "n": 1 } },
+            { "event": "RASM_TEXT_SET", "payload": { "id": "f-qty-err", "key": "std-rasm-form:form.number" } },
+            { "event": "FORM_MARK", "payload": { "i": 2, "n": 1 } }
+          ],
+          "neverEmits": ["RASM_FORM_SUBMITTED"]
+        } }
+      ]
+    },
+    {
+      "id": "a text shorter than its minLength refuses the submit and marks the field",
+      "config": { "id": "f" },
+      "entity": { "id": "r", "fields": [{ "name": "name", "control": "f-name", "kind": "text", "required": true, "errorId": "f-name-err", "minLength": 2 }], "texts": { "name": "A" } },
+      "steps": [
+        { "from": "ready", "event": "FORM_CHECK", "payload": {}, "expect": {
+          "emits": [
+            { "event": "RASM_FORM_INVALID", "payload": { "id": "f", "names": ["name"] } },
+            { "event": "RASM_TEXT_SET", "payload": { "id": "f-name-err", "key": "std-rasm-form:form.minLength", "params": { "min": "2" } } }
+          ],
+          "neverEmits": ["RASM_FORM_SUBMITTED"]
+        } }
+      ]
+    },
+    {
+      "id": "control a text at its minLength submits",
+      "config": { "id": "f" },
+      "entity": { "id": "r", "fields": [{ "name": "name", "control": "f-name", "kind": "text", "required": true, "errorId": "f-name-err", "minLength": 2 }], "texts": { "name": "Al" } },
+      "steps": [
+        { "from": "ready", "event": "FORM_CHECK", "payload": {}, "expect": { "exactEmits": [{ "event": "RASM_FORM_SUBMITTED", "payload": { "id": "f", "texts": { "name": "Al" }, "numbers": {}, "flags": {} } }] } }
+      ]
+    },
+    {
+      "id": "enter in a text field of the form checks it",
+      "config": { "id": "f" },
+      "entity": { "id": "r", "fields": [{ "name": "title", "control": "f-title", "kind": "text", "required": true, "errorId": "" }], "texts": { "title": "Pump" } },
+      "steps": [
+        { "from": "ready", "event": "RASM_TEXT_SUBMITTED", "payload": { "id": "f-title", "value": "Pump" }, "expect": { "exactEmits": [
+          { "event": "FORM_CHECK", "payload": {} },
+          { "event": "RASM_FORM_SUBMITTED", "payload": { "id": "f", "texts": { "title": "Pump" }, "numbers": {}, "flags": {} } }
+        ] } },
+        { "from": "ready", "event": "RASM_TEXT_SUBMITTED", "payload": { "id": "search", "value": "x" }, "expect": { "neverEmits": ["FORM_CHECK"] } }
+      ]
+    },
+    {
+      "id": "email date and datetime fields set their text field and submit as ISO text",
+      "config": { "id": "f" },
+      "entity": { "id": "r", "fields": [
+        { "name": "contact", "control": "f-contact", "kind": "email", "required": true, "errorId": "f-contact-err" },
+        { "name": "born", "control": "f-born", "kind": "date", "errorId": "f-born-err" },
+        { "name": "dueAt", "control": "f-due", "kind": "datetime", "required": true, "errorId": "f-due-err" },
+        { "name": "status", "control": "f-status", "kind": "choice", "required": true },
+        { "name": "price", "control": "f-price", "kind": "number" }
+      ] },
+      "steps": [
+        { "from": "ready", "event": "RASM_FORM_SET", "payload": { "id": "f", "texts": { "contact": "ana@example.com", "born": "1990-04-02", "dueAt": "2026-12-20T09:30:00Z", "status": "open" }, "numbers": { "price": 120.5 } }, "expect": { "emits": [
+          { "event": "RASM_TEXTFIELD_SET", "payload": { "id": "f-contact", "text": "ana@example.com" } },
+          { "event": "RASM_TEXTFIELD_SET", "payload": { "id": "f-born", "text": "1990-04-02" } },
+          { "event": "RASM_TEXTFIELD_SET", "payload": { "id": "f-due", "text": "2026-12-20T09:30:00Z" } },
+          { "event": "RASM_CHOICE_SET", "payload": { "id": "f-status", "value": "open" } },
+          { "event": "RASM_TEXTFIELD_SET", "payload": { "id": "f-price", "text": "120.5" } }
+        ] } },
+        { "from": "ready", "event": "RASM_TEXT_CHANGED", "payload": { "id": "f-due", "value": "2026-12-21T10:00:00+01:00" }, "expect": { "fired": true } },
+        { "from": "ready", "event": "RASM_FORM_SUBMIT", "payload": { "id": "f" }, "expect": { "emits": [
+          { "event": "RASM_FORM_SUBMITTED", "payload": { "id": "f", "texts": { "contact": "ana@example.com", "born": "1990-04-02", "dueAt": "2026-12-21T10:00:00+01:00", "status": "open" }, "numbers": { "price": 120.5 }, "flags": {} } }
+        ] } }
+      ]
+    },
+    {
+      "id": "an address that is not an email, a date that is not a calendar date and a date-time with no zone mark their errors",
+      "config": { "id": "f" },
+      "entity": { "id": "r", "fields": [
+        { "name": "contact", "control": "f-contact", "kind": "email", "errorId": "f-contact-err" },
+        { "name": "born", "control": "f-born", "kind": "date", "errorId": "f-born-err" },
+        { "name": "dueAt", "control": "f-due", "kind": "datetime", "errorId": "f-due-err" }
+      ], "texts": { "contact": "ana-at-example", "born": "1990-13-40", "dueAt": "2026-12-20T09:30" } },
+      "steps": [
+        { "from": "ready", "event": "RASM_FORM_SUBMIT", "payload": { "id": "f" }, "expect": { "neverEmits": ["RASM_FORM_SUBMITTED"], "emits": [
+          { "event": "RASM_FORM_INVALID", "payload": { "id": "f", "names": ["contact", "born", "dueAt"] } },
+          { "event": "RASM_TEXT_SET", "payload": { "id": "f-contact-err", "key": "std-rasm-form:form.email" } },
+          { "event": "RASM_TEXT_SET", "payload": { "id": "f-born-err", "key": "std-rasm-form:form.date" } },
+          { "event": "RASM_TEXT_SET", "payload": { "id": "f-due-err", "key": "std-rasm-form:form.datetime" } }
+        ] } }
+      ]
+    },
+    {
+      "id": "control a required email date-time and choice left empty mark required, and empty optional ones pass",
+      "config": { "id": "f" },
+      "entity": { "id": "r", "fields": [
+        { "name": "contact", "control": "f-contact", "kind": "email", "required": true, "errorId": "f-contact-err" },
+        { "name": "dueAt", "control": "f-due", "kind": "datetime", "required": true, "errorId": "f-due-err" },
+        { "name": "born", "control": "f-born", "kind": "date", "errorId": "f-born-err" }
+      ] },
+      "steps": [
+        { "from": "ready", "event": "RASM_FORM_SUBMIT", "payload": { "id": "f" }, "expect": { "neverEmits": ["RASM_FORM_SUBMITTED"], "emits": [
+          { "event": "RASM_FORM_INVALID", "payload": { "id": "f", "names": ["contact", "dueAt"] } },
+          { "event": "RASM_TEXT_SET", "payload": { "id": "f-contact-err", "key": "std-rasm-form:form.required" } },
+          { "event": "RASM_TEXT_SET", "payload": { "id": "f-due-err", "key": "std-rasm-form:form.required" } }
+        ] } }
+      ]
+    },
+    {
+      "id": "a relation's rows are kept for its choice field and sent with the field's value, now and on every later walk",
+      "config": { "id": "f" },
+      "entity": { "id": "r", "fields": [
+        { "name": "title", "control": "f-title", "kind": "text", "required": true, "errorId": "" },
+        { "name": "assignee", "control": "f-assignee", "kind": "choice", "required": true, "errorId": "" }
+      ], "texts": { "title": "Pump", "assignee": "p2" } },
+      "steps": [
+        { "from": "ready", "event": "RASM_FORM_OPTIONS", "payload": { "id": "f", "name": "assignee", "options": [{ "value": "p1", "label": "Ada Lovelace" }, { "value": "p2", "label": "Alan Turing" }] }, "expect": { "exactEmits": [
+          { "event": "RASM_CHOICE_SET", "payload": { "id": "f-assignee", "value": "p2", "options": [{ "value": "p1", "label": "Ada Lovelace" }, { "value": "p2", "label": "Alan Turing" }] } }
+        ], "entity": { "choices": { "assignee": [{ "value": "p1", "label": "Ada Lovelace" }, { "value": "p2", "label": "Alan Turing" }] } } } },
+        { "from": "ready", "event": "FORM_PUSH", "payload": { "i": 1, "n": 1 }, "expect": { "exactEmits": [
+          { "event": "RASM_CHOICE_SET", "payload": { "id": "f-assignee", "value": "p2", "options": [{ "value": "p1", "label": "Ada Lovelace" }, { "value": "p2", "label": "Alan Turing" }] } },
+          { "event": "FORM_PUSH", "payload": { "i": 2, "n": 1 } }
+        ] } }
+      ]
+    },
+    {
+      "id": "control rows for another form or for a field that is not a choice change nothing",
+      "config": { "id": "f" },
+      "entity": { "id": "r", "fields": [
+        { "name": "title", "control": "f-title", "kind": "text", "required": true, "errorId": "" },
+        { "name": "assignee", "control": "f-assignee", "kind": "choice", "required": true, "errorId": "" }
+      ] },
+      "steps": [
+        { "from": "ready", "event": "RASM_FORM_OPTIONS", "payload": { "id": "g", "name": "assignee", "options": [{ "value": "p1", "label": "Ada Lovelace" }] }, "expect": { "exactEmits": [] } },
+        { "from": "ready", "event": "RASM_FORM_OPTIONS", "payload": { "id": "f", "name": "title", "options": [{ "value": "p1", "label": "Ada Lovelace" }] }, "expect": { "exactEmits": [] } }
+      ]
+    },
+    {
+      "id": "control a choice field without rows is set with its value alone",
+      "config": { "id": "f" },
+      "entity": { "id": "r", "fields": [
+        { "name": "priority", "control": "f-priority", "kind": "choice", "required": false, "errorId": "" }
+      ], "texts": { "priority": "high" } },
+      "steps": [
+        { "from": "ready", "event": "FORM_PUSH", "payload": { "i": 0, "n": 1 }, "expect": { "exactEmits": [
+          { "event": "RASM_CHOICE_SET", "payload": { "id": "f-priority", "value": "high", "options": null } },
+          { "event": "FORM_PUSH", "payload": { "i": 1, "n": 1 } }
+        ] } }
+      ]
+    }
+  ]
+}

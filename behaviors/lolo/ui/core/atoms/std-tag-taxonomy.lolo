@@ -1,7 +1,7 @@
 app std-tag-taxonomy [
-  version: "1.1.0",
+  version: "1.2.0",
   locales: [en, ar, sl],
-  description: "std-tag-taxonomy — hierarchical category tag tree (parent/child). TagBrowse fetches root-level Tag rows (parentId = \"\") on INIT and renders the active level via data-grid; SELECT_TAG drills into the chosen tag's children by fetching rows whose parentId matches it, binding @entity.id to that parent so the level is remembered; SHOW_ROOT resets back to the root level, surfaced as a back affordance while drilled in. Flat taxonomies (all parentId \"\") render exactly one level, unchanged. TagSelected is emitted on selection for consumers to filter content by tag."
+  description: "std-tag-taxonomy as a Function: a hierarchical category tag tree (parent/child) split into a model and two views. TagBrowseModel fetches root-level Tag rows (parentId = \"\") on INIT; SELECT_TAG drills into the chosen tag's children by fetching rows whose parentId matches it, binding @entity.id to that parent so the level is remembered; SHOW_ROOT resets back to the root level; NEW_TAG, COMMIT_TAG, CANCEL_TAG and CLOSE run the create flow at the open level; TagSelected is emitted on selection for consumers to filter content by tag. The model announces every change as TAG_BROWSE_SCENE { scene }. TagBrowse draws the scene as the web data-grid with a back affordance, a create modal and alerts; TagBrowseRasm turns the same scene into the Rasm kit atoms' input events (the level list, the back and new pressables, the create dialog, its name field and buttons, the state block), addressed by configured ids, and hands their presses back. Both views hand presses back to the model as *_PRESSED events. Flat taxonomies (all parentId \"\") render exactly one level."
 ]
 orbital TagTaxonomyOrbital {
     type TagLoaded = Event { data : [Tag], totalCount : number! } "Fired when the tag collection finishes loading"
@@ -13,6 +13,8 @@ orbital TagTaxonomyOrbital {
     type TagCreated = Event Tag "Fired after a new tag row persists — the payload IS the created row (flat: ?id, ?name, ?parentId)"
 
     type TagCommit = { name : string!, parentId : string }
+
+    type RasmListRow = { id : string!, title : string!, subtitle : string, mark : string, trailing : string, selected : boolean }
 
   entity Tag [persistent: tags] {
     @create none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no creator of its own."
@@ -27,7 +29,32 @@ orbital TagTaxonomyOrbital {
     page : number @intrinsic @description "The page the list shows." = 1
   }
 
-  trait TagBrowse -> Tag {
+  type TagBrowseSceneView = {
+    phase : "loading" | "reloading" | "browsing" | "error" | "creating" | "createFailed"
+    rows : [Tag]!
+    levelId : string!
+    drilled : boolean!
+    page : number!
+    totalCount : number!
+    pageCount : number!
+    canCreate : boolean!
+    creating : boolean!
+    error : string
+  }
+
+  entity TagBrowseView [runtime] {
+    id : string!
+    scene : TagBrowseSceneView = { phase: "loading", rows: [], levelId: "", drilled: false, page: 1, totalCount: 0, pageCount: 1, canCreate: false, creating: false, error: "" }
+  }
+
+  entity TagBrowseRasmView [runtime] {
+    id : string!
+    scene : TagBrowseSceneView = { phase: "loading", rows: [], levelId: "", drilled: false, page: 1, totalCount: 0, pageCount: 1, canCreate: false, creating: false, error: "" }
+    draft : string @description "The name the create dialog's field holds." = ""
+  }
+
+  trait TagBrowseModel -> Tag {
+    @description "The tag tree with no drawing: it fetches the open level, drills in and back out, runs the create flow, emits TagSelected, and announces every change as TAG_BROWSE_SCENE, which any view (web, Rasm) draws."
     initial: loading
 
     state loading {
@@ -49,108 +76,11 @@ orbital TagTaxonomyOrbital {
           limit: @config.pageSize
           offset: 0
         })
-        (render-ui main {
-          type: stack
-          direction: vertical
-          gap: lg
-          children: [{ type: skeleton, variant: header }, { type: skeleton, variant: grid, rows: 6 }]
-        })
+        (emit TAG_BROWSE_SCENE { scene: { phase: "loading", rows: [], levelId: @entity.id, drilled: false, page: @entity.page, totalCount: 0, pageCount: 1, canCreate: @config.allowEdit, creating: false, error: "" } })
       TagLoaded -> browsing
-        (render-ui main {
-          children: [{
-            action: SHOW_ROOT
-            disabled: (if (!= @entity.id "") false true)
-            icon: arrow-left
-            label: @config.rootLabel
-            size: sm
-            type: button
-            variant: ghost
-          }, {
-            content: @config.title
-            type: typography
-            variant: h3
-          }, (if @config.allowEdit {
-            action: NEW_TAG
-            icon: plus
-            label: @config.createLabel
-            size: sm
-            type: button
-            variant: secondary
-          } null), {
-            entity: ?data
-            fields: []
-            gap: sm
-            minCardWidth: 180
-            renderItem: (fn tag {
-              children: [{
-                children: [{
-                  align: center
-                  children: [{
-                    align: center
-                    children: [{
-                      name: "tag"
-                      size: sm
-                      type: icon
-                    }, {
-                      className: truncate
-                      content: @tag.name
-                      type: typography
-                      variant: body
-                      weight: medium
-                    }]
-                    className: min-w-0
-                    direction: horizontal
-                    gap: sm
-                    type: stack
-                  }, {
-                    label: @tag.count
-                    size: sm
-                    type: badge
-                    variant: neutral
-                  }]
-                  direction: horizontal
-                  gap: sm
-                  justify: between
-                  type: stack
-                }, {
-                  action: SELECT_TAG
-                  actionPayload: { tagId: @tag.id }
-                  className: "w-full justify-center"
-                  icon: chevron-right
-                  label: (i18n/t "open")
-                  size: sm
-                  type: button
-                  variant: ghost
-                }]
-                direction: vertical
-                gap: xs
-                type: stack
-              }]
-              className: "cursor-pointer hover:shadow-md transition-shadow"
-              look: flat-bordered
-              padding: sm
-              type: card
-            })
-            itemClickEvent: TAG_ROW_OPENED
-            look: @config.tableLook
-            type: data-grid
-          }, {
-            currentPage: @entity.page
-            pageChangeEvent: REFETCH_PAGE
-            showPageSize: false
-            totalPages: (math/max 1 (math/ceil (/ ?totalCount @config.pageSize)))
-            type: pagination
-          }]
-          direction: vertical
-          gap: md
-          type: stack
-        })
+        (emit TAG_BROWSE_SCENE { scene: { phase: "browsing", rows: (default ?data []), levelId: @entity.id, drilled: (!= @entity.id ""), page: @entity.page, totalCount: ?totalCount, pageCount: (math/max 1 (math/ceil (/ ?totalCount @config.pageSize))), canCreate: @config.allowEdit, creating: false, error: "" } })
       TagLoadFailed -> error
-        (render-ui main {
-          message: ?error
-          type: alert
-          variant: error
-        })
+        (emit TAG_BROWSE_SCENE { scene: { phase: "error", rows: [], levelId: @entity.id, drilled: (!= @entity.id ""), page: @entity.page, totalCount: 0, pageCount: 1, canCreate: @config.allowEdit, creating: false, error: (default ?error "") } })
     }
 
     state browsing {
@@ -164,12 +94,7 @@ orbital TagTaxonomyOrbital {
           limit: @config.pageSize
           offset: 0
         })
-        (render-ui main {
-          type: stack
-          direction: vertical
-          gap: lg
-          children: [{ type: skeleton, variant: header }, { type: skeleton, variant: grid, rows: 6 }]
-        })
+        (emit TAG_BROWSE_SCENE { scene: { phase: "loading", rows: [], levelId: @entity.id, drilled: false, page: @entity.page, totalCount: 0, pageCount: 1, canCreate: @config.allowEdit, creating: false, error: "" } })
       REFETCH_PAGE -> loading
         (emit LEVEL_RELOAD { tagId: @entity.id, page: ?page })
       TAG_ROW_OPENED -> browsing
@@ -185,12 +110,7 @@ orbital TagTaxonomyOrbital {
           limit: @config.pageSize
           offset: 0
         })
-        (render-ui main {
-          type: stack
-          direction: vertical
-          gap: lg
-          children: [{ type: skeleton, variant: header }, { type: skeleton, variant: grid, rows: 6 }]
-        })
+        (emit TAG_BROWSE_SCENE { scene: { phase: "loading", rows: [], levelId: @entity.id, drilled: (!= @entity.id ""), page: @entity.page, totalCount: 0, pageCount: 1, canCreate: @config.allowEdit, creating: false, error: "" } })
       SHOW_ROOT -> loading
         (set @entity.id "")
         (set @entity.parentId "")
@@ -201,136 +121,17 @@ orbital TagTaxonomyOrbital {
           limit: @config.pageSize
           offset: 0
         })
-        (render-ui main {
-          type: stack
-          direction: vertical
-          gap: lg
-          children: [{ type: skeleton, variant: header }, { type: skeleton, variant: grid, rows: 6 }]
-        })
+        (emit TAG_BROWSE_SCENE { scene: { phase: "loading", rows: [], levelId: @entity.id, drilled: false, page: @entity.page, totalCount: 0, pageCount: 1, canCreate: @config.allowEdit, creating: false, error: "" } })
       TagLoaded -> browsing
-        (render-ui main {
-          children: [{
-            action: SHOW_ROOT
-            disabled: (if (!= @entity.id "") false true)
-            icon: arrow-left
-            label: @config.rootLabel
-            size: sm
-            type: button
-            variant: ghost
-          }, {
-            content: @config.title
-            type: typography
-            variant: h3
-          }, (if @config.allowEdit {
-            action: NEW_TAG
-            icon: plus
-            label: @config.createLabel
-            size: sm
-            type: button
-            variant: secondary
-          } null), {
-            entity: ?data
-            fields: []
-            gap: sm
-            minCardWidth: 180
-            renderItem: (fn tag {
-              children: [{
-                children: [{
-                  align: center
-                  children: [{
-                    align: center
-                    children: [{
-                      name: "tag"
-                      size: sm
-                      type: icon
-                    }, {
-                      className: truncate
-                      content: @tag.name
-                      type: typography
-                      variant: body
-                      weight: medium
-                    }]
-                    className: min-w-0
-                    direction: horizontal
-                    gap: sm
-                    type: stack
-                  }, {
-                    label: @tag.count
-                    size: sm
-                    type: badge
-                    variant: neutral
-                  }]
-                  direction: horizontal
-                  gap: sm
-                  justify: between
-                  type: stack
-                }, {
-                  action: SELECT_TAG
-                  actionPayload: { tagId: @tag.id }
-                  className: "w-full justify-center"
-                  icon: chevron-right
-                  label: (i18n/t "open")
-                  size: sm
-                  type: button
-                  variant: ghost
-                }]
-                direction: vertical
-                gap: xs
-                type: stack
-              }]
-              className: "cursor-pointer hover:shadow-md transition-shadow"
-              look: flat-bordered
-              padding: sm
-              type: card
-            })
-            itemClickEvent: TAG_ROW_OPENED
-            look: @config.tableLook
-            type: data-grid
-          }, {
-            currentPage: @entity.page
-            pageChangeEvent: REFETCH_PAGE
-            showPageSize: false
-            totalPages: (math/max 1 (math/ceil (/ ?totalCount @config.pageSize)))
-            type: pagination
-          }]
-          direction: vertical
-          gap: md
-          type: stack
-        })
+        (emit TAG_BROWSE_SCENE { scene: { phase: "browsing", rows: (default ?data []), levelId: @entity.id, drilled: (!= @entity.id ""), page: @entity.page, totalCount: ?totalCount, pageCount: (math/max 1 (math/ceil (/ ?totalCount @config.pageSize))), canCreate: @config.allowEdit, creating: false, error: "" } })
       NEW_TAG -> creating when @config.allowEdit
-        (render-ui modal {
-          children: [{
-            content: @config.createLabel
-            type: typography
-            variant: h3
-          }, {
-            color: muted
-            content: (if (!= @entity.id "") (i18n/t "createdInsideOpenCategory") (i18n/t "createdAtTopLevel"))
-            type: typography
-            variant: caption
-          }, { type: divider }, {
-            cancelEvent: CANCEL_TAG
-            entity: { parentId: @entity.id }
-            fields: [{ name: "name", label: (i18n/t "name") }]
-            mode: create
-            submitEvent: COMMIT_TAG
-            type: form-section
-          }]
-          direction: vertical
-          gap: md
-          type: stack
-        })
+        (emit TAG_BROWSE_SCENE { scene: { phase: "creating", rows: [], levelId: @entity.id, drilled: (!= @entity.id ""), page: @entity.page, totalCount: 0, pageCount: 1, canCreate: @config.allowEdit, creating: true, error: "" } })
       TagLoadFailed -> error
-        (render-ui main {
-          message: ?error
-          type: alert
-          variant: error
-        })
+        (emit TAG_BROWSE_SCENE { scene: { phase: "error", rows: [], levelId: @entity.id, drilled: (!= @entity.id ""), page: @entity.page, totalCount: 0, pageCount: 1, canCreate: @config.allowEdit, creating: false, error: (default ?error "") } })
     }
 
     state creating {
       INIT -> loading
-        (render-ui modal null)
         (set @entity.id "")
         (set @entity.parentId "")
         (set @entity.page 1)
@@ -340,12 +141,7 @@ orbital TagTaxonomyOrbital {
           limit: @config.pageSize
           offset: 0
         })
-        (render-ui main {
-          type: stack
-          direction: vertical
-          gap: lg
-          children: [{ type: skeleton, variant: header }, { type: skeleton, variant: grid, rows: 6 }]
-        })
+        (emit TAG_BROWSE_SCENE { scene: { phase: "loading", rows: [], levelId: @entity.id, drilled: false, page: @entity.page, totalCount: 0, pageCount: 1, canCreate: @config.allowEdit, creating: false, error: "" } })
       COMMIT_TAG -> creating
         (persist create Tag {
           name: (object/get ?data name)
@@ -357,39 +153,14 @@ orbital TagTaxonomyOrbital {
       ;; level must travel by payload: the arm emits LEVEL_RELOAD carrying the
       ;; trait's own level id, and loading refetches from it.
       CANCEL_TAG -> loading
-        (render-ui modal null)
-        (render-ui main {
-          type: stack
-          direction: vertical
-          gap: lg
-          children: [{ type: skeleton, variant: header }, { type: skeleton, variant: grid, rows: 6 }]
-        })
+        (emit TAG_BROWSE_SCENE { scene: { phase: "loading", rows: [], levelId: @entity.id, drilled: (!= @entity.id ""), page: @entity.page, totalCount: 0, pageCount: 1, canCreate: @config.allowEdit, creating: false, error: "" } })
         (emit LEVEL_RELOAD { tagId: @entity.id, page: 1 })
       CLOSE -> loading
-        (render-ui modal null)
-        (render-ui main {
-          type: stack
-          direction: vertical
-          gap: lg
-          children: [{ type: skeleton, variant: header }, { type: skeleton, variant: grid, rows: 6 }]
-        })
+        (emit TAG_BROWSE_SCENE { scene: { phase: "loading", rows: [], levelId: @entity.id, drilled: (!= @entity.id ""), page: @entity.page, totalCount: 0, pageCount: 1, canCreate: @config.allowEdit, creating: false, error: "" } })
         (emit LEVEL_RELOAD { tagId: @entity.id, page: 1 })
       ;; Refetch the level the new tag landed on — its own parentId names it.
       TagCreated -> loading
-        (render-ui modal null)
-        (render-ui main {
-          align: center
-          children: [{ type: spinner }, {
-            color: muted
-            content: (i18n/t "loading")
-            type: typography
-            variant: caption
-          }]
-          className: py-12
-          direction: vertical
-          gap: md
-          type: stack
-        })
+        (emit TAG_BROWSE_SCENE { scene: { phase: "reloading", rows: [], levelId: @entity.id, drilled: (!= @entity.id ""), page: @entity.page, totalCount: 0, pageCount: 1, canCreate: @config.allowEdit, creating: false, error: "" } })
         (set @entity.page 1)
         (fetch Tag {
           filter: (= (object/get @entity parentId) (default ?parentId ""))
@@ -398,11 +169,7 @@ orbital TagTaxonomyOrbital {
           offset: 0
         })
       TagCreateFailed -> creating
-        (render-ui modal {
-          message: ?error
-          type: alert
-          variant: error
-        })
+        (emit TAG_BROWSE_SCENE { scene: { phase: "createFailed", rows: [], levelId: @entity.id, drilled: (!= @entity.id ""), page: @entity.page, totalCount: 0, pageCount: 1, canCreate: @config.allowEdit, creating: true, error: (default ?error "") } })
     }
 
     state editing {
@@ -416,12 +183,7 @@ orbital TagTaxonomyOrbital {
           limit: @config.pageSize
           offset: 0
         })
-        (render-ui main {
-          type: stack
-          direction: vertical
-          gap: lg
-          children: [{ type: skeleton, variant: header }, { type: skeleton, variant: grid, rows: 6 }]
-        })
+        (emit TAG_BROWSE_SCENE { scene: { phase: "loading", rows: [], levelId: @entity.id, drilled: false, page: @entity.page, totalCount: 0, pageCount: 1, canCreate: @config.allowEdit, creating: false, error: "" } })
       REFETCH_PAGE -> loading
         (emit LEVEL_RELOAD { tagId: @entity.id, page: ?page })
       TAG_ROW_OPENED -> editing
@@ -434,101 +196,9 @@ orbital TagTaxonomyOrbital {
         (set @entity.id ?tagId)
         (set @entity.parentId ?tagId)
       TagLoaded -> browsing
-        (render-ui main {
-          children: [{
-            action: SHOW_ROOT
-            disabled: (if (!= @entity.id "") false true)
-            icon: arrow-left
-            label: @config.rootLabel
-            size: sm
-            type: button
-            variant: ghost
-          }, {
-            content: @config.title
-            type: typography
-            variant: h3
-          }, (if @config.allowEdit {
-            action: NEW_TAG
-            icon: plus
-            label: @config.createLabel
-            size: sm
-            type: button
-            variant: secondary
-          } null), {
-            entity: ?data
-            fields: []
-            gap: sm
-            minCardWidth: 180
-            renderItem: (fn tag {
-              children: [{
-                children: [{
-                  align: center
-                  children: [{
-                    align: center
-                    children: [{
-                      name: "tag"
-                      size: sm
-                      type: icon
-                    }, {
-                      className: truncate
-                      content: @tag.name
-                      type: typography
-                      variant: body
-                      weight: medium
-                    }]
-                    className: min-w-0
-                    direction: horizontal
-                    gap: sm
-                    type: stack
-                  }, {
-                    label: @tag.count
-                    size: sm
-                    type: badge
-                    variant: neutral
-                  }]
-                  direction: horizontal
-                  gap: sm
-                  justify: between
-                  type: stack
-                }, {
-                  action: SELECT_TAG
-                  actionPayload: { tagId: @tag.id }
-                  className: "w-full justify-center"
-                  icon: chevron-right
-                  label: (i18n/t "open")
-                  size: sm
-                  type: button
-                  variant: ghost
-                }]
-                direction: vertical
-                gap: xs
-                type: stack
-              }]
-              className: "cursor-pointer hover:shadow-md transition-shadow"
-              look: flat-bordered
-              padding: sm
-              type: card
-            })
-            itemClickEvent: TAG_ROW_OPENED
-            look: @config.tableLook
-            type: data-grid
-          }, {
-            currentPage: @entity.page
-            pageChangeEvent: REFETCH_PAGE
-            showPageSize: false
-            totalPages: (math/max 1 (math/ceil (/ ?totalCount @config.pageSize)))
-            type: pagination
-          }]
-          direction: vertical
-          gap: md
-          type: stack
-        })
+        (emit TAG_BROWSE_SCENE { scene: { phase: "browsing", rows: (default ?data []), levelId: @entity.id, drilled: (!= @entity.id ""), page: @entity.page, totalCount: ?totalCount, pageCount: (math/max 1 (math/ceil (/ ?totalCount @config.pageSize))), canCreate: @config.allowEdit, creating: false, error: "" } })
       TagLoadFailed -> error
-        (render-ui main {
-          message: ?error
-          type: alert
-          variant: error
-        })
+        (emit TAG_BROWSE_SCENE { scene: { phase: "error", rows: [], levelId: @entity.id, drilled: (!= @entity.id ""), page: @entity.page, totalCount: 0, pageCount: 1, canCreate: @config.allowEdit, creating: false, error: (default ?error "") } })
     }
 
     state error {
@@ -542,12 +212,7 @@ orbital TagTaxonomyOrbital {
           limit: @config.pageSize
           offset: 0
         })
-        (render-ui main {
-          type: stack
-          direction: vertical
-          gap: lg
-          children: [{ type: skeleton, variant: header }, { type: skeleton, variant: grid, rows: 6 }]
-        })
+        (emit TAG_BROWSE_SCENE { scene: { phase: "loading", rows: [], levelId: @entity.id, drilled: false, page: @entity.page, totalCount: 0, pageCount: 1, canCreate: @config.allowEdit, creating: false, error: "" } })
     }
 
     emits {
@@ -577,17 +242,6 @@ orbital TagTaxonomyOrbital {
         @description "Signals a tag has been chosen for further exploration."
         @synonyms "chosen, picked, activated, highlighted"
         @tier "domain"
-      ;; NEW_TAG is self-consumed via listens, never an external emit.
-      COMMIT_TAG {
-        data : TagCommit!
-      }
-        @description "The new-category form committed; data carries the name and the parent level."
-        @synonyms "save tag, create tag"
-        @tier "internal"
-      CANCEL_TAG
-        @description "The new-category form was dismissed without creating."
-        @synonyms "cancel, back"
-        @tier "internal"
       LEVEL_RELOAD {
         tagId : Tag.id
         page : number!
@@ -606,9 +260,28 @@ orbital TagTaxonomyOrbital {
         @description "The tag create failed."
         @synonyms "error, failure"
         @tier "internal"
+      TAG_BROWSE_SCENE -> external {
+        scene : TagBrowseSceneView!
+      }
+        @description "The tag tree changed: its phase (loading, reloading, browsing, error, creating, createFailed), the level's rows, the open level id, whether a level is drilled into, the page, the row and page counts, whether the create affordance shows, whether the create dialog is open and the error text, for a view to draw."
+        @tier "presentation"
     }
 
     listens {
+      TagBrowse.TAG_ROW_PRESSED -> TAG_ROW_OPENED
+      TagBrowse.TAG_OPEN_PRESSED -> SELECT_TAG
+      TagBrowse.SHOW_ROOT_PRESSED -> SHOW_ROOT
+      TagBrowse.NEW_TAG_PRESSED -> NEW_TAG
+      TagBrowse.COMMIT_PRESSED -> COMMIT_TAG
+      TagBrowse.CANCEL_PRESSED -> CANCEL_TAG
+      TagBrowse.CLOSE_PRESSED -> CLOSE
+      TagBrowse.PAGE_PRESSED -> REFETCH_PAGE
+      TagBrowseRasm.TAG_OPEN_PRESSED -> SELECT_TAG
+      TagBrowseRasm.SHOW_ROOT_PRESSED -> SHOW_ROOT
+      TagBrowseRasm.NEW_TAG_PRESSED -> NEW_TAG
+      TagBrowseRasm.COMMIT_PRESSED -> COMMIT_TAG
+      TagBrowseRasm.CANCEL_PRESSED -> CANCEL_TAG
+      TagBrowseRasm.CLOSE_PRESSED -> CLOSE
       TAG_ROW_OPENED {
         id : string!
         row : Tag!
@@ -683,14 +356,287 @@ orbital TagTaxonomyOrbital {
     }
 
     config {
+      allowEdit : boolean = false
+        @label "Allow editing"
+        @description "Offer the create-tag affordance: creations land at the level currently open (top level, or inside the drilled-into category). Rename is a follow-up (ledgered)."
+        @tier "domain"
+      pageSize : number = 100
+        @label "How many tags per page?"
+        @description "Tags fetched per level page request; the list's own pager loads later pages through REFETCH_PAGE."
+        @synonyms "fetch limit, records per page, batch size, page limit"
+        @tier "presentation"
+    }
+  }
+
+  trait TagBrowse -> TagBrowseView [client] {
+    @description "The web view of std-tag-taxonomy: draws the scene TagBrowseModel announces (the loading skeleton, the level's data-grid with its back affordance, create button and pager, the create modal, the alerts) and hands the person's presses back to it."
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      TAG_BROWSE_SCENE -> idle when (== ?scene.phase "loading")
+        (set @entity.scene ?scene)
+        (render-ui modal null)
+        (render-ui main {
+          type: stack
+          direction: vertical
+          gap: lg
+          children: [{ type: skeleton, variant: header }, { type: skeleton, variant: grid, rows: 6 }]
+        })
+      TAG_BROWSE_SCENE -> idle when (== ?scene.phase "reloading")
+        (set @entity.scene ?scene)
+        (render-ui modal null)
+        (render-ui main {
+          align: center
+          children: [{ type: spinner }, {
+            color: muted
+            content: (i18n/t "loading")
+            type: typography
+            variant: caption
+          }]
+          className: py-12
+          direction: vertical
+          gap: md
+          type: stack
+        })
+      TAG_BROWSE_SCENE -> idle when (== ?scene.phase "browsing")
+        (set @entity.scene ?scene)
+        (render-ui main {
+          children: [{
+            action: SHOW_ROOT_CLICK
+            disabled: (if ?scene.drilled false true)
+            icon: arrow-left
+            label: @config.rootLabel
+            size: sm
+            type: button
+            variant: ghost
+          }, {
+            content: @config.title
+            type: typography
+            variant: h3
+          }, (if ?scene.canCreate {
+            action: NEW_TAG_CLICK
+            icon: plus
+            label: @config.createLabel
+            size: sm
+            type: button
+            variant: secondary
+          } null), {
+            entity: ?scene.rows
+            fields: []
+            gap: sm
+            minCardWidth: 180
+            renderItem: (fn tag {
+              children: [{
+                children: [{
+                  align: center
+                  children: [{
+                    align: center
+                    children: [{
+                      name: "tag"
+                      size: sm
+                      type: icon
+                    }, {
+                      className: truncate
+                      content: @tag.name
+                      type: typography
+                      variant: body
+                      weight: medium
+                    }]
+                    className: min-w-0
+                    direction: horizontal
+                    gap: sm
+                    type: stack
+                  }, {
+                    label: @tag.count
+                    size: sm
+                    type: badge
+                    variant: neutral
+                  }]
+                  direction: horizontal
+                  gap: sm
+                  justify: between
+                  type: stack
+                }, {
+                  action: TAG_OPEN_CLICK
+                  actionPayload: { tagId: @tag.id }
+                  className: "w-full justify-center"
+                  icon: chevron-right
+                  label: (i18n/t "open")
+                  size: sm
+                  type: button
+                  variant: ghost
+                }]
+                direction: vertical
+                gap: xs
+                type: stack
+              }]
+              className: "cursor-pointer hover:shadow-md transition-shadow"
+              look: flat-bordered
+              padding: sm
+              type: card
+            })
+            itemClickEvent: TAG_ROW_CLICK
+            look: @config.tableLook
+            type: data-grid
+          }, {
+            currentPage: @entity.scene.page
+            pageChangeEvent: PAGE_CLICK
+            showPageSize: false
+            totalPages: @entity.scene.pageCount
+            type: pagination
+          }]
+          direction: vertical
+          gap: md
+          type: stack
+        })
+      TAG_BROWSE_SCENE -> idle when (== ?scene.phase "error")
+        (set @entity.scene ?scene)
+        (render-ui main {
+          message: @entity.scene.error
+          type: alert
+          variant: error
+        })
+      TAG_BROWSE_SCENE -> idle when (== ?scene.phase "creating")
+        (set @entity.scene ?scene)
+        (render-ui modal {
+          children: [{
+            content: @config.createLabel
+            type: typography
+            variant: h3
+          }, {
+            color: muted
+            content: (if ?scene.drilled (i18n/t "createdInsideOpenCategory") (i18n/t "createdAtTopLevel"))
+            type: typography
+            variant: caption
+          }, { type: divider }, {
+            cancelEvent: CANCEL_CLICK
+            entity: { parentId: ?scene.levelId }
+            fields: [{ name: "name", label: (i18n/t "name") }]
+            mode: create
+            submitEvent: COMMIT_CLICK
+            type: form-section
+          }]
+          direction: vertical
+          gap: md
+          type: stack
+        })
+      TAG_BROWSE_SCENE -> idle when (== ?scene.phase "createFailed")
+        (set @entity.scene ?scene)
+        (render-ui modal {
+          message: @entity.scene.error
+          type: alert
+          variant: error
+        })
+      TAG_ROW_CLICK -> idle
+        (emit TAG_ROW_PRESSED { id: ?id, row: ?row })
+      TAG_OPEN_CLICK -> idle
+        (emit TAG_OPEN_PRESSED { tagId: ?tagId })
+      SHOW_ROOT_CLICK -> idle
+        (emit SHOW_ROOT_PRESSED {})
+      NEW_TAG_CLICK -> idle
+        (emit NEW_TAG_PRESSED {})
+      COMMIT_CLICK -> idle
+        (emit COMMIT_PRESSED { data: ?data })
+      CANCEL_CLICK -> idle
+        (emit CANCEL_PRESSED {})
+      CLOSE -> idle
+        (emit CLOSE_PRESSED {})
+      PAGE_CLICK -> idle
+        (emit PAGE_PRESSED { page: ?page })
+    }
+
+    listens {
+      TagBrowseModel.TAG_BROWSE_SCENE -> TAG_BROWSE_SCENE
+      TAG_BROWSE_SCENE {
+        scene : TagBrowseSceneView!
+      }
+        @description "The scene to draw."
+        @tier "presentation"
+      TAG_ROW_CLICK {
+        id : string!
+        row : Tag!
+      }
+        @description "A tag card was clicked."
+        @tier "presentation"
+      TAG_OPEN_CLICK {
+        tagId : string!
+      }
+        @description "A card's Open button was pressed."
+        @tier "presentation"
+      SHOW_ROOT_CLICK {
+      }
+        @description "The back affordance was pressed."
+        @tier "presentation"
+      NEW_TAG_CLICK {
+      }
+        @description "The create affordance was pressed."
+        @tier "presentation"
+      COMMIT_CLICK {
+        data : TagCommit!
+      }
+        @description "The create form was submitted."
+        @tier "presentation"
+      CANCEL_CLICK {
+      }
+        @description "The create form was cancelled."
+        @tier "presentation"
+      CLOSE {
+      }
+        @description "The create modal was dismissed."
+        @tier "presentation"
+      PAGE_CLICK {
+        page : number!
+      }
+        @description "A pager page was chosen."
+        @tier "presentation"
+    }
+
+    emits {
+      TAG_ROW_PRESSED -> external {
+        id : string!
+        row : Tag!
+      }
+        @description "A tag card was clicked; TagBrowseModel opens it."
+        @tier "presentation"
+      TAG_OPEN_PRESSED -> external {
+        tagId : string!
+      }
+        @description "A card's Open button was pressed; TagBrowseModel drills into that tag."
+        @tier "presentation"
+      SHOW_ROOT_PRESSED -> external {
+      }
+        @description "The back affordance was pressed; TagBrowseModel returns to the root level."
+        @tier "presentation"
+      NEW_TAG_PRESSED -> external {
+      }
+        @description "The create affordance was pressed; TagBrowseModel opens the create flow."
+        @tier "presentation"
+      COMMIT_PRESSED -> external {
+        data : TagCommit!
+      }
+        @description "The create form was submitted; TagBrowseModel persists the tag."
+        @tier "presentation"
+      CANCEL_PRESSED -> external {
+      }
+        @description "The create form was cancelled; TagBrowseModel reloads the level."
+        @tier "presentation"
+      CLOSE_PRESSED -> external {
+      }
+        @description "The create modal was dismissed; TagBrowseModel reloads the level."
+        @tier "presentation"
+      PAGE_PRESSED -> external {
+        page : number!
+      }
+        @description "A pager page was chosen; TagBrowseModel refetches the level at it."
+        @tier "presentation"
+    }
+
+    config {
       title : string = (i18n/t "categories")
         @label "Section title"
         @description "Heading shown above the tag tree"
         @tier "presentation"
-      allowEdit : boolean = false
-        @label "Allow editing"
-        @description "Render the create-tag affordance: creations land at the level currently open (top level, or inside the drilled-into category). Rename is a follow-up (ledgered)."
-        @tier "domain"
       createLabel : string = (i18n/t "newTag")
         @label "Create-button label"
         @description "Label on the create affordance and its form heading — say what this taxonomy calls its entries (New tag, New category, New topic)."
@@ -701,11 +647,6 @@ orbital TagTaxonomyOrbital {
         @description "Label on the back affordance that returns from a drilled-in level to the root — phrase it in this taxonomy's vocabulary (All tags, All categories)."
         @synonyms "back label, root caption, all label"
         @tier "presentation"
-      pageSize : number = 100
-        @label "How many tags per page?"
-        @description "Tags fetched per level page request; the list's own pager loads later pages through REFETCH_PAGE."
-        @synonyms "fetch limit, records per page, batch size, page limit"
-        @tier "presentation"
       tableLook : "dense" | "spacious" | "striped" | "borderless" | "card-rows" = dense
         @label "Table look"
         @description "Layer 2 visual treatment for the data table rendered by this atom."
@@ -713,5 +654,203 @@ orbital TagTaxonomyOrbital {
     }
   }
 
-  page "/tags/browse" as TagBrowsePage -> TagBrowse
+  trait TagBrowseRasm -> TagBrowseRasmView [client] {
+    @description "The Rasm view of std-tag-taxonomy: turns the scene TagBrowseModel announces into the input events of the Rasm kit atoms the page mounts, addressed by the configured ids (the level list's rows, the back pressable's disabled state, the new pressable's visibility, the create dialog's open and close, the name field's text, the state block's loading, empty or error), and hands the kit atoms' presses back to the model. The kit atoms are configured to emit TAG_LEVEL_ROW_PRESSED (list action), TAG_BACK_PRESSED, TAG_NEW_PRESSED, TAG_COMMIT_PRESSED and TAG_CANCEL_PRESSED (pressable actions) and TAG_NAME_CHANGED (text field changed); the back pressable uses disableBy data. The create error text and the pager have no Rasm kit atom, so they are web-only."
+    initial: shown
+
+    state shown {
+      INIT -> shown
+      TAG_BROWSE_SCENE -> shown when (== ?scene.phase "loading")
+        (set @entity.scene ?scene)
+        (emit RASM_OVERLAY_CLOSE { id: @config.dialogId })
+        (emit RASM_STATE_SET { id: @config.stateId, kind: "loading" })
+      TAG_BROWSE_SCENE -> shown when (== ?scene.phase "reloading")
+        (set @entity.scene ?scene)
+        (emit RASM_OVERLAY_CLOSE { id: @config.dialogId })
+        (emit RASM_STATE_SET { id: @config.stateId, kind: "loading" })
+      TAG_BROWSE_SCENE -> shown when (== ?scene.phase "browsing")
+        (set @entity.scene ?scene)
+        (emit RASM_LIST_ROWS { id: @config.levelListId, rows: (array/map ?scene.rows (fn r { id: @r.id, title: @r.name, subtitle: "", mark: "", trailing: (str/concat "" (default @r.count 0)), selected: false })) })
+        (emit RASM_STATE_SET { id: @config.stateId, kind: (if (== (array/len ?scene.rows) 0) "empty" "hidden") })
+        (emit RASM_PRESS_SET { id: @config.backId, disabled: (not ?scene.drilled) })
+        (emit RASM_VISIBLE { owner: @config.visibleOwner, shown: (if ?scene.canCreate [@config.newId] []), hidden: (if ?scene.canCreate [] [@config.newId]) })
+      TAG_BROWSE_SCENE -> shown when (== ?scene.phase "error")
+        (set @entity.scene ?scene)
+        (emit RASM_STATE_SET { id: @config.stateId, kind: "error", body: (default ?scene.error "") })
+      TAG_BROWSE_SCENE -> shown when (== ?scene.phase "creating")
+        (set @entity.scene ?scene)
+        (set @entity.draft "")
+        (emit RASM_TEXTFIELD_SET { id: @config.nameFieldId, text: "" })
+        (emit RASM_OVERLAY_OPEN { id: @config.dialogId })
+      TAG_BROWSE_SCENE -> shown when (== ?scene.phase "createFailed")
+        (set @entity.scene ?scene)
+      TAG_LEVEL_ROW_PRESSED -> shown
+        (emit TAG_OPEN_PRESSED { tagId: ?id })
+      TAG_BACK_PRESSED -> shown
+        (emit SHOW_ROOT_PRESSED {})
+      TAG_NEW_PRESSED -> shown
+        (emit NEW_TAG_PRESSED {})
+      TAG_NAME_CHANGED -> shown
+        (set @entity.draft ?value)
+      TAG_COMMIT_PRESSED -> shown
+        (emit COMMIT_PRESSED { data: { name: @entity.draft, parentId: @entity.scene.levelId } })
+      TAG_CANCEL_PRESSED -> shown
+        (emit CANCEL_PRESSED {})
+      RASM_OVERLAY_DISMISSED -> shown when (= ?id @config.dialogId)
+        (emit CLOSE_PRESSED {})
+    }
+
+    listens {
+      TagBrowseModel.TAG_BROWSE_SCENE -> TAG_BROWSE_SCENE
+      *.TAG_LEVEL_ROW_PRESSED -> TAG_LEVEL_ROW_PRESSED
+      *.TAG_BACK_PRESSED -> TAG_BACK_PRESSED
+      *.TAG_NEW_PRESSED -> TAG_NEW_PRESSED
+      *.TAG_NAME_CHANGED -> TAG_NAME_CHANGED
+      *.TAG_COMMIT_PRESSED -> TAG_COMMIT_PRESSED
+      *.TAG_CANCEL_PRESSED -> TAG_CANCEL_PRESSED
+      *.RASM_OVERLAY_DISMISSED -> RASM_OVERLAY_DISMISSED
+      TAG_BROWSE_SCENE {
+        scene : TagBrowseSceneView!
+      }
+        @description "The scene to translate."
+        @tier "presentation"
+      TAG_LEVEL_ROW_PRESSED {
+        index : number!
+        id : string!
+      }
+        @description "A level list row was pressed."
+        @tier "presentation"
+      TAG_BACK_PRESSED {
+      }
+        @description "The back pressable was pressed."
+        @tier "presentation"
+      TAG_NEW_PRESSED {
+      }
+        @description "The new pressable was pressed."
+        @tier "presentation"
+      TAG_NAME_CHANGED {
+        value : string!
+      }
+        @description "The create dialog's name field changed."
+        @tier "presentation"
+      TAG_COMMIT_PRESSED {
+      }
+        @description "The create dialog's confirm pressable was pressed."
+        @tier "presentation"
+      TAG_CANCEL_PRESSED {
+      }
+        @description "The create dialog's cancel pressable was pressed."
+        @tier "presentation"
+      RASM_OVERLAY_DISMISSED {
+        id : string!
+        reason : "scrim" | "escape"!
+      }
+        @description "An overlay closed itself; the create dialog's dismissal closes the create flow."
+        @tier "presentation"
+    }
+
+    emits {
+      RASM_LIST_ROWS -> external {
+        id : string!
+        rows : [RasmListRow]!
+      }
+        @description "Set the level list's rows."
+        @tier "presentation"
+      RASM_STATE_SET -> external {
+        id : string!
+        kind : "loading" | "empty" | "error" | "notice" | "hidden"
+        body : string
+      }
+        @description "Put the state block into loading, empty, error or hidden."
+        @tier "presentation"
+      RASM_PRESS_SET -> external {
+        id : string!
+        disabled : boolean
+      }
+        @description "Disable the back pressable at the root level and enable it while drilled in."
+        @tier "presentation"
+      RASM_VISIBLE -> external {
+        owner : string!
+        shown : [string]!
+        hidden : [string]!
+      }
+        @description "Show the new pressable when the taxonomy allows creating, hide it when not."
+        @tier "presentation"
+      RASM_OVERLAY_OPEN -> external {
+        id : string!
+      }
+        @description "Open the create dialog."
+        @tier "presentation"
+      RASM_OVERLAY_CLOSE -> external {
+        id : string!
+      }
+        @description "Close the create dialog."
+        @tier "presentation"
+      RASM_TEXTFIELD_SET -> external {
+        id : string!
+        text : string!
+      }
+        @description "Clear the create dialog's name field when it opens."
+        @tier "presentation"
+      TAG_OPEN_PRESSED -> external {
+        tagId : string!
+      }
+        @description "A level row was pressed; TagBrowseModel drills into that tag."
+        @tier "presentation"
+      SHOW_ROOT_PRESSED -> external {
+      }
+        @description "The back pressable was pressed; TagBrowseModel returns to the root level."
+        @tier "presentation"
+      NEW_TAG_PRESSED -> external {
+      }
+        @description "The new pressable was pressed; TagBrowseModel opens the create flow."
+        @tier "presentation"
+      COMMIT_PRESSED -> external {
+        data : TagCommit!
+      }
+        @description "The create dialog was confirmed; data carries the typed name and the open level."
+        @tier "presentation"
+      CANCEL_PRESSED -> external {
+      }
+        @description "The create dialog was cancelled; TagBrowseModel reloads the level."
+        @tier "presentation"
+      CLOSE_PRESSED -> external {
+      }
+        @description "The create dialog was dismissed; TagBrowseModel reloads the level."
+        @tier "presentation"
+    }
+
+    config {
+      levelListId : string = "tagLevel"
+        @label "Level list id"
+        @description "The std-rasm-list id that shows the open level's tags."
+        @tier "presentation"
+      backId : string = "tagBack"
+        @label "Back pressable id"
+        @description "The std-rasm-pressable id of the back-to-root control."
+        @tier "presentation"
+      newId : string = "tagNew"
+        @label "New pressable id"
+        @description "The std-rasm-pressable id of the create control."
+        @tier "presentation"
+      visibleOwner : string = "tagBrowse"
+        @label "Visibility owner"
+        @description "The owner name the create control's show or hide is announced under."
+        @tier "presentation"
+      dialogId : string = "tagDialog"
+        @label "Create dialog id"
+        @description "The std-rasm-overlay id of the create dialog."
+        @tier "presentation"
+      nameFieldId : string = "tagName"
+        @label "Name field id"
+        @description "The std-rasm-textfield id of the create dialog's name field."
+        @tier "presentation"
+      stateId : string = "tagState"
+        @label "State block id"
+        @description "The std-rasm-state id that shows loading, empty and error."
+        @tier "presentation"
+    }
+  }
+
+  page "/tags/browse" as TagBrowsePage -> TagBrowseModel, TagBrowse, TagBrowseRasm
 }

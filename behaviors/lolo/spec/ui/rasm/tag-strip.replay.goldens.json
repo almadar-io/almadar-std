@@ -1,0 +1,115 @@
+{
+  "atom": "../ui/core/atoms/std-tag-strip.lolo",
+  "trait": "TagStripRasm",
+  "cases": [
+    {
+      "id": "a ready scene fills both lists and hides the state block",
+      "entity": { "id": "r" },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "TAG_STRIP_SCENE",
+          "payload": { "scene": { "phase": "ready", "readOnly": false, "attached": [{ "id": "a", "name": "A" }], "available": [{ "id": "b", "name": "B" }], "error": "" } },
+          "expect": {
+            "fired": true,
+            "emits": [
+              { "event": "RASM_STATE_SET", "payload": { "id": "tagState", "kind": "hidden" } },
+              { "event": "RASM_LIST_ROWS", "payload": { "id": "tagChips" } },
+              { "event": "RASM_LIST_ROWS", "payload": { "id": "tagSuggestions" } }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: a busy scene shows loading and fills no list",
+      "entity": { "id": "r" },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "TAG_STRIP_SCENE",
+          "payload": { "scene": { "phase": "busy", "readOnly": false, "attached": [], "available": [], "error": "" } },
+          "expect": { "fired": true, "emits": [{ "event": "RASM_STATE_SET", "payload": { "id": "tagState", "kind": "loading" } }], "neverEmits": ["RASM_LIST_ROWS"] }
+        }
+      ]
+    },
+    {
+      "id": "an error scene shows the failure message",
+      "entity": { "id": "r" },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "TAG_STRIP_SCENE",
+          "payload": { "scene": { "phase": "error", "readOnly": false, "attached": [], "available": [], "error": "boom" } },
+          "expect": { "fired": true, "emits": [{ "event": "RASM_STATE_SET", "payload": { "id": "tagState", "kind": "error", "body": "boom" } }] }
+        }
+      ]
+    },
+    {
+      "id": "a submitted name is handed to the model and the field is cleared",
+      "entity": { "id": "r" },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "TAG_ADD_SUBMITTED",
+          "payload": { "value": "Z" },
+          "expect": {
+            "fired": true,
+            "emits": [
+              { "event": "ADD_TAG_PRESSED", "payload": { "tag": "Z" } },
+              { "event": "RASM_TEXTFIELD_SET", "payload": { "id": "tagAdd", "text": "" } }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a pressed suggestion adds that tag",
+      "entity": { "id": "r", "scene": { "phase": "ready", "readOnly": false, "attached": [], "available": [{ "id": "b", "name": "B" }], "error": "" } },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "TAG_SUGGEST_PRESSED",
+          "payload": { "index": 0, "id": "b" },
+          "expect": { "fired": true, "emits": [{ "event": "ADD_TAG_PRESSED", "payload": { "tag": "B" } }] }
+        }
+      ]
+    },
+    {
+      "id": "control: a suggestion id the scene does not hold adds nothing",
+      "entity": { "id": "r", "scene": { "phase": "ready", "readOnly": false, "attached": [], "available": [{ "id": "b", "name": "B" }], "error": "" } },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "TAG_SUGGEST_PRESSED",
+          "payload": { "index": 0, "id": "zzz" },
+          "expect": { "fired": true, "neverEmits": ["ADD_TAG_PRESSED"] }
+        }
+      ]
+    },
+    {
+      "id": "a released remove mark removes that chip and keeps the others",
+      "entity": { "id": "r", "scene": { "phase": "ready", "readOnly": false, "attached": [{ "id": "a", "name": "A" }, { "id": "c", "name": "C" }], "available": [], "error": "" } },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "TAG_CHIP_TRAIL",
+          "payload": { "index": 0, "id": "a" },
+          "expect": { "fired": true, "emits": [{ "event": "REMOVE_TAG_PRESSED", "payload": { "tag": "A", "index": 0, "value": ["C"] } }] }
+        }
+      ]
+    },
+    {
+      "id": "control: a chip id the scene does not hold removes nothing",
+      "entity": { "id": "r", "scene": { "phase": "ready", "readOnly": false, "attached": [{ "id": "a", "name": "A" }], "available": [], "error": "" } },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "TAG_CHIP_TRAIL",
+          "payload": { "index": 0, "id": "zzz" },
+          "expect": { "fired": true, "neverEmits": ["REMOVE_TAG_PRESSED"] }
+        }
+      ]
+    }
+  ]
+}

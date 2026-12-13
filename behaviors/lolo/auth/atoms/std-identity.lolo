@@ -21,11 +21,23 @@ orbital IdentityOrbital [env: ["ALMADAR_DEV_ISSUER", "ALMADAR_API_KEY_SALT", "AU
     role : string @description "What this person may do in the app." @synonyms "access level, permission, user type" = "member"
   }
 
+  trait MyAccountModel = Browse.traits.BrowseItemModel -> Person {
+    config {
+      scopeField: id
+      searchField: name
+    }
+
+    listens {
+      MyAccount.REFETCH_QUERY_PRESSED -> REFETCH_QUERY
+      MyAccount.REFETCH_FILTER_PRESSED -> REFETCH_FILTER
+      MyAccount.REFETCH_PAGE_PRESSED -> REFETCH_PAGE
+      MyAccount.BROWSE_RESHOW_PRESSED -> BROWSE_RESHOW
+    }
+  }
+
   trait MyAccount = Browse.traits.BrowseItemBrowse -> Person {
     config {
       browseLook: feed
-      scopeField: id
-      searchField: name
       bodySearch: false
       itemClickEvent: ""
       emptyTitle: (i18n/t "notSignedIn")
@@ -45,6 +57,10 @@ orbital IdentityOrbital [env: ["ALMADAR_DEV_ISSUER", "ALMADAR_API_KEY_SALT", "AU
         label: (i18n/t "role")
         variant: badge
       }]
+    }
+
+    listens {
+      MyAccountModel.BROWSE_SCENE -> BROWSE_SCENE
     }
   }
 
@@ -72,6 +88,6 @@ orbital IdentityOrbital [env: ["ALMADAR_DEV_ISSUER", "ALMADAR_API_KEY_SALT", "AU
   trait PersonaKeys = Personas.traits.PersonaKeys { }
   trait PersonaKeysFrame = Personas.traits.PersonaKeysFrame { }
 
-  page "/account" as AccountPage -> MyAccount
+  page "/account" as AccountPage -> MyAccountModel, MyAccount
   page boot as IdentityPersonasStart -> DevPersonas, PersonaBinding, PersonaHttp, PersonaHttpFrame, PersonaBearer, PersonaBearerKeys, PersonaKeys, PersonaKeysFrame
 }

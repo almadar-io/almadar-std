@@ -1,0 +1,102 @@
+{
+  "atom": "ui/core/atoms/std-chat-workspace.lolo",
+  "trait": "MessageComposerRasm",
+  "note": "The Rasm composer sends a std-rasm-form's message to the open conversation as SEND_MESSAGE, in MessageComposer's shape.",
+  "cases": [
+    {
+      "id": "an opened conversation shows the composer; a submitted message is sent and the form cleared",
+      "entity": { "id": "x" },
+      "steps": [
+        { "from": "ready", "event": "OPENED", "payload": { "channel": "c1", "name": "general", "isDirect": false },
+          "expect": { "state": "ready", "exactEmits": [
+            { "event": "RASM_VISIBLE", "payload": { "owner": "composer", "shown": ["composer"], "hidden": [] } },
+            { "event": "RASM_FORM_SET", "payload": { "id": "composerForm", "fields": [{ "name": "content", "control": "composerMessage", "kind": "text", "required": true }], "texts": { "content": "" } } },
+            { "event": "SUGGESTIONS_PAINT", "payload": {} },
+            { "event": "RASM_LIST_ROWS", "payload": { "id": "composerSuggestions", "rows": [] } },
+            { "event": "RASM_VISIBLE", "payload": { "owner": "composer", "shown": [], "hidden": ["composerSuggestions"] } }
+          ] } },
+        { "from": "ready", "event": "SEND_TAPPED", "payload": {},
+          "expect": { "state": "ready", "exactEmits": [
+            { "event": "RASM_FORM_SUBMIT", "payload": { "id": "composerForm" } }
+          ] } },
+        { "from": "ready", "event": "MESSAGE_SUBMITTED", "payload": { "id": "composerForm", "texts": { "content": "Ship it" }, "numbers": {}, "flags": {} },
+          "expect": { "state": "ready", "exactEmits": [
+            { "event": "SEND_MESSAGE", "payload": { "data": { "content": "Ship it", "channel": "c1", "threadRootId": "", "isReply": false, "tags": [], "attachment": "", "attachmentName": "" } } },
+            { "event": "RASM_FORM_SET", "payload": { "id": "composerForm", "texts": { "content": "" } } },
+            { "event": "SUGGESTIONS_PAINT", "payload": {} },
+            { "event": "RASM_LIST_ROWS", "payload": { "id": "composerSuggestions", "rows": [] } },
+            { "event": "RASM_VISIBLE", "payload": { "owner": "composer", "shown": [], "hidden": ["composerSuggestions"] } }
+          ] } }
+      ]
+    },
+    {
+      "id": "an @ lists what it can name, a picked row completes it, an emoji is added, and the send carries only the tags still in the text",
+      "entity": { "id": "x" },
+      "steps": [
+        { "from": "ready", "event": "OPENED", "payload": { "channel": "c1", "name": "general", "isDirect": false },
+          "expect": { "state": "ready", "emits": [
+            { "event": "RASM_LIST_ROWS", "payload": { "id": "composerSuggestions", "rows": [] } },
+            { "event": "RASM_VISIBLE", "payload": { "owner": "composer", "shown": [], "hidden": ["composerSuggestions"] } }
+          ] } },
+        { "from": "ready", "event": "TAGS_LOADED", "payload": { "kind": "person", "rows": [
+            { "value": "person:u2", "label": "Sam", "kind": "person", "id": "u2", "badge": "", "description": "", "href": "" },
+            { "value": "person:u3", "label": "Lee", "kind": "person", "id": "u3", "badge": "", "description": "", "href": "" }
+          ] }, "expect": { "state": "ready" } },
+        { "from": "ready", "event": "DRAFT_TYPED", "payload": { "id": "composerMessage", "value": "hi @sa" },
+          "expect": { "state": "ready", "exactEmits": [
+            { "event": "SUGGESTIONS_PAINT", "payload": {} },
+            { "event": "RASM_LIST_ROWS", "payload": { "id": "composerSuggestions", "rows": [ { "id": "person:u2", "title": "Sam", "subtitle": "", "mark": "", "trailing": "", "selected": false } ] } },
+            { "event": "RASM_VISIBLE", "payload": { "owner": "composer", "shown": ["composerSuggestions"], "hidden": [] } }
+          ] } },
+        { "from": "ready", "event": "SUGGESTION_PICKED", "payload": { "index": 0, "id": "person:u2" },
+          "expect": { "state": "ready", "emits": [
+            { "event": "RASM_FORM_SET", "payload": { "id": "composerForm", "texts": { "content": "hi @Sam " } } },
+            { "event": "TAG_PICKED", "payload": { "kind": "person", "id": "u2", "label": "Sam" } },
+            { "event": "RASM_VISIBLE", "payload": { "owner": "composer", "shown": [], "hidden": ["composerSuggestions"] } }
+          ] } },
+        { "from": "ready", "event": "EMOJI_PICKED", "payload": { "id": "composerEmoji", "emoji": "🎉", "target": "" },
+          "expect": { "state": "ready", "exactEmits": [
+            { "event": "RASM_FORM_SET", "payload": { "id": "composerForm", "texts": { "content": "hi @Sam 🎉" } } }
+          ] } },
+        { "from": "ready", "event": "MESSAGE_SUBMITTED", "payload": { "id": "composerForm", "texts": { "content": "hi @Sam 🎉" }, "numbers": {}, "flags": {} },
+          "expect": { "state": "ready", "emits": [
+            { "event": "SEND_MESSAGE", "payload": { "data": { "content": "hi @Sam 🎉", "channel": "c1", "threadRootId": "", "isReply": false, "tags": [ { "kind": "person", "id": "u2", "label": "Sam", "href": "" } ], "attachment": "", "attachmentName": "" } } }
+          ] } }
+      ]
+    },
+    {
+      "id": "control: an @ after a letter, another field's text, another picker's emoji and a removed tag change nothing",
+      "entity": { "id": "x", "rasmComposeChannel": "c1", "rasmTagPool": [ { "value": "person:u2", "label": "Sam", "kind": "person", "id": "u2", "badge": "", "description": "", "href": "" } ], "rasmTags": [ { "kind": "person", "id": "u2", "label": "Sam", "href": "" } ] },
+      "steps": [
+        { "from": "ready", "event": "DRAFT_TYPED", "payload": { "id": "composerMessage", "value": "mail@sa" },
+          "expect": { "state": "ready", "emits": [
+            { "event": "RASM_VISIBLE", "payload": { "owner": "composer", "shown": [], "hidden": ["composerSuggestions"] } }
+          ] } },
+        { "from": "ready", "event": "DRAFT_TYPED", "payload": { "id": "otherField", "value": "@sa" },
+          "expect": { "neverEmits": ["SUGGESTIONS_PAINT", "RASM_LIST_ROWS"] } },
+        { "from": "ready", "event": "EMOJI_PICKED", "payload": { "id": "composerEmoji", "emoji": "🎉", "target": "m9" },
+          "expect": { "neverEmits": ["RASM_FORM_SET"] } },
+        { "from": "ready", "event": "SUGGESTION_PICKED", "payload": { "index": 0, "id": "person:u2" },
+          "expect": { "neverEmits": ["TAG_PICKED", "RASM_FORM_SET"] } },
+        { "from": "ready", "event": "MESSAGE_SUBMITTED", "payload": { "id": "composerForm", "texts": { "content": "just text" }, "numbers": {}, "flags": {} },
+          "expect": { "state": "ready", "emits": [
+            { "event": "SEND_MESSAGE", "payload": { "data": { "content": "just text", "channel": "c1", "threadRootId": "", "isReply": false, "tags": [], "attachment": "", "attachmentName": "" } } }
+          ] } }
+      ]
+    },
+    {
+      "id": "control: with no conversation open, and with a blank message, nothing is sent",
+      "entity": { "id": "x" },
+      "steps": [
+        { "from": "ready", "event": "SEND_TAPPED", "payload": {},
+          "expect": { "neverEmits": ["RASM_FORM_SUBMIT"] } },
+        { "from": "ready", "event": "MESSAGE_SUBMITTED", "payload": { "id": "composerForm", "texts": { "content": "Hi" }, "numbers": {}, "flags": {} },
+          "expect": { "neverEmits": ["SEND_MESSAGE"] } },
+        { "from": "ready", "event": "OPENED", "payload": { "channel": "c1", "name": "general", "isDirect": false },
+          "expect": { "state": "ready" } },
+        { "from": "ready", "event": "MESSAGE_SUBMITTED", "payload": { "id": "composerForm", "texts": { "content": "   " }, "numbers": {}, "flags": {} },
+          "expect": { "neverEmits": ["SEND_MESSAGE"] } }
+      ]
+    }
+  ]
+}

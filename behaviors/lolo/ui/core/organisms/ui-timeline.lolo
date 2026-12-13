@@ -5,6 +5,8 @@ app ui-timeline [
 ]
 uses NotFound from "std/behaviors/std-not-found"
 ;; @pattern "timeline"
+uses CollectionFetch from "std/behaviors/std-collection-fetch"
+
 orbital TimelineOrbital {
     type TimelineLoaded = Event { data : [TimelineItem] } "Timeline rows finished loading; payload.data holds the collection"
   type TimelineError = {
@@ -38,43 +40,7 @@ orbital TimelineOrbital {
     initial: idle
 
     state idle {
-      INIT -> idle when @config.selfFetch
-        (fetch TimelineItem { limit: @config.maxRows, emit: { failure: TimelineLoadFailed, success: TimelineLoaded } })
-        (render-ui main {
-          surface: @config.surface
-          className: @config.className
-          isLoading: @config.isLoading
-          skeleton: @config.skeleton
-          error: @config.error
-          entity: @entity
-          title: @config.title
-          items: @config.items
-          fields: @config.fields
-          titleField: @config.titleField
-          descriptionField: @config.descriptionField
-          dateField: @config.dateField
-          statusField: @config.statusField
-          itemActions: (array/filter @config.itemActions (fn action (or (= (array/len (object/get @action roles [])) 0) (array/includes (object/get @action roles []) @config.viewerRole))))
-          look: @config.look
-          enter: @config.enter
-          enterDelay: @config.enterDelay
-          aria-label: @config.ariaLabel
-          aria-labelledby: @config.ariaLabelledby
-          aria-describedby: @config.ariaDescribedby
-          aria-live: @config.ariaLive
-          aria-current: @config.ariaCurrent
-          aria-pressed: @config.ariaPressed
-          aria-expanded: @config.ariaExpanded
-          aria-selected: @config.ariaSelected
-          aria-hidden: @config.ariaHidden
-          aria-busy: @config.ariaBusy
-          role: @config.role
-          lang: @config.lang
-          dir: @config.dir
-          tabIndex: @config.tabIndex
-          type: timeline
-        })
-      INIT -> idle when (not @config.selfFetch)
+      INIT -> idle
         (render-ui main {
           surface: @config.surface
           className: @config.className
@@ -155,6 +121,11 @@ orbital TimelineOrbital {
       }
         @description "User opened a record from the list."
         @tier "essential"
+    }
+
+    listens {
+      TimelineRows.CollectionItemLoaded -> TimelineLoaded
+      TimelineRows.CollectionItemLoadFailed -> TimelineLoadFailed
       TimelineLoadFailed {
         error : string
         code : string
@@ -162,7 +133,9 @@ orbital TimelineOrbital {
         @description "Timeline could not be loaded."
         @synonyms "error, failure, rejected"
         @tier "internal"
-      TimelineLoaded
+      TimelineLoaded {
+        data : [TimelineItem]
+      }
         @description "Timeline rows finished loading; payload.data holds the collection."
         @synonyms "loaded, fetched, retrieved"
         @tier "essential"
@@ -303,18 +276,17 @@ orbital TimelineOrbital {
         @label "Viewer's role"
         @description "The viewer's role that each action's `roles` is checked against; bind it at the call site (e.g. `viewerRole: @user.role`). Empty = only actions with no `roles` show."
         @tier "policy"
-      selfFetch : boolean = true
-        @label "Fetch its own rows on mount?"
-        @description "true (default) = standalone mount self-populates on INIT. false = a composing atom owns the fetch and routes its loaded event here — suppresses the wrapper's own un-hydrated fetch so it cannot race the composer's."
-        @tier "internal"
-      maxRows : number = 500
-        @label "Most rows per load"
-        @description "Most rows one load reads."
-        @tier "policy"
     }
   }
 
-  page "/timeline" as TimelinePage -> TimelineRender
+  trait TimelineRows = CollectionFetch.traits.CollectionItemFetcher -> TimelineItem {
+    config {
+      maxRows: 500
+      notifyFailure: false
+    }
+  }
+
+  page "/timeline" as TimelinePage -> TimelineRows, TimelineRender
 }
 
 orbital NotFound = NotFound.orbitals.NotFoundOrbital {

@@ -5,6 +5,8 @@ app ui-table-view [
 ]
 ;; @capabilities "admin console table, records list, CRUD data table, user list, manage-users grid, sortable columns, row selection with bulk actions, grouped list view"
 ;; @pattern "table-view"
+uses CollectionFetch from "std/behaviors/std-collection-fetch"
+
 orbital TableViewOrbital {
     type TableViewLoaded = Event { data : [TableViewItem] } "TableView rows finished loading; payload.data holds the collection"
   type TableViewEmptyAction = {
@@ -79,62 +81,7 @@ orbital TableViewOrbital {
     initial: idle
 
     state idle {
-      INIT -> idle when @config.selfFetch
-        (fetch TableViewItem { limit: @config.maxRows, emit: { failure: TableViewLoadFailed, success: TableViewLoaded } })
-        (render-ui main {
-          dragGroup: @config.dragGroup
-          accepts: @config.accepts
-          sortable: @config.sortable
-          dropEvent: @config.dropEvent
-          reorderEvent: @config.reorderEvent
-          positionEvent: @config.positionEvent
-          dndItemIdField: @config.dndItemIdField
-          dndRoot: @config.dndRoot
-          emptyIcon: @config.emptyIcon
-          emptyTitle: @config.emptyTitle
-          emptyDescription: @config.emptyDescription
-          emptyAction: @config.emptyAction
-          entity: @entity
-          columns: @config.columns
-          fields: @config.fields
-          surface: @config.surface
-          itemActions: (array/filter @config.itemActions (fn action (or (= (array/len (object/get @action roles [])) 0) (array/includes (object/get @action roles []) @config.viewerRole))))
-          maxInlineActions: @config.maxInlineActions
-          itemClickEvent: @config.itemClickEvent
-          selectable: @config.selectable
-          selectEvent: @config.selectEvent
-          selectedIds: @config.selectedIds
-          sortEvent: @config.sortEvent
-          sortColumn: @config.sortColumn
-          sortDirection: @config.sortDirection
-          className: @config.className
-          emptyMessage: @config.emptyMessage
-          isLoading: @config.isLoading
-          skeleton: @config.skeleton
-          error: @config.error
-          groups: @config.groups
-          pageSize: @config.pageSize
-          look: @config.look
-          relationsData: @config.relationsData
-          enter: @config.enter
-          enterDelay: @config.enterDelay
-          aria-label: @config.ariaLabel
-          aria-labelledby: @config.ariaLabelledby
-          aria-describedby: @config.ariaDescribedby
-          aria-live: @config.ariaLive
-          aria-current: @config.ariaCurrent
-          aria-pressed: @config.ariaPressed
-          aria-expanded: @config.ariaExpanded
-          aria-selected: @config.ariaSelected
-          aria-hidden: @config.ariaHidden
-          aria-busy: @config.ariaBusy
-          role: @config.role
-          lang: @config.lang
-          dir: @config.dir
-          tabIndex: @config.tabIndex
-          type: table-view
-        })
-      INIT -> idle when (not @config.selfFetch)
+      INIT -> idle
         (render-ui main {
           dragGroup: @config.dragGroup
           accepts: @config.accepts
@@ -270,6 +217,11 @@ orbital TableViewOrbital {
       }
         @description "User opened a record from the list."
         @tier "essential"
+    }
+
+    listens {
+      TableViewRows.CollectionItemLoaded -> TableViewLoaded
+      TableViewRows.CollectionItemLoadFailed -> TableViewLoadFailed
       TableViewLoadFailed {
         error : string
         code : string
@@ -277,7 +229,9 @@ orbital TableViewOrbital {
         @description "TableView rows could not be loaded."
         @synonyms "error, failure, rejected"
         @tier "internal"
-      TableViewLoaded
+      TableViewLoaded {
+        data : [TableViewItem]
+      }
         @description "TableView rows finished loading; payload.data holds the collection."
         @synonyms "loaded, fetched, retrieved"
         @tier "essential"
@@ -494,16 +448,15 @@ orbital TableViewOrbital {
         @label "Viewer's role"
         @description "The viewer's role that each action's `roles` is checked against; bind it at the call site (e.g. `viewerRole: @user.role`). Empty = only actions with no `roles` show."
         @tier "policy"
-      selfFetch : boolean = true
-        @label "Fetch its own rows on mount?"
-        @description "true (default) = standalone mount self-populates on INIT. false = a composing atom owns the fetch and routes its loaded event here — suppresses the wrapper's own un-hydrated fetch so it cannot race the composer's."
-        @tier "internal"
-      maxRows : number = 500
-        @label "Most rows per load"
-        @description "Most rows one load reads."
-        @tier "policy"
     }
   }
 
-  page "/table-view" as TableViewPage -> TableViewRender
+  trait TableViewRows = CollectionFetch.traits.CollectionItemFetcher -> TableViewItem {
+    config {
+      maxRows: 500
+      notifyFailure: false
+    }
+  }
+
+  page "/table-view" as TableViewPage -> TableViewRows, TableViewRender
 }

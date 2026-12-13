@@ -1,6 +1,6 @@
 {
-  "atom": "../ui/rasm/atoms/std-rasm-tabs.lolo",
-  "trait": "RasmTabs",
+  "atom": "../ui/core/atoms/std-tabs.lolo",
+  "trait": "TabsItemRasm",
   "cases": [
     {
       "id": "tabs placed by its own id paints",
@@ -68,6 +68,164 @@
             "neverEmits": [
               "TABS_PAINT",
               "RASM_PAINT"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a press and release on a tab raises TAB_CHANGED with its id",
+      "config": {
+        "tabs": [
+          {
+            "id": "overview",
+            "label": "Overview"
+          },
+          {
+            "id": "history",
+            "label": "History"
+          }
+        ]
+      },
+      "entity": {
+        "id": "r"
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "RASM_POINTER",
+          "payload": {
+            "kind": "down",
+            "id": "tabs:tab:history",
+            "x": 1,
+            "y": 1
+          },
+          "expect": {
+            "fired": true,
+            "neverEmits": [
+              "TAB_CHANGED"
+            ]
+          }
+        },
+        {
+          "from": "ready",
+          "event": "RASM_POINTER",
+          "payload": {
+            "kind": "up",
+            "id": "tabs:tab:history",
+            "x": 1,
+            "y": 1
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "TAB_CHANGED",
+                "payload": {
+                  "tabId": "history"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: a release on a tab that was never pressed raises nothing",
+      "config": {
+        "tabs": [
+          {
+            "id": "overview",
+            "label": "Overview"
+          },
+          {
+            "id": "history",
+            "label": "History"
+          }
+        ]
+      },
+      "entity": {
+        "id": "r"
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "RASM_POINTER",
+          "payload": {
+            "kind": "up",
+            "id": "tabs:tab:history",
+            "x": 1,
+            "y": 1
+          },
+          "expect": {
+            "neverEmits": [
+              "TAB_CHANGED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a keyboard activate on a tab raises TAB_CHANGED",
+      "config": {
+        "tabs": [
+          {
+            "id": "overview",
+            "label": "Overview"
+          },
+          {
+            "id": "history",
+            "label": "History"
+          }
+        ]
+      },
+      "entity": {
+        "id": "r"
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "RASM_ACTIVATE",
+          "payload": {
+            "id": "tabs:tab:overview"
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "TAB_CHANGED",
+                "payload": {
+                  "tabId": "overview"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: activating another control raises nothing",
+      "config": {
+        "tabs": [
+          {
+            "id": "overview",
+            "label": "Overview"
+          }
+        ]
+      },
+      "entity": {
+        "id": "r"
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "RASM_ACTIVATE",
+          "payload": {
+            "id": "other:x"
+          },
+          "expect": {
+            "neverEmits": [
+              "TAB_CHANGED"
             ]
           }
         }

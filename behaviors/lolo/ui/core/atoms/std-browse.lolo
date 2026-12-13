@@ -1,7 +1,7 @@
 app std-browse [
-  version: "2.6.0",
+  version: "2.7.0",
   locales: [en, ar, sl],
-  description: "std-browse as a Function — single primitive: data-grid. Owns the fetch + REFETCH (query/filter/page) state machine. Consumers configure fields/imageField/itemActions/cols/gap/variant; the atom renders the grid. Each `fields[]` entry accepts `{ name, label, variant }` plus optional `referenceEntity` + `displayField` to render a foreign-key column as the joined entity's display value (data-grid resolves @list[referenceEntity] at render time when both keys are present). `browseLook` (table default / dense / feed / gallery / master-detail / triage) selects one of six render bodies; dense/feed/gallery were folded in from std-browse-dense/-feed/-gallery (Phase 5.B); master-detail (split record view driven by the guarded VIEW/CLOSE self-transitions) and triage (inbox rows) were folded in 2026-07-26. Consumers retarget by setting browseLook.",
+  description: "std-browse as a Function: the browse list split into a model and two views. BrowseItemModel owns the fetch + REFETCH (query/filter/page) state machine, the parent scope, the relation search, the kept-copy ask and hand-off (BROWSE_ASK/BROWSE_ROWS) and the refresh-failure notice, and announces every change as BROWSE_SCENE { phase opening|reopening|loaded|failed|reshown, data, totalCount, page, pageCount, parentId, kept, keptKey, error }. BrowseItemBrowse is the web view: it draws the scene as the single data-grid primitive (or one of the other looks) and hands the search box, filter bar, pager and master-detail close back as REFETCH_QUERY_PRESSED, REFETCH_FILTER_PRESSED, REFETCH_PAGE_PRESSED and BROWSE_RESHOW_PRESSED; its row clicks and row actions (VIEW / itemClickEvent, EDIT, TOGGLE, DELETE, reorderEvent) are its own. Each `fields[]` entry accepts `{ name, label, variant }` plus optional `referenceEntity` + `displayField` to render a foreign-key column as the joined entity's display value (data-grid resolves @list[referenceEntity] at render time when both keys are present). `browseLook` (table default / dense / feed / gallery / master-detail / triage / list) selects one of the render bodies; master-detail is a split record view driven by the view's guarded VIEW/CLOSE arms. BrowseItemRasm is the Rasm view: from the same scene it drives a std-rasm-list of rows, a std-rasm-state block (loading, empty, error), a std-rasm-pressable pager (previous, next) with a std-rasm-text page counter by id, shows a kept copy's rows while the list opens, and hands the list's row and trailing presses, the pager and a std-rasm-textfield search back as ROW_PRESSED, ROW_ACTION_PRESSED, REFETCH_PAGE_PRESSED and REFETCH_QUERY_PRESSED.",
   kv: { answers: [read, write] }
 ]
 type BadgeColor = "default" | "primary" | "secondary" | "success" | "warning" | "danger" | "error" | "info" | "neutral" | "destructive"
@@ -13,8 +13,11 @@ type FilterSpec = { field : string!, label : string, options : [string], optionL
 type BrowseItemRelatedRow = { id : string! }
 type BrowseKeptRow = { id : string! }
 type BrowseFilterSelection = { field : string!, value : string! }
+type RasmTextParams = Map string string
+type RasmListRow = { id : string!, title : string!, titleKey : MessageKey?, titleParams : RasmTextParams?, subtitle : string, subtitleKey : MessageKey?, subtitleParams : RasmTextParams?, mark : string, trailing : string, trailKey : MessageKey?, trailParams : RasmTextParams?, selected : boolean, selectable : boolean? }
 orbital BrowseItemOrbital {
   type BrowseKeptAnswer = { key : string!, rows : [BrowseKeptRow]! }
+  type BrowseKeptItems = [BrowseItem]
 
   type BrowseDetailAction = {
     label : string!
@@ -58,6 +61,13 @@ orbital BrowseItemOrbital {
     browseParentId : string @intrinsic @description "The detail page's :id the list is scoped to when parentField is set." = ""
   }
 
+  entity BrowseItemRasmView [runtime] {
+    id : string!
+    browsePage : number @description "The page the list shows, as BrowseItemModel last announced it." = 1
+    browsePageCount : number @description "The pages the list's filter fills, as the Rasm view last drew them." = 1
+    browseKeptKey : string @description "The kept-copy key the Rasm view waits for while the list opens; empty when the list keeps no copy." = ""
+  }
+
   uses Typography from "std/behaviors/ui-typography"
   uses DataList from "std/behaviors/ui-data-list"
 
@@ -90,12 +100,13 @@ orbital BrowseItemOrbital {
     }
 
     listens {
-      BrowseItemBrowse.BrowseItemLoaded -> DataListLoaded
+      BrowseItemModel.BrowseItemLoaded -> DataListLoaded
       BrowseItemBrowse.BrowseMasterRows -> DataListLoaded
     }
   }
 
-  trait BrowseItemBrowse -> @rebindable BrowseItem {
+  trait BrowseItemModel -> @rebindable BrowseItem {
+    @description "The browse mechanism with no drawing: it loads the rows (parent scope, owner scope, fixed match and exclusion filters, order, page), searches them directly or through a relation, filters and pages them, asks for and hands on the kept copy, notifies a failed refresh, and announces every change as BROWSE_SCENE, which any view (web, Rasm) draws."
     initial: loading
 
     state loading {
@@ -117,16 +128,7 @@ orbital BrowseItemOrbital {
           offset: 0
         })
         (when (and @config.keptCopy (= @config.keptView inline)) (emit BROWSE_ASK { key: (str/concat @config.keptKey ":" (default ?id @entity.browseParentId)) }))
-        (when (not (and @config.keptCopy (= @config.keptView beside)))
-        (if @config.keptCopy
-          (render-ui main <Kept.traits.BrowseKeptView linkedEntity={BrowseItem} keptKey={(str/concat @config.keptKey ":" (default ?id @entity.browseParentId))} browseLook={@config.browseLook} columns={@config.columns} fields={@config.fields} cols={@config.cols} gap={@config.gap} imageField={@config.imageField} imageLook={@config.imageLook} surface={@config.surface} displayPageSize={@config.displayPageSize} itemActions={@config.itemActions} itemClickEvent={@config.itemClickEvent} maxInlineActions={@config.maxInlineActions} viewerRole={@config.viewerRole} emptyTitle={@config.emptyTitle} emptyDescription={@config.emptyDescription} emptyIcon={@config.emptyIcon} mobileCard={@config.mobileCard} />)
-          (if (= @config.browseLook master-detail)
-            (render-ui main { children: [@config.masterDetailBodyContent], className: (if @config.fitHeight "h-full min-h-0 flex-1" ""), direction: vertical, gap: md, type: stack })
-            (if (= @config.browseLook gallery)
-              (render-ui main { type: skeleton, variant: grid, rows: 6 })
-              (if (or (= @config.browseLook feed) (= @config.browseLook triage) (= @config.browseLook list))
-                (render-ui main { type: skeleton, variant: list, rows: 6 })
-                (render-ui main { type: skeleton, variant: table, rows: 6 }))))))
+        (when (not (and @config.keptCopy (= @config.keptView beside))) (emit BROWSE_SCENE { phase: "opening", data: [], totalCount: @entity.browseTotalCount, page: 1, pageCount: (math/ceil (/ @entity.browseTotalCount @config.pageSize)), parentId: (default ?id @entity.browseParentId), kept: @config.keptCopy, keptKey: (str/concat @config.keptKey ":" (default ?id @entity.browseParentId)), error: "" }))
       BrowseItemLoadedFetched -> loading when @config.relationsIncluded
         (set @entity.fetchedTotal (default ?totalCount 0))
         (emit IncludeRows { rows: ?data })
@@ -147,42 +149,16 @@ orbital BrowseItemOrbital {
       BrowseItemLoaded -> browsing
         (when (validate/required ?totalCount) (set @entity.browseTotalCount ?totalCount))
         (when @config.keptCopy (emit BROWSE_ROWS { key: (str/concat @config.keptKey ":" (default @entity.browseParentId "")), rows: ?data }))
-        (render-ui main {
-          children: [(if (= @config.browseLook dense)
-          @config.denseBodyContent
-          (if (= @config.browseLook feed)
-            @config.feedBodyContent
-            (if (= @config.browseLook gallery)
-              @config.galleryBodyContent
-              (if (= @config.browseLook master-detail)
-                @config.masterDetailBodyContent
-                (if (= @config.browseLook triage)
-                  @config.triageBodyContent
-                  (if (= @config.browseLook list) @config.listBodyContent @config.bodyContent)))))), (if (and (= @config.singlePagePager hide) (<= (math/ceil (/ @entity.browseTotalCount @config.pageSize)) 1)) null {
-            currentPage: @entity.browsePage
-            pageChangeEvent: REFETCH_PAGE
-            showPageSize: false
-            totalPages: (math/max 1 (math/ceil (/ @entity.browseTotalCount @config.pageSize)))
-            type: pagination
-          })]
-          className: (if @config.fitHeight "h-full min-h-0 flex-1" "")
-          direction: vertical
-          gap: md
-          type: stack
-        })
-        (when (= @config.browseLook master-detail) (emit BrowseMasterRows { data: ?data, totalCount: (default ?totalCount 0) }))
+        (emit BROWSE_SCENE { phase: "loaded", data: ?data, totalCount: (if (validate/required ?totalCount) ?totalCount @entity.browseTotalCount), page: @entity.browsePage, pageCount: (math/ceil (/ (if (validate/required ?totalCount) ?totalCount @entity.browseTotalCount) @config.pageSize)), parentId: @entity.browseParentId, kept: @config.keptCopy, keptKey: (str/concat @config.keptKey ":" @entity.browseParentId), error: "" })
       BrowseItemLoadFailed -> error
-        (render-ui main { message: ?error, title: (i18n/t "loadListFailed"), type: alert, variant: error })
+        (emit BROWSE_SCENE { phase: "failed", data: [], totalCount: @entity.browseTotalCount, page: @entity.browsePage, pageCount: (math/ceil (/ @entity.browseTotalCount @config.pageSize)), parentId: @entity.browseParentId, kept: @config.keptCopy, keptKey: (str/concat @config.keptKey ":" @entity.browseParentId), error: ?error })
     }
 
     state browsing {
-      ;; No skeleton repaint here, for the same reason REFETCH_* has none: from
-      ;; a POPULATED body a skeleton unmounts the grid and flickers. First mount
-      ;; is unaffected — `initial: loading` and `state loading`'s own INIT still
-      ;; paint it; `browsing` is only reachable after a successful load.
       INIT -> browsing when (> (array/len @entity.filterSelections) 0)
         (set @entity.browseParentId (default ?id ""))
         (emit BrowseFiltersReapplied { selections: @entity.filterSelections, page: 1, searchTerm: "" })
+      ;; a reload keeps the populated list on screen (no skeleton): the scene says reopening, not opening
       INIT -> loading
         (set @entity.browsePage 1)
         (set @entity.browseParentId (default ?id @entity.browseParentId))
@@ -194,13 +170,7 @@ orbital BrowseItemOrbital {
           offset: 0
         })
         (when (and @config.keptCopy (= @config.keptView inline)) (emit BROWSE_ASK { key: (str/concat @config.keptKey ":" (default ?id @entity.browseParentId)) }))
-        (when (and @config.keptCopy (= @config.keptView inline)) (render-ui main <Kept.traits.BrowseKeptView linkedEntity={BrowseItem} keptKey={(str/concat @config.keptKey ":" (default ?id @entity.browseParentId))} browseLook={@config.browseLook} columns={@config.columns} fields={@config.fields} cols={@config.cols} gap={@config.gap} imageField={@config.imageField} imageLook={@config.imageLook} surface={@config.surface} displayPageSize={@config.displayPageSize} itemActions={@config.itemActions} itemClickEvent={@config.itemClickEvent} maxInlineActions={@config.maxInlineActions} viewerRole={@config.viewerRole} emptyTitle={@config.emptyTitle} emptyDescription={@config.emptyDescription} emptyIcon={@config.emptyIcon} mobileCard={@config.mobileCard} />))
-      ;; REFETCH_* stays in `browsing` and DOES NOT replace the data-grid
-      ;; with a spinner. Replacing during search-as-you-type unmounts the
-      ;; grid every keystroke and causes a visible flicker. The fetch fires
-      ;; in the background; when BrowseItemLoaded arrives we render the
-      ;; grid with the new rows (handler below), so React reconciles the
-      ;; data-grid in place instead of unmounting it.
+        (emit BROWSE_SCENE { phase: "reopening", data: [], totalCount: @entity.browseTotalCount, page: 1, pageCount: (math/ceil (/ @entity.browseTotalCount @config.pageSize)), parentId: (default ?id @entity.browseParentId), kept: (and @config.keptCopy (= @config.keptView inline)), keptKey: (str/concat @config.keptKey ":" (default ?id @entity.browseParentId)), error: "" })
       SET_SCOPE -> browsing
         (set @entity.browsePage 1)
         (set @entity.browseParentId ?value)
@@ -258,26 +228,6 @@ orbital BrowseItemOrbital {
           orderBy: @config.orderBy
           offset: (* (- ?page 1) @config.pageSize)
         })
-      ;; master-detail only: opening a row re-renders the split view with the
-      ;; clicked row's detail (payload ?row feeds the panel). Guard keeps every
-      ;; other look's machine untouched — VIEW still reaches external listeners
-      ;; either way, and no effect here re-emits the trigger.
-      VIEW -> browsing when (= @config.browseLook "master-detail")
-        (render-ui main @config.masterDetailRecordBodyContent)
-      CLOSE -> browsing when (= @config.browseLook "master-detail")
-        (render-ui main {
-          children: [@config.masterDetailBodyContent, (if (and (= @config.singlePagePager hide) (<= (math/ceil (/ @entity.browseTotalCount @config.pageSize)) 1)) null {
-            currentPage: @entity.browsePage
-            pageChangeEvent: REFETCH_PAGE
-            showPageSize: false
-            totalPages: (math/max 1 (math/ceil (/ @entity.browseTotalCount @config.pageSize)))
-            type: pagination
-          })]
-          className: (if @config.fitHeight "h-full min-h-0 flex-1" "")
-          direction: vertical
-          gap: md
-          type: stack
-        })
       BrowseItemLoadedFetched -> browsing when @config.relationsIncluded
         (set @entity.fetchedTotal (default ?totalCount 0))
         (emit IncludeRows { rows: ?data })
@@ -285,32 +235,11 @@ orbital BrowseItemOrbital {
         (emit BrowseItemLoaded { data: ?data, totalCount: (default ?totalCount 0) })
       RowsIncluded -> browsing when @config.relationsIncluded
         (emit BrowseItemLoaded { data: ?rows, totalCount: @entity.fetchedTotal })
+      BROWSE_RESHOW -> browsing
+        (emit BROWSE_SCENE { phase: "reshown", data: [], totalCount: @entity.browseTotalCount, page: @entity.browsePage, pageCount: (math/ceil (/ @entity.browseTotalCount @config.pageSize)), parentId: @entity.browseParentId, kept: @config.keptCopy, keptKey: (str/concat @config.keptKey ":" @entity.browseParentId), error: "" })
       BrowseItemLoaded -> browsing
         (when (validate/required ?totalCount) (set @entity.browseTotalCount ?totalCount))
-        (render-ui main {
-          children: [(if (= @config.browseLook dense)
-          @config.denseBodyContent
-          (if (= @config.browseLook feed)
-            @config.feedBodyContent
-            (if (= @config.browseLook gallery)
-              @config.galleryBodyContent
-              (if (= @config.browseLook master-detail)
-                @config.masterDetailBodyContent
-                (if (= @config.browseLook triage)
-                  @config.triageBodyContent
-                  (if (= @config.browseLook list) @config.listBodyContent @config.bodyContent)))))), (if (and (= @config.singlePagePager hide) (<= (math/ceil (/ @entity.browseTotalCount @config.pageSize)) 1)) null {
-            currentPage: @entity.browsePage
-            pageChangeEvent: REFETCH_PAGE
-            showPageSize: false
-            totalPages: (math/max 1 (math/ceil (/ @entity.browseTotalCount @config.pageSize)))
-            type: pagination
-          })]
-          className: (if @config.fitHeight "h-full min-h-0 flex-1" "")
-          direction: vertical
-          gap: md
-          type: stack
-        })
-        (when (= @config.browseLook master-detail) (emit BrowseMasterRows { data: ?data, totalCount: (default ?totalCount 0) }))
+        (emit BROWSE_SCENE { phase: "loaded", data: ?data, totalCount: (if (validate/required ?totalCount) ?totalCount @entity.browseTotalCount), page: @entity.browsePage, pageCount: (math/ceil (/ (if (validate/required ?totalCount) ?totalCount @entity.browseTotalCount) @config.pageSize)), parentId: @entity.browseParentId, kept: @config.keptCopy, keptKey: (str/concat @config.keptKey ":" @entity.browseParentId), error: "" })
       ;; A refetch keeps the populated body on screen; only the failure
       ;; itself has to reach the user.
       BrowseItemLoadFailed -> browsing
@@ -339,25 +268,10 @@ orbital BrowseItemOrbital {
           offset: 0
         })
         (when (and @config.keptCopy (= @config.keptView inline)) (emit BROWSE_ASK { key: (str/concat @config.keptKey ":" (default ?id @entity.browseParentId)) }))
-        (when (not (and @config.keptCopy (= @config.keptView beside)))
-        (if @config.keptCopy
-          (render-ui main <Kept.traits.BrowseKeptView linkedEntity={BrowseItem} keptKey={(str/concat @config.keptKey ":" (default ?id @entity.browseParentId))} browseLook={@config.browseLook} columns={@config.columns} fields={@config.fields} cols={@config.cols} gap={@config.gap} imageField={@config.imageField} imageLook={@config.imageLook} surface={@config.surface} displayPageSize={@config.displayPageSize} itemActions={@config.itemActions} itemClickEvent={@config.itemClickEvent} maxInlineActions={@config.maxInlineActions} viewerRole={@config.viewerRole} emptyTitle={@config.emptyTitle} emptyDescription={@config.emptyDescription} emptyIcon={@config.emptyIcon} mobileCard={@config.mobileCard} />)
-          (if (= @config.browseLook master-detail)
-            (render-ui main { children: [@config.masterDetailBodyContent], className: (if @config.fitHeight "h-full min-h-0 flex-1" ""), direction: vertical, gap: md, type: stack })
-            (if (= @config.browseLook gallery)
-              (render-ui main { type: skeleton, variant: grid, rows: 6 })
-              (if (or (= @config.browseLook feed) (= @config.browseLook triage) (= @config.browseLook list))
-                (render-ui main { type: skeleton, variant: list, rows: 6 })
-                (render-ui main { type: skeleton, variant: table, rows: 6 }))))))
+        (when (not (and @config.keptCopy (= @config.keptView beside))) (emit BROWSE_SCENE { phase: "opening", data: [], totalCount: @entity.browseTotalCount, page: 1, pageCount: (math/ceil (/ @entity.browseTotalCount @config.pageSize)), parentId: (default ?id @entity.browseParentId), kept: @config.keptCopy, keptKey: (str/concat @config.keptKey ":" (default ?id @entity.browseParentId)), error: "" }))
     }
 
     emits {
-      BrowseMasterRows {
-        data : [BrowseItem]!
-        totalCount : number
-      }
-        @description "The loaded rows again, after the master-detail body mounted its list pane."
-        @tier "internal"
       BrowseFiltersReapplied {
         selections : [BrowseFilterSelection]!
         page : number!
@@ -392,51 +306,28 @@ orbital BrowseItemOrbital {
         @description "Indicates a failure to load a browse item."
         @synonyms "error, failed, problem, unsuccessful"
         @tier "internal"
-      VIEW -> external {
-        id : string!
-        row : BrowseItem!
+      BROWSE_SCENE -> external {
+        phase : "opening" | "reopening" | "loaded" | "failed" | "reshown"!
+        data : [@entity]!
+        totalCount : number!
+        page : number!
+        pageCount : number!
+        parentId : string!
+        kept : boolean!
+        keptKey : string!
+        error : string
       }
-        @description "Signals a grid view has been displayed or updated."
-        @synonyms "display, show, update, render"
-        @tier "domain"
-      @config.itemClickEvent -> external {
-        id : string!
-        row : BrowseItem!
-      }
-        @description "Row-click event the host chose with itemClickEvent; defaults to VIEW, declared above."
-        @tier "domain"
-      EDIT -> external {
-        id : string!
-        row : BrowseItem!
-      }
-        @description "Signals a request to edit the selected item."
-        @synonyms "modify, update, change"
-        @tier "domain"
-      TOGGLE -> external {
-        id : string!
-        row : BrowseItem!
-      }
-        @description "A row's toggle action was chosen (tick or untick a step, switch a flag)."
-        @synonyms "toggle, tick, check, untick, mark done"
-        @tier "presentation"
-      @config.reorderEvent -> external {
-        id : string!
-        oldIndex : number!
-        newIndex : number!
-      }
-        @description "A row was dragged to a new place in the list look: its id and its old and new index in the shown order."
-        @synonyms "reorder, move, drag, resequence"
-        @tier "domain"
-      DELETE -> external {
-        id : string!
-        row : BrowseItem!
-      }
-        @description "Signals a request to remove an item from the dataset."
-        @synonyms "remove, discard, delete, purge"
+        @description "The list changed: opening (first load, draw the kept copy or a skeleton), reopening (a reload, keep the rows), loaded (the rows of this page, the filter total and the page count), failed (the first load failed, with the error) or reshown (the master-detail record closed); with the parent id, whether a kept copy is kept and its key."
         @tier "presentation"
     }
 
     listens {
+      BrowseItemBrowse.REFETCH_QUERY_PRESSED -> REFETCH_QUERY
+      BrowseItemBrowse.REFETCH_FILTER_PRESSED -> REFETCH_FILTER
+      BrowseItemBrowse.REFETCH_PAGE_PRESSED -> REFETCH_PAGE
+      BrowseItemBrowse.BROWSE_RESHOW_PRESSED -> BROWSE_RESHOW
+      BrowseItemRasm.REFETCH_QUERY_PRESSED -> REFETCH_QUERY
+      BrowseItemRasm.REFETCH_PAGE_PRESSED -> REFETCH_PAGE
       BrowseFiltersReapplied {
         selections : [BrowseFilterSelection]!
         page : number!
@@ -493,6 +384,10 @@ orbital BrowseItemOrbital {
         @description "Triggers a data grid page refresh."
         @synonyms "reload, refresh, update, paginate"
         @tier "domain"
+      BROWSE_RESHOW {
+      }
+        @description "The master-detail record closed: announce the list again."
+        @tier "presentation"
       BrowseItemLoadFailed {
         error : string
         code : string
@@ -500,6 +395,291 @@ orbital BrowseItemOrbital {
         @description "Indicates a failure to load a browse item."
         @synonyms "error, failure, problem, unsuccessful"
         @tier "internal"
+    }
+
+    config {
+      pageSize : number = 10
+        @label "How many rows to fetch per page?"
+        @description "Records fetched from the server per page request."
+        @synonyms "fetch limit, records per page, batch size, page limit"
+        @tier "presentation"
+      orderBy : string = ""
+        @label "Which field orders the list?"
+        @description "A field name, or field:desc for newest or largest first (e.g. createdAt:desc). Applied before paging. Empty keeps the stored order."
+        @synonyms "sort, sort by, order by, newest first, latest first, sort order"
+        @tier "presentation"
+      relationsIncluded : boolean = false
+        @label "Do the loaded rows pass through relation includes?"
+        @description "false paints the rows as the store read them. true hands every load to IncludeRows { rows } and paints what RowsIncluded { rows } answers, so related rows reach the cards and columns. Wire it in the app: compose std-relation-include's RelationInclude trait once per relation (relatedEntity, foreignKeyField, attachAs, toMany) with listens { *.IncludeRows -> IncludeRows }, chain a second relation by listening to the first's RowsIncluded, and route the last RowsIncluded back to this trait. The kernel attaches no relation on its own."
+        @synonyms "relation hydration, populate relations, joined fields, hydrate relations"
+        @tier "internal"
+      keptCopy : boolean = false
+        @label "Keep a copy in the browser?"
+        @description "On: while the list loads it draws a BrowseKeptView (std-browse-kept) of its own look, asks for the rows kept under keptKey and the parent id (BROWSE_ASK), and hands each arrival load on (BROWSE_ROWS). The page must mount one BrowseKeptCache (std-browse-kept) and grant the answers kv store. Off: the list draws a skeleton and keeps nothing."
+        @tier "presentation"
+      keptView : "inline" | "beside" = inline
+        @label "Where is the kept copy drawn?"
+        @description "With keptCopy on. inline: the list draws its BrowseKeptView inside its own loading render and asks for the copy. beside: the list draws nothing while it loads and does not ask; the page mounts std-browse-kept's BrowseKeptView (browser-run; askOnMount on; keptKey the list's keptKey, a colon and the parent id; the list's look, columns and actions) just above the list, so the kept rows paint on the browser's first frame, before the server's reply (G-CROSS-1093)."
+        @tier "presentation"
+      keptKey : string = ""
+        @label "Kept copy key"
+        @description "The key the list's kept copy is stored under, unique per list in the app; AnswerCache adds the viewer's id."
+        @tier "presentation"
+      scopeField : (field @entity)?
+        @label "Only show records owned by the signed-in user?"
+        @description "Name the field on this entity that holds the viewer's id (e.g. memberId, patientId, assignee). When set, the list loads ONLY rows whose that field equals @user.id — the 'my bookings' / 'my appointments' shape. Left blank the list loads every row, which is the default. Declared, never inferred: guessing the column from its name would silently scope the wrong one."
+        @synonyms "owner field, my records, only mine, only my own, scope to user, per-user list, mine only, owned by me"
+        @tier "policy"
+      initialFilterField : (field @entity)?
+        @label "Which field does the first load filter on?"
+        @description "Name the field the INITIAL load filters on, paired with initialFilterValue. This is the detail half of a list-detail pair: a thread that must wait for a conversation to be picked sets the field to its parent key and leaves the value blank, so the first load matches nothing and the empty state shows instead of every record in the table. REFETCH_FILTER then supplies the real selection. Left blank the first load is unfiltered, which is the default."
+        @synonyms "initial filter, first load filter, wait for selection, detail pane filter, requires selection, start empty"
+        @tier "policy"
+      initialFilterValue : string = ""
+        @label "What value does the first load filter for?"
+        @description "The value initialFilterField must equal on the first load. Blank is meaningful: it matches only records whose field is itself blank, which for a detail pane is normally none — that is how a thread stays empty until its parent is selected."
+        @synonyms "initial filter value, first load value, default selection"
+        @tier "policy"
+      matchField : (field @entity)?
+        @label "Which field must every row match?"
+        @description "Name the field a fixed equality filter applies to, paired with matchValue. Unlike initialFilterField, the match is applied on every fetch (first load, search, filter, paging), exactly like parentField, so a list of one kind of record stays that kind. Left blank no extra filter applies, which is the default."
+        @synonyms "fixed filter, always filter, persistent filter, only rows where, equals on every fetch, kind filter"
+        @tier "policy"
+      matchValue : string = ""
+        @label "What value must the match field equal?"
+        @description "The value matchField must equal on every fetch. Ignored while matchField is blank."
+        @synonyms "fixed filter value, persistent filter value"
+        @tier "policy"
+      excludeMatchField : (field @entity)?
+        @label "Which field leaves rows out when it holds a given value?"
+        @description "Name the field a fixed inequality filter applies to, paired with excludeMatchValue: every fetch (first load, search, filter, paging) leaves out the rows whose that field equals the value, so a list shown beside a list of that one kind does not repeat it. Left blank no row is left out, which is the default."
+        @synonyms "leave out kind, hide kind, not equal filter, except rows where, skip kind"
+        @tier "policy"
+      excludeMatchValue : string = ""
+        @label "What value leaves a row out?"
+        @description "The value excludeMatchField must not equal. Ignored while excludeMatchField is blank."
+        @synonyms "left out value, hidden kind"
+        @tier "policy"
+      excludeOwnField : (field @entity)?
+        @label "Leave out records the signed-in user raised?"
+        @description "Name the field on this entity that holds the viewer's id (e.g. requestedBy). When set, every fetch (first load, search, filter, paging) leaves out the rows whose that field equals @user.id: the 'never see my own request in the queue I decide' shape, the opposite of scopeField. Left blank no row is left out, which is the default."
+        @synonyms "exclude mine, not my own, hide own records, requester cannot decide, skip own requests"
+        @tier "policy"
+      whenUnscoped : "parentless" | "everything" | "nothing" = parentless
+        @label "What does a parent-scoped list show before a parent is picked?"
+        @description "Applies only with parentField. parentless (default) = the rows whose parent field is blank; everything = every row until INIT's id or SET_SCOPE narrows it; nothing = no rows, so a detail page never shows other parents' rows while it loads."
+        @synonyms "unscoped, before selection, default scope"
+        @tier "policy"
+      parentField : (field @entity)?
+        @label "Which field ties these rows to the page's record?"
+        @description "For a related list on a detail page (a project's tasks, a client's invoices): name the field that holds the parent record's id. The list then loads, searches, filters and pages only rows whose that field equals the page's :id. Left blank the list is not scoped, which is the default. A scoped view refreshes through REFETCH_PAGE, which keeps the page's id; re-sending INIT would re-scope it to whatever id that payload carries."
+        @synonyms "parent field, related list, child records, belongs to, scope to page record, detail tab list"
+        @tier "policy"
+      searchField : (field @entity string)? = name
+        @label "Which column does the search box match against?"
+        @description "Name the field on this entity the search box's str/includes filter matches against, ignoring case. Declared, never inferred: an entity with no `name` column must set this to a real field (e.g. title, content) or the search box can never match a row. `null` when the entity has no text column: the search box then matches only through searchRelation."
+        @synonyms "search column, search on field, match field, search key"
+        @tier "policy"
+      relatedEntity : entity = BrowseItem
+        @label "Related entity"
+        @description "The entity a relation search matches through: the target of searchRelation."
+        @tier "presentation"
+      searchRelation : (field @entity (@entity @config.relatedEntity))?
+        @label "Search through relation"
+        @description "A relation field of the searched entity. When set, the search box matches the row's own searchField or the related rows' relatedSearchField, ignoring case, and the results are the rows that match either; unset, searchField on the row itself is matched."
+        @tier "presentation"
+      relatedSearchField : (field (@entity @config.relatedEntity) string)?
+        @label "Related search field"
+        @description "Field of the related entity matched against the query when searchRelation is set."
+        @tier "presentation"
+      maxRows : number = 500
+        @label "Most rows per load"
+        @description "Most rows one load reads."
+        @tier "policy"
+    }
+  }
+
+  trait BrowseItemBrowse -> @rebindable BrowseItem {
+    @description "The web view of std-browse: draws the scene BrowseItemModel announces (the kept copy or a skeleton while it opens, the look's body and the pager once loaded, the load error, the master-detail record), emits the row clicks and row actions itself, and hands the search box, the filter bar, the pager and the master-detail close back to the model."
+    initial: shown
+
+    state shown {
+      INIT -> shown
+      BROWSE_SCENE -> shown when (= ?phase "opening")
+        (if ?kept
+          (render-ui main <Kept.traits.BrowseKeptView linkedEntity={BrowseItem} keptKey={?keptKey} browseLook={@config.browseLook} columns={@config.columns} fields={@config.fields} cols={@config.cols} gap={@config.gap} imageField={@config.imageField} imageLook={@config.imageLook} surface={@config.surface} displayPageSize={@config.displayPageSize} itemActions={@config.itemActions} itemClickEvent={@config.itemClickEvent} maxInlineActions={@config.maxInlineActions} viewerRole={@config.viewerRole} emptyTitle={@config.emptyTitle} emptyDescription={@config.emptyDescription} emptyIcon={@config.emptyIcon} mobileCard={@config.mobileCard} />)
+          (if (= @config.browseLook gallery)
+            (render-ui main { type: skeleton, variant: grid, rows: 6 })
+            (if (or (= @config.browseLook feed) (= @config.browseLook master-detail) (= @config.browseLook triage) (= @config.browseLook list))
+              (render-ui main { type: skeleton, variant: list, rows: 6 })
+              (render-ui main { type: skeleton, variant: table, rows: 6 }))))
+      BROWSE_SCENE -> shown when (= ?phase "reopening")
+        (when ?kept (render-ui main <Kept.traits.BrowseKeptView linkedEntity={BrowseItem} keptKey={?keptKey} browseLook={@config.browseLook} columns={@config.columns} fields={@config.fields} cols={@config.cols} gap={@config.gap} imageField={@config.imageField} imageLook={@config.imageLook} surface={@config.surface} displayPageSize={@config.displayPageSize} itemActions={@config.itemActions} itemClickEvent={@config.itemClickEvent} maxInlineActions={@config.maxInlineActions} viewerRole={@config.viewerRole} emptyTitle={@config.emptyTitle} emptyDescription={@config.emptyDescription} emptyIcon={@config.emptyIcon} mobileCard={@config.mobileCard} />))
+      BROWSE_SCENE -> shown when (= ?phase "loaded")
+        (render-ui main {
+          children: [(if (= @config.browseLook dense)
+          @config.denseBodyContent
+          (if (= @config.browseLook feed)
+            @config.feedBodyContent
+            (if (= @config.browseLook gallery)
+              @config.galleryBodyContent
+              (if (= @config.browseLook master-detail)
+                @config.masterDetailBodyContent
+                (if (= @config.browseLook triage)
+                  @config.triageBodyContent
+                  (if (= @config.browseLook list) @config.listBodyContent @config.bodyContent)))))), (if (and (= @config.singlePagePager hide) (<= ?pageCount 1)) null {
+            currentPage: ?page
+            pageChangeEvent: REFETCH_PAGE
+            showPageSize: false
+            totalPages: (math/max 1 ?pageCount)
+            type: pagination
+          })]
+          className: (if @config.fitHeight "h-full min-h-0 flex-1" "")
+          direction: vertical
+          gap: md
+          type: stack
+        })
+        (when (= @config.browseLook master-detail) (emit BrowseMasterRows { data: ?data, totalCount: ?totalCount }))
+      BROWSE_SCENE -> shown when (= ?phase "failed")
+        (render-ui main { message: ?error, title: (i18n/t "loadListFailed"), type: alert, variant: error })
+      BROWSE_SCENE -> shown when (= ?phase "reshown")
+        (render-ui main {
+          children: [@config.masterDetailBodyContent, (if (and (= @config.singlePagePager hide) (<= ?pageCount 1)) null {
+            currentPage: ?page
+            pageChangeEvent: REFETCH_PAGE
+            showPageSize: false
+            totalPages: (math/max 1 ?pageCount)
+            type: pagination
+          })]
+          className: (if @config.fitHeight "h-full min-h-0 flex-1" "")
+          direction: vertical
+          gap: md
+          type: stack
+        })
+      ;; master-detail only: opening a row draws the split view with the clicked row's detail (payload ?row feeds the panel); VIEW still reaches external listeners either way
+      VIEW -> shown when (= @config.browseLook "master-detail")
+        (render-ui main @config.masterDetailRecordBodyContent)
+      CLOSE -> shown when (= @config.browseLook "master-detail")
+        (emit BROWSE_RESHOW_PRESSED {})
+      REFETCH_QUERY -> shown
+        (emit REFETCH_QUERY_PRESSED { searchTerm: ?searchTerm })
+      REFETCH_FILTER -> shown
+        (emit REFETCH_FILTER_PRESSED { entity: ?entity, field: ?field, value: ?value, query: ?query })
+      REFETCH_PAGE -> shown
+        (emit REFETCH_PAGE_PRESSED { page: ?page })
+    }
+
+    emits {
+      BrowseMasterRows {
+        data : [BrowseItem]!
+        totalCount : number
+      }
+        @description "The loaded rows again, after the master-detail body mounted its list pane."
+        @tier "internal"
+      VIEW -> external {
+        id : string!
+        row : BrowseItem!
+      }
+        @description "Signals a grid view has been displayed or updated."
+        @synonyms "display, show, update, render"
+        @tier "domain"
+      @config.itemClickEvent -> external {
+        id : string!
+        row : BrowseItem!
+      }
+        @description "Row-click event the host chose with itemClickEvent; defaults to VIEW, declared above."
+        @tier "domain"
+      EDIT -> external {
+        id : string!
+        row : BrowseItem!
+      }
+        @description "Signals a request to edit the selected item."
+        @synonyms "modify, update, change"
+        @tier "domain"
+      TOGGLE -> external {
+        id : string!
+        row : BrowseItem!
+      }
+        @description "A row's toggle action was chosen (tick or untick a step, switch a flag)."
+        @synonyms "toggle, tick, check, untick, mark done"
+        @tier "presentation"
+      @config.reorderEvent -> external {
+        id : string!
+        oldIndex : number!
+        newIndex : number!
+      }
+        @description "A row was dragged to a new place in the list look: its id and its old and new index in the shown order."
+        @synonyms "reorder, move, drag, resequence"
+        @tier "domain"
+      DELETE -> external {
+        id : string!
+        row : BrowseItem!
+      }
+        @description "Signals a request to remove an item from the dataset."
+        @synonyms "remove, discard, delete, purge"
+        @tier "presentation"
+      REFETCH_QUERY_PRESSED -> external {
+        searchTerm : string!
+      }
+        @description "The person typed in the list's search box; BrowseItemModel searches."
+        @tier "presentation"
+      REFETCH_FILTER_PRESSED -> external {
+        entity : string!
+        field : string!
+        value : string!
+        query : string
+      }
+        @description "The person picked a value in the list's filter bar; BrowseItemModel filters."
+        @tier "presentation"
+      REFETCH_PAGE_PRESSED -> external {
+        page : number!
+      }
+        @description "The person picked a page in the pager; BrowseItemModel fetches it."
+        @tier "presentation"
+      BROWSE_RESHOW_PRESSED -> external {
+      }
+        @description "The person closed the master-detail record; BrowseItemModel announces the list again."
+        @tier "presentation"
+    }
+
+    listens {
+      BrowseItemModel.BROWSE_SCENE -> BROWSE_SCENE
+      BROWSE_SCENE {
+        phase : "opening" | "reopening" | "loaded" | "failed" | "reshown"!
+        data : [@entity]!
+        totalCount : number!
+        page : number!
+        pageCount : number!
+        parentId : string!
+        kept : boolean!
+        keptKey : string!
+        error : string
+      }
+        @description "The scene to draw."
+        @tier "presentation"
+      INIT {
+        id : string
+      }
+        @description "The page mounted; BrowseItemModel announces what to draw."
+        @tier "internal"
+      REFETCH_QUERY {
+        searchTerm : string!
+      }
+        @description "The list's own search box changed."
+        @tier "presentation"
+      REFETCH_FILTER {
+        entity : string!
+        field : string!
+        value : string!
+        query : string
+      }
+        @description "The list's own filter bar changed."
+        @tier "presentation"
+      REFETCH_PAGE {
+        page : number!
+      }
+        @description "The list's own pager changed page."
+        @tier "presentation"
     }
 
     config {
@@ -552,31 +732,16 @@ orbital BrowseItemOrbital {
         @description "On: the list fills the height its page gives it and the rows scroll inside their own panel, with the search, filters and pager staying in view; off: the list grows with its rows and the page scrolls. Pair with the app layout's fitWindow so the page itself does not scroll."
         @synonyms "no page scroll, scroll inside, fill height, fit window, internal scroll"
         @tier "presentation"
-      pageSize : number = 10
-        @label "How many rows to fetch per page?"
-        @description "Records fetched from the server per page request."
-        @synonyms "fetch limit, records per page, batch size, page limit"
-        @tier "presentation"
       singlePagePager : "show" | "hide" = show
         @label "Show the pager when there is only one page?"
         @description "show (default) keeps the pager under the list even when every row fits on one page; hide leaves it out until the filter matches more rows than one page holds (a short list in a rail or a card)."
         @synonyms "hide pagination, no pager, single page, short list"
-        @tier "presentation"
-      orderBy : string = ""
-        @label "Which field orders the list?"
-        @description "A field name, or field:desc for newest or largest first (e.g. createdAt:desc). Applied before paging. Empty keeps the stored order."
-        @synonyms "sort, sort by, order by, newest first, latest first, sort order"
         @tier "presentation"
       displayPageSize : number = 0
         @label "How many rows to show at once?"
         @description "Rows visible per client-side page inside the loaded server page. 0 (default) shows the whole server page under the list's own pager; a positive value stacks a second pager on it."
         @synonyms "visible rows, items per page, display limit, show per page"
         @tier "presentation"
-      relationsIncluded : boolean = false
-        @label "Do the loaded rows pass through relation includes?"
-        @description "false paints the rows as the store read them. true hands every load to IncludeRows { rows } and paints what RowsIncluded { rows } answers, so related rows reach the cards and columns. Wire it in the app: compose std-relation-include's RelationInclude trait once per relation (relatedEntity, foreignKeyField, attachAs, toMany) with listens { *.IncludeRows -> IncludeRows }, chain a second relation by listening to the first's RowsIncluded, and route the last RowsIncluded back to this trait. The kernel attaches no relation on its own."
-        @synonyms "relation hydration, populate relations, joined fields, hydrate relations"
-        @tier "internal"
       filters : [FilterSpec] = []
         @label "Which filters should appear above the list?"
         @description "Dropdown filter facets by field, rendered as an embedded filter bar above the rows; each selection fires REFETCH_FILTER on this trait. Empty (the default) = no filter bar, which is the right setting whenever the page already composes std-filter beside this list and routes `XFilter.FILTER -> REFETCH_FILTER` — that is the wired owner and remains the primary path. Use this knob only for a standalone list with no page-level filter affordance, so the surface shows one filter bar instead of two."
@@ -587,71 +752,14 @@ orbital BrowseItemOrbital {
         @description "Actions beyond this count collapse into a '⋯' overflow menu. Set 2–3 for dense tables."
         @synonyms "inline actions limit, overflow threshold, max buttons per row"
         @tier "presentation"
-      keptCopy : boolean = false
-        @label "Keep a copy in the browser?"
-        @description "On: while the list loads it draws a BrowseKeptView (std-browse-kept) of its own look, asks for the rows kept under keptKey and the parent id (BROWSE_ASK), and hands each arrival load on (BROWSE_ROWS). The page must mount one BrowseKeptCache (std-browse-kept) and grant the answers kv store. Off: the list draws a skeleton and keeps nothing."
-        @tier "presentation"
-      keptView : "inline" | "beside" = inline
-        @label "Where is the kept copy drawn?"
-        @description "With keptCopy on. inline: the list draws its BrowseKeptView inside its own loading render and asks for the copy. beside: the list draws nothing while it loads and does not ask; the page mounts std-browse-kept's BrowseKeptView (browser-run; askOnMount on; keptKey the list's keptKey, a colon and the parent id; the list's look, columns and actions) just above the list, so the kept rows paint on the browser's first frame, before the server's reply (G-CROSS-1093)."
-        @tier "presentation"
-      keptKey : string = ""
-        @label "Kept copy key"
-        @description "The key the list's kept copy is stored under, unique per list in the app; AnswerCache adds the viewer's id."
-        @tier "presentation"
       itemClickEvent : event = VIEW
         @label "Which event does clicking a row fire?"
         @description "Row-click channel. Retarget when two browse lists coexist in one orbital and their VIEW payloads differ, so each gets its own typed channel."
         @synonyms "row click event, item click, open event, select event"
         @tier "presentation"
-      scopeField : (field @entity)?
-        @label "Only show records owned by the signed-in user?"
-        @description "Name the field on this entity that holds the viewer's id (e.g. memberId, patientId, assignee). When set, the list loads ONLY rows whose that field equals @user.id — the 'my bookings' / 'my appointments' shape. Left blank the list loads every row, which is the default. Declared, never inferred: guessing the column from its name would silently scope the wrong one."
-        @synonyms "owner field, my records, only mine, only my own, scope to user, per-user list, mine only, owned by me"
-        @tier "policy"
       viewerRole : string = ""
         @label "Viewer's role"
         @description "The signed-in viewer's role that each row action's `roles` is checked against. Bind it explicitly at the call site (e.g. `viewerRole: @user.role`) in an app whose identity carries a role; left empty, only actions with no `roles` show."
-        @tier "policy"
-      initialFilterField : (field @entity)?
-        @label "Which field does the first load filter on?"
-        @description "Name the field the INITIAL load filters on, paired with initialFilterValue. This is the detail half of a list-detail pair: a thread that must wait for a conversation to be picked sets the field to its parent key and leaves the value blank, so the first load matches nothing and the empty state shows instead of every record in the table. REFETCH_FILTER then supplies the real selection. Left blank the first load is unfiltered, which is the default."
-        @synonyms "initial filter, first load filter, wait for selection, detail pane filter, requires selection, start empty"
-        @tier "policy"
-      initialFilterValue : string = ""
-        @label "What value does the first load filter for?"
-        @description "The value initialFilterField must equal on the first load. Blank is meaningful: it matches only records whose field is itself blank, which for a detail pane is normally none — that is how a thread stays empty until its parent is selected."
-        @synonyms "initial filter value, first load value, default selection"
-        @tier "policy"
-      matchField : (field @entity)?
-        @label "Which field must every row match?"
-        @description "Name the field a fixed equality filter applies to, paired with matchValue. Unlike initialFilterField, the match is applied on every fetch (first load, search, filter, paging), exactly like parentField, so a list of one kind of record stays that kind. Left blank no extra filter applies, which is the default."
-        @synonyms "fixed filter, always filter, persistent filter, only rows where, equals on every fetch, kind filter"
-        @tier "policy"
-      matchValue : string = ""
-        @label "What value must the match field equal?"
-        @description "The value matchField must equal on every fetch. Ignored while matchField is blank."
-        @synonyms "fixed filter value, persistent filter value"
-        @tier "policy"
-      excludeMatchField : (field @entity)?
-        @label "Which field leaves rows out when it holds a given value?"
-        @description "Name the field a fixed inequality filter applies to, paired with excludeMatchValue: every fetch (first load, search, filter, paging) leaves out the rows whose that field equals the value, so a list shown beside a list of that one kind does not repeat it. Left blank no row is left out, which is the default."
-        @synonyms "leave out kind, hide kind, not equal filter, except rows where, skip kind"
-        @tier "policy"
-      excludeMatchValue : string = ""
-        @label "What value leaves a row out?"
-        @description "The value excludeMatchField must not equal. Ignored while excludeMatchField is blank."
-        @synonyms "left out value, hidden kind"
-        @tier "policy"
-      excludeOwnField : (field @entity)?
-        @label "Leave out records the signed-in user raised?"
-        @description "Name the field on this entity that holds the viewer's id (e.g. requestedBy). When set, every fetch (first load, search, filter, paging) leaves out the rows whose that field equals @user.id: the 'never see my own request in the queue I decide' shape, the opposite of scopeField. Left blank no row is left out, which is the default."
-        @synonyms "exclude mine, not my own, hide own records, requester cannot decide, skip own requests"
-        @tier "policy"
-      whenUnscoped : "parentless" | "everything" | "nothing" = parentless
-        @label "What does a parent-scoped list show before a parent is picked?"
-        @description "Applies only with parentField. parentless (default) = the rows whose parent field is blank; everything = every row until INIT's id or SET_SCOPE narrows it; nothing = no rows, so a detail page never shows other parents' rows while it loads."
-        @synonyms "unscoped, before selection, default scope"
         @tier "policy"
       sortBy : string = ""
         @label "Sort rows by (list look)"
@@ -698,32 +806,10 @@ orbital BrowseItemOrbital {
         @label "List look body"
         @description "Render-ui SExpr rendered after rows load when browseLook = list: a plain data-list of the loaded rows, or one quiet line when whenEmpty = line and there are none."
         @tier "internal"
-      parentField : (field @entity)?
-        @label "Which field ties these rows to the page's record?"
-        @description "For a related list on a detail page (a project's tasks, a client's invoices): name the field that holds the parent record's id. The list then loads, searches, filters and pages only rows whose that field equals the page's :id. Left blank the list is not scoped, which is the default. A scoped view refreshes through REFETCH_PAGE, which keeps the page's id; re-sending INIT would re-scope it to whatever id that payload carries."
-        @synonyms "parent field, related list, child records, belongs to, scope to page record, detail tab list"
-        @tier "policy"
       selectable : boolean = false
         @label "Show row selection checkboxes?"
         @description "Adds a checkbox column with select-all to the dense table. Enable only when the surface offers bulk actions — checkboxes with nothing to act on are a dead affordance."
         @synonyms "row checkboxes, multi-select, bulk select, selection column"
-        @tier "presentation"
-      searchField : (field @entity string)? = name
-        @label "Which column does the search box match against?"
-        @description "Name the field on this entity the search box's str/includes filter matches against, ignoring case. Declared, never inferred: an entity with no `name` column must set this to a real field (e.g. title, content) or the search box can never match a row. `null` when the entity has no text column: the search box then matches only through searchRelation."
-        @synonyms "search column, search on field, match field, search key"
-        @tier "policy"
-      relatedEntity : entity = BrowseItem
-        @label "Related entity"
-        @description "The entity a relation search matches through: the target of searchRelation."
-        @tier "presentation"
-      searchRelation : (field @entity (@entity @config.relatedEntity))?
-        @label "Search through relation"
-        @description "A relation field of the searched entity. When set, the search box matches the row's own searchField or the related rows' relatedSearchField, ignoring case, and the results are the rows that match either; unset, searchField on the row itself is matched."
-        @tier "presentation"
-      relatedSearchField : (field (@entity @config.relatedEntity) string)?
-        @label "Related search field"
-        @description "Field of the related entity matched against the query when searchRelation is set."
         @tier "presentation"
       bodySearch : boolean = true
         @label "Show the list's own search box?"
@@ -1235,10 +1321,233 @@ orbital BrowseItemOrbital {
         @label "Master-detail look body (record open)"
         @description "Render-ui SExpr rendered by the VIEW transition when browseLook = master-detail: the same split view with the clicked record's detail panel on the right, fed by the VIEW payload row and detailFields."
         @tier "internal"
-      maxRows : number = 500
-        @label "Most rows per load"
-        @description "Most rows one load reads."
-        @tier "policy"
+    }
+  }
+
+  trait BrowseItemRasm -> BrowseItemRasmView [client] {
+    @description "The Rasm view of std-browse, run in the browser beside the kit atoms it drives (the list's rows come from `rowEntity`, BrowseItemModel's entity): it drives, by id, a std-rasm-list of the loaded rows (title, subtitle, mark and trailing text from the configured fields), a std-rasm-state block (loading while the list opens, empty, the load error), a std-rasm-pressable pager (previous and next, disabled at the ends) and a std-rasm-text page counter from the scene BrowseItemModel announces; while the list opens with a kept copy it shows the kept rows read under the scene's key. It hands the list's row and trailing presses back as ROW_PRESSED and ROW_ACTION_PRESSED { id }, the pager as REFETCH_PAGE_PRESSED and a std-rasm-textfield search as REFETCH_QUERY_PRESSED. The composing Rasm page routes the kit atoms' events to BROWSE_ROW_PICKED, BROWSE_ROW_TRAIL, BROWSE_PREV, BROWSE_NEXT and BROWSE_SEARCH_CHANGED. It paints nothing itself."
+    initial: waiting
+
+    state waiting {
+      INIT -> waiting
+      BROWSE_SCENE -> waiting when (and (= ?phase "opening") ?kept)
+        (set @entity.browseKeptKey ?keptKey)
+        (emit RASM_STATE_SET { id: @config.stateId, kind: "loading" })
+      BROWSE_SCENE -> waiting when (and (= ?phase "opening") (not ?kept))
+        (set @entity.browseKeptKey "")
+        (emit RASM_STATE_SET { id: @config.stateId, kind: "loading" })
+      BROWSE_SCENE -> waiting when (= ?phase "reopening")
+        (set @entity.browseKeptKey (if ?kept ?keptKey ""))
+      BROWSE_SCENE -> shown when (= ?phase "loaded")
+        (set @entity.browseKeptKey "")
+        (set @entity.browsePage ?page)
+        (set @entity.browsePageCount (math/max 1 ?pageCount))
+        (emit RASM_LIST_ROWS { id: @config.listId, rows: (array/map ?data (fn r { id: @r.id, title: (default (as (object/get @r @config.titleField "") string) ""), subtitle: (if (= @config.subtitleField null) "" (default (as (object/get @r @config.subtitleField "") string) "")), mark: (if (= @config.markField null) "" (default (as (object/get @r @config.markField "") string) "")), trailing: (if (= @config.trailField null) "" (default (as (object/get @r @config.trailField "") string) "")), selected: false })) })
+        (emit RASM_STATE_SET { id: @config.stateId, kind: (if (= (array/len ?data) 0) "empty" "hidden"), titleKey: @config.emptyKey })
+        (emit RASM_PRESS_SET { id: @config.prevId, disabled: (<= ?page 1) })
+        (emit RASM_PRESS_SET { id: @config.nextId, disabled: (>= ?page (math/max 1 ?pageCount)) })
+        (emit RASM_TEXT_SET { id: @config.pagerId, text: (str/concat ?page " / " (math/max 1 ?pageCount)) })
+      BROWSE_SCENE -> waiting when (= ?phase "failed")
+        (set @entity.browseKeptKey "")
+        (emit RASM_LIST_ROWS { id: @config.listId, rows: [] })
+        (emit RASM_STATE_SET { id: @config.stateId, kind: "error", titleKey: @config.failedKey, body: (default ?error "") })
+      BROWSE_SCENE -> waiting when (= ?phase "reshown")
+      BROWSE_KEPT -> waiting when (and (!= @entity.browseKeptKey "") (= ?key @entity.browseKeptKey))
+        (emit RASM_LIST_ROWS { id: @config.listId, rows: (array/map ?rows (fn r { id: @r.id, title: (default (as (object/get @r @config.titleField "") string) ""), subtitle: (if (= @config.subtitleField null) "" (default (as (object/get @r @config.subtitleField "") string) "")), mark: (if (= @config.markField null) "" (default (as (object/get @r @config.markField "") string) "")), trailing: (if (= @config.trailField null) "" (default (as (object/get @r @config.trailField "") string) "")), selected: false })) })
+        (emit RASM_STATE_SET { id: @config.stateId, kind: "hidden" })
+      BROWSE_KEPT -> waiting when (not (and (!= @entity.browseKeptKey "") (= ?key @entity.browseKeptKey)))
+      BROWSE_ROW_PICKED -> waiting
+        (emit ROW_PRESSED { id: ?id })
+      BROWSE_ROW_TRAIL -> waiting
+        (emit ROW_ACTION_PRESSED { id: ?id })
+      BROWSE_SEARCH_CHANGED -> waiting
+        (emit REFETCH_QUERY_PRESSED { searchTerm: ?value })
+    }
+
+    state shown {
+      INIT -> shown
+      BROWSE_SCENE -> waiting when (and (= ?phase "opening") ?kept)
+        (set @entity.browseKeptKey ?keptKey)
+        (emit RASM_STATE_SET { id: @config.stateId, kind: "loading" })
+      BROWSE_SCENE -> waiting when (and (= ?phase "opening") (not ?kept))
+        (set @entity.browseKeptKey "")
+        (emit RASM_STATE_SET { id: @config.stateId, kind: "loading" })
+      BROWSE_SCENE -> waiting when (and (= ?phase "reopening") ?kept)
+        (set @entity.browseKeptKey ?keptKey)
+      BROWSE_SCENE -> shown when (and (= ?phase "reopening") (not ?kept))
+      BROWSE_SCENE -> shown when (= ?phase "loaded")
+        (set @entity.browsePage ?page)
+        (set @entity.browsePageCount (math/max 1 ?pageCount))
+        (emit RASM_LIST_ROWS { id: @config.listId, rows: (array/map ?data (fn r { id: @r.id, title: (default (as (object/get @r @config.titleField "") string) ""), subtitle: (if (= @config.subtitleField null) "" (default (as (object/get @r @config.subtitleField "") string) "")), mark: (if (= @config.markField null) "" (default (as (object/get @r @config.markField "") string) "")), trailing: (if (= @config.trailField null) "" (default (as (object/get @r @config.trailField "") string) "")), selected: false })) })
+        (emit RASM_STATE_SET { id: @config.stateId, kind: (if (= (array/len ?data) 0) "empty" "hidden"), titleKey: @config.emptyKey })
+        (emit RASM_PRESS_SET { id: @config.prevId, disabled: (<= ?page 1) })
+        (emit RASM_PRESS_SET { id: @config.nextId, disabled: (>= ?page (math/max 1 ?pageCount)) })
+        (emit RASM_TEXT_SET { id: @config.pagerId, text: (str/concat ?page " / " (math/max 1 ?pageCount)) })
+      BROWSE_SCENE -> shown when (= ?phase "failed")
+        (emit RASM_STATE_SET { id: @config.stateId, kind: "error", titleKey: @config.failedKey, body: (default ?error "") })
+      BROWSE_SCENE -> shown when (= ?phase "reshown")
+      BROWSE_KEPT -> shown
+      BROWSE_ROW_PICKED -> shown
+        (emit ROW_PRESSED { id: ?id })
+      BROWSE_ROW_TRAIL -> shown
+        (emit ROW_ACTION_PRESSED { id: ?id })
+      BROWSE_PREV -> shown when (> @entity.browsePage 1)
+        (emit REFETCH_PAGE_PRESSED { page: (- @entity.browsePage 1) })
+      BROWSE_PREV -> shown when (<= @entity.browsePage 1)
+      BROWSE_NEXT -> shown when (< @entity.browsePage @entity.browsePageCount)
+        (emit REFETCH_PAGE_PRESSED { page: (+ @entity.browsePage 1) })
+      BROWSE_NEXT -> shown when (>= @entity.browsePage @entity.browsePageCount)
+      BROWSE_SEARCH_CHANGED -> shown
+        (emit REFETCH_QUERY_PRESSED { searchTerm: ?value })
+    }
+
+    emits {
+      RASM_LIST_ROWS -> external {
+        id : string!
+        rows : [RasmListRow]!
+      }
+        @description "The rows of the list: the loaded page, or the kept rows while the list opens; none after a failed first load."
+        @tier "presentation"
+      RASM_STATE_SET -> external {
+        id : string!
+        kind : "loading" | "empty" | "error" | "notice" | "hidden"
+        body : string
+        titleKey : MessageKey
+      }
+        @description "The state block: loading while the list opens, empty (emptyKey) or hidden once loaded, error (failedKey, the error as its body) when the first load failed."
+        @tier "presentation"
+      RASM_PRESS_SET -> external {
+        id : string!
+        disabled : boolean
+      }
+        @description "Disables the previous and next buttons when there is no page that way."
+        @tier "presentation"
+      RASM_TEXT_SET -> external {
+        id : string!
+        text : string!
+      }
+        @description "The page counter, as page / pages."
+        @tier "presentation"
+      ROW_PRESSED -> external {
+        id : string!
+      }
+        @description "The person pressed a row; the composing page opens it by id."
+        @tier "presentation"
+      ROW_ACTION_PRESSED -> external {
+        id : string!
+      }
+        @description "The person pressed a row's trailing action; the composing page acts on it by id."
+        @tier "presentation"
+      REFETCH_PAGE_PRESSED -> external {
+        page : number!
+      }
+        @description "The person asked for the previous or next page; BrowseItemModel fetches it."
+        @tier "presentation"
+      REFETCH_QUERY_PRESSED -> external {
+        searchTerm : string!
+      }
+        @description "The person changed the search field; BrowseItemModel searches."
+        @tier "presentation"
+    }
+
+    listens {
+      BrowseItemModel.BROWSE_SCENE -> BROWSE_SCENE
+      *.BrowseKeptRead -> BROWSE_KEPT
+      BROWSE_SCENE {
+        phase : "opening" | "reopening" | "loaded" | "failed" | "reshown"!
+        data : [@entity @config.rowEntity]!
+        totalCount : number!
+        page : number!
+        pageCount : number!
+        parentId : string!
+        kept : boolean!
+        keptKey : string!
+        error : string
+      }
+        @description "The scene to drive the kit atoms from."
+        @tier "presentation"
+      BROWSE_KEPT {
+        key : string
+        rows : [@entity @config.rowEntity]!
+      }
+        @description "Rows kept from a visit; shown while the list opens, and only when the key is this list's own."
+        @tier "internal"
+      BROWSE_ROW_PICKED {
+        index : number!
+        id : string!
+      }
+        @description "A row of the list was pressed; the composing Rasm page routes the std-rasm-list's action here."
+        @tier "presentation"
+      BROWSE_ROW_TRAIL {
+        index : number!
+        id : string!
+      }
+        @description "A row's trailing action was pressed; the composing Rasm page routes the std-rasm-list's trailAction here."
+        @tier "presentation"
+      BROWSE_PREV {
+      }
+        @description "The previous-page button was pressed; the composing Rasm page routes the std-rasm-pressable's action here."
+        @tier "presentation"
+      BROWSE_NEXT {
+      }
+        @description "The next-page button was pressed; the composing Rasm page routes the std-rasm-pressable's action here."
+        @tier "presentation"
+      BROWSE_SEARCH_CHANGED {
+        value : string!
+      }
+        @description "The search field changed; the composing Rasm page routes the std-rasm-textfield's changed event here."
+        @tier "presentation"
+    }
+
+    config {
+      listId : string = "browseList"
+        @label "List id"
+        @description "The id of the std-rasm-list that paints the rows."
+        @tier "presentation"
+      stateId : string = "browseState"
+        @label "State id"
+        @description "The id of the std-rasm-state block for loading, empty and error."
+        @tier "presentation"
+      prevId : string = "browsePrev"
+        @label "Previous id"
+        @description "The id of the previous-page std-rasm-pressable."
+        @tier "presentation"
+      nextId : string = "browseNext"
+        @label "Next id"
+        @description "The id of the next-page std-rasm-pressable."
+        @tier "presentation"
+      pagerId : string = "browsePager"
+        @label "Page counter id"
+        @description "The id of the std-rasm-text that paints the page counter."
+        @tier "presentation"
+      rowEntity : entity = BrowseItem
+        @label "Row entity"
+        @description "The entity of the rows BROWSE_SCENE carries: the entity BrowseItemModel is bound to. The row field knobs name its columns."
+        @tier "internal"
+      titleField : field (@entity @config.rowEntity) = name
+        @label "Row title field"
+        @description "The field each row shows as its title."
+        @tier "presentation"
+      subtitleField : (field (@entity @config.rowEntity))?
+        @label "Row subtitle field"
+        @description "The field each row shows under its title; unset shows none."
+        @tier "presentation"
+      markField : (field (@entity @config.rowEntity))?
+        @label "Row mark field"
+        @description "The field each row shows as its mark; unset shows none."
+        @tier "presentation"
+      trailField : (field (@entity @config.rowEntity))?
+        @label "Row trailing field"
+        @description "The field each row shows as its trailing text, pressed as ROW_ACTION_PRESSED; unset shows none."
+        @tier "presentation"
+      emptyKey : MessageKey = "emptyTitle"
+        @label "Empty title key"
+        @description "The catalog key the state block shows when the list has no rows."
+        @tier "presentation"
+      failedKey : MessageKey = "loadListFailed"
+        @label "Load failed key"
+        @description "The catalog key the state block shows when the first load failed."
+        @tier "presentation"
     }
   }
 
@@ -1250,5 +1559,5 @@ orbital BrowseItemOrbital {
   ;; consumer or wired via call-site emits override.
   trait BrowseItemKeptCache = Kept.traits.BrowseKeptCache {}
 
-  page "/browseitems" as BrowseItemPage -> BrowseItemBrowse, BrowseItemKeptCache
+  page "/browseitems" as BrowseItemPage -> BrowseItemModel, BrowseItemBrowse, BrowseItemRasm, BrowseItemKeptCache
 }

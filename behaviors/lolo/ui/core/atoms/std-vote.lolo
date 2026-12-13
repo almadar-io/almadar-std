@@ -1,6 +1,6 @@
 app std-vote [
-  version: "1.0.0",
-  description: "std-vote — forum-style up/down vote tally with single-vote-per-user constraint. Owns a Vote entity, rebindable so a host orbital can target its own entity in place of Vote. VOTE carries the targetId being voted on and persists it plus the new direction onto that row (toggling to none when re-clicking the active arrow), emitting VoteCasted -> external so sibling traits can react. SET_VOTE_TARGET rebinds the trait to a new targetId and refetches scoped to it, mirroring std-browse's REFETCH_FILTER."
+  version: "1.1.0",
+  description: "std-vote — forum-style up/down vote tally with single-vote-per-user constraint, split into a model and two views. Owns a Vote entity, rebindable so a host orbital can target its own entity in place of Vote. VoteCastModel holds the mechanism: VOTE carries the targetId being voted on and persists it plus the new direction onto that row (toggling to none when re-clicking the active arrow), emitting VoteCasted -> external so sibling traits can react; SET_VOTE_TARGET rebinds the trait to a new targetId and refetches scoped to it, mirroring std-browse's REFETCH_FILTER. It announces every change as VOTE_SCENE { scene }. VoteCast draws the scene as the web vote stack and VoteCastRasm drives Rasm kit controls by id (an up and a down pressable and a state block); both hand a press back as VOTE_PRESSED."
 ]
 orbital VoteOrbital {
     type VoteLoaded = Event { data : [Vote] } "Fired when the vote collection finishes loading"
@@ -23,7 +23,21 @@ orbital VoteOrbital {
     createdAt : string
   }
 
-  trait VoteCast -> @rebindable Vote {
+  type VoteSceneView = { phase : "ready" | "clearing" | "failed"!, direction : "up" | "down" | "none"!, targetId : string!, error : string! }
+
+  entity VoteView [runtime] {
+    id : string!
+    scene : VoteSceneView = { phase: "ready", direction: "none", targetId: "", error: "" }
+  }
+
+  entity VoteRasmView [runtime] {
+    id : string!
+    scene : VoteSceneView = { phase: "ready", direction: "none", targetId: "", error: "" }
+    loading : boolean @description "True until the model announces its first scene, and again after INIT." = true
+  }
+
+  trait VoteCastModel -> @rebindable Vote {
+    @description "The vote mechanism with no drawing: it reads the vote row, persists each VOTE (toggling to none on a repeat press), rebinds on SET_VOTE_TARGET, and announces every change as VOTE_SCENE, which any view (web, Rasm) draws."
     initial: loading
 
     state loading {
@@ -32,22 +46,10 @@ orbital VoteOrbital {
           emit: { failure: VoteLoadFailed, success: VoteLoaded }
           limit: @config.maxRows
         })
-        (render-ui main { type: skeleton, variant: card })
       VoteLoaded -> idle
-        (render-ui main {
-          count: 0
-          label: Vote
-          onVote: VOTE
-          type: vote-stack
-          userVote: @entity.direction
-          variant: vertical
-        })
+        (emit VOTE_SCENE { scene: { phase: "ready", direction: @entity.direction, targetId: @entity.targetId, error: "" } })
       VoteLoadFailed -> idle
-        (render-ui main {
-          message: ?error
-          type: alert
-          variant: error
-        })
+        (emit VOTE_SCENE { scene: { phase: "failed", direction: @entity.direction, targetId: @entity.targetId, error: ?error } })
     }
 
     state idle {
@@ -56,7 +58,6 @@ orbital VoteOrbital {
           emit: { failure: VoteLoadFailed, success: VoteLoaded }
           limit: @config.maxRows
         })
-        (render-ui main { type: skeleton, variant: card })
       VOTE -> voting when (and (validate/required ?next) (not (= ?next @entity.direction)))
         (set @entity.direction ?next)
         (set @entity.targetId ?targetId)
@@ -69,19 +70,7 @@ orbital VoteOrbital {
         (persist update Vote (object/set ?data targetId ?targetId) {
           emit: { failure: VoteCastFailed, success: VoteCasted }
         })
-        (render-ui main {
-          align: center
-          children: [{ type: spinner }, {
-            color: muted
-            content: "Clearing your vote…"
-            type: typography
-            variant: caption
-          }]
-          className: py-12
-          direction: vertical
-          gap: md
-          type: stack
-        })
+        (emit VOTE_SCENE { scene: { phase: "clearing", direction: @entity.direction, targetId: @entity.targetId, error: "" } })
       ;; Rebinds the trait to a new target and refetches scoped to it, no
       ;; skeleton repaint — same rationale as std-browse's REFETCH_FILTER:
       ;; a populated body shouldn't flicker to a spinner mid-refetch.
@@ -93,20 +82,9 @@ orbital VoteOrbital {
           limit: @config.maxRows
         })
       VoteLoaded -> idle
-        (render-ui main {
-          count: 0
-          label: Vote
-          onVote: VOTE
-          type: vote-stack
-          userVote: @entity.direction
-          variant: vertical
-        })
+        (emit VOTE_SCENE { scene: { phase: "ready", direction: @entity.direction, targetId: @entity.targetId, error: "" } })
       VoteLoadFailed -> idle
-        (render-ui main {
-          message: ?error
-          type: alert
-          variant: error
-        })
+        (emit VOTE_SCENE { scene: { phase: "failed", direction: @entity.direction, targetId: @entity.targetId, error: ?error } })
     }
 
     state voting {
@@ -115,22 +93,10 @@ orbital VoteOrbital {
           emit: { failure: VoteLoadFailed, success: VoteLoaded }
           limit: @config.maxRows
         })
-        (render-ui main { type: skeleton, variant: card })
       VoteCasted -> idle
-        (render-ui main {
-          count: 0
-          label: Vote
-          onVote: VOTE
-          type: vote-stack
-          userVote: @entity.direction
-          variant: vertical
-        })
+        (emit VOTE_SCENE { scene: { phase: "ready", direction: @entity.direction, targetId: @entity.targetId, error: "" } })
       VoteCastFailed -> error
-        (render-ui main {
-          message: ?error
-          type: alert
-          variant: error
-        })
+        (emit VOTE_SCENE { scene: { phase: "failed", direction: @entity.direction, targetId: @entity.targetId, error: ?error } })
     }
 
     state error {
@@ -139,18 +105,9 @@ orbital VoteOrbital {
           emit: { failure: VoteLoadFailed, success: VoteLoaded }
           limit: @config.maxRows
         })
-        (render-ui main { type: skeleton, variant: card })
     }
 
     emits {
-      VOTE {
-        targetId : string!
-        next : "up" | "down" | "none"
-        data : @entity!
-      }
-        @description "Signals a vote has been successfully recorded."
-        @synonyms "voted, submitted, confirmed"
-        @tier "domain"
       VoteLoaded {
         data : [Vote]
       }
@@ -175,9 +132,16 @@ orbital VoteOrbital {
         @description "Indicates a vote submission failed, likely due to a constraint."
         @synonyms "failed, rejected, error"
         @tier "presentation"
+      VOTE_SCENE -> external {
+        scene : VoteSceneView!
+      }
+        @description "The vote changed: ready with the current direction and row, clearing while a vote is removed, or failed with the error, for a view to draw."
+        @tier "presentation"
     }
 
     listens {
+      VoteCast.VOTE_PRESSED -> VOTE
+      VoteCastRasm.VOTE_ASKED -> VOTE with { targetId: ?targetId, next: ?next, data: @entity }
       VOTE {
         targetId : string!
         next : "up" | "down" | "none"
@@ -189,7 +153,7 @@ orbital VoteOrbital {
       SET_VOTE_TARGET {
         targetId : string!
       }
-        @description "Rebinds the trait to a new target and refetches the vote row scoped to it."
+        @description "Rebinds the trait to a new targetId and refetches the vote row scoped to it."
         @synonyms "retarget, rebind target, scope to item, set target, change target"
         @tier "domain"
       VoteLoaded {
@@ -227,5 +191,198 @@ orbital VoteOrbital {
     }
   }
 
-  page "/votes/cast" as VoteCastPage -> VoteCast
+  trait VoteCast -> VoteView [client] {
+    @description "The web view of std-vote: draws the scene VoteCastModel announces as the vote stack (a skeleton before the first scene, a spinner while a vote clears, an alert when it failed) and hands each press back as VOTE_PRESSED."
+    initial: ready
+
+    state ready {
+      INIT -> ready
+        (render-ui main { type: skeleton, variant: card })
+      VOTE_SCENE -> ready when (= ?scene.phase "ready")
+        (set @entity.scene ?scene)
+        (render-ui main {
+          count: 0
+          label: Vote
+          onVote: VOTE_CLICK
+          type: vote-stack
+          userVote: @entity.scene.direction
+          variant: vertical
+        })
+      VOTE_SCENE -> clearing when (= ?scene.phase "clearing")
+        (set @entity.scene ?scene)
+        (render-ui main {
+          align: center
+          children: [{ type: spinner }, {
+            color: muted
+            content: "Clearing your vote…"
+            type: typography
+            variant: caption
+          }]
+          className: py-12
+          direction: vertical
+          gap: md
+          type: stack
+        })
+      VOTE_SCENE -> ready when (= ?scene.phase "failed")
+        (set @entity.scene ?scene)
+        (render-ui main {
+          message: @entity.scene.error
+          type: alert
+          variant: error
+        })
+      VOTE_CLICK -> ready
+        (emit VOTE_PRESSED { targetId: ?targetId, next: ?next, data: ?data })
+    }
+
+    state clearing {
+      INIT -> ready
+        (render-ui main { type: skeleton, variant: card })
+      VOTE_SCENE -> ready when (= ?scene.phase "ready")
+        (set @entity.scene ?scene)
+        (render-ui main {
+          count: 0
+          label: Vote
+          onVote: VOTE_CLICK
+          type: vote-stack
+          userVote: @entity.scene.direction
+          variant: vertical
+        })
+      VOTE_SCENE -> ready when (= ?scene.phase "failed")
+        (set @entity.scene ?scene)
+        (render-ui main {
+          message: @entity.scene.error
+          type: alert
+          variant: error
+        })
+      VOTE_CLICK -> clearing
+        (emit VOTE_PRESSED { targetId: ?targetId, next: ?next, data: ?data })
+    }
+
+    listens {
+      VoteCastModel.VOTE_SCENE -> VOTE_SCENE
+      VOTE_SCENE {
+        scene : VoteSceneView!
+      }
+        @description "The vote to draw."
+        @tier "presentation"
+      VOTE_CLICK {
+        targetId : string!
+        next : "up" | "down" | "none"
+        data : Vote!
+      }
+        @description "An arrow of the vote stack was pressed."
+        @tier "presentation"
+    }
+
+    emits {
+      VOTE_PRESSED -> external {
+        targetId : string!
+        next : "up" | "down" | "none"
+        data : Vote!
+      }
+        @description "The person pressed a vote arrow; VoteCastModel answers VOTE."
+        @tier "presentation"
+    }
+  }
+
+  trait VoteCastRasm -> VoteRasmView [client] {
+    @description "The Rasm view of std-vote: drives Rasm kit controls the composing page places, by their declared ids, from the scene VoteCastModel announces. A std-rasm-state block (stateId) shows loading until the first scene and while a vote clears, and the error when it failed; the up and down std-rasm-pressables (upId, downId) are marked selected for the current direction. RASM_VISIBLE (owner `id`) shows the arrows and hides the state block once a scene is ready. The pressables' actions, routed to UP_CLICK and DOWN_CLICK, are handed back as VOTE_ASKED for the scene's target; VoteCastModel votes with its own row."
+    initial: ready
+
+    state ready {
+      INIT -> ready
+        (set @entity.loading true)
+        (emit RASM_VISIBLE { owner: @config.id, shown: [@config.stateId], hidden: [@config.upId, @config.downId] })
+        (emit RASM_STATE_SET { id: @config.stateId, kind: "loading" })
+      VOTE_SCENE -> ready when (= ?scene.phase "ready")
+        (set @entity.scene ?scene)
+        (set @entity.loading false)
+        (emit RASM_VISIBLE { owner: @config.id, shown: [@config.upId, @config.downId], hidden: [@config.stateId] })
+        (emit RASM_STATE_SET { id: @config.stateId, kind: "hidden" })
+        (emit RASM_PRESS_SET { id: @config.upId, selected: (= ?scene.direction "up") })
+        (emit RASM_PRESS_SET { id: @config.downId, selected: (= ?scene.direction "down") })
+      VOTE_SCENE -> ready when (= ?scene.phase "clearing")
+        (set @entity.scene ?scene)
+        (set @entity.loading false)
+        (emit RASM_VISIBLE { owner: @config.id, shown: [@config.stateId, @config.upId, @config.downId], hidden: [] })
+        (emit RASM_STATE_SET { id: @config.stateId, kind: "loading" })
+        (emit RASM_PRESS_SET { id: @config.upId, selected: (= ?scene.direction "up") })
+        (emit RASM_PRESS_SET { id: @config.downId, selected: (= ?scene.direction "down") })
+      VOTE_SCENE -> ready when (= ?scene.phase "failed")
+        (set @entity.scene ?scene)
+        (set @entity.loading false)
+        (emit RASM_VISIBLE { owner: @config.id, shown: [@config.stateId, @config.upId, @config.downId], hidden: [] })
+        (emit RASM_STATE_SET { id: @config.stateId, kind: "error" })
+        (emit RASM_PRESS_SET { id: @config.upId, selected: (= ?scene.direction "up") })
+        (emit RASM_PRESS_SET { id: @config.downId, selected: (= ?scene.direction "down") })
+      UP_CLICK -> ready when (and (not @entity.loading) (= @entity.scene.phase "ready"))
+        (emit VOTE_ASKED { targetId: @entity.scene.targetId, next: "up" })
+      DOWN_CLICK -> ready when (and (not @entity.loading) (= @entity.scene.phase "ready"))
+        (emit VOTE_ASKED { targetId: @entity.scene.targetId, next: "down" })
+    }
+
+    listens {
+      VoteCastModel.VOTE_SCENE -> VOTE_SCENE
+      VOTE_SCENE {
+        scene : VoteSceneView!
+      }
+        @description "The vote to show on the Rasm controls."
+        @tier "presentation"
+      UP_CLICK { }
+        @description "The up pressable was pressed."
+        @tier "presentation"
+      DOWN_CLICK { }
+        @description "The down pressable was pressed."
+        @tier "presentation"
+    }
+
+    emits {
+      RASM_VISIBLE -> external {
+        owner : string!
+        shown : [string]!
+        hidden : [string]!
+      }
+        @description "Show the arrows once a scene is ready and the state block otherwise."
+        @tier "presentation"
+      RASM_STATE_SET -> external {
+        id : string!
+        kind : "loading" | "empty" | "error" | "notice" | "hidden"
+      }
+        @description "Loading until the first scene and while a vote clears, error when it failed, hidden when ready."
+        @tier "presentation"
+      RASM_PRESS_SET -> external {
+        id : string!
+        selected : boolean
+      }
+        @description "Marks the arrow of the current direction as selected."
+        @tier "presentation"
+      VOTE_ASKED -> external {
+        targetId : string!
+        next : "up" | "down" | "none"
+      }
+        @description "The person pressed an arrow; VoteCastModel votes with its own row."
+        @tier "presentation"
+    }
+
+    config {
+      id : string = "vote"
+        @label "Id"
+        @description "The owner id of the RASM_VISIBLE calls that show and hide the vote controls."
+        @tier "presentation"
+      upId : string = "vote:up"
+        @label "Up button id"
+        @description "The std-rasm-pressable for the up arrow; route its action to UP_CLICK."
+        @tier "presentation"
+      downId : string = "vote:down"
+        @label "Down button id"
+        @description "The std-rasm-pressable for the down arrow; route its action to DOWN_CLICK."
+        @tier "presentation"
+      stateId : string = "vote:state"
+        @label "State block id"
+        @description "The std-rasm-state block shown while the vote loads or clears and when it failed."
+        @tier "presentation"
+    }
+  }
+
+  page "/votes/cast" as VoteCastPage -> VoteCastModel, VoteCast, VoteCastRasm
 }

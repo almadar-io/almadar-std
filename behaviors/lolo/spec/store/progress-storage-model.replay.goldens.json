@@ -1,0 +1,36 @@
+{
+ "atom": "store/atoms/std-progress-storage.lolo",
+ "trait": "ProgressStorageModel",
+ "cases": [
+  {
+   "id": "upload asks storage to store with the configured bucket",
+   "config": { "bucket": "progress-b", "acl": "private", "maxSize": 102400 },
+   "entity": { "id": "p" },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "UPLOAD",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "state": "ready",
+      "emits": [{ "event": "STORAGE_UPLOAD", "payload": { "bucket": "progress-b", "acl": "private", "maxSize": 102400 } }]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: a stored answer only notifies and emits no upload",
+   "config": { "bucket": "progress-b" },
+   "entity": { "id": "p" },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "PROGRESS_STORED",
+     "payload": { "key": "k" },
+     "expect": { "fired": true, "state": "ready", "neverEmits": ["STORAGE_UPLOAD"] }
+    }
+   ]
+  }
+ ]
+}

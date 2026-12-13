@@ -1,0 +1,364 @@
+{
+  "atom": "../ui/core/atoms/std-browse.lolo",
+  "trait": "BrowseItemBrowse",
+  "note": "The web view of std-browse: it paints each BROWSE_SCENE phase and hands presses back as *_PRESSED.",
+  "cases": [
+    {
+      "id": "a-page-change-is-handed-to-the-model-as-refetch-page-pressed",
+      "steps": [
+        {
+          "trait": "BrowseItemBrowse",
+          "from": "shown",
+          "entity": {
+            "id": "b",
+            "name": "n",
+            "browsePage": 1,
+            "browseTotalCount": 0
+          },
+          "event": "REFETCH_PAGE",
+          "payload": {
+            "page": 2
+          },
+          "expect": {
+            "fired": true,
+            "exactEmits": [
+              {
+                "event": "REFETCH_PAGE_PRESSED",
+                "payload": {
+                  "page": 2
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-search-is-handed-to-the-model-as-refetch-query-pressed",
+      "steps": [
+        {
+          "trait": "BrowseItemBrowse",
+          "from": "shown",
+          "entity": {
+            "id": "b",
+            "name": "n",
+            "browsePage": 1,
+            "browseTotalCount": 0
+          },
+          "event": "REFETCH_QUERY",
+          "payload": {
+            "searchTerm": "wk"
+          },
+          "expect": {
+            "fired": true,
+            "exactEmits": [
+              {
+                "event": "REFETCH_QUERY_PRESSED",
+                "payload": {
+                  "searchTerm": "wk"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-filter-is-handed-to-the-model-as-refetch-filter-pressed",
+      "steps": [
+        {
+          "trait": "BrowseItemBrowse",
+          "from": "shown",
+          "entity": {
+            "id": "b",
+            "name": "n",
+            "browsePage": 1,
+            "browseTotalCount": 0
+          },
+          "event": "REFETCH_FILTER",
+          "payload": {
+            "entity": "BrowseItem",
+            "field": "status",
+            "value": "open"
+          },
+          "expect": {
+            "fired": true,
+            "emits": [
+              {
+                "event": "REFETCH_FILTER_PRESSED",
+                "payload": {
+                  "field": "status",
+                  "value": "open"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "master-detail-close-asks-the-model-to-reshow-the-list",
+      "config": {
+        "browseLook": "master-detail"
+      },
+      "steps": [
+        {
+          "trait": "BrowseItemBrowse",
+          "from": "shown",
+          "entity": {
+            "id": "b",
+            "name": "n",
+            "browsePage": 1,
+            "browseTotalCount": 0
+          },
+          "event": "CLOSE",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "exactEmits": [
+              {
+                "event": "BROWSE_RESHOW_PRESSED",
+                "payload": {}
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-close-outside-master-detail-does-nothing",
+      "steps": [
+        {
+          "trait": "BrowseItemBrowse",
+          "from": "shown",
+          "entity": {
+            "id": "b",
+            "name": "n",
+            "browsePage": 1,
+            "browseTotalCount": 0
+          },
+          "event": "CLOSE",
+          "payload": {},
+          "expect": {
+            "fired": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "opening-with-a-kept-copy-paints-the-kept-view",
+      "steps": [
+        {
+          "trait": "BrowseItemBrowse",
+          "from": "shown",
+          "entity": {
+            "id": "b",
+            "name": "n",
+            "browsePage": 1,
+            "browseTotalCount": 0
+          },
+          "event": "BROWSE_SCENE",
+          "payload": {
+            "phase": "opening",
+            "data": [],
+            "totalCount": 0,
+            "page": 1,
+            "pageCount": 0,
+            "parentId": "",
+            "kept": true,
+            "keptKey": "approvals-queue:",
+            "error": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "shown",
+            "effects": [
+              {
+                "type": "if",
+                "status": "executed",
+                "nested": [
+                  {
+                    "type": "render-ui",
+                    "arg0": "main",
+                    "arg1": "@trait.BrowseItemBrowseInlineBrowseKeptView1"
+                  }
+                ]
+              }
+            ],
+            "neverEmits": [
+              "REFETCH_PAGE_PRESSED"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-opening-without-a-kept-copy-paints-the-skeleton",
+      "steps": [
+        {
+          "trait": "BrowseItemBrowse",
+          "from": "shown",
+          "entity": {
+            "id": "b",
+            "name": "n",
+            "browsePage": 1,
+            "browseTotalCount": 0
+          },
+          "event": "BROWSE_SCENE",
+          "payload": {
+            "phase": "opening",
+            "data": [],
+            "totalCount": 0,
+            "page": 1,
+            "pageCount": 0,
+            "parentId": "",
+            "kept": false,
+            "keptKey": "",
+            "error": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "shown",
+            "effects": [
+              {
+                "type": "if",
+                "status": "executed",
+                "nested": [
+                  {
+                    "type": "if"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-reopening-without-a-kept-copy-keeps-the-list-on-screen",
+      "steps": [
+        {
+          "trait": "BrowseItemBrowse",
+          "from": "shown",
+          "entity": {
+            "id": "b",
+            "name": "n",
+            "browsePage": 1,
+            "browseTotalCount": 0
+          },
+          "event": "BROWSE_SCENE",
+          "payload": {
+            "phase": "reopening",
+            "data": [],
+            "totalCount": 0,
+            "page": 1,
+            "pageCount": 0,
+            "parentId": "",
+            "kept": false,
+            "keptKey": "",
+            "error": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "shown",
+            "effects": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-failed-scene-paints-the-error",
+      "steps": [
+        {
+          "trait": "BrowseItemBrowse",
+          "from": "shown",
+          "entity": {
+            "id": "b",
+            "name": "n",
+            "browsePage": 1,
+            "browseTotalCount": 0
+          },
+          "event": "BROWSE_SCENE",
+          "payload": {
+            "phase": "failed",
+            "data": [],
+            "totalCount": 0,
+            "page": 1,
+            "pageCount": 0,
+            "parentId": "",
+            "kept": false,
+            "keptKey": "",
+            "error": "boom"
+          },
+          "expect": {
+            "fired": true,
+            "state": "shown",
+            "rendered": [
+              {
+                "slot": "main",
+                "props": {
+                  "type": "alert",
+                  "message": "boom"
+                }
+              }
+            ]
+          },
+          "options": {
+            "render": true,
+            "renderProps": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "the-pager-reads-the-page-count-from-the-scene",
+      "steps": [
+        {
+          "trait": "BrowseItemBrowse",
+          "from": "shown",
+          "entity": {
+            "id": "b",
+            "name": "n",
+            "browsePage": 1,
+            "browseTotalCount": 0
+          },
+          "event": "BROWSE_SCENE",
+          "payload": {
+            "phase": "loaded",
+            "data": [
+              {
+                "id": "r0",
+                "name": "Row 0"
+              }
+            ],
+            "totalCount": 25,
+            "page": 1,
+            "pageCount": 3,
+            "parentId": "",
+            "kept": false,
+            "keptKey": "",
+            "error": ""
+          },
+          "expect": {
+            "fired": true,
+            "state": "shown",
+            "rendered": [
+              {
+                "slot": "main",
+                "props": {
+                  "children.1.type": "pagination",
+                  "children.1.totalPages": 3,
+                  "children.1.currentPage": 1
+                }
+              }
+            ]
+          },
+          "options": {
+            "render": true,
+            "renderProps": true
+          }
+        }
+      ]
+    }
+  ]
+}

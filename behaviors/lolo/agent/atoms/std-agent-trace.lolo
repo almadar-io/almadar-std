@@ -324,5 +324,93 @@ orbital AgentTraceOrbital {
     }
   }
 
-  page "/agent-trace" as AgentTracePage -> AgentRunBrowse, AgentTraceRecorder
+  trait AgentRunModel -> @rebindable AgentRun {
+    initial: browsing
+
+    state browsing {
+      INIT -> browsing
+        (set @entity.page 1)
+        (emit BROWSE_SCENE { phase: "opening", data: [], totalCount: 0, page: 1, pageCount: 1, parentId: "", kept: false, keptKey: "", error: "" })
+        (fetch AgentRun {
+          filter: (= (object/get @entity ownerId) @user.id)
+          emit: { failure: AgentRunsLoadFailed, success: AgentRunsLoaded }
+          limit: @config.pageSize
+          offset: 0
+          orderBy: "recordedAt:desc"
+        })
+      AgentRunsLoaded -> browsing
+        (emit BROWSE_SCENE { phase: "loaded", data: ?data, totalCount: ?totalCount, page: @entity.page, pageCount: (math/max 1 (math/ceil (/ ?totalCount @config.pageSize))), parentId: "", kept: false, keptKey: "", error: "" })
+      AgentRunsLoadFailed -> browsing
+        (emit BROWSE_SCENE { phase: "failed", data: [], totalCount: 0, page: @entity.page, pageCount: 1, parentId: "", kept: false, keptKey: "", error: (default ?error "") })
+      RUN_RECORDED -> browsing
+        (set @entity.page 1)
+        (emit BROWSE_SCENE { phase: "reopening", data: [], totalCount: 0, page: 1, pageCount: 1, parentId: "", kept: false, keptKey: "", error: "" })
+        (fetch AgentRun {
+          filter: (= (object/get @entity ownerId) @user.id)
+          emit: { failure: AgentRunsLoadFailed, success: AgentRunsLoaded }
+          limit: @config.pageSize
+          offset: 0
+          orderBy: "recordedAt:desc"
+        })
+      REFETCH_PAGE -> browsing
+        (set @entity.page ?page)
+        (fetch AgentRun {
+          filter: (= (object/get @entity ownerId) @user.id)
+          emit: { failure: AgentRunsLoadFailed, success: AgentRunsLoaded }
+          limit: @config.pageSize
+          offset: (* (- ?page 1) @config.pageSize)
+          orderBy: "recordedAt:desc"
+        })
+    }
+
+    emits {
+      BROWSE_SCENE -> external {
+        phase : "opening" | "reopening" | "loaded" | "failed" | "reshown"!
+        data : [AgentRun]!
+        totalCount : number!
+        page : number!
+        pageCount : number!
+        parentId : string!
+        kept : boolean!
+        keptKey : string!
+        error : string
+      }
+        @description "The run list changed, in std-browse's scene contract so a Rasm page draws it with BrowseItemRasm: opening (first load), reopening (a new run was recorded), loaded (this page of runs, newest first, with the total and the page count) or failed (with the error)."
+        @tier "presentation"
+      AgentRunsLoaded {
+        data : [AgentRun]!
+        totalCount : number!
+      }
+        @description "The run record finished loading."
+        @tier "internal"
+      AgentRunsLoadFailed {
+        error : string
+        code : string
+      }
+        @tier "internal"
+    }
+
+    listens {
+      AgentTraceRecorder.RUN_RECORDED -> RUN_RECORDED
+      REFETCH_PAGE {
+        page : number!
+      }
+        @description "Load another page of runs."
+        @synonyms "reload, refresh, paginate"
+        @tier "domain"
+      RUN_RECORDED
+        @description "A run was recorded; the list goes back to its first page. The importer routes its assistant's recorder here."
+        @tier "domain"
+    }
+
+    config {
+      pageSize : number = 25
+        @label "How many runs per page?"
+        @description "Runs fetched per page, newest first; the Rasm pager asks for the others through REFETCH_PAGE."
+        @synonyms "fetch limit, records per page, page limit"
+        @tier "presentation"
+    }
+  }
+
+  page "/agent-trace" as AgentTracePage -> AgentRunBrowse, AgentRunModel, AgentTraceRecorder
 }

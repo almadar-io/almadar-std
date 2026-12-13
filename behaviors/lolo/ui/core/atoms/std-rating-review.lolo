@@ -1,7 +1,7 @@
 app std-rating-review [
-  version: "2.1.1",
+  version: "2.2.0",
   locales: [en, ar, sl],
-  description: "std-rating-review — Airbnb / Amazon / Google Maps style review surface. Header with aggregate score + Write CTA, per-star distribution bars, working sort chips (recent / top rated / lowest), scrollable reviews list with author + stars + comment + helpful action. Topology = loading / viewing / composing / submitting / submitted / error."
+  description: "std-rating-review — Airbnb / Amazon / Google Maps style review surface, split into models and views. RatingReviewBoardModel holds the review board (loading / viewing / composing / submitting / submitted / error, the three sorts, helpful votes, the fetch and the persist) and announces every change as REVIEW_SCENE { scene }; RatingReviewBoard draws the scene as the web page (header with aggregate score + Write CTA, per-star distribution bars, sort tabs, the reviews list, the compose form) and RatingReviewRasm drives the Rasm kit atoms (the review rows, the average and the count, the state block, the sort and submit buttons) from the same scene. RatingReviewSubmitModel and RatingReviewSubmit are the same split for the standalone compose form, announcing REVIEW_SUBMIT_SCENE. The views hand every press back as WRITE_REVIEW_PRESSED, RATE_DRAFT_PRESSED, SUBMIT_REVIEW_PRESSED, CANCEL_REVIEW_PRESSED, CHANGE_SORT_PRESSED, MARK_HELPFUL_PRESSED and RESTART_PRESSED."
 ]
 type ObjectSpec = { id : string, label : string, value : string }
 type SortOption = { id : string!, label : string!, icon : string }
@@ -10,6 +10,28 @@ orbital RatingReviewOrbital {
     type ReviewRow = { id : string!, rating : number, comment : string, authorName : string, avatarIcon : string, createdAt : string, helpful : number }
 
     type StarBar = { label : string!, percentage : number }
+
+    type RasmListRow = { id : string!, title : string!, subtitle : string, mark : string, trailing : string, selected : boolean }
+
+    type ReviewBoardScene = {
+      phase : "loading" | "viewing" | "composing" | "submitting" | "submitted" | "error" | "returning"!
+      reviews : [ReviewRow]!
+      totalReviews : number!
+      averageRating : number!
+      starDistribution : [StarBar]!
+      currentSort : "recent" | "highest" | "lowest"!
+      draftRating : number!
+      draftComment : string!
+      errorMessage : string!
+      errorKind : "none" | "load" | "save"!
+    }
+
+    type ReviewSubmitScene = {
+      phase : "composing" | "submitting" | "submitted" | "error"!
+      draftRating : number!
+      draftComment : string!
+      errorMessage : string!
+    }
 
     type ReviewsLoaded = Event { data : [ObjectSpec]! } "Fired when the reviews collection finishes loading"
 
@@ -44,7 +66,25 @@ orbital RatingReviewOrbital {
     helpful : number @description "How many readers marked the review helpful." @synonyms "helpful count, upvotes" = 0
   }
 
-  trait RatingReviewBoard -> ReviewView {
+  entity RatingReviewBoardWebView [runtime] {
+    id : string!
+    draftComment : string @description "The comment the compose form is editing." = ""
+    scene : ReviewBoardScene = { phase: "loading", reviews: [], totalReviews: 0, averageRating: 0, starDistribution: [], currentSort: "recent", draftRating: 0, draftComment: "", errorMessage: "", errorKind: "none" }
+  }
+
+  entity RatingReviewRasmView [runtime] {
+    id : string!
+    scene : ReviewBoardScene = { phase: "loading", reviews: [], totalReviews: 0, averageRating: 0, starDistribution: [], currentSort: "recent", draftRating: 0, draftComment: "", errorMessage: "", errorKind: "none" }
+  }
+
+  entity RatingReviewSubmitWebView [runtime] {
+    id : string!
+    draftComment : string @description "The comment the compose form is editing." = ""
+    scene : ReviewSubmitScene = { phase: "composing", draftRating: 0, draftComment: "", errorMessage: "" }
+  }
+
+  trait RatingReviewBoardModel -> ReviewView {
+    @description "The review board mechanism with no drawing: it loads the reviews, sorts them, counts helpful votes, runs the compose and submit loop, and announces every change as REVIEW_SCENE, which any view (web, Rasm) draws."
     initial: loading
 
     state loading {
@@ -53,12 +93,7 @@ orbital RatingReviewOrbital {
           emit: { failure: ReviewsLoadFailed, success: ReviewsLoaded }
           limit: @config.maxRows
         })
-        (render-ui main {
-          type: stack
-          direction: vertical
-          gap: lg
-          children: [{ type: skeleton, variant: header }, { type: skeleton, variant: card }, { type: skeleton, variant: list, rows: 6 }]
-        })
+        (emit REVIEW_SCENE { scene: { phase: "loading", reviews: @entity.reviews, totalReviews: @entity.totalReviews, averageRating: @entity.averageRating, starDistribution: @entity.starDistribution, currentSort: @entity.currentSort, draftRating: @entity.draftRating, draftComment: @entity.draftComment, errorMessage: @entity.errorMessage, errorKind: "none" } })
       ReviewsLoaded -> viewing
         (set @entity.reviewsSource (array/map ?data (fn row {
           authorName: (object/get @row authorName Guest)
@@ -76,213 +111,19 @@ orbital RatingReviewOrbital {
           label: (object/get @bar label "")
           percentage: (object/get @bar percentage 0)
         })))
-        (render-ui main {
-          children: [{
-            align: center
-            children: [{
-              children: [{
-                align: center
-                children: [{ name: star, size: lg, type: icon }, {
-                  content: Reviews
-                  type: typography
-                  variant: h3
-                }, {
-                  color: muted
-                  content: "·"
-                  type: typography
-                }, {
-                  content: @entity.averageRating
-                  type: typography
-                  variant: h3
-                }, {
-                  color: warning
-                  name: star
-                  type: icon
-                }, {
-                  color: muted
-                  content: "·"
-                  type: typography
-                }, {
-                  color: muted
-                  content: @entity.totalReviews
-                  type: typography
-                  variant: h4
-                }, {
-                  color: muted
-                  content: reviews
-                  type: typography
-                  variant: h4
-                }]
-                direction: horizontal
-                gap: sm
-                type: stack
-              }, {
-                color: muted
-                content: @config.subjectTitle
-                type: typography
-                variant: caption
-              }]
-              direction: vertical
-              gap: xs
-              type: stack
-            }, {
-              action: WRITE_REVIEW
-              icon: edit
-              label: @config.writeLabel
-              type: button
-              variant: primary
-            }]
-            direction: horizontal
-            gap: md
-            justify: between
-            type: stack
-          }, {
-            children: [{
-              children: [{
-                content: "Rating distribution"
-                type: typography
-                variant: h4
-              }, {
-                children: (array/map @entity.starDistribution (fn bar {
-                  align: center
-                  children: [{
-                    content: @bar.label
-                    type: typography
-                    variant: caption
-                  }, {
-                    max: 100
-                    type: progress-bar
-                    value: @bar.percentage
-                    variant: primary
-                  }, {
-                    color: muted
-                    content: @bar.percentage
-                    type: typography
-                    variant: caption
-                  }, {
-                    color: muted
-                    content: "%"
-                    type: typography
-                    variant: caption
-                  }]
-                  direction: horizontal
-                  gap: md
-                  type: stack
-                }))
-                direction: vertical
-                gap: sm
-                type: stack
-              }]
-              direction: vertical
-              gap: sm
-              type: stack
-            }]
-            look: @config.cardLook
-            type: card
-          }, {
-            activeTab: @entity.currentSort
-            tabChangeEvent: CHANGE_SORT
-            tabs: @config.sortOptions
-            type: tabs
-          }, {
-            entity: @entity.reviews
-            fields: []
-            gap: md
-            renderItem: (fn review {
-              children: [{
-                children: [{
-                  align: center
-                  children: [{ name: @review.avatarIcon, type: icon }, {
-                    content: @review.authorName
-                    type: typography
-                    weight: bold
-                  }, {
-                    color: muted
-                    content: "·"
-                    type: typography
-                  }, {
-                    color: warning
-                    name: star
-                    type: icon
-                  }, {
-                    content: @review.rating
-                    type: typography
-                    weight: bold
-                  }, {
-                    color: muted
-                    content: "·"
-                    type: typography
-                  }, {
-                    color: muted
-                    content: @review.createdAt
-                    type: typography
-                    variant: caption
-                  }]
-                  direction: horizontal
-                  gap: sm
-                  type: stack
-                }, {
-                  content: @review.comment
-                  type: typography
-                  variant: body
-                }, {
-                  align: center
-                  children: [{
-                    action: MARK_HELPFUL
-                    actionPayload: { id: @review.id }
-                    icon: thumbs-up
-                    label: Helpful
-                    type: button
-                    variant: ghost
-                  }, {
-                    color: muted
-                    content: @review.helpful
-                    type: typography
-                    variant: caption
-                  }]
-                  direction: horizontal
-                  gap: sm
-                  type: stack
-                }]
-                direction: vertical
-                gap: sm
-                type: stack
-              }]
-              look: @config.cardLook
-              type: card
-            })
-            itemClickEvent: @config.rowOpenEvent
-            type: data-list
-          }]
-          direction: vertical
-          gap: lg
-          type: stack
-        })
+        (emit REVIEW_SCENE { scene: { phase: "viewing", reviews: @entity.reviews, totalReviews: @entity.totalReviews, averageRating: @entity.averageRating, starDistribution: @entity.starDistribution, currentSort: @entity.currentSort, draftRating: @entity.draftRating, draftComment: @entity.draftComment, errorMessage: @entity.errorMessage, errorKind: "none" } })
       ReviewsLoadFailed -> error
         (set @entity.errorMessage ?error)
-        (render-ui main {
-          message: @entity.errorMessage
-          title: "Failed to load reviews"
-          type: error-state
-        })
+        (emit REVIEW_SCENE { scene: { phase: "error", reviews: @entity.reviews, totalReviews: @entity.totalReviews, averageRating: @entity.averageRating, starDistribution: @entity.starDistribution, currentSort: @entity.currentSort, draftRating: @entity.draftRating, draftComment: @entity.draftComment, errorMessage: @entity.errorMessage, errorKind: "load" } })
       ReviewSaved -> loading
         (fetch Review {
           emit: { failure: ReviewsLoadFailed, success: ReviewsLoaded }
           limit: @config.maxRows
         })
-        (render-ui main {
-          type: stack
-          direction: vertical
-          gap: lg
-          children: [{ type: skeleton, variant: header }, { type: skeleton, variant: card }, { type: skeleton, variant: list, rows: 6 }]
-        })
+        (emit REVIEW_SCENE { scene: { phase: "loading", reviews: @entity.reviews, totalReviews: @entity.totalReviews, averageRating: @entity.averageRating, starDistribution: @entity.starDistribution, currentSort: @entity.currentSort, draftRating: @entity.draftRating, draftComment: @entity.draftComment, errorMessage: @entity.errorMessage, errorKind: "none" } })
       ReviewSaveFailed -> error
         (set @entity.errorMessage ?error)
-        (render-ui main {
-          message: @entity.errorMessage
-          title: "Failed to submit"
-          type: error-state
-        })
+        (emit REVIEW_SCENE { scene: { phase: "error", reviews: @entity.reviews, totalReviews: @entity.totalReviews, averageRating: @entity.averageRating, starDistribution: @entity.starDistribution, currentSort: @entity.currentSort, draftRating: @entity.draftRating, draftComment: @entity.draftComment, errorMessage: @entity.errorMessage, errorKind: "save" } })
     }
 
     state viewing {
@@ -291,814 +132,27 @@ orbital RatingReviewOrbital {
           emit: { failure: ReviewsLoadFailed, success: ReviewsLoaded }
           limit: @config.maxRows
         })
-        (render-ui main {
-          type: stack
-          direction: vertical
-          gap: lg
-          children: [{ type: skeleton, variant: header }, { type: skeleton, variant: card }, { type: skeleton, variant: list, rows: 6 }]
-        })
+        (emit REVIEW_SCENE { scene: { phase: "loading", reviews: @entity.reviews, totalReviews: @entity.totalReviews, averageRating: @entity.averageRating, starDistribution: @entity.starDistribution, currentSort: @entity.currentSort, draftRating: @entity.draftRating, draftComment: @entity.draftComment, errorMessage: @entity.errorMessage, errorKind: "none" } })
       WRITE_REVIEW -> composing
         (set @entity.draftRating 0)
         (set @entity.draftComment "")
-        (render-ui main {
-          children: [{
-            align: center
-            children: [{
-              action: CANCEL_REVIEW
-              icon: arrow-left
-              label: (i18n/t "back")
-              type: button
-              variant: ghost
-            }, { name: edit, size: lg, type: icon }, {
-              content: "Write a review"
-              type: typography
-              variant: h3
-            }]
-            direction: horizontal
-            gap: sm
-            type: stack
-          }, {
-            children: [{
-              children: [{
-                color: muted
-                content: @config.subjectTitle
-                type: typography
-                variant: caption
-              }, {
-                content: "How would you rate it?"
-                type: typography
-                variant: h4
-              }, {
-                action: RATE_DRAFT
-                max: 5
-                label: "Your rating"
-                type: star-rating
-                value: @entity.draftRating
-              }, {
-                content: "Share more details (optional)"
-                type: typography
-                variant: h4
-              }, {
-                cancelEvent: CANCEL_REVIEW
-                entity: @entity
-                fields: @config.reviewFields
-                mode: edit
-                submitEvent: SUBMIT_REVIEW
-                submitLabel: @config.submitLabel
-                cancelLabel: @config.cancelLabel
-                type: form-section
-              }]
-              direction: vertical
-              gap: md
-              type: stack
-            }]
-            look: @config.cardLook
-            type: card
-          }]
-          direction: vertical
-          gap: md
-          type: stack
-        })
+        (emit REVIEW_SCENE { scene: { phase: "composing", reviews: @entity.reviews, totalReviews: @entity.totalReviews, averageRating: @entity.averageRating, starDistribution: @entity.starDistribution, currentSort: @entity.currentSort, draftRating: @entity.draftRating, draftComment: @entity.draftComment, errorMessage: @entity.errorMessage, errorKind: "none" } })
       CHANGE_SORT -> viewing when (= ?tabId highest)
         (set @entity.currentSort highest)
         (set @entity.reviews (array/sort @entity.reviewsSource rating desc))
-        (render-ui main {
-          children: [{
-            align: center
-            children: [{
-              children: [{
-                align: center
-                children: [{ name: star, size: lg, type: icon }, {
-                  content: Reviews
-                  type: typography
-                  variant: h3
-                }, {
-                  color: muted
-                  content: "·"
-                  type: typography
-                }, {
-                  content: @entity.averageRating
-                  type: typography
-                  variant: h3
-                }, {
-                  color: warning
-                  name: star
-                  type: icon
-                }, {
-                  color: muted
-                  content: "·"
-                  type: typography
-                }, {
-                  color: muted
-                  content: @entity.totalReviews
-                  type: typography
-                  variant: h4
-                }, {
-                  color: muted
-                  content: reviews
-                  type: typography
-                  variant: h4
-                }]
-                direction: horizontal
-                gap: sm
-                type: stack
-              }, {
-                color: muted
-                content: @config.subjectTitle
-                type: typography
-                variant: caption
-              }]
-              direction: vertical
-              gap: xs
-              type: stack
-            }, {
-              action: WRITE_REVIEW
-              icon: edit
-              label: @config.writeLabel
-              type: button
-              variant: primary
-            }]
-            direction: horizontal
-            gap: md
-            justify: between
-            type: stack
-          }, {
-            children: [{
-              children: [{
-                content: "Rating distribution"
-                type: typography
-                variant: h4
-              }, {
-                children: (array/map @entity.starDistribution (fn bar {
-                  align: center
-                  children: [{
-                    content: @bar.label
-                    type: typography
-                    variant: caption
-                  }, {
-                    max: 100
-                    type: progress-bar
-                    value: @bar.percentage
-                    variant: primary
-                  }, {
-                    color: muted
-                    content: @bar.percentage
-                    type: typography
-                    variant: caption
-                  }, {
-                    color: muted
-                    content: "%"
-                    type: typography
-                    variant: caption
-                  }]
-                  direction: horizontal
-                  gap: md
-                  type: stack
-                }))
-                direction: vertical
-                gap: sm
-                type: stack
-              }]
-              direction: vertical
-              gap: sm
-              type: stack
-            }]
-            look: @config.cardLook
-            type: card
-          }, {
-            activeTab: @entity.currentSort
-            tabChangeEvent: CHANGE_SORT
-            tabs: @config.sortOptions
-            type: tabs
-          }, {
-            entity: @entity.reviews
-            fields: []
-            gap: md
-            renderItem: (fn review {
-              children: [{
-                children: [{
-                  align: center
-                  children: [{ name: @review.avatarIcon, type: icon }, {
-                    content: @review.authorName
-                    type: typography
-                    weight: bold
-                  }, {
-                    color: muted
-                    content: "·"
-                    type: typography
-                  }, {
-                    color: warning
-                    name: star
-                    type: icon
-                  }, {
-                    content: @review.rating
-                    type: typography
-                    weight: bold
-                  }, {
-                    color: muted
-                    content: "·"
-                    type: typography
-                  }, {
-                    color: muted
-                    content: @review.createdAt
-                    type: typography
-                    variant: caption
-                  }]
-                  direction: horizontal
-                  gap: sm
-                  type: stack
-                }, {
-                  content: @review.comment
-                  type: typography
-                  variant: body
-                }, {
-                  align: center
-                  children: [{
-                    action: MARK_HELPFUL
-                    actionPayload: { id: @review.id }
-                    icon: thumbs-up
-                    label: Helpful
-                    type: button
-                    variant: ghost
-                  }, {
-                    color: muted
-                    content: @review.helpful
-                    type: typography
-                    variant: caption
-                  }]
-                  direction: horizontal
-                  gap: sm
-                  type: stack
-                }]
-                direction: vertical
-                gap: sm
-                type: stack
-              }]
-              look: @config.cardLook
-              type: card
-            })
-            itemClickEvent: @config.rowOpenEvent
-            type: data-list
-          }]
-          direction: vertical
-          gap: lg
-          type: stack
-        })
+        (emit REVIEW_SCENE { scene: { phase: "viewing", reviews: @entity.reviews, totalReviews: @entity.totalReviews, averageRating: @entity.averageRating, starDistribution: @entity.starDistribution, currentSort: @entity.currentSort, draftRating: @entity.draftRating, draftComment: @entity.draftComment, errorMessage: @entity.errorMessage, errorKind: "none" } })
       CHANGE_SORT -> viewing when (= ?tabId lowest)
         (set @entity.currentSort lowest)
         (set @entity.reviews (array/sort @entity.reviewsSource rating asc))
-        (render-ui main {
-          children: [{
-            align: center
-            children: [{
-              children: [{
-                align: center
-                children: [{ name: star, size: lg, type: icon }, {
-                  content: Reviews
-                  type: typography
-                  variant: h3
-                }, {
-                  color: muted
-                  content: "·"
-                  type: typography
-                }, {
-                  content: @entity.averageRating
-                  type: typography
-                  variant: h3
-                }, {
-                  color: warning
-                  name: star
-                  type: icon
-                }, {
-                  color: muted
-                  content: "·"
-                  type: typography
-                }, {
-                  color: muted
-                  content: @entity.totalReviews
-                  type: typography
-                  variant: h4
-                }, {
-                  color: muted
-                  content: reviews
-                  type: typography
-                  variant: h4
-                }]
-                direction: horizontal
-                gap: sm
-                type: stack
-              }, {
-                color: muted
-                content: @config.subjectTitle
-                type: typography
-                variant: caption
-              }]
-              direction: vertical
-              gap: xs
-              type: stack
-            }, {
-              action: WRITE_REVIEW
-              icon: edit
-              label: @config.writeLabel
-              type: button
-              variant: primary
-            }]
-            direction: horizontal
-            gap: md
-            justify: between
-            type: stack
-          }, {
-            children: [{
-              children: [{
-                content: "Rating distribution"
-                type: typography
-                variant: h4
-              }, {
-                children: (array/map @entity.starDistribution (fn bar {
-                  align: center
-                  children: [{
-                    content: @bar.label
-                    type: typography
-                    variant: caption
-                  }, {
-                    max: 100
-                    type: progress-bar
-                    value: @bar.percentage
-                    variant: primary
-                  }, {
-                    color: muted
-                    content: @bar.percentage
-                    type: typography
-                    variant: caption
-                  }, {
-                    color: muted
-                    content: "%"
-                    type: typography
-                    variant: caption
-                  }]
-                  direction: horizontal
-                  gap: md
-                  type: stack
-                }))
-                direction: vertical
-                gap: sm
-                type: stack
-              }]
-              direction: vertical
-              gap: sm
-              type: stack
-            }]
-            look: @config.cardLook
-            type: card
-          }, {
-            activeTab: @entity.currentSort
-            tabChangeEvent: CHANGE_SORT
-            tabs: @config.sortOptions
-            type: tabs
-          }, {
-            entity: @entity.reviews
-            fields: []
-            gap: md
-            renderItem: (fn review {
-              children: [{
-                children: [{
-                  align: center
-                  children: [{ name: @review.avatarIcon, type: icon }, {
-                    content: @review.authorName
-                    type: typography
-                    weight: bold
-                  }, {
-                    color: muted
-                    content: "·"
-                    type: typography
-                  }, {
-                    color: warning
-                    name: star
-                    type: icon
-                  }, {
-                    content: @review.rating
-                    type: typography
-                    weight: bold
-                  }, {
-                    color: muted
-                    content: "·"
-                    type: typography
-                  }, {
-                    color: muted
-                    content: @review.createdAt
-                    type: typography
-                    variant: caption
-                  }]
-                  direction: horizontal
-                  gap: sm
-                  type: stack
-                }, {
-                  content: @review.comment
-                  type: typography
-                  variant: body
-                }, {
-                  align: center
-                  children: [{
-                    action: MARK_HELPFUL
-                    actionPayload: { id: @review.id }
-                    icon: thumbs-up
-                    label: Helpful
-                    type: button
-                    variant: ghost
-                  }, {
-                    color: muted
-                    content: @review.helpful
-                    type: typography
-                    variant: caption
-                  }]
-                  direction: horizontal
-                  gap: sm
-                  type: stack
-                }]
-                direction: vertical
-                gap: sm
-                type: stack
-              }]
-              look: @config.cardLook
-              type: card
-            })
-            itemClickEvent: @config.rowOpenEvent
-            type: data-list
-          }]
-          direction: vertical
-          gap: lg
-          type: stack
-        })
+        (emit REVIEW_SCENE { scene: { phase: "viewing", reviews: @entity.reviews, totalReviews: @entity.totalReviews, averageRating: @entity.averageRating, starDistribution: @entity.starDistribution, currentSort: @entity.currentSort, draftRating: @entity.draftRating, draftComment: @entity.draftComment, errorMessage: @entity.errorMessage, errorKind: "none" } })
       CHANGE_SORT -> viewing when (= ?tabId recent)
         (set @entity.currentSort recent)
         (set @entity.reviews (array/sort @entity.reviewsSource createdAt desc))
-        (render-ui main {
-          children: [{
-            align: center
-            children: [{
-              children: [{
-                align: center
-                children: [{ name: star, size: lg, type: icon }, {
-                  content: Reviews
-                  type: typography
-                  variant: h3
-                }, {
-                  color: muted
-                  content: "·"
-                  type: typography
-                }, {
-                  content: @entity.averageRating
-                  type: typography
-                  variant: h3
-                }, {
-                  color: warning
-                  name: star
-                  type: icon
-                }, {
-                  color: muted
-                  content: "·"
-                  type: typography
-                }, {
-                  color: muted
-                  content: @entity.totalReviews
-                  type: typography
-                  variant: h4
-                }, {
-                  color: muted
-                  content: reviews
-                  type: typography
-                  variant: h4
-                }]
-                direction: horizontal
-                gap: sm
-                type: stack
-              }, {
-                color: muted
-                content: @config.subjectTitle
-                type: typography
-                variant: caption
-              }]
-              direction: vertical
-              gap: xs
-              type: stack
-            }, {
-              action: WRITE_REVIEW
-              icon: edit
-              label: @config.writeLabel
-              type: button
-              variant: primary
-            }]
-            direction: horizontal
-            gap: md
-            justify: between
-            type: stack
-          }, {
-            children: [{
-              children: [{
-                content: "Rating distribution"
-                type: typography
-                variant: h4
-              }, {
-                children: (array/map @entity.starDistribution (fn bar {
-                  align: center
-                  children: [{
-                    content: @bar.label
-                    type: typography
-                    variant: caption
-                  }, {
-                    max: 100
-                    type: progress-bar
-                    value: @bar.percentage
-                    variant: primary
-                  }, {
-                    color: muted
-                    content: @bar.percentage
-                    type: typography
-                    variant: caption
-                  }, {
-                    color: muted
-                    content: "%"
-                    type: typography
-                    variant: caption
-                  }]
-                  direction: horizontal
-                  gap: md
-                  type: stack
-                }))
-                direction: vertical
-                gap: sm
-                type: stack
-              }]
-              direction: vertical
-              gap: sm
-              type: stack
-            }]
-            look: @config.cardLook
-            type: card
-          }, {
-            activeTab: @entity.currentSort
-            tabChangeEvent: CHANGE_SORT
-            tabs: @config.sortOptions
-            type: tabs
-          }, {
-            entity: @entity.reviews
-            fields: []
-            gap: md
-            renderItem: (fn review {
-              children: [{
-                children: [{
-                  align: center
-                  children: [{ name: @review.avatarIcon, type: icon }, {
-                    content: @review.authorName
-                    type: typography
-                    weight: bold
-                  }, {
-                    color: muted
-                    content: "·"
-                    type: typography
-                  }, {
-                    color: warning
-                    name: star
-                    type: icon
-                  }, {
-                    content: @review.rating
-                    type: typography
-                    weight: bold
-                  }, {
-                    color: muted
-                    content: "·"
-                    type: typography
-                  }, {
-                    color: muted
-                    content: @review.createdAt
-                    type: typography
-                    variant: caption
-                  }]
-                  direction: horizontal
-                  gap: sm
-                  type: stack
-                }, {
-                  content: @review.comment
-                  type: typography
-                  variant: body
-                }, {
-                  align: center
-                  children: [{
-                    action: MARK_HELPFUL
-                    actionPayload: { id: @review.id }
-                    icon: thumbs-up
-                    label: Helpful
-                    type: button
-                    variant: ghost
-                  }, {
-                    color: muted
-                    content: @review.helpful
-                    type: typography
-                    variant: caption
-                  }]
-                  direction: horizontal
-                  gap: sm
-                  type: stack
-                }]
-                direction: vertical
-                gap: sm
-                type: stack
-              }]
-              look: @config.cardLook
-              type: card
-            })
-            itemClickEvent: @config.rowOpenEvent
-            type: data-list
-          }]
-          direction: vertical
-          gap: lg
-          type: stack
-        })
+        (emit REVIEW_SCENE { scene: { phase: "viewing", reviews: @entity.reviews, totalReviews: @entity.totalReviews, averageRating: @entity.averageRating, starDistribution: @entity.starDistribution, currentSort: @entity.currentSort, draftRating: @entity.draftRating, draftComment: @entity.draftComment, errorMessage: @entity.errorMessage, errorKind: "none" } })
       MARK_HELPFUL -> viewing
         (set @entity.reviews (array/map @entity.reviews (fn row (if (= (object/get @row id "") ?id) (object/merge @row { helpful: (+ (object/get @row helpful 0) 1) }) @row))))
         (set @entity.reviewsSource (array/map @entity.reviewsSource (fn row (if (= (object/get @row id "") ?id) (object/merge @row { helpful: (+ (object/get @row helpful 0) 1) }) @row))))
-        (render-ui main {
-          children: [{
-            align: center
-            children: [{
-              children: [{
-                align: center
-                children: [{ name: star, size: lg, type: icon }, {
-                  content: Reviews
-                  type: typography
-                  variant: h3
-                }, {
-                  color: muted
-                  content: "·"
-                  type: typography
-                }, {
-                  content: @entity.averageRating
-                  type: typography
-                  variant: h3
-                }, {
-                  color: warning
-                  name: star
-                  type: icon
-                }, {
-                  color: muted
-                  content: "·"
-                  type: typography
-                }, {
-                  color: muted
-                  content: @entity.totalReviews
-                  type: typography
-                  variant: h4
-                }, {
-                  color: muted
-                  content: reviews
-                  type: typography
-                  variant: h4
-                }]
-                direction: horizontal
-                gap: sm
-                type: stack
-              }, {
-                color: muted
-                content: @config.subjectTitle
-                type: typography
-                variant: caption
-              }]
-              direction: vertical
-              gap: xs
-              type: stack
-            }, {
-              action: WRITE_REVIEW
-              icon: edit
-              label: @config.writeLabel
-              type: button
-              variant: primary
-            }]
-            direction: horizontal
-            gap: md
-            justify: between
-            type: stack
-          }, {
-            children: [{
-              children: [{
-                content: "Rating distribution"
-                type: typography
-                variant: h4
-              }, {
-                children: (array/map @entity.starDistribution (fn bar {
-                  align: center
-                  children: [{
-                    content: @bar.label
-                    type: typography
-                    variant: caption
-                  }, {
-                    max: 100
-                    type: progress-bar
-                    value: @bar.percentage
-                    variant: primary
-                  }, {
-                    color: muted
-                    content: @bar.percentage
-                    type: typography
-                    variant: caption
-                  }, {
-                    color: muted
-                    content: "%"
-                    type: typography
-                    variant: caption
-                  }]
-                  direction: horizontal
-                  gap: md
-                  type: stack
-                }))
-                direction: vertical
-                gap: sm
-                type: stack
-              }]
-              direction: vertical
-              gap: sm
-              type: stack
-            }]
-            look: @config.cardLook
-            type: card
-          }, {
-            activeTab: @entity.currentSort
-            tabChangeEvent: CHANGE_SORT
-            tabs: @config.sortOptions
-            type: tabs
-          }, {
-            entity: @entity.reviews
-            fields: []
-            gap: md
-            renderItem: (fn review {
-              children: [{
-                children: [{
-                  align: center
-                  children: [{ name: @review.avatarIcon, type: icon }, {
-                    content: @review.authorName
-                    type: typography
-                    weight: bold
-                  }, {
-                    color: muted
-                    content: "·"
-                    type: typography
-                  }, {
-                    color: warning
-                    name: star
-                    type: icon
-                  }, {
-                    content: @review.rating
-                    type: typography
-                    weight: bold
-                  }, {
-                    color: muted
-                    content: "·"
-                    type: typography
-                  }, {
-                    color: muted
-                    content: @review.createdAt
-                    type: typography
-                    variant: caption
-                  }]
-                  direction: horizontal
-                  gap: sm
-                  type: stack
-                }, {
-                  content: @review.comment
-                  type: typography
-                  variant: body
-                }, {
-                  align: center
-                  children: [{
-                    action: MARK_HELPFUL
-                    actionPayload: { id: @review.id }
-                    icon: thumbs-up
-                    label: Helpful
-                    type: button
-                    variant: ghost
-                  }, {
-                    color: muted
-                    content: @review.helpful
-                    type: typography
-                    variant: caption
-                  }]
-                  direction: horizontal
-                  gap: sm
-                  type: stack
-                }]
-                direction: vertical
-                gap: sm
-                type: stack
-              }]
-              look: @config.cardLook
-              type: card
-            })
-            itemClickEvent: @config.rowOpenEvent
-            type: data-list
-          }]
-          direction: vertical
-          gap: lg
-          type: stack
-        })
+        (emit REVIEW_SCENE { scene: { phase: "viewing", reviews: @entity.reviews, totalReviews: @entity.totalReviews, averageRating: @entity.averageRating, starDistribution: @entity.starDistribution, currentSort: @entity.currentSort, draftRating: @entity.draftRating, draftComment: @entity.draftComment, errorMessage: @entity.errorMessage, errorKind: "none" } })
     }
 
     state composing {
@@ -1107,99 +161,22 @@ orbital RatingReviewOrbital {
           emit: { failure: ReviewsLoadFailed, success: ReviewsLoaded }
           limit: @config.maxRows
         })
-        (render-ui main {
-          type: stack
-          direction: vertical
-          gap: lg
-          children: [{ type: skeleton, variant: header }, { type: skeleton, variant: card }, { type: skeleton, variant: list, rows: 6 }]
-        })
+        (emit REVIEW_SCENE { scene: { phase: "loading", reviews: @entity.reviews, totalReviews: @entity.totalReviews, averageRating: @entity.averageRating, starDistribution: @entity.starDistribution, currentSort: @entity.currentSort, draftRating: @entity.draftRating, draftComment: @entity.draftComment, errorMessage: @entity.errorMessage, errorKind: "none" } })
       RATE_DRAFT -> composing
         (when (validate/required ?value) (set @entity.draftRating ?value))
-        (render-ui main {
-          children: [{
-            align: center
-            children: [{
-              action: CANCEL_REVIEW
-              icon: arrow-left
-              label: (i18n/t "back")
-              type: button
-              variant: ghost
-            }, { name: edit, size: lg, type: icon }, {
-              content: "Write a review"
-              type: typography
-              variant: h3
-            }]
-            direction: horizontal
-            gap: sm
-            type: stack
-          }, {
-            children: [{
-              children: [{
-                color: muted
-                content: @config.subjectTitle
-                type: typography
-                variant: caption
-              }, {
-                content: "How would you rate it?"
-                type: typography
-                variant: h4
-              }, {
-                action: RATE_DRAFT
-                max: 5
-                label: "Your rating"
-                type: star-rating
-                value: @entity.draftRating
-              }, {
-                content: "Share more details (optional)"
-                type: typography
-                variant: h4
-              }, {
-                cancelEvent: CANCEL_REVIEW
-                entity: @entity
-                fields: @config.reviewFields
-                mode: edit
-                submitEvent: SUBMIT_REVIEW
-                submitLabel: @config.submitLabel
-                cancelLabel: @config.cancelLabel
-                type: form-section
-              }]
-              direction: vertical
-              gap: md
-              type: stack
-            }]
-            look: @config.cardLook
-            type: card
-          }]
-          direction: vertical
-          gap: md
-          type: stack
-        })
+        (emit REVIEW_SCENE { scene: { phase: "composing", reviews: @entity.reviews, totalReviews: @entity.totalReviews, averageRating: @entity.averageRating, starDistribution: @entity.starDistribution, currentSort: @entity.currentSort, draftRating: @entity.draftRating, draftComment: @entity.draftComment, errorMessage: @entity.errorMessage, errorKind: "none" } })
+      COMMENT_CHANGED -> composing
+        (set @entity.draftComment ?value)
       SUBMIT_REVIEW -> submitting
+        (when (validate/required ?comment) (set @entity.draftComment ?comment))
         (persist create Review { comment: @entity.draftComment, rating: @entity.draftRating } {
           emit: { failure: ReviewSaveFailed, success: ReviewSaved }
         })
-        (render-ui main {
-          align: center
-          children: [{
-            name: send
-            size: lg
-            type: icon
-          }, {
-            content: "Submitting your review…"
-            type: typography
-            variant: h3
-          }]
-          direction: vertical
-          gap: md
-          type: stack
-        })
+        (emit REVIEW_SCENE { scene: { phase: "submitting", reviews: @entity.reviews, totalReviews: @entity.totalReviews, averageRating: @entity.averageRating, starDistribution: @entity.starDistribution, currentSort: @entity.currentSort, draftRating: @entity.draftRating, draftComment: @entity.draftComment, errorMessage: @entity.errorMessage, errorKind: "none" } })
       CANCEL_REVIEW -> viewing
         (set @entity.draftRating 0)
         (set @entity.draftComment "")
-        (render-ui main {
-          title: "Returning…"
-          type: loading-state
-        })
+        (emit REVIEW_SCENE { scene: { phase: "returning", reviews: @entity.reviews, totalReviews: @entity.totalReviews, averageRating: @entity.averageRating, starDistribution: @entity.starDistribution, currentSort: @entity.currentSort, draftRating: @entity.draftRating, draftComment: @entity.draftComment, errorMessage: @entity.errorMessage, errorKind: "none" } })
     }
 
     state submitting {
@@ -1208,48 +185,12 @@ orbital RatingReviewOrbital {
           emit: { failure: ReviewsLoadFailed, success: ReviewsLoaded }
           limit: @config.maxRows
         })
-        (render-ui main {
-          type: stack
-          direction: vertical
-          gap: lg
-          children: [{ type: skeleton, variant: header }, { type: skeleton, variant: card }, { type: skeleton, variant: list, rows: 6 }]
-        })
+        (emit REVIEW_SCENE { scene: { phase: "loading", reviews: @entity.reviews, totalReviews: @entity.totalReviews, averageRating: @entity.averageRating, starDistribution: @entity.starDistribution, currentSort: @entity.currentSort, draftRating: @entity.draftRating, draftComment: @entity.draftComment, errorMessage: @entity.errorMessage, errorKind: "none" } })
       ReviewSaved -> submitted
-        (render-ui main {
-          align: center
-          children: [{
-            name: check-circle
-            size: xl
-            type: icon
-          }, {
-            align: center
-            content: "Thanks for your review!"
-            type: typography
-            variant: h2
-          }, {
-            align: center
-            color: muted
-            content: "It will appear on the page shortly."
-            type: typography
-            variant: body
-          }, {
-            action: RESTART
-            icon: arrow-left
-            label: (i18n/t "backToReviews")
-            type: button
-            variant: primary
-          }]
-          direction: vertical
-          gap: lg
-          type: stack
-        })
+        (emit REVIEW_SCENE { scene: { phase: "submitted", reviews: @entity.reviews, totalReviews: @entity.totalReviews, averageRating: @entity.averageRating, starDistribution: @entity.starDistribution, currentSort: @entity.currentSort, draftRating: @entity.draftRating, draftComment: @entity.draftComment, errorMessage: @entity.errorMessage, errorKind: "none" } })
       ReviewSaveFailed -> error
         (set @entity.errorMessage ?error)
-        (render-ui main {
-          message: @entity.errorMessage
-          title: "Submit failed"
-          type: error-state
-        })
+        (emit REVIEW_SCENE { scene: { phase: "error", reviews: @entity.reviews, totalReviews: @entity.totalReviews, averageRating: @entity.averageRating, starDistribution: @entity.starDistribution, currentSort: @entity.currentSort, draftRating: @entity.draftRating, draftComment: @entity.draftComment, errorMessage: @entity.errorMessage, errorKind: "save" } })
     }
 
     state submitted {
@@ -1258,23 +199,13 @@ orbital RatingReviewOrbital {
           emit: { failure: ReviewsLoadFailed, success: ReviewsLoaded }
           limit: @config.maxRows
         })
-        (render-ui main {
-          type: stack
-          direction: vertical
-          gap: lg
-          children: [{ type: skeleton, variant: header }, { type: skeleton, variant: card }, { type: skeleton, variant: list, rows: 6 }]
-        })
+        (emit REVIEW_SCENE { scene: { phase: "loading", reviews: @entity.reviews, totalReviews: @entity.totalReviews, averageRating: @entity.averageRating, starDistribution: @entity.starDistribution, currentSort: @entity.currentSort, draftRating: @entity.draftRating, draftComment: @entity.draftComment, errorMessage: @entity.errorMessage, errorKind: "none" } })
       RESTART -> loading
         (fetch Review {
           emit: { failure: ReviewsLoadFailed, success: ReviewsLoaded }
           limit: @config.maxRows
         })
-        (render-ui main {
-          type: stack
-          direction: vertical
-          gap: lg
-          children: [{ type: skeleton, variant: header }, { type: skeleton, variant: card }, { type: skeleton, variant: list, rows: 6 }]
-        })
+        (emit REVIEW_SCENE { scene: { phase: "loading", reviews: @entity.reviews, totalReviews: @entity.totalReviews, averageRating: @entity.averageRating, starDistribution: @entity.starDistribution, currentSort: @entity.currentSort, draftRating: @entity.draftRating, draftComment: @entity.draftComment, errorMessage: @entity.errorMessage, errorKind: "none" } })
     }
 
     state error {
@@ -1283,51 +214,10 @@ orbital RatingReviewOrbital {
           emit: { failure: ReviewsLoadFailed, success: ReviewsLoaded }
           limit: @config.maxRows
         })
-        (render-ui main {
-          type: stack
-          direction: vertical
-          gap: lg
-          children: [{ type: skeleton, variant: header }, { type: skeleton, variant: card }, { type: skeleton, variant: list, rows: 6 }]
-        })
+        (emit REVIEW_SCENE { scene: { phase: "loading", reviews: @entity.reviews, totalReviews: @entity.totalReviews, averageRating: @entity.averageRating, starDistribution: @entity.starDistribution, currentSort: @entity.currentSort, draftRating: @entity.draftRating, draftComment: @entity.draftComment, errorMessage: @entity.errorMessage, errorKind: "none" } })
     }
 
     emits {
-      WRITE_REVIEW
-        @description "Initiates the review composition flow."
-        @synonyms "compose, create, add"
-        @tier "domain"
-      RATE_DRAFT {
-        value : number
-      }
-        @description "Signals a draft rating has been created or modified."
-        @synonyms "draft, update, modify, change"
-        @tier "presentation"
-      SUBMIT_REVIEW {
-        data : @entity!
-      }
-        @description "Signals a review has been successfully submitted."
-        @synonyms "saved, posted, sent"
-        @tier "domain"
-      CANCEL_REVIEW
-        @description "Aborts the review composition process."
-        @synonyms "discard, abandon, close, revert"
-        @tier "presentation"
-      CHANGE_SORT {
-        tabId : string
-      }
-        @description "Signals a change in the review sorting criteria."
-        @synonyms "sort, order, filter"
-        @tier "presentation"
-      MARK_HELPFUL {
-        id : string
-      }
-        @description "Indicates a review has been marked as helpful."
-        @synonyms "helpful, useful, thumbs up, agree"
-        @tier "presentation"
-      RESTART
-        @description "Triggers a full refresh of the review data and UI."
-        @synonyms "refresh, reload, reset"
-        @tier "internal"
       ReviewsLoaded {
         data : [ObjectSpec]!
       }
@@ -1352,15 +242,27 @@ orbital RatingReviewOrbital {
         @description "Indicates a review save operation failed."
         @synonyms "failed, error, unsuccessful"
         @tier "internal"
-      @config.rowOpenEvent -> external {
-        id : string!
-        row : ReviewRow!
+      REVIEW_SCENE -> external {
+        scene : ReviewBoardScene!
       }
-        @description "Emitted when a review row is clicked; the host routes it to open the review."
+        @description "The board changed: its phase, the reviews in the current sort, the totals, the star distribution, the draft and the error, for a view to draw."
         @tier "presentation"
     }
 
     listens {
+      RatingReviewBoard.WRITE_REVIEW_PRESSED -> WRITE_REVIEW
+      RatingReviewBoard.RATE_DRAFT_PRESSED -> RATE_DRAFT
+      RatingReviewBoard.SUBMIT_REVIEW_PRESSED -> SUBMIT_REVIEW
+      RatingReviewBoard.CANCEL_REVIEW_PRESSED -> CANCEL_REVIEW
+      RatingReviewBoard.CHANGE_SORT_PRESSED -> CHANGE_SORT
+      RatingReviewBoard.MARK_HELPFUL_PRESSED -> MARK_HELPFUL
+      RatingReviewBoard.RESTART_PRESSED -> RESTART
+      RatingReviewRasm.WRITE_REVIEW_PRESSED -> WRITE_REVIEW
+      RatingReviewRasm.RATE_DRAFT_PRESSED -> RATE_DRAFT
+      RatingReviewRasm.REVIEW_COMMENT_CHANGED_PRESSED -> COMMENT_CHANGED
+      RatingReviewRasm.SUBMIT_REVIEW_PRESSED -> SUBMIT_REVIEW
+      RatingReviewRasm.CANCEL_REVIEW_PRESSED -> CANCEL_REVIEW
+      RatingReviewRasm.CHANGE_SORT_PRESSED -> CHANGE_SORT
       WRITE_REVIEW
         @description "Initiates the process of composing a new review."
         @synonyms "compose, create, add, write"
@@ -1371,10 +273,16 @@ orbital RatingReviewOrbital {
         @description "A draft rating has been created or updated."
         @synonyms "draft, save, pending"
         @tier "presentation"
-      SUBMIT_REVIEW {
-        data : @entity!
+      COMMENT_CHANGED {
+        value : string!
       }
-        @description "Indicates a review has been successfully submitted."
+        @description "The draft comment was edited."
+        @synonyms "comment, text, edit"
+        @tier "presentation"
+      SUBMIT_REVIEW {
+        comment : string
+      }
+        @description "Submits the draft; a non-empty comment replaces the draft comment first."
         @synonyms "saved, posted, sent"
         @tier "domain"
       CANCEL_REVIEW
@@ -1424,6 +332,1790 @@ orbital RatingReviewOrbital {
     }
 
     config {
+      starDistribution : [StarBucket] = [{
+        label: "5 stars"
+        percentage: 74
+      }, {
+        label: "4 stars"
+        percentage: 18
+      }, {
+        label: "3 stars"
+        percentage: 5
+      }, {
+        label: "2 stars"
+        percentage: 2
+      }, {
+        label: "1 star"
+        percentage: 1
+      }]
+        @label "Star bars"
+        @description "Per-star distribution carried in the scene for the views to show as bars"
+        @tier "presentation"
+      maxRows : number = 500
+        @label "Most rows read"
+        @description "Most rows this read takes in one pass."
+        @tier "internal"
+    }
+  }
+
+  trait RatingReviewBoard -> RatingReviewBoardWebView [client] {
+    @description "The web view of std-rating-review: draws the scene RatingReviewBoardModel announces (header, rating distribution, sort tabs, the reviews list, the compose form and its states) and hands every press back to it."
+    initial: loading
+
+    state loading {
+      INIT -> loading
+        (render-ui main {
+          type: stack
+          direction: vertical
+          gap: lg
+          children: [{ type: skeleton, variant: header }, { type: skeleton, variant: card }, { type: skeleton, variant: list, rows: 6 }]
+        })
+      REVIEW_SCENE -> returning when (= ?scene.phase "returning")
+        (set @entity.scene ?scene)
+        (set @entity.draftComment "")
+        (render-ui main {
+          title: "Returning…"
+          type: loading-state
+        })
+      REVIEW_SCENE -> ready when (= ?scene.phase "viewing")
+        (set @entity.scene ?scene)
+        (set @entity.draftComment "")
+        (render-ui main {
+          children: [{
+            align: center
+            children: [{
+              children: [{
+                align: center
+                children: [{ name: star, size: lg, type: icon }, {
+                  content: Reviews
+                  type: typography
+                  variant: h3
+                }, {
+                  color: muted
+                  content: "·"
+                  type: typography
+                }, {
+                  content: @entity.scene.averageRating
+                  type: typography
+                  variant: h3
+                }, {
+                  color: warning
+                  name: star
+                  type: icon
+                }, {
+                  color: muted
+                  content: "·"
+                  type: typography
+                }, {
+                  color: muted
+                  content: @entity.scene.totalReviews
+                  type: typography
+                  variant: h4
+                }, {
+                  color: muted
+                  content: reviews
+                  type: typography
+                  variant: h4
+                }]
+                direction: horizontal
+                gap: sm
+                type: stack
+              }, {
+                color: muted
+                content: @config.subjectTitle
+                type: typography
+                variant: caption
+              }]
+              direction: vertical
+              gap: xs
+              type: stack
+            }, {
+              action: WRITE_REVIEW
+              icon: edit
+              label: @config.writeLabel
+              type: button
+              variant: primary
+            }]
+            direction: horizontal
+            gap: md
+            justify: between
+            type: stack
+          }, {
+            children: [{
+              children: [{
+                content: "Rating distribution"
+                type: typography
+                variant: h4
+              }, {
+                children: (array/map @entity.scene.starDistribution (fn bar {
+                  align: center
+                  children: [{
+                    content: @bar.label
+                    type: typography
+                    variant: caption
+                  }, {
+                    max: 100
+                    type: progress-bar
+                    value: @bar.percentage
+                    variant: primary
+                  }, {
+                    color: muted
+                    content: @bar.percentage
+                    type: typography
+                    variant: caption
+                  }, {
+                    color: muted
+                    content: "%"
+                    type: typography
+                    variant: caption
+                  }]
+                  direction: horizontal
+                  gap: md
+                  type: stack
+                }))
+                direction: vertical
+                gap: sm
+                type: stack
+              }]
+              direction: vertical
+              gap: sm
+              type: stack
+            }]
+            look: @config.cardLook
+            type: card
+          }, {
+            activeTab: @entity.scene.currentSort
+            tabChangeEvent: CHANGE_SORT
+            tabs: @config.sortOptions
+            type: tabs
+          }, {
+            entity: @entity.scene.reviews
+            fields: []
+            gap: md
+            renderItem: (fn review {
+              children: [{
+                children: [{
+                  align: center
+                  children: [{ name: @review.avatarIcon, type: icon }, {
+                    content: @review.authorName
+                    type: typography
+                    weight: bold
+                  }, {
+                    color: muted
+                    content: "·"
+                    type: typography
+                  }, {
+                    color: warning
+                    name: star
+                    type: icon
+                  }, {
+                    content: @review.rating
+                    type: typography
+                    weight: bold
+                  }, {
+                    color: muted
+                    content: "·"
+                    type: typography
+                  }, {
+                    color: muted
+                    content: @review.createdAt
+                    type: typography
+                    variant: caption
+                  }]
+                  direction: horizontal
+                  gap: sm
+                  type: stack
+                }, {
+                  content: @review.comment
+                  type: typography
+                  variant: body
+                }, {
+                  align: center
+                  children: [{
+                    action: MARK_HELPFUL
+                    actionPayload: { id: @review.id }
+                    icon: thumbs-up
+                    label: Helpful
+                    type: button
+                    variant: ghost
+                  }, {
+                    color: muted
+                    content: @review.helpful
+                    type: typography
+                    variant: caption
+                  }]
+                  direction: horizontal
+                  gap: sm
+                  type: stack
+                }]
+                direction: vertical
+                gap: sm
+                type: stack
+              }]
+              look: @config.cardLook
+              type: card
+            })
+            itemClickEvent: @config.rowOpenEvent
+            type: data-list
+          }]
+          direction: vertical
+          gap: lg
+          type: stack
+        })
+      REVIEW_SCENE -> ready when (= ?scene.phase "composing")
+        (set @entity.scene ?scene)
+        (render-ui main {
+          children: [{
+            align: center
+            children: [{
+              action: CANCEL_REVIEW
+              icon: arrow-left
+              label: (i18n/t "back")
+              type: button
+              variant: ghost
+            }, { name: edit, size: lg, type: icon }, {
+              content: "Write a review"
+              type: typography
+              variant: h3
+            }]
+            direction: horizontal
+            gap: sm
+            type: stack
+          }, {
+            children: [{
+              children: [{
+                color: muted
+                content: @config.subjectTitle
+                type: typography
+                variant: caption
+              }, {
+                content: "How would you rate it?"
+                type: typography
+                variant: h4
+              }, {
+                action: RATE_DRAFT
+                max: 5
+                label: "Your rating"
+                type: star-rating
+                value: @entity.scene.draftRating
+              }, {
+                content: "Share more details (optional)"
+                type: typography
+                variant: h4
+              }, {
+                cancelEvent: CANCEL_REVIEW
+                entity: @entity
+                fields: @config.reviewFields
+                mode: edit
+                submitEvent: SUBMIT_REVIEW
+                submitLabel: @config.submitLabel
+                cancelLabel: @config.cancelLabel
+                type: form-section
+              }]
+              direction: vertical
+              gap: md
+              type: stack
+            }]
+            look: @config.cardLook
+            type: card
+          }]
+          direction: vertical
+          gap: md
+          type: stack
+        })
+      REVIEW_SCENE -> submitting when (= ?scene.phase "submitting")
+        (set @entity.scene ?scene)
+        (set @entity.draftComment "")
+        (render-ui main {
+          align: center
+          children: [{
+            name: send
+            size: lg
+            type: icon
+          }, {
+            content: "Submitting your review…"
+            type: typography
+            variant: h3
+          }]
+          direction: vertical
+          gap: md
+          type: stack
+        })
+      REVIEW_SCENE -> ready when (= ?scene.phase "submitted")
+        (set @entity.scene ?scene)
+        (set @entity.draftComment "")
+        (render-ui main {
+          align: center
+          children: [{
+            name: check-circle
+            size: xl
+            type: icon
+          }, {
+            align: center
+            content: "Thanks for your review!"
+            type: typography
+            variant: h2
+          }, {
+            align: center
+            color: muted
+            content: "It will appear on the page shortly."
+            type: typography
+            variant: body
+          }, {
+            action: RESTART
+            icon: arrow-left
+            label: (i18n/t "backToReviews")
+            type: button
+            variant: primary
+          }]
+          direction: vertical
+          gap: lg
+          type: stack
+        })
+      REVIEW_SCENE -> failed when (= ?scene.phase "error")
+        (set @entity.scene ?scene)
+        (set @entity.draftComment "")
+        (render-ui main {
+          message: @entity.scene.errorMessage
+          title: (if (= ?scene.errorKind "load") "Failed to load reviews" "Failed to submit")
+          type: error-state
+        })
+      WRITE_REVIEW -> loading
+        (emit WRITE_REVIEW_PRESSED {})
+      RATE_DRAFT -> loading
+        (emit RATE_DRAFT_PRESSED { value: ?value })
+      SUBMIT_REVIEW -> loading
+        (emit SUBMIT_REVIEW_PRESSED { comment: (object/get ?data draftComment @entity.draftComment) })
+      CANCEL_REVIEW -> loading
+        (emit CANCEL_REVIEW_PRESSED {})
+      CHANGE_SORT -> loading
+        (emit CHANGE_SORT_PRESSED { tabId: ?tabId })
+      MARK_HELPFUL -> loading
+        (emit MARK_HELPFUL_PRESSED { id: ?id })
+      RESTART -> loading
+        (emit RESTART_PRESSED {})
+    }
+
+    state returning {
+      INIT -> loading
+        (render-ui main {
+          type: stack
+          direction: vertical
+          gap: lg
+          children: [{ type: skeleton, variant: header }, { type: skeleton, variant: card }, { type: skeleton, variant: list, rows: 6 }]
+        })
+      REVIEW_SCENE -> loading when (= ?scene.phase "loading")
+        (set @entity.scene ?scene)
+        (set @entity.draftComment "")
+        (render-ui main {
+          type: stack
+          direction: vertical
+          gap: lg
+          children: [{ type: skeleton, variant: header }, { type: skeleton, variant: card }, { type: skeleton, variant: list, rows: 6 }]
+        })
+      REVIEW_SCENE -> ready when (= ?scene.phase "viewing")
+        (set @entity.scene ?scene)
+        (set @entity.draftComment "")
+        (render-ui main {
+          children: [{
+            align: center
+            children: [{
+              children: [{
+                align: center
+                children: [{ name: star, size: lg, type: icon }, {
+                  content: Reviews
+                  type: typography
+                  variant: h3
+                }, {
+                  color: muted
+                  content: "·"
+                  type: typography
+                }, {
+                  content: @entity.scene.averageRating
+                  type: typography
+                  variant: h3
+                }, {
+                  color: warning
+                  name: star
+                  type: icon
+                }, {
+                  color: muted
+                  content: "·"
+                  type: typography
+                }, {
+                  color: muted
+                  content: @entity.scene.totalReviews
+                  type: typography
+                  variant: h4
+                }, {
+                  color: muted
+                  content: reviews
+                  type: typography
+                  variant: h4
+                }]
+                direction: horizontal
+                gap: sm
+                type: stack
+              }, {
+                color: muted
+                content: @config.subjectTitle
+                type: typography
+                variant: caption
+              }]
+              direction: vertical
+              gap: xs
+              type: stack
+            }, {
+              action: WRITE_REVIEW
+              icon: edit
+              label: @config.writeLabel
+              type: button
+              variant: primary
+            }]
+            direction: horizontal
+            gap: md
+            justify: between
+            type: stack
+          }, {
+            children: [{
+              children: [{
+                content: "Rating distribution"
+                type: typography
+                variant: h4
+              }, {
+                children: (array/map @entity.scene.starDistribution (fn bar {
+                  align: center
+                  children: [{
+                    content: @bar.label
+                    type: typography
+                    variant: caption
+                  }, {
+                    max: 100
+                    type: progress-bar
+                    value: @bar.percentage
+                    variant: primary
+                  }, {
+                    color: muted
+                    content: @bar.percentage
+                    type: typography
+                    variant: caption
+                  }, {
+                    color: muted
+                    content: "%"
+                    type: typography
+                    variant: caption
+                  }]
+                  direction: horizontal
+                  gap: md
+                  type: stack
+                }))
+                direction: vertical
+                gap: sm
+                type: stack
+              }]
+              direction: vertical
+              gap: sm
+              type: stack
+            }]
+            look: @config.cardLook
+            type: card
+          }, {
+            activeTab: @entity.scene.currentSort
+            tabChangeEvent: CHANGE_SORT
+            tabs: @config.sortOptions
+            type: tabs
+          }, {
+            entity: @entity.scene.reviews
+            fields: []
+            gap: md
+            renderItem: (fn review {
+              children: [{
+                children: [{
+                  align: center
+                  children: [{ name: @review.avatarIcon, type: icon }, {
+                    content: @review.authorName
+                    type: typography
+                    weight: bold
+                  }, {
+                    color: muted
+                    content: "·"
+                    type: typography
+                  }, {
+                    color: warning
+                    name: star
+                    type: icon
+                  }, {
+                    content: @review.rating
+                    type: typography
+                    weight: bold
+                  }, {
+                    color: muted
+                    content: "·"
+                    type: typography
+                  }, {
+                    color: muted
+                    content: @review.createdAt
+                    type: typography
+                    variant: caption
+                  }]
+                  direction: horizontal
+                  gap: sm
+                  type: stack
+                }, {
+                  content: @review.comment
+                  type: typography
+                  variant: body
+                }, {
+                  align: center
+                  children: [{
+                    action: MARK_HELPFUL
+                    actionPayload: { id: @review.id }
+                    icon: thumbs-up
+                    label: Helpful
+                    type: button
+                    variant: ghost
+                  }, {
+                    color: muted
+                    content: @review.helpful
+                    type: typography
+                    variant: caption
+                  }]
+                  direction: horizontal
+                  gap: sm
+                  type: stack
+                }]
+                direction: vertical
+                gap: sm
+                type: stack
+              }]
+              look: @config.cardLook
+              type: card
+            })
+            itemClickEvent: @config.rowOpenEvent
+            type: data-list
+          }]
+          direction: vertical
+          gap: lg
+          type: stack
+        })
+      REVIEW_SCENE -> ready when (= ?scene.phase "composing")
+        (set @entity.scene ?scene)
+        (render-ui main {
+          children: [{
+            align: center
+            children: [{
+              action: CANCEL_REVIEW
+              icon: arrow-left
+              label: (i18n/t "back")
+              type: button
+              variant: ghost
+            }, { name: edit, size: lg, type: icon }, {
+              content: "Write a review"
+              type: typography
+              variant: h3
+            }]
+            direction: horizontal
+            gap: sm
+            type: stack
+          }, {
+            children: [{
+              children: [{
+                color: muted
+                content: @config.subjectTitle
+                type: typography
+                variant: caption
+              }, {
+                content: "How would you rate it?"
+                type: typography
+                variant: h4
+              }, {
+                action: RATE_DRAFT
+                max: 5
+                label: "Your rating"
+                type: star-rating
+                value: @entity.scene.draftRating
+              }, {
+                content: "Share more details (optional)"
+                type: typography
+                variant: h4
+              }, {
+                cancelEvent: CANCEL_REVIEW
+                entity: @entity
+                fields: @config.reviewFields
+                mode: edit
+                submitEvent: SUBMIT_REVIEW
+                submitLabel: @config.submitLabel
+                cancelLabel: @config.cancelLabel
+                type: form-section
+              }]
+              direction: vertical
+              gap: md
+              type: stack
+            }]
+            look: @config.cardLook
+            type: card
+          }]
+          direction: vertical
+          gap: md
+          type: stack
+        })
+      REVIEW_SCENE -> submitting when (= ?scene.phase "submitting")
+        (set @entity.scene ?scene)
+        (set @entity.draftComment "")
+        (render-ui main {
+          align: center
+          children: [{
+            name: send
+            size: lg
+            type: icon
+          }, {
+            content: "Submitting your review…"
+            type: typography
+            variant: h3
+          }]
+          direction: vertical
+          gap: md
+          type: stack
+        })
+      REVIEW_SCENE -> ready when (= ?scene.phase "submitted")
+        (set @entity.scene ?scene)
+        (set @entity.draftComment "")
+        (render-ui main {
+          align: center
+          children: [{
+            name: check-circle
+            size: xl
+            type: icon
+          }, {
+            align: center
+            content: "Thanks for your review!"
+            type: typography
+            variant: h2
+          }, {
+            align: center
+            color: muted
+            content: "It will appear on the page shortly."
+            type: typography
+            variant: body
+          }, {
+            action: RESTART
+            icon: arrow-left
+            label: (i18n/t "backToReviews")
+            type: button
+            variant: primary
+          }]
+          direction: vertical
+          gap: lg
+          type: stack
+        })
+      REVIEW_SCENE -> failed when (= ?scene.phase "error")
+        (set @entity.scene ?scene)
+        (set @entity.draftComment "")
+        (render-ui main {
+          message: @entity.scene.errorMessage
+          title: (if (= ?scene.errorKind "load") "Failed to load reviews" "Failed to submit")
+          type: error-state
+        })
+      WRITE_REVIEW -> returning
+        (emit WRITE_REVIEW_PRESSED {})
+      RATE_DRAFT -> returning
+        (emit RATE_DRAFT_PRESSED { value: ?value })
+      SUBMIT_REVIEW -> returning
+        (emit SUBMIT_REVIEW_PRESSED { comment: (object/get ?data draftComment @entity.draftComment) })
+      CANCEL_REVIEW -> returning
+        (emit CANCEL_REVIEW_PRESSED {})
+      CHANGE_SORT -> returning
+        (emit CHANGE_SORT_PRESSED { tabId: ?tabId })
+      MARK_HELPFUL -> returning
+        (emit MARK_HELPFUL_PRESSED { id: ?id })
+      RESTART -> returning
+        (emit RESTART_PRESSED {})
+    }
+
+    state submitting {
+      INIT -> loading
+        (render-ui main {
+          type: stack
+          direction: vertical
+          gap: lg
+          children: [{ type: skeleton, variant: header }, { type: skeleton, variant: card }, { type: skeleton, variant: list, rows: 6 }]
+        })
+      REVIEW_SCENE -> loading when (= ?scene.phase "loading")
+        (set @entity.scene ?scene)
+        (set @entity.draftComment "")
+        (render-ui main {
+          type: stack
+          direction: vertical
+          gap: lg
+          children: [{ type: skeleton, variant: header }, { type: skeleton, variant: card }, { type: skeleton, variant: list, rows: 6 }]
+        })
+      REVIEW_SCENE -> returning when (= ?scene.phase "returning")
+        (set @entity.scene ?scene)
+        (set @entity.draftComment "")
+        (render-ui main {
+          title: "Returning…"
+          type: loading-state
+        })
+      REVIEW_SCENE -> ready when (= ?scene.phase "viewing")
+        (set @entity.scene ?scene)
+        (set @entity.draftComment "")
+        (render-ui main {
+          children: [{
+            align: center
+            children: [{
+              children: [{
+                align: center
+                children: [{ name: star, size: lg, type: icon }, {
+                  content: Reviews
+                  type: typography
+                  variant: h3
+                }, {
+                  color: muted
+                  content: "·"
+                  type: typography
+                }, {
+                  content: @entity.scene.averageRating
+                  type: typography
+                  variant: h3
+                }, {
+                  color: warning
+                  name: star
+                  type: icon
+                }, {
+                  color: muted
+                  content: "·"
+                  type: typography
+                }, {
+                  color: muted
+                  content: @entity.scene.totalReviews
+                  type: typography
+                  variant: h4
+                }, {
+                  color: muted
+                  content: reviews
+                  type: typography
+                  variant: h4
+                }]
+                direction: horizontal
+                gap: sm
+                type: stack
+              }, {
+                color: muted
+                content: @config.subjectTitle
+                type: typography
+                variant: caption
+              }]
+              direction: vertical
+              gap: xs
+              type: stack
+            }, {
+              action: WRITE_REVIEW
+              icon: edit
+              label: @config.writeLabel
+              type: button
+              variant: primary
+            }]
+            direction: horizontal
+            gap: md
+            justify: between
+            type: stack
+          }, {
+            children: [{
+              children: [{
+                content: "Rating distribution"
+                type: typography
+                variant: h4
+              }, {
+                children: (array/map @entity.scene.starDistribution (fn bar {
+                  align: center
+                  children: [{
+                    content: @bar.label
+                    type: typography
+                    variant: caption
+                  }, {
+                    max: 100
+                    type: progress-bar
+                    value: @bar.percentage
+                    variant: primary
+                  }, {
+                    color: muted
+                    content: @bar.percentage
+                    type: typography
+                    variant: caption
+                  }, {
+                    color: muted
+                    content: "%"
+                    type: typography
+                    variant: caption
+                  }]
+                  direction: horizontal
+                  gap: md
+                  type: stack
+                }))
+                direction: vertical
+                gap: sm
+                type: stack
+              }]
+              direction: vertical
+              gap: sm
+              type: stack
+            }]
+            look: @config.cardLook
+            type: card
+          }, {
+            activeTab: @entity.scene.currentSort
+            tabChangeEvent: CHANGE_SORT
+            tabs: @config.sortOptions
+            type: tabs
+          }, {
+            entity: @entity.scene.reviews
+            fields: []
+            gap: md
+            renderItem: (fn review {
+              children: [{
+                children: [{
+                  align: center
+                  children: [{ name: @review.avatarIcon, type: icon }, {
+                    content: @review.authorName
+                    type: typography
+                    weight: bold
+                  }, {
+                    color: muted
+                    content: "·"
+                    type: typography
+                  }, {
+                    color: warning
+                    name: star
+                    type: icon
+                  }, {
+                    content: @review.rating
+                    type: typography
+                    weight: bold
+                  }, {
+                    color: muted
+                    content: "·"
+                    type: typography
+                  }, {
+                    color: muted
+                    content: @review.createdAt
+                    type: typography
+                    variant: caption
+                  }]
+                  direction: horizontal
+                  gap: sm
+                  type: stack
+                }, {
+                  content: @review.comment
+                  type: typography
+                  variant: body
+                }, {
+                  align: center
+                  children: [{
+                    action: MARK_HELPFUL
+                    actionPayload: { id: @review.id }
+                    icon: thumbs-up
+                    label: Helpful
+                    type: button
+                    variant: ghost
+                  }, {
+                    color: muted
+                    content: @review.helpful
+                    type: typography
+                    variant: caption
+                  }]
+                  direction: horizontal
+                  gap: sm
+                  type: stack
+                }]
+                direction: vertical
+                gap: sm
+                type: stack
+              }]
+              look: @config.cardLook
+              type: card
+            })
+            itemClickEvent: @config.rowOpenEvent
+            type: data-list
+          }]
+          direction: vertical
+          gap: lg
+          type: stack
+        })
+      REVIEW_SCENE -> ready when (= ?scene.phase "composing")
+        (set @entity.scene ?scene)
+        (render-ui main {
+          children: [{
+            align: center
+            children: [{
+              action: CANCEL_REVIEW
+              icon: arrow-left
+              label: (i18n/t "back")
+              type: button
+              variant: ghost
+            }, { name: edit, size: lg, type: icon }, {
+              content: "Write a review"
+              type: typography
+              variant: h3
+            }]
+            direction: horizontal
+            gap: sm
+            type: stack
+          }, {
+            children: [{
+              children: [{
+                color: muted
+                content: @config.subjectTitle
+                type: typography
+                variant: caption
+              }, {
+                content: "How would you rate it?"
+                type: typography
+                variant: h4
+              }, {
+                action: RATE_DRAFT
+                max: 5
+                label: "Your rating"
+                type: star-rating
+                value: @entity.scene.draftRating
+              }, {
+                content: "Share more details (optional)"
+                type: typography
+                variant: h4
+              }, {
+                cancelEvent: CANCEL_REVIEW
+                entity: @entity
+                fields: @config.reviewFields
+                mode: edit
+                submitEvent: SUBMIT_REVIEW
+                submitLabel: @config.submitLabel
+                cancelLabel: @config.cancelLabel
+                type: form-section
+              }]
+              direction: vertical
+              gap: md
+              type: stack
+            }]
+            look: @config.cardLook
+            type: card
+          }]
+          direction: vertical
+          gap: md
+          type: stack
+        })
+      REVIEW_SCENE -> ready when (= ?scene.phase "submitted")
+        (set @entity.scene ?scene)
+        (set @entity.draftComment "")
+        (render-ui main {
+          align: center
+          children: [{
+            name: check-circle
+            size: xl
+            type: icon
+          }, {
+            align: center
+            content: "Thanks for your review!"
+            type: typography
+            variant: h2
+          }, {
+            align: center
+            color: muted
+            content: "It will appear on the page shortly."
+            type: typography
+            variant: body
+          }, {
+            action: RESTART
+            icon: arrow-left
+            label: (i18n/t "backToReviews")
+            type: button
+            variant: primary
+          }]
+          direction: vertical
+          gap: lg
+          type: stack
+        })
+      REVIEW_SCENE -> failed when (= ?scene.phase "error")
+        (set @entity.scene ?scene)
+        (set @entity.draftComment "")
+        (render-ui main {
+          message: @entity.scene.errorMessage
+          title: (if (= ?scene.errorKind "load") "Failed to load reviews" "Failed to submit")
+          type: error-state
+        })
+      WRITE_REVIEW -> submitting
+        (emit WRITE_REVIEW_PRESSED {})
+      RATE_DRAFT -> submitting
+        (emit RATE_DRAFT_PRESSED { value: ?value })
+      SUBMIT_REVIEW -> submitting
+        (emit SUBMIT_REVIEW_PRESSED { comment: (object/get ?data draftComment @entity.draftComment) })
+      CANCEL_REVIEW -> submitting
+        (emit CANCEL_REVIEW_PRESSED {})
+      CHANGE_SORT -> submitting
+        (emit CHANGE_SORT_PRESSED { tabId: ?tabId })
+      MARK_HELPFUL -> submitting
+        (emit MARK_HELPFUL_PRESSED { id: ?id })
+      RESTART -> submitting
+        (emit RESTART_PRESSED {})
+    }
+
+    state failed {
+      INIT -> loading
+        (render-ui main {
+          type: stack
+          direction: vertical
+          gap: lg
+          children: [{ type: skeleton, variant: header }, { type: skeleton, variant: card }, { type: skeleton, variant: list, rows: 6 }]
+        })
+      REVIEW_SCENE -> loading when (= ?scene.phase "loading")
+        (set @entity.scene ?scene)
+        (set @entity.draftComment "")
+        (render-ui main {
+          type: stack
+          direction: vertical
+          gap: lg
+          children: [{ type: skeleton, variant: header }, { type: skeleton, variant: card }, { type: skeleton, variant: list, rows: 6 }]
+        })
+      REVIEW_SCENE -> returning when (= ?scene.phase "returning")
+        (set @entity.scene ?scene)
+        (set @entity.draftComment "")
+        (render-ui main {
+          title: "Returning…"
+          type: loading-state
+        })
+      REVIEW_SCENE -> ready when (= ?scene.phase "viewing")
+        (set @entity.scene ?scene)
+        (set @entity.draftComment "")
+        (render-ui main {
+          children: [{
+            align: center
+            children: [{
+              children: [{
+                align: center
+                children: [{ name: star, size: lg, type: icon }, {
+                  content: Reviews
+                  type: typography
+                  variant: h3
+                }, {
+                  color: muted
+                  content: "·"
+                  type: typography
+                }, {
+                  content: @entity.scene.averageRating
+                  type: typography
+                  variant: h3
+                }, {
+                  color: warning
+                  name: star
+                  type: icon
+                }, {
+                  color: muted
+                  content: "·"
+                  type: typography
+                }, {
+                  color: muted
+                  content: @entity.scene.totalReviews
+                  type: typography
+                  variant: h4
+                }, {
+                  color: muted
+                  content: reviews
+                  type: typography
+                  variant: h4
+                }]
+                direction: horizontal
+                gap: sm
+                type: stack
+              }, {
+                color: muted
+                content: @config.subjectTitle
+                type: typography
+                variant: caption
+              }]
+              direction: vertical
+              gap: xs
+              type: stack
+            }, {
+              action: WRITE_REVIEW
+              icon: edit
+              label: @config.writeLabel
+              type: button
+              variant: primary
+            }]
+            direction: horizontal
+            gap: md
+            justify: between
+            type: stack
+          }, {
+            children: [{
+              children: [{
+                content: "Rating distribution"
+                type: typography
+                variant: h4
+              }, {
+                children: (array/map @entity.scene.starDistribution (fn bar {
+                  align: center
+                  children: [{
+                    content: @bar.label
+                    type: typography
+                    variant: caption
+                  }, {
+                    max: 100
+                    type: progress-bar
+                    value: @bar.percentage
+                    variant: primary
+                  }, {
+                    color: muted
+                    content: @bar.percentage
+                    type: typography
+                    variant: caption
+                  }, {
+                    color: muted
+                    content: "%"
+                    type: typography
+                    variant: caption
+                  }]
+                  direction: horizontal
+                  gap: md
+                  type: stack
+                }))
+                direction: vertical
+                gap: sm
+                type: stack
+              }]
+              direction: vertical
+              gap: sm
+              type: stack
+            }]
+            look: @config.cardLook
+            type: card
+          }, {
+            activeTab: @entity.scene.currentSort
+            tabChangeEvent: CHANGE_SORT
+            tabs: @config.sortOptions
+            type: tabs
+          }, {
+            entity: @entity.scene.reviews
+            fields: []
+            gap: md
+            renderItem: (fn review {
+              children: [{
+                children: [{
+                  align: center
+                  children: [{ name: @review.avatarIcon, type: icon }, {
+                    content: @review.authorName
+                    type: typography
+                    weight: bold
+                  }, {
+                    color: muted
+                    content: "·"
+                    type: typography
+                  }, {
+                    color: warning
+                    name: star
+                    type: icon
+                  }, {
+                    content: @review.rating
+                    type: typography
+                    weight: bold
+                  }, {
+                    color: muted
+                    content: "·"
+                    type: typography
+                  }, {
+                    color: muted
+                    content: @review.createdAt
+                    type: typography
+                    variant: caption
+                  }]
+                  direction: horizontal
+                  gap: sm
+                  type: stack
+                }, {
+                  content: @review.comment
+                  type: typography
+                  variant: body
+                }, {
+                  align: center
+                  children: [{
+                    action: MARK_HELPFUL
+                    actionPayload: { id: @review.id }
+                    icon: thumbs-up
+                    label: Helpful
+                    type: button
+                    variant: ghost
+                  }, {
+                    color: muted
+                    content: @review.helpful
+                    type: typography
+                    variant: caption
+                  }]
+                  direction: horizontal
+                  gap: sm
+                  type: stack
+                }]
+                direction: vertical
+                gap: sm
+                type: stack
+              }]
+              look: @config.cardLook
+              type: card
+            })
+            itemClickEvent: @config.rowOpenEvent
+            type: data-list
+          }]
+          direction: vertical
+          gap: lg
+          type: stack
+        })
+      REVIEW_SCENE -> ready when (= ?scene.phase "composing")
+        (set @entity.scene ?scene)
+        (render-ui main {
+          children: [{
+            align: center
+            children: [{
+              action: CANCEL_REVIEW
+              icon: arrow-left
+              label: (i18n/t "back")
+              type: button
+              variant: ghost
+            }, { name: edit, size: lg, type: icon }, {
+              content: "Write a review"
+              type: typography
+              variant: h3
+            }]
+            direction: horizontal
+            gap: sm
+            type: stack
+          }, {
+            children: [{
+              children: [{
+                color: muted
+                content: @config.subjectTitle
+                type: typography
+                variant: caption
+              }, {
+                content: "How would you rate it?"
+                type: typography
+                variant: h4
+              }, {
+                action: RATE_DRAFT
+                max: 5
+                label: "Your rating"
+                type: star-rating
+                value: @entity.scene.draftRating
+              }, {
+                content: "Share more details (optional)"
+                type: typography
+                variant: h4
+              }, {
+                cancelEvent: CANCEL_REVIEW
+                entity: @entity
+                fields: @config.reviewFields
+                mode: edit
+                submitEvent: SUBMIT_REVIEW
+                submitLabel: @config.submitLabel
+                cancelLabel: @config.cancelLabel
+                type: form-section
+              }]
+              direction: vertical
+              gap: md
+              type: stack
+            }]
+            look: @config.cardLook
+            type: card
+          }]
+          direction: vertical
+          gap: md
+          type: stack
+        })
+      REVIEW_SCENE -> submitting when (= ?scene.phase "submitting")
+        (set @entity.scene ?scene)
+        (set @entity.draftComment "")
+        (render-ui main {
+          align: center
+          children: [{
+            name: send
+            size: lg
+            type: icon
+          }, {
+            content: "Submitting your review…"
+            type: typography
+            variant: h3
+          }]
+          direction: vertical
+          gap: md
+          type: stack
+        })
+      REVIEW_SCENE -> ready when (= ?scene.phase "submitted")
+        (set @entity.scene ?scene)
+        (set @entity.draftComment "")
+        (render-ui main {
+          align: center
+          children: [{
+            name: check-circle
+            size: xl
+            type: icon
+          }, {
+            align: center
+            content: "Thanks for your review!"
+            type: typography
+            variant: h2
+          }, {
+            align: center
+            color: muted
+            content: "It will appear on the page shortly."
+            type: typography
+            variant: body
+          }, {
+            action: RESTART
+            icon: arrow-left
+            label: (i18n/t "backToReviews")
+            type: button
+            variant: primary
+          }]
+          direction: vertical
+          gap: lg
+          type: stack
+        })
+      WRITE_REVIEW -> failed
+        (emit WRITE_REVIEW_PRESSED {})
+      RATE_DRAFT -> failed
+        (emit RATE_DRAFT_PRESSED { value: ?value })
+      SUBMIT_REVIEW -> failed
+        (emit SUBMIT_REVIEW_PRESSED { comment: (object/get ?data draftComment @entity.draftComment) })
+      CANCEL_REVIEW -> failed
+        (emit CANCEL_REVIEW_PRESSED {})
+      CHANGE_SORT -> failed
+        (emit CHANGE_SORT_PRESSED { tabId: ?tabId })
+      MARK_HELPFUL -> failed
+        (emit MARK_HELPFUL_PRESSED { id: ?id })
+      RESTART -> failed
+        (emit RESTART_PRESSED {})
+    }
+
+    state ready {
+      INIT -> loading
+        (render-ui main {
+          type: stack
+          direction: vertical
+          gap: lg
+          children: [{ type: skeleton, variant: header }, { type: skeleton, variant: card }, { type: skeleton, variant: list, rows: 6 }]
+        })
+      REVIEW_SCENE -> loading when (= ?scene.phase "loading")
+        (set @entity.scene ?scene)
+        (set @entity.draftComment "")
+        (render-ui main {
+          type: stack
+          direction: vertical
+          gap: lg
+          children: [{ type: skeleton, variant: header }, { type: skeleton, variant: card }, { type: skeleton, variant: list, rows: 6 }]
+        })
+      REVIEW_SCENE -> returning when (= ?scene.phase "returning")
+        (set @entity.scene ?scene)
+        (set @entity.draftComment "")
+        (render-ui main {
+          title: "Returning…"
+          type: loading-state
+        })
+      REVIEW_SCENE -> ready when (= ?scene.phase "viewing")
+        (set @entity.scene ?scene)
+        (set @entity.draftComment "")
+        (render-ui main {
+          children: [{
+            align: center
+            children: [{
+              children: [{
+                align: center
+                children: [{ name: star, size: lg, type: icon }, {
+                  content: Reviews
+                  type: typography
+                  variant: h3
+                }, {
+                  color: muted
+                  content: "·"
+                  type: typography
+                }, {
+                  content: @entity.scene.averageRating
+                  type: typography
+                  variant: h3
+                }, {
+                  color: warning
+                  name: star
+                  type: icon
+                }, {
+                  color: muted
+                  content: "·"
+                  type: typography
+                }, {
+                  color: muted
+                  content: @entity.scene.totalReviews
+                  type: typography
+                  variant: h4
+                }, {
+                  color: muted
+                  content: reviews
+                  type: typography
+                  variant: h4
+                }]
+                direction: horizontal
+                gap: sm
+                type: stack
+              }, {
+                color: muted
+                content: @config.subjectTitle
+                type: typography
+                variant: caption
+              }]
+              direction: vertical
+              gap: xs
+              type: stack
+            }, {
+              action: WRITE_REVIEW
+              icon: edit
+              label: @config.writeLabel
+              type: button
+              variant: primary
+            }]
+            direction: horizontal
+            gap: md
+            justify: between
+            type: stack
+          }, {
+            children: [{
+              children: [{
+                content: "Rating distribution"
+                type: typography
+                variant: h4
+              }, {
+                children: (array/map @entity.scene.starDistribution (fn bar {
+                  align: center
+                  children: [{
+                    content: @bar.label
+                    type: typography
+                    variant: caption
+                  }, {
+                    max: 100
+                    type: progress-bar
+                    value: @bar.percentage
+                    variant: primary
+                  }, {
+                    color: muted
+                    content: @bar.percentage
+                    type: typography
+                    variant: caption
+                  }, {
+                    color: muted
+                    content: "%"
+                    type: typography
+                    variant: caption
+                  }]
+                  direction: horizontal
+                  gap: md
+                  type: stack
+                }))
+                direction: vertical
+                gap: sm
+                type: stack
+              }]
+              direction: vertical
+              gap: sm
+              type: stack
+            }]
+            look: @config.cardLook
+            type: card
+          }, {
+            activeTab: @entity.scene.currentSort
+            tabChangeEvent: CHANGE_SORT
+            tabs: @config.sortOptions
+            type: tabs
+          }, {
+            entity: @entity.scene.reviews
+            fields: []
+            gap: md
+            renderItem: (fn review {
+              children: [{
+                children: [{
+                  align: center
+                  children: [{ name: @review.avatarIcon, type: icon }, {
+                    content: @review.authorName
+                    type: typography
+                    weight: bold
+                  }, {
+                    color: muted
+                    content: "·"
+                    type: typography
+                  }, {
+                    color: warning
+                    name: star
+                    type: icon
+                  }, {
+                    content: @review.rating
+                    type: typography
+                    weight: bold
+                  }, {
+                    color: muted
+                    content: "·"
+                    type: typography
+                  }, {
+                    color: muted
+                    content: @review.createdAt
+                    type: typography
+                    variant: caption
+                  }]
+                  direction: horizontal
+                  gap: sm
+                  type: stack
+                }, {
+                  content: @review.comment
+                  type: typography
+                  variant: body
+                }, {
+                  align: center
+                  children: [{
+                    action: MARK_HELPFUL
+                    actionPayload: { id: @review.id }
+                    icon: thumbs-up
+                    label: Helpful
+                    type: button
+                    variant: ghost
+                  }, {
+                    color: muted
+                    content: @review.helpful
+                    type: typography
+                    variant: caption
+                  }]
+                  direction: horizontal
+                  gap: sm
+                  type: stack
+                }]
+                direction: vertical
+                gap: sm
+                type: stack
+              }]
+              look: @config.cardLook
+              type: card
+            })
+            itemClickEvent: @config.rowOpenEvent
+            type: data-list
+          }]
+          direction: vertical
+          gap: lg
+          type: stack
+        })
+      REVIEW_SCENE -> ready when (= ?scene.phase "composing")
+        (set @entity.scene ?scene)
+        (render-ui main {
+          children: [{
+            align: center
+            children: [{
+              action: CANCEL_REVIEW
+              icon: arrow-left
+              label: (i18n/t "back")
+              type: button
+              variant: ghost
+            }, { name: edit, size: lg, type: icon }, {
+              content: "Write a review"
+              type: typography
+              variant: h3
+            }]
+            direction: horizontal
+            gap: sm
+            type: stack
+          }, {
+            children: [{
+              children: [{
+                color: muted
+                content: @config.subjectTitle
+                type: typography
+                variant: caption
+              }, {
+                content: "How would you rate it?"
+                type: typography
+                variant: h4
+              }, {
+                action: RATE_DRAFT
+                max: 5
+                label: "Your rating"
+                type: star-rating
+                value: @entity.scene.draftRating
+              }, {
+                content: "Share more details (optional)"
+                type: typography
+                variant: h4
+              }, {
+                cancelEvent: CANCEL_REVIEW
+                entity: @entity
+                fields: @config.reviewFields
+                mode: edit
+                submitEvent: SUBMIT_REVIEW
+                submitLabel: @config.submitLabel
+                cancelLabel: @config.cancelLabel
+                type: form-section
+              }]
+              direction: vertical
+              gap: md
+              type: stack
+            }]
+            look: @config.cardLook
+            type: card
+          }]
+          direction: vertical
+          gap: md
+          type: stack
+        })
+      REVIEW_SCENE -> submitting when (= ?scene.phase "submitting")
+        (set @entity.scene ?scene)
+        (set @entity.draftComment "")
+        (render-ui main {
+          align: center
+          children: [{
+            name: send
+            size: lg
+            type: icon
+          }, {
+            content: "Submitting your review…"
+            type: typography
+            variant: h3
+          }]
+          direction: vertical
+          gap: md
+          type: stack
+        })
+      REVIEW_SCENE -> ready when (= ?scene.phase "submitted")
+        (set @entity.scene ?scene)
+        (set @entity.draftComment "")
+        (render-ui main {
+          align: center
+          children: [{
+            name: check-circle
+            size: xl
+            type: icon
+          }, {
+            align: center
+            content: "Thanks for your review!"
+            type: typography
+            variant: h2
+          }, {
+            align: center
+            color: muted
+            content: "It will appear on the page shortly."
+            type: typography
+            variant: body
+          }, {
+            action: RESTART
+            icon: arrow-left
+            label: (i18n/t "backToReviews")
+            type: button
+            variant: primary
+          }]
+          direction: vertical
+          gap: lg
+          type: stack
+        })
+      REVIEW_SCENE -> failed when (= ?scene.phase "error")
+        (set @entity.scene ?scene)
+        (set @entity.draftComment "")
+        (render-ui main {
+          message: @entity.scene.errorMessage
+          title: (if (= ?scene.errorKind "load") "Failed to load reviews" "Failed to submit")
+          type: error-state
+        })
+      WRITE_REVIEW -> ready
+        (emit WRITE_REVIEW_PRESSED {})
+      RATE_DRAFT -> ready
+        (emit RATE_DRAFT_PRESSED { value: ?value })
+      SUBMIT_REVIEW -> ready
+        (emit SUBMIT_REVIEW_PRESSED { comment: (object/get ?data draftComment @entity.draftComment) })
+      CANCEL_REVIEW -> ready
+        (emit CANCEL_REVIEW_PRESSED {})
+      CHANGE_SORT -> ready
+        (emit CHANGE_SORT_PRESSED { tabId: ?tabId })
+      MARK_HELPFUL -> ready
+        (emit MARK_HELPFUL_PRESSED { id: ?id })
+      RESTART -> ready
+        (emit RESTART_PRESSED {})
+    }
+
+    emits {
+      WRITE_REVIEW_PRESSED -> external {
+      }
+        @description "The person asked to write a review; RatingReviewBoardModel opens the compose form."
+        @tier "presentation"
+      RATE_DRAFT_PRESSED -> external {
+        value : number
+      }
+        @description "The person set a star rating; RatingReviewBoardModel records it."
+        @tier "presentation"
+      SUBMIT_REVIEW_PRESSED -> external {
+        comment : string
+      }
+        @description "The person submitted the form with its comment; RatingReviewBoardModel persists the review."
+        @tier "presentation"
+      CANCEL_REVIEW_PRESSED -> external {
+      }
+        @description "The person cancelled the compose form."
+        @tier "presentation"
+      CHANGE_SORT_PRESSED -> external {
+        tabId : string
+      }
+        @description "The person picked a sort tab."
+        @tier "presentation"
+      MARK_HELPFUL_PRESSED -> external {
+        id : string
+      }
+        @description "The person marked a review helpful."
+        @tier "presentation"
+      RESTART_PRESSED -> external {
+      }
+        @description "The person went back to the reviews after submitting."
+        @tier "presentation"
+      @config.rowOpenEvent -> external {
+        id : string!
+        row : ReviewRow!
+      }
+        @description "Emitted when a review row is clicked; the host routes it to open the review."
+        @tier "presentation"
+    }
+
+    listens {
+      RatingReviewBoardModel.REVIEW_SCENE -> REVIEW_SCENE
+      REVIEW_SCENE {
+        scene : ReviewBoardScene!
+      }
+        @description "The scene to draw."
+        @tier "presentation"
+      WRITE_REVIEW
+        @description "The write-a-review button was pressed."
+        @synonyms "compose, create, add"
+        @tier "presentation"
+      RATE_DRAFT {
+        value : number
+      }
+        @description "A star rating was chosen."
+        @tier "presentation"
+      SUBMIT_REVIEW {
+        data : @entity!
+      }
+        @description "The compose form was submitted."
+        @tier "presentation"
+      CANCEL_REVIEW
+        @description "The compose form was cancelled."
+        @tier "presentation"
+      CHANGE_SORT {
+        tabId : string
+      }
+        @description "A sort tab was picked."
+        @tier "presentation"
+      MARK_HELPFUL {
+        id : string
+      }
+        @description "A review's helpful button was pressed."
+        @tier "presentation"
+      RESTART
+        @description "The back-to-reviews button was pressed."
+        @tier "presentation"
+    }
+
+    config {
       rowOpenEvent : event = REVIEW_OPENED
         @label "On row click"
         @description "Event a review row click emits; the host routes it to open the review. Never empty: every row opens."
@@ -1465,373 +2157,265 @@ orbital RatingReviewOrbital {
         @label "Sort tabs"
         @description "Sort modes shown as tabs above the reviews list"
         @tier "presentation"
-      starDistribution : [StarBucket] = [{
-        label: "5 stars"
-        percentage: 74
-      }, {
-        label: "4 stars"
-        percentage: 18
-      }, {
-        label: "3 stars"
-        percentage: 5
-      }, {
-        label: "2 stars"
-        percentage: 2
-      }, {
-        label: "1 star"
-        percentage: 1
-      }]
-        @label "Star bars"
-        @description "Per-star distribution displayed as horizontal progress bars"
-        @tier "presentation"
       cardLook : "elevated" | "flat-bordered" | "borderless-divider" | "ticket" | "invoice" | "chip" | "tile-image-first" = elevated
         @label "Card look"
         @description "Layer 2 visual treatment for cards rendered by this atom."
         @tier "presentation"
-      maxRows : number = 500
-        @label "Most rows read"
-        @description "Most rows this read takes in one pass."
-        @tier "internal"
     }
   }
 
-  trait RatingReviewSubmit -> ReviewView {
+  trait RatingReviewRasm -> RatingReviewRasmView [client] {
+    @description "The Rasm view of std-rating-review: it drives a std-rasm-list of the reviews (author, comment, the rating as text), std-rasm-text paragraphs for the average and the count, a std-rasm-state block, std-rasm-pressable buttons for the three sorts and the submit, and a std-rasm-choice rating, by id from the scene RatingReviewBoardModel announces, and hands the presses back as the same *_PRESSED the web view emits. It paints nothing itself. The star distribution bars are not driven: std-rasm-bars takes its bars only from its config. A helpful vote is not driven: std-rasm-list's trailing text is the rating and its trailAction would turn a tap on the rating into a vote."
+    initial: shown
+
+    state shown {
+      INIT -> shown
+      REVIEW_SCENE -> shown
+        (set @entity.scene ?scene)
+        (emit RASM_TEXT_SET { id: @config.averageId, text: (str/concat ?scene.averageRating) })
+        (emit RASM_TEXT_SET { id: @config.countId, text: (str/concat ?scene.totalReviews) })
+        (emit RASM_STATE_SET { id: @config.stateId, kind: (if (or (= ?scene.phase "loading") (= ?scene.phase "returning")) "loading" (if (= ?scene.phase "error") "error" (if (or (= ?scene.phase "submitting") (= ?scene.phase "submitted")) "notice" (if (and (= ?scene.phase "viewing") (= (array/len ?scene.reviews) 0)) "empty" "hidden")))), title: (if (= ?scene.phase "submitting") @config.submittingLabel (if (= ?scene.phase "submitted") @config.thanksLabel "")), body: (if (= ?scene.phase "error") ?scene.errorMessage ""), action: "" })
+        (emit RASM_LIST_ROWS { id: @config.listId, rows: (if (= ?scene.phase "viewing") (array/map ?scene.reviews (fn r { id: @r.id, title: (if (!= (default @r.authorName "") "") @r.authorName (default @r.comment "")), subtitle: (default @r.comment ""), mark: "", trailing: (str/concat (default @r.rating 0) @config.ratingSuffix), selected: false })) []) })
+        (emit RASM_PRESS_SET { id: @config.recentId, selected: (= ?scene.currentSort "recent") })
+        (emit RASM_PRESS_SET { id: @config.highestId, selected: (= ?scene.currentSort "highest") })
+        (emit RASM_PRESS_SET { id: @config.lowestId, selected: (= ?scene.currentSort "lowest") })
+        (emit RASM_PRESS_SET { id: @config.submitId, disabled: (!= ?scene.phase "composing") })
+        (emit RASM_CHOICE_SET { id: @config.ratingId, value: (str/concat ?scene.draftRating) })
+      REVIEW_WRITE -> shown
+        (emit WRITE_REVIEW_PRESSED {})
+      REVIEW_CANCEL -> shown
+        (emit CANCEL_REVIEW_PRESSED {})
+      REVIEW_SORT_RECENT -> shown
+        (emit CHANGE_SORT_PRESSED { tabId: "recent" })
+      REVIEW_SORT_HIGHEST -> shown
+        (emit CHANGE_SORT_PRESSED { tabId: "highest" })
+      REVIEW_SORT_LOWEST -> shown
+        (emit CHANGE_SORT_PRESSED { tabId: "lowest" })
+      REVIEW_SUBMIT -> shown
+        (emit SUBMIT_REVIEW_PRESSED { comment: "" })
+      REVIEW_COMMENT_CHANGED -> shown
+        (emit REVIEW_COMMENT_CHANGED_PRESSED { value: ?value })
+      REVIEW_RATING_CHOSEN -> shown
+        (let ((n (str/to-number ?value))) (when (validate/required @n) (emit RATE_DRAFT_PRESSED { value: @n })))
+    }
+
+    listens {
+      RatingReviewBoardModel.REVIEW_SCENE -> REVIEW_SCENE
+      REVIEW_SCENE {
+        scene : ReviewBoardScene!
+      }
+        @description "The scene to drive the kit atoms from."
+        @tier "presentation"
+      REVIEW_WRITE {
+      }
+        @description "The write button was pressed; the composing Rasm page routes the std-rasm-pressable's action to this event."
+        @tier "presentation"
+      REVIEW_CANCEL {
+      }
+        @description "The cancel button was pressed; the composing Rasm page routes the std-rasm-pressable's action to this event."
+        @tier "presentation"
+      REVIEW_SORT_RECENT {
+      }
+        @description "The most-recent sort button was pressed; the composing Rasm page routes the std-rasm-pressable's action to this event."
+        @tier "presentation"
+      REVIEW_SORT_HIGHEST {
+      }
+        @description "The top-rated sort button was pressed; the composing Rasm page routes the std-rasm-pressable's action to this event."
+        @tier "presentation"
+      REVIEW_SORT_LOWEST {
+      }
+        @description "The lowest-rated sort button was pressed; the composing Rasm page routes the std-rasm-pressable's action to this event."
+        @tier "presentation"
+      REVIEW_SUBMIT {
+      }
+        @description "The submit button was pressed; the composing Rasm page routes the std-rasm-pressable's action to this event."
+        @tier "presentation"
+      REVIEW_COMMENT_CHANGED {
+        value : string!
+      }
+        @description "The comment field's text changed; the composing Rasm page routes the std-rasm-textfield's changed event to this event."
+        @tier "presentation"
+      REVIEW_RATING_CHOSEN {
+        value : string!
+      }
+        @description "A rating option was chosen; the composing Rasm page routes the std-rasm-choice's changed event to this event."
+        @tier "presentation"
+    }
+
+    emits {
+      RASM_TEXT_SET -> external {
+        id : string!
+        text : string!
+      }
+        @description "Sets the literal text of the average and count paragraphs."
+        @tier "presentation"
+      RASM_STATE_SET -> external {
+        id : string!
+        kind : "loading" | "empty" | "error" | "notice" | "hidden"
+        title : string
+        body : string
+        action : string
+      }
+        @description "Sets the state block: loading, error with the message, a notice while submitting or after, empty with no reviews, otherwise hidden."
+        @tier "presentation"
+      RASM_LIST_ROWS -> external {
+        id : string!
+        rows : [RasmListRow]!
+      }
+        @description "Sets the rows of the list, one per review in the current sort; empty unless the board is viewing."
+        @tier "presentation"
+      RASM_PRESS_SET -> external {
+        id : string!
+        disabled : boolean
+        selected : boolean
+      }
+        @description "Marks the current sort button selected and disables the submit button outside the compose form."
+        @tier "presentation"
+      RASM_CHOICE_SET -> external {
+        id : string!
+        value : string!
+      }
+        @description "Selects the rating option matching the draft rating."
+        @tier "presentation"
+      WRITE_REVIEW_PRESSED -> external {
+      }
+        @description "The person asked to write a review."
+        @tier "presentation"
+      CANCEL_REVIEW_PRESSED -> external {
+      }
+        @description "The person cancelled the compose form."
+        @tier "presentation"
+      CHANGE_SORT_PRESSED -> external {
+        tabId : string
+      }
+        @description "The person picked a sort."
+        @tier "presentation"
+      SUBMIT_REVIEW_PRESSED -> external {
+        comment : string
+      }
+        @description "The person submitted; the comment already reached the model through REVIEW_COMMENT_CHANGED_PRESSED."
+        @tier "presentation"
+      REVIEW_COMMENT_CHANGED_PRESSED -> external {
+        value : string!
+      }
+        @description "The person edited the comment."
+        @tier "presentation"
+      RATE_DRAFT_PRESSED -> external {
+        value : number
+      }
+        @description "The person chose a rating."
+        @tier "presentation"
+    }
+
+    config {
+      averageId : string = "reviewAverage"
+        @label "Average id"
+        @description "The id of the std-rasm-text that paints the average rating."
+        @tier "presentation"
+      countId : string = "reviewCount"
+        @label "Count id"
+        @description "The id of the std-rasm-text that paints the review count."
+        @tier "presentation"
+      stateId : string = "reviewState"
+        @label "State id"
+        @description "The id of the std-rasm-state block for loading, empty, error and notices."
+        @tier "presentation"
+      listId : string = "reviewList"
+        @label "List id"
+        @description "The id of the std-rasm-list that paints the reviews."
+        @tier "presentation"
+      recentId : string = "reviewSortRecent"
+        @label "Recent button id"
+        @description "The id of the most-recent sort std-rasm-pressable."
+        @tier "presentation"
+      highestId : string = "reviewSortHighest"
+        @label "Highest button id"
+        @description "The id of the top-rated sort std-rasm-pressable."
+        @tier "presentation"
+      lowestId : string = "reviewSortLowest"
+        @label "Lowest button id"
+        @description "The id of the lowest-rated sort std-rasm-pressable."
+        @tier "presentation"
+      submitId : string = "reviewSubmit"
+        @label "Submit button id"
+        @description "The id of the submit std-rasm-pressable."
+        @tier "presentation"
+      ratingId : string = "reviewRating"
+        @label "Rating choice id"
+        @description "The id of the rating std-rasm-choice."
+        @tier "presentation"
+      ratingSuffix : string = " / 5"
+        @label "Rating suffix"
+        @description "Literal text after a review's rating in the list's trailing text."
+        @tier "presentation"
+      submittingLabel : string = "Submitting your review…"
+        @label "Submitting title"
+        @description "The literal notice title while the review is being saved."
+        @tier "presentation"
+      thanksLabel : string = "Thanks for your review!"
+        @label "Thanks title"
+        @description "The literal notice title after the review was saved."
+        @tier "presentation"
+    }
+  }
+
+  trait RatingReviewSubmitModel -> ReviewView {
+    @description "The standalone review form mechanism with no drawing: it takes the star rating and the comment, persists the review, and announces every change as REVIEW_SUBMIT_SCENE, which a view draws."
     initial: composing
 
     state composing {
       INIT -> composing
         (set @entity.draftRating 0)
         (set @entity.draftComment "")
-        (render-ui main {
-          children: [{
-            children: [{
-              content: @config.title
-              type: typography
-              variant: h3
-            }, {
-              action: RATE_DRAFT
-              max: @config.maxStars
-              label: "Your rating"
-              type: star-rating
-              value: @entity.draftRating
-            }, {
-              cancelEvent: CANCEL_REVIEW
-              entity: @entity
-              fields: (if @config.allowComment ["draftComment"] [])
-              mode: edit
-              submitEvent: SUBMIT_REVIEW
-              submitLabel: @config.submitLabel
-              cancelLabel: @config.cancelLabel
-              type: form-section
-            }]
-            direction: vertical
-            gap: md
-            type: stack
-          }]
-          look: @config.cardLook
-          type: card
-        })
+        (emit REVIEW_SUBMIT_SCENE { scene: { phase: "composing", draftRating: @entity.draftRating, draftComment: @entity.draftComment, errorMessage: @entity.errorMessage } })
       RATE_DRAFT -> composing
         (when (validate/required ?value) (set @entity.draftRating ?value))
-        (render-ui main {
-          children: [{
-            children: [{
-              content: @config.title
-              type: typography
-              variant: h3
-            }, {
-              action: RATE_DRAFT
-              max: @config.maxStars
-              label: "Your rating"
-              type: star-rating
-              value: @entity.draftRating
-            }, {
-              cancelEvent: CANCEL_REVIEW
-              entity: @entity
-              fields: (if @config.allowComment ["draftComment"] [])
-              mode: edit
-              submitEvent: SUBMIT_REVIEW
-              submitLabel: @config.submitLabel
-              cancelLabel: @config.cancelLabel
-              type: form-section
-            }]
-            direction: vertical
-            gap: md
-            type: stack
-          }]
-          look: @config.cardLook
-          type: card
-        })
+        (emit REVIEW_SUBMIT_SCENE { scene: { phase: "composing", draftRating: @entity.draftRating, draftComment: @entity.draftComment, errorMessage: @entity.errorMessage } })
       SUBMIT_REVIEW -> submitting
+        (when (validate/required ?comment) (set @entity.draftComment ?comment))
         (persist create Review { comment: @entity.draftComment, rating: @entity.draftRating } {
           emit: { failure: ReviewSaveFailed, success: ReviewSaved }
         })
-        (render-ui main {
-          align: center
-          children: [{
-            name: send
-            size: lg
-            type: icon
-          }, {
-            content: "Submitting…"
-            type: typography
-            variant: h3
-          }]
-          direction: vertical
-          gap: md
-          type: stack
-        })
+        (emit REVIEW_SUBMIT_SCENE { scene: { phase: "submitting", draftRating: @entity.draftRating, draftComment: @entity.draftComment, errorMessage: @entity.errorMessage } })
       CANCEL_REVIEW -> composing
         (set @entity.draftRating 0)
         (set @entity.draftComment "")
-        (render-ui main {
-          children: [{
-            children: [{
-              content: @config.title
-              type: typography
-              variant: h3
-            }, {
-              action: RATE_DRAFT
-              max: @config.maxStars
-              label: "Your rating"
-              type: star-rating
-              value: 0
-            }, {
-              cancelEvent: CANCEL_REVIEW
-              entity: @entity
-              fields: (if @config.allowComment ["draftComment"] [])
-              mode: edit
-              submitEvent: SUBMIT_REVIEW
-              submitLabel: @config.submitLabel
-              cancelLabel: @config.cancelLabel
-              type: form-section
-            }]
-            direction: vertical
-            gap: md
-            type: stack
-          }]
-          look: @config.cardLook
-          type: card
-        })
+        (emit REVIEW_SUBMIT_SCENE { scene: { phase: "composing", draftRating: @entity.draftRating, draftComment: @entity.draftComment, errorMessage: @entity.errorMessage } })
     }
 
     state submitting {
       INIT -> composing
         (set @entity.draftRating 0)
         (set @entity.draftComment "")
-        (render-ui main {
-          children: [{
-            children: [{
-              content: @config.title
-              type: typography
-              variant: h3
-            }, {
-              action: RATE_DRAFT
-              max: @config.maxStars
-              label: "Your rating"
-              type: star-rating
-              value: @entity.draftRating
-            }, {
-              cancelEvent: CANCEL_REVIEW
-              entity: @entity
-              fields: (if @config.allowComment ["draftComment"] [])
-              mode: edit
-              submitEvent: SUBMIT_REVIEW
-              submitLabel: @config.submitLabel
-              cancelLabel: @config.cancelLabel
-              type: form-section
-            }]
-            direction: vertical
-            gap: md
-            type: stack
-          }]
-          look: @config.cardLook
-          type: card
-        })
+        (emit REVIEW_SUBMIT_SCENE { scene: { phase: "composing", draftRating: @entity.draftRating, draftComment: @entity.draftComment, errorMessage: @entity.errorMessage } })
       ReviewSaved -> submitted
-        (render-ui main {
-          align: center
-          children: [{
-            name: check-circle
-            size: xl
-            type: icon
-          }, {
-            content: "Thanks for your review!"
-            type: typography
-            variant: h2
-          }, {
-            action: RESTART
-            icon: plus
-            label: (i18n/t "writeAnother")
-            type: button
-            variant: primary
-          }]
-          direction: vertical
-          gap: lg
-          type: stack
-        })
+        (emit REVIEW_SUBMIT_SCENE { scene: { phase: "submitted", draftRating: @entity.draftRating, draftComment: @entity.draftComment, errorMessage: @entity.errorMessage } })
       ReviewSaveFailed -> error
         (set @entity.errorMessage ?error)
-        (render-ui main {
-          message: @entity.errorMessage
-          title: "Submit failed"
-          type: error-state
-        })
+        (emit REVIEW_SUBMIT_SCENE { scene: { phase: "error", draftRating: @entity.draftRating, draftComment: @entity.draftComment, errorMessage: @entity.errorMessage } })
     }
 
     state submitted {
       INIT -> composing
         (set @entity.draftRating 0)
         (set @entity.draftComment "")
-        (render-ui main {
-          children: [{
-            children: [{
-              content: @config.title
-              type: typography
-              variant: h3
-            }, {
-              action: RATE_DRAFT
-              max: @config.maxStars
-              label: "Your rating"
-              type: star-rating
-              value: @entity.draftRating
-            }, {
-              cancelEvent: CANCEL_REVIEW
-              entity: @entity
-              fields: (if @config.allowComment ["draftComment"] [])
-              mode: edit
-              submitEvent: SUBMIT_REVIEW
-              submitLabel: @config.submitLabel
-              cancelLabel: @config.cancelLabel
-              type: form-section
-            }]
-            direction: vertical
-            gap: md
-            type: stack
-          }]
-          look: @config.cardLook
-          type: card
-        })
+        (emit REVIEW_SUBMIT_SCENE { scene: { phase: "composing", draftRating: @entity.draftRating, draftComment: @entity.draftComment, errorMessage: @entity.errorMessage } })
       RESTART -> composing
         (set @entity.draftRating 0)
         (set @entity.draftComment "")
-        (render-ui main {
-          children: [{
-            children: [{
-              content: @config.title
-              type: typography
-              variant: h3
-            }, {
-              action: RATE_DRAFT
-              max: @config.maxStars
-              label: "Your rating"
-              type: star-rating
-              value: 0
-            }, {
-              cancelEvent: CANCEL_REVIEW
-              entity: @entity
-              fields: (if @config.allowComment ["draftComment"] [])
-              mode: edit
-              submitEvent: SUBMIT_REVIEW
-              submitLabel: @config.submitLabel
-              cancelLabel: @config.cancelLabel
-              type: form-section
-            }]
-            direction: vertical
-            gap: md
-            type: stack
-          }]
-          look: @config.cardLook
-          type: card
-        })
+        (emit REVIEW_SUBMIT_SCENE { scene: { phase: "composing", draftRating: @entity.draftRating, draftComment: @entity.draftComment, errorMessage: @entity.errorMessage } })
     }
 
     state error {
       INIT -> composing
         (set @entity.draftRating 0)
         (set @entity.draftComment "")
-        (render-ui main {
-          children: [{
-            children: [{
-              content: @config.title
-              type: typography
-              variant: h3
-            }, {
-              action: RATE_DRAFT
-              max: @config.maxStars
-              label: "Your rating"
-              type: star-rating
-              value: @entity.draftRating
-            }, {
-              cancelEvent: CANCEL_REVIEW
-              entity: @entity
-              fields: (if @config.allowComment ["draftComment"] [])
-              mode: edit
-              submitEvent: SUBMIT_REVIEW
-              submitLabel: @config.submitLabel
-              cancelLabel: @config.cancelLabel
-              type: form-section
-            }]
-            direction: vertical
-            gap: md
-            type: stack
-          }]
-          look: @config.cardLook
-          type: card
-        })
+        (emit REVIEW_SUBMIT_SCENE { scene: { phase: "composing", draftRating: @entity.draftRating, draftComment: @entity.draftComment, errorMessage: @entity.errorMessage } })
       RESTART -> composing
-        (render-ui main {
-          children: [{
-            children: [{
-              content: @config.title
-              type: typography
-              variant: h3
-            }, {
-              action: RATE_DRAFT
-              max: @config.maxStars
-              label: "Your rating"
-              type: star-rating
-              value: 0
-            }, {
-              cancelEvent: CANCEL_REVIEW
-              entity: @entity
-              fields: (if @config.allowComment ["draftComment"] [])
-              mode: edit
-              submitEvent: SUBMIT_REVIEW
-              submitLabel: @config.submitLabel
-              cancelLabel: @config.cancelLabel
-              type: form-section
-            }]
-            direction: vertical
-            gap: md
-            type: stack
-          }]
-          look: @config.cardLook
-          type: card
-        })
+        (emit REVIEW_SUBMIT_SCENE { scene: { phase: "composing", draftRating: 0, draftComment: @entity.draftComment, errorMessage: @entity.errorMessage } })
     }
 
     emits {
-      RATE_DRAFT {
-        value : number
-      }
-        @description "Signals a review draft has been created or updated."
-        @synonyms "draft, save, pending"
-        @tier "presentation"
-      SUBMIT_REVIEW {
-        data : @entity!
-      }
-        @description "Signals a review has been successfully submitted."
-        @synonyms "saved, posted, sent"
-        @tier "domain"
-      CANCEL_REVIEW
-        @description "Aborts the review composition process."
-        @synonyms "discard, abandon, close, revert"
-        @tier "presentation"
-      RESTART
-        @description "Triggers a refresh of the review data and UI."
-        @synonyms "refresh, reload, reset"
-        @tier "internal"
       ReviewSaved
         @description "Indicates a review has been successfully stored."
         @synonyms "saved, persisted, updated"
@@ -1843,19 +2427,28 @@ orbital RatingReviewOrbital {
         @description "Indicates a review save operation failed."
         @synonyms "failed, error, unsuccessful"
         @tier "internal"
+      REVIEW_SUBMIT_SCENE -> external {
+        scene : ReviewSubmitScene!
+      }
+        @description "The form changed: its phase, the draft rating and comment and the error, for a view to draw."
+        @tier "presentation"
     }
 
     listens {
+      RatingReviewSubmit.RATE_DRAFT_PRESSED -> RATE_DRAFT
+      RatingReviewSubmit.SUBMIT_REVIEW_PRESSED -> SUBMIT_REVIEW
+      RatingReviewSubmit.CANCEL_REVIEW_PRESSED -> CANCEL_REVIEW
+      RatingReviewSubmit.RESTART_PRESSED -> RESTART
       RATE_DRAFT {
         value : number
       }
-        @description "A draft rating has been created or updated."
+        @description "A review draft has been created or updated."
         @synonyms "draft, pending, incomplete"
         @tier "presentation"
       SUBMIT_REVIEW {
-        data : @entity!
+        comment : string
       }
-        @description "A review has been successfully submitted."
+        @description "Submits the draft; a non-empty comment replaces the draft comment first."
         @synonyms "saved, posted, confirmed"
         @tier "domain"
       CANCEL_REVIEW
@@ -1877,6 +2470,368 @@ orbital RatingReviewOrbital {
         @description "Indicates a review save operation was unsuccessful."
         @synonyms "failed, error, unsuccessful"
         @tier "internal"
+    }
+  }
+
+  trait RatingReviewSubmit -> RatingReviewSubmitWebView [client] {
+    @description "The web view of the standalone review form: draws the scene RatingReviewSubmitModel announces (the star rating, the comment form, submitting, thanks and the failure) and hands every press back to it."
+    initial: ready
+
+    state submitting {
+      INIT -> ready
+        (render-ui main {
+          children: [{
+            children: [{
+              content: @config.title
+              type: typography
+              variant: h3
+            }, {
+              action: RATE_DRAFT
+              max: @config.maxStars
+              label: "Your rating"
+              type: star-rating
+              value: @entity.scene.draftRating
+            }, {
+              cancelEvent: CANCEL_REVIEW
+              entity: @entity
+              fields: (if @config.allowComment ["draftComment"] [])
+              mode: edit
+              submitEvent: SUBMIT_REVIEW
+              submitLabel: @config.submitLabel
+              cancelLabel: @config.cancelLabel
+              type: form-section
+            }]
+            direction: vertical
+            gap: md
+            type: stack
+          }]
+          look: @config.cardLook
+          type: card
+        })
+      REVIEW_SUBMIT_SCENE -> ready when (= ?scene.phase "composing")
+        (set @entity.scene ?scene)
+        (render-ui main {
+          children: [{
+            children: [{
+              content: @config.title
+              type: typography
+              variant: h3
+            }, {
+              action: RATE_DRAFT
+              max: @config.maxStars
+              label: "Your rating"
+              type: star-rating
+              value: @entity.scene.draftRating
+            }, {
+              cancelEvent: CANCEL_REVIEW
+              entity: @entity
+              fields: (if @config.allowComment ["draftComment"] [])
+              mode: edit
+              submitEvent: SUBMIT_REVIEW
+              submitLabel: @config.submitLabel
+              cancelLabel: @config.cancelLabel
+              type: form-section
+            }]
+            direction: vertical
+            gap: md
+            type: stack
+          }]
+          look: @config.cardLook
+          type: card
+        })
+      REVIEW_SUBMIT_SCENE -> ready when (= ?scene.phase "submitted")
+        (set @entity.scene ?scene)
+        (set @entity.draftComment "")
+        (render-ui main {
+          align: center
+          children: [{
+            name: check-circle
+            size: xl
+            type: icon
+          }, {
+            content: "Thanks for your review!"
+            type: typography
+            variant: h2
+          }, {
+            action: RESTART
+            icon: plus
+            label: (i18n/t "writeAnother")
+            type: button
+            variant: primary
+          }]
+          direction: vertical
+          gap: lg
+          type: stack
+        })
+      REVIEW_SUBMIT_SCENE -> failed when (= ?scene.phase "error")
+        (set @entity.scene ?scene)
+        (set @entity.draftComment "")
+        (render-ui main {
+          message: @entity.scene.errorMessage
+          title: "Submit failed"
+          type: error-state
+        })
+      RATE_DRAFT -> submitting
+        (emit RATE_DRAFT_PRESSED { value: ?value })
+      SUBMIT_REVIEW -> submitting
+        (emit SUBMIT_REVIEW_PRESSED { comment: (object/get ?data draftComment @entity.draftComment) })
+      CANCEL_REVIEW -> submitting
+        (emit CANCEL_REVIEW_PRESSED {})
+      RESTART -> submitting
+        (emit RESTART_PRESSED {})
+    }
+
+    state failed {
+      INIT -> ready
+        (render-ui main {
+          children: [{
+            children: [{
+              content: @config.title
+              type: typography
+              variant: h3
+            }, {
+              action: RATE_DRAFT
+              max: @config.maxStars
+              label: "Your rating"
+              type: star-rating
+              value: @entity.scene.draftRating
+            }, {
+              cancelEvent: CANCEL_REVIEW
+              entity: @entity
+              fields: (if @config.allowComment ["draftComment"] [])
+              mode: edit
+              submitEvent: SUBMIT_REVIEW
+              submitLabel: @config.submitLabel
+              cancelLabel: @config.cancelLabel
+              type: form-section
+            }]
+            direction: vertical
+            gap: md
+            type: stack
+          }]
+          look: @config.cardLook
+          type: card
+        })
+      REVIEW_SUBMIT_SCENE -> ready when (= ?scene.phase "composing")
+        (set @entity.scene ?scene)
+        (render-ui main {
+          children: [{
+            children: [{
+              content: @config.title
+              type: typography
+              variant: h3
+            }, {
+              action: RATE_DRAFT
+              max: @config.maxStars
+              label: "Your rating"
+              type: star-rating
+              value: @entity.scene.draftRating
+            }, {
+              cancelEvent: CANCEL_REVIEW
+              entity: @entity
+              fields: (if @config.allowComment ["draftComment"] [])
+              mode: edit
+              submitEvent: SUBMIT_REVIEW
+              submitLabel: @config.submitLabel
+              cancelLabel: @config.cancelLabel
+              type: form-section
+            }]
+            direction: vertical
+            gap: md
+            type: stack
+          }]
+          look: @config.cardLook
+          type: card
+        })
+      REVIEW_SUBMIT_SCENE -> submitting when (= ?scene.phase "submitting")
+        (set @entity.scene ?scene)
+        (set @entity.draftComment "")
+        (render-ui main {
+          align: center
+          children: [{
+            name: send
+            size: lg
+            type: icon
+          }, {
+            content: "Submitting…"
+            type: typography
+            variant: h3
+          }]
+          direction: vertical
+          gap: md
+          type: stack
+        })
+      REVIEW_SUBMIT_SCENE -> ready when (= ?scene.phase "submitted")
+        (set @entity.scene ?scene)
+        (set @entity.draftComment "")
+        (render-ui main {
+          align: center
+          children: [{
+            name: check-circle
+            size: xl
+            type: icon
+          }, {
+            content: "Thanks for your review!"
+            type: typography
+            variant: h2
+          }, {
+            action: RESTART
+            icon: plus
+            label: (i18n/t "writeAnother")
+            type: button
+            variant: primary
+          }]
+          direction: vertical
+          gap: lg
+          type: stack
+        })
+      RATE_DRAFT -> failed
+        (emit RATE_DRAFT_PRESSED { value: ?value })
+      SUBMIT_REVIEW -> failed
+        (emit SUBMIT_REVIEW_PRESSED { comment: (object/get ?data draftComment @entity.draftComment) })
+      CANCEL_REVIEW -> failed
+        (emit CANCEL_REVIEW_PRESSED {})
+      RESTART -> failed
+        (emit RESTART_PRESSED {})
+    }
+
+    state ready {
+      INIT -> ready
+      REVIEW_SUBMIT_SCENE -> ready when (= ?scene.phase "composing")
+        (set @entity.scene ?scene)
+        (render-ui main {
+          children: [{
+            children: [{
+              content: @config.title
+              type: typography
+              variant: h3
+            }, {
+              action: RATE_DRAFT
+              max: @config.maxStars
+              label: "Your rating"
+              type: star-rating
+              value: @entity.scene.draftRating
+            }, {
+              cancelEvent: CANCEL_REVIEW
+              entity: @entity
+              fields: (if @config.allowComment ["draftComment"] [])
+              mode: edit
+              submitEvent: SUBMIT_REVIEW
+              submitLabel: @config.submitLabel
+              cancelLabel: @config.cancelLabel
+              type: form-section
+            }]
+            direction: vertical
+            gap: md
+            type: stack
+          }]
+          look: @config.cardLook
+          type: card
+        })
+      REVIEW_SUBMIT_SCENE -> submitting when (= ?scene.phase "submitting")
+        (set @entity.scene ?scene)
+        (set @entity.draftComment "")
+        (render-ui main {
+          align: center
+          children: [{
+            name: send
+            size: lg
+            type: icon
+          }, {
+            content: "Submitting…"
+            type: typography
+            variant: h3
+          }]
+          direction: vertical
+          gap: md
+          type: stack
+        })
+      REVIEW_SUBMIT_SCENE -> ready when (= ?scene.phase "submitted")
+        (set @entity.scene ?scene)
+        (set @entity.draftComment "")
+        (render-ui main {
+          align: center
+          children: [{
+            name: check-circle
+            size: xl
+            type: icon
+          }, {
+            content: "Thanks for your review!"
+            type: typography
+            variant: h2
+          }, {
+            action: RESTART
+            icon: plus
+            label: (i18n/t "writeAnother")
+            type: button
+            variant: primary
+          }]
+          direction: vertical
+          gap: lg
+          type: stack
+        })
+      REVIEW_SUBMIT_SCENE -> failed when (= ?scene.phase "error")
+        (set @entity.scene ?scene)
+        (set @entity.draftComment "")
+        (render-ui main {
+          message: @entity.scene.errorMessage
+          title: "Submit failed"
+          type: error-state
+        })
+      RATE_DRAFT -> ready
+        (emit RATE_DRAFT_PRESSED { value: ?value })
+      SUBMIT_REVIEW -> ready
+        (emit SUBMIT_REVIEW_PRESSED { comment: (object/get ?data draftComment @entity.draftComment) })
+      CANCEL_REVIEW -> ready
+        (emit CANCEL_REVIEW_PRESSED {})
+      RESTART -> ready
+        (emit RESTART_PRESSED {})
+    }
+
+    emits {
+      RATE_DRAFT_PRESSED -> external {
+        value : number
+      }
+        @description "The person set a star rating; RatingReviewSubmitModel records it."
+        @tier "presentation"
+      SUBMIT_REVIEW_PRESSED -> external {
+        comment : string
+      }
+        @description "The person submitted the form with its comment; RatingReviewSubmitModel persists the review."
+        @tier "presentation"
+      CANCEL_REVIEW_PRESSED -> external {
+      }
+        @description "The person cancelled the form."
+        @tier "presentation"
+      RESTART_PRESSED -> external {
+      }
+        @description "The person asked to write another review."
+        @tier "presentation"
+    }
+
+    listens {
+      RatingReviewSubmitModel.REVIEW_SUBMIT_SCENE -> REVIEW_SUBMIT_SCENE
+      REVIEW_SUBMIT_SCENE {
+        scene : ReviewSubmitScene!
+      }
+        @description "The scene to draw."
+        @tier "presentation"
+      RATE_DRAFT {
+        value : number
+      }
+        @description "A star rating was chosen."
+        @tier "presentation"
+      SUBMIT_REVIEW {
+        data : @entity!
+      }
+        @description "The form was submitted."
+        @tier "presentation"
+      CANCEL_REVIEW
+        @description "The form was cancelled."
+        @tier "presentation"
+      RESTART
+        @description "The write-another button was pressed."
+        @tier "presentation"
     }
 
     config {
@@ -1946,7 +2901,7 @@ orbital RatingReviewOrbital {
     }
   }
 
-  page "/reviews" as RatingReviewPage -> RatingReviewBoard, RatingReviewPageNav
+  page "/reviews" as RatingReviewPage -> RatingReviewBoardModel, RatingReviewBoard, RatingReviewRasm, RatingReviewPageNav
 
-  page "/reviews/new" as RatingReviewSubmitPage -> RatingReviewSubmit
+  page "/reviews/new" as RatingReviewSubmitPage -> RatingReviewSubmitModel, RatingReviewSubmit
 }

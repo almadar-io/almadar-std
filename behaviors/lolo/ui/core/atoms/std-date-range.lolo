@@ -1,9 +1,29 @@
 app std-date-range [
-  version: "2.0.0",
-  description: "std-date-range — compact calendar button (Looker / Tableau shape) that opens a popover containing the date-range-picker, after optional preset buttons (config.presets: label + days) that pick the last N days up to today. Owns a DateRange runtime entity; DATE_RANGE_CHANGED { from, to, days? } persists the range and the preset it came from (days, 0 for custom) so cross-trait listeners can route the range into data atoms (Browse REFETCH_FILTER, Stats / Graphs requery)."
+  version: "3.0.0",
+  description: "std-date-range as a Function: a date range split into a model and two views. DateRangeModel owns the range (a DateRange runtime entity: from, to, and days, the preset it came from, 0 for a custom range): INIT starts it on config.initialDays, DATE_RANGE_PRESET { days } picks the last N days up to today, RANGE_PICKED { from, to, days? } takes a range a picker chose; each change emits DATE_RANGE_CHANGED { from, to, days } (so cross-trait listeners can route the range into data atoms: Browse REFETCH_FILTER, Stats / Graphs requery) and announces DATE_RANGE_SCENE { scene }. DateRangeFilter draws the scene as the web view: a compact calendar button (Looker / Tableau shape) that opens a popover containing the date-range-picker, after optional preset buttons (config.presets: label + days). DateRangeRasm paints the scene on the Rasm canvas: a row of preset buttons (the active one in the selected look) and the range as literal text; a press on a preset hands DATE_RANGE_PRESET { days } back. The Rasm view picks a custom range on a std-rasm-calendar in month mode (day presses go back as RANGE_PICKED)."
 ]
+type RasmRect = { x : number!, y : number!, w : number!, h : number! }
+type RasmCalendarEvent = { id : string!, title : string!, titleKey : MessageKey?, day : date!, start : string!, end : string!, tone : string! }
+type RasmPlaced = { id : string!, rect : RasmRect!, rotate : number }
+type RasmMaterial = { wgsl : string!, params : [number]!, live : boolean! }
+type RasmCorners = { radius : [number]!, kind : "round" | "bevel" | "notch" | "scoop" }
+type RasmSpring = { stiffness : number!, damping : number! }
+type RasmKeyframe = { at : number!, opacity : number, offsetY : number }
+type RasmAnimation = { durationMs : number!, startMs : number, loop : boolean!, keyframes : [RasmKeyframe]! }
+type RasmReveal = { startMs : number!, perGlyphMs : number!, durationMs : number! }
+type RasmHalo = { color : string!, width : number! }
+type RasmTextParams = Map string string
+type RasmText = { id : string!, key : MessageKey?, text : string?, runs : [RasmTextRun]?, params : RasmTextParams?, x : number!, y : number!, z : number!, align : string!, baseline : string!, color : string?, font : string?, spring : RasmSpring?, width : number?, wrap : boolean?, measure : boolean?, role : string?, level : number?, animation : RasmAnimation?, reveal : RasmReveal?, height : number?, fit : "none" | "shrink"?, minSize : number?, rotate : number?, vertical : boolean?, pivotX : number?, pivotY : number?, halo : RasmHalo? }
+type RasmShadow = { color : string!, blur : number!, offsetX : number, offsetY : number }
+type RasmBackdrop = { blur : number!, tint : string, saturate : number }
+type RasmLook = { fill : string, stroke : string, strokeWidth : number, corners : RasmCorners, shadow : RasmShadow, material : RasmMaterial, textColor : string, font : string, spring : RasmSpring, decor : string, backdrop : RasmBackdrop, on : string, backing : "none" | "halo" | "plate" }
+type RasmTextRun = { from : number!, to : number!, color : string?, weight : number?, italic : boolean?, family : string?, hit : string?, href : string? }
+type RasmMeasureItem = { id : string!, width : number!, height : number!, lines : number! }
+
 orbital DateRangeOrbital {
   type DateRangePreset = { label : string!, days : number! }
+
+  type DateRangeSceneView = { from : string!, to : string!, days : number! }
 
   entity DateRange [runtime] {
     id : string!
@@ -13,7 +33,27 @@ orbital DateRangeOrbital {
     days : number @description "The preset the range came from, in days back to today; 0 for a custom range." = 0
   }
 
-  trait DateRangeFilter -> DateRange [client] {
+  entity DateRangeView [runtime] {
+    id : string!
+    scene : DateRangeSceneView = { from: "", to: "", days: 0 }
+  }
+
+  entity DateRangeRasmView [runtime] {
+    id : string!
+    scene : DateRangeSceneView = { from: "", to: "", days: 0 }
+    looks : Map string RasmLook @description "The announced look table." = {}
+    dir : "ltr" | "rtl" @description "The direction the surface announced; rtl mirrors the row." = "ltr"
+    rect : RasmRect = { x: 0, y: 0, w: 0, h: 0 }
+    hasRect : boolean = false
+    pendingFrom : date? @description "The first day pressed on the calendar while the second is awaited, null for none." = null
+    hover : string @description "The control id the pointer is over, empty when none." = ""
+    pressed : string @description "The control id a pointer down is held on, empty when none." = ""
+    focus : string @description "The control id with keyboard focus, empty when none." = ""
+    paints : number @description "Counts paints, so each paint in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
+  }
+
+  trait DateRangeModel -> DateRange [client] {
+    @description "The date range with no drawing: INIT starts it on the initial preset, DATE_RANGE_PRESET { days } picks the last N days up to today, RANGE_PICKED { from, to, days? } takes a range a picker chose. Every change emits DATE_RANGE_CHANGED { from, to, days } and announces DATE_RANGE_SCENE, which any view (web, Rasm) draws."
     initial: idle
 
     state idle {
@@ -21,80 +61,19 @@ orbital DateRangeOrbital {
         (set @entity.days @config.initialDays)
         (set @entity.from (if (> @config.initialDays 0) (time/format (time/subtract @now @config.initialDays "d") "YYYY-MM-DD") ""))
         (set @entity.to (if (> @config.initialDays 0) (time/format @now "YYYY-MM-DD") ""))
-        (render-ui main {
-          type: stack
-          direction: horizontal
-          gap: xs
-          align: center
-          wrap: true
-          children: (array/concat (array/map @config.presets (fn p {
-            type: button
-            size: sm
-            label: @p.label
-            variant: (if (= @entity.days @p.days) primary ghost)
-            action: DATE_RANGE_PRESET
-            actionPayload: { days: @p.days }
-          })) [{
-            children: [{
-              action: OPEN_DATE_RANGE
-              icon: calendar
-              label: @config.buttonLabel
-              size: sm
-              type: button
-              variant: (if (= @entity.days 0) secondary ghost)
-            }]
-            content: {
-              event: @config.event
-              fromLabel: @config.fromLabel
-              toLabel: @config.toLabel
-              type: date-range-picker
-            }
-            position: bottom
-            type: popover
-          }])
-        })
-      OPEN_DATE_RANGE -> idle
-        (set @entity.from @entity.from)
+        (emit DATE_RANGE_SCENE { scene: { from: @entity.from, to: @entity.to, days: @entity.days } })
       DATE_RANGE_PRESET -> idle
-        (emit DATE_RANGE_CHANGED { from: (time/format (time/subtract @now ?days "d") "YYYY-MM-DD"), to: (time/format @now "YYYY-MM-DD"), days: ?days })
-      DATE_RANGE_CHANGED -> idle
+        (set @entity.from (time/format (time/subtract @now ?days "d") "YYYY-MM-DD"))
+        (set @entity.to (time/format @now "YYYY-MM-DD"))
+        (set @entity.days ?days)
+        (emit DATE_RANGE_CHANGED { from: @entity.from, to: @entity.to, days: ?days })
+        (emit DATE_RANGE_SCENE { scene: { from: @entity.from, to: @entity.to, days: @entity.days } })
+      RANGE_PICKED -> idle
         (set @entity.from ?from)
         (set @entity.to ?to)
         (set @entity.days (default ?days 0))
-        (render-ui main {
-          type: stack
-          direction: horizontal
-          gap: xs
-          align: center
-          wrap: true
-          children: (array/concat (array/map @config.presets (fn p {
-            type: button
-            size: sm
-            label: @p.label
-            variant: (if (= @entity.days @p.days) primary ghost)
-            action: DATE_RANGE_PRESET
-            actionPayload: { days: @p.days }
-          })) [{
-            children: [{
-              action: OPEN_DATE_RANGE
-              icon: calendar
-              label: @config.buttonLabel
-              size: sm
-              type: button
-              variant: (if (= @entity.days 0) secondary ghost)
-            }]
-            content: {
-              event: @config.event
-              from: @entity.from
-              fromLabel: @config.fromLabel
-              to: @entity.to
-              toLabel: @config.toLabel
-              type: date-range-picker
-            }
-            position: bottom
-            type: popover
-          }])
-        })
+        (emit DATE_RANGE_CHANGED { from: ?from, to: ?to, days: (default ?days 0) })
+        (emit DATE_RANGE_SCENE { scene: { from: @entity.from, to: @entity.to, days: @entity.days } })
     }
 
     emits {
@@ -106,10 +85,25 @@ orbital DateRangeOrbital {
         @description "Signals a change in the selected date range."
         @synonyms "range-updated, date-selection, filter-change"
         @tier "domain"
+      DATE_RANGE_SCENE -> external {
+        scene : DateRangeSceneView!
+      }
+        @description "The range changed: its two ends and the preset it came from (0 for a custom range), for a view to draw."
+        @tier "presentation"
     }
 
     listens {
-      DATE_RANGE_CHANGED {
+      DateRangeFilter.DATE_RANGE_PRESET -> DATE_RANGE_PRESET
+      DateRangeFilter.DATE_RANGE_CHANGED -> RANGE_PICKED
+      DateRangeRasm.DATE_RANGE_PRESET -> DATE_RANGE_PRESET
+      DateRangeRasm.RANGE_PICKED -> RANGE_PICKED
+      DATE_RANGE_PRESET {
+        days : number!
+      }
+        @description "A preset was picked: the range from that many days ago to today."
+        @synonyms "last 7 days, last 30 days, quick range"
+        @tier "domain"
+      RANGE_PICKED {
         from : string!
         to : string!
         days : number
@@ -117,12 +111,88 @@ orbital DateRangeOrbital {
         @description "A date range has been selected and updated; days names the preset it came from (absent for a custom range)."
         @synonyms "range-change, date-update, selection-complete"
         @tier "domain"
-      DATE_RANGE_PRESET {
+    }
+
+    config {
+      initialDays : number = 0
+        @label "Initial preset"
+        @description "The preset (days) the range starts on, shown as selected; 0 starts with no range. Nothing is emitted for it: the composer reads the same window on its own."
+        @tier "presentation"
+    }
+  }
+
+  trait DateRangeFilter -> DateRangeView [client] {
+    @description "The web view of std-date-range: draws the scene DateRangeModel announces as preset buttons and a calendar button opening the date-range-picker, and hands the person's pick back to it."
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      DATE_RANGE_SCENE -> idle
+        (set @entity.scene ?scene)
+        (render-ui main {
+          type: stack
+          direction: horizontal
+          gap: xs
+          align: center
+          wrap: true
+          children: (array/concat (array/map @config.presets (fn p {
+            type: button
+            size: sm
+            label: @p.label
+            variant: (if (= @entity.scene.days @p.days) primary ghost)
+            action: DATE_RANGE_PRESET
+            actionPayload: { days: @p.days }
+          })) [{
+            children: [{
+              action: OPEN_DATE_RANGE
+              icon: calendar
+              label: @config.buttonLabel
+              size: sm
+              type: button
+              variant: (if (= @entity.scene.days 0) secondary ghost)
+            }]
+            content: {
+              event: @config.event
+              from: @entity.scene.from
+              fromLabel: @config.fromLabel
+              to: @entity.scene.to
+              toLabel: @config.toLabel
+              type: date-range-picker
+            }
+            position: bottom
+            type: popover
+          }])
+        })
+      OPEN_DATE_RANGE -> idle
+        (set @entity.scene @entity.scene)
+    }
+
+    emits {
+      DATE_RANGE_PRESET -> external {
         days : number!
       }
-        @description "A preset was picked: the range from that many days ago to today."
-        @synonyms "last 7 days, last 30 days, quick range"
-        @tier "domain"
+        @description "A preset button was pressed; DateRangeModel picks the last N days."
+        @tier "presentation"
+      DATE_RANGE_CHANGED -> external {
+        from : string!
+        to : string!
+        days : number
+      }
+        @description "The picker chose a range; DateRangeModel takes it."
+        @tier "presentation"
+    }
+
+    listens {
+      DateRangeModel.DATE_RANGE_SCENE -> DATE_RANGE_SCENE
+      DATE_RANGE_SCENE {
+        scene : DateRangeSceneView!
+      }
+        @description "The scene to draw."
+        @tier "presentation"
+      OPEN_DATE_RANGE {
+      }
+        @description "The calendar button was pressed."
+        @tier "presentation"
     }
 
     config {
@@ -143,10 +213,6 @@ orbital DateRangeOrbital {
         @description "Quick ranges shown as buttons before the custom range, each the last `days` days up to today (empty: custom range only)."
         @synonyms "last 7 days, last 30 days, quick picks, shortcuts"
         @tier "presentation"
-      initialDays : number = 0
-        @label "Initial preset"
-        @description "The preset (days) the range starts on, shown as selected; 0 starts with no range. Nothing is emitted for it: the composer reads the same window on its own."
-        @tier "presentation"
       buttonLabel : string = "Date range"
         @label "Trigger button"
         @description "Text on the toolbar button that opens the popover"
@@ -154,5 +220,209 @@ orbital DateRangeOrbital {
     }
   }
 
-  page "/dateranges/filter" as DateRangeFilterPage -> DateRangeFilter
+  trait DateRangeRasm -> DateRangeRasmView [client] {
+    @description "The Rasm view of std-date-range: paints the scene DateRangeModel announces in the rect RASM_PLACE gave its id: a row of preset buttons (literal label text, the one whose days equal the scene's in the selected look) and the range as literal text (config.buttonLabel when no range is set). A press and release on a preset, or a keyboard activate, hands DATE_RANGE_PRESET { days } back. The custom range picker is a std-rasm-calendar in month mode: DATE_RANGE_SCENE sets it on the range, a first day press (RASM_CALENDAR_DAY_TAPPED) sets from and a second sets to, handed to the model as RANGE_PICKED. Looks (prefix `lookSet`, default range): range/preset/selected, range/preset/<idle|hovered|pressed> and range/text/idle, falling back to pressable/primary/idle, pressable/secondary/idle and text/body/idle."
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      DATE_RANGE_SCENE -> ready
+        (set @entity.scene ?scene)
+        (set @entity.pendingFrom null)
+        (let ((f (time/parse ?scene.from)) (t (time/parse ?scene.to)))
+          (when (and (!= @f null) (!= @t null))
+            (emit RASM_CALENDAR_SET { id: @config.calendarId, mode: "month", anchor: (time/toDate (default @f (time/now))), events: [], from: (time/toDate (default @f (time/now))), to: (time/toDate (default @t (time/now))) })))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit DATE_RANGE_RASM_PAINT { n: @entity.paints })
+      RASM_THEME -> ready
+        (set @entity.looks ?looks)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit DATE_RANGE_RASM_PAINT { n: @entity.paints })
+      RASM_DIRECTION -> ready
+        (set @entity.dir ?direction)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit DATE_RANGE_RASM_PAINT { n: @entity.paints })
+      RASM_PLACE -> ready when (array/some ?placed (fn p (= @p.id @config.id)))
+        (set @entity.rect (let ((mine (default (array/find ?placed (fn p (= @p.id @config.id))) { id: "", rect: { x: 0, y: 0, w: 0, h: 0 } }))) @mine.rect))
+        (set @entity.hasRect true)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit DATE_RANGE_RASM_PAINT { n: @entity.paints })
+      RASM_FOCUS -> ready when (str/startsWith ?id (str/concat @config.id ":"))
+        (set @entity.focus ?id)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit DATE_RANGE_RASM_PAINT { n: @entity.paints })
+      RASM_FOCUS -> ready when (and (not (str/startsWith ?id (str/concat @config.id ":"))) (!= @entity.focus ""))
+        (set @entity.focus "")
+        (set @entity.paints (+ @entity.paints 1))
+        (emit DATE_RANGE_RASM_PAINT { n: @entity.paints })
+      RASM_POINTER -> ready when (and (= ?kind "enter") (str/startsWith ?id (str/concat @config.id ":")))
+        (set @entity.hover ?id)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit DATE_RANGE_RASM_PAINT { n: @entity.paints })
+      RASM_POINTER -> ready when (and (= ?kind "leave") (= @entity.hover ?id))
+        (set @entity.hover "")
+        (set @entity.paints (+ @entity.paints 1))
+        (emit DATE_RANGE_RASM_PAINT { n: @entity.paints })
+      RASM_POINTER -> ready when (and (= ?kind "down") (str/startsWith ?id (str/concat @config.id ":")))
+        (set @entity.pressed ?id)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit DATE_RANGE_RASM_PAINT { n: @entity.paints })
+      RASM_POINTER -> ready when (and (= ?kind "up") (= @entity.pressed ?id) (array/some @config.presets (fn p (= (str/concat @config.id ":p:" @p.days) ?id))))
+        (set @entity.pressed "")
+        (set @entity.paints (+ @entity.paints 1))
+        (emit DATE_RANGE_RASM_PAINT { n: @entity.paints })
+        (emit DATE_RANGE_PRESET { days: (let ((hit (default (array/find @config.presets (fn p (= (str/concat @config.id ":p:" @p.days) ?id))) { label: "", days: 0 }))) @hit.days) })
+      RASM_POINTER -> ready when (and (= ?kind "up") (!= @entity.pressed "") (not (and (= @entity.pressed ?id) (array/some @config.presets (fn p (= (str/concat @config.id ":p:" @p.days) ?id))))))
+        (set @entity.pressed "")
+        (set @entity.paints (+ @entity.paints 1))
+        (emit DATE_RANGE_RASM_PAINT { n: @entity.paints })
+      RASM_ACTIVATE -> ready when (array/some @config.presets (fn p (= (str/concat @config.id ":p:" @p.days) ?id)))
+        (emit DATE_RANGE_PRESET { days: (let ((hit (default (array/find @config.presets (fn p (= (str/concat @config.id ":p:" @p.days) ?id))) { label: "", days: 0 }))) @hit.days) })
+      RASM_CALENDAR_DAY_TAPPED -> ready when (= @entity.pendingFrom null)
+        (set @entity.pendingFrom ?day)
+        (emit RASM_CALENDAR_SET { id: @config.calendarId, mode: "month", anchor: ?day, events: [], from: ?day })
+      RASM_CALENDAR_DAY_TAPPED -> ready when (and (!= @entity.pendingFrom null) (time/isBefore ?day (default @entity.pendingFrom ?day)))
+        (emit RANGE_PICKED { from: (default (time/format ?day "YYYY-MM-DD") ""), to: (default (time/format (default @entity.pendingFrom ?day) "YYYY-MM-DD") "") })
+        (set @entity.pendingFrom null)
+      RASM_CALENDAR_DAY_TAPPED -> ready when (and (!= @entity.pendingFrom null) (not (time/isBefore ?day (default @entity.pendingFrom ?day))))
+        (emit RANGE_PICKED { from: (default (time/format (default @entity.pendingFrom ?day) "YYYY-MM-DD") ""), to: (default (time/format ?day "YYYY-MM-DD") "") })
+        (set @entity.pendingFrom null)
+      DATE_RANGE_RASM_PAINT -> ready when (not (and @entity.hasRect (> @entity.rect.w 0) (> @entity.rect.h 0)))
+        (emit RASM_PAINT { n: ?n, id: @config.id, z: @config.z, nodes: [], texts: [] })
+      DATE_RANGE_RASM_PAINT -> ready when (and @entity.hasRect (> @entity.rect.w 0) (> @entity.rect.h 0))
+        (let (
+            (pid @config.id)
+            (rtl (= @entity.dir "rtl"))
+            (sc @entity.scene)
+            (lk @entity.looks)
+            (ls @config.lookSet)
+            (r @entity.rect)
+            (base (default (object/get @lk "text/body/idle" null) {}))
+            (textL (default (object/get @lk (str/concat @ls "/text/idle") null) @base))
+            (n (array/len @config.presets))
+            (pw @config.presetW)
+            (gap @config.gap)
+            (rowW (+ (* @n @pw) (* @n @gap)))
+            (tx0 (if @rtl (- (+ @r.x @r.w) @rowW) (+ @r.x @rowW)))
+            (tw (math/max 0 (- @r.w @rowW)))
+            (rangeText (if (= @sc.from "") @config.buttonLabel (str/concat @sc.from " – " @sc.to)))
+            (items (array/map @config.presets (fn p (let (
+                (i (array/findIndex @config.presets (fn q (= @q.days @p.days))))
+                (bid (str/concat @pid ":p:" @p.days))
+                (st (if (= @sc.days @p.days) "selected" (if (= @entity.pressed @bid) "pressed" (if (= @entity.hover @bid) "hovered" "idle"))))
+              ) { label: @p.label, days: @p.days, bid: @bid, x: (if @rtl (- (+ @r.x @r.w) (+ (* (+ @i 1) @pw) (* @i @gap))) (+ @r.x (* @i (+ @pw @gap)))), order: (+ @config.order (+ @i 1)), look: (default (object/get @lk (str/concat @ls "/preset/" @st) null) (default (object/get @lk (str/concat @ls "/preset/idle") null) (default (object/get @lk (if (= @st "selected") "pressable/primary/idle" "pressable/secondary/idle") null) @base))) }))))
+            (tx : [RasmText] (array/concat (array/map @items (fn it { id: (str/concat @it.bid ":label"), key: null, text: @it.label, x: (+ @it.x (/ @pw 2)), y: (+ @r.y (/ @r.h 2)), z: (+ @config.z 1), align: "center", baseline: "middle", width: (math/max 0 (- @pw 16)), wrap: false, measure: false, color: (default @it.look.textColor @base.textColor), font: (default @it.look.font @base.font), spring: @it.look.spring, role: "text" })) [{ id: (str/concat @pid ":range"), key: null, text: @rangeText, x: @tx0, y: (+ @r.y (/ @r.h 2)), z: (+ @config.z 1), align: (if @rtl "right" "left"), baseline: "middle", width: @tw, wrap: false, measure: false, color: @textL.textColor, font: @textL.font, spring: @textL.spring, role: "text" }]))
+          )
+          (emit RASM_PAINT {
+            n: ?n
+            id: @config.id
+            z: @config.z
+            nodes: (array/map @items (fn it { type: draw-shape, id: @it.bid, shape: "rect", anchor: "top-left", position: { x: @it.x, y: @r.y, z: @config.z }, width: @pw, height: @r.h, fill: @it.look.fill, stroke: @it.look.stroke, strokeWidth: @it.look.strokeWidth, corners: @it.look.corners, shadow: @it.look.shadow, backdrop: @it.look.backdrop, material: @it.look.material, spring: @it.look.spring, hit: true, semantic: { role: "button", labelledBy: (str/concat @it.bid ":label"), disabled: false, checked: (= @sc.days @it.days), order: @it.order, focused: (= @entity.focus @it.bid) } }))
+            texts: @tx
+          }))
+    }
+
+    emits {
+      DATE_RANGE_RASM_PAINT -> internal {
+        n : number!
+      }
+        @description "Repaint from the stored scene, looks, rect and pointer state."
+        @tier "internal"
+      RASM_PAINT -> external {
+        n : number!
+        id : string!
+        z : number!
+        nodes : [node]!
+        texts : [RasmText]!
+      }
+        @description "The preset button hit rects and the literal preset and range texts; empty until the control is placed."
+        @tier "primary"
+      DATE_RANGE_PRESET -> external {
+        days : number!
+      }
+        @description "The person pressed or activated a preset; DateRangeModel picks the last N days."
+        @tier "presentation"
+      RANGE_PICKED -> external {
+        from : string!
+        to : string!
+      }
+        @description "A first and a second calendar day were pressed; DateRangeModel takes the range between them (earlier day first)."
+        @tier "presentation"
+      RASM_CALENDAR_SET -> external {
+        id : string!
+        mode : "week" | "month"
+        anchor : date
+        events : [RasmCalendarEvent]
+        from : date
+        to : date
+      }
+        @description "Show the calendar on the month of the range with the range marked, or on the first pressed day alone."
+        @tier "presentation"
+    }
+
+    listens {
+      DateRangeModel.DATE_RANGE_SCENE -> DATE_RANGE_SCENE
+      DATE_RANGE_SCENE {
+        scene : DateRangeSceneView!
+      }
+        @description "The scene to paint."
+        @tier "presentation"
+      RASM_CALENDAR_DAY_TAPPED { day : date! }
+        @description "A calendar day was pressed: the first sets from, the second sets to."
+        @tier "presentation"
+      RASM_THEME { name : string!  looks : Map string RasmLook! }
+        @description "Store the looks and repaint."
+      RASM_DIRECTION { direction : "ltr" | "rtl"! }
+        @description "The surface's reading direction: rtl mirrors the preset row."
+      RASM_PLACE { placed : [RasmPlaced]!  n : number }
+        @description "Placed rects; the control takes the entry whose id is its own."
+      RASM_FOCUS { id : string! }
+        @description "Keyboard focus moved to this control id."
+      RASM_POINTER { kind : "down" | "up" | "enter" | "leave" | "move"!  id : string!  x : number!  y : number! }
+        @description "Enter and leave set the hovered preset, down arms it, and an up on the armed preset presses it."
+      RASM_ACTIVATE { id : string! }
+        @description "A keyboard or assistive-technology activate on a preset presses it."
+    }
+
+    config {
+      id : string = "date-range"
+        @label "Id"
+        @description "The control's paint id and the prefix of its preset button ids."
+        @tier "presentation"
+      lookSet : string = "range"
+        @label "Look set"
+        @description "The look prefix: <lookSet>/preset/<selected|idle|hovered|pressed> and <lookSet>/text/idle, falling back to the pressable and text looks."
+        @tier "presentation"
+      presets : [DateRangePreset] = []
+        @label "Preset ranges"
+        @description "Quick ranges painted as buttons, each the last `days` days up to today."
+        @tier "presentation"
+      calendarId : string = "date-range-calendar"
+        @label "Calendar id"
+        @description "The std-rasm-calendar (month mode) that picks a custom from and to; the composer renames its dayPress to RASM_CALENDAR_DAY_TAPPED."
+        @tier "presentation"
+      buttonLabel : string = "Date range"
+        @label "No-range text"
+        @description "Text painted in place of the range while none is set"
+        @tier "presentation"
+      z : number = 1
+        @label "Z"
+        @description "Paint order on the surface."
+        @tier "presentation"
+      order : number = 0
+        @label "Focus order"
+        @description "Reading order of the first preset; the others follow it."
+        @tier "presentation"
+      presetW : number = 72
+        @label "Preset width"
+        @description "The width in px of each preset button."
+        @tier "presentation"
+      gap : number = 8
+        @label "Gap"
+        @description "The px between preset buttons."
+        @tier "presentation"
+    }
+  }
+
+  page "/dateranges/filter" as DateRangeFilterPage -> DateRangeModel, DateRangeFilter, DateRangeRasm
 }

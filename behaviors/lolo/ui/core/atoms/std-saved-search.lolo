@@ -1,6 +1,6 @@
 app std-saved-search [
-  version: "1.0.0",
-  description: "std-saved-search — persisted query + alert subscription. Owns a SavedSearch entity (one row per saved query) and a single manage trait that lists saved searches in a data-grid, lets users toggle their alert subscription / rename the search / delete it, and persists each change."
+  version: "1.1.0",
+  description: "std-saved-search — persisted query + alert subscription, split into a model and a web view. SavedSearchModel owns the SavedSearch rows (one per saved query): it loads them page by page, toggles an alert, renames, changes the frequency, deletes, tracks the live search and saves it, persisting each change, and announces every change as SAVED_SEARCH_SCENE { scene }. SavedSearchManage draws the scene as the saved-search data-grid, the edit form, the loading skeleton or the error alert, and hands every press back to the model as an *_PRESSED event."
 ]
 type ItemAction = { label : string!, event : event, navigatesTo : string | SExpr, variant : primary | secondary | ghost | danger, icon : string, roles : [string], when : SExpr }
 orbital SavedSearchOrbital {
@@ -38,7 +38,25 @@ orbital SavedSearchOrbital {
     page : number @intrinsic @description "The page the list shows." = 1
   }
 
-  trait SavedSearchManage -> SavedSearch {
+  type SavedSearchSceneView = {
+    phase : "loading" | "browsing" | "editing" | "error"!
+    rows : [SavedSearch]!
+    totalCount : number!
+    page : number!
+    pageSize : number!
+    error : string!
+    name : string!
+    alertFrequency : "instant" | "daily" | "weekly"!
+    alertEnabled : boolean!
+  }
+
+  entity SavedSearchView [runtime] {
+    id : string!
+    scene : SavedSearchSceneView = { phase: "loading", rows: [], totalCount: 0, page: 1, pageSize: 50, error: "", name: "", alertFrequency: "daily", alertEnabled: false }
+  }
+
+  trait SavedSearchModel -> SavedSearch {
+    @description "The saved-search mechanism with no drawing: it loads, pages, toggles, renames, deletes, tracks and saves searches, persisting each change, and announces the list, the edit form, the loading and the error as SAVED_SEARCH_SCENE, which any view draws."
     initial: loading
 
     state loading {
@@ -49,65 +67,11 @@ orbital SavedSearchOrbital {
           limit: @config.pageSize
           offset: 0
         })
-        (render-ui main {
-          type: stack
-          direction: vertical
-          gap: lg
-          children: [{ type: skeleton, variant: header }, { type: skeleton, variant: grid, rows: 6 }]
-        })
+        (emit SAVED_SEARCH_LOADING { scene: { phase: "loading", rows: [], totalCount: 0, page: @entity.page, pageSize: @config.pageSize, error: "", name: (default @entity.name ""), alertFrequency: (default @entity.alertFrequency "daily"), alertEnabled: (default @entity.alertEnabled false) } })
       SavedSearchLoaded -> browsing
-        (render-ui main {
-          children: [{
-            children: [{ name: bookmark, size: lg, type: icon }, {
-              content: @config.title
-              type: typography
-              variant: h3
-            }]
-            direction: horizontal
-            gap: sm
-            type: stack
-          }, { type: divider }, {
-            cols: 1
-            entity: ?data
-            fields: [{
-              label: Name
-              name: name
-              variant: h4
-            }, {
-              label: Query
-              name: query
-              variant: caption
-            }, {
-              label: Frequency
-              name: alertFrequency
-              variant: badge
-            }, {
-              label: Alerts
-              name: alertEnabled
-              variant: badge
-            }]
-            gap: sm
-            itemClickEvent: @config.itemClickEvent
-            itemActions: (array/filter @config.itemActions (fn action (or (= (array/len (object/get @action roles [])) 0) (array/includes (object/get @action roles []) @config.viewerRole))))
-            look: @config.tableLook
-            type: data-grid
-          }, {
-            currentPage: @entity.page
-            pageChangeEvent: REFETCH_PAGE
-            showPageSize: false
-            totalPages: (math/max 1 (math/ceil (/ ?totalCount @config.pageSize)))
-            type: pagination
-          }]
-          direction: vertical
-          gap: md
-          type: stack
-        })
+        (emit SAVED_SEARCH_SCENE { scene: { phase: "browsing", rows: ?data, totalCount: ?totalCount, page: @entity.page, pageSize: @config.pageSize, error: "", name: (default @entity.name ""), alertFrequency: (default @entity.alertFrequency "daily"), alertEnabled: (default @entity.alertEnabled false) } })
       SavedSearchLoadFailed -> error
-        (render-ui main {
-          message: ?error
-          type: alert
-          variant: error
-        })
+        (emit SAVED_SEARCH_SCENE { scene: { phase: "error", rows: [], totalCount: 0, page: @entity.page, pageSize: @config.pageSize, error: ?error, name: (default @entity.name ""), alertFrequency: (default @entity.alertFrequency "daily"), alertEnabled: (default @entity.alertEnabled false) } })
     }
 
     state browsing {
@@ -125,12 +89,7 @@ orbital SavedSearchOrbital {
           limit: @config.pageSize
           offset: 0
         })
-        (render-ui main {
-          type: stack
-          direction: vertical
-          gap: lg
-          children: [{ type: skeleton, variant: header }, { type: skeleton, variant: grid, rows: 6 }]
-        })
+        (emit SAVED_SEARCH_LOADING { scene: { phase: "loading", rows: [], totalCount: 0, page: @entity.page, pageSize: @config.pageSize, error: "", name: (default @entity.name ""), alertFrequency: (default @entity.alertFrequency "daily"), alertEnabled: (default @entity.alertEnabled false) } })
       TOGGLE_ALERT -> browsing
         (set @entity.id ?id)
         (set @entity.alertEnabled ?enabled)
@@ -176,55 +135,7 @@ orbital SavedSearchOrbital {
         })
       EDIT -> editing
         (set @entity.id ?id)
-        (render-ui main {
-          children: [{
-            children: [{ name: pencil, size: lg, type: icon }, {
-              content: "Edit saved search"
-              type: typography
-              variant: h3
-            }]
-            direction: horizontal
-            gap: sm
-            type: stack
-          }, { type: divider }, {
-            action: RENAME
-            placeholder: Name
-            label: "Saved search name"
-            type: input
-            value: @entity.name
-          }, {
-            action: CHANGE_FREQUENCY
-            aria-label: "Alert frequency"
-            options: [{ label: Instant, value: instant }, { label: Daily, value: daily }, { label: Weekly, value: weekly }]
-            placeholder: "Alert frequency"
-            type: select
-            value: @entity.alertFrequency
-          }, {
-            checked: @entity.alertEnabled
-            label: "Alerts enabled"
-            type: switch
-          }, {
-            children: [{
-              action: SAVE
-              icon: check
-              label: Save
-              type: button
-              variant: primary
-            }, {
-              action: CANCEL
-              icon: x
-              label: Cancel
-              type: button
-              variant: secondary
-            }]
-            direction: horizontal
-            gap: sm
-            type: stack
-          }]
-          direction: vertical
-          gap: md
-          type: stack
-        })
+        (emit SAVED_SEARCH_SCENE { scene: { phase: "editing", rows: [], totalCount: 0, page: @entity.page, pageSize: @config.pageSize, error: "", name: (default @entity.name ""), alertFrequency: (default @entity.alertFrequency "daily"), alertEnabled: (default @entity.alertEnabled false) } })
       SavedSearchUpdated -> loading
         (set @entity.page 1)
         (fetch SavedSearch {
@@ -249,11 +160,7 @@ orbital SavedSearchOrbital {
       ;; editing.SAVE -> browsing lands here before the persist resolves; a
       ;; failure must be caught here too, not just by loading's twin arm.
       SavedSearchLoadFailed -> error
-        (render-ui main {
-          message: ?error
-          type: alert
-          variant: error
-        })
+        (emit SAVED_SEARCH_SCENE { scene: { phase: "error", rows: [], totalCount: 0, page: @entity.page, pageSize: @config.pageSize, error: ?error, name: (default @entity.name ""), alertFrequency: (default @entity.alertFrequency "daily"), alertEnabled: (default @entity.alertEnabled false) } })
     }
 
     state editing {
@@ -264,12 +171,7 @@ orbital SavedSearchOrbital {
           limit: @config.pageSize
           offset: 0
         })
-        (render-ui main {
-          type: stack
-          direction: vertical
-          gap: lg
-          children: [{ type: skeleton, variant: header }, { type: skeleton, variant: grid, rows: 6 }]
-        })
+        (emit SAVED_SEARCH_LOADING { scene: { phase: "loading", rows: [], totalCount: 0, page: @entity.page, pageSize: @config.pageSize, error: "", name: (default @entity.name ""), alertFrequency: (default @entity.alertFrequency "daily"), alertEnabled: (default @entity.alertEnabled false) } })
       RENAME -> editing
         (set @entity.name ?value)
       CHANGE_FREQUENCY -> editing
@@ -344,12 +246,7 @@ orbital SavedSearchOrbital {
           limit: @config.pageSize
           offset: 0
         })
-        (render-ui main {
-          type: stack
-          direction: vertical
-          gap: lg
-          children: [{ type: skeleton, variant: header }, { type: skeleton, variant: grid, rows: 6 }]
-        })
+        (emit SAVED_SEARCH_LOADING { scene: { phase: "loading", rows: [], totalCount: 0, page: @entity.page, pageSize: @config.pageSize, error: "", name: (default @entity.name ""), alertFrequency: (default @entity.alertFrequency "daily"), alertEnabled: (default @entity.alertEnabled false) } })
     }
 
     emits {
@@ -358,46 +255,6 @@ orbital SavedSearchOrbital {
         id : string!
       }
         @description "Asks the std-relation-guard trait composed for this entity to delete the row only when no dependent row points at it."
-        @tier "domain"
-      TOGGLE_ALERT {
-        id : string!
-        enabled : boolean!
-      }
-        @description "Indicates the alert subscription status has been changed."
-        @synonyms "subscribe, unsubscribe, notify, alert-state"
-        @tier "domain"
-      DELETE {
-        id : string!
-      }
-        @description "Signals a saved search has been removed."
-        @synonyms "remove, discard, clear"
-        @tier "presentation"
-      EDIT {
-        id : string!
-        row : SavedSearch
-      }
-        @description "Indicates a saved search is being modified."
-        @synonyms "modify, update, change"
-        @tier "presentation"
-      RENAME {
-        value : string!
-      }
-        @description "Indicates a saved search has been renamed."
-        @synonyms "update, modify, change name"
-        @tier "presentation"
-      CHANGE_FREQUENCY {
-        value : string!
-      }
-        @description "Indicates a change in the alert frequency setting."
-        @synonyms "update, modify, adjust, refresh"
-        @tier "presentation"
-      SAVE
-        @description "Indicates a saved search has been persisted."
-        @synonyms "persist, store, update"
-        @tier "domain"
-      CANCEL
-        @description "Aborts the current operation."
-        @synonyms "abort, dismiss, undo"
         @tier "domain"
       SavedSearchLoaded {
         data : [SavedSearch]
@@ -427,6 +284,16 @@ orbital SavedSearchOrbital {
         @description "Indicates a saved search has been removed."
         @synonyms "removed, purged, discarded"
         @tier "presentation"
+      SAVED_SEARCH_SCENE -> external {
+        scene : SavedSearchSceneView!
+      }
+        @description "The saved-search list changed: loading, the page of rows, the edit form or an error, for a view to draw; loading on mount comes as SAVED_SEARCH_LOADING."
+        @tier "presentation"
+      SAVED_SEARCH_LOADING -> external {
+        scene : SavedSearchSceneView!
+      }
+        @description "The saved-search list is loading on mount or remount, for a view to draw its skeleton."
+        @tier "presentation"
     }
 
     listens {
@@ -441,6 +308,14 @@ orbital SavedSearchOrbital {
       }
         @description "The guard refused the delete: dependent rows still point at the row."
         @tier "domain"
+      SavedSearchManage.TOGGLE_ALERT_PRESSED -> TOGGLE_ALERT
+      SavedSearchManage.DELETE_PRESSED -> DELETE
+      SavedSearchManage.EDIT_PRESSED -> EDIT
+      SavedSearchManage.RENAME_PRESSED -> RENAME
+      SavedSearchManage.CHANGE_FREQUENCY_PRESSED -> CHANGE_FREQUENCY
+      SavedSearchManage.SAVE_PRESSED -> SAVE
+      SavedSearchManage.CANCEL_PRESSED -> CANCEL
+      SavedSearchManage.REFETCH_PAGE_PRESSED -> REFETCH_PAGE
       TOGGLE_ALERT {
         id : string!
         enabled : boolean!
@@ -543,6 +418,511 @@ orbital SavedSearchOrbital {
         @description "Saved searches fetched from the server per page request; the list's own pager loads later pages through REFETCH_PAGE."
         @synonyms "fetch limit, records per page, batch size, page limit"
         @tier "presentation"
+      defaultSearchName : string = "Saved search"
+        @label "Default saved-search name"
+        @description "Name given to a saved search when the current search has no query text (filters only). Renamable afterwards."
+        @tier "presentation"
+    }
+  }
+
+  trait SavedSearchManage -> SavedSearchView [client] {
+    @description "The web view of std-saved-search: draws the scene SavedSearchModel announces as the loading skeleton, the saved-search data-grid with its pager, the edit form or the error alert, and hands every press back as an *_PRESSED event."
+    initial: idle
+
+    state idle {
+      INIT -> idle when (= @entity.scene.phase "loading")
+        (render-ui main {
+          type: stack
+          direction: vertical
+          gap: lg
+          children: [{ type: skeleton, variant: header }, { type: skeleton, variant: grid, rows: 6 }]
+        })
+      INIT -> idle when (= @entity.scene.phase "browsing")
+        (render-ui main {
+          children: [{
+            children: [{ name: bookmark, size: lg, type: icon }, {
+              content: @config.title
+              type: typography
+              variant: h3
+            }]
+            direction: horizontal
+            gap: sm
+            type: stack
+          }, { type: divider }, {
+            cols: 1
+            entity: @entity.scene.rows
+            fields: [{
+              label: Name
+              name: name
+              variant: h4
+            }, {
+              label: Query
+              name: query
+              variant: caption
+            }, {
+              label: Frequency
+              name: alertFrequency
+              variant: badge
+            }, {
+              label: Alerts
+              name: alertEnabled
+              variant: badge
+            }]
+            gap: sm
+            itemClickEvent: @config.itemClickEvent
+            itemActions: (array/filter @config.itemActions (fn action (or (= (array/len (object/get @action roles [])) 0) (array/includes (object/get @action roles []) @config.viewerRole))))
+            look: @config.tableLook
+            type: data-grid
+          }, {
+            currentPage: @entity.scene.page
+            pageChangeEvent: REFETCH_PAGE
+            showPageSize: false
+            totalPages: (math/max 1 (math/ceil (default (/ @entity.scene.totalCount @entity.scene.pageSize) 1)))
+            type: pagination
+          }]
+          direction: vertical
+          gap: md
+          type: stack
+        })
+      INIT -> idle when (= @entity.scene.phase "editing")
+        (render-ui main {
+          children: [{
+            children: [{ name: pencil, size: lg, type: icon }, {
+              content: "Edit saved search"
+              type: typography
+              variant: h3
+            }]
+            direction: horizontal
+            gap: sm
+            type: stack
+          }, { type: divider }, {
+            action: RENAME
+            placeholder: Name
+            label: "Saved search name"
+            type: input
+            value: @entity.scene.name
+          }, {
+            action: CHANGE_FREQUENCY
+            aria-label: "Alert frequency"
+            options: [{ label: Instant, value: instant }, { label: Daily, value: daily }, { label: Weekly, value: weekly }]
+            placeholder: "Alert frequency"
+            type: select
+            value: @entity.scene.alertFrequency
+          }, {
+            checked: @entity.scene.alertEnabled
+            label: "Alerts enabled"
+            type: switch
+          }, {
+            children: [{
+              action: SAVE
+              icon: check
+              label: Save
+              type: button
+              variant: primary
+            }, {
+              action: CANCEL
+              icon: x
+              label: Cancel
+              type: button
+              variant: secondary
+            }]
+            direction: horizontal
+            gap: sm
+            type: stack
+          }]
+          direction: vertical
+          gap: md
+          type: stack
+        })
+      INIT -> idle when (= @entity.scene.phase "error")
+        (render-ui main {
+          message: @entity.scene.error
+          type: alert
+          variant: error
+        })
+      SAVED_SEARCH_LOADING -> loading
+        (set @entity.scene ?scene)
+        (render-ui main {
+          type: stack
+          direction: vertical
+          gap: lg
+          children: [{ type: skeleton, variant: header }, { type: skeleton, variant: grid, rows: 6 }]
+        })
+      SAVED_SEARCH_SCENE -> idle when (= ?scene.phase "browsing")
+        (set @entity.scene ?scene)
+        (render-ui main {
+          children: [{
+            children: [{ name: bookmark, size: lg, type: icon }, {
+              content: @config.title
+              type: typography
+              variant: h3
+            }]
+            direction: horizontal
+            gap: sm
+            type: stack
+          }, { type: divider }, {
+            cols: 1
+            entity: @entity.scene.rows
+            fields: [{
+              label: Name
+              name: name
+              variant: h4
+            }, {
+              label: Query
+              name: query
+              variant: caption
+            }, {
+              label: Frequency
+              name: alertFrequency
+              variant: badge
+            }, {
+              label: Alerts
+              name: alertEnabled
+              variant: badge
+            }]
+            gap: sm
+            itemClickEvent: @config.itemClickEvent
+            itemActions: (array/filter @config.itemActions (fn action (or (= (array/len (object/get @action roles [])) 0) (array/includes (object/get @action roles []) @config.viewerRole))))
+            look: @config.tableLook
+            type: data-grid
+          }, {
+            currentPage: @entity.scene.page
+            pageChangeEvent: REFETCH_PAGE
+            showPageSize: false
+            totalPages: (math/max 1 (math/ceil (default (/ @entity.scene.totalCount @entity.scene.pageSize) 1)))
+            type: pagination
+          }]
+          direction: vertical
+          gap: md
+          type: stack
+        })
+      SAVED_SEARCH_SCENE -> idle when (= ?scene.phase "editing")
+        (set @entity.scene ?scene)
+        (render-ui main {
+          children: [{
+            children: [{ name: pencil, size: lg, type: icon }, {
+              content: "Edit saved search"
+              type: typography
+              variant: h3
+            }]
+            direction: horizontal
+            gap: sm
+            type: stack
+          }, { type: divider }, {
+            action: RENAME
+            placeholder: Name
+            label: "Saved search name"
+            type: input
+            value: @entity.scene.name
+          }, {
+            action: CHANGE_FREQUENCY
+            aria-label: "Alert frequency"
+            options: [{ label: Instant, value: instant }, { label: Daily, value: daily }, { label: Weekly, value: weekly }]
+            placeholder: "Alert frequency"
+            type: select
+            value: @entity.scene.alertFrequency
+          }, {
+            checked: @entity.scene.alertEnabled
+            label: "Alerts enabled"
+            type: switch
+          }, {
+            children: [{
+              action: SAVE
+              icon: check
+              label: Save
+              type: button
+              variant: primary
+            }, {
+              action: CANCEL
+              icon: x
+              label: Cancel
+              type: button
+              variant: secondary
+            }]
+            direction: horizontal
+            gap: sm
+            type: stack
+          }]
+          direction: vertical
+          gap: md
+          type: stack
+        })
+      SAVED_SEARCH_SCENE -> idle when (= ?scene.phase "error")
+        (set @entity.scene ?scene)
+        (render-ui main {
+          message: @entity.scene.error
+          type: alert
+          variant: error
+        })
+      TOGGLE_ALERT -> idle
+        (emit TOGGLE_ALERT_PRESSED { id: ?id, enabled: ?enabled })
+      DELETE -> idle
+        (emit DELETE_PRESSED { id: ?id })
+      EDIT -> idle
+        (emit EDIT_PRESSED { id: ?id })
+      RENAME -> idle
+        (emit RENAME_PRESSED { value: ?value })
+      CHANGE_FREQUENCY -> idle
+        (emit CHANGE_FREQUENCY_PRESSED { value: ?value })
+      SAVE -> idle
+        (emit SAVE_PRESSED {})
+      CANCEL -> idle
+        (emit CANCEL_PRESSED {})
+      REFETCH_PAGE -> idle
+        (emit REFETCH_PAGE_PRESSED { page: ?page })
+    }
+
+    state loading {
+      INIT -> loading
+        (render-ui main {
+          type: stack
+          direction: vertical
+          gap: lg
+          children: [{ type: skeleton, variant: header }, { type: skeleton, variant: grid, rows: 6 }]
+        })
+      SAVED_SEARCH_SCENE -> idle when (= ?scene.phase "browsing")
+        (set @entity.scene ?scene)
+        (render-ui main {
+          children: [{
+            children: [{ name: bookmark, size: lg, type: icon }, {
+              content: @config.title
+              type: typography
+              variant: h3
+            }]
+            direction: horizontal
+            gap: sm
+            type: stack
+          }, { type: divider }, {
+            cols: 1
+            entity: @entity.scene.rows
+            fields: [{
+              label: Name
+              name: name
+              variant: h4
+            }, {
+              label: Query
+              name: query
+              variant: caption
+            }, {
+              label: Frequency
+              name: alertFrequency
+              variant: badge
+            }, {
+              label: Alerts
+              name: alertEnabled
+              variant: badge
+            }]
+            gap: sm
+            itemClickEvent: @config.itemClickEvent
+            itemActions: (array/filter @config.itemActions (fn action (or (= (array/len (object/get @action roles [])) 0) (array/includes (object/get @action roles []) @config.viewerRole))))
+            look: @config.tableLook
+            type: data-grid
+          }, {
+            currentPage: @entity.scene.page
+            pageChangeEvent: REFETCH_PAGE
+            showPageSize: false
+            totalPages: (math/max 1 (math/ceil (default (/ @entity.scene.totalCount @entity.scene.pageSize) 1)))
+            type: pagination
+          }]
+          direction: vertical
+          gap: md
+          type: stack
+        })
+      SAVED_SEARCH_SCENE -> idle when (= ?scene.phase "editing")
+        (set @entity.scene ?scene)
+        (render-ui main {
+          children: [{
+            children: [{ name: pencil, size: lg, type: icon }, {
+              content: "Edit saved search"
+              type: typography
+              variant: h3
+            }]
+            direction: horizontal
+            gap: sm
+            type: stack
+          }, { type: divider }, {
+            action: RENAME
+            placeholder: Name
+            label: "Saved search name"
+            type: input
+            value: @entity.scene.name
+          }, {
+            action: CHANGE_FREQUENCY
+            aria-label: "Alert frequency"
+            options: [{ label: Instant, value: instant }, { label: Daily, value: daily }, { label: Weekly, value: weekly }]
+            placeholder: "Alert frequency"
+            type: select
+            value: @entity.scene.alertFrequency
+          }, {
+            checked: @entity.scene.alertEnabled
+            label: "Alerts enabled"
+            type: switch
+          }, {
+            children: [{
+              action: SAVE
+              icon: check
+              label: Save
+              type: button
+              variant: primary
+            }, {
+              action: CANCEL
+              icon: x
+              label: Cancel
+              type: button
+              variant: secondary
+            }]
+            direction: horizontal
+            gap: sm
+            type: stack
+          }]
+          direction: vertical
+          gap: md
+          type: stack
+        })
+      SAVED_SEARCH_SCENE -> idle when (= ?scene.phase "error")
+        (set @entity.scene ?scene)
+        (render-ui main {
+          message: @entity.scene.error
+          type: alert
+          variant: error
+        })
+    }
+
+    listens {
+      SavedSearchModel.SAVED_SEARCH_SCENE -> SAVED_SEARCH_SCENE
+      SavedSearchModel.SAVED_SEARCH_LOADING -> SAVED_SEARCH_LOADING
+      SAVED_SEARCH_LOADING {
+        scene : SavedSearchSceneView!
+      }
+        @description "The loading scene to draw."
+        @tier "presentation"
+      SAVED_SEARCH_SCENE {
+        scene : SavedSearchSceneView!
+      }
+        @description "The scene to draw."
+        @tier "presentation"
+      TOGGLE_ALERT {
+        id : string!
+        enabled : boolean!
+      }
+        @description "The alert toggle on a row was pressed."
+        @tier "presentation"
+      DELETE {
+        id : string!
+      }
+        @description "The delete action on a row was pressed."
+        @tier "presentation"
+      EDIT {
+        id : string!
+      }
+        @description "A row or its edit action was pressed."
+        @tier "presentation"
+      RENAME {
+        value : string!
+      }
+        @description "The name field changed."
+        @tier "presentation"
+      CHANGE_FREQUENCY {
+        value : string!
+      }
+        @description "The frequency select changed."
+        @tier "presentation"
+      SAVE
+        @description "The Save button was pressed."
+        @tier "presentation"
+      CANCEL
+        @description "The Cancel button was pressed."
+        @tier "presentation"
+      REFETCH_PAGE {
+        page : number!
+      }
+        @description "The pager asked for another page."
+        @tier "presentation"
+    }
+
+    emits {
+      TOGGLE_ALERT {
+        id : string!
+        enabled : boolean!
+      }
+        @description "Indicates the alert subscription status has been changed."
+        @synonyms "subscribe, unsubscribe, notify, alert-state"
+        @tier "domain"
+      DELETE {
+        id : string!
+      }
+        @description "Signals a saved search has been removed."
+        @synonyms "remove, discard, clear"
+        @tier "presentation"
+      EDIT {
+        id : string!
+        row : SavedSearch
+      }
+        @description "Indicates a saved search is being modified."
+        @synonyms "modify, update, change"
+        @tier "presentation"
+      RENAME {
+        value : string!
+      }
+        @description "Indicates a saved search has been renamed."
+        @synonyms "update, modify, change name"
+        @tier "presentation"
+      CHANGE_FREQUENCY {
+        value : string!
+      }
+        @description "Indicates a change in the alert frequency setting."
+        @synonyms "update, modify, adjust, refresh"
+        @tier "presentation"
+      SAVE
+        @description "Indicates a saved search has been persisted."
+        @synonyms "persist, store, update"
+        @tier "domain"
+      CANCEL
+        @description "Aborts the current operation."
+        @synonyms "abort, dismiss, undo"
+        @tier "domain"
+      TOGGLE_ALERT_PRESSED -> external {
+        id : string!
+        enabled : boolean!
+      }
+        @description "The person toggled a row's alert; SavedSearchModel answers TOGGLE_ALERT."
+        @tier "presentation"
+      DELETE_PRESSED -> external {
+        id : string!
+      }
+        @description "The person deleted a row; SavedSearchModel answers DELETE."
+        @tier "presentation"
+      EDIT_PRESSED -> external {
+        id : string!
+      }
+        @description "The person opened a row for editing; SavedSearchModel answers EDIT."
+        @tier "presentation"
+      RENAME_PRESSED -> external {
+        value : string!
+      }
+        @description "The person typed a new name; SavedSearchModel answers RENAME."
+        @tier "presentation"
+      CHANGE_FREQUENCY_PRESSED -> external {
+        value : string!
+      }
+        @description "The person chose a frequency; SavedSearchModel answers CHANGE_FREQUENCY."
+        @tier "presentation"
+      SAVE_PRESSED -> external {
+      }
+        @description "The person pressed Save; SavedSearchModel answers SAVE."
+        @tier "presentation"
+      CANCEL_PRESSED -> external {
+      }
+        @description "The person pressed Cancel; SavedSearchModel answers CANCEL."
+        @tier "presentation"
+      REFETCH_PAGE_PRESSED -> external {
+        page : number!
+      }
+        @description "The person chose another page; SavedSearchModel answers REFETCH_PAGE."
+        @tier "presentation"
+    }
+
+    config {
       title : string = "Saved Searches"
         @label "Section title"
         @description "Heading shown above the saved-search list"
@@ -550,10 +930,6 @@ orbital SavedSearchOrbital {
       tableLook : "dense" | "spacious" | "striped" | "borderless" | "card-rows" = dense
         @label "Table look"
         @description "Layer 2 visual treatment for the data table rendered by this atom."
-        @tier "presentation"
-      defaultSearchName : string = "Saved search"
-        @label "Default saved-search name"
-        @description "Name given to a saved search when the current search has no query text (filters only). Renamable afterwards."
         @tier "presentation"
       itemClickEvent : event = EDIT
         @label "Row click"
@@ -585,5 +961,5 @@ orbital SavedSearchOrbital {
     }
   }
 
-  page "/savedsearches" as SavedSearchManagePage -> SavedSearchManage
+  page "/savedsearches" as SavedSearchManagePage -> SavedSearchModel, SavedSearchManage
 }

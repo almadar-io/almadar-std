@@ -1,0 +1,201 @@
+app std-rasm-pager [
+  version: "0.1.0",
+  description: "std-rasm-pager — a page-number pager painted on the Rasm canvas by one trait: a Previous button, a window of numbered page buttons and a Next button, laid out from the reading start (mirrored under rtl) inside the pager's placed rect. RASM_PAGER_SET for its id hands it the current page and the page count from the program's data (the config `page` and `pages` show before any); the window holds at most `window` numbers and keeps the current page centred where it can. Each button is a focusable control: a release over it or keyboard activation emits `change` with { id, page } carrying the page it leads to, and only a page inside 1..pages that is not the current one is ever emitted, so Previous on the first page, Next on the last and the current number are inert (Previous and Next paint disabled, the current number paints selected and is checked for assistive technology). The pager never moves its own page: the program answers `change` by fetching and sends RASM_PAGER_SET back. Looks are the theme's button looks: pressable/<intent>/<idle|hovered|pressed|focused|disabled> for Previous, Next and the other numbers, and pressable/<intent>/selected-<state> for the current number (pressable/<currentIntent>/<state> when the theme declares no selected look).",
+  locales: [en, ar, sl]
+]
+
+type RasmRect = { x : number!, y : number!, w : number!, h : number! }
+type RasmPlaced = { id : string!, rect : RasmRect!, rotate : number }
+type RasmCorners = { radius : [number]!, kind : "round" | "bevel" | "notch" | "scoop" }
+type RasmSpring = { stiffness : number!, damping : number! }
+type RasmShadow = { color : string!, blur : number!, offsetX : number, offsetY : number }
+type RasmLook = { fill : string, stroke : string, strokeWidth : number, corners : RasmCorners, shadow : RasmShadow, textColor : string, font : string, spring : RasmSpring }
+type RasmText = { id : string!, key : MessageKey?, text : string?, x : number!, y : number!, z : number!, align : string!, baseline : string!, color : string?, font : string?, maxWidth : number? }
+type RasmPagerSlot = { sid : string!, target : number!, kind : "prev" | "next" | "page"!, w : number! }
+
+orbital RasmPagerOrbital {
+  entity RasmPagerRun [runtime] {
+    id : string!
+    looks : Map string RasmLook @description "The announced look table." = {}
+    rect : RasmRect? @description "The pager's rect from RASM_PLACE, null until placed." = null
+    dir : "ltr" | "rtl" @description "The reading direction the surface announced." = "ltr"
+    page : number @description "The current page, 1-based, from the config until RASM_PAGER_SET." = 1
+    pages : number @description "The page count, from the config until RASM_PAGER_SET." = 1
+    live : boolean @description "RASM_PAGER_SET reached this pager: page and pages are the delivered ones, not the config ones." = false
+    hotId : string @description "The button id the pointer is over, empty for none." = ""
+    focusId : string @description "The button id RASM_FOCUS last named, empty for none." = ""
+    pressId : string @description "The button id a pointer press began on, empty for none." = ""
+    paints : number @description "Counts paints, so each paint in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
+  }
+
+  trait RasmPager -> RasmPagerRun [client] {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      RASM_THEME -> ready
+        (set @entity.looks ?looks)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit PAGER_PAINT { n: @entity.paints })
+      RASM_DIRECTION -> ready
+        (set @entity.dir ?direction)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit PAGER_PAINT { n: @entity.paints })
+      RASM_PLACE -> ready when (array/some ?placed (fn p (= @p.id @config.id)))
+        (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) null @mine.rect)))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit PAGER_PAINT { n: @entity.paints })
+      RASM_PLACE -> ready when (not (array/some ?placed (fn p (= @p.id @config.id))))
+      RASM_PAGER_SET -> ready when (= ?id @config.id)
+        (set @entity.page ?page)
+        (set @entity.pages ?pages)
+        (set @entity.live true)
+        (set @entity.hotId "")
+        (set @entity.pressId "")
+        (set @entity.paints (+ @entity.paints 1))
+        (emit PAGER_PAINT { n: @entity.paints })
+      RASM_PAGER_SET -> ready when (!= ?id @config.id)
+      RASM_POINTER -> ready
+        (let ((pg (if @entity.live @entity.page @config.currentPage)) (np (if @entity.live @entity.pages @config.pageCount)))
+          (let ((first (math/max 1 (math/min (- @pg (math/floor (/ @config.window 2))) (+ (- @np @config.window) 1)))) (count (math/max 0 (math/min @config.window @np))))
+            (let ((slots : [RasmPagerSlot] (array/concat [{ sid: (str/concat @config.id ":prev"), target: (- @pg 1), kind: "prev", w: @config.edgeW }] (array/map (array/range @count) (fn k { sid: (str/concat @config.id ":p:" (+ @first @k)), target: (+ @first @k), kind: "page", w: @config.btnW })) [{ sid: (str/concat @config.id ":next"), target: (+ @pg 1), kind: "next", w: @config.edgeW }])))
+              (let ((hit (array/find @slots (fn s (= @s.sid ?id)))))
+                (let ((mine (!= @hit null)) (live (and (!= @hit null) (>= @hit.target 1) (<= @hit.target @np) (!= @hit.target @pg))))
+                  (let ((release (and @mine (= ?kind "up") (= @entity.pressId ?id))) (down (and @mine (= ?kind "down"))) (enter (and @mine (= ?kind "enter"))) (leave (and (= ?kind "leave") (= @entity.hotId ?id))))
+                    (do
+                      (when (and @release @live)
+                        (emit @config.change { id: @config.id, page: @hit.target }))
+                      (when (or @down @release @enter @leave)
+                        (do
+                          (set @entity.hotId (if @enter ?id (if @leave "" @entity.hotId)))
+                          (set @entity.pressId (if @down ?id ""))
+                          (set @entity.paints (+ @entity.paints 1))
+                          (emit PAGER_PAINT { n: @entity.paints }))))))))))
+      RASM_FOCUS -> ready
+        (let ((pg (if @entity.live @entity.page @config.currentPage)) (np (if @entity.live @entity.pages @config.pageCount)))
+          (let ((first (math/max 1 (math/min (- @pg (math/floor (/ @config.window 2))) (+ (- @np @config.window) 1)))) (count (math/max 0 (math/min @config.window @np))))
+            (let ((ids (array/concat [(str/concat @config.id ":prev")] (array/map (array/range @count) (fn k (str/concat @config.id ":p:" (+ @first @k)))) [(str/concat @config.id ":next")])))
+              (let ((id (if (array/includes @ids ?id) ?id "")))
+                (when (!= @id @entity.focusId)
+                  (do
+                    (set @entity.focusId @id)
+                    (set @entity.paints (+ @entity.paints 1))
+                    (emit PAGER_PAINT { n: @entity.paints })))))))
+      RASM_ACTIVATE -> ready
+        (let ((pg (if @entity.live @entity.page @config.currentPage)) (np (if @entity.live @entity.pages @config.pageCount)))
+          (let ((first (math/max 1 (math/min (- @pg (math/floor (/ @config.window 2))) (+ (- @np @config.window) 1)))) (count (math/max 0 (math/min @config.window @np))))
+            (let ((slots : [RasmPagerSlot] (array/concat [{ sid: (str/concat @config.id ":prev"), target: (- @pg 1), kind: "prev", w: @config.edgeW }] (array/map (array/range @count) (fn k { sid: (str/concat @config.id ":p:" (+ @first @k)), target: (+ @first @k), kind: "page", w: @config.btnW })) [{ sid: (str/concat @config.id ":next"), target: (+ @pg 1), kind: "next", w: @config.edgeW }])))
+              (let ((hit (array/find @slots (fn s (= @s.sid ?id)))))
+                (when (and (!= @hit null) (>= @hit.target 1) (<= @hit.target @np) (!= @hit.target @pg))
+                  (emit @config.change { id: @config.id, page: @hit.target }))))))
+      PAGER_PAINT -> ready when (!= @entity.rect null)
+        (let ((r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 })) (pg (if @entity.live @entity.page @config.currentPage)) (np (if @entity.live @entity.pages @config.pageCount)) (rtl (= @entity.dir "rtl")))
+          (let ((first (math/max 1 (math/min (- @pg (math/floor (/ @config.window 2))) (+ (- @np @config.window) 1)))) (count (math/max 0 (math/min @config.window @np))))
+            (let ((slots : [RasmPagerSlot] (array/concat [{ sid: (str/concat @config.id ":prev"), target: (- @pg 1), kind: "prev", w: @config.edgeW }] (array/map (array/range @count) (fn k { sid: (str/concat @config.id ":p:" (+ @first @k)), target: (+ @first @k), kind: "page", w: @config.btnW })) [{ sid: (str/concat @config.id ":next"), target: (+ @pg 1), kind: "next", w: @config.edgeW }])))
+              (let ((laid (array/map (array/range (array/len @slots)) (fn i (let ((s (array/nth @slots @i)) (before (array/reduce (array/filter (array/range (array/len @slots)) (fn j (< @j @i))) 0 (fn acc j (+ @acc (+ @config.gap (let ((sj (array/nth @slots @j))) (if (= @sj null) 0 @sj.w)))))))) (let ((x (if @rtl (- (+ @r.x @r.w) (+ @before @s.w)) (+ @r.x @before))) (cur (and (= @s.kind "page") (= @s.target @pg))) (off (and (not (= @s.kind "page")) (or (< @s.target 1) (> @s.target @np))))) (let ((st (if @off "disabled" (if (= @entity.pressId @s.sid) "pressed" (if (= @entity.focusId @s.sid) "focused" (if (= @entity.hotId @s.sid) "hovered" "idle")))))) (let ((look (if @cur (default (object/get @entity.looks (str/concat "pressable/" @config.intent "/selected-" @st) null) (default (object/get @entity.looks (str/concat "pressable/" @config.currentIntent "/" @st) null) {})) (default (object/get @entity.looks (str/concat "pressable/" @config.intent "/" @st) null) {}))) (lid (str/concat @s.sid ":label")) (tk : MessageKey? (if (= @s.kind "prev") @config.prevLabel (if (= @s.kind "next") @config.nextLabel null)))) { node: { type: draw-shape, shape: rect, id: @s.sid, anchor: "top-left", position: { x: @x, y: @r.y, z: @config.z }, width: @s.w, height: @r.h, fill: @look.fill, stroke: @look.stroke, strokeWidth: @look.strokeWidth, corners: @look.corners, shadow: @look.shadow, spring: @look.spring, hit: true, semantic: { role: "button", labelledBy: @lid, disabled: @off, checked: (if @cur true null), order: (+ @config.order @i), focused: (= @entity.focusId @s.sid) } }, text: { id: @lid, key: @tk, text: (if (= @s.kind "page") (str/concat "" @s.target) null), x: (+ @x (/ @s.w 2)), y: (+ @r.y (/ @r.h 2)), z: (+ @config.z 1), align: "center", baseline: "middle", color: @look.textColor, font: @look.font, maxWidth: (math/max 1 (- @s.w 8)) } }))))))))
+                (emit RASM_PAINT { n: ?n, id: @config.id, z: @config.z, nodes: (array/map @laid (fn o @o.node)), texts: (array/map @laid (fn o @o.text)) })))))
+      PAGER_PAINT -> ready when (= @entity.rect null)
+    }
+
+    emits {
+      PAGER_PAINT -> internal {
+        n : number!
+      }
+        @description "Repaint the buttons from the stored rect, looks, page and page count."
+        @tier "internal"
+      @config.change -> external {
+        id : string!
+        page : number!
+      }
+        @description "A button leading to another page inside 1..pages was released over itself or activated from the keyboard; page is the page it leads to."
+        @tier "domain"
+      RASM_PAINT -> external {
+        n : number!
+        id : string!
+        z : number!
+        nodes : [node]!
+        texts : [RasmText]!
+      }
+        @description "The Previous, numbered and Next buttons with their labels."
+        @tier "primary"
+    }
+
+    listens {
+      RASM_THEME { name : string!  looks : Map string RasmLook! }
+        @description "Store the looks and repaint."
+      RASM_DIRECTION { direction : "ltr" | "rtl"! }
+        @description "The reading direction: Previous sits at its start."
+      RASM_PLACE { placed : [RasmPlaced]!  n : number }
+        @description "Take the pager's rect when it is placed."
+      RASM_PAGER_SET { id : string!  page : number!  pages : number! }
+        @description "The current page (1-based) and the page count for the pager with this id, from the program's data; repaint."
+      RASM_POINTER { kind : "down" | "up" | "enter" | "leave" | "move"!  id : string!  x : number!  y : number! }
+        @description "A press and release over a button emits `change` when it leads to another page; enter and leave give the hovered look."
+      RASM_FOCUS { id : string! }
+        @description "The button whose id this is takes the focused look; any other id clears it."
+      RASM_ACTIVATE { id : string! }
+        @description "Keyboard activation of a button emits `change` when it leads to another page."
+    }
+
+    config {
+      id : string = "pager"
+        @label "Id"
+        @description "The pager's RASM_PLACE key, paint id and RASM_PAGER_SET address; its buttons are `<id>:prev`, `<id>:p:<page>` and `<id>:next`."
+        @tier "presentation"
+      z : number = 2
+        @label "Z"
+        @description "Paint order on the surface; labels paint above."
+        @tier "presentation"
+      currentPage : number = 1
+        @label "Page"
+        @description "The page shown before any RASM_PAGER_SET, 1-based."
+        @tier "domain"
+      pageCount : number = 1
+        @label "Pages"
+        @description "The page count shown before any RASM_PAGER_SET."
+        @tier "domain"
+      window : number = 5
+        @label "Window"
+        @description "The most numbered buttons painted; the window keeps the current page centred where it can."
+        @tier "presentation"
+      btnW : number = 40
+        @label "Number width"
+        @description "A numbered button's width in px; its height is the placed rect's."
+        @tier "presentation"
+      edgeW : number = 96
+        @label "Edge width"
+        @description "The width of Previous and Next in px."
+        @tier "presentation"
+      gap : number = 8
+        @label "Gap"
+        @description "Space between buttons in px."
+        @tier "presentation"
+      intent : string = "secondary"
+        @label "Intent"
+        @description "The pressable look family of the buttons: pressable/<intent>/<state>."
+        @tier "presentation"
+      currentIntent : string = "primary"
+        @label "Current intent"
+        @description "The look family of the current number when the theme declares no pressable/<intent>/selected-<state>."
+        @tier "presentation"
+      prevLabel : MessageKey = "pager.prev"
+        @label "Previous label"
+        @description "The catalog key of the Previous button's label."
+        @tier "presentation"
+      nextLabel : MessageKey = "pager.next"
+        @label "Next label"
+        @description "The catalog key of the Next button's label."
+        @tier "presentation"
+      order : number = 0
+        @label "Order"
+        @description "Reading order of Previous's semantic node; the k-th button after it takes order + k."
+        @tier "domain"
+      change : event = RASM_PAGER_PAGE
+        @label "Change"
+        @description "The event a button leading to another page emits, with { id, page }."
+        @tier "domain"
+    }
+  }
+
+  page boot as RasmPagerStart -> RasmPager
+}

@@ -1,0 +1,89 @@
+{
+  "atom": "ui/core/atoms/std-chat-workspace.lolo",
+  "trait": "MessageFeedRasm",
+  "note": "The Rasm feed draws MessageFeedData's FEED_FED for the open conversation into a std-rasm-chat and opens a pressed message's thread.",
+  "cases": [
+    {
+      "id": "an opened conversation loads, its messages draw oldest first, and a press opens the thread",
+      "defaults": ["MessageFeedData", "ThreadPanelRasm", "ThreadPanelData"],
+      "entity": { "id": "x" },
+      "steps": [
+        { "from": "ready", "event": "SHOW", "payload": { "channel": "c1", "name": "general", "isDirect": false },
+          "expect": { "state": "ready", "emits": [
+            { "event": "RASM_STATE_SET", "payload": { "id": "feedState", "kind": "hidden" } },
+            { "event": "RASM_CHAT_LOADING", "payload": { "id": "feedChat" } }
+          ] } },
+        { "from": "ready", "event": "FEED_FED", "payload": { "channel": "c1", "moderator": false, "rows": [
+            { "id": "m2", "channel": "c1", "sender": "anonymous", "senderName": "Me", "content": "Hi Sam", "timestamp": "2026-01-02T10:00:00Z", "reactionSummary": "" },
+            { "id": "m1", "channel": "c1", "sender": "u2", "senderName": "Sam", "content": "Hello", "timestamp": "2026-01-01T09:00:00Z", "reactionSummary": "👍 1" }
+          ] },
+          "expect": { "state": "ready", "emits": [
+            { "event": "RASM_STATE_SET", "payload": { "id": "feedState", "kind": "hidden" } },
+            { "event": "RASM_CHAT_MESSAGES", "payload": { "id": "feedChat", "messages": [
+              { "id": "m1", "side": "agent", "text": "Hello", "sender": "Sam", "at": "2026-01-01 09:00", "reactionSummary": "👍 1", "avatar": "", "replyCount": 0, "repliers": [], "pinned": false, "linkLabel": "", "linkHref": "", "attachmentName": "" },
+              { "id": "m2", "side": "user", "text": "Hi Sam", "sender": "Me", "at": "2026-01-02 10:00", "reactionSummary": "", "avatar": "", "replyCount": 0, "repliers": [], "pinned": false, "linkLabel": "", "linkHref": "", "attachmentName": "" }
+            ] } }
+          ] } },
+        { "from": "ready", "event": "MESSAGE_PRESSED", "payload": { "id": "m1" },
+          "expect": { "state": "ready", "emits": [
+            { "event": "THREAD_OPEN", "payload": { "id": "m1" } },
+            { "event": "THREAD_REQUESTED", "payload": { "id": "m1" } },
+            { "event": "RASM_PANEL_OPENED", "payload": { "panel": "thread" } }
+          ] } }
+      ]
+    },
+    {
+      "id": "control: another conversation's messages are not drawn; an empty one shows the empty state",
+      "defaults": ["MessageFeedData", "ThreadPanelRasm", "ThreadPanelData"],
+      "entity": { "id": "x", "rasmFeedChannel": "c1" },
+      "steps": [
+        { "from": "ready", "event": "FEED_FED", "payload": { "channel": "c9", "moderator": false, "rows": [] },
+          "expect": { "neverEmits": ["RASM_CHAT_MESSAGES", "RASM_STATE_SET"] } },
+        { "from": "ready", "event": "FEED_FED", "payload": { "channel": "c1", "moderator": false, "rows": [] },
+          "expect": { "state": "ready", "emits": [
+            { "event": "RASM_STATE_SET", "payload": { "id": "feedState", "kind": "empty", "titleKey": "std-chat-workspace:sendFirstMessage" } },
+            { "event": "RASM_CHAT_MESSAGES", "payload": { "id": "feedChat", "messages": [] } }
+          ] } }
+      ]
+    },
+    {
+      "id": "a message's photo, thread, pin, link and attachment reach the bubble; a pin press saves the opposite, a link press opens its route",
+      "defaults": ["MessageFeedData"],
+      "entity": { "id": "x", "rasmFeedChannel": "c1" },
+      "steps": [
+        { "from": "ready", "event": "FEED_FED", "payload": { "channel": "c1", "moderator": false, "rows": [
+            { "id": "m1", "channel": "c1", "sender": "u2", "senderName": "Sam", "senderAvatar": "https://orb.test/sam.png", "content": "See this", "timestamp": "2026-01-01T09:00:00Z", "reactionSummary": "", "replyCount": 2, "repliers": ["Lee", "Kim"], "pinned": true, "linkLabel": "Task 7", "linkHref": "/tasks/7", "attachmentName": "plan.pdf" }
+          ] },
+          "expect": { "state": "ready", "emits": [
+            { "event": "RASM_CHAT_MESSAGES", "payload": { "id": "feedChat", "messages": [
+              { "id": "m1", "side": "agent", "text": "See this", "sender": "Sam", "at": "2026-01-01 09:00", "reactionSummary": "", "avatar": "https://orb.test/sam.png", "replyCount": 2, "repliers": ["Lee", "Kim"], "pinned": true, "linkLabel": "Task 7", "linkHref": "/tasks/7", "attachmentName": "plan.pdf" }
+            ] } }
+          ] } },
+        { "from": "ready", "event": "PIN_PRESSED", "payload": { "id": "m1", "pinned": true },
+          "expect": { "state": "ready", "exactEmits": [ { "event": "PIN_SET", "payload": { "id": "m1", "pinned": false } } ] } },
+        { "from": "ready", "event": "PIN_PRESSED", "payload": { "id": "m1", "pinned": false },
+          "expect": { "state": "ready", "exactEmits": [ { "event": "PIN_SET", "payload": { "id": "m1", "pinned": true } } ] } },
+        { "from": "ready", "event": "LINK_PRESSED", "payload": { "id": "m1", "href": "/tasks/7" },
+          "expect": { "state": "ready", "effects": [ { "type": "navigate", "arg0": "@payload.href" } ] } },
+        { "from": "ready", "event": "LINK_PRESSED", "payload": { "id": "m1", "href": "" },
+          "expect": { "state": "ready", "neverEffects": ["navigate"] } }
+      ]
+    },
+    {
+      "id": "a failed read shows the error, and retry reads the open conversation again",
+      "defaults": ["MessageFeedData", "ThreadPanelRasm", "ThreadPanelData"],
+      "entity": { "id": "x", "rasmFeedChannel": "c1" },
+      "steps": [
+        { "from": "ready", "event": "FEED_FAILED", "payload": { "channel": "c1", "error": "offline" },
+          "expect": { "state": "ready", "exactEmits": [
+            { "event": "RASM_STATE_SET", "payload": { "id": "feedState", "kind": "error", "titleKey": "std-chat-workspace:couldntLoadMessages", "body": "offline", "actionLabelKey": "std-chat-workspace:tryAgain" } }
+          ] } },
+        { "from": "ready", "event": "FEED_RETRY", "payload": {},
+          "expect": { "state": "ready", "emits": [
+            { "event": "RASM_CHAT_LOADING", "payload": { "id": "feedChat" } },
+            { "event": "REFRESH", "payload": { "channel": "c1", "threadRootId": "" } }
+          ] } }
+      ]
+    }
+  ]
+}

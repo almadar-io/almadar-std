@@ -1,0 +1,341 @@
+app stage-rasm [
+  version: "0.1.0",
+  description: "stage-rasm — the one page every game plays on: a std-rasm-page in the Ghost HUD design system (a game re-skins it through the looks, palette and pageLooks knobs) holding a stage stack with a HUD row (score and lives texts), a std-rasm-board kept square (fit contain) and a pad row (left, up, the main button, down, right). A game extends this orbital, adds its mechanics traits and a std-rasm-board-art kit per terrain, and wires them in its listens block: its RASM_BOARD, RASM_BOARD_GROUND and RASM_BOARD_ART to Board, RASM_TEXT_VALUE to Score and Lives, RASM_PRESS_KEY to Go, and the stage's STAGE_GO (also Space and Enter) / STAGE_LEFT / STAGE_RIGHT / STAGE_UP / STAGE_DOWN / STAGE_BOARD_PRESSED and Surface.RASM_KEY to its own intents. The stage holds no rules and no art.",
+  locales: [en, ar, sl]
+]
+;; @capabilities "game page, game stage, hud, d-pad, board, rasm game shell"
+
+uses Shell from "std/behaviors/std-rasm-system-ghost-hud"
+uses StackAtom from "std/behaviors/std-rasm-stack"
+uses TextAtom from "std/behaviors/std-rasm-text"
+uses PressAtom from "std/behaviors/std-rasm-pressable"
+uses BoardAtom from "std/behaviors/std-rasm-board"
+uses InputAtom from "std/behaviors/std-rasm-game-input"
+
+orbital RasmPage = Shell.orbitals.RasmPage {
+  config {
+    sections: [{ id: "stage", size: "fixed", main: 760 }]
+  }
+
+  traits {
+    Surface {
+      config {
+        hotkeys: ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "KeyW", "KeyA", "KeyS", "KeyD", "Space", "Enter"]
+      }
+    }
+  }
+
+  trait Input = InputAtom.traits.RasmGameInput {
+    config {
+      id: "board"
+    }
+    listens {
+      Surface.RASM_HOTKEY -> RASM_HOTKEY
+      Terrain.STAGE_TERRAIN_NEXT -> STAGE_TERRAIN_NEXT
+    }
+  }
+
+
+  trait Stage = StackAtom.traits.RasmStack {
+    config {
+      id: "stage"
+      axis: "vertical"
+      gap: 12
+      padding: 24
+      look: "stack/panel/idle"
+      z: 1
+      children: [{ id: "hud", size: "fixed", main: 36 }, { id: "banner", size: "fixed", main: 28 }, { id: "board", size: "fill" }, { id: "pad", size: "fixed", main: 52 }]
+    }
+    listens {
+      Surface.RASM_PAGE_ORIGINS -> RASM_PAGE_ORIGINS
+      Trend.RASM_TREND -> RASM_TREND
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Page.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_MEASURED -> RASM_MEASURED
+    }
+  }
+
+  trait Hud = StackAtom.traits.RasmStack {
+    config {
+      id: "hud"
+      axis: "horizontal"
+      gap: 12
+      padding: 0
+      look: ""
+      z: 1
+      children: [{ id: "score", size: "fill" }, { id: "lives", size: "fill" }, { id: "stat", size: "fill" }, { id: "terrain", size: "fixed", main: 120 }]
+    }
+    listens {
+      Surface.RASM_PAGE_ORIGINS -> RASM_PAGE_ORIGINS
+      Trend.RASM_TREND -> RASM_TREND
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Stage.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_MEASURED -> RASM_MEASURED
+    }
+  }
+
+  trait Pad = StackAtom.traits.RasmStack {
+    config {
+      id: "pad"
+      axis: "horizontal"
+      gap: 12
+      padding: 0
+      look: ""
+      z: 1
+      children: [{ id: "left", size: "fill" }, { id: "up", size: "fill" }, { id: "go", size: "fill" }, { id: "down", size: "fill" }, { id: "right", size: "fill" }]
+    }
+    listens {
+      Surface.RASM_PAGE_ORIGINS -> RASM_PAGE_ORIGINS
+      Trend.RASM_TREND -> RASM_TREND
+      Theme.RASM_THEME -> RASM_THEME
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Stage.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_MEASURED -> RASM_MEASURED
+    }
+  }
+
+  trait Score = TextAtom.traits.RasmText {
+    config {
+      id: "score"
+      text: "score"
+      intent: "card"
+      fit: "shrink"
+      minSize: 12
+      param: "n"
+      value: 0
+      z: 4
+    }
+    listens {
+      Theme.RASM_THEME -> RASM_THEME
+      Trend.RASM_TREND -> RASM_TREND
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Hud.RASM_PLACE -> RASM_PLACE
+    }
+  }
+
+  trait Lives = TextAtom.traits.RasmText {
+    config {
+      id: "lives"
+      text: "lives"
+      intent: "card"
+      fit: "shrink"
+      minSize: 12
+      param: "n"
+      value: 0
+      z: 4
+    }
+    listens {
+      Theme.RASM_THEME -> RASM_THEME
+      Trend.RASM_TREND -> RASM_TREND
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Hud.RASM_PLACE -> RASM_PLACE
+    }
+  }
+
+  trait Stat = TextAtom.traits.RasmText {
+    config {
+      id: "stat"
+      text: "stat"
+      intent: "card"
+      fit: "shrink"
+      minSize: 12
+      param: "n"
+      value: 0
+      z: 4
+    }
+    listens {
+      Theme.RASM_THEME -> RASM_THEME
+      Trend.RASM_TREND -> RASM_TREND
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Hud.RASM_PLACE -> RASM_PLACE
+    }
+  }
+
+  trait Banner = TextAtom.traits.RasmText {
+    config {
+      id: "banner"
+      text: "banner"
+      intent: "card"
+      fit: "shrink"
+      minSize: 12
+      param: "n"
+      value: 0
+      z: 4
+    }
+    listens {
+      Theme.RASM_THEME -> RASM_THEME
+      Trend.RASM_TREND -> RASM_TREND
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Stage.RASM_PLACE -> RASM_PLACE
+    }
+  }
+
+  trait Board = BoardAtom.traits.RasmBoard {
+    config {
+      id: "board"
+      z: 3
+      width: 16
+      height: 12
+      fit: "contain"
+      faceMotion: true
+      pressed: STAGE_BOARD_PRESSED
+    }
+    listens {
+      Theme.RASM_THEME -> RASM_THEME
+      Stage.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_PAGE_ORIGINS -> RASM_PAGE_ORIGINS
+      Surface.RASM_PAGE_SCROLLED -> RASM_PAGE_SCROLLED
+      Surface.RASM_POINTER -> RASM_POINTER
+    }
+  }
+
+  trait Terrain = PressAtom.traits.RasmPressable {
+    config {
+      id: "terrain"
+      label: "terrain"
+      intent: "secondary"
+      action: STAGE_TERRAIN_NEXT
+      order: 6
+      z: 6
+    }
+    listens {
+      Surface.RASM_BOOT -> RASM_BOOT
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Theme.RASM_THEME -> RASM_THEME
+      Hud.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_POINTER -> RASM_POINTER
+      Focus.RASM_FOCUS -> RASM_FOCUS
+      Focus.RASM_ACTIVATE -> RASM_ACTIVATE
+    }
+  }
+
+  trait Left = PressAtom.traits.RasmPressable {
+    config {
+      id: "left"
+      label: "left"
+      intent: "secondary"
+      action: STAGE_LEFT
+      order: 1
+      z: 6
+    }
+    listens {
+      Surface.RASM_BOOT -> RASM_BOOT
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Theme.RASM_THEME -> RASM_THEME
+      Pad.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_POINTER -> RASM_POINTER
+      Focus.RASM_FOCUS -> RASM_FOCUS
+      Focus.RASM_ACTIVATE -> RASM_ACTIVATE
+    }
+  }
+
+  trait Up = PressAtom.traits.RasmPressable {
+    config {
+      id: "up"
+      label: "up"
+      intent: "secondary"
+      action: STAGE_UP
+      order: 2
+      z: 6
+    }
+    listens {
+      Surface.RASM_BOOT -> RASM_BOOT
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Theme.RASM_THEME -> RASM_THEME
+      Pad.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_POINTER -> RASM_POINTER
+      Focus.RASM_FOCUS -> RASM_FOCUS
+      Focus.RASM_ACTIVATE -> RASM_ACTIVATE
+    }
+  }
+
+  trait Go = PressAtom.traits.RasmPressable {
+    config {
+      id: "go"
+      label: "go"
+      intent: "primary"
+      action: STAGE_GO
+      order: 3
+      z: 6
+    }
+    listens {
+      Surface.RASM_BOOT -> RASM_BOOT
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Theme.RASM_THEME -> RASM_THEME
+      Pad.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_POINTER -> RASM_POINTER
+      Focus.RASM_FOCUS -> RASM_FOCUS
+      Focus.RASM_ACTIVATE -> RASM_ACTIVATE
+    }
+  }
+
+  trait Down = PressAtom.traits.RasmPressable {
+    config {
+      id: "down"
+      label: "down"
+      intent: "secondary"
+      action: STAGE_DOWN
+      order: 4
+      z: 6
+    }
+    listens {
+      Surface.RASM_BOOT -> RASM_BOOT
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Theme.RASM_THEME -> RASM_THEME
+      Pad.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_POINTER -> RASM_POINTER
+      Focus.RASM_FOCUS -> RASM_FOCUS
+      Focus.RASM_ACTIVATE -> RASM_ACTIVATE
+    }
+  }
+
+  trait Right = PressAtom.traits.RasmPressable {
+    config {
+      id: "right"
+      label: "right"
+      intent: "secondary"
+      action: STAGE_RIGHT
+      order: 5
+      z: 6
+    }
+    listens {
+      Surface.RASM_BOOT -> RASM_BOOT
+      Surface.RASM_DIRECTION -> RASM_DIRECTION
+      Theme.RASM_THEME -> RASM_THEME
+      Pad.RASM_PLACE -> RASM_PLACE
+      Surface.RASM_POINTER -> RASM_POINTER
+      Focus.RASM_FOCUS -> RASM_FOCUS
+      Focus.RASM_ACTIVATE -> RASM_ACTIVATE
+    }
+  }
+
+  listens {
+    Stage.RASM_ORIGIN -> Surface.RASM_ORIGIN
+    Stage.RASM_PLACE -> Surface.RASM_PLACE
+    Stage.RASM_EXTENT -> Surface.RASM_EXTENT
+    Hud.RASM_ORIGIN -> Surface.RASM_ORIGIN
+    Hud.RASM_PLACE -> Surface.RASM_PLACE
+    Hud.RASM_EXTENT -> Surface.RASM_EXTENT
+    Pad.RASM_ORIGIN -> Surface.RASM_ORIGIN
+    Pad.RASM_PLACE -> Surface.RASM_PLACE
+    Pad.RASM_EXTENT -> Surface.RASM_EXTENT
+    Stage.RASM_PAINT -> Surface.RASM_PAINT
+    Hud.RASM_PAINT -> Surface.RASM_PAINT
+    Pad.RASM_PAINT -> Surface.RASM_PAINT
+    Score.RASM_PAINT -> Surface.RASM_PAINT
+    Lives.RASM_PAINT -> Surface.RASM_PAINT
+    Stat.RASM_PAINT -> Surface.RASM_PAINT
+    Banner.RASM_PAINT -> Surface.RASM_PAINT
+    Board.RASM_PAINT -> Surface.RASM_PAINT
+    Left.RASM_PAINT -> Surface.RASM_PAINT
+    Up.RASM_PAINT -> Surface.RASM_PAINT
+    Go.RASM_PAINT -> Surface.RASM_PAINT
+    Down.RASM_PAINT -> Surface.RASM_PAINT
+    Right.RASM_PAINT -> Surface.RASM_PAINT
+    Terrain.RASM_PAINT -> Surface.RASM_PAINT
+  }
+
+  pages { "/page": "/play" -> Theme, Trend, Layers, Surface, Focus, Page, Cycle, Pin, ThemeEnter, ThemeBar, ThemePrev, ThemeNext, ThemeLabel, SoundPin, SoundToggle, Sound, ModePin, ModeToggle, Stage, Hud, Pad, Score, Lives, Stat, Banner, Board, Left, Up, Go, Down, Right, Terrain, Input }
+}

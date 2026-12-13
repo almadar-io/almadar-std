@@ -1,0 +1,89 @@
+{
+  "atom": "../ui/core/atoms/std-date-range.lolo",
+  "trait": "DateRangeRasm",
+  "cases": [
+    {
+      "id": "a scene with a range sets the month calendar on that range",
+      "entity": { "id": "r" },
+      "steps": [
+        { "from": "ready", "event": "DATE_RANGE_SCENE", "payload": { "scene": { "from": "2026-03-02", "to": "2026-03-09", "days": 0 } }, "expect": { "fired": true, "emits": [{ "event": "RASM_CALENDAR_SET", "payload": { "id": "date-range-calendar", "mode": "month", "anchor": "2026-03-02", "from": "2026-03-02", "to": "2026-03-09" } }] } }
+      ]
+    },
+    {
+      "id": "control: a scene with no range sets no calendar",
+      "entity": { "id": "r" },
+      "steps": [
+        { "from": "ready", "event": "DATE_RANGE_SCENE", "payload": { "scene": { "from": "", "to": "", "days": 0 } }, "expect": { "fired": true, "neverEmits": ["RASM_CALENDAR_SET"] } }
+      ]
+    },
+    {
+      "id": "a first day press sets from and hands no range yet",
+      "entity": { "id": "r" },
+      "steps": [
+        { "from": "ready", "event": "RASM_CALENDAR_DAY_TAPPED", "payload": { "day": "2026-03-05" }, "expect": { "fired": true, "neverEmits": ["RANGE_PICKED"], "emits": [{ "event": "RASM_CALENDAR_SET", "payload": { "id": "date-range-calendar", "from": "2026-03-05" } }] } }
+      ]
+    },
+    {
+      "id": "a second later day press hands RANGE_PICKED from the first to the second",
+      "entity": { "id": "r", "pendingFrom": "2026-03-05" },
+      "steps": [
+        { "from": "ready", "event": "RASM_CALENDAR_DAY_TAPPED", "payload": { "day": "2026-03-12" }, "expect": { "fired": true, "emits": [{ "event": "RANGE_PICKED", "payload": { "from": "2026-03-05", "to": "2026-03-12" } }] } }
+      ]
+    },
+    {
+      "id": "control: a second earlier day press puts the earlier day first",
+      "entity": { "id": "r", "pendingFrom": "2026-03-05" },
+      "steps": [
+        { "from": "ready", "event": "RASM_CALENDAR_DAY_TAPPED", "payload": { "day": "2026-03-01" }, "expect": { "fired": true, "emits": [{ "event": "RANGE_PICKED", "payload": { "from": "2026-03-01", "to": "2026-03-05" } }] } }
+      ]
+    },
+    {
+      "id": "a press and release on a preset hands DATE_RANGE_PRESET with its days",
+      "config": { "presets": [{ "label": "7 days", "days": 7 }, { "label": "30 days", "days": 30 }] },
+      "entity": { "id": "r" },
+      "steps": [
+        { "from": "ready", "event": "RASM_POINTER", "payload": { "kind": "down", "id": "date-range:p:30", "x": 1, "y": 1 }, "expect": { "fired": true, "neverEmits": ["DATE_RANGE_PRESET"] } },
+        { "from": "ready", "event": "RASM_POINTER", "payload": { "kind": "up", "id": "date-range:p:30", "x": 1, "y": 1 }, "expect": { "fired": true, "emits": [{ "event": "DATE_RANGE_PRESET", "payload": { "days": 30 } }] } }
+      ]
+    },
+    {
+      "id": "control: a release on a preset that was never pressed hands nothing",
+      "config": { "presets": [{ "label": "7 days", "days": 7 }] },
+      "entity": { "id": "r" },
+      "steps": [
+        { "from": "ready", "event": "RASM_POINTER", "payload": { "kind": "up", "id": "date-range:p:7", "x": 1, "y": 1 }, "expect": { "neverEmits": ["DATE_RANGE_PRESET"] } }
+      ]
+    },
+    {
+      "id": "a keyboard activate on a preset hands DATE_RANGE_PRESET",
+      "config": { "presets": [{ "label": "7 days", "days": 7 }] },
+      "entity": { "id": "r" },
+      "steps": [
+        { "from": "ready", "event": "RASM_ACTIVATE", "payload": { "id": "date-range:p:7" }, "expect": { "fired": true, "emits": [{ "event": "DATE_RANGE_PRESET", "payload": { "days": 7 } }] } }
+      ]
+    },
+    {
+      "id": "control: activating another control hands nothing",
+      "config": { "presets": [{ "label": "7 days", "days": 7 }] },
+      "entity": { "id": "r" },
+      "steps": [
+        { "from": "ready", "event": "RASM_ACTIVATE", "payload": { "id": "other:x" }, "expect": { "neverEmits": ["DATE_RANGE_PRESET"] } }
+      ]
+    },
+    {
+      "id": "a placed control paints a hit rect per preset",
+      "config": { "presets": [{ "label": "7 days", "days": 7 }] },
+      "entity": { "id": "r", "scene": { "from": "2026-11-01", "to": "2026-11-08", "days": 7 } },
+      "steps": [
+        { "from": "ready", "event": "RASM_PLACE", "payload": { "placed": [{ "id": "date-range", "rect": { "x": 0, "y": 0, "w": 400, "h": 32 } }] }, "expect": { "fired": true, "entity": { "hasRect": true }, "emits": [{ "event": "RASM_PAINT", "payload": { "id": "date-range" } }] } }
+      ]
+    },
+    {
+      "id": "control: a placement for another id keeps the control unplaced",
+      "entity": { "id": "r" },
+      "steps": [
+        { "from": "ready", "event": "RASM_PLACE", "payload": { "placed": [{ "id": "other", "rect": { "x": 0, "y": 0, "w": 400, "h": 32 } }] }, "expect": { "fired": false } }
+      ]
+    }
+  ]
+}

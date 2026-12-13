@@ -1,0 +1,281 @@
+{
+  "atom": "../ui/core/atoms/std-saved-search.lolo",
+  "trait": "SavedSearchManage",
+  "cases": [
+    {
+      "id": "the toggle on a row is handed to the model with its id and enabled flag",
+      "entity": {
+        "id": "v"
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "TOGGLE_ALERT",
+          "payload": {
+            "id": "a",
+            "enabled": true
+          },
+          "expect": {
+            "fired": true,
+            "exactEmits": [
+              {
+                "event": "TOGGLE_ALERT_PRESSED",
+                "payload": {
+                  "id": "a",
+                  "enabled": true
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "delete is handed over with the row id",
+      "entity": {
+        "id": "v"
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "DELETE",
+          "payload": {
+            "id": "a"
+          },
+          "expect": {
+            "fired": true,
+            "exactEmits": [
+              {
+                "event": "DELETE_PRESSED",
+                "payload": {
+                  "id": "a"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "edit is handed over with the row id",
+      "entity": {
+        "id": "v"
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "EDIT",
+          "payload": {
+            "id": "a"
+          },
+          "expect": {
+            "fired": true,
+            "exactEmits": [
+              {
+                "event": "EDIT_PRESSED",
+                "payload": {
+                  "id": "a"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "rename and change-frequency carry their value",
+      "entity": {
+        "id": "v"
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "RENAME",
+          "payload": {
+            "value": "Houses"
+          },
+          "expect": {
+            "fired": true,
+            "exactEmits": [
+              {
+                "event": "RENAME_PRESSED",
+                "payload": {
+                  "value": "Houses"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "from": "idle",
+          "event": "CHANGE_FREQUENCY",
+          "payload": {
+            "value": "weekly"
+          },
+          "expect": {
+            "fired": true,
+            "exactEmits": [
+              {
+                "event": "CHANGE_FREQUENCY_PRESSED",
+                "payload": {
+                  "value": "weekly"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: save and cancel carry no payload and the pager carries its page",
+      "entity": {
+        "id": "v"
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "SAVE",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "exactEmits": [
+              {
+                "event": "SAVE_PRESSED",
+                "payload": {}
+              }
+            ]
+          }
+        },
+        {
+          "from": "idle",
+          "event": "CANCEL",
+          "payload": {},
+          "expect": {
+            "fired": true,
+            "exactEmits": [
+              {
+                "event": "CANCEL_PRESSED",
+                "payload": {}
+              }
+            ]
+          }
+        },
+        {
+          "from": "idle",
+          "event": "REFETCH_PAGE",
+          "payload": {
+            "page": 2
+          },
+          "expect": {
+            "fired": true,
+            "exactEmits": [
+              {
+                "event": "REFETCH_PAGE_PRESSED",
+                "payload": {
+                  "page": 2
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a browsing scene is stored and drawn",
+      "entity": {
+        "id": "v"
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "SAVED_SEARCH_SCENE",
+          "payload": {
+            "scene": {
+              "phase": "browsing",
+              "rows": [],
+              "totalCount": 0,
+              "page": 1,
+              "pageSize": 50,
+              "error": "",
+              "name": "",
+              "alertFrequency": "daily",
+              "alertEnabled": false
+            }
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle"
+          }
+        }
+      ]
+    },
+    {
+      "id": "a loading scene draws the skeleton until the next scene returns to idle",
+      "entity": {
+        "id": "v"
+      },
+      "steps": [
+        {
+          "from": "idle",
+          "event": "SAVED_SEARCH_LOADING",
+          "payload": {
+            "scene": {
+              "phase": "loading",
+              "rows": [],
+              "totalCount": 0,
+              "page": 1,
+              "pageSize": 50,
+              "error": "",
+              "name": "",
+              "alertFrequency": "daily",
+              "alertEnabled": false
+            }
+          },
+          "expect": {
+            "fired": true,
+            "state": "loading"
+          }
+        },
+        {
+          "from": "loading",
+          "event": "SAVED_SEARCH_SCENE",
+          "payload": {
+            "scene": {
+              "phase": "error",
+              "rows": [],
+              "totalCount": 0,
+              "page": 1,
+              "pageSize": 50,
+              "error": "boom",
+              "name": "",
+              "alertFrequency": "daily",
+              "alertEnabled": false
+            }
+          },
+          "expect": {
+            "fired": true,
+            "state": "idle"
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: a relay press while loading does nothing",
+      "entity": {
+        "id": "v"
+      },
+      "steps": [
+        {
+          "from": "loading",
+          "event": "SAVE",
+          "payload": {},
+          "expect": {
+            "neverEmits": [
+              "SAVE_PRESSED"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

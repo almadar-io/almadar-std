@@ -6,9 +6,35 @@ app std-agent-draft [
 ;; @capabilities "assistant drafts a change for the person to save, review agent edits on the page, save or discard an AI suggestion, human approval before an agent writes"
 
 type AgentDraftItem = { label : string!, refs : [string] }
+type RasmRect = { x : number!, y : number!, w : number!, h : number! }
+type RasmMaterial = { wgsl : string!, params : [number]!, live : boolean! }
+type RasmCorners = { radius : [number]!, kind : "round" | "bevel" | "notch" | "scoop" }
+type RasmSpring = { stiffness : number!, damping : number! }
+type RasmShadow = { color : string!, blur : number!, offsetX : number, offsetY : number }
+type RasmBackdrop = { blur : number!, tint : string, saturate : number }
+type RasmLook = { fill : string, stroke : string, strokeWidth : number, corners : RasmCorners, shadow : RasmShadow, material : RasmMaterial, textColor : string, font : string, spring : RasmSpring, decor : string, backdrop : RasmBackdrop }
+type RasmKeyframe = { at : number!, opacity : number, offsetY : number }
+type RasmAnimation = { durationMs : number!, loop : boolean!, keyframes : [RasmKeyframe]!, startMs : number }
+type RasmReveal = { startMs : number!, perGlyphMs : number!, durationMs : number!, offsetY : number }
+type RasmClip = { x : number!, y : number!, width : number!, height : number! }
+type RasmTravelKey = { at : number!, opacity : number, offsetX : number, offsetY : number }
+type RasmTravel = { durationMs : number, startMs : number, loop : boolean, clock : "scroll", from : number, to : number, keyframes : [RasmTravelKey]! }
+type RasmHalo = { color : string!, width : number! }
+type RasmText = { id : string!, key : MessageKey?, text : string?, runs : [RasmTextRun]?, params : RasmTextParams?, x : number!, y : number!, z : number!, align : string!, baseline : string!, color : string?, font : string?, spring : RasmSpring?, width : number?, wrap : boolean?, measure : boolean?, role : string?, level : number?, animation : RasmAnimation?, reveal : RasmReveal?, height : number?, fit : "none" | "shrink"?, minSize : number?, clip : RasmClip?, travel : RasmTravel?, locale : string?, maxWidth : number?, rotate : number?, vertical : boolean?, pivotX : number?, pivotY : number?, halo : RasmHalo?, hit : boolean?, selectionStart : number?, selectionEnd : number?, selectionColor : string? }
+type RasmTextParams = Map string string
+type RasmTextRun = { from : number!, to : number!, color : string?, weight : number?, italic : boolean?, family : string?, hit : string?, href : string? }
+type RasmPlaced = { id : string!, rect : RasmRect!, rotate : number }
+type MarkdownBlockKind = "heading" | "paragraph" | "bullet" | "numbered" | "code" | "quote" | "rule" | "action" | "card" | "cardEnd"
+type MarkdownSpanKind = "plain" | "bold" | "italic" | "code" | "link"
+type MarkdownSpan = { kind : MarkdownSpanKind!, text : string!, href : string! }
+type MarkdownBlock = { kind : MarkdownBlockKind!, level : number!, depth : number!, number : number!, language : string!, spans : [MarkdownSpan]!, content : string!, labelKey : MessageKey?, labelParams : RasmTextParams?, href : string?, style : "link" | "button"?, tone : "primary" | "neutral"?, disabled : boolean? }
+type AgentDraftSceneView = { drafts : [AgentDraftRow]!, pendingId : string! }
 type AgentDraftRow = { id : string!, ownerId : string!, target : string!, kind : string!, title : string!, value : string!, items : [AgentDraftItem]!, createdAt : instant! }
 
 orbital AgentDraftOrbital {
+  uses Md from "std/behaviors/std-rasm-markdown"
+  uses Parse from "std/behaviors/std-markdown-blocks"
+
   entity AgentDraftCall [runtime] {
     id : string!
     callId : string @description "The tool call the loop waits on." = ""
@@ -35,11 +61,26 @@ orbital AgentDraftOrbital {
     createdAt : instant! @description "When the assistant staged it." @synonyms "time, staged at"
   }
 
-  entity AgentDraftView [runtime] {
+  entity AgentDraftBarData [runtime] {
     id : string!
     targets : [string] @description "The targets the page shows, as it stated them." = []
     drafts : [AgentDraftRow] @description "The person's drafts of those targets, newest first." = []
     pendingId : string @description "The draft whose save is in flight." = ""
+  }
+
+  entity AgentDraftBarView [runtime] {
+    id : string!
+    scene : AgentDraftSceneView = { drafts: [], pendingId: "" }
+  }
+
+  entity AgentDraftRasmView [runtime] {
+    id : string!
+    scene : AgentDraftSceneView = { drafts: [], pendingId: "" }
+    viewW : number @description "The surface width the document spans." = 720
+    viewH : number @description "The surface height." = 520
+    docGen : number @description "Counts scenes, so a parse answer for an older scene is ignored." = 0
+    docNext : number @description "The index of the draft whose parse answer is awaited." = 0
+    docBlocks : [MarkdownBlock] @description "The markdown blocks assembled so far for the scene." = []
   }
 
   trait AgentDraftTool -> AgentDraftCall {
@@ -155,40 +196,24 @@ orbital AgentDraftOrbital {
     }
   }
 
-  trait AgentDraftBar -> AgentDraftView {
+  trait AgentDraftBarModel -> AgentDraftBarData {
+    @description "The draft list mechanism with no drawing: it takes the targets a page shows, reads the person's drafts of them, hands Save to the app as DRAFT_ACCEPTED, deletes the draft once the app commits (or on Discard), and announces every change to the list or to the save in flight as AGENT_DRAFT_SCENE, which any view (web, Rasm) draws."
     config {
       maxDrafts : number = 200
         @label "Most drafts shown"
         @description "Most drafts of the page's targets read whole. More than that shows an error instead of a partial list."
         @synonyms "draft cap"
         @tier "policy"
-      draftsView : render-ui = {
-        type: stack
-        direction: vertical
-        gap: md
-        children: (array/map @entity.drafts (fn d { type: card, padding: md, children: [{ type: stack, direction: vertical, gap: sm, children: [
-          { type: stack, direction: horizontal, gap: xs, align: center, children: [{ type: icon, name: sparkles, color: primary }, { type: typography, variant: caption, color: muted, content: (i18n/t "draftFromAssistant") }] },
-          { type: typography, variant: h4, content: @d.title },
-          (if (= @d.value "") null { type: markdown-content, content: @d.value }),
-          (if (= (array/len @d.items) 0) null { type: stack, direction: vertical, gap: xs, children: (array/map @d.items (fn i { type: typography, variant: body, content: (str/concat "• " @i.label) })) }),
-          { type: stack, direction: horizontal, gap: sm, justify: end, children: [
-            { type: button, variant: ghost, label: (i18n/t "discard"), action: DISCARD_DRAFT, actionPayload: { id: @d.id }, disabled: (!= @entity.pendingId "") },
-            { type: button, variant: primary, icon: check, label: (i18n/t "save"), action: SAVE_DRAFT, actionPayload: { id: @d.id }, disabled: (!= @entity.pendingId ""), isLoading: (= @entity.pendingId @d.id) }
-          ] }
-        ] }] }))
-      }
-        @label "Drafts"
-        @tier "internal"
     }
     initial: idle
 
     state idle {
       INIT -> idle
-        (render-ui main null)
+        (emit AGENT_DRAFT_SCENE { scene: { drafts: [], pendingId: "" } })
       DRAFT_TARGETS -> idle when (= (array/len ?targets) 0)
         (set @entity.targets [])
         (set @entity.drafts [])
-        (render-ui main null)
+        (emit AGENT_DRAFT_SCENE { scene: { drafts: [], pendingId: @entity.pendingId } })
       DRAFT_TARGETS -> idle when (> (array/len ?targets) 0)
         (set @entity.targets ?targets)
         (emit DraftsReload)
@@ -205,15 +230,15 @@ orbital AgentDraftOrbital {
         (notify error (i18n/t "tooManyDrafts" { count: ?totalCount }))
       DraftsLoaded -> idle when (and (<= ?totalCount (array/len ?data)) (= (array/len ?data) 0))
         (set @entity.drafts [])
-        (render-ui main null)
+        (emit AGENT_DRAFT_SCENE { scene: { drafts: [], pendingId: @entity.pendingId } })
       DraftsLoaded -> idle when (and (<= ?totalCount (array/len ?data)) (> (array/len ?data) 0))
         (set @entity.drafts (array/sort ?data createdAt desc))
-        (render-ui main @config.draftsView)
+        (emit AGENT_DRAFT_SCENE { scene: { drafts: @entity.drafts, pendingId: @entity.pendingId } })
       DraftsLoadFailed -> idle
         (notify error (str/concat (i18n/t "loadFailed") " " (default ?error "")))
       SAVE_DRAFT -> idle when (and (= @entity.pendingId "") (> (array/len (array/filter @entity.drafts (fn d (= @d.id ?id)))) 0))
         (set @entity.pendingId ?id)
-        (render-ui main @config.draftsView)
+        (emit AGENT_DRAFT_SCENE { scene: { drafts: @entity.drafts, pendingId: @entity.pendingId } })
         (let ((d : AgentDraftRow (default (array/first (array/filter @entity.drafts (fn d (= @d.id ?id)))) { id: "", ownerId: "", target: "", kind: "", title: "", value: "", items: [], createdAt: @now })))
           (emit DRAFT_ACCEPTED { id: @d.id, target: @d.target, kind: @d.kind, value: @d.value, items: @d.items }))
       DRAFT_COMMITTED -> idle when (= ?id @entity.pendingId)
@@ -222,7 +247,7 @@ orbital AgentDraftOrbital {
         })
       DRAFT_COMMIT_FAILED -> idle when (= ?id @entity.pendingId)
         (set @entity.pendingId "")
-        (render-ui main @config.draftsView)
+        (emit AGENT_DRAFT_SCENE { scene: { drafts: @entity.drafts, pendingId: "" } })
         (notify error (str/concat (i18n/t "saveFailed") " " (default ?error "")))
       DraftSaved -> idle
         (set @entity.pendingId "")
@@ -258,10 +283,19 @@ orbital AgentDraftOrbital {
       }
         @description "The person discarded a draft."
         @tier "secondary"
+      AGENT_DRAFT_SCENE -> external {
+        scene : AgentDraftSceneView!
+      }
+        @description "The drafts of the page's targets, newest first, and the id of the draft whose save is in flight, for a view to draw; no drafts draws nothing."
+        @tier "presentation"
       DraftsReload
     }
 
     listens {
+      AgentDraftBar.SAVE_PRESSED -> SAVE_DRAFT
+      AgentDraftBar.DISCARD_PRESSED -> DISCARD_DRAFT
+      AgentDraftRasm.SAVE_PRESSED -> SAVE_DRAFT
+      AgentDraftRasm.DISCARD_PRESSED -> DISCARD_DRAFT
       DRAFT_TARGETS { targets : [string]! }
       *.DRAFT_TARGETS -> DRAFT_TARGETS
       *.DRAFT_STAGED -> DRAFT_STAGED
@@ -280,6 +314,239 @@ orbital AgentDraftOrbital {
     }
   }
 
+  trait AgentDraftBar -> AgentDraftBarView [client] {
+    @description "The web view of std-agent-draft: draws the drafts AgentDraftBarModel announces as cards with Save and Discard, and hands the presses back as SAVE_PRESSED and DISCARD_PRESSED. A page embeds it as a trait; no drafts draws nothing."
+    config {
+      draftsView : render-ui = {
+        type: stack
+        direction: vertical
+        gap: md
+        children: (array/map @entity.scene.drafts (fn d { type: card, padding: md, children: [{ type: stack, direction: vertical, gap: sm, children: [
+          { type: stack, direction: horizontal, gap: xs, align: center, children: [{ type: icon, name: sparkles, color: primary }, { type: typography, variant: caption, color: muted, content: (i18n/t "draftFromAssistant") }] },
+          { type: typography, variant: h4, content: @d.title },
+          (if (= @d.value "") null { type: markdown-content, content: @d.value }),
+          (if (= (array/len @d.items) 0) null { type: stack, direction: vertical, gap: xs, children: (array/map @d.items (fn i { type: typography, variant: body, content: (str/concat "• " @i.label) })) }),
+          { type: stack, direction: horizontal, gap: sm, justify: end, children: [
+            { type: button, variant: ghost, label: (i18n/t "discard"), action: DISCARD_DRAFT, actionPayload: { id: @d.id }, disabled: (!= @entity.scene.pendingId "") },
+            { type: button, variant: primary, icon: check, label: (i18n/t "save"), action: SAVE_DRAFT, actionPayload: { id: @d.id }, disabled: (!= @entity.scene.pendingId ""), isLoading: (= @entity.scene.pendingId @d.id) }
+          ] }
+        ] }] }))
+      }
+        @label "Drafts"
+        @tier "internal"
+    }
+    initial: idle
+
+    state idle {
+      INIT -> idle
+        (render-ui main null)
+      AGENT_DRAFT_SCENE -> idle when (= (array/len ?scene.drafts) 0)
+        (set @entity.scene ?scene)
+        (render-ui main null)
+      AGENT_DRAFT_SCENE -> idle when (> (array/len ?scene.drafts) 0)
+        (set @entity.scene ?scene)
+        (render-ui main @config.draftsView)
+      SAVE_DRAFT -> idle
+        (emit SAVE_PRESSED { id: ?id })
+      DISCARD_DRAFT -> idle
+        (emit DISCARD_PRESSED { id: ?id })
+    }
+
+    emits {
+      SAVE_PRESSED -> external {
+        id : string!
+      }
+        @description "Save was pressed on a draft; AgentDraftBarModel answers SAVE_DRAFT."
+        @tier "presentation"
+      DISCARD_PRESSED -> external {
+        id : string!
+      }
+        @description "Discard was pressed on a draft; AgentDraftBarModel answers DISCARD_DRAFT."
+        @tier "presentation"
+    }
+
+    listens {
+      AgentDraftBarModel.AGENT_DRAFT_SCENE -> AGENT_DRAFT_SCENE
+      AGENT_DRAFT_SCENE {
+        scene : AgentDraftSceneView!
+      }
+        @description "The scene to draw."
+        @tier "presentation"
+      SAVE_DRAFT {
+        id : string!
+      }
+        @description "Save was pressed on a draft."
+        @tier "presentation"
+      DISCARD_DRAFT {
+        id : string!
+      }
+        @description "Discard was pressed on a draft."
+        @tier "presentation"
+    }
+  }
+
+  trait AgentDraftRasm -> AgentDraftRasmView [client] {
+    @description "The Rasm view of std-agent-draft: feeds the drafts AgentDraftBarModel announces to one markdown document that AgentDraftDoc (std-rasm-markdown) paints on the Rasm canvas. Per draft the document has a card block wrapping the assistant caption (a catalog-keyed text block), the title as a heading, the draft's text parsed by AgentDraftParse (std-markdown-blocks, so bold, italic, code, lists, quotes and links keep their formatting), one bullet per listed entry, and Discard (neutral) and Save (primary) as button-style action blocks; the card grows with its content. While a save is in flight both buttons are disabled. No drafts paints nothing. A press on a button reaches here as MARKDOWN_LINK_PRESSED and is handed back as SAVE_PRESSED or DISCARD_PRESSED with the draft's id. This view places the document (RASM_PLACE for AgentDraftDoc); the card, button, hover, pressed and disabled looks come from AgentDraftDoc (markdown/card/idle, pressable/primary and pressable/secondary)."
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      AGENT_DRAFT_SCENE -> ready when (= (array/len ?scene.drafts) 0)
+        (set @entity.scene ?scene)
+        (set @entity.docGen (+ @entity.docGen 1))
+        (set @entity.docBlocks [])
+        (set @entity.docNext 0)
+        (emit RASM_MARKDOWN { id: @config.docId, blocks: [] })
+      AGENT_DRAFT_SCENE -> ready when (> (array/len ?scene.drafts) 0)
+        (set @entity.scene ?scene)
+        (set @entity.docGen (+ @entity.docGen 1))
+        (set @entity.docBlocks [])
+        (set @entity.docNext 0)
+        (emit RASM_PLACE { placed: [{ id: @config.docId, rect: { x: @config.margin, y: @config.top, w: (math/max 0 (- @entity.viewW (* 2 @config.margin))), h: (math/max 0 (- @entity.viewH @config.top)) } }], n: @entity.docGen })
+        (emit AGENT_DRAFT_PARSE_AT { index: 0 })
+      AGENT_DRAFT_PARSE_AT -> ready
+        (let ((d (default (array/nth @entity.scene.drafts ?index) null)))
+          (when (!= @d null)
+            (emit MARKDOWN_PARSE { key: (as (str/concat @config.docId ":" @entity.docGen "-" ?index) CallKey), text: @d.value })))
+      DRAFT_BLOCKS -> ready when (= (default (as ?key string) "") (str/concat @config.docId ":" @entity.docGen "-" @entity.docNext))
+        (let ((k @entity.docNext)
+              (d : AgentDraftRow (default (array/nth @entity.scene.drafts @entity.docNext) { id: "", ownerId: "", target: "", kind: "", title: "", value: "", items: [], createdAt: @now }))
+              (busy (!= @entity.scene.pendingId "")))
+          (let ((open : [MarkdownBlock] [{ kind: "card", level: 0, depth: 0, number: 0, language: "", spans: [], content: "" }, { kind: "paragraph", level: 0, depth: 0, number: 0, language: "", spans: [], content: "", labelKey: @config.captionKey }, { kind: "heading", level: 4, depth: 0, number: 0, language: "", spans: [{ kind: "plain", text: @d.title, href: "" }], content: @d.title }])
+                (entries : [MarkdownBlock] (array/map @d.items (fn i { kind: "bullet", level: 0, depth: 0, number: 0, language: "", spans: [{ kind: "plain", text: @i.label, href: "" }], content: @i.label })))
+                (acts : [MarkdownBlock] [{ kind: "action", level: 0, depth: 0, number: 0, language: "", spans: [], content: "", labelKey: @config.discardLabel, href: (str/concat @config.id ":discard:" @d.id), style: "button", tone: "neutral", disabled: @busy }, { kind: "action", level: 0, depth: 0, number: 0, language: "", spans: [], content: "", labelKey: @config.saveLabel, href: (str/concat @config.id ":save:" @d.id), style: "button", tone: "primary", disabled: @busy }, { kind: "cardEnd", level: 0, depth: 0, number: 0, language: "", spans: [], content: "" }])
+                (next (+ @entity.docNext 1)))
+            (let ((all : [MarkdownBlock] (array/concat @entity.docBlocks @open ?blocks @entries @acts)))
+              (do (set @entity.docBlocks @all)
+                (set @entity.docNext @next)
+                (emit RASM_MARKDOWN { id: @config.docId, blocks: @all })
+                (when (< @next (array/len @entity.scene.drafts)) (emit AGENT_DRAFT_PARSE_AT { index: @next }))))))
+      DRAFT_BLOCKS -> ready when (not (= (default (as ?key string) "") (str/concat @config.docId ":" @entity.docGen "-" @entity.docNext)))
+      DRAFT_LINK -> ready when (and (= @entity.scene.pendingId "") (array/some @entity.scene.drafts (fn d (= (str/concat @config.id ":save:" @d.id) ?href))))
+        (emit SAVE_PRESSED { id: (object/get (default (array/first (array/filter @entity.scene.drafts (fn d (= (str/concat @config.id ":save:" @d.id) ?href)))) { id: "" }) id) })
+      DRAFT_LINK -> ready when (and (= @entity.scene.pendingId "") (array/some @entity.scene.drafts (fn d (= (str/concat @config.id ":discard:" @d.id) ?href))))
+        (emit DISCARD_PRESSED { id: (object/get (default (array/first (array/filter @entity.scene.drafts (fn d (= (str/concat @config.id ":discard:" @d.id) ?href)))) { id: "" }) id) })
+      DRAFT_LINK -> ready when (not (and (= @entity.scene.pendingId "") (array/some @entity.scene.drafts (fn d (or (= (str/concat @config.id ":save:" @d.id) ?href) (= (str/concat @config.id ":discard:" @d.id) ?href))))))
+      RASM_RESIZE -> ready
+        (set @entity.viewW ?width)
+        (set @entity.viewH ?height)
+        (emit RASM_PLACE { placed: [{ id: @config.docId, rect: { x: @config.margin, y: @config.top, w: (math/max 0 (- ?width (* 2 @config.margin))), h: (math/max 0 (- ?height @config.top)) } }], n: @entity.docGen })
+    }
+
+    emits {
+      AGENT_DRAFT_PARSE_AT -> internal {
+        index : number!
+      }
+        @description "Parse the text of the draft at this index; the drafts are parsed one after the other so the document keeps their order."
+        @tier "internal"
+      RASM_PLACE -> external {
+        placed : [RasmPlaced]!
+        n : number!
+      }
+        @description "Places AgentDraftDoc on the surface."
+        @tier "domain"
+      RASM_MARKDOWN -> external {
+        id : string!
+        blocks : [MarkdownBlock]!
+      }
+        @description "The drafts as markdown blocks for AgentDraftDoc to paint."
+        @tier "domain"
+      MARKDOWN_PARSE -> external {
+        key : CallKey!
+        text : string!
+      }
+        @description "A draft's text for AgentDraftParse to turn into blocks."
+        @tier "domain"
+      SAVE_PRESSED -> external {
+        id : string!
+      }
+        @description "The person pressed Save on a draft; AgentDraftBarModel answers SAVE_DRAFT."
+        @tier "presentation"
+      DISCARD_PRESSED -> external {
+        id : string!
+      }
+        @description "The person pressed Discard on a draft; AgentDraftBarModel answers DISCARD_DRAFT."
+        @tier "presentation"
+    }
+
+    listens {
+      AgentDraftBarModel.AGENT_DRAFT_SCENE -> AGENT_DRAFT_SCENE
+      AgentDraftParse.MARKDOWN_BLOCKS -> DRAFT_BLOCKS
+      AgentDraftDoc.MARKDOWN_LINK_PRESSED -> DRAFT_LINK
+      AGENT_DRAFT_SCENE {
+        scene : AgentDraftSceneView!
+      }
+        @description "The scene to paint; no drafts paints nothing."
+        @tier "presentation"
+      DRAFT_BLOCKS {
+        key : CallKey!
+        blocks : [MarkdownBlock]!
+      }
+        @description "A draft's text as blocks."
+        @tier "internal"
+      DRAFT_LINK {
+        href : string!
+      }
+        @description "A button of the document was pressed."
+        @tier "internal"
+      RASM_RESIZE { width : number!  height : number! }
+        @description "The surface size the document spans."
+    }
+
+    config {
+      id : string = "agent-draft"
+        @label "Id"
+        @description "The prefix of the Save and Discard buttons' hrefs."
+        @tier "presentation"
+      docId : string = "agent-draft-doc"
+        @label "Document id"
+        @description "The id of the AgentDraftDoc markdown this view feeds and places; AgentDraftDoc declares the same id."
+        @tier "presentation"
+      captionKey : MessageKey = "draftFromAssistant"
+        @label "Caption key"
+        @description "The catalog key painted as the assistant caption at the top of each card."
+        @tier "presentation"
+      discardLabel : MessageKey = "discard"
+        @label "Discard label"
+        @description "The catalog key of the Discard button."
+        @tier "presentation"
+      saveLabel : MessageKey = "save"
+        @label "Save label"
+        @description "The catalog key of the Save button."
+        @tier "presentation"
+      top : number = 16
+        @label "Top"
+        @description "The px from the surface top to the first card."
+        @tier "presentation"
+      margin : number = 16
+        @label "Margin"
+        @description "The px between the cards and the surface's left and right edges."
+        @tier "presentation"
+    }
+  }
+
+  trait AgentDraftDoc = Md.traits.RasmMarkdown {
+    config {
+      id: "agent-draft-doc"
+      z: 11
+    }
+    listens {
+      *.RASM_THEME -> RASM_THEME
+      *.RASM_DIRECTION -> RASM_DIRECTION
+      AgentDraftRasm.RASM_PLACE -> RASM_PLACE
+      AgentDraftRasm.RASM_MARKDOWN -> RASM_MARKDOWN
+      *.RASM_MEASURED -> RASM_MEASURED
+      *.RASM_POINTER -> RASM_POINTER
+      *.RASM_ACTIVATE -> RASM_ACTIVATE
+    }
+  }
+
+  trait AgentDraftParse = Parse.traits.MarkdownBlocks {
+    listens {
+      AgentDraftRasm.MARKDOWN_PARSE -> MARKDOWN_PARSE
+    }
+  }
+
   page boot as AgentDraftToolStart -> AgentDraftTool
-  page "/agent-drafts" as AgentDraftPage -> AgentDraftBar
+  page "/agent-drafts" as AgentDraftPage -> AgentDraftBarModel, AgentDraftBar, AgentDraftRasm, AgentDraftDoc, AgentDraftParse
 }

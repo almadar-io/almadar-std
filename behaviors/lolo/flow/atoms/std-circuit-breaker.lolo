@@ -1,7 +1,7 @@
 app std-circuit-breaker [
   version: "1.0.0",
   locales: [en, ar, sl],
-  description: "std-circuit-breaker as a Function"
+  description: "std-circuit-breaker as a Function: a circuit breaker split into a model and two views. ServiceNodeModel holds the closed, open and halfOpen states, the failure and success counts, the cooldown tick and the TIMEOUT emit, and announces every change as CIRCUIT_SCENE { scene }. ServiceNodeCircuitBreaker draws the scene as the web card; ServiceNodeRasm drives the Rasm kit blocks (alert, count texts, meter, reset button) from it. Both views hand a reset back as RESET_PRESSED."
 ]
 uses Spec from "almadar-std/circuit-breaker"
 
@@ -28,32 +28,52 @@ orbital ServiceNodeOrbital {
     openedAt : instant? @intrinsic @description "When the circuit last opened; the cooldown tick measures from it. null = never opened." @synonyms "tripped at, opened time" = null
   }
 
-  trait ShieldIcon = Icon.traits.IconRender -> ServiceNode [client] {
+  type ServiceNodeSceneView = {
+    phase : "closed" | "open" | "halfOpen"!
+    failureCount : number!
+    successCount : number!
+    threshold : number!
+  }
+
+  entity ServiceNodeView [runtime] {
+    id : string!
+    failureCount : number = 0
+    successCount : number = 0
+    threshold : number = 5
+    scene : ServiceNodeSceneView = { phase: "closed", failureCount: 0, successCount: 0, threshold: 5 }
+  }
+
+  entity ServiceNodeRasmView [runtime] {
+    id : string!
+    scene : ServiceNodeSceneView = { phase: "closed", failureCount: 0, successCount: 0, threshold: 5 }
+  }
+
+  trait ShieldIcon =Icon.traits.IconRender -> ServiceNodeView [client] {
     config {
       name: shield
     }
   }
 
-  trait AlertTriangleIcon = Icon.traits.IconRender -> ServiceNode [client] {
+  trait AlertTriangleIcon = Icon.traits.IconRender -> ServiceNodeView [client] {
     config {
       name: alert-triangle
     }
   }
 
-  trait ActivityIcon = Icon.traits.IconRender -> ServiceNode [client] {
+  trait ActivityIcon = Icon.traits.IconRender -> ServiceNodeView [client] {
     config {
       name: activity
     }
   }
 
-  trait ServiceNodeLabel = Typography.traits.TypographyRender -> ServiceNode [client] {
+  trait ServiceNodeLabel = Typography.traits.TypographyRender -> ServiceNodeView [client] {
     config {
       content: ServiceNode
       variant: h2
     }
   }
 
-  trait ClosedStatusDot = StatusDot.traits.StatusDotRender -> ServiceNode {
+  trait ClosedStatusDot = StatusDot.traits.StatusDotRender -> ServiceNodeView {
     config {
       label: (i18n/t "circuitClosed")
       pulse: false
@@ -61,7 +81,7 @@ orbital ServiceNodeOrbital {
     }
   }
 
-  trait OpenStatusDot = StatusDot.traits.StatusDotRender -> ServiceNode {
+  trait OpenStatusDot = StatusDot.traits.StatusDotRender -> ServiceNodeView {
     config {
       label: (i18n/t "circuitOpen")
       pulse: true
@@ -69,7 +89,7 @@ orbital ServiceNodeOrbital {
     }
   }
 
-  trait HalfOpenStatusDot = StatusDot.traits.StatusDotRender -> ServiceNode {
+  trait HalfOpenStatusDot = StatusDot.traits.StatusDotRender -> ServiceNodeView {
     config {
       label: (i18n/t "circuitHalfOpen")
       pulse: true
@@ -77,28 +97,28 @@ orbital ServiceNodeOrbital {
     }
   }
 
-  trait SuccessAlert = Alert.traits.AlertRender -> ServiceNode [client] {
+  trait SuccessAlert = Alert.traits.AlertRender -> ServiceNodeView [client] {
     config {
       message: (i18n/t "serviceHealthy")
       variant: success
     }
   }
 
-  trait ErrorAlert = Alert.traits.AlertRender -> ServiceNode [client] {
+  trait ErrorAlert = Alert.traits.AlertRender -> ServiceNodeView [client] {
     config {
       message: (i18n/t "circuitOpenMessage")
       variant: error
     }
   }
 
-  trait WarningAlert = Alert.traits.AlertRender -> ServiceNode [client] {
+  trait WarningAlert = Alert.traits.AlertRender -> ServiceNodeView [client] {
     config {
       message: (i18n/t "testingRecovery")
       variant: warning
     }
   }
 
-  trait FailuresStat = StatDisplay.traits.StatDisplayRender -> ServiceNode [client] {
+  trait FailuresStat = StatDisplay.traits.StatDisplayRender -> ServiceNodeView [client] {
     config {
       label: (i18n/t "failures")
       look: @config.statLook
@@ -106,7 +126,7 @@ orbital ServiceNodeOrbital {
     }
   }
 
-  trait SuccessesStat = StatDisplay.traits.StatDisplayRender -> ServiceNode [client] {
+  trait SuccessesStat = StatDisplay.traits.StatDisplayRender -> ServiceNodeView [client] {
     config {
       label: (i18n/t "successes")
       look: @config.statLook
@@ -114,7 +134,7 @@ orbital ServiceNodeOrbital {
     }
   }
 
-  trait FailuresMeter = Meter.traits.MeterRender -> ServiceNode [client] {
+  trait FailuresMeter = Meter.traits.MeterRender -> ServiceNodeView [client] {
     config {
       max: @entity.threshold
       min: 0
@@ -122,100 +142,176 @@ orbital ServiceNodeOrbital {
     }
   }
 
-  trait ResetButton = Button.traits.ButtonRender -> ServiceNode {
+  trait ResetButton = Button.traits.ButtonRender -> ServiceNodeView {
     config {
-      action: RESET
+      action: RESET_CLICK
       icon: rotate-ccw
       label: (i18n/t "reset")
       variant: ghost
     }
   }
 
-  trait CircuitDivider = Divider.traits.DividerRender -> ServiceNode [client] {
+  trait CircuitDivider = Divider.traits.DividerRender -> ServiceNodeView [client] {
     config {}
   }
 
-  trait StatsGrid = SimpleGrid.traits.SimpleGridRender -> ServiceNode {
+  trait StatsGrid = SimpleGrid.traits.SimpleGridRender -> ServiceNodeView {
     config {
       children: [@trait.FailuresStat, @trait.SuccessesStat]
       cols: 2
     }
   }
 
-  trait ServiceNodeCircuitBreaker -> ServiceNode [client] {
+  trait ServiceNodeModel -> @rebindable ServiceNode [client] {
+    @description "The circuit breaker mechanism with no drawing: it counts failures and successes, opens at the threshold, lets a trial through after the cooldown tick, and announces every change as CIRCUIT_SCENE, which any view (web, Rasm) draws."
     initial: closed
 
     state closed {
       INIT -> refused when (<= @config.failureThreshold 0)
-        (render-ui main {
-          children: [{
-            align: center
-            children: [{
-              align: center
-              children: [@trait.AlertTriangleIcon, @trait.ServiceNodeLabel]
-              direction: horizontal
-              gap: md
-              type: stack
-            }, @trait.OpenStatusDot]
-            direction: horizontal
-            gap: md
-            justify: between
-            type: stack
-          }, @trait.CircuitDivider, @trait.ErrorAlert]
-          direction: vertical
-          gap: lg
-          type: stack
-        })
+        (emit CIRCUIT_SCENE { scene: { phase: "open", failureCount: 0, successCount: 0, threshold: @config.failureThreshold } })
       INIT -> closed when (> @config.failureThreshold 0)
         @ensures (and (= @entity.failureCount 0) (= @entity.successCount 0))
         (set @entity.failureCount 0)
         (set @entity.successCount 0)
         (set @entity.threshold @config.failureThreshold)
-        (render-ui main {
-          children: [{
-            align: center
-            children: [{
-              align: center
-              children: [@trait.ShieldIcon, @trait.ServiceNodeLabel]
-              direction: horizontal
-              gap: md
-              type: stack
-            }, @trait.ClosedStatusDot]
-            direction: horizontal
-            gap: md
-            justify: between
-            type: stack
-          }, @trait.CircuitDivider, @trait.SuccessAlert, @trait.StatsGrid, @trait.FailuresMeter]
-          direction: vertical
-          gap: lg
-          type: stack
-        })
+        (emit CIRCUIT_SCENE { scene: { phase: "closed", failureCount: @entity.failureCount, successCount: @entity.successCount, threshold: @entity.threshold } })
       FAILURE -> closed when (< (+ @entity.failureCount 1) @entity.threshold)
         @ensures (= @entity.failureCount (+ @fromEntity.failureCount 1))
         (set @entity.failureCount (+ @entity.failureCount 1))
-        (render-ui main {
-          children: [{
-            align: center
-            children: [{
-              align: center
-              children: [@trait.ShieldIcon, @trait.ServiceNodeLabel]
-              direction: horizontal
-              gap: md
-              type: stack
-            }, @trait.ClosedStatusDot]
-            direction: horizontal
-            gap: md
-            justify: between
-            type: stack
-          }, @trait.CircuitDivider, @trait.SuccessAlert, @trait.StatsGrid, @trait.FailuresMeter]
-          direction: vertical
-          gap: lg
-          type: stack
-        })
+        (emit CIRCUIT_SCENE { scene: { phase: "closed", failureCount: @entity.failureCount, successCount: @entity.successCount, threshold: @entity.threshold } })
       FAILURE -> open when (>= (+ @entity.failureCount 1) @entity.threshold)
         @ensures (!= @entity.openedAt null)
         (set @entity.failureCount (+ @entity.failureCount 1))
         (set @entity.openedAt (time/now))
+        (emit CIRCUIT_SCENE { scene: { phase: "open", failureCount: @entity.failureCount, successCount: @entity.successCount, threshold: @entity.threshold } })
+      SUCCESS -> closed
+        (set @entity.successCount (+ @entity.successCount 1))
+        (set @entity.failureCount 0)
+        (emit CIRCUIT_SCENE { scene: { phase: "closed", failureCount: @entity.failureCount, successCount: @entity.successCount, threshold: @entity.threshold } })
+    }
+
+    state open {
+      INIT -> closed when (> @config.failureThreshold 0)
+        @ensures (and (= @entity.failureCount 0) (= @entity.successCount 0))
+        (set @entity.failureCount 0)
+        (set @entity.successCount 0)
+        (set @entity.threshold @config.failureThreshold)
+        (emit CIRCUIT_SCENE { scene: { phase: "closed", failureCount: @entity.failureCount, successCount: @entity.successCount, threshold: @entity.threshold } })
+      TIMEOUT -> halfOpen
+        (emit CIRCUIT_SCENE { scene: { phase: "halfOpen", failureCount: @entity.failureCount, successCount: @entity.successCount, threshold: @entity.threshold } })
+      RESET -> closed
+        (set @entity.failureCount 0)
+        (set @entity.successCount 0)
+        (emit CIRCUIT_SCENE { scene: { phase: "closed", failureCount: @entity.failureCount, successCount: @entity.successCount, threshold: @entity.threshold } })
+    }
+
+    state halfOpen {
+      INIT -> closed when (> @config.failureThreshold 0)
+        @ensures (and (= @entity.failureCount 0) (= @entity.successCount 0))
+        (set @entity.failureCount 0)
+        (set @entity.successCount 0)
+        (set @entity.threshold @config.failureThreshold)
+        (emit CIRCUIT_SCENE { scene: { phase: "closed", failureCount: @entity.failureCount, successCount: @entity.successCount, threshold: @entity.threshold } })
+      SUCCESS -> closed
+        (set @entity.successCount (+ @entity.successCount 1))
+        (set @entity.failureCount 0)
+        (emit CIRCUIT_SCENE { scene: { phase: "closed", failureCount: @entity.failureCount, successCount: @entity.successCount, threshold: @entity.threshold } })
+      FAILURE -> open
+        @ensures (!= @entity.openedAt null)
+        (set @entity.failureCount (+ @entity.failureCount 1))
+        (set @entity.openedAt (time/now))
+        (emit CIRCUIT_SCENE { scene: { phase: "open", failureCount: @entity.failureCount, successCount: @entity.successCount, threshold: @entity.threshold } })
+      RESET -> closed
+        (set @entity.failureCount 0)
+        (set @entity.successCount 0)
+        (emit CIRCUIT_SCENE { scene: { phase: "closed", failureCount: @entity.failureCount, successCount: @entity.successCount, threshold: @entity.threshold } })
+    }
+
+    state refused {
+      INIT -> refused
+        (emit CIRCUIT_SCENE { scene: { phase: "open", failureCount: 0, successCount: 0, threshold: @config.failureThreshold } })
+    }
+
+    ticks {
+      cooldownCheck at (if (!= @entity.openedAt null) (time/add @entity.openedAt @config.cooldownMs "ms") null) in open
+        (emit TIMEOUT)
+    }
+
+    emits {
+      TIMEOUT -> internal {
+      }
+        @description "The open circuit's cooldown elapsed; the breaker lets a trial request through (halfOpen)."
+        @synonyms "cooldown elapsed, retry window, trial period"
+      CIRCUIT_SCENE -> external {
+        scene : ServiceNodeSceneView!
+      }
+        @description "The breaker changed: its phase, failure count, success count and threshold, for a view to draw."
+        @tier "presentation"
+    }
+
+    listens {
+      ServiceNodeCircuitBreaker.RESET_PRESSED -> RESET
+      ServiceNodeRasm.RESET_PRESSED -> RESET
+      SUCCESS
+        @description "A request succeeded."
+        @tier "domain"
+      FAILURE
+        @description "A request failed."
+        @tier "domain"
+      RESET
+        @description "The person reset the breaker."
+        @tier "domain"
+    }
+
+    config {
+      failureThreshold : number = 5
+        @label "Failure threshold"
+        @description "Number of consecutive failures before the circuit opens and starts rejecting requests. Must be > 0: a value of 0 or less leaves the breaker refused, shown open and counting nothing."
+        @synonyms "open trigger, failure count"
+        @tier "domain"
+      cooldownMs : number = 30000
+        @label "Cooldown (ms)"
+        @description "How long the circuit stays open before it moves to half-open and lets a trial request through."
+        @synonyms "reset timeout, open duration, retry delay"
+        @tier "domain"
+    }
+  }
+
+  trait ServiceNodeCircuitBreaker -> ServiceNodeView [client] {
+    @description "The web view of std-circuit-breaker: draws the scene ServiceNodeModel announces as a status card with the failure and success stats, the failure meter and, while open, a Reset button."
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      CIRCUIT_SCENE -> idle when (= ?scene.phase "closed")
+        (set @entity.scene ?scene)
+        (set @entity.failureCount ?scene.failureCount)
+        (set @entity.successCount ?scene.successCount)
+        (set @entity.threshold ?scene.threshold)
+        (render-ui main {
+          children: [{
+            align: center
+            children: [{
+              align: center
+              children: [@trait.ShieldIcon, @trait.ServiceNodeLabel]
+              direction: horizontal
+              gap: md
+              type: stack
+            }, @trait.ClosedStatusDot]
+            direction: horizontal
+            gap: md
+            justify: between
+            type: stack
+          }, @trait.CircuitDivider, @trait.SuccessAlert, @trait.StatsGrid, @trait.FailuresMeter]
+          direction: vertical
+          gap: lg
+          type: stack
+        })
+      CIRCUIT_SCENE -> idle when (= ?scene.phase "open")
+        (set @entity.scene ?scene)
+        (set @entity.failureCount ?scene.failureCount)
+        (set @entity.successCount ?scene.successCount)
+        (set @entity.threshold ?scene.threshold)
         (render-ui main {
           children: [{
             align: center
@@ -235,56 +331,11 @@ orbital ServiceNodeOrbital {
           gap: lg
           type: stack
         })
-      SUCCESS -> closed
-        (set @entity.successCount (+ @entity.successCount 1))
-        (set @entity.failureCount 0)
-        (render-ui main {
-          children: [{
-            align: center
-            children: [{
-              align: center
-              children: [@trait.ShieldIcon, @trait.ServiceNodeLabel]
-              direction: horizontal
-              gap: md
-              type: stack
-            }, @trait.ClosedStatusDot]
-            direction: horizontal
-            gap: md
-            justify: between
-            type: stack
-          }, @trait.CircuitDivider, @trait.SuccessAlert, @trait.StatsGrid, @trait.FailuresMeter]
-          direction: vertical
-          gap: lg
-          type: stack
-        })
-    }
-
-    state open {
-      INIT -> closed when (> @config.failureThreshold 0)
-        @ensures (and (= @entity.failureCount 0) (= @entity.successCount 0))
-        (set @entity.failureCount 0)
-        (set @entity.successCount 0)
-        (set @entity.threshold @config.failureThreshold)
-        (render-ui main {
-          children: [{
-            align: center
-            children: [{
-              align: center
-              children: [@trait.ShieldIcon, @trait.ServiceNodeLabel]
-              direction: horizontal
-              gap: md
-              type: stack
-            }, @trait.ClosedStatusDot]
-            direction: horizontal
-            gap: md
-            justify: between
-            type: stack
-          }, @trait.CircuitDivider, @trait.SuccessAlert, @trait.StatsGrid, @trait.FailuresMeter]
-          direction: vertical
-          gap: lg
-          type: stack
-        })
-      TIMEOUT -> halfOpen
+      CIRCUIT_SCENE -> idle when (= ?scene.phase "halfOpen")
+        (set @entity.scene ?scene)
+        (set @entity.failureCount ?scene.failureCount)
+        (set @entity.successCount ?scene.successCount)
+        (set @entity.threshold ?scene.threshold)
         (render-ui main {
           children: [{
             align: center
@@ -304,179 +355,31 @@ orbital ServiceNodeOrbital {
           gap: lg
           type: stack
         })
-      RESET -> closed
-        (set @entity.failureCount 0)
-        (set @entity.successCount 0)
-        (render-ui main {
-          children: [{
-            align: center
-            children: [{
-              align: center
-              children: [@trait.ShieldIcon, @trait.ServiceNodeLabel]
-              direction: horizontal
-              gap: md
-              type: stack
-            }, @trait.ClosedStatusDot]
-            direction: horizontal
-            gap: md
-            justify: between
-            type: stack
-          }, @trait.CircuitDivider, @trait.SuccessAlert, @trait.StatsGrid, @trait.FailuresMeter]
-          direction: vertical
-          gap: lg
-          type: stack
-        })
-    }
-
-    state halfOpen {
-      INIT -> closed when (> @config.failureThreshold 0)
-        @ensures (and (= @entity.failureCount 0) (= @entity.successCount 0))
-        (set @entity.failureCount 0)
-        (set @entity.successCount 0)
-        (set @entity.threshold @config.failureThreshold)
-        (render-ui main {
-          children: [{
-            align: center
-            children: [{
-              align: center
-              children: [@trait.ShieldIcon, @trait.ServiceNodeLabel]
-              direction: horizontal
-              gap: md
-              type: stack
-            }, @trait.ClosedStatusDot]
-            direction: horizontal
-            gap: md
-            justify: between
-            type: stack
-          }, @trait.CircuitDivider, @trait.SuccessAlert, @trait.StatsGrid, @trait.FailuresMeter]
-          direction: vertical
-          gap: lg
-          type: stack
-        })
-      SUCCESS -> closed
-        (set @entity.successCount (+ @entity.successCount 1))
-        (set @entity.failureCount 0)
-        (render-ui main {
-          children: [{
-            align: center
-            children: [{
-              align: center
-              children: [@trait.ShieldIcon, @trait.ServiceNodeLabel]
-              direction: horizontal
-              gap: md
-              type: stack
-            }, @trait.ClosedStatusDot]
-            direction: horizontal
-            gap: md
-            justify: between
-            type: stack
-          }, @trait.CircuitDivider, @trait.SuccessAlert, @trait.StatsGrid, @trait.FailuresMeter]
-          direction: vertical
-          gap: lg
-          type: stack
-        })
-      FAILURE -> open
-        @ensures (!= @entity.openedAt null)
-        (set @entity.failureCount (+ @entity.failureCount 1))
-        (set @entity.openedAt (time/now))
-        (render-ui main {
-          children: [{
-            align: center
-            children: [{
-              align: center
-              children: [@trait.AlertTriangleIcon, @trait.ServiceNodeLabel]
-              direction: horizontal
-              gap: md
-              type: stack
-            }, @trait.OpenStatusDot]
-            direction: horizontal
-            gap: md
-            justify: between
-            type: stack
-          }, @trait.CircuitDivider, @trait.ErrorAlert, @trait.StatsGrid, @trait.FailuresMeter, @trait.ResetButton]
-          direction: vertical
-          gap: lg
-          type: stack
-        })
-      RESET -> closed
-        (set @entity.failureCount 0)
-        (set @entity.successCount 0)
-        (render-ui main {
-          children: [{
-            align: center
-            children: [{
-              align: center
-              children: [@trait.ShieldIcon, @trait.ServiceNodeLabel]
-              direction: horizontal
-              gap: md
-              type: stack
-            }, @trait.ClosedStatusDot]
-            direction: horizontal
-            gap: md
-            justify: between
-            type: stack
-          }, @trait.CircuitDivider, @trait.SuccessAlert, @trait.StatsGrid, @trait.FailuresMeter]
-          direction: vertical
-          gap: lg
-          type: stack
-        })
-    }
-
-    state refused {
-      INIT -> refused
-        (render-ui main {
-          children: [{
-            align: center
-            children: [{
-              align: center
-              children: [@trait.AlertTriangleIcon, @trait.ServiceNodeLabel]
-              direction: horizontal
-              gap: md
-              type: stack
-            }, @trait.OpenStatusDot]
-            direction: horizontal
-            gap: md
-            justify: between
-            type: stack
-          }, @trait.CircuitDivider, @trait.ErrorAlert]
-          direction: vertical
-          gap: lg
-          type: stack
-        })
-    }
-
-    ticks {
-      cooldownCheck at (if (!= @entity.openedAt null) (time/add @entity.openedAt @config.cooldownMs "ms") null) in open
-        (emit TIMEOUT)
+      RESET_CLICK -> idle
+        (emit RESET_PRESSED {})
     }
 
     listens {
-      FAILURE -> input {
+      ServiceNodeModel.CIRCUIT_SCENE -> CIRCUIT_SCENE
+      CIRCUIT_SCENE {
+        scene : ServiceNodeSceneView!
       }
-        @description "The guarded service reported a failed call."
-      SUCCESS -> input {
+        @description "The scene to draw."
+        @tier "presentation"
+      RESET_CLICK {
       }
-        @description "The guarded service reported a successful call."
+        @description "The Reset button was pressed."
+        @tier "presentation"
     }
 
     emits {
-      TIMEOUT -> internal {
+      RESET_PRESSED -> external {
       }
-        @description "The open circuit's cooldown elapsed; the breaker lets a trial request through (halfOpen)."
-        @synonyms "cooldown elapsed, retry window, trial period"
+        @description "The person pressed Reset; ServiceNodeModel answers RESET."
+        @tier "presentation"
     }
 
     config {
-      failureThreshold : number = 5
-        @label "Failure threshold"
-        @description "Number of consecutive failures before the circuit opens and starts rejecting requests. Must be > 0: a value of 0 or less leaves the breaker refused, shown open and counting nothing."
-        @synonyms "open trigger, failure count"
-        @tier "domain"
-      cooldownMs : number = 30000
-        @label "Cooldown (ms)"
-        @description "How long the circuit stays open before it moves to half-open and lets a trial request through."
-        @synonyms "reset timeout, open duration, retry delay"
-        @tier "domain"
       statLook : "elevated" | "flat" | "progress-backed" | "gauge" | "sparkline" = elevated
         @label "Stat display look"
         @description "Layer 2 visual treatment for stat / KPI cards."
@@ -484,5 +387,131 @@ orbital ServiceNodeOrbital {
     }
   }
 
-  page "/servicenodes" as ServiceNodePage -> ServiceNodeCircuitBreaker
+  trait ServiceNodeRasm -> ServiceNodeRasmView [client] {
+    @description "The Rasm view of std-circuit-breaker: sets the Rasm kit blocks from the scene ServiceNodeModel announces. The alert block takes the error kind while open and the notice kind otherwise with the phase's catalog title and message, the failure and success texts show the counts, the meter shows failures over the threshold, and the reset button is enabled only while open."
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      CIRCUIT_SCENE -> ready when (= ?scene.phase "closed")
+        (set @entity.scene ?scene)
+        (emit RASM_STATE_SET { id: @config.alertId, kind: "notice", titleKey: @config.closedTitle, bodyKey: @config.closedBody })
+        (emit RASM_TEXT_SET { id: @config.failuresTextId, text: (str/concat "" ?scene.failureCount) })
+        (emit RASM_TEXT_SET { id: @config.successesTextId, text: (str/concat "" ?scene.successCount) })
+        (emit RASM_PROGRESS_SET { id: @config.meterId, value: ?scene.failureCount, max: ?scene.threshold })
+        (emit RASM_PRESS_SET { id: @config.resetId, disabled: true })
+      CIRCUIT_SCENE -> ready when (= ?scene.phase "open")
+        (set @entity.scene ?scene)
+        (emit RASM_STATE_SET { id: @config.alertId, kind: "error", titleKey: @config.openTitle, bodyKey: @config.openBody })
+        (emit RASM_TEXT_SET { id: @config.failuresTextId, text: (str/concat "" ?scene.failureCount) })
+        (emit RASM_TEXT_SET { id: @config.successesTextId, text: (str/concat "" ?scene.successCount) })
+        (emit RASM_PROGRESS_SET { id: @config.meterId, value: ?scene.failureCount, max: ?scene.threshold })
+        (emit RASM_PRESS_SET { id: @config.resetId, disabled: false })
+      CIRCUIT_SCENE -> ready when (= ?scene.phase "halfOpen")
+        (set @entity.scene ?scene)
+        (emit RASM_STATE_SET { id: @config.alertId, kind: "notice", titleKey: @config.halfOpenTitle, bodyKey: @config.halfOpenBody })
+        (emit RASM_TEXT_SET { id: @config.failuresTextId, text: (str/concat "" ?scene.failureCount) })
+        (emit RASM_TEXT_SET { id: @config.successesTextId, text: (str/concat "" ?scene.successCount) })
+        (emit RASM_PROGRESS_SET { id: @config.meterId, value: ?scene.failureCount, max: ?scene.threshold })
+        (emit RASM_PRESS_SET { id: @config.resetId, disabled: true })
+      RESET_TAPPED -> ready when (= @entity.scene.phase "open")
+        (emit RESET_PRESSED {})
+    }
+
+    listens {
+      ServiceNodeModel.CIRCUIT_SCENE -> CIRCUIT_SCENE
+      CIRCUIT_SCENE {
+        scene : ServiceNodeSceneView!
+      }
+        @description "The scene to paint."
+        @tier "presentation"
+      RESET_TAPPED {
+      }
+        @description "The Rasm reset button was tapped; it answers only while the circuit is open."
+        @tier "presentation"
+    }
+
+    emits {
+      RASM_STATE_SET -> external {
+        id : string!
+        kind : "loading" | "empty" | "error" | "notice" | "hidden"
+        titleKey : MessageKey
+        bodyKey : MessageKey
+      }
+        @description "Sets the alert block's kind and its catalog title and message for the phase."
+        @tier "presentation"
+      RASM_TEXT_SET -> external {
+        id : string!
+        text : string!
+      }
+        @description "Sets a literal text."
+        @tier "presentation"
+      RASM_PROGRESS_SET -> external {
+        id : string!
+        value : number!
+        max : number!
+      }
+        @description "Sets the failure meter."
+        @tier "presentation"
+      RASM_PRESS_SET -> external {
+        id : string!
+        disabled : boolean
+      }
+        @description "Enables or disables the reset button."
+        @tier "presentation"
+      RESET_PRESSED -> external {
+      }
+        @description "The person tapped Reset while open; ServiceNodeModel answers RESET."
+        @tier "presentation"
+    }
+
+    config {
+      alertId : string = "breaker-alert"
+        @label "Alert id"
+        @description "The id of the Rasm state block that shows the circuit message."
+        @tier "presentation"
+      failuresTextId : string = "breaker-failures"
+        @label "Failures text id"
+        @description "The id of the Rasm text that shows the failure count."
+        @tier "presentation"
+      successesTextId : string = "breaker-successes"
+        @label "Successes text id"
+        @description "The id of the Rasm text that shows the success count."
+        @tier "presentation"
+      meterId : string = "breaker-meter"
+        @label "Meter id"
+        @description "The id of the Rasm progress bar that shows failures over the threshold."
+        @tier "presentation"
+      resetId : string = "breaker-reset"
+        @label "Reset id"
+        @description "The id of the Rasm pressable that resets the breaker."
+        @tier "presentation"
+      closedTitle : MessageKey = "circuitClosed"
+        @label "Closed title"
+        @description "The catalog key of the alert title while closed."
+        @tier "presentation"
+      closedBody : MessageKey = "serviceHealthy"
+        @label "Closed message"
+        @description "The catalog key of the alert message while closed."
+        @tier "presentation"
+      openTitle : MessageKey = "circuitOpen"
+        @label "Open title"
+        @description "The catalog key of the alert title while open."
+        @tier "presentation"
+      openBody : MessageKey = "circuitOpenMessage"
+        @label "Open message"
+        @description "The catalog key of the alert message while open."
+        @tier "presentation"
+      halfOpenTitle : MessageKey = "circuitHalfOpen"
+        @label "Half-open title"
+        @description "The catalog key of the alert title while half-open."
+        @tier "presentation"
+      halfOpenBody : MessageKey = "testingRecovery"
+        @label "Half-open message"
+        @description "The catalog key of the alert message while half-open."
+        @tier "presentation"
+    }
+  }
+
+  page "/servicenodes" as ServiceNodePage -> ServiceNodeModel, ServiceNodeCircuitBreaker, ServiceNodeRasm
 }

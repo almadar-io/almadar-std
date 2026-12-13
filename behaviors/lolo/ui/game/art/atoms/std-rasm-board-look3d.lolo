@@ -1,0 +1,71 @@
+app std-rasm-board-look3d [
+  locales: [en, ar, sl],
+  version: "0.1.0",
+  description: "std-rasm-board-look3d — one art kit's look for a std-rasm-board-3d: the material kind (standard, toon or a neon WGSL), faceting, outline, bloom, background, lighting and a colour per model role. It sends the look as RASM_BOARD_LOOK3D at boot when `active`, and again whenever RASM_BOARD_TERRAIN names this board and this kit's terrain, so a style switch restyles the 3D board the way std-rasm-board-art restyles the 2D one."
+]
+;; @capabilities "3d art kit, model look, style switch, terrain skin, palette per role"
+
+type RasmLook3D = { kind : "standard" | "toon" | "neon"!, flat : boolean!, segments : int!, roughness : number!, metalness : number!, outline : number!, bloom : number!, background : string!, ambient : number!, key : number!, palette : Map string string!, wgsl : string! }
+
+orbital RasmBoardLook3DOrbital {
+  entity RasmBoardLook3DRun [runtime] {
+    id : string!
+    sent : number @description "Counts the looks sent, so each is a distinct delivery." = 0
+  }
+
+  trait RasmBoardLook3D -> RasmBoardLook3DRun [client] {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      RASM_BOOT -> ready when @config.active
+        (set @entity.sent (+ @entity.sent 1))
+        (emit RASM_BOARD_LOOK3D { n: @entity.sent, id: @config.id, terrain: @config.terrain, look: @config.look })
+      RASM_BOOT -> ready when (not @config.active)
+      RASM_BOARD_TERRAIN -> ready when (and (= ?id @config.id) (= ?terrain @config.terrain))
+        (set @entity.sent (+ @entity.sent 1))
+        (emit RASM_BOARD_LOOK3D { n: @entity.sent, id: @config.id, terrain: @config.terrain, look: @config.look })
+      RASM_BOARD_TERRAIN -> ready when (not (and (= ?id @config.id) (= ?terrain @config.terrain)))
+    }
+
+    emits {
+      RASM_BOARD_LOOK3D -> external {
+        n : number!
+        id : string!
+        terrain : string!
+        look : RasmLook3D!
+      }
+        @description "This kit's 3D look: route it to the std-rasm-board-3d's RASM_BOARD_LOOK3D."
+        @tier "primary"
+    }
+
+    listens {
+      RASM_BOOT { }
+        @description "Send the look when `active`."
+      RASM_BOARD_TERRAIN { id : string!  terrain : string! }
+        @description "Send the look when it names this board and this terrain."
+        @synonyms "switch terrain, change skin, set style"
+    }
+
+    config {
+      id : string = "board"
+        @label "Board id"
+        @description "The std-rasm-board-3d this look dresses."
+        @tier "presentation"
+      terrain : string = "default"
+        @label "Terrain"
+        @description "This kit's terrain name; RASM_BOARD_TERRAIN with it sends the look."
+        @tier "presentation"
+      active : boolean = true
+        @label "Active"
+        @description "On, the look is sent at boot: the style the board starts in."
+        @tier "presentation"
+      look : RasmLook3D = { kind: "standard", flat: false, segments: 24, roughness: 0.7, metalness: 0, outline: 0, bloom: 0, background: "#20232b", ambient: 0.6, key: 1.4, palette: {}, wgsl: "" }
+        @label "Look"
+        @description "The 3D look this kit sends."
+        @tier "presentation"
+    }
+  }
+
+  page boot as RasmBoardLook3DStart -> RasmBoardLook3D
+}

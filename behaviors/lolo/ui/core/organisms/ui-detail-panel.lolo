@@ -5,6 +5,8 @@ app ui-detail-panel [
 ]
 uses NotFound from "std/behaviors/std-not-found"
 ;; @pattern "detail-panel"
+uses CollectionFetch from "std/behaviors/std-collection-fetch"
+
 orbital DetailPanelOrbital {
     type DetailPanelLoaded = Event { data : DetailPanelItem } "DetailPanel row finished loading; payload.data holds the single row"
   type DetailPanelError = {
@@ -149,80 +151,7 @@ orbital DetailPanelOrbital {
     initial: resolving
 
     state resolving {
-      INIT -> idle when (and @config.selfFetch (!= (default ?id "") "") (!= (default @config.mode "") "create"))
-        (fetch DetailPanelItem { id: ?id, emit: { failure: DetailPanelLoadFailed, success: DetailPanelLoaded } })
-        (render-ui main {
-          className: @config.className
-          isLoading: @config.isLoading
-          error: @config.error
-          sortBy: @config.sortBy
-          sortDirection: @config.sortDirection
-          searchValue: @config.searchValue
-          page: @config.pageProp
-          pageSize: @config.pageSize
-          totalCount: @config.totalCount
-          activeFilters: @config.activeFilters
-          selectedIds: @config.selectedIds
-          skeleton: @config.skeleton
-          entity: @entity
-          title: @config.title
-          onTitleCommit: @config.onTitleCommit
-          subtitle: @config.subtitle
-          status: @config.status
-          avatar: @config.avatar
-          sections: @config.sections
-          actions: (array/filter @config.actions (fn action (or (= (array/len (object/get @action roles [])) 0) (array/includes (object/get @action roles []) @config.viewerRole))))
-          maxInlineActions: @config.maxInlineActions
-          backAction: @config.backAction
-          closeEvent: @config.closeEvent
-          footer: @config.footer
-          slideOver: @config.slideOver
-          surface: @config.surface
-          fields: @config.fields
-          fieldNames: @config.fieldNames
-          initialData: @entity
-          mode: @config.mode
-          position: @config.position
-          width: @config.width
-          displayFields: @config.displayFields
-          showActions: @config.showActions
-          relationsData: @config.relationsData
-          look: @config.look
-          avatarField: @config.avatarField
-          coverField: @config.coverField
-          mediaField: @config.mediaField
-          stageField: @config.stageField
-          stages: @config.stages
-          activity: @config.activity
-          activityContent: @config.activityContent
-          latitudeField: @config.latitudeField
-          longitudeField: @config.longitudeField
-          lineItems: @entity
-          lineItemColumns: @config.lineItemColumns
-          lineItemsContent: @config.lineItemsContent
-          totals: @config.totals
-          thread: @entity
-          threadContent: @config.threadContent
-          tabs: @config.tabs
-          enter: @config.enter
-          enterDelay: @config.enterDelay
-          aria-label: @config.ariaLabel
-          aria-labelledby: @config.ariaLabelledby
-          aria-describedby: @config.ariaDescribedby
-          aria-live: @config.ariaLive
-          aria-current: @config.ariaCurrent
-          aria-pressed: @config.ariaPressed
-          aria-expanded: @config.ariaExpanded
-          aria-selected: @config.ariaSelected
-          aria-hidden: @config.ariaHidden
-          aria-busy: @config.ariaBusy
-          role: @config.role
-          lang: @config.lang
-          dir: @config.dir
-          tabIndex: @config.tabIndex
-          type: detail-panel
-        })
-      INIT -> idle when (not (and @config.selfFetch (!= (default ?id "") "") (!= (default @config.mode "") "create")))
+      INIT -> idle
         (render-ui main {
           className: @config.className
           isLoading: @config.isLoading
@@ -449,6 +378,11 @@ orbital DetailPanelOrbital {
       @config.closeEvent -> external { }
         @description "The event of the declared action that dismisses the panel. The matching action renders as the header close ×; omitted, no × is drawn."
         @tier "essential"
+    }
+
+    listens {
+      DetailPanelRow.CollectionItemRowLoaded -> DetailPanelLoaded
+      DetailPanelRow.CollectionItemRowLoadFailed -> DetailPanelLoadFailed
       DetailPanelLoadFailed {
         error : string
         code : string
@@ -456,13 +390,12 @@ orbital DetailPanelOrbital {
         @description "Detail panel could not be loaded."
         @synonyms "error, failure, rejected"
         @tier "internal"
-      DetailPanelLoaded
+      DetailPanelLoaded {
+        data : DetailPanelItem
+      }
         @description "DetailPanel row finished loading; payload.data holds the single row."
         @synonyms "loaded, fetched, retrieved"
         @tier "essential"
-    }
-
-    listens {
       INIT {
         id : string
       }
@@ -742,14 +675,16 @@ orbital DetailPanelOrbital {
         @label "Viewer's role"
         @description "The viewer's role that each action's `roles` is checked against; bind it at the call site (e.g. `viewerRole: @user.role`). Empty = only actions with no `roles` show."
         @tier "policy"
-      selfFetch : boolean = true
-        @label "Fetch its own row on mount?"
-        @description "true (default) = a mount that carries an id loads that one row (never the collection); a create-mode mount skips the load. false = a composing atom owns the load."
-        @tier "internal"
     }
   }
 
-  page "/detail-panel" as DetailPanelPage -> DetailPanelRender
+  trait DetailPanelRow = CollectionFetch.traits.CollectionItemRowFetcher -> DetailPanelItem {
+    config {
+      notifyFailure: false
+    }
+  }
+
+  page "/detail-panel" as DetailPanelPage -> DetailPanelRow, DetailPanelRender
 }
 
 orbital NotFound = NotFound.orbitals.NotFoundOrbital {

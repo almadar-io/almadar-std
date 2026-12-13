@@ -1,14 +1,14 @@
 app std-import [
-  version: "1.0.0",
+  version: "1.1.0",
   locales: [en, ar, sl],
-  description: "std-import — a dropdown source menu (Paste text / Markdown files defaults; caller can override via config.sources) plus the OS file picker for file-kind sources. Emits IMPORT_REQUESTED { source, files } on the bus — source is the picked SourceOption descriptor; files carries file metadata when the picker ran (empty otherwise). The actual import work is delegated to a sibling std-migration-job, which listens for IMPORT_REQUESTED and drives the migration service. Mirrors std-export: the menu emits each entry's own literal event field, so overriding the event alone does not retarget the click — also set sources[].event to match."
+  description: "std-import as a Function: a source menu (Paste text / Markdown files defaults; caller can override via config.sources) plus the OS file picker for file-kind sources, split into a model and two views. ImportMenuModel resolves the picked source, opens the OS file picker for file-kind sources and emits IMPORT_REQUESTED { source, files } on the bus (source is the picked SourceOption descriptor; files carries file metadata when the picker ran, empty otherwise), and announces the sources as IMPORT_SCENE { scene }. ImportMenu draws the scene as the web dropdown menu; ImportMenuRasm hands the scene to the Rasm kit (a pressable trigger, an overlay and a list with one row per source) and turns the kit's presses back into IMPORT_SOURCE_PRESSED. The actual import work is delegated to a sibling std-migration-job, which listens for IMPORT_REQUESTED and drives the migration service. Mirrors std-export: the menu emits each entry's own literal event field, so overriding the event alone does not retarget the click — also set sources[].event to match."
 ]
 orbital ImportOrbital {
-    uses Menu from "std/behaviors/ui-menu"
-
     type SourceOption = { id : string!, kind : string!, label : string!, event : string }
     type ImportFileMeta = { name : string!, size : number, type : string, lastModified : number }
     type FilePickerResult = { files : [ImportFileMeta] }
+    type ImportSceneView = { sources : [SourceOption]!, picking : boolean! }
+    type RasmListRow = { id : string!, title : string!, subtitle : string, mark : string, trailing : string, selected : boolean }
 
   entity ImportPanel [runtime] {
     id : string!
@@ -16,34 +16,32 @@ orbital ImportOrbital {
     pendingFiles : [ImportFileMeta] = []
   }
 
-  trait Menu1 = Menu.traits.MenuRender -> ImportPanel {
-    config {
-      items: (if (= (array/len @config.menuSources) 0) @config.sources @config.menuSources)
-      position: bottom-start
-      trigger: {
-        type: button
-        variant: ghost
-        size: sm
-        icon: upload
-        label: @config.buttonLabel
-      }
-    }
+  entity ImportView [runtime] {
+    id : string!
+    scene : ImportSceneView = { sources: [], picking: false }
   }
 
-  trait ImportMenu -> ImportPanel [client] {
+  entity ImportMenuRasmView [runtime] {
+    id : string!
+    scene : ImportSceneView = { sources: [], picking: false }
+  }
+
+  trait ImportMenuModel -> @rebindable ImportPanel [client] {
+    @description "The import mechanism with no drawing: it resolves the picked source from config.sources, opens the OS file picker for a file-kind source, emits IMPORT_REQUESTED or IMPORT_FAILED, and announces the sources as IMPORT_SCENE, which any view (web, Rasm) draws."
     initial: idle
 
     state idle {
       INIT -> idle
-        (render-ui main { children: [@trait.Menu1], type: box })
-      IMPORT_SOURCE_PICKED -> picking when (let ((src (array/find @config.sources (fn s (== (object/get @s id) ?itemId))))) (if (= @src null) false (== (object/get @src kind "") "file")))
+        (emit IMPORT_SCENE { scene: { sources: (if (= (array/len @config.menuSources) 0) @config.sources @config.menuSources), picking: false } })
+      IMPORT_SOURCE_CHOSEN -> picking when (let ((src (array/find @config.sources (fn s (== (object/get @s id) ?itemId))))) (if (= @src null) false (== (object/get @src kind "") "file")))
         (set @entity.pendingSource (default (as (array/find @config.sources (fn s (== (object/get @s id) ?itemId))) SourceOption) @entity.pendingSource))
+        (emit IMPORT_SCENE { scene: { sources: (if (= (array/len @config.menuSources) 0) @config.sources @config.menuSources), picking: true } })
         (browser/open-file-picker { accept: @config.accept, multiple: true }
           { emit: { success: FILES_PICKED, failure: PICK_FAILED } })
-      IMPORT_SOURCE_PICKED -> idle when (let ((src (array/find @config.sources (fn s (== (object/get @s id) ?itemId))))) (if (= @src null) false (!= (object/get @src kind "") "file")))
+      IMPORT_SOURCE_CHOSEN -> idle when (let ((src (array/find @config.sources (fn s (== (object/get @s id) ?itemId))))) (if (= @src null) false (!= (object/get @src kind "") "file")))
         (set @entity.pendingSource (default (as (array/find @config.sources (fn s (== (object/get @s id) ?itemId))) SourceOption) @entity.pendingSource))
         (emit IMPORT_REQUESTED { files: @entity.pendingFiles, source: @entity.pendingSource })
-      IMPORT_SOURCE_PICKED -> idle when (let ((src (array/find @config.sources (fn s (== (object/get @s id) ?itemId))))) (= @src null))
+      IMPORT_SOURCE_CHOSEN -> idle when (let ((src (array/find @config.sources (fn s (== (object/get @s id) ?itemId))))) (= @src null))
         (emit IMPORT_FAILED { error: (str/concat "unknown import source " (default ?itemId "")) })
       ;; Self-loops on the external emits so the validator sees in-atom
       ;; listeners for events consumed by the sibling std-migration-job.
@@ -53,12 +51,14 @@ orbital ImportOrbital {
 
     state picking {
       INIT -> idle
-        (render-ui main { children: [@trait.Menu1], type: box })
+        (emit IMPORT_SCENE { scene: { sources: (if (= (array/len @config.menuSources) 0) @config.sources @config.menuSources), picking: false } })
       FILES_PICKED -> idle
         (set @entity.pendingFiles (object/get ?result files []))
         (emit IMPORT_REQUESTED { files: @entity.pendingFiles, source: @entity.pendingSource })
+        (emit IMPORT_SCENE { scene: { sources: (if (= (array/len @config.menuSources) 0) @config.sources @config.menuSources), picking: false } })
       PICK_FAILED -> idle
         (emit IMPORT_FAILED { error: ?error })
+        (emit IMPORT_SCENE { scene: { sources: (if (= (array/len @config.menuSources) 0) @config.sources @config.menuSources), picking: false } })
     }
 
     emits {
@@ -85,14 +85,21 @@ orbital ImportOrbital {
       }
         @description "browser/open-file-picker failure signal"
         @tier "secondary"
+      IMPORT_SCENE -> external {
+        scene : ImportSceneView!
+      }
+        @description "The import menu changed: the sources it offers and whether the file picker is open, for a view to draw."
+        @tier "presentation"
     }
 
     listens {
-      IMPORT_SOURCE_PICKED {
+      ImportMenu.IMPORT_SOURCE_PRESSED -> IMPORT_SOURCE_CHOSEN
+      ImportMenuRasm.IMPORT_SOURCE_PRESSED -> IMPORT_SOURCE_CHOSEN
+      IMPORT_SOURCE_CHOSEN {
         itemId : string!
         label : string!
       }
-        @description "A source entry was picked from the menu. itemId matches the SourceOption.id of the picked entry; kind is resolved from config.sources by id."
+        @description "A source entry was picked from a view. itemId matches the SourceOption.id of the picked entry; kind is resolved from config.sources by id."
         @synonyms "source selected, import source chosen"
         @tier "domain"
     }
@@ -102,11 +109,6 @@ orbital ImportOrbital {
         @label "Accepted file types"
         @description "File-extension filter for the OS file picker when a file-kind source is picked"
         @synonyms "file filter, allowed extensions, accepted formats"
-        @tier "presentation"
-      buttonLabel : string = (i18n/t "import")
-        @label "Button label"
-        @description "Text shown on the toolbar button that opens the import source popover"
-        @synonyms "the text on the import trigger button. user phrases: 'rename import button to X' / 'set the button label to X' -> X (e.g. 'Import Data', 'Add Sources')"
         @tier "presentation"
       sources : [SourceOption] = [{
         event: IMPORT_SOURCE_PICKED
@@ -131,5 +133,151 @@ orbital ImportOrbital {
     }
   }
 
-  page "/imports/menu" as ImportMenuPage -> ImportMenu, Menu1
+  trait ImportMenu -> ImportView [client] {
+    @description "The web view of std-import: draws the scene ImportMenuModel announces as a dropdown menu and hands the picked source back to it."
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      IMPORT_SCENE -> idle
+        (set @entity.scene ?scene)
+        (render-ui main {
+          children: [{
+            items: @entity.scene.sources
+            position: bottom-start
+            trigger: {
+              type: button
+              variant: ghost
+              size: sm
+              icon: upload
+              label: @config.buttonLabel
+            }
+            type: menu
+          }]
+          type: box
+        })
+      IMPORT_SOURCE_PICKED -> idle
+        (emit IMPORT_SOURCE_PRESSED { itemId: ?itemId, label: ?label })
+    }
+
+    emits {
+      IMPORT_SOURCE_PRESSED -> external {
+        itemId : string!
+        label : string!
+      }
+        @description "A source entry was picked in the menu; ImportMenuModel resolves it."
+        @tier "presentation"
+    }
+
+    listens {
+      ImportMenuModel.IMPORT_SCENE -> IMPORT_SCENE
+      IMPORT_SCENE {
+        scene : ImportSceneView!
+      }
+        @description "The scene to draw."
+        @tier "presentation"
+      IMPORT_SOURCE_PICKED {
+        itemId : string!
+        label : string!
+      }
+        @description "A source entry was picked from the menu."
+        @tier "presentation"
+    }
+
+    config {
+      buttonLabel : string = (i18n/t "import")
+        @label "Button label"
+        @description "Text shown on the toolbar button that opens the import source popover"
+        @synonyms "the text on the import trigger button. user phrases: 'rename import button to X' / 'set the button label to X' -> X (e.g. 'Import Data', 'Add Sources')"
+        @tier "presentation"
+    }
+  }
+
+  trait ImportMenuRasm -> ImportMenuRasmView [client] {
+    @description "The Rasm view of std-import: hands the scene to the Rasm kit. The trigger is a std-rasm-pressable labelled buttonLabel, the sources are the rows of a std-rasm-list (one per source, its label as the title), and a std-rasm-overlay holds the list; pressing the trigger opens the overlay, pressing a row hands IMPORT_SOURCE_PRESSED to ImportMenuModel and closes it. The kit atoms' ids are addressed by config; the call site wires their action events to IMPORT_OPEN_PRESSED and IMPORT_ROW_PRESSED."
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      IMPORT_SCENE -> ready
+        (set @entity.scene ?scene)
+        (emit RASM_PRESS_SET { id: @config.buttonId, labelKey: @config.buttonLabelKey })
+        (emit RASM_LIST_ROWS { id: @config.listId, rows: (array/map ?scene.sources (fn s { id: @s.id, title: @s.label, subtitle: "", mark: "", trailing: "", selected: false })) })
+      IMPORT_OPEN_PRESSED -> ready
+        (emit RASM_OVERLAY_OPEN { id: @config.overlayId })
+      IMPORT_ROW_PRESSED -> ready
+        (emit IMPORT_SOURCE_PRESSED { itemId: ?id, label: (let ((src (array/find @entity.scene.sources (fn s (== (object/get @s id) ?id))))) (if (= @src null) "" (object/get @src label ""))) })
+        (emit RASM_OVERLAY_CLOSE { id: @config.overlayId })
+    }
+
+    emits {
+      RASM_PRESS_SET -> external {
+        id : string!
+        labelKey : string
+      }
+        @description "Set the trigger's label to a catalog key."
+        @tier "presentation"
+      RASM_LIST_ROWS -> external {
+        id : string!
+        rows : [RasmListRow]!
+      }
+        @description "Set the list rows, one per source."
+        @tier "presentation"
+      RASM_OVERLAY_OPEN -> external {
+        id : string!
+      }
+        @description "Open the overlay that holds the source list."
+        @tier "presentation"
+      RASM_OVERLAY_CLOSE -> external {
+        id : string!
+      }
+        @description "Close the overlay once a source was picked."
+        @tier "presentation"
+      IMPORT_SOURCE_PRESSED -> external {
+        itemId : string!
+        label : string!
+      }
+        @description "A source row was pressed; ImportMenuModel resolves it."
+        @tier "presentation"
+    }
+
+    listens {
+      ImportMenuModel.IMPORT_SCENE -> IMPORT_SCENE
+      IMPORT_SCENE {
+        scene : ImportSceneView!
+      }
+        @description "The scene to hand to the kit."
+        @tier "presentation"
+      IMPORT_OPEN_PRESSED { }
+        @description "The trigger pressable was pressed."
+        @tier "presentation"
+      IMPORT_ROW_PRESSED {
+        index : number!
+        id : string!
+      }
+        @description "A source row was pressed."
+        @tier "presentation"
+    }
+
+    config {
+      buttonLabelKey : string = "import"
+        @label "Button label key"
+        @description "Catalog key of the text shown on the trigger that opens the import source list"
+        @tier "presentation"
+      buttonId : string = "importButton"
+        @label "Trigger id"
+        @description "The id of the std-rasm-pressable this view labels."
+        @tier "presentation"
+      overlayId : string = "importOverlay"
+        @label "Overlay id"
+        @description "The id of the std-rasm-overlay this view opens and closes."
+        @tier "presentation"
+      listId : string = "importList"
+        @label "List id"
+        @description "The id of the std-rasm-list this view fills with the sources."
+        @tier "presentation"
+    }
+  }
+
+  page "/imports/menu" as ImportMenuPage -> ImportMenuModel, ImportMenu, ImportMenuRasm
 }

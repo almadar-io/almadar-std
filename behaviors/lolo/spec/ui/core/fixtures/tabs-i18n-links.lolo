@@ -12,14 +12,27 @@ orbital Pages {
     activeTab : string = ""
   }
 
-  trait PageTabs = Tabs.traits.TabsItemTabs -> Page {
+  trait PageTabsModel = Tabs.traits.TabsItemModel -> Page {
     config {
-      tabs: [{ id: overview, label: (i18n/t "tab.overview") }, { id: details, label: (i18n/t "tab.details") }]
       tabLinks: [{ id: overview, href: "/p/overview" }, { id: details, href: "/p/details" }]
       defaultTab: overview
       linkTabs: true
     }
+
+    listens {
+      PageTabs.TAB_CHANGED -> TAB_CHANGED
+    }
   }
 
-  page "/p/overview" as PageOverview -> PageTabs
+  trait PageTabs = Tabs.traits.TabsItemTabs -> Page {
+    config {
+      tabs: [{ id: overview, label: (i18n/t "tab.overview") }, { id: details, label: (i18n/t "tab.details") }]
+    }
+
+    listens {
+      PageTabsModel.TABS_SCENE -> TABS_SCENE
+    }
+  }
+
+  page "/p/overview" as PageOverview -> PageTabsModel, PageTabs
 }

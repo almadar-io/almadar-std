@@ -1,0 +1,221 @@
+app std-graph-force-layout [
+  version: "1.1.0",
+  description: "Deterministic seeded force layout for a grouped graph. LAYOUT_FORCE_REQUEST { key, nodes, edges, expanded, pinned, seed } answers LAYOUT_FORCE_READY { key, positions, regions, width, height }. A node's group names another node of the request; an expanded group becomes a region holding its members, a collapsed group is one node and its members are absent from the answer. The atom only translates: nodes become bodies sized from their measured boxes, edges become de-duplicated springs (the lighter end moving further), the nodes of one scope (the top level, or one expanded group) become one charge scope with collision, every top-level node gets a weak well at the origin, every member a well that follows its group's node plus a bounds rect around that node, and pinned nodes become fixed bodies. It asks a sibling std-force-sim for the physics (FORCE_SIM_REQUEST, answered by FORCE_SIM_DONE) and turns the settled bodies back into positions, regions and the extent they span, centring the free top-level nodes on the origin unless something is pinned. Positions are node centres; a region is a top-left rect. Edges that reach a hidden member join its group. With previous (positions from an earlier answer) nodes found there start there, a new node starts near its group node or near the centroid of its linked neighbours (else where a first load would put it), and only a short low-energy settle runs (settleAlpha, settleIterations) with no re-centring, so the map keeps its shape (the mean drift of the nodes that kept their place is taken off every free node); without previous the full run happens. Same request, same answer."
+]
+;; @capabilities "force directed layout, grouped graph, expandable group regions, pinned nodes, deterministic"
+
+type ForceNode = { id : string!, group : string!, w : number!, h : number!, weight : number! }
+type ForceEdge = { from : string!, to : string!, weight : number! }
+type ForcePin = { id : string!, x : number!, y : number! }
+type ForcePosition = { id : string!, x : number!, y : number! }
+type ForceRegion = { group : string!, x : number!, y : number!, w : number!, h : number! }
+type ForceSpan = { group : string!, rw : number!, rh : number!, cell : number!, cols : number! }
+type ForceEnd = { a : number!, b : number!, d : number! }
+type ForceBox = { id : string!, w : number!, h : number!, top : boolean!, fixed : boolean! }
+type ForcePending = { key : CallKey!, warm : boolean!, spans : [ForceSpan]!, boxes : [ForceBox]!, starts : [ForceAt]! }
+type ForcePrev = { id : string!, x : number!, y : number! }
+type ForceAt = { has : boolean!, x : number!, y : number! }
+type ForceHome = { id : string!, w : number!, h : number!, r : number!, pinned : boolean!, home : number!, scope : string!, hx : number!, hy : number! }
+type FlBody = { id : string!, x : number!, y : number!, mass : number!, radius : number!, fixed : boolean!, vx : number, vy : number }
+type FlSpring = { a : string!, b : string!, length : number!, strength : number! }
+type FlCharges = { strength : number!, scope : [[string]]! }
+type FlWell = { x : number!, y : number!, strength : number!, members : [string]!, anchor : string }
+type FlBounds = { members : [string]!, x : number!, y : number!, w : number!, h : number!, anchor : string }
+type FlPlaced = { id : string!, x : number!, y : number! }
+
+orbital GraphForceLayoutOrbital {
+  entity ForceRun [runtime] {
+    id : string!
+    count : number @description "How many bodies the last request placed." = 0
+    pending : [ForcePending] @description "Requests handed to the physics and not yet answered, with what is needed to read the answer." = []
+  }
+
+  trait GraphForceLayout -> ForceRun [client] {
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      LAYOUT_FORCE_REQUEST -> ready
+        (let ((ids : [string] (array/map ?nodes (fn n @n.id)))
+              (gap @config.spacing)
+              (pad @config.memberPad)
+              (zn : ForceNode { id: "", group: "", w: 0, h: 0, weight: 0 })
+              (zh : ForceHome { id: "", w: 0, h: 0, r: 0, pinned: false, home: -1, scope: "", hx: 0, hy: 0 }))
+          (let ((top : [ForceNode] (array/filter ?nodes (fn n (not (and (!= @n.group "") (array/includes @ids @n.group))))))
+                (vis : [ForceNode] (array/filter ?nodes (fn n (and (!= @n.group "") (array/includes @ids @n.group) (array/includes ?expanded @n.group))))))
+            (let ((groups : [string] (array/unique (array/map @vis (fn n @n.group)))))
+              (let ((spans : [ForceSpan]
+                      (array/map @groups (fn g
+                        (let ((ms (array/filter @vis (fn n (= @n.group @g)))))
+                          (let ((cell (+ @gap (default (array/max (array/map @ms (fn n (math/hypot @n.w @n.h)))) 0)))
+                                (cols (math/ceil (default (math/sqrt (array/len @ms)) 0))))
+                            { group: @g, cell: @cell, cols: @cols,
+                              rw: (+ (* 2 @pad) (* @cols @cell)),
+                              rh: (+ (* 2 @pad) (* (math/ceil (default (/ (array/len @ms) @cols) 1)) @cell)) })))))
+                    (src : [ForceNode] (array/concat @top @vis)))
+                (let ((bodyIds : [string] (array/map @src (fn n @n.id)))
+                      (scopeOf (array/map @src (fn n (if (and (!= @n.group "") (array/includes @ids @n.group) (array/includes ?expanded @n.group)) @n.group ""))))
+                      (pinOf (array/map @src (fn n (array/find ?pinned (fn p (= @p.id @n.id)))))))
+                  (let ((n (array/len @src))
+                        (rawEnds : [ForceEnd]
+                          (array/filter
+                            (array/map ?edges (fn e
+                              (let ((ea (let ((i (array/indexOf @bodyIds @e.from))) (if (>= @i 0) @i (array/indexOf @bodyIds (default (object/get (default (array/find ?nodes (fn m (= @m.id @e.from))) { group: "" }) "group" "") "")))))
+                                    (eb (let ((i (array/indexOf @bodyIds @e.to))) (if (>= @i 0) @i (array/indexOf @bodyIds (default (object/get (default (array/find ?nodes (fn m (= @m.id @e.to))) { group: "" }) "group" "") ""))))))
+                                { a: @ea, b: @eb, d: (* @config.linkDistance (+ 0.35 (* (- 1 (math/clamp @e.weight 0 1)) 0.3))) })))
+                            (fn x (and (>= @x.a 0) (>= @x.b 0) (!= @x.a @x.b)))))
+                        (ends : [ForceEnd]
+                          (array/map (array/filter (array/range 0 (array/len @rawEnds)) (fn k (let ((x (default (array/nth @rawEnds @k) { a: -1, b: -1, d: 0 }))) (= @k (array/findIndex @rawEnds (fn y (or (and (= @y.a @x.a) (= @y.b @x.b)) (and (= @y.a @x.b) (= @y.b @x.a))))))))) (fn k (default (array/nth @rawEnds @k) { a: -1, b: -1, d: 0 })))))
+                    (let ((homes : [ForceHome]
+                            (array/map (array/range 0 @n) (fn i
+                              (let ((nd (default (array/nth @src @i) @zn))
+                                    (scope (default (array/nth @scopeOf @i) ""))
+                                    (pin (array/nth @pinOf @i))
+                                    (span (array/find @spans (fn sp (= @sp.group (default (array/nth @bodyIds @i) ""))))))
+                                (let ((boxW (if (= @span null) @nd.w @span.rw))
+                                      (boxH (if (= @span null) @nd.h @span.rh))
+                                      (home (if (= @scope "") -1 (array/indexOf @bodyIds @scope))))
+                                  (let ((hs (if (= @home -1) null (array/find @spans (fn sp (= @sp.group @scope))))))
+                                    { id: @nd.id, w: @boxW, h: @boxH,
+                                      r: (+ (* (math/hypot @boxW @boxH) 0.5) (* @gap 0.5)),
+                                      pinned: (!= @pin null), home: @home, scope: @scope,
+                                      hx: (if (= @hs null) 0 (math/max 0 (- (- (* @hs.rw 0.5) (* @nd.w 0.5)) (* @pad 0.5)))),
+                                      hy: (if (= @hs null) 0 (math/max 0 (- (- (* @hs.rh 0.5) (* @nd.h 0.5)) (* @pad 0.5)))) })))))))
+                      (let ((step (math/max (* @config.linkDistance 0.6) (* 1.2 (default (array/max (array/map @homes (fn o (if (< @o.home 0) @o.r 0)))) 0))))
+                            (degree (array/map (array/range 0 @n) (fn i (array/len (array/filter @ends (fn x (or (= @x.a @i) (= @x.b @i)))))))))
+                        (let ((warm (> (array/len (default ?previous [])) 0))
+                              (z0 : ForceAt { has: false, x: 0, y: 0 }))
+                         (let ((colds : [ForceAt]
+                                (array/map (array/range 0 @n) (fn i
+                                  (let ((b (default (array/nth @homes @i) @zh))
+                                        (local (array/len (array/filter (array/slice @homes 0 @i) (fn o (= @o.home (object/get (default (array/nth @homes @i) @zh) "home")))))))
+                                    (let ((ang (+ (* @local 2.399963) (* ?seed 0.7) (* @i 0.013)))
+                                          (rad (if (>= @b.home 0) (* 18 (default (math/sqrt (+ @local 1)) 0)) (* @step (default (math/sqrt (+ @i 1)) 0)))))
+                                      { has: true, x: (* @rad (math/cos @ang)), y: (* @rad (math/sin @ang)) }))))))
+                          (let ((bases : [ForceAt]
+                                  (array/map (array/range 0 @n) (fn i
+                                    (let ((pin (array/nth @pinOf @i))
+                                          (pv (array/find (default ?previous []) (fn q (= @q.id (object/get (default (array/nth @homes @i) @zh) "id"))))))
+                                      (if (!= @pin null) { has: true, x: @pin.x, y: @pin.y }
+                                        (if (!= @pv null) { has: true, x: @pv.x, y: @pv.y } @z0)))))))
+                            (let ((at : [ForceAt]
+                                    (array/map (array/range 0 @n) (fn i
+                                      (let ((bs (default (array/nth @bases @i) @z0))
+                                            (cd (default (array/nth @colds @i) @z0))
+                                            (b (default (array/nth @homes @i) @zh)))
+                                        (if (or @bs.has (not @warm)) (if @bs.has @bs @cd)
+                                          (let ((ang (+ (* @i 2.399963) (* ?seed 0.7)))
+                                                (gb (if (>= @b.home 0) (default (array/nth @bases @b.home) @z0) @z0))
+                                                (gc (if (>= @b.home 0) (default (array/nth @colds @b.home) @z0) @z0))
+                                                (nbs (array/filter
+                                                       (array/map (array/filter @ends (fn x (or (= @x.a @i) (= @x.b @i))))
+                                                         (fn x (default (array/nth @bases (if (= @x.a @i) @x.b @x.a)) @z0)))
+                                                       (fn q @q.has))))
+                                            (if (>= @b.home 0)
+                                              (let ((o (if @gb.has @gb @gc)))
+                                                { has: true, x: (+ @o.x (* 18 (math/cos @ang))), y: (+ @o.y (* 18 (math/sin @ang))) })
+                                              (if (> (array/len @nbs) 0)
+                                                { has: true,
+                                                  x: (+ (default (/ (array/sum (array/map @nbs (fn q @q.x))) (array/len @nbs)) 0) (* 20 (math/cos @ang))),
+                                                  y: (+ (default (/ (array/sum (array/map @nbs (fn q @q.y))) (array/len @nbs)) 0) (* 20 (math/sin @ang))) }
+                                                @cd)))))))))
+                            (let ((bodies : [FlBody]
+                                (array/map (array/range 0 @n) (fn i
+                                  (let ((b (default (array/nth @homes @i) @zh))
+                                        (p (default (array/nth @at @i) @z0))
+                                        (bs (default (array/nth @bases @i) @z0)))
+                                    (if (and @warm @bs.has)
+                                      { id: @b.id, mass: (default (array/nth @degree @i) 0), radius: @b.r, fixed: @b.pinned, x: @p.x, y: @p.y, vx: 0, vy: 0 }
+                                      { id: @b.id, mass: (default (array/nth @degree @i) 0), radius: @b.r, fixed: @b.pinned, x: @p.x, y: @p.y })))))
+                              (iters (math/max 1 (if @warm @config.settleIterations @config.iterations))))
+                          (do (set @entity.pending
+                                (array/append (array/filter @entity.pending (fn p (!= @p.key ?key)))
+                                  { key: ?key, warm: @warm, spans: @spans,
+                                    boxes: (array/map @homes (fn h { id: @h.id, w: @h.w, h: @h.h, top: (< @h.home 0), fixed: @h.pinned })), starts: (array/map (array/range 0 @n) (fn i (let ((bs (default (array/nth @bases @i) @z0)) (p (default (array/nth @at @i) @z0))) { has: @bs.has, x: @p.x, y: @p.y }))) }))
+                            (emit FORCE_SIM_REQUEST
+                              { key: ?key, bodies: @bodies,
+                                springs: (array/map @ends (fn x { a: (default (array/nth @bodyIds @x.a) ""), b: (default (array/nth @bodyIds @x.b) ""), length: @x.d, strength: @config.linkStrength })),
+                                charges: { strength: @config.repulsion,
+                                           scope: (array/concat
+                                             [(array/map (array/filter @homes (fn h (= @h.scope ""))) (fn h @h.id))]
+                                             (array/map @groups (fn g (array/map (array/filter @homes (fn h (= @h.scope @g))) (fn h @h.id))))) },
+                                wells: (array/concat
+                                  [{ x: 0, y: 0, strength: @config.centerGravity, members: (array/map (array/filter @homes (fn h (= @h.scope ""))) (fn h @h.id)), anchor: "" }]
+                                  (array/map @groups (fn g { x: 0, y: 0, strength: @config.groupGravity, members: (array/map (array/filter @homes (fn h (= @h.scope @g))) (fn h @h.id)), anchor: @g }))),
+                                bounds: (array/map (array/filter @homes (fn h (!= @h.scope ""))) (fn h { members: [@h.id], x: (- 0 @h.hx), y: (- 0 @h.hy), w: (* 2 @h.hx), h: (* 2 @h.hy), anchor: @h.scope })),
+                                collide: true, damping: @config.velocityDecay, iterations: @iters, alpha: (if @warm @config.settleAlpha 1),
+                                alphaDecay: (- 1 (default (math/pow 0.001 (default (/ 1 @iters) 1)) 0)), seed: ?seed })))))))))))))))
+
+      FORCE_SIM_DONE -> ready when (array/some @entity.pending (fn p (= @p.key ?key)))
+        (let ((ctx (default (array/find @entity.pending (fn p (= @p.key ?key))) { key: ?key, warm: false, spans: [], boxes: [], starts: [] }))
+              (zp : FlPlaced { id: "", x: 0, y: 0 }))
+          (let ((n (array/len @ctx.boxes))
+                (anyPin (array/some @ctx.boxes (fn b @b.fixed)))
+                (free (array/filter (array/range 0 (array/len @ctx.boxes)) (fn i (let ((b (default (array/nth @ctx.boxes @i) { id: "", w: 0, h: 0, top: false, fixed: true }))) (and @b.top (not @b.fixed)))))))
+            (let ((m (array/len @free)))
+              (let ((zs : ForceAt { has: false, x: 0, y: 0 })
+                    (kept (array/filter (array/range 0 (array/len @ctx.boxes)) (fn i (and (object/get (default (array/nth @ctx.starts @i) { has: false, x: 0, y: 0 }) "has") (not (object/get (default (array/nth @ctx.boxes @i) { id: "", w: 0, h: 0, top: false, fixed: true }) "fixed")))))))
+                (let ((k (array/len @kept)))
+                 (let ((cx (if @anyPin 0 (if @ctx.warm
+                              (if (= @k 0) 0 (default (/ (array/sum (array/map @kept (fn i (- (object/get (default (array/nth ?bodies @i) @zp) "x") (object/get (default (array/nth @ctx.starts @i) @zs) "x"))))) @k) 0))
+                              (if (= @m 0) 0 (default (/ (array/sum (array/map @free (fn i (object/get (default (array/nth ?bodies @i) @zp) "x")))) @m) 0)))))
+                      (cy (if @anyPin 0 (if @ctx.warm
+                              (if (= @k 0) 0 (default (/ (array/sum (array/map @kept (fn i (- (object/get (default (array/nth ?bodies @i) @zp) "y") (object/get (default (array/nth @ctx.starts @i) @zs) "y"))))) @k) 0))
+                              (if (= @m 0) 0 (default (/ (array/sum (array/map @free (fn i (object/get (default (array/nth ?bodies @i) @zp) "y")))) @m) 0))))))
+                (let ((placed : [ForcePosition]
+                        (array/map (array/range 0 @n) (fn i
+                          (let ((p (default (array/nth ?bodies @i) @zp)) (b (default (array/nth @ctx.boxes @i) { id: "", w: 0, h: 0, top: false, fixed: true })))
+                            { id: @b.id, x: (if @b.fixed @p.x (- @p.x @cx)), y: (if @b.fixed @p.y (- @p.y @cy)) })))))
+                  (let ((regions : [ForceRegion]
+                          (array/map @ctx.spans (fn sp
+                            (let ((c (default (array/find @placed (fn q (= @q.id @sp.group))) { id: "", x: 0, y: 0 })))
+                              { group: @sp.group, x: (- @c.x (* @sp.rw 0.5)), y: (- @c.y (* @sp.rh 0.5)), w: @sp.rw, h: @sp.rh })))))
+                    (do (set @entity.count @n)
+                      (set @entity.pending (array/filter @entity.pending (fn p (!= @p.key ?key))))
+                      (emit LAYOUT_FORCE_READY
+                        { key: ?key, positions: @placed, regions: @regions,
+                          width: (default (array/max (array/concat (array/map (array/range 0 @n) (fn i (+ (object/get (default (array/nth @placed @i) @zp) "x") (default (/ (object/get (default (array/nth @ctx.boxes @i) { id: "", w: 0, h: 0, top: false, fixed: true }) "w") 2) 0)))) (array/map @regions (fn r (+ @r.x @r.w))))) 0),
+                          height: (default (array/max (array/concat (array/map (array/range 0 @n) (fn i (+ (object/get (default (array/nth @placed @i) @zp) "y") (default (/ (object/get (default (array/nth @ctx.boxes @i) { id: "", w: 0, h: 0, top: false, fixed: true }) "h") 2) 0)))) (array/map @regions (fn r (+ @r.y @r.h))))) 0) }))))))))))
+    }
+
+    config {
+      iterations : number = 300
+        @description "Ticks of the simulation; alpha decays from 1 to 0.001 over them."
+      linkDistance : number = 100
+        @description "Rest length of a full-weight link; a lighter link rests longer (up to 1.3 times)."
+      linkStrength : number = 0.9
+      repulsion : number = 400
+        @description "Strength of the many-body push between nodes of one scope."
+      spacing : number = 16
+        @description "Extra clear space around every node's collision radius, in the renderer's units."
+      memberPad : number = 24
+        @description "Padding between an expanded group's region edge and its members."
+      groupGravity : number = 0.3
+        @description "Pull of an expanded group's members toward the group's position."
+      centerGravity : number = 0.02
+        @description "Pull of every top-level node toward the origin."
+      settleAlpha : number = 0.3
+        @description "Starting energy of the settle that runs when the request carries previous positions."
+      settleIterations : number = 50
+        @description "Ticks of the settle that runs when the request carries previous positions."
+      velocityDecay : number = 0.6
+        @description "Share of a body's velocity kept each tick."
+    }
+
+    listens {
+      LAYOUT_FORCE_REQUEST { key : CallKey!  nodes : [ForceNode]!  edges : [ForceEdge]!  expanded : [string]!  pinned : [ForcePin]!  seed : number!  previous : [ForcePrev] }
+        @description "Lay out the graph with forces. A node's group names another node of the request; the groups in expanded open into regions."
+        @synonyms "force layout, graph positions"
+      FORCE_SIM_DONE { key : CallKey!  bodies : [FlPlaced]! }
+        @description "The settled bodies of a request this atom handed to the physics."
+    }
+
+    emits {
+      FORCE_SIM_REQUEST -> external { key : CallKey!  bodies : [FlBody]!  springs : [FlSpring]!  charges : FlCharges!  wells : [FlWell]!  bounds : [FlBounds]!  collide : boolean!  damping : number!  iterations : number!  alphaDecay : number!  seed : number!  alpha : number }
+        @description "Ask the sibling std-force-sim to settle the translated bodies."
+        @tier "domain"
+      LAYOUT_FORCE_READY -> external { key : CallKey!  positions : [ForcePosition]!  regions : [ForceRegion]!  width : number!  height : number! }
+        @description "Node centres and group region rects, with the extent they span."
+    }
+  }
+}

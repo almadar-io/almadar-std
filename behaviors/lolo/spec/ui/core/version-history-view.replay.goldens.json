@@ -1,0 +1,56 @@
+{
+  "atom": "../ui/core/atoms/std-version-history.lolo",
+  "trait": "RevisionManage",
+  "cases": [
+    {
+      "id": "a browsing scene draws the revision grid and pager",
+      "entity": { "id": "v" },
+      "steps": [
+        {
+          "from": "loading",
+          "event": "REVISION_SCENE",
+          "payload": { "scene": { "phase": "browsing", "rows": [], "totalCount": 0, "totalPages": 1, "page": 1 } },
+          "expect": { "fired": true, "state": "ready", "rendered": [{ "slot": "main", "props": { "type": "stack" } }] },
+          "options": { "render": true, "renderProps": true }
+        }
+      ]
+    },
+    {
+      "id": "control: a loading scene while loading has no arm, the skeleton INIT drew stays",
+      "entity": { "id": "v" },
+      "steps": [
+        {
+          "from": "loading",
+          "event": "REVISION_SCENE",
+          "payload": { "scene": { "phase": "loading" } },
+          "expect": { "fired": false, "state": "loading" }
+        }
+      ]
+    },
+    {
+      "id": "a failed scene draws the error alert with a retry",
+      "entity": { "id": "v" },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "REVISION_SCENE",
+          "payload": { "scene": { "phase": "failed", "error": "boom" } },
+          "expect": { "fired": true, "state": "ready", "rendered": [{ "slot": "main", "props": { "type": "stack" } }] },
+          "options": { "render": true, "renderProps": true }
+        }
+      ]
+    },
+    {
+      "id": "control: a browsing scene while ready stays ready and hands nothing back",
+      "entity": { "id": "v" },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "REVISION_SCENE",
+          "payload": { "scene": { "phase": "browsing", "rows": [], "totalCount": 0, "totalPages": 1, "page": 1 } },
+          "expect": { "fired": true, "state": "ready", "neverEmits": ["OPEN_REVISION", "ROLLBACK", "COMPARE", "CLOSE_VIEW", "REFETCH_PAGE"] }
+        }
+      ]
+    }
+  ]
+}

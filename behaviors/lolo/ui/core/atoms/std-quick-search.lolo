@@ -1,12 +1,26 @@
 app std-quick-search [
-  version: "1.0.0",
+  version: "1.1.0",
   locales: [en, ar, sl],
-  description: "std-quick-search — a search box that suggests as the viewer types, for a top bar: the first suggestion opens the full results page for the typed text, the rest are records (each with a badge naming its kind, in the colour the app gives that kind) matched on the text. The records arrive from the app as QUICK_SEARCH_ROWS events, one per kind, after the box asks for them with QUICK_SEARCH_LOAD on the first text typed since it mounted (a page that is only looked at reads nothing); the box holds them, narrows them to the typed text and never reads app data itself. With askEachQuery on, the box asks on every typed text instead, carrying it, and keeps only rows answering its current text, for a library too large to hold in the page. Typing navigates nowhere; picking a suggestion opens it, and Enter with no suggestion highlighted opens the results page for the typed text."
+  description: "std-quick-search as a Function: split into a model and two views. QuickSearchModel holds the typed text and the records, asks the app for them and navigates, and announces every change as QUICK_SEARCH_SCENE { scene }; QuickSearch draws the scene as the web search box and QuickSearchRasm paints it through a Rasm textfield and list; both hand typing, picks and Enter back as QUICK_SEARCH_TYPED_PRESSED, QUICK_SEARCH_PICK_PRESSED and QUICK_SEARCH_SUBMIT_PRESSED. std-quick-search — a search box that suggests as the viewer types, for a top bar: the first suggestion opens the full results page for the typed text, the rest are records (each with a badge naming its kind, in the colour the app gives that kind) matched on the text. The records arrive from the app as QUICK_SEARCH_ROWS events, one per kind, after the box asks for them with QUICK_SEARCH_LOAD on the first text typed since it mounted (a page that is only looked at reads nothing); the box holds them, narrows them to the typed text and never reads app data itself. With askEachQuery on, the box asks on every typed text instead, carrying it, and keeps only rows answering its current text, for a library too large to hold in the page. Typing navigates nowhere; picking a suggestion opens it, and Enter with no suggestion highlighted opens the results page for the typed text."
 ]
 type QuickSearchRow = { id : string!, label : string, detail : string }
 type QuickSearchTone = "default" | "primary" | "secondary" | "success" | "warning" | "danger" | "info" | "neutral"
 type QuickSearchHit = { key : string!, value : string!, label : string!, description : string!, detail : string!, tone : QuickSearchTone! }
+type RasmListRow = { id : string!, title : string!, subtitle : string, mark : string, trailing : string, selected : boolean }
+type QuickSearchSuggestion = { value : string!, label : string!, kind : string!, badge : string!, badgeVariant : QuickSearchTone!, description : string }
+type QuickSearchSceneView = { enabled : boolean!, query : string!, resultsValue : string!, suggestions : [QuickSearchSuggestion]! }
 orbital QuickSearchOrbital {
+  entity QuickSearchView [runtime] {
+    id : string!
+    scene : QuickSearchSceneView = { enabled: false, query: "", resultsValue: "", suggestions: [] }
+  }
+
+  entity QuickSearchRasmView [runtime] {
+    id : string!
+    scene : QuickSearchSceneView = { enabled: false, query: "", resultsValue: "", suggestions: [] }
+    text : string @description "The text last typed in the Rasm field." = ""
+  }
+
   entity QuickSearchData [runtime] {
     id : string!
     query : string @description "The text typed in the box." = ""
@@ -14,7 +28,8 @@ orbital QuickSearchOrbital {
     asked : boolean @description "Whether the app was asked for its records since the box mounted." = false
   }
 
-  trait QuickSearch -> @rebindable QuickSearchData [client] {
+  trait QuickSearchModel -> @rebindable QuickSearchData [client] {
+    @description "The quick search with no drawing: it holds the typed text and the records, asks the app for them, navigates on a pick or Enter, and announces the text and its suggestions as QUICK_SEARCH_SCENE for any view to draw."
     initial: idle
 
     state idle {
@@ -22,7 +37,7 @@ orbital QuickSearchOrbital {
         (set @entity.asked false)
         (emit QUICK_SEARCH_PAINT { })
       INIT -> idle when (not @config.enabled)
-        (render-ui main null)
+        (emit QUICK_SEARCH_SCENE { scene: { enabled: false, query: "", resultsValue: "", suggestions: [] } })
       QUICK_SEARCH_TYPED -> idle when (and @config.askEachQuery (!= (str/trim (default ?searchTerm "")) ""))
         (set @entity.query (default ?searchTerm ""))
         (emit QUICK_SEARCH_LOAD { searchTerm: (str/trim (default ?searchTerm "")) })
@@ -44,16 +59,12 @@ orbital QuickSearchOrbital {
         (set @entity.hits (array/concat (array/reject @entity.hits (fn h (= @h.key ?sourceKey))) (array/map (default ?rows []) (fn r { key: ?sourceKey, value: (str/concat ?hrefPrefix @r.id), label: (default @r.label ""), description: ?kindLabel, detail: (default @r.detail ""), tone: (default ?kindTone "neutral") }))))
         (emit QUICK_SEARCH_PAINT { })
       QUICK_SEARCH_PAINT -> idle when @config.enabled
-        (render-ui main {
-          type: search-input
-          placeholder: @config.placeholder
-          debounceMs: @config.debounceMs
-          event: QUICK_SEARCH_TYPED
-          suggestionEvent: QUICK_SEARCH_PICKED
-          submitEvent: QUICK_SEARCH_SUBMITTED
-          expandOnCompact: @config.expandOnPhone
-          suggestions: (if (= (str/trim @entity.query) "") [] (array/concat [{ value: (str/concat "/" (str/slice @config.resultsPath 1) "/" (str/encode-uri-component (str/trim @entity.query))), label: (i18n/t "seeAllResultsFor" { query: (str/trim @entity.query) }), badge: @config.resultsLabel, badgeVariant: "neutral" }] (array/map (array/take (array/filter @entity.hits (fn h (str/includes (str/lower @h.label) (str/lower (str/trim @entity.query))))) @config.maxSuggestions) (fn h { value: @h.value, label: @h.label, badge: (object/get @config.kindLabels @h.key @h.description), badgeVariant: @h.tone, description: @h.detail }))))
-        })
+        (emit QUICK_SEARCH_SCENE { scene: {
+          enabled: true
+          query: @entity.query
+          resultsValue: (str/concat "/" (str/slice @config.resultsPath 1) "/" (str/encode-uri-component (str/trim @entity.query)))
+          suggestions: (if (= (str/trim @entity.query) "") [] (array/map (array/take (array/filter @entity.hits (fn h (str/includes (str/lower @h.label) (str/lower (str/trim @entity.query))))) @config.maxSuggestions) (fn h { value: @h.value, label: @h.label, kind: @h.key, badge: @h.description, badgeVariant: @h.tone, description: @h.detail })))
+        } })
       QUICK_SEARCH_PICKED -> idle when (!= (default ?value "") "")
         (navigate ?value)
       QUICK_SEARCH_SUBMITTED -> idle when (!= (str/trim (default ?searchTerm "")) "")
@@ -65,11 +76,22 @@ orbital QuickSearchOrbital {
         @description "The box asks the app for the records it can suggest; the app answers with one QUICK_SEARCH_ROWS per kind. With askEachQuery off it asks once, on the first text typed since it mounted, with an empty searchTerm (every record); on, it asks on every typed text with that text, and the app answers only the records matching it, echoing searchTerm in its rows."
         @tier "domain"
       QUICK_SEARCH_PAINT
-        @description "Internal: draw the box with the text and records held now."
+        @description "Internal: announce the text and records held now."
         @tier "internal"
+      QUICK_SEARCH_SCENE -> external {
+        scene : QuickSearchSceneView!
+      }
+        @description "The box changed: whether it is on, the typed text and the suggestions to list (the results suggestion first, then the matching records with their kind badge), for a view to draw."
+        @tier "presentation"
     }
 
     listens {
+      QuickSearch.QUICK_SEARCH_TYPED_PRESSED -> QUICK_SEARCH_TYPED
+      QuickSearch.QUICK_SEARCH_PICK_PRESSED -> QUICK_SEARCH_PICKED
+      QuickSearch.QUICK_SEARCH_SUBMIT_PRESSED -> QUICK_SEARCH_SUBMITTED
+      QuickSearchRasm.QUICK_SEARCH_TYPED_PRESSED -> QUICK_SEARCH_TYPED
+      QuickSearchRasm.QUICK_SEARCH_PICK_PRESSED -> QUICK_SEARCH_PICKED
+      QuickSearchRasm.QUICK_SEARCH_SUBMIT_PRESSED -> QUICK_SEARCH_SUBMITTED
       *.QUICK_SEARCH_ROWS -> QUICK_SEARCH_ROWS
       QUICK_SEARCH_ROWS {
         sourceKey : string!
@@ -107,27 +129,108 @@ orbital QuickSearchOrbital {
         @label "Suggest as the viewer types?"
         @description "False draws nothing and asks the app for nothing, for a library that embeds the box but lets its host turn it on."
         @tier "presentation"
-      placeholder : string = (i18n/t "searchPlaceholder")
-        @label "Placeholder text"
-        @description "Hint shown in the empty box."
-        @tier "presentation"
       resultsPath : string = "/search"
         @label "Results page path"
         @description "The first suggestion opens <resultsPath>/<the typed text>."
-        @tier "presentation"
-      resultsLabel : string = (i18n/t "search")
-        @label "Results suggestion kind"
-        @description "The small label under the first suggestion, the one that opens the full results."
-        @tier "presentation"
-      kindLabels : Map string string = {}
-        @label "Kind tags"
-        @description "The tag each kind's records carry, by the kind's sourceKey, in the page's language (the box translates it when it draws); a kind not named here shows the kindLabel its rows arrived with."
         @tier "presentation"
       askEachQuery : boolean = false
         @label "Ask the app on every typed text?"
         @description "Off, the box asks the app once for every record and narrows them itself as the viewer types. On, every typed text is a QUICK_SEARCH_LOAD carrying it, and rows whose searchTerm is not the box's current text are ignored, so a large library is matched by the app's store instead of being held in the page."
         @synonyms "server search, search as you type, remote suggestions"
         @tier "policy"
+      maxSuggestions : number = 8
+        @label "Most record suggestions"
+        @description "Most records listed under the results suggestion."
+        @tier "presentation"
+    }
+  }
+
+  trait QuickSearch -> QuickSearchView [client] {
+    @description "The web view of std-quick-search: draws the scene QuickSearchModel announces as the search box with its suggestions, and hands typing, a picked suggestion and Enter back to it."
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      QUICK_SEARCH_SCENE -> idle when ?scene.enabled
+        (set @entity.scene ?scene)
+        (render-ui main {
+          type: search-input
+          placeholder: @config.placeholder
+          debounceMs: @config.debounceMs
+          event: QUICK_SEARCH_INPUT
+          suggestionEvent: QUICK_SEARCH_PICK
+          submitEvent: QUICK_SEARCH_SUBMIT
+          expandOnCompact: @config.expandOnPhone
+          suggestions: (if (= (str/trim @entity.scene.query) "") [] (array/concat [{ value: @entity.scene.resultsValue, label: (i18n/t "seeAllResultsFor" { query: (str/trim @entity.scene.query) }), badge: @config.resultsLabel, badgeVariant: "neutral" }] (array/map @entity.scene.suggestions (fn s { value: @s.value, label: @s.label, badge: (object/get @config.kindLabels @s.kind @s.badge), badgeVariant: @s.badgeVariant, description: @s.description }))))
+        })
+      QUICK_SEARCH_SCENE -> idle when (not ?scene.enabled)
+        (set @entity.scene ?scene)
+        (render-ui main null)
+      QUICK_SEARCH_INPUT -> idle
+        (emit QUICK_SEARCH_TYPED_PRESSED { searchTerm: (default ?searchTerm "") })
+      QUICK_SEARCH_PICK -> idle
+        (emit QUICK_SEARCH_PICK_PRESSED { value: (default ?value ""), label: (default ?label "") })
+      QUICK_SEARCH_SUBMIT -> idle
+        (emit QUICK_SEARCH_SUBMIT_PRESSED { searchTerm: (default ?searchTerm "") })
+    }
+
+    emits {
+      QUICK_SEARCH_TYPED_PRESSED -> external {
+        searchTerm : string
+      }
+        @description "The viewer typed in the box; QuickSearchModel answers QUICK_SEARCH_TYPED."
+        @tier "presentation"
+      QUICK_SEARCH_PICK_PRESSED -> external {
+        value : string
+        label : string
+      }
+        @description "The viewer picked a suggestion; QuickSearchModel opens its address."
+        @tier "presentation"
+      QUICK_SEARCH_SUBMIT_PRESSED -> external {
+        searchTerm : string
+      }
+        @description "The viewer pressed Enter with no suggestion highlighted; QuickSearchModel opens the results page."
+        @tier "presentation"
+    }
+
+    listens {
+      QuickSearchModel.QUICK_SEARCH_SCENE -> QUICK_SEARCH_SCENE
+      QUICK_SEARCH_SCENE {
+        scene : QuickSearchSceneView!
+      }
+        @description "The scene to draw."
+        @tier "presentation"
+      QUICK_SEARCH_INPUT {
+        searchTerm : string
+      }
+        @description "The box reported typed text (after the debounce)."
+        @tier "presentation"
+      QUICK_SEARCH_PICK {
+        value : string
+        label : string
+      }
+        @description "The box reported a picked suggestion."
+        @tier "presentation"
+      QUICK_SEARCH_SUBMIT {
+        searchTerm : string
+      }
+        @description "The box reported Enter with text typed."
+        @tier "presentation"
+    }
+
+    config {
+      kindLabels : Map string string = {}
+        @label "Kind tags"
+        @description "The tag each kind's records carry, by the kind's sourceKey, in the page's language (the box translates it when it draws); a kind not named here shows the kindLabel its rows arrived with."
+        @tier "presentation"
+      resultsLabel : string = (i18n/t "search")
+        @label "Results suggestion kind"
+        @description "The small label under the first suggestion, the one that opens the full results."
+        @tier "presentation"
+      placeholder : string = (i18n/t "searchPlaceholder")
+        @label "Placeholder text"
+        @description "Hint shown in the empty box."
+        @tier "presentation"
       debounceMs : number = 200
         @label "Typing pause"
         @description "How long the box waits after a keystroke before suggesting, in milliseconds."
@@ -137,12 +240,104 @@ orbital QuickSearchOrbital {
         @description "On a phone-width screen the box is a search button that opens a full-screen search with the suggestions listed under it; false keeps the small inline box."
         @synonyms "mobile search, full screen search, expanded search"
         @tier "presentation"
-      maxSuggestions : number = 8
-        @label "Most record suggestions"
-        @description "Most records listed under the results suggestion."
+    }
+  }
+
+  trait QuickSearchRasm -> QuickSearchRasmView [client] {
+    @description "The Rasm view of std-quick-search: lists the scene's suggestions in a std-rasm-list (title the label, subtitle the description, trailing the badge) and reads the text from the std-rasm-textfield and std-text-buffer pair the composer mounts; typing, Enter and a pressed row go back to QuickSearchModel."
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      QUICK_SEARCH_SCENE -> ready when ?scene.enabled
+        (set @entity.scene ?scene)
+        (emit RASM_LIST_ROWS { id: @config.listId, rows: (array/map (if (= (str/trim ?scene.query) "") [] (array/concat [{ value: ?scene.resultsValue, label: (str/trim (str/concat @config.resultsPrefix " " (str/trim ?scene.query))), kind: "", badge: @config.resultsLabel, badgeVariant: "neutral" }] ?scene.suggestions)) (fn s { id: @s.value, title: @s.label, subtitle: (default @s.description ""), mark: "", trailing: @s.badge, selected: false })) })
+      QUICK_SEARCH_SCENE -> ready when (not ?scene.enabled)
+        (set @entity.scene ?scene)
+        (emit RASM_LIST_ROWS { id: @config.listId, rows: [] })
+      BUFFER_EDITED -> ready when (= ?editorId @config.fieldId)
+        (set @entity.text ?text)
+        (emit QUICK_SEARCH_TYPED_PRESSED { searchTerm: ?text })
+      RASM_KEYPRESS -> ready when (and (= ?target @config.fieldId) (= ?key "Enter"))
+        (emit QUICK_SEARCH_SUBMIT_PRESSED { searchTerm: @entity.text })
+      QUICK_SEARCH_ROW_PRESSED -> ready
+        (let ((hit (default (array/find @entity.scene.suggestions (fn s (= @s.value ?id))) { value: "", label: "", kind: "", badge: "", badgeVariant: "neutral" })))
+          (emit QUICK_SEARCH_PICK_PRESSED { value: ?id, label: @hit.label }))
+    }
+
+    emits {
+      RASM_LIST_ROWS -> external {
+        id : string!
+        rows : [RasmListRow]!
+      }
+        @description "Set the list rows: the results suggestion, then the matching records."
+        @tier "presentation"
+      QUICK_SEARCH_TYPED_PRESSED -> external {
+        searchTerm : string
+      }
+        @description "The viewer typed in the field; QuickSearchModel answers QUICK_SEARCH_TYPED."
+        @tier "presentation"
+      QUICK_SEARCH_PICK_PRESSED -> external {
+        value : string
+        label : string
+      }
+        @description "The viewer pressed a row; QuickSearchModel opens its address."
+        @tier "presentation"
+      QUICK_SEARCH_SUBMIT_PRESSED -> external {
+        searchTerm : string
+      }
+        @description "The viewer pressed Enter in the field; QuickSearchModel opens the results page."
+        @tier "presentation"
+    }
+
+    listens {
+      QuickSearchModel.QUICK_SEARCH_SCENE -> QUICK_SEARCH_SCENE
+      *.BUFFER_EDITED -> BUFFER_EDITED
+      *.RASM_KEYPRESS -> RASM_KEYPRESS
+      *.QUICK_SEARCH_ROW_PRESSED -> QUICK_SEARCH_ROW_PRESSED
+      QUICK_SEARCH_SCENE {
+        scene : QuickSearchSceneView!
+      }
+        @description "The scene to paint; a disabled scene empties the list."
+        @tier "presentation"
+      BUFFER_EDITED {
+        editorId : string!
+        path : string
+        version : number
+        text : string!
+        dirty : boolean
+      }
+        @description "The field's buffer changed; its text is the typed text."
+        @tier "presentation"
+      RASM_KEYPRESS { target : string!  key : string!  shift : boolean!  alt : boolean!  ctrl : boolean!  meta : boolean! }
+        @description "Enter in the field submits the typed text."
+      QUICK_SEARCH_ROW_PRESSED {
+        index : number!
+        id : string!
+      }
+        @description "A list row was pressed: the list's action event, set to this name in the list's config."
+        @tier "presentation"
+    }
+
+    config {
+      resultsLabel : string = ""
+        @label "Results suggestion kind"
+        @description "The trailing text of the first row, the one that opens the full results; the page sets it in its language (the Rasm list has no catalog key)."
+        @tier "presentation"
+      resultsPrefix : string = ""
+        @label "Results row title"
+        @description "The first row's title is this text, a space and the typed text; the page sets it in its language."
+        @tier "presentation"
+      fieldId : string = "quickSearchField"
+        @label "Field id"
+        @description "The id of the std-rasm-textfield and std-text-buffer pair whose text is the query."
+        @tier "presentation"
+      listId : string = "quickSearchList"
+        @label "List id"
+        @description "The id of the std-rasm-list that shows the suggestions."
         @tier "presentation"
     }
   }
 
-  page "/quick-search" as QuickSearchPage -> QuickSearch
+  page "/quick-search" as QuickSearchPage -> QuickSearchModel, QuickSearch, QuickSearchRasm
 }

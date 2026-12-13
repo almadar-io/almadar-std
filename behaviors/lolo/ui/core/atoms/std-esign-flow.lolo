@@ -320,32 +320,25 @@ orbital SignatureSessionOrbital {
     }
   }
 
-  trait SignatureSessionCreate = Modal.traits.ModalRecordModal -> SignatureSession {
+  trait SignatureSessionCreateModel = Modal.traits.ModalRecordModel -> SignatureSession {
     events {
       OPEN: CREATE
     }
 
     config {
-      icon: file-signature
-      title: (i18n/t "newSignatureRequest")
-      fields: (documentId recipientName recipientEmail requesterName)
       mode: create
     }
 
     listens {
       SignatureSessionBrowse.CREATE -> CREATE
+      SignatureSessionCreate.SAVE_PRESSED -> SUBMIT
+      SignatureSessionCreate.CLOSE_PRESSED -> CLOSE
       CREATE {
         id : string
         row : SignatureSession
       }
         @description "A new signature request is being initiated."
         @synonyms "new, start, begin, initiate"
-        @tier "domain"
-      SAVE {
-        data : @entity!
-      }
-        @description "Data has been persisted; update the UI accordingly."
-        @synonyms "persist, store, update, commit"
         @tier "domain"
       ModalRecordLoadFailed {
         error : string
@@ -354,6 +347,18 @@ orbital SignatureSessionOrbital {
         @description "Indicates a failure to load record data for a modal."
         @synonyms "error, failure, problem, unsuccessful"
         @tier "internal"
+    }
+  }
+
+  trait SignatureSessionCreate = Modal.traits.ModalRecordModal -> SignatureSession {
+    config {
+      icon: file-signature
+      title: (i18n/t "newSignatureRequest")
+      fields: (documentId recipientName recipientEmail requesterName)
+    }
+
+    listens {
+      SignatureSessionCreateModel.MODAL_SCENE -> MODAL_SCENE
     }
   }
 
@@ -488,7 +493,7 @@ orbital SignatureSessionOrbital {
         @description "A request to remove an item from the current view."
         @synonyms "remove, discard, clear, erase"
         @tier "presentation"
-      SignatureSessionCreate.SAVE -> DO_CREATE
+      SignatureSessionCreateModel.SAVE -> DO_CREATE
       SignatureSessionBrowse.RESEND_REQUEST -> DO_RESEND
       SignatureSessionDeleteModel.CONFIRM_DELETE -> DO_DELETE
     }
@@ -787,5 +792,5 @@ orbital SignatureSessionOrbital {
     }
   }
 
-  page "/esign-flow" as SignatureSessionPage -> SignatureSessionBrowse, SignatureSessionCreate, SignatureSessionDeleteModel, SignatureSessionDelete, SignatureSessionPersistor, EnvelopeSendDialog, EnvelopeDispatcher, EsignGatewayHttp, EsignGatewayTimeout, EsignGateway
+  page "/esign-flow" as SignatureSessionPage -> SignatureSessionBrowse, SignatureSessionCreateModel, SignatureSessionCreate, SignatureSessionDeleteModel, SignatureSessionDelete, SignatureSessionPersistor, EnvelopeSendDialog, EnvelopeDispatcher, EsignGatewayHttp, EsignGatewayTimeout, EsignGateway
 }

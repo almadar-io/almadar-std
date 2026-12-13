@@ -1,0 +1,43 @@
+{
+ "atom": "ui/core/atoms/std-undo-toast.lolo",
+ "trait": "UndoToastModel",
+ "cases": [
+  {
+   "id": "an offer announces an open scene and arms the timer",
+   "entity": { "id": "u", "token": "", "message": "", "open": false },
+   "steps": [
+    {
+     "from": "closed",
+     "event": "UNDO_OFFER",
+     "payload": { "token": "t1", "message": "Archived 2 paths" },
+     "expect": {
+      "state": "offered",
+      "exactEmits": [
+       { "event": "UNDO_TOAST_SCENE", "payload": { "scene": { "open": true, "message": "Archived 2 paths" } } },
+       { "event": "UNDO_TIMER_START", "payload": { "key": "t1", "delayMs": 8000 } }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: an undo press announces a closed scene and emits UNDO",
+   "entity": { "id": "u", "token": "t1", "message": "Archived 2 paths", "open": true },
+   "steps": [
+    {
+     "from": "offered",
+     "event": "UNDO_PRESSED",
+     "payload": {},
+     "expect": {
+      "state": "closed",
+      "exactEmits": [
+       { "event": "UNDO_TIMER_CANCEL", "payload": { "key": "t1" } },
+       { "event": "UNDO", "payload": { "token": "t1" } },
+       { "event": "UNDO_TOAST_SCENE", "payload": { "scene": { "open": false, "message": "" } } }
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,86 @@
+{
+ "atom": "../ui/core/atoms/std-related.lolo",
+ "trait": "RelatedItemListRasm",
+ "cases": [
+  {
+   "id": "a loaded scene titles by key, drives the list and the pager, and hides the state block",
+   "entity": { "id": "v" },
+   "steps": [
+    {
+     "from": "shown",
+     "event": "RELATED_SCENE",
+     "payload": { "scene": { "phase": "loaded", "rows": [{ "id": "a", "name": "Alpha" }, { "id": "b", "name": "Beta" }], "page": 1, "totalPages": 3, "error": "" } },
+     "expect": {
+      "fired": true,
+      "state": "shown",
+      "exactEmits": [
+       { "event": "RASM_TEXT_SET", "payload": { "id": "relatedTitle", "key": "std-related:related" } },
+       { "event": "RASM_STATE_SET", "payload": { "id": "relatedState", "kind": "hidden", "title": "", "body": "", "action": "" } },
+       { "event": "RASM_LIST_ROWS", "payload": { "id": "relatedList", "rows": [{ "id": "a", "title": "Alpha", "subtitle": "", "mark": "", "trailing": "", "selected": false }, { "id": "b", "title": "Beta", "subtitle": "", "mark": "", "trailing": "", "selected": false }] } },
+       { "event": "RASM_PAGER_SET", "payload": { "id": "relatedPager", "page": 1, "pages": 3 } }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: an error scene shows the error and clears the rows",
+   "entity": { "id": "v" },
+   "steps": [
+    {
+     "from": "shown",
+     "event": "RELATED_SCENE",
+     "payload": { "scene": { "phase": "error", "rows": [], "page": 1, "totalPages": 1, "error": "boom" } },
+     "expect": {
+      "fired": true,
+      "emits": [
+       { "event": "RASM_STATE_SET", "payload": { "id": "relatedState", "kind": "error", "title": "", "body": "boom", "actionLabelKey": "std-related:retry" } },
+       { "event": "RASM_LIST_ROWS", "payload": { "id": "relatedList", "rows": [] } }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a pager tap asks for that page",
+   "entity": { "id": "v", "scene": { "phase": "loaded", "rows": [], "page": 1, "totalPages": 3, "error": "" } },
+   "steps": [
+    {
+     "from": "shown",
+     "event": "RELATED_PAGE_TAPPED",
+     "payload": { "id": "relatedPager", "page": 2 },
+     "expect": {
+      "fired": true,
+      "exactEmits": [{ "event": "PAGE_PRESSED", "payload": { "page": 2 } }]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a picked row is handed back with its name, and a retry press as RETRY_PRESSED",
+   "entity": { "id": "v", "scene": { "phase": "loaded", "rows": [{ "id": "a", "name": "Alpha" }], "page": 1, "totalPages": 1, "error": "" } },
+   "steps": [
+    { "from": "shown", "event": "RELATED_ROW_PICKED", "payload": { "index": 0, "id": "a" }, "expect": { "fired": true, "exactEmits": [{ "event": "ROW_PRESSED", "payload": { "id": "a", "name": "Alpha" } }] } },
+    { "from": "shown", "event": "RELATED_RETRY", "payload": {}, "expect": { "fired": true, "exactEmits": [{ "event": "RETRY_PRESSED", "payload": {} }] } }
+   ]
+  },
+  {
+   "id": "control: a loading scene sends no retry label and clears the rows",
+   "entity": { "id": "v" },
+   "steps": [
+    {
+     "from": "shown",
+     "event": "RELATED_SCENE",
+     "payload": { "scene": { "phase": "loading", "rows": [], "page": 1, "totalPages": 1, "error": "" } },
+     "expect": {
+      "fired": true,
+      "emits": [
+       { "event": "RASM_STATE_SET", "payload": { "id": "relatedState", "kind": "loading", "title": "", "body": "", "action": "" } },
+       { "event": "RASM_LIST_ROWS", "payload": { "id": "relatedList", "rows": [] } }
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}

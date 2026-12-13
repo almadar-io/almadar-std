@@ -5,6 +5,8 @@ app ui-media-gallery [
 ]
 uses NotFound from "std/behaviors/std-not-found"
 ;; @pattern "media-gallery"
+uses CollectionFetch from "std/behaviors/std-collection-fetch"
+
 orbital MediaGalleryOrbital {
     type MediaGalleryLoaded = Event { data : [MediaGalleryItem] } "MediaGallery rows finished loading; payload.data holds the collection"
   type MediaGalleryError = {
@@ -38,53 +40,7 @@ orbital MediaGalleryOrbital {
     initial: idle
 
     state idle {
-      INIT -> idle when @config.selfFetch
-        (fetch MediaGalleryItem { limit: @config.maxRows, emit: { failure: MediaGalleryLoadFailed, success: MediaGalleryLoaded } })
-        (render-ui main {
-          className: @config.className
-          isLoading: @config.isLoading
-          error: @config.error
-          sortBy: @config.sortBy
-          sortDirection: @config.sortDirection
-          searchValue: @config.searchValue
-          page: @config.pageProp
-          pageSize: @config.pageSize
-          totalCount: @config.totalCount
-          activeFilters: @config.activeFilters
-          selectedIds: @config.selectedIds
-          surface: @config.surface
-          entity: @entity
-          title: @config.title
-          items: @config.items
-          columns: @config.columns
-          selectable: @config.selectable
-          selectedItems: @config.selectedItems
-          selectionEvent: @config.selectionEvent
-          showUpload: @config.showUpload
-          actions: (array/filter @config.actions (fn action (or (= (array/len (object/get @action roles [])) 0) (array/includes (object/get @action roles []) @config.viewerRole))))
-          aspectRatio: @config.aspectRatio
-          srcField: @config.srcField
-          captionField: @config.captionField
-          enter: @config.enter
-          enterDelay: @config.enterDelay
-          skeleton: @config.skeleton
-          aria-label: @config.ariaLabel
-          aria-labelledby: @config.ariaLabelledby
-          aria-describedby: @config.ariaDescribedby
-          aria-live: @config.ariaLive
-          aria-current: @config.ariaCurrent
-          aria-pressed: @config.ariaPressed
-          aria-expanded: @config.ariaExpanded
-          aria-selected: @config.ariaSelected
-          aria-hidden: @config.ariaHidden
-          aria-busy: @config.ariaBusy
-          role: @config.role
-          lang: @config.lang
-          dir: @config.dir
-          tabIndex: @config.tabIndex
-          type: media-gallery
-        })
-      INIT -> idle when (not @config.selfFetch)
+      INIT -> idle
         (render-ui main {
           className: @config.className
           isLoading: @config.isLoading
@@ -184,6 +140,11 @@ orbital MediaGalleryOrbital {
       }
         @description "Event name emitted when selection changes (emitted as UI:{selectionEvent})"
         @tier "essential"
+    }
+
+    listens {
+      MediaGalleryRows.CollectionItemLoaded -> MediaGalleryLoaded
+      MediaGalleryRows.CollectionItemLoadFailed -> MediaGalleryLoadFailed
       MediaGalleryLoadFailed {
         error : string
         code : string
@@ -191,7 +152,9 @@ orbital MediaGalleryOrbital {
         @description "Media gallery could not be loaded."
         @synonyms "error, failure, rejected"
         @tier "internal"
-      MediaGalleryLoaded
+      MediaGalleryLoaded {
+        data : [MediaGalleryItem]
+      }
         @description "MediaGallery rows finished loading; payload.data holds the collection."
         @synonyms "loaded, fetched, retrieved"
         @tier "essential"
@@ -373,18 +336,17 @@ orbital MediaGalleryOrbital {
         @label "Viewer's role"
         @description "The viewer's role that each action's `roles` is checked against; bind it at the call site (e.g. `viewerRole: @user.role`). Empty = only actions with no `roles` show."
         @tier "policy"
-      selfFetch : boolean = true
-        @label "Fetch its own rows on mount?"
-        @description "true (default) = standalone mount self-populates on INIT. false = a composing atom owns the fetch and routes its loaded event here — suppresses the wrapper's own un-hydrated fetch so it cannot race the composer's."
-        @tier "internal"
-      maxRows : number = 500
-        @label "Most rows per load"
-        @description "Most rows one load reads."
-        @tier "policy"
     }
   }
 
-  page "/media-gallery" as MediaGalleryPage -> MediaGalleryRender
+  trait MediaGalleryRows = CollectionFetch.traits.CollectionItemFetcher -> MediaGalleryItem {
+    config {
+      maxRows: 500
+      notifyFailure: false
+    }
+  }
+
+  page "/media-gallery" as MediaGalleryPage -> MediaGalleryRows, MediaGalleryRender
 }
 
 orbital NotFound = NotFound.orbitals.NotFoundOrbital {

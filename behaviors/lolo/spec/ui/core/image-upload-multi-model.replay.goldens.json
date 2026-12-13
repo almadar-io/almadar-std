@@ -1,0 +1,75 @@
+{
+ "atom": "../ui/core/atoms/std-image-upload-multi.lolo",
+ "trait": "UploadedImageModel",
+ "cases": [
+  {
+   "id": "loaded images announce the browsing scene with the page count",
+   "config": { "pageSize": 50 },
+   "entity": { "id": "u", "page": 1 },
+   "steps": [
+    {
+     "from": "loading",
+     "event": "UploadedImageLoaded",
+     "payload": { "data": [{ "id": "i-1", "url": "https://img.example/a.png", "name": "a.png" }], "totalCount": 120 },
+     "expect": {
+      "fired": true,
+      "state": "browsing",
+      "emits": [
+       { "event": "IMAGES_SCENE", "payload": { "phase": "browsing", "data": [{ "id": "i-1", "url": "https://img.example/a.png", "name": "a.png" }], "totalCount": 120, "totalPages": 3, "page": 1, "error": "" } }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: a failed load announces the failed scene, not a browsing one",
+   "entity": { "id": "u", "page": 1 },
+   "steps": [
+    {
+     "from": "loading",
+     "event": "UploadedImageLoadFailed",
+     "payload": { "error": "offline" },
+     "expect": {
+      "fired": true,
+      "state": "error",
+      "emits": [
+       { "event": "IMAGES_SCENE", "payload": { "phase": "failed", "data": [], "totalCount": 0, "totalPages": 1, "page": 1, "error": "offline" } }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "an upload in browsing asks storage and announces the uploading scene",
+   "config": { "bucket": "images", "maxBytesPerImage": 10485760 },
+   "entity": { "id": "u", "page": 1 },
+   "steps": [
+    {
+     "from": "browsing",
+     "event": "UPLOAD",
+     "payload": { "files": [{ "name": "a.png", "size": 3, "type": "image/png", "content": "data:image/png;base64,AAAA" }] },
+     "expect": {
+      "fired": true,
+      "state": "uploading",
+      "emits": [
+       { "event": "STORAGE_UPLOAD_MANY", "payload": { "acl": "public", "bucket": "images", "files": [{ "name": "a.png", "size": 3, "type": "image/png", "content": "data:image/png;base64,AAAA" }], "maxSize": 10485760 } },
+       { "event": "IMAGES_SCENE", "payload": { "phase": "uploading", "data": [], "totalCount": 0, "totalPages": 1, "page": 1, "error": "" } }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: an upload while loading does nothing",
+   "entity": { "id": "u", "page": 1 },
+   "steps": [
+    {
+     "from": "loading",
+     "event": "UPLOAD",
+     "payload": { "files": [] },
+     "expect": { "state": "loading", "neverEmits": ["STORAGE_UPLOAD_MANY", "IMAGES_SCENE"] }
+    }
+   ]
+  }
+ ]
+}

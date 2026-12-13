@@ -13,7 +13,8 @@ type RasmSpring = { stiffness : number!, damping : number! }
 type RasmMaterial = { wgsl : string!, params : [number]!, live : boolean! }
 type RasmShadow = { color : string!, blur : number!, offsetX : number, offsetY : number }
 type RasmLook = { fill : string, stroke : string, strokeWidth : number, corners : RasmCorners, shadow : RasmShadow, material : RasmMaterial, textColor : string, font : string, spring : RasmSpring, decor : string }
-type RasmText = { id : string!, key : MessageKey!, x : number!, y : number!, z : number!, align : string!, baseline : string!, color : string?, font : string?, maxWidth : number?, animation : RasmAnimation?, travel : RasmTravel?, width : number?, wrap : boolean?, height : number?, fit : "none" | "shrink"?, minSize : number? }
+type RasmTextParams = Map string string
+type RasmText = { id : string!, key : MessageKey!, params : RasmTextParams?, x : number!, y : number!, z : number!, align : string!, baseline : string!, color : string?, font : string?, maxWidth : number?, animation : RasmAnimation?, travel : RasmTravel?, width : number?, wrap : boolean?, height : number?, fit : "none" | "shrink"?, minSize : number? }
 type RasmKey = { k : MessageKey! }
 type RasmTravelKey = { at : number!, opacity : number, offsetX : number, offsetY : number }
 type RasmTravel = { durationMs : number, startMs : number, loop : boolean, clock : "scroll", from : number, to : number, keyframes : [RasmTravelKey]! }
@@ -33,6 +34,23 @@ type FlowNoted = { id : string!, note : MessageKey! }
 type FlowEdge = { id : string!, source : string!, target : string!, down : boolean!, sourceSide : FlowSide?, targetSide : FlowSide?, step : number?, token : string? }
 type FlowMark = "idle" | "running" | "waiting" | "done" | "failed"
 type FlowMarkLabels = { running : MessageKey!, waiting : MessageKey!, done : MessageKey!, failed : MessageKey! }
+type MapTarget = { type : "node" | "group" | "handle" | "edge" | "ground" | "menu" | "peek"!, id : string! }
+type RasmTouch = { pointerId : number!, x : number!, y : number! }
+type MapMotion = { kind : string!, ids : [string]!, at : number!, into : string?, by : string? }
+type MapViewport = { x : number!, y : number!, zoom : number! }
+type MapThread = { from : string!, x : number!, y : number!, over : string! }
+type MapDetail = { key : string!, text : string! }
+type MapScenePeek = { id : string!, detail : [MapDetail]! }
+type MapBadge = { kind : string!, value : number!, tone : string! }
+type MapSceneNode = { id : string!, kind : "group" | "node"!, group : string!, label : string!, tone : string!, badges : [MapBadge]!, x : number!, y : number!, r : number!, selected : boolean!, hovered : boolean!, focused : boolean!, dragging : boolean!, dropTarget : boolean!, linkTarget : boolean!, dim : boolean!, entering : boolean!, leaving : boolean!, from : MapScenePoint?, at : number?, into : string? }
+type MapScenePoint = { x : number!, y : number! }
+type MapSceneEdge = { id : string!, from : string!, to : string!, kind : "prerequisite" | "related" | "shared" | "proposed"!, weight : number!, points : [MapScenePoint]?, highlighted : boolean! }
+type MapSceneRegion = { group : string!, x : number!, y : number!, w : number!, h : number!, label : string!, tone : string!, closing : boolean? }
+type MapMenuEntry = { action : string!, labelKey : MessageKey!, icon : string! }
+type MapSceneMenu = { id : string!, x : number!, y : number!, items : [MapMenuEntry]!, active : string! }
+type MapSceneLasso = { x0 : number!, y0 : number!, x1 : number!, y1 : number! }
+type MapSceneIndex = Map string MapSceneNode
+type MapScene = { nodes : [MapSceneNode]!, edges : [MapSceneEdge]!, regions : [MapSceneRegion]!, thread : MapThread?, lasso : MapSceneLasso?, menu : MapSceneMenu?, peek : MapScenePeek?, viewport : MapViewport!, motions : [MapMotion]!, playing : [MapMotion]? }
 
 orbital RasmFlowOrbital {
   entity RasmFlowRun [runtime] {
@@ -71,6 +89,11 @@ orbital RasmFlowOrbital {
     playMs : number @description "When the build started playing, on the canvas epoch clock; 0 while it is not playing." = 0
     pausedAt : number @description "How far into the build it was paused, in ms; -1 while it is not paused." = -1
     ranges : [FlowRange] @description "The scroll range of every item of the `spy`, from RASM_SPY_RANGES." = []
+    scene : MapScene? @description "The map the model last announced with MAP_SCENE, null until one arrives; while it is set the canvas draws it instead of the configured grid." = null
+    pinching : boolean @description "Two fingers are down on the map." = false
+    pinchDist : number @description "The distance between the two fingers at the last pinch step, in px." = 0
+    pinchX : number @description "Where the two fingers' centre stood at the last pinch step." = 0
+    pinchY : number = 0
   }
 
   trait RasmFlow -> RasmFlowRun [client] {
@@ -117,11 +140,13 @@ orbital RasmFlowOrbital {
         (set @entity.origin (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) "" (default @mine.origin ""))))
         (set @entity.paints (+ @entity.paints 1))
         (emit FLOW_FIT { n: @entity.paints })
+        (when @config.map (emit MAP_RESIZE (let ((mine (default (array/find ?placed (fn p (= @p.id @config.id))) { id: "", rect: { x: 0, y: 0, w: 0, h: 0 } }))) { w: @mine.rect.w, h: @mine.rect.h })))
       RASM_PLACE -> ready when (and (array/some ?placed (fn p (= @p.id @config.id))) @entity.touched)
         (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) null @mine.rect)))
         (set @entity.origin (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) "" (default @mine.origin ""))))
         (set @entity.paints (+ @entity.paints 1))
         (emit FLOW_PAINT { n: @entity.paints })
+        (when @config.map (emit MAP_RESIZE (let ((mine (default (array/find ?placed (fn p (= @p.id @config.id))) { id: "", rect: { x: 0, y: 0, w: 0, h: 0 } }))) { w: @mine.rect.w, h: @mine.rect.h })))
       FLOW_FIT -> ready when (!= @entity.rect null)
         (let ((r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 })) (nodesNow (let ((vs (default (object/get @config.variants @entity.variant null) { nodes: [], frames: [], edges: [] }))) (array/map @config.nodes (fn nd (let ((p (array/find (default @vs.nodes []) (fn q (= @q.id @nd.id))))) (if (= @p null) @nd (as { id: @nd.id, label: @nd.label, note: @nd.note, kind: @nd.kind, col: @p.col, row: @p.row, name: @nd.name, lines: @nd.lines, colSpan: (default @p.colSpan @nd.colSpan), rowSpan: (default @p.rowSpan @nd.rowSpan), step: @nd.step, slot: @nd.slot, icon: @nd.icon, iconDash: @nd.iconDash, from: @nd.from } FlowNode))))))) (framesNow (let ((vs (default (object/get @config.variants @entity.variant null) { nodes: [], frames: [], edges: [] }))) (array/map @config.frames (fn f (let ((p (array/find (default @vs.frames []) (fn q (= @q.id @f.id))))) (if (= @p null) @f (as { id: @f.id, label: @f.label, name: @f.name, kind: @f.kind, col: @p.col, row: @p.row, colSpan: (default @p.colSpan @f.colSpan), rowSpan: (default @p.rowSpan @f.rowSpan), step: @f.step, icon: @f.icon, iconDash: @f.iconDash, from: @f.from } FlowFrame))))))) (cw (+ @config.nodeWidth @config.colGap)) (rh (+ @config.nodeHeight @config.rowGap)) (nw @config.nodeWidth) (nh @config.nodeHeight) (fp @config.framePad))
           (let ((ww (+ (* (array/reduce @framesNow (array/reduce @nodesNow 0 (fn acc nd (math/max @acc (+ @nd.col (- (default @nd.colSpan 1) 1))))) (fn acc f (math/max @acc (+ @f.col (- @f.colSpan 1))))) @cw) @nw)) (wh (+ (* (array/reduce @framesNow (array/reduce @nodesNow 0 (fn acc nd (math/max @acc (+ @nd.row (- (default @nd.rowSpan 1) 1))))) (fn acc f (math/max @acc (+ @f.row (- @f.rowSpan 1))))) @rh) @nh)) (fx (if (> (array/len @framesNow) 0) @config.framePad 0)) (fh (if (> (array/len @framesNow) 0) (+ @config.framePad 44) 0))
@@ -177,6 +202,22 @@ orbital RasmFlowOrbital {
         (set @entity.dragging false)
       RASM_POINTER -> ready when (and (= ?kind "up") (array/includes [(str/concat @config.id ":c:in") (str/concat @config.id ":c:out") (str/concat @config.id ":c:fit") (str/concat @config.id ":c:play") (str/concat @config.id ":c:pause")] ?id))
         (emit FLOW_PRESSED { id: ?id })
+      RASM_ACTIVATE -> ready when (and (!= @entity.scene null) (array/includes [(str/concat @config.id ":mc:in"), (str/concat @config.id ":mc:out"), (str/concat @config.id ":mc:fit")] ?id))
+        (emit MAP_KEY { key: (if (= ?id (str/concat @config.id ":mc:in")) "+" (if (= ?id (str/concat @config.id ":mc:out")) "-" "0")), shift: false, alt: false, ctrl: false, meta: false })
+      RASM_ACTIVATE -> ready when (and (!= @entity.scene null) (str/startsWith ?id (str/concat @config.id ":node:")))
+        (let ((sc (as @entity.scene MapScene)) (nid (str/slice ?id (+ (str/len @config.id) 6))))
+          (let ((n (array/find @sc.nodes (fn m (= @m.id @nid)))))
+            (when (!= @n null)
+              (do
+                (emit MAP_POINTER { phase: "down", target: (default (as { type: (if (= @n.kind "group") "group" "node"), id: @nid } MapTarget) { type: "ground", id: "" }), x: @n.x, y: @n.y, shift: false, alt: false, ctrl: false, meta: false, touch: false })
+                (emit MAP_POINTER { phase: "up", target: (default (as { type: (if (= @n.kind "group") "group" "node"), id: @nid } MapTarget) { type: "ground", id: "" }), x: @n.x, y: @n.y, shift: false, alt: false, ctrl: false, meta: false, touch: false })))))
+      RASM_ACTIVATE -> ready when (and (!= @entity.scene null) (str/startsWith ?id (str/concat @config.id ":region:")))
+        (let ((sc (as @entity.scene MapScene)) (gid (str/slice ?id (+ (str/len @config.id) 8))))
+          (let ((g (array/find @sc.regions (fn q (= @q.group @gid)))))
+            (when (!= @g null)
+              (do
+                (emit MAP_POINTER { phase: "down", target: (default (as { type: "group", id: @gid } MapTarget) { type: "ground", id: "" }), x: (+ @g.x (/ @g.w 2)), y: (+ @g.y 14), shift: false, alt: false, ctrl: false, meta: false, touch: false })
+                (emit MAP_POINTER { phase: "up", target: (default (as { type: "group", id: @gid } MapTarget) { type: "ground", id: "" }), x: (+ @g.x (/ @g.w 2)), y: (+ @g.y 14), shift: false, alt: false, ctrl: false, meta: false, touch: false })))))
       RASM_ACTIVATE -> ready when (or (array/some @config.nodes (fn nd (= (str/concat @config.id ":n:" @nd.id) ?id))) (array/includes [(str/concat @config.id ":c:in") (str/concat @config.id ":c:out") (str/concat @config.id ":c:fit") (str/concat @config.id ":c:play") (str/concat @config.id ":c:pause")] ?id))
         (emit FLOW_PRESSED { id: ?id })
       RASM_ACTIVATE -> ready when (not (or (array/some @config.nodes (fn nd (= (str/concat @config.id ":n:" @nd.id) ?id))) (array/includes [(str/concat @config.id ":c:in") (str/concat @config.id ":c:out") (str/concat @config.id ":c:fit") (str/concat @config.id ":c:play") (str/concat @config.id ":c:pause")] ?id)))
@@ -219,6 +260,12 @@ orbital RasmFlowOrbital {
         (emit FLOW_ZOOM { factor: @config.zoomStep, x: (let ((r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 }))) (/ @r.w 2)), y: (let ((r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 }))) (/ @r.h 2)) })
       FLOW_PRESSED -> ready when (= ?id (str/concat @config.id ":c:out"))
         (emit FLOW_ZOOM { factor: (/ 1 @config.zoomStep), x: (let ((r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 }))) (/ @r.w 2)), y: (let ((r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 }))) (/ @r.h 2)) })
+      RASM_WHEEL -> ready when (and (!= @entity.scene null) (!= ?dy 0) (or (= ?target (str/concat @config.id ":ground")) (and (default ?zoom false) (str/startsWith ?target (str/concat @config.id ":node:")))))
+        (let ((sc (as @entity.scene MapScene)) (r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 })))
+          (emit MAP_ZOOM {
+            factor: (if (default ?zoom false) (math/clamp (math/pow 2 (/ (- 0 ?dy) @config.zoomWheelPx)) (/ 1 @config.zoomStep) @config.zoomStep) (if (< ?dy 0) @config.zoomStep (/ 1 @config.zoomStep))),
+            x: (+ @sc.viewport.x (default (/ (- ?x @r.x) @sc.viewport.zoom) 0)),
+            y: (+ @sc.viewport.y (default (/ (- ?y @r.y) @sc.viewport.zoom) 0)) }))
       RASM_WHEEL -> ready when (and (!= ?dy 0) (or (= ?target (str/concat @config.id ":bg")) (and (default ?zoom false) (array/some @config.nodes (fn n (= ?target (str/concat @config.id ":n:" @n.id)))))))
         (emit FLOW_ZOOM { factor: (if (default ?zoom false) (math/clamp (math/pow 2 (/ (- 0 ?dy) @config.zoomWheelPx)) (/ 1 @config.zoomStep) @config.zoomStep) (if (< ?dy 0) @config.zoomStep (/ 1 @config.zoomStep))), x: (let ((r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 }))) (- ?x @r.x)), y: (let ((r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 }))) (- ?y @r.y)) })
       RASM_WHEEL -> ready when (not (and (!= ?dy 0) (or (= ?target (str/concat @config.id ":bg")) (and (default ?zoom false) (array/some @config.nodes (fn n (= ?target (str/concat @config.id ":n:" @n.id))))))))
@@ -287,7 +334,7 @@ orbital RasmFlowOrbital {
       FLOW_FOCUS -> ready when (or (!= ?flow @config.id) (= ?ids @entity.focus))
       FLOW_PAINT -> ready when (and (!= @entity.rect null) (if (= @entity.shown "config") @config.hidden (= @entity.shown "no")))
         (emit RASM_PAINT { id: @config.id, z: @config.z, nodes: [], texts: [] })
-      FLOW_PAINT -> ready when (and (!= @entity.rect null) (not (if (= @entity.shown "config") @config.hidden (= @entity.shown "no"))))
+      FLOW_PAINT -> ready when (and (!= @entity.rect null) (= @entity.scene null) (not (if (= @entity.shown "config") @config.hidden (= @entity.shown "no"))))
         (let ((nodesNow (let ((vs (default (object/get @config.variants @entity.variant null) { nodes: [], frames: [], edges: [] }))) (array/map @config.nodes (fn nd (let ((p (array/find (default @vs.nodes []) (fn q (= @q.id @nd.id))))) (if (= @p null) @nd (as { id: @nd.id, label: @nd.label, note: @nd.note, kind: @nd.kind, col: @p.col, row: @p.row, name: @nd.name, lines: @nd.lines, colSpan: (default @p.colSpan @nd.colSpan), rowSpan: (default @p.rowSpan @nd.rowSpan), step: @nd.step, slot: @nd.slot, icon: @nd.icon, iconDash: @nd.iconDash, from: @nd.from } FlowNode))))))) (framesNow (let ((vs (default (object/get @config.variants @entity.variant null) { nodes: [], frames: [], edges: [] }))) (array/map @config.frames (fn f (let ((p (array/find (default @vs.frames []) (fn q (= @q.id @f.id))))) (if (= @p null) @f (as { id: @f.id, label: @f.label, name: @f.name, kind: @f.kind, col: @p.col, row: @p.row, colSpan: (default @p.colSpan @f.colSpan), rowSpan: (default @p.rowSpan @f.rowSpan), step: @f.step, icon: @f.icon, iconDash: @f.iconDash, from: @f.from } FlowFrame))))))) (edgesNow (let ((vs (default (object/get @config.variants @entity.variant null) { nodes: [], frames: [], edges: [] }))) (array/map @config.edges (fn ed (let ((p (array/find (default @vs.edges []) (fn q (= @q.id @ed.id))))) (if (= @p null) @ed (as { id: @ed.id, source: @ed.source, target: @ed.target, down: @p.down, sourceSide: @p.sourceSide, targetSide: @p.targetSide, step: @ed.step, token: @ed.token } FlowEdge)))))))) (let ((r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 })) (z @entity.zoom) (px @entity.panX) (py @entity.panY) (cw (+ @config.nodeWidth @config.colGap)) (rh (+ @config.nodeHeight @config.rowGap)) (nw @config.nodeWidth) (nh @config.nodeHeight) (ls @config.lookSet) (cur (if (< @entity.step 0) @config.step @entity.step)) (fp @config.framePad)
                 (playing (> @entity.playMs 0)) (paused (and (> @entity.playMs 0) (>= @entity.pausedAt 0))) (firstStep (array/reduce (array/concat (array/map @nodesNow (fn nd (default @nd.step 0))) (array/map @framesNow (fn f (default @f.step 0))) (array/map @edgesNow (fn ed (default @ed.step 0)))) 100000 (fn acc v (math/min @acc @v)))) (stepRanges (if (> @entity.playMs 0) [] (array/flatten (array/map @entity.ranges (fn g (let ((sv (default (array/nth @config.spySteps @g.index) -1))) (if (and (> @g.index 0) (!= @sv (default (array/nth @config.spySteps (- @g.index 1)) -1)) (> @sv (default (array/nth @config.spySteps 0) 0))) [{ step: @sv, from: @g.from, to: @g.to }] [])))))))
               (gd (default (object/get @entity.looks (str/concat @config.lookSet "/ground/idle") null) {})) (hd (default (object/get @entity.looks (str/concat @config.lookSet "/handle/idle") null) {})) (ei (default (object/get @entity.looks (str/concat @config.lookSet "/edge/idle") null) {})) (el (default (object/get @entity.looks (str/concat @config.lookSet "/edge/live") null) {})) (nt (default (object/get @entity.looks (str/concat @config.lookSet "/note/idle") null) {})) (mk (default (object/get @entity.looks (str/concat @config.lookSet "/mark/idle") null) {})) (ci (default (object/get @entity.looks (str/concat @config.lookSet "/control/idle") null) {})) (ch (default (object/get @entity.looks (str/concat @config.lookSet "/control/hovered") null) {})) (fr (default (object/get @entity.looks (str/concat @config.lookSet "/frame/idle") null) {})) (nm (default (object/get @entity.looks (str/concat @config.lookSet "/name/idle") null) {})) (ln (default (object/get @entity.looks (str/concat @config.lookSet "/line/idle") null) {})) (tk (default (object/get @entity.looks (str/concat @config.lookSet "/token/idle") null) {})) (rg (default (object/get @entity.looks (str/concat @config.lookSet "/ring/idle") null) {})) (cs @config.controlSize))
@@ -319,7 +366,7 @@ orbital RasmFlowOrbital {
                       (array/map (array/filter @vis (fn nd (and (and (= @entity.popped "") (array/includes @inview @nd.id)) (!= (default (object/get @entity.marks @nd.id null) "idle") "idle")))) (fn nd (let ((m (default (object/get @entity.marks @nd.id null) "idle"))) { id: (str/concat @config.id ":m:" @nd.id), key: (let ((kk (as { k: (if (= @m "running") @config.markLabels.running (if (= @m "waiting") @config.markLabels.waiting (if (= @m "done") @config.markLabels.done @config.markLabels.failed))) } RasmKey))) @kk.k), x: (+ @r.x (+ @px (* @z (+ (* @nd.col @cw) (/ (+ (* (default @nd.colSpan 1) @nw) (* (- (default @nd.colSpan 1) 1) @config.colGap)) 2))))), y: (+ @r.y (+ @py (* @z (+ (* @nd.row @rh) (+ (+ (* (default @nd.rowSpan 1) @nh) (* (- (default @nd.rowSpan 1) 1) @config.rowGap)) 14))))), z: (+ @config.z 6), align: "center", baseline: "middle", color: @mk.textColor, font: (str/concat @config.noteWeight " " (math/round (* @config.noteSize @z)) "px " @config.labelFamily), maxWidth: (* @z (+ (* (default @nd.colSpan 1) @nw) (* (- (default @nd.colSpan 1) 1) @config.colGap))) })))
                       (array/map @ctl (fn c { id: (str/concat @c.id ":label"), key: (let ((kk (as { k: @c.key } RasmKey))) @kk.k), x: (+ @r.x (+ 12 (+ (* @c.i (+ @cs 6)) (/ @cs 2)))), y: (+ @r.y (- @r.h (+ 12 (/ @cs 2)))), z: (+ @config.z 9), align: "center", baseline: "middle", color: (if (= @c.icon "") @ci.textColor "rgba(0,0,0,0)"), font: @ci.font, maxWidth: @cs }))),
                     nodes: [{ type: draw-group, id: (str/concat @config.id "-clip"), position: { x: @r.x, y: @r.y, z: @config.z }, clip: (if @config.clip (str/concat "M0 0H" @r.w "V" @r.h "H0Z") null), items: (array/concat
-                      [{ type: draw-shape, id: (str/concat @config.id ":bg"), shape: rect, anchor: "top-left", position: { x: 0, y: 0, z: @config.z }, width: @r.w, height: @r.h, fill: @gd.fill, stroke: @gd.stroke, strokeWidth: @gd.strokeWidth, material: @gd.material, hit: (or @config.pan @config.wheelZoom @config.pinchZoom), drag: @config.pan, wheel: @config.wheelZoom, zoomWheel: @config.pinchZoom }]
+                      [{ type: draw-shape, id: (str/concat @config.id ":bg"), shape: rect, anchor: "top-left", position: { x: 0, y: 0, z: @config.z }, width: @r.w, height: @r.h, fill: @gd.fill, stroke: @gd.stroke, strokeWidth: @gd.strokeWidth, material: @gd.material, hit: (or @config.pan (= @config.wheelZoom "always") @config.pinchZoom), drag: @config.pan, wheel: (= @config.wheelZoom "always"), zoomWheel: @config.pinchZoom }]
                       [{ type: draw-group, id: (str/concat @config.id "-world"), position: { x: @px, y: @py, z: (+ @config.z 1) }, scale: @z, items: (array/concat
                         (array/map @frames (fn f { type: draw-shape, id: (str/concat @config.id ":f:" @f.id), shape: rect, anchor: "top-left", position: { x: (- (* @f.col @cw) @fp), y: (- (* @f.row @rh) (+ @fp 44)), z: (+ @config.z 1) }, width: (+ (+ (* @f.colSpan @nw) (* (- @f.colSpan 1) @config.colGap)) (* 2 @fp)), height: (+ (+ (* @f.rowSpan @nh) (* (- @f.rowSpan 1) @config.rowGap)) (+ (* 2 @fp) 44)), fill: @fr.fill, stroke: @fr.stroke, strokeWidth: (default @fr.strokeWidth 1.5), strokeDash: [7, 5], corners: @fr.corners, hit: false, animation: (let ((q (array/find @anims (fn a (= @a.id @f.id)))) (w (array/find @sanims (fn a (= @a.id @f.id))))) (if (= @w null) (if (= @q null) null @q.a) { clock: "scroll", from: @w.from, to: @w.to, keyframes: [{ at: 0, opacity: 0, offsetX: @w.dx, offsetY: @w.dy }, { at: 1, opacity: 1, offsetX: 0, offsetY: 0 }] })) }))
                         (array/map (array/filter @frames (fn f (!= @f.name null))) (fn f { type: draw-text, id: (str/concat @config.id ":fn:" @f.id), text: (default @f.name ""), position: { x: (+ (- (* @f.col @cw) @fp) (if (= @f.icon null) 14 (+ 22 @config.iconSize))), y: (+ (- (* @f.row @rh) (+ @fp 44)) 33), z: (+ @config.z 2) }, anchor: "top-left", align: "left", baseline: "middle", color: @nm.textColor, font: (str/concat "700 " @config.nameSize "px " @config.codeFamily), hit: false, animation: (let ((q (array/find @anims (fn a (= @a.id @f.id)))) (w (array/find @sanims (fn a (= @a.id @f.id))))) (if (= @w null) (if (= @q null) null @q.a) { clock: "scroll", from: @w.from, to: @w.to, keyframes: [{ at: 0, opacity: 0, offsetX: @w.dx, offsetY: @w.dy }, { at: 1, opacity: 1, offsetX: 0, offsetY: 0 }] })) }))
@@ -340,6 +387,203 @@ orbital RasmFlowOrbital {
                       (array/map (array/filter @ctl (fn c (!= @c.icon ""))) (fn c { type: draw-shape, id: (str/concat @c.id ":icon"), shape: path, anchor: "top-left", position: { x: (+ 12 (+ (* @c.i (+ @cs 6)) (/ (- @cs (* 0.75 24)) 2))), y: (+ (- @r.h (+ 12 @cs)) (/ (- @cs (* 0.75 24)) 2)), z: (+ @config.z 9) }, scale: 0.75, d: @c.icon, fill: @ci.textColor, hit: false }))
                       (let ((pp (array/find @config.popovers (fn q (= @q.id @entity.popped)))) (pg (array/find @geo (fn q (= @q.id @entity.popped)))) (pl (default (object/get @entity.looks (str/concat @ls "/popover/idle") null) (default (object/get @entity.looks (str/concat @ls "/node/selected") null) {})))) (if (or (= @pp null) (= @pg null)) [] (let ((w (math/min @config.popoverWidth (- @r.w 24))) (h (math/min @config.popoverHeight (- @r.h 24))) (bx (+ @px (* @z @pg.x))) (by (+ @py (* @z @pg.y))) (bw (* @z @pg.w))) (let ((x (if (<= (+ @bx (+ @bw (+ 12 @w))) (- @r.w 12)) (+ @bx (+ @bw 12)) (if (>= (- @bx (+ 12 @w)) 12) (- @bx (+ 12 @w)) (math/max 12 (math/min (- @r.w (+ 12 @w)) @bx))))) (y (math/max 12 (math/min (- @r.h (+ 12 @h)) @by)))) [{ type: draw-shape, id: (str/concat @config.id ":pop"), shape: rect, anchor: "top-left", position: { x: @x, y: @y, z: (+ @config.z 12) }, width: @w, height: @h, fill: @pl.fill, stroke: @pl.stroke, strokeWidth: (default @pl.strokeWidth 1.5), corners: @pl.corners, shadow: @pl.shadow, hit: false }]))))) }]
                   })))))))
+      FLOW_PAINT -> ready when (and (!= @entity.rect null) (!= @entity.scene null) (not (if (= @entity.shown "config") @config.hidden (= @entity.shown "no"))))
+        (let ((sc (as @entity.scene MapScene)) (r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 })) (ls @config.lookSet) (cs @config.controlSize))
+          (let ((vp @sc.viewport)
+                (gd (default (object/get @entity.looks (str/concat @ls "/ground/idle") null) {}))
+                (rg (default (object/get @entity.looks (str/concat @ls "/map-region/idle") null) {}))
+                (rh (default (object/get @entity.looks (str/concat @ls "/map-region-header/idle") null) {}))
+                (ev (default (object/get @entity.looks (str/concat @ls "/map-chevron/idle") null) {}))
+                (eh (default (object/get @entity.looks (str/concat @ls "/map-edge-highlight/idle") null) {}))
+                (th (default (object/get @entity.looks (str/concat @ls "/map-thread/idle") null) {}))
+                (hd (default (object/get @entity.looks (str/concat @ls "/map-handle/idle") null) {}))
+                (gl (default (object/get @entity.looks (str/concat @ls "/map-glow/idle") null) {}))
+                (ha (default (object/get @entity.looks (str/concat @ls "/map-halo/idle") null) {}))
+                (fo (default (object/get @entity.looks (str/concat @ls "/map-focus/idle") null) {}))
+                (mt (default (object/get @entity.looks (str/concat @ls "/map-mastery-track/idle") null) {}))
+                (mm (default (object/get @entity.looks (str/concat @ls "/map-mastery/idle") null) {}))
+                (rd (default (object/get @entity.looks (str/concat @ls "/map-ready/idle") null) {}))
+                (sg (default (object/get @entity.looks (str/concat @ls "/map-suggest/idle") null) {}))
+                (mr (default (object/get @entity.looks (str/concat @ls "/map-merge/idle") null) {}))
+                (ln (default (object/get @entity.looks (str/concat @ls "/map-lasso/idle") null) {}))
+                (mn (default (object/get @entity.looks (str/concat @ls "/map-menu/idle") null) {}))
+                (mi (default (object/get @entity.looks (str/concat @ls "/map-menu-item/idle") null) {}))
+                (ma (default (object/get @entity.looks (str/concat @ls "/map-menu-item/active") null) {}))
+                (pk (default (object/get @entity.looks (str/concat @ls "/map-peek/idle") null) {}))
+                (pb (default (object/get @entity.looks (str/concat @ls "/map-peek-button/idle") null) {}))
+                (po (default (object/get @entity.looks (str/concat @ls "/map-peek-pip/on") null) {}))
+                (pf (default (object/get @entity.looks (str/concat @ls "/map-peek-pip/off") null) {}))
+                (ci (default (object/get @entity.looks (str/concat @ls "/control/idle") null) {}))
+                (lf (str/concat @config.labelWeight " " @config.labelSize "px " @config.labelFamily))
+                (ctl [{ id: (str/concat @config.id ":mc:in"), key: @config.zoomInLabel, i: 0 }, { id: (str/concat @config.id ":mc:out"), key: @config.zoomOutLabel, i: 1 }, { id: (str/concat @config.id ":mc:fit"), key: @config.fitLabel, i: 2 }])
+                (menuItems (if (= @sc.menu null) [] (let ((m (as @sc.menu MapSceneMenu)) (cnt (math/max 1 (array/len @m.items)))) (array/map (array/range 0 @cnt) (fn i (let ((it (default (array/nth @m.items @i) (as { action: "", labelKey: @m.id, icon: "" } MapMenuEntry))) (ang (- (* 6.2831853 (/ @i @cnt)) 1.5707963))) { action: (default @it.action ""), lk: @it.labelKey, wx: (+ @m.x (* @config.mapMenuRadius (math/cos @ang))), wy: (+ @m.y (* @config.mapMenuRadius (math/sin @ang))) }))))))
+                (byId (default (as (array/reduce @sc.nodes {} (fn acc q (object/set @acc @q.id @q))) MapSceneIndex) {}))
+                (peekNode (if (= @sc.peek null) null (array/find @sc.nodes (fn q (= @q.id @sc.peek.id)))))
+                (peekDetail (if (= @sc.peek null) [] (let ((pp (as @sc.peek MapScenePeek))) @pp.detail)))
+                (peekH (+ @config.mapPeekH (* @config.mapPeekLineH (array/len @peekDetail))))
+                (dragNode (array/find @sc.nodes (fn q @q.dragging)))
+                (dropNode (array/find @sc.nodes (fn q @q.dropTarget)))
+                (threadNode (if (= @sc.thread null) null (array/find @sc.nodes (fn q (= @q.id @sc.thread.from)))))
+                (pq (default @sc.playing []))
+                (mp (default (object/get @entity.looks (str/concat @ls "/map-pulse/idle") null) {}))
+                (mf2 (default (object/get @entity.looks (str/concat @ls "/map-flash/idle") null) {}))
+                (ma2 (default (object/get @entity.looks (str/concat @ls "/map-ai/idle") null) {})))
+            (emit RASM_PAINT {
+              id: @config.id,
+              z: @config.z,
+              texts: (array/concat
+                (if @config.controls (array/map @ctl (fn c { id: (str/concat @c.id ":label"), key: (let ((kk (as { k: @c.key } RasmKey))) @kk.k), x: (+ @r.x (+ 12 (+ (* @c.i (+ @cs 6)) (/ @cs 2)))), y: (+ @r.y (- @r.h (+ 12 (/ @cs 2)))), z: (+ @config.z 9), align: "center", baseline: "middle", color: @ci.textColor, font: @ci.font, maxWidth: @cs })) [])
+                (array/map @menuItems (fn mi2 { id: (str/concat @config.id ":menu:" @mi2.action ":label"), key: (let ((kk (as { k: @mi2.lk } RasmKey))) @kk.k), x: (+ @r.x (* (- @mi2.wx @vp.x) @vp.zoom)), y: (+ @r.y (* (- (+ @mi2.wy @config.mapMenuItemR) @vp.y) @vp.zoom)), z: (+ @config.z 13), align: "center", baseline: "top", color: @mi.textColor, font: @mi.font, maxWidth: (* 4 (* @config.mapMenuItemR @vp.zoom)) }))
+                (if (= @peekNode null) [] (array/map (array/range (array/len @peekDetail)) (fn i (let ((dl (array/nth @peekDetail @i))) (let ((kk (as { k: @dl.key } RasmKey))) { id: (str/concat @config.id ":peek:" @peekNode.id ":detaillabel:" @dl.key), key: @kk.k, params: { value: @dl.text }, x: (+ @r.x (* (- (+ @peekNode.x (+ @peekNode.r 14) 12) @vp.x) @vp.zoom)), y: (+ @r.y (* (- (+ (- @peekNode.y (/ @config.mapPeekH 2)) 54 (* @i @config.mapPeekLineH)) @vp.y) @vp.zoom)), z: (+ @config.z 13), align: "left", baseline: "top", color: @pk.textColor, font: (default @pk.font @lf), maxWidth: (* (- @config.mapPeekW 24) @vp.zoom) })))))
+                (if (= @peekNode null) [] [{ id: (str/concat @config.id ":peek:" @peekNode.id ":open"), key: (let ((kk (as { k: @config.openLessonLabel } RasmKey))) @kk.k), x: (+ @r.x (* (- (+ @peekNode.x (+ @peekNode.r 14) 12 (/ @config.mapPeekBtnW 2)) @vp.x) @vp.zoom)), y: (+ @r.y (* (- (- (+ (- @peekNode.y (/ @config.mapPeekH 2)) @peekH) (+ 18 (/ @config.mapPeekBtnH 2))) @vp.y) @vp.zoom)), z: (+ @config.z 13), align: "center", baseline: "middle", color: @pb.textColor, font: @pb.font, maxWidth: (* @config.mapPeekBtnW @vp.zoom) }]))
+              nodes: [{ type: draw-group, id: (str/concat @config.id "-clip"), position: { x: @r.x, y: @r.y, z: @config.z }, clip: (if @config.clip (str/concat "M0 0H" @r.w "V" @r.h "H0Z") null), items: (array/concat
+                [{ type: draw-shape, id: (str/concat @config.id ":ground"), shape: rect, anchor: "top-left", position: { x: 0, y: 0, z: @config.z }, width: @r.w, height: @r.h, fill: @gd.fill, stroke: @gd.stroke, strokeWidth: @gd.strokeWidth, material: @gd.material, hit: true, drag: true, wheel: (= @config.wheelZoom "always"), zoomWheel: @config.pinchZoom }]
+                [{ type: draw-group, id: (str/concat @config.id "-scene"), position: { x: (- 0 (* @vp.x @vp.zoom)), y: (- 0 (* @vp.y @vp.zoom)), z: (+ @config.z 1) }, scale: @vp.zoom, items: (array/concat
+                  (array/map @sc.regions (fn g0 (let ((rn (object/get @byId @g0.group null))) (let ((px (if (= @rn null) (+ @g0.x (/ @g0.w 2)) @rn.x)) (py (if (= @rn null) (+ @g0.y (/ @g0.h 2)) @rn.y))) (let ((g (object/merge @g0 { x: (- @g0.x @px), y: (- @g0.y @py) })) (cl (default @g0.closing false)) (oc (array/find @pq (fn m (and (= @m.kind (if (default @g0.closing false) "close" "open")) (array/includes @m.ids @g0.group)))))) { type: draw-group, id: (str/concat @config.id ":rg:" @g0.group), position: { x: @px, y: @py, z: 0 }, animation: (if (= @oc null) null (if @cl { durationMs: @config.mapCloseMs, startMs: @oc.at, loop: false, easing: "ease-in", keyframes: [{ at: 0, scale: 1, opacity: 1 }, { at: 1, scale: @config.mapOpenFrom, opacity: 0 }] } { durationMs: @config.mapOpenMs, startMs: @oc.at, loop: false, easing: "ease-out", keyframes: [{ at: 0, scale: @config.mapOpenFrom, opacity: 0 }, { at: 1, scale: 1, opacity: 1 }] })), items: [
+                    { type: draw-shape, id: (str/concat @config.id ":regionbox:" @g.group), shape: rect, anchor: "top-left", position: { x: @g.x, y: @g.y, z: (+ @config.z 1) }, width: @g.w, height: @g.h, fill: @rg.fill, stroke: @rg.stroke, strokeWidth: (default @rg.strokeWidth 1.5), corners: @rg.corners, shadow: @rg.shadow, hit: false },
+                    { type: draw-shape, id: (str/concat @config.id ":regionhead:" @g.group), shape: rect, anchor: "top-left", position: { x: @g.x, y: @g.y, z: (+ @config.z 2) }, width: @g.w, height: @config.mapHeaderH, fill: @rh.fill, corners: @rh.corners, hit: false },
+                    { type: draw-shape, id: (str/concat @config.id ":region:" @g.group), shape: rect, anchor: "top-left", position: { x: @g.x, y: @g.y, z: (+ @config.z 3) }, width: @g.w, height: @config.mapHeaderH, fill: "rgba(0,0,0,0)", hit: (not @cl), semantic: { role: "button", label: @g.label, disabled: false, order: @config.order, focused: false } },
+                    { type: draw-text, id: (str/concat @config.id ":regiontext:" @g.group), text: @g.label, position: { x: (+ @g.x 12), y: (+ @g.y (/ @config.mapHeaderH 2)), z: (+ @config.z 5) }, anchor: "top-left", align: "left", baseline: "middle", color: @rg.textColor, font: (default @rg.font @lf), hit: false },
+                    { type: draw-text, id: (str/concat @config.id ":regioncount:" @g.group), text: (str/concat (array/len (array/filter @sc.nodes (fn q (= @q.group @g.group))))), position: { x: (- (+ @g.x @g.w) 38), y: (+ @g.y (/ @config.mapHeaderH 2)), z: (+ @config.z 5) }, anchor: "top-left", align: "right", baseline: "middle", color: @rg.textColor, font: (default @rg.font @lf), hit: false },
+                    { type: draw-shape, id: (str/concat @config.id ":regionchevron:" @g.group), shape: path, anchor: "top-left", position: { x: 0, y: 0, z: (+ @config.z 5) }, d: (str/concat "M" (- (+ @g.x @g.w) 27) " " (- (+ @g.y (/ @config.mapHeaderH 2)) 3) "L" (- (+ @g.x @g.w) 22) " " (+ @g.y (/ @config.mapHeaderH 2) 3) "L" (- (+ @g.x @g.w) 17) " " (- (+ @g.y (/ @config.mapHeaderH 2)) 3)), stroke: @ev.stroke, strokeWidth: (default @ev.strokeWidth 2), hit: false }] })))))
+                  (array/flatten (array/map @sc.edges (fn e (let ((a (object/get @byId @e.from null)) (b (object/get @byId @e.to null))) (if (or (= @a null) (= @b null)) []
+                    (let ((dx (- @b.x @a.x)) (dy (- @b.y @a.y)) (dist (math/max 1 (math/hypot (- @b.x @a.x) (- @b.y @a.y)))))
+                      (let ((ux (/ @dx @dist)) (uy (/ @dy @dist)))
+                        (let ((nx (- 0 @uy)) (ny @ux) (sx (+ @a.x (* @ux @a.r))) (sy (+ @a.y (* @uy @a.r))) (tx (- @b.x (* @ux @b.r))) (ty (- @b.y (* @uy @b.r))) (pl (default @e.points [])))
+                          (let ((bend (* @config.mapCurve @dist)) (routed (>= (array/len @pl) 2)))
+                            (let ((cx (+ (/ (+ @sx @tx) 2) (* @nx @bend))) (cy (+ (/ (+ @sy @ty) 2) (* @ny @bend))))
+                              (let ((d (if @routed (if (= (array/len @pl) 3) (let ((q0 (array/nth @pl 0)) (q1 (array/nth @pl 1)) (q2 (array/nth @pl 2))) (str/concat "M" @q0.x " " @q0.y "Q" @q1.x " " @q1.y " " @q2.x " " @q2.y)) (array/reduce @pl "" (fn acc p (str/concat @acc (if (= @acc "") "M" "L") @p.x " " @p.y)))) (str/concat "M" @sx " " @sy "Q" @cx " " @cy " " @tx " " @ty)))
+                                    (lx (if @routed (let ((p (array/nth @pl (- (array/len @pl) 1)))) @p.x) @tx))
+                                    (ly (if @routed (let ((p (array/nth @pl (- (array/len @pl) 1)))) @p.y) @ty))
+                                    (px (if @routed (let ((p (array/nth @pl (- (array/len @pl) 2)))) @p.x) @cx))
+                                    (py (if @routed (let ((p (array/nth @pl (- (array/len @pl) 2)))) @p.y) @cy))
+                                    (ek (default (object/get @entity.looks (str/concat @ls "/map-edge-" @e.kind "/idle") null) {}))
+                                    (op (if (or @a.dim @b.dim) 0.35 1))
+                                    (lc (array/find @pq (fn m (and (= @m.kind "link") (= (array/len @m.ids) 2) (= (array/nth @m.ids 0) @e.from) (= (array/nth @m.ids 1) @e.to)))))
+                                    (q0 (if (= (array/len @pl) 3) (array/nth @pl 0) { x: @sx, y: @sy }))
+                                    (q1 (if (= (array/len @pl) 3) (array/nth @pl 1) { x: @cx, y: @cy }))
+                                    (q2 (if (= (array/len @pl) 3) (array/nth @pl 2) { x: @tx, y: @ty }))
+                                    (ln (* 1.04 (/ (+ (* 2 (math/hypot (- @q2.x @q0.x) (- @q2.y @q0.y))) (math/hypot (- @q1.x @q0.x) (- @q1.y @q0.y)) (math/hypot (- @q2.x @q1.x) (- @q2.y @q1.y))) 3))))
+                                (let ((el (if @e.highlighted @eh @ek)) (vx (/ (- @lx @px) (math/max 0.001 (math/hypot (- @lx @px) (- @ly @py))))) (vy (/ (- @ly @py) (math/max 0.001 (math/hypot (- @lx @px) (- @ly @py))))))
+                                  (let ((bx (- @lx (* @vx @config.mapArrow))) (by (- @ly (* @vy @config.mapArrow))) (hw (* 0.45 @config.mapArrow)))
+                                    (array/concat
+                                      [{ type: draw-shape, id: (str/concat @config.id ":edgeline:" @e.id), shape: path, anchor: "top-left", position: { x: 0, y: 0, z: (+ @config.z 3) }, d: @d, stroke: @el.stroke, strokeWidth: (default @el.strokeWidth 2), strokeDash: (if (= @e.kind "proposed") [6, 6] []), opacity: @op, animation: (if (or (= @lc null) (= @e.kind "proposed")) null { durationMs: @config.mapLinkMs, startMs: @lc.at, loop: false, easing: "ease-out", keyframes: [{ at: 0, strokeDash: [0, @ln] }, { at: 1, strokeDash: [@ln, 0] }] }), hit: false }]
+                                      (if (= @e.kind "prerequisite") [{ type: draw-shape, id: (str/concat @config.id ":arrow:" @e.id), shape: path, anchor: "top-left", position: { x: 0, y: 0, z: (+ @config.z 3) }, d: (str/concat "M" @lx " " @ly "L" (+ @bx (* (- 0 @vy) @hw)) " " (+ @by (* @vx @hw)) "L" (- @bx (* (- 0 @vy) @hw)) " " (- @by (* @vx @hw)) "Z"), fill: @el.stroke, stroke: @el.stroke, strokeWidth: 1, opacity: @op, animation: (if (= @lc null) null { durationMs: @config.mapLinkMs, startMs: @lc.at, loop: false, easing: "ease-out", keyframes: [{ at: 0, opacity: 0 }, { at: 0.8, opacity: 0 }, { at: 1, opacity: @op }] }), hit: false }] [])))))))))))))))
+                  (array/flatten (array/map (array/filter @pq (fn m (and (= @m.kind "unlink") (= (array/len @m.ids) 2)))) (fn m
+                    (let ((a (object/get @byId (default (array/nth @m.ids 0) "") null)) (b (object/get @byId (default (array/nth @m.ids 1) "") null)))
+                      (if (or (= @a null) (= @b null)) []
+                        (let ((dist (math/max 1 (math/hypot (- @b.x @a.x) (- @b.y @a.y)))) (ek (default (object/get @entity.looks (str/concat @ls "/map-edge-prerequisite/idle") null) {})))
+                          (let ((ux (/ (- @b.x @a.x) @dist)) (uy (/ (- @b.y @a.y) @dist)))
+                            (let ((sx (+ @a.x (* @ux @a.r))) (sy (+ @a.y (* @uy @a.r))) (tx (- @b.x (* @ux @b.r))) (ty (- @b.y (* @uy @b.r))))
+                              (let ((cx (+ (/ (+ @sx @tx) 2) (* (- 0 @uy) (* @config.mapCurve @dist)))) (cy (+ (/ (+ @sy @ty) 2) (* @ux (* @config.mapCurve @dist)))))
+                                (let ((ln (* 1.04 (/ (+ (* 2 (math/hypot (- @tx @sx) (- @ty @sy))) (math/hypot (- @cx @sx) (- @cy @sy)) (math/hypot (- @tx @cx) (- @ty @cy))) 3))))
+                                  [{ type: draw-shape, id: (str/concat @config.id ":unlink:" @a.id ":" @b.id), shape: path, anchor: "top-left", position: { x: 0, y: 0, z: (+ @config.z 3) }, d: (str/concat "M" @sx " " @sy "Q" @cx " " @cy " " @tx " " @ty), stroke: @ek.stroke, strokeWidth: (default @ek.strokeWidth 2), strokeDash: [0, @ln], opacity: 0, animation: { durationMs: @config.mapUnlinkMs, startMs: @m.at, loop: false, easing: "ease-in", keyframes: [{ at: 0, strokeDash: [@ln, 0], opacity: 1 }, { at: 1, strokeDash: [0, @ln], opacity: 0 }] }, hit: false }]))))))))))
+                  (if (or (= @dragNode null) (= @dropNode null)) [] [{ type: draw-shape, id: (str/concat @config.id ":mergehalo"), shape: ellipse, anchor: "center", position: { x: (/ (+ @dragNode.x @dropNode.x) 2), y: (/ (+ @dragNode.y @dropNode.y) 2), z: (+ @config.z 4) }, radiusX: (+ (/ (math/hypot (- @dragNode.x @dropNode.x) (- @dragNode.y @dropNode.y)) 2) (+ (math/max @dragNode.r @dropNode.r) @config.mapRingGap 6)), radiusY: (+ (/ (math/hypot (- @dragNode.x @dropNode.x) (- @dragNode.y @dropNode.y)) 2) (+ (math/max @dragNode.r @dropNode.r) @config.mapRingGap 6)), fill: @mr.fill, stroke: @mr.stroke, strokeWidth: (default @mr.strokeWidth 2), hit: false }])
+                  (array/flatten (array/map @sc.nodes (fn n0
+                    (let ((n (object/merge @n0 { x: 0, y: 0 })) (lk (default (object/get @entity.looks (str/concat @ls (if (= @n.kind "group") "/map-path/" "/map-concept/") (if @n.dragging "dragging" (if @n.dropTarget "drop" (if @n.selected "selected" (if @n.hovered "hovered" "idle"))))) null) {}))
+                          (op (if @n.dim 0.35 1))
+                          (mb (array/find @n.badges (fn q (= @q.kind @config.badgeMastery))))
+                          (rb (array/find @n.badges (fn q (= @q.kind @config.badgeReady))))
+                          (sb (array/find @n.badges (fn q (= @q.kind @config.badgeSuggest))))
+                          (rr (+ @n.r @config.mapRingGap)))
+                      (let ((mf (if (= @mb null) 0 (math/clamp @mb.value 0 1))))
+                        (let ((pieces (array/concat
+                          (if (or @n.dropTarget @n.linkTarget) [{ type: draw-shape, id: (str/concat @config.id ":glow:" @n.id), shape: ellipse, anchor: "center", position: { x: @n.x, y: @n.y, z: (+ @config.z 3) }, radiusX: (+ @n.r 12), radiusY: (+ @n.r 12), fill: @gl.fill, stroke: @gl.stroke, strokeWidth: (default @gl.strokeWidth 2), shadow: @gl.shadow, hit: false }] [])
+                          (if @n.selected [{ type: draw-shape, id: (str/concat @config.id ":halo:" @n.id), shape: ellipse, anchor: "center", position: { x: @n.x, y: @n.y, z: (+ @config.z 4) }, radiusX: (+ @n.r 8), radiusY: (+ @n.r 8), fill: @ha.fill, stroke: @ha.stroke, strokeWidth: (default @ha.strokeWidth 2), hit: false }] [])
+                          [{ type: draw-shape, id: (str/concat @config.id ":node:" @n.id), shape: ellipse, anchor: "center", position: { x: @n.x, y: @n.y, z: (+ @config.z 5) }, radiusX: @n.r, radiusY: @n.r, fill: @lk.fill, stroke: @lk.stroke, strokeWidth: (default @lk.strokeWidth 1), shadow: @lk.shadow, opacity: @op, spring: @lk.spring, hit: (not @n.leaving), drag: (not @n.leaving), zoomWheel: @config.pinchZoom, semantic: (if @n.leaving null { role: "button", label: @n.label, disabled: false, order: (+ @config.order 100), focused: @n.focused }) }]
+                          (if @n.focused [{ type: draw-shape, id: (str/concat @config.id ":focus:" @n.id), shape: ellipse, anchor: "center", position: { x: @n.x, y: @n.y, z: (+ @config.z 6) }, radiusX: (+ @rr 3), radiusY: (+ @rr 3), stroke: (default @fo.stroke @config.focusStroke), strokeWidth: (default @fo.strokeWidth 3), hit: false }] [])
+                          (if (= @mb null) [] [{ type: draw-shape, id: (str/concat @config.id ":mtrack:" @n.id), shape: ellipse, anchor: "center", position: { x: @n.x, y: @n.y, z: (+ @config.z 6) }, radiusX: @rr, radiusY: @rr, stroke: @mt.stroke, strokeWidth: (default @mt.strokeWidth 3), opacity: @op, hit: false }])
+                          (if (<= @mf 0) [] [{ type: draw-shape, id: (str/concat @config.id ":mastery:" @n.id), shape: path, anchor: "top-left", position: { x: 0, y: 0, z: (+ @config.z 7) }, d: (str/concat "M" @n.x " " (- @n.y @rr) "A" @rr " " @rr " 0 " (if (> @mf 0.5) 1 0) " 1 " (+ @n.x (* @rr (math/sin (* 6.2831853 (math/min @mf 0.9999))))) " " (- @n.y (* @rr (math/cos (* 6.2831853 (math/min @mf 0.9999)))))), stroke: @mm.stroke, strokeWidth: (default @mm.strokeWidth 3), opacity: @op, hit: false }])
+                          (if (= @rb null) [] [{ type: draw-shape, id: (str/concat @config.id ":ready:" @n.id), shape: ellipse, anchor: "center", position: { x: (+ @n.x (* @n.r 0.72)), y: (- @n.y (* @n.r 0.72)), z: (+ @config.z 8) }, radiusX: @config.mapDotR, radiusY: @config.mapDotR, fill: @rd.fill, stroke: @rd.stroke, strokeWidth: (default @rd.strokeWidth 1), opacity: @op, hit: false }])
+                          (if (= @sb null) [] [{ type: draw-shape, id: (str/concat @config.id ":suggest:" @n.id), shape: path, anchor: "top-left", position: { x: 0, y: 0, z: (+ @config.z 8) }, d: (str/concat "M" (- @n.x (* @n.r 0.72)) " " (- (- @n.y (* @n.r 0.72)) @config.mapDotR) "L" (+ (- @n.x (* @n.r 0.72)) @config.mapDotR) " " (- @n.y (* @n.r 0.72)) "L" (- @n.x (* @n.r 0.72)) " " (+ (- @n.y (* @n.r 0.72)) @config.mapDotR) "L" (- (- @n.x (* @n.r 0.72)) @config.mapDotR) " " (- @n.y (* @n.r 0.72)) "Z"), fill: @sg.fill, stroke: @sg.stroke, strokeWidth: (default @sg.strokeWidth 1), opacity: @op, hit: false }])
+                          (if (and @config.mapHandles (or @n.selected @n.hovered) (not @n.dragging) (not @n.leaving)) [{ type: draw-shape, id: (str/concat @config.id ":handle:" @n.id), shape: ellipse, anchor: "center", position: { x: (+ @n.x @rr @config.mapHandleR), y: @n.y, z: (+ @config.z 8) }, radiusX: @config.mapHandleR, radiusY: @config.mapHandleR, fill: @hd.fill, stroke: @hd.stroke, strokeWidth: (default @hd.strokeWidth 2), hit: true, drag: true }] [])
+                          [{ type: draw-text, id: (str/concat @config.id ":nt:" @n.id), text: @n.label, position: { x: @n.x, y: (+ @n.y (+ @rr 8)), z: (+ @config.z 7) }, anchor: "top-left", align: "center", baseline: "top", color: @lk.textColor, font: (default @lk.font @lf), opacity: @op, hit: false }])))
+                        (let ((fr (default @n0.from null))
+                              (arr (array/find @pq (fn m (and (= @m.kind "arrive") (array/includes @m.ids @n0.id)))))
+                              (mrg (array/find @pq (fn m (and (= @m.kind "merge") (= (default @m.into "") @n0.id)))))
+                              (aic (array/find @pq (fn m (and (= (default @m.by "") @config.mapAiSource) (array/includes @m.ids @n0.id)))))
+                              (tg (if (= (default @n0.into "") "") null (object/get @byId (default @n0.into "") null)))
+                              (flyMs (if (= (default @n0.into "") "") @config.mapLeaveMs @config.mapMergeMs))
+                              (r0 (+ @n.r @config.mapRingGap)))
+                          (let ((hl (if (= @arr null) @mrg @arr))
+                                (dl (if (= @arr null) @config.mapMergeMs 0)))
+                            (let ((dd (+ @dl @config.mapPulseMs)))
+                              (let ((fk (math/max 0.001 (default (/ @dl @dd) 0))))
+                                [{ type: draw-group, id: (str/concat @config.id ":ng:" @n0.id), position: { x: @n0.x, y: @n0.y, z: 0 },
+                                   spring: (if (or (!= @fr null) @n0.leaving) null @lk.spring),
+                                   animation: (if @n0.leaving
+                                     (if (= @tg null) null { durationMs: @flyMs, startMs: @n0.at, loop: false, easing: "ease-in", keyframes: [{ at: 0, offsetX: 0, offsetY: 0 }, { at: 1, offsetX: (- @tg.x @n0.x), offsetY: (- @tg.y @n0.y) }] })
+                                     (if (= @fr null) null { durationMs: @config.mapGlideMs, startMs: @n0.at, loop: false, easing: "ease-out", keyframes: [{ at: 0, offsetX: (- @fr.x @n0.x), offsetY: (- @fr.y @n0.y) }, { at: 1, offsetX: 0, offsetY: 0 }] })),
+                                   items: (array/concat
+                                     (if (= @hl null) [] (array/concat
+                                       [{ type: draw-shape, id: (str/concat @config.id ":flash:" @n0.id), shape: ellipse, anchor: "center", position: { x: 0, y: 0, z: (+ @config.z 4) }, radiusX: (+ @r0 4), radiusY: (+ @r0 4), fill: @mf2.fill, opacity: 0, animation: { durationMs: @dd, startMs: @hl.at, loop: false, easing: "ease-out", keyframes: [{ at: 0, opacity: 0 }, { at: @fk, opacity: 0 }, { at: (+ @fk (* 0.3 (- 1 @fk))), opacity: 1 }, { at: 1, opacity: 0 }] }, hit: false }]
+                                       [{ type: draw-shape, id: (str/concat @config.id ":pulse:" @n0.id), shape: ellipse, anchor: "center", position: { x: 0, y: 0, z: (+ @config.z 4) }, radiusX: @r0, radiusY: @r0, stroke: @mp.stroke, strokeWidth: 0.5, opacity: 0, animation: { durationMs: @dd, startMs: @hl.at, loop: false, easing: "ease-out", keyframes: [{ at: 0, radiusX: @r0, radiusY: @r0, strokeWidth: 3, opacity: 0 }, { at: @fk, radiusX: @r0, radiusY: @r0, strokeWidth: 3, opacity: 0.9 }, { at: 1, radiusX: (+ @r0 @config.mapPulseReach), radiusY: (+ @r0 @config.mapPulseReach), strokeWidth: 0.5, opacity: 0 }] }, hit: false }]))
+                                     (if (or (= @aic null) @n0.leaving) [] (array/concat
+                                       [{ type: draw-shape, id: (str/concat @config.id ":ai:" @n0.id), shape: ellipse, anchor: "center", position: { x: 0, y: 0, z: (+ @config.z 4) }, radiusX: @r0, radiusY: @r0, stroke: @ma2.stroke, strokeWidth: (default @ma2.strokeWidth 3), opacity: 0, animation: { durationMs: @config.mapAiMs, startMs: @aic.at, loop: false, easing: "ease-out", keyframes: [{ at: 0, radiusX: @r0, radiusY: @r0, opacity: 0.95 }, { at: 0.45, radiusX: (+ @r0 @config.mapPulseReach), radiusY: (+ @r0 @config.mapPulseReach), opacity: 0 }, { at: 0.5, radiusX: @r0, radiusY: @r0, opacity: 0.95 }, { at: 0.95, radiusX: (+ @r0 @config.mapPulseReach), radiusY: (+ @r0 @config.mapPulseReach), opacity: 0 }, { at: 1, radiusX: @r0, radiusY: @r0, opacity: 0 }] }, hit: false }]
+                                       [{ type: draw-shape, id: (str/concat @config.id ":aidot:" @n0.id), shape: ellipse, anchor: "center", position: { x: (- 0 (* @n.r 0.72)), y: (* @n.r 0.72), z: (+ @config.z 8) }, radiusX: @config.mapDotR, radiusY: @config.mapDotR, fill: @ma2.fill, stroke: @ma2.stroke, strokeWidth: 1.5, opacity: 0, animation: { durationMs: @config.mapAiMs, startMs: @aic.at, loop: false, easing: "linear", keyframes: [{ at: 0, opacity: 0 }, { at: 0.1, opacity: 1 }, { at: 0.8, opacity: 1 }, { at: 1, opacity: 0 }] }, hit: false }]))
+                                     [{ type: draw-group, id: (str/concat @config.id ":nf:" @n0.id), position: { x: 0, y: 0, z: 0 },
+                                        animation: (if @n0.leaving
+                                          { durationMs: @flyMs, startMs: @n0.at, loop: false, easing: "ease-in", keyframes: [{ at: 0, scale: 1, opacity: 1 }, { at: 1, scale: @config.mapLeaveScale, opacity: 0 }] }
+                                          (if (!= @mrg null)
+                                            { durationMs: (+ @config.mapMergeMs @config.mapSquishMs), startMs: @mrg.at, loop: false, easing: "ease-in-out", keyframes: [{ at: 0, scale: 1 }, { at: (/ @config.mapMergeMs (+ @config.mapMergeMs @config.mapSquishMs)), scale: 1 }, { at: (/ (+ @config.mapMergeMs (* 0.4 @config.mapSquishMs)) (+ @config.mapMergeMs @config.mapSquishMs)), scale: @config.mapSquishScale }, { at: 1, scale: 1 }] }
+                                            (if (!= @arr null)
+                                              { durationMs: @config.mapArriveMs, startMs: @arr.at, loop: false, easing: "ease-out", keyframes: [{ at: 0, scale: 0, opacity: 0 }, { at: 0.6, scale: @config.mapArriveOvershoot, opacity: 1 }, { at: 1, scale: 1, opacity: 1 }] }
+                                              null))),
+                                        items: @pieces }]) }]))))))))))
+                  (if (= @threadNode null) [] (let ((tt (as @sc.thread MapThread))) (let ((tdx (- @tt.x @threadNode.x)) (tdy (- @tt.y @threadNode.y)))
+                    (let ((tdist (math/max 1 (math/hypot @tdx @tdy))))
+                      (let ((tux (/ @tdx @tdist)) (tuy (/ @tdy @tdist)))
+                        (let ((tsx (+ @threadNode.x (* @tux @threadNode.r))) (tsy (+ @threadNode.y (* @tuy @threadNode.r))))
+                          (array/concat [{ type: draw-shape, id: (str/concat @config.id ":thread"), shape: path, anchor: "top-left", position: { x: 0, y: 0, z: (+ @config.z 9) }, d: (str/concat "M" @tsx " " @tsy "Q" (+ (/ (+ @tsx @tt.x) 2) (* (- 0 @tuy) (* @config.mapCurve @tdist))) " " (+ (/ (+ @tsy @tt.y) 2) (* @tux (* @config.mapCurve @tdist))) " " @tt.x " " @tt.y), stroke: @th.stroke, strokeWidth: (default @th.strokeWidth 3), hit: false }] [{ type: draw-shape, id: (str/concat @config.id ":threadend"), shape: ellipse, anchor: "center", position: { x: @tt.x, y: @tt.y, z: (+ @config.z 9) }, radiusX: @config.mapHandleR, radiusY: @config.mapHandleR, fill: @th.fill, stroke: @th.stroke, strokeWidth: (default @th.strokeWidth 3), hit: false }])))))))
+                  (if (= @sc.lasso null) [] (let ((la (as @sc.lasso MapSceneLasso))) [{ type: draw-shape, id: (str/concat @config.id ":lasso"), shape: rect, anchor: "top-left", position: { x: (math/min @la.x0 @la.x1), y: (math/min @la.y0 @la.y1), z: (+ @config.z 9) }, width: (math/abs (- @la.x1 @la.x0)), height: (math/abs (- @la.y1 @la.y0)), fill: @ln.fill, stroke: @ln.stroke, strokeWidth: (default @ln.strokeWidth 1.5), corners: @ln.corners, hit: false }]))
+                  (if (= @sc.menu null) [] (let ((m (as @sc.menu MapSceneMenu))) (array/concat
+                    [{ type: draw-shape, id: (str/concat @config.id ":menubackdrop"), shape: ellipse, anchor: "center", position: { x: @m.x, y: @m.y, z: (+ @config.z 10) }, radiusX: (+ @config.mapMenuRadius (+ @config.mapMenuItemR 8)), radiusY: (+ @config.mapMenuRadius (+ @config.mapMenuItemR 8)), fill: @mn.fill, stroke: @mn.stroke, strokeWidth: (default @mn.strokeWidth 1), shadow: @mn.shadow, hit: false }]
+                    (array/map @menuItems (fn mi2 (let ((lk (if (= @mi2.action @m.active) @ma @mi))) { type: draw-shape, id: (str/concat @config.id ":menu:" @mi2.action), shape: ellipse, anchor: "center", position: { x: @mi2.wx, y: @mi2.wy, z: (+ @config.z 11) }, radiusX: @config.mapMenuItemR, radiusY: @config.mapMenuItemR, fill: @lk.fill, stroke: @lk.stroke, strokeWidth: (default @lk.strokeWidth 2), shadow: @lk.shadow, spring: @lk.spring, hit: true, semantic: { role: "button", labelledBy: (str/concat @config.id ":menu:" @mi2.action ":label"), disabled: false, order: (+ @config.order 200), focused: false } }))))))
+                  (if (= @peekNode null) [] (let ((cx0 (+ @peekNode.x (+ @peekNode.r 14))) (cy0 (- @peekNode.y (/ @config.mapPeekH 2))) (pm (array/find @peekNode.badges (fn q (= @q.kind @config.badgeMastery)))))
+                    (array/concat
+                      [{ type: draw-shape, id: (str/concat @config.id ":peek:" @peekNode.id), shape: rect, anchor: "top-left", position: { x: @cx0, y: @cy0, z: (+ @config.z 12) }, width: @config.mapPeekW, height: @peekH, fill: @pk.fill, stroke: @pk.stroke, strokeWidth: (default @pk.strokeWidth 1.5), corners: @pk.corners, shadow: @pk.shadow, hit: true, semantic: { role: "button", label: @peekNode.label, disabled: false, order: (+ @config.order 300), focused: false } }]
+                      [{ type: draw-text, id: (str/concat @config.id ":peek:" @peekNode.id ":title"), text: @peekNode.label, position: { x: (+ @cx0 12), y: (+ @cy0 12), z: (+ @config.z 13) }, anchor: "top-left", align: "left", baseline: "top", color: @pk.textColor, font: (default @pk.font @lf), hit: false }]
+                      [{ type: draw-shape, id: (str/concat @config.id ":peek:" @peekNode.id ":button"), shape: rect, anchor: "top-left", position: { x: (+ @cx0 12), y: (- (+ @cy0 @peekH) (+ 18 @config.mapPeekBtnH)), z: (+ @config.z 13) }, width: @config.mapPeekBtnW, height: @config.mapPeekBtnH, fill: @pb.fill, stroke: @pb.stroke, strokeWidth: (default @pb.strokeWidth 1), corners: @pb.corners, hit: false }]
+                      (array/map (array/range 0 3) (fn i { type: draw-shape, id: (str/concat @config.id ":peek:" @peekNode.id ":pip" @i), shape: ellipse, anchor: "center", position: { x: (+ @cx0 (+ 18 (* @i 18))), y: (+ @cy0 42), z: (+ @config.z 13) }, radiusX: 5, radiusY: 5, fill: (if (and (!= @pm null) (>= (+ @pm.value 0.001) (/ (+ @i 1) 3))) @po.fill @pf.fill), stroke: (if (and (!= @pm null) (>= (+ @pm.value 0.001) (/ (+ @i 1) 3))) @po.stroke @pf.stroke), strokeWidth: 1.5, hit: false })))))) }]
+                (if @config.controls (array/map @ctl (fn c { type: draw-shape, id: @c.id, shape: rect, anchor: "top-left", position: { x: (+ 12 (* @c.i (+ @cs 6))), y: (- @r.h (+ 12 @cs)), z: (+ @config.z 8) }, width: @cs, height: @cs, fill: @ci.fill, stroke: @ci.stroke, strokeWidth: (default @ci.strokeWidth 1), corners: @ci.corners, hit: true, semantic: { role: "button", labelledBy: (str/concat @c.id ":label"), disabled: false, order: (+ @config.order (+ 10000 @c.i)), focused: false } })) [])) }] })))
+      RASM_POINTER -> ready when (and (!= @entity.scene null) (!= ?kind "leave") (not (and @entity.pinching (= ?kind "move"))) (str/startsWith ?id (str/concat @config.id ":")) (array/includes ["ground", "node", "region", "handle", "menu", "peek"] (default (array/nth (str/split (str/slice ?id (+ (str/len @config.id) 1)) ":") 0) "")))
+        (let ((sc (as @entity.scene MapScene)) (r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 })) (rest (str/slice ?id (+ (str/len @config.id) 1))))
+          (let ((kn (default (array/nth (str/split @rest ":") 0) "")))
+            (let ((tid (if (= @kn "ground") "" (str/slice @rest (+ (str/len @kn) 1)))))
+              (emit MAP_POINTER {
+                phase: (if (= ?kind "enter") "move" ?kind),
+                target: (default (as { type: (if (= @kn "node") (if (array/some @sc.nodes (fn n (and (= @n.id @tid) (= @n.kind "group")))) "group" "node") (if (= @kn "region") "group" @kn)), id: @tid } MapTarget) { type: "ground", id: "" }),
+                x: (+ @sc.viewport.x (default (/ (- ?x @r.x) @sc.viewport.zoom) 0)),
+                y: (+ @sc.viewport.y (default (/ (- ?y @r.y) @sc.viewport.zoom) 0)),
+                shift: (default ?shift false),
+                alt: (default ?alt false),
+                ctrl: (default ?ctrl false),
+                meta: (default ?meta false),
+                touch: (default ?touch false) }))))
+      RASM_POINTER -> ready when (and (!= @entity.scene null) (= ?kind "up") (array/includes [(str/concat @config.id ":mc:in"), (str/concat @config.id ":mc:out"), (str/concat @config.id ":mc:fit")] ?id))
+        (emit MAP_KEY { key: (if (= ?id (str/concat @config.id ":mc:in")) "+" (if (= ?id (str/concat @config.id ":mc:out")) "-" "0")), shift: false, alt: false, ctrl: false, meta: false })
+      RASM_KEYPRESS -> ready when (and (!= @entity.scene null) (str/startsWith ?target (str/concat @config.id ":")) (not (str/startsWith ?target (str/concat @config.id ":mc:"))))
+        (emit MAP_KEY { key: ?key, shift: ?shift, alt: ?alt, ctrl: ?ctrl, meta: ?meta })
+      RASM_TOUCHES -> ready when (and (!= @entity.scene null) (= ?kind "down") (>= (array/len ?touches) 2) (str/startsWith ?id (str/concat @config.id ":")))
+        (set @entity.pinching true)
+        (set @entity.pinchDist (let ((a (array/nth ?touches 0)) (b (array/nth ?touches 1))) (math/sqrt (+ (* (- @b.x @a.x) (- @b.x @a.x)) (* (- @b.y @a.y) (- @b.y @a.y))))))
+        (set @entity.pinchX (let ((a (array/nth ?touches 0)) (b (array/nth ?touches 1))) (/ (+ @a.x @b.x) 2)))
+        (set @entity.pinchY (let ((a (array/nth ?touches 0)) (b (array/nth ?touches 1))) (/ (+ @a.y @b.y) 2)))
+      RASM_TOUCHES -> ready when (and (!= @entity.scene null) @entity.pinching (= ?kind "move") (>= (array/len ?touches) 2))
+        (let ((sc (as @entity.scene MapScene)) (r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 })) (a (array/nth ?touches 0)) (b (array/nth ?touches 1)))
+          (let ((dist (math/sqrt (+ (* (- @b.x @a.x) (- @b.x @a.x)) (* (- @b.y @a.y) (- @b.y @a.y))))) (cx (/ (+ @a.x @b.x) 2)) (cy (/ (+ @a.y @b.y) 2)))
+            (do
+              (emit MAP_ZOOM { factor: (default (/ @dist (math/max 1 @entity.pinchDist)) 1), x: (+ @sc.viewport.x (default (/ (- @cx @r.x) @sc.viewport.zoom) 0)), y: (+ @sc.viewport.y (default (/ (- @cy @r.y) @sc.viewport.zoom) 0)) })
+              (emit MAP_PAN { dx: (default (/ (- @entity.pinchX @cx) @sc.viewport.zoom) 0), dy: (default (/ (- @entity.pinchY @cy) @sc.viewport.zoom) 0) })
+              (set @entity.pinchDist @dist)
+              (set @entity.pinchX @cx)
+              (set @entity.pinchY @cy))))
+      RASM_TOUCHES -> ready when (and (!= @entity.scene null) @entity.pinching (= ?kind "up"))
+        (set @entity.pinching false)
+      MAP_SCENE -> ready
+        (set @entity.scene ?scene)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit FLOW_PAINT { n: @entity.paints })
       FLOW_PAINT -> ready when (= @entity.rect null)
     }
 
@@ -366,6 +610,47 @@ orbital RasmFlowOrbital {
       }
         @description "Zoom by a factor about a point of the rect."
         @tier "internal"
+      MAP_POINTER -> external {
+        phase : "down" | "move" | "up" | "cancel" | "hold" | "context" | "double"
+        target : MapTarget!
+        x : number!
+        y : number!
+        shift : boolean
+        alt : boolean
+        ctrl : boolean
+        meta : boolean
+        touch : boolean
+      }
+        @description "A pointer phase in world units with the target under it: the id of what was hit after its prefix, node, region (a group's header), handle, edge, menu or peek, or the ground; modifiers and touch pass through."
+        @tier "primary"
+      MAP_KEY -> external {
+        key : string!
+        shift : boolean
+        alt : boolean
+        ctrl : boolean
+        meta : boolean
+      }
+        @description "A key pressed with a map control focused, or a zoom control pressed (+, - and 0)."
+        @tier "primary"
+      MAP_ZOOM -> external {
+        factor : number!
+        x : number!
+        y : number!
+      }
+        @description "The wheel or a two-finger pinch: zoom by a factor about a world point."
+        @tier "primary"
+      MAP_PAN -> external {
+        dx : number!
+        dy : number!
+      }
+        @description "A two-finger pan, in world units."
+        @tier "primary"
+      MAP_RESIZE -> external {
+        w : number!
+        h : number!
+      }
+        @description "The canvas rect's size, sent with each placement while the map knob is on."
+        @tier "primary"
       FLOW_NODE_PICKED -> external {
         flow : string!
         id : string!
@@ -406,10 +691,16 @@ orbital RasmFlowOrbital {
         @description "Under reduced motion the wires' dashes stand still."
       RASM_PLACE { placed : [RasmPlaced]!  n : number }
         @description "Take the canvas rect; the first placement fits the flow."
-      RASM_POINTER { kind : "down" | "up" | "enter" | "leave" | "move"!  id : string!  x : number!  y : number! }
-        @description "A drag on the ground pans; a release on a node selects it; a release on a control zooms or fits."
+      RASM_POINTER { kind : "down" | "up" | "enter" | "leave" | "move" | "hold" | "context" | "double"!  id : string!  x : number!  y : number!  touch : boolean?  shift : boolean?  alt : boolean?  ctrl : boolean?  meta : boolean? }
+        @description "A drag on the ground pans; a release on a node selects it; a release on a control zooms or fits; a double press on the map is reported as MAP_POINTER phase double."
       RASM_WHEEL { target : string!  x : number!  y : number!  dx : number!  dy : number!  zoom : boolean? }
         @description "The wheel over the ground zooms about the pointer; a pinch or a wheel with Ctrl or Command held (zoom) zooms over the ground and the nodes, in proportion to its travel."
+      RASM_KEYPRESS { target : string!  key : string!  shift : boolean!  alt : boolean!  ctrl : boolean!  meta : boolean! }
+        @description "A key pressed with a control of the map focused becomes MAP_KEY while a scene is drawn."
+      RASM_TOUCHES { kind : "down" | "move" | "up"!  id : string!  touches : [RasmTouch]! }
+        @description "Two fingers on the map zoom it about their centre and pan it with it, as MAP_ZOOM and MAP_PAN."
+      MAP_SCENE -> input { scene : MapScene! }
+        @description "The model's scene: from the first one the canvas draws it (nodes as circles with their label, regions as rounded rectangles, edges as curves through the scene points, with no press target of their own, placed by the scene's viewport) instead of the configured grid. Each peek detail line is one text: its key painted through the catalog with the line's text as {value}, so the app's string carries the label, the colon and the order. The scene's `playing` list (cues still animating, kept for the model's cueMs) is what the view animates from; `motions` is the one-shot copy, which a consumer that only reads it can keep doing."
       RASM_FOCUS { id : string! }
         @description "Keyboard focus on a node or a control shows the focus stroke."
       RASM_ACTIVATE { id : string! }
@@ -463,9 +754,9 @@ orbital RasmFlowOrbital {
         @label "Focus order"
         @description "The focus order the canvas starts at; the nodes follow by row then column, then the controls."
         @tier "presentation"
-      wheelZoom : boolean = true
+      wheelZoom : "always" | "modifier" = "always"
         @label "Zoom with the wheel"
-        @description "On, the wheel over the ground zooms and is kept from the page; off, the wheel scrolls the page and the reader zooms with the controls."
+        @description "always: the wheel over the ground zooms. modifier: a plain wheel is left to the page, which scrolls, and a Ctrl- or Cmd-wheel or a pinch zooms."
         @tier "presentation"
       hidden : boolean = false
         @label "Hidden at first"
@@ -682,9 +973,144 @@ orbital RasmFlowOrbital {
       tokenRadius : number = 7
         @label "Token radius"
         @tier "presentation"
+      map : boolean = false
+        @label "Map"
+        @description "On, the canvas reports its size as MAP_RESIZE with each placement, so a map model can fit and zoom."
+        @tier "domain"
       focusStroke : string = "ring"
         @label "Focus stroke"
         @description "The colour of the stroke a focused node or control wears."
+        @tier "presentation"
+      openLessonLabel : MessageKey = "flow.openLesson"
+        @label "Open lesson label"
+        @description "The message key of the peek card's button."
+        @tier "presentation"
+      badgeMastery : string = "mastery"
+        @label "Mastery badge kind"
+        @description "The kind of the scene badge painted as a ring arc around a node: its value 0 to 3 is how much of the ring is filled."
+        @tier "domain"
+      badgeReady : string = "ready"
+        @label "Ready badge kind"
+        @description "The kind of the scene badge painted as a highlighter dot on a node (next up)."
+        @tier "domain"
+      badgeSuggest : string = "suggest"
+        @label "Suggestion badge kind"
+        @description "The kind of the scene badge painted as a marker on a node (an AI suggestion)."
+        @tier "domain"
+      mapRingGap : number = 5
+        @label "Ring gap"
+        @description "World units between a map node and its mastery ring."
+        @tier "presentation"
+      mapDotR : number = 5
+        @label "Indicator size"
+        @description "The radius of a node's ready dot and the reach of its suggestion marker, in world units."
+        @tier "presentation"
+      mapHandleR : number = 6
+        @label "Handle radius"
+        @tier "presentation"
+      mapHeaderH : number = 28
+        @label "Region header height"
+        @tier "presentation"
+      mapCurve : number = 0.16
+        @label "Edge curve"
+        @description "How far a map thread bows from the straight line, as a fraction of its length."
+        @tier "presentation"
+      mapArrow : number = 11
+        @label "Arrowhead length"
+        @tier "presentation"
+      mapPeekLineH : number = 18
+        @label "Peek detail line height"
+        @description "How much taller the peek card grows for each detail line the scene's peek carries."
+        @tier "presentation"
+      mapMenuRadius : number = 54
+        @label "Menu radius"
+        @tier "presentation"
+      mapMenuItemR : number = 17
+        @label "Menu item radius"
+        @tier "presentation"
+      mapPeekW : number = 184
+        @label "Peek card width"
+        @tier "presentation"
+      mapPeekH : number = 96
+        @label "Peek card height"
+        @tier "presentation"
+      mapPeekBtnW : number = 104
+        @label "Peek button width"
+        @tier "presentation"
+      mapPeekBtnH : number = 26
+        @label "Peek button height"
+        @tier "presentation"
+      mapGlideMs : number = 520
+        @label "Glide duration"
+        @description "How long a moved node takes to glide from where it was; the model's glideMs keeps the cue at least this long."
+        @tier "presentation"
+      mapArriveMs : number = 640
+        @label "Arrive duration"
+        @description "How long a new node takes to pop in (scale from zero with a slight overshoot, and a fade-in)."
+        @tier "presentation"
+      mapArriveOvershoot : number = 1.12
+        @label "Arrive overshoot"
+        @description "The scale a new node reaches before it settles at 1."
+        @tier "presentation"
+      mapLeaveMs : number = 360
+        @label "Leave duration"
+        @description "How long a node that left takes to fade and shrink; the model's leaveMs keeps it in the scene at least this long."
+        @tier "presentation"
+      mapLeaveScale : number = 0.5
+        @label "Leave scale"
+        @description "The scale a node that left shrinks to as it fades."
+        @tier "presentation"
+      mapMergeMs : number = 420
+        @label "Merge flight duration"
+        @description "How long absorbed nodes (and the members of a closed group) take to fly into the survivor; the model's leaveMs keeps them in the scene at least this long."
+        @tier "presentation"
+      mapSquishMs : number = 320
+        @label "Squish duration"
+        @description "How long the survivor of a merge squishes after the absorbed nodes land."
+        @tier "presentation"
+      mapSquishScale : number = 1.15
+        @label "Squish scale"
+        @description "The scale the survivor of a merge swells to before settling at 1."
+        @tier "presentation"
+      mapPulseMs : number = 700
+        @label "Pulse duration"
+        @description "How long the highlighter pulse ring and flash of an arriving node or a merge survivor last."
+        @tier "presentation"
+      mapPulseReach : number = 18
+        @label "Pulse reach"
+        @description "How far in world units a pulse ring swells past its node."
+        @tier "presentation"
+      mapLinkMs : number = 520
+        @label "Link draw-on duration"
+        @description "How long a new thread takes to draw on from its start to its end."
+        @tier "presentation"
+      mapUnlinkMs : number = 420
+        @label "Unlink retract duration"
+        @description "How long a removed thread takes to retract and fade."
+        @tier "presentation"
+      mapOpenMs : number = 480
+        @label "Region open duration"
+        @description "How long a region takes to grow from its path node when the path opens."
+        @tier "presentation"
+      mapCloseMs : number = 360
+        @label "Region close duration"
+        @description "How long a region takes to shrink back into its path node when the path closes."
+        @tier "presentation"
+      mapOpenFrom : number = 0.2
+        @label "Region start scale"
+        @description "The scale a region grows from when it opens and shrinks to when it closes."
+        @tier "presentation"
+      mapAiMs : number = 1400
+        @label "Companion marker duration"
+        @description "How long the companion's marker pulses on the nodes it changed."
+        @tier "presentation"
+      mapHandles : boolean = true
+        @label "Link handles"
+        @description "Draw the handle on a selected or hovered node that a thread is pulled from to link; off, no handle is drawn."
+        @tier "presentation"
+      mapAiSource : string = "ai"
+        @label "Companion source"
+        @description "The value of a change cue's by that marks it as the companion's work, which adds the marker pulse on the changed nodes."
         @tier "presentation"
     }
   }

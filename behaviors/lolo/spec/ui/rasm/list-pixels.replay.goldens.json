@@ -1,0 +1,173 @@
+{
+ "atom": "../ui/rasm/atoms/std-rasm-list.lolo",
+ "trait": "RasmList",
+ "cases": [
+  {
+   "id": "pixels: a drag moves the offset by the finger delta and paints the rows in a fixed clip around a moving group",
+   "defaults": ["RasmListFling"], "config": { "id": "l", "rowH": 50, "overscan": 0, "nearEndAhead": 0, "scrollMode": "pixels" },
+   "entity": {
+    "id": "l", "rect": { "x": 0, "y": 0, "w": 600, "h": 100 }, "viewH": 100,
+    "rows": [ { "id": "r1", "title": "r1" }, { "id": "r2", "title": "r2" }, { "id": "r3", "title": "r3" }, { "id": "r4", "title": "r4" }, { "id": "r5", "title": "r5" }, { "id": "r6", "title": "r6" } ],
+    "first": 1, "total": 10, "anchor": 2, "pos": 50, "winFrom": 0, "winTo": 3
+   },
+   "steps": [
+    { "from": "ready", "event": "RASM_POINTER", "payload": { "kind": "down", "id": "l:row:1", "x": 10, "y": 80 }, "expect": { "state": "ready", "entity": { "pos": 50 } } },
+    { "from": "ready", "event": "RASM_POINTER", "payload": { "kind": "move", "id": "l:row:1", "x": 10, "y": 60 },
+     "expect": {
+      "state": "ready",
+      "entity": { "pos": 70, "scrolling": true },
+      "emits": [
+       { "event": "LIST_NUDGE", "payload": { "id": "l", "dp": 20 } },
+       { "event": "RASM_PAINT", "payload": { "id": "l", "nodes": [ { "type": "draw-group", "id": "l:view", "position": { "x": 0, "y": 0, "z": 2 }, "clip": { "x": 0, "y": 0, "width": 600, "height": 100 }, "items": [ { "type": "draw-group", "id": "l:scroll", "position": { "x": 0, "y": 0, "z": 2 }, "offsetY": -70, "items": [ { "type": "draw-shape", "shape": "rect", "id": "l:row:1", "anchor": "top-left", "position": { "x": 0, "y": 50, "z": 2 }, "width": 600, "height": 50, "fill": null, "stroke": null, "strokeWidth": null, "inset": null, "corners": null, "shadow": null, "material": null, "spring": null, "hit": true, "semantic": { "role": "button", "labelledBy": "l:row:1:title", "disabled": false, "order": 3, "focused": false } }, { "type": "draw-shape", "shape": "rect", "id": "l:row:2", "anchor": "top-left", "position": { "x": 0, "y": 100, "z": 2 }, "width": 600, "height": 50, "fill": null, "stroke": null, "strokeWidth": null, "inset": null, "corners": null, "shadow": null, "material": null, "spring": null, "hit": true, "semantic": { "role": "button", "labelledBy": "l:row:2:title", "disabled": false, "order": 6, "focused": false } }, { "type": "draw-shape", "shape": "rect", "id": "l:row:3", "anchor": "top-left", "position": { "x": 0, "y": 150, "z": 2 }, "width": 600, "height": 50, "fill": null, "stroke": null, "strokeWidth": null, "inset": null, "corners": null, "shadow": null, "material": null, "spring": null, "hit": true, "semantic": { "role": "button", "labelledBy": "l:row:3:title", "disabled": false, "order": 9, "focused": false } } ] } ] } ] } }
+      ],
+      "neverEmits": [ "RASM_LIST_SCROLL_BY" ]
+     } }
+   ]
+  },
+  {
+   "id": "pixels: a release with speed starts a fling at the last two moves' average times the gain, and it is not a tap",
+   "defaults": ["RasmListFling"], "config": { "id": "l", "rowH": 50, "overscan": 0, "nearEndAhead": 0, "scrollMode": "pixels", "flingGain": 60 },
+   "entity": {
+    "id": "l", "rect": { "x": 0, "y": 0, "w": 600, "h": 100 }, "viewH": 100,
+    "rows": [ { "id": "r1", "title": "r1" }, { "id": "r2", "title": "r2" }, { "id": "r3", "title": "r3" }, { "id": "r4", "title": "r4" } ],
+    "first": 1, "total": 10, "anchor": 2, "pos": 50, "winFrom": 0, "winTo": 3
+   },
+   "steps": [
+    { "from": "ready", "event": "RASM_POINTER", "payload": { "kind": "down", "id": "l:row:1", "x": 10, "y": 90 }, "expect": { "state": "ready" } },
+    { "from": "ready", "event": "RASM_POINTER", "payload": { "kind": "move", "id": "l:row:1", "x": 10, "y": 70 }, "expect": { "state": "ready", "entity": { "dy1": 20 } } },
+    { "from": "ready", "event": "RASM_POINTER", "payload": { "kind": "move", "id": "l:row:1", "x": 10, "y": 60 }, "expect": { "state": "ready", "entity": { "dy1": 10, "dy2": 20, "pos": 80 } } },
+    { "from": "ready", "event": "RASM_POINTER", "payload": { "kind": "up", "id": "l:row:1", "x": 10, "y": 60 },
+     "expect": { "state": "ready", "entity": { "scrolling": false }, "emits": [ { "event": "LIST_FLING_START", "payload": { "id": "l", "v": 900 } } ], "neverEmits": [ "RASM_LIST_ACTION" ] } }
+   ]
+  },
+  {
+   "id": "control: rows mode releases a drag without a fling and keeps its whole-row scroll",
+   "config": { "id": "l", "rowH": 50, "overscan": 0, "nearEndAhead": 0 },
+   "entity": {
+    "id": "l", "rect": { "x": 0, "y": 0, "w": 600, "h": 150 }, "viewH": 150,
+    "rows": [ { "id": "a", "title": "a" }, { "id": "b", "title": "b" }, { "id": "c", "title": "c" } ], "winFrom": 0, "winTo": 3
+   },
+   "steps": [
+    { "from": "ready", "event": "RASM_POINTER", "payload": { "kind": "down", "id": "l:row:1", "x": 10, "y": 100 }, "expect": { "state": "ready" } },
+    { "from": "ready", "event": "RASM_POINTER", "payload": { "kind": "move", "id": "l:row:1", "x": 10, "y": 20 },
+     "expect": { "state": "ready", "emits": [ { "event": "RASM_LIST_SCROLL_BY", "payload": { "listId": "l", "dy": 80, "rows": 1 } } ], "neverEmits": [ "LIST_NUDGE" ] } },
+    { "from": "ready", "event": "RASM_POINTER", "payload": { "kind": "up", "id": "l:row:1", "x": 10, "y": 20 }, "expect": { "state": "ready", "neverEmits": [ "LIST_FLING_START", "RASM_LIST_ACTION" ] } }
+   ]
+  },
+  {
+   "id": "pixels: crossing a row emits SCROLL_BY once and the new window rebases the offset with no jump",
+   "defaults": ["RasmListFling"], "config": { "id": "l", "rowH": 50, "overscan": 0, "nearEndAhead": 0, "scrollMode": "pixels" },
+   "entity": {
+    "id": "l", "rect": { "x": 0, "y": 0, "w": 600, "h": 100 }, "viewH": 100,
+    "rows": [ { "id": "r1", "title": "r1" }, { "id": "r2", "title": "r2" }, { "id": "r3", "title": "r3" }, { "id": "r4", "title": "r4" }, { "id": "r5", "title": "r5" } ],
+    "first": 1, "total": 10, "anchor": 2, "pos": 90, "winFrom": 0, "winTo": 3
+   },
+   "steps": [
+    { "from": "ready", "event": "LIST_NUDGE", "payload": { "id": "l", "dp": 20 },
+     "expect": { "state": "ready", "entity": { "pos": 110, "pend": 1 }, "emits": [ { "event": "RASM_LIST_SCROLL_BY", "payload": { "listId": "l", "dy": 20, "rows": 1 } } ] } },
+    { "from": "ready", "event": "LIST_NUDGE", "payload": { "id": "l", "dp": 10 },
+     "expect": { "state": "ready", "entity": { "pos": 120, "pend": 1 }, "neverEmits": [ "RASM_LIST_SCROLL_BY" ] } },
+    { "from": "ready", "event": "RASM_LIST_ROWS",
+     "payload": { "id": "l", "first": 2, "total": 10, "anchor": 3, "rows": [ { "id": "r2", "title": "r2" }, { "id": "r3", "title": "r3" }, { "id": "r4", "title": "r4" }, { "id": "r5", "title": "r5" }, { "id": "r6", "title": "r6" } ] },
+     "expect": { "state": "ready", "entity": { "pos": 70, "first": 2, "anchor": 3, "pend": 0 } } },
+    { "from": "ready", "event": "LIST_NUDGE", "payload": { "id": "l", "dp": -30 },
+     "expect": { "state": "ready", "entity": { "pos": 40, "pend": -1 }, "emits": [ { "event": "RASM_LIST_SCROLL_BY", "payload": { "listId": "l", "dy": -30, "rows": -1 } } ] } }
+   ]
+  },
+  {
+   "id": "pixels: the offset clamps at the start and at the end and stops the fling there",
+   "defaults": ["RasmListFling"], "config": { "id": "l", "rowH": 50, "overscan": 0, "nearEndAhead": 0, "scrollMode": "pixels" },
+   "entity": {
+    "id": "l", "rect": { "x": 0, "y": 0, "w": 600, "h": 100 }, "viewH": 100,
+    "rows": [ { "id": "r0", "title": "r0" }, { "id": "r1", "title": "r1" }, { "id": "r2", "title": "r2" } ],
+    "first": 0, "total": 10, "anchor": 0, "pos": 10, "winFrom": 0, "winTo": 3
+   },
+   "steps": [
+    { "from": "ready", "event": "LIST_NUDGE", "payload": { "id": "l", "dp": -30 },
+     "expect": { "state": "ready", "entity": { "pos": 0 }, "emits": [ { "event": "LIST_FLING_STOP", "payload": { "id": "l" } } ], "neverEmits": [ "RASM_LIST_SCROLL_BY" ] } }
+   ]
+  },
+  {
+   "id": "pixels: the offset clamps at the end of the data and stops the fling there",
+   "defaults": ["RasmListFling"],
+   "config": { "id": "l", "rowH": 50, "overscan": 0, "nearEndAhead": 0, "scrollMode": "pixels" },
+   "entity": {
+    "id": "l", "rect": { "x": 0, "y": 0, "w": 600, "h": 100 }, "viewH": 100,
+    "rows": [ { "id": "r4", "title": "r4" }, { "id": "r5", "title": "r5" }, { "id": "r6", "title": "r6" } ],
+    "first": 4, "total": 10, "anchor": 5, "pos": 190, "winFrom": 0, "winTo": 3
+   },
+   "steps": [
+    { "from": "ready", "event": "LIST_NUDGE", "payload": { "id": "l", "dp": 900 },
+     "expect": { "state": "ready", "entity": { "pos": 200 }, "emits": [ { "event": "LIST_FLING_STOP", "payload": { "id": "l" } } ] } }
+   ]
+  },
+  {
+   "id": "control: a nudge inside the range does not stop a fling",
+   "defaults": ["RasmListFling"], "config": { "id": "l", "rowH": 50, "overscan": 0, "nearEndAhead": 0, "scrollMode": "pixels" },
+   "entity": {
+    "id": "l", "rect": { "x": 0, "y": 0, "w": 600, "h": 100 }, "viewH": 100,
+    "rows": [ { "id": "r0", "title": "r0" }, { "id": "r1", "title": "r1" }, { "id": "r2", "title": "r2" } ],
+    "first": 0, "total": 10, "anchor": 0, "pos": 10, "winFrom": 0, "winTo": 3
+   },
+   "steps": [
+    { "from": "ready", "event": "LIST_NUDGE", "payload": { "id": "l", "dp": 5 }, "expect": { "state": "ready", "entity": { "pos": 15 }, "neverEmits": [ "LIST_FLING_STOP", "RASM_LIST_SCROLL_BY" ] } },
+    { "from": "ready", "event": "LIST_NUDGE", "payload": { "id": "other", "dp": 5 }, "expect": { "state": "ready", "entity": { "pos": 15 } } }
+   ]
+  },
+  {
+   "id": "pixels: a press stops a fling",
+   "defaults": ["RasmListFling"], "config": { "id": "l", "rowH": 50, "overscan": 0, "nearEndAhead": 0, "scrollMode": "pixels" },
+   "entity": {
+    "id": "l", "rect": { "x": 0, "y": 0, "w": 600, "h": 100 }, "viewH": 100,
+    "rows": [ { "id": "r0", "title": "r0" }, { "id": "r1", "title": "r1" }, { "id": "r2", "title": "r2" } ],
+    "first": 0, "total": 10, "anchor": 0, "pos": 0, "winFrom": 0, "winTo": 3
+   },
+   "steps": [    { "from": "ready", "event": "RASM_POINTER", "payload": { "kind": "down", "id": "l:row:1", "x": 10, "y": 80 }, "expect": { "state": "ready", "emits": [ { "event": "LIST_FLING_STOP", "payload": { "id": "l" } } ] } }
+   ]
+  },
+  {
+   "id": "pixels: a press and release without a move is a tap",
+   "defaults": ["RasmListFling"], "config": { "id": "l", "rowH": 50, "overscan": 0, "nearEndAhead": 0, "scrollMode": "pixels" },
+   "entity": {
+    "id": "l", "rect": { "x": 0, "y": 0, "w": 600, "h": 100 }, "viewH": 100,
+    "rows": [ { "id": "a", "title": "a" }, { "id": "b", "title": "b" } ], "first": 0, "total": 2, "anchor": 0, "pos": 0, "winFrom": 0, "winTo": 2
+   },
+   "steps": [
+    { "from": "ready", "event": "RASM_POINTER", "payload": { "kind": "down", "id": "l:row:1", "x": 10, "y": 75 }, "expect": { "state": "ready" } },
+    { "from": "ready", "event": "RASM_POINTER", "payload": { "kind": "move", "id": "l:row:1", "x": 10, "y": 72 }, "expect": { "state": "ready", "neverEmits": [ "LIST_NUDGE" ] } },
+    { "from": "ready", "event": "RASM_POINTER", "payload": { "kind": "up", "id": "l:row:1", "x": 10, "y": 72 },
+     "expect": { "state": "ready", "emits": [ { "event": "RASM_LIST_ACTION", "payload": { "index": 1, "id": "b" } } ], "neverEmits": [ "LIST_FLING_START" ] } }
+   ]
+  },
+  {
+   "id": "pixels: texts shift and clip to the viewport and hit regions are cut to it",
+   "defaults": ["RasmListFling"], "config": { "id": "l", "rowH": 50, "overscan": 0, "nearEndAhead": 0, "scrollMode": "pixels" },
+   "entity": {
+    "id": "l", "rect": { "x": 0, "y": 0, "w": 600, "h": 100 }, "viewH": 100,
+    "rows": [ { "id": "r0", "title": "r0", "pressTextKey": "k" }, { "id": "r1", "title": "r1", "pressTextKey": "k" }, { "id": "r2", "title": "r2", "pressTextKey": "k" }, { "id": "r3", "title": "r3", "pressTextKey": "k" }, { "id": "r4", "title": "r4", "pressTextKey": "k" } ],
+    "first": 0, "total": 5, "anchor": 0, "pos": 70
+   },
+   "steps": [
+    { "from": "ready", "event": "LIST_PAINT", "payload": { "n": 1 },
+     "expect": { "state": "ready", "entity": { "winFrom": 1, "winTo": 4 },
+      "emits": [ { "event": "RASM_PAINT", "payload": { "id": "l",
+        "texts": [ { "id": "l:row:1:title", "key": null, "text": "r1", "params": null, "x": 16, "y": 5, "z": 3, "align": "left", "baseline": "middle", "color": null, "font": null, "width": 568, "wrap": false, "clip": { "x": 0, "y": 0, "width": 600, "height": 100 } }, { "id": "l:row:2:title", "key": null, "text": "r2", "params": null, "x": 16, "y": 55, "z": 3, "align": "left", "baseline": "middle", "color": null, "font": null, "width": 568, "wrap": false, "clip": { "x": 0, "y": 0, "width": 600, "height": 100 } }, { "id": "l:row:3:title", "key": null, "text": "r3", "params": null, "x": 16, "y": 105, "z": 3, "align": "left", "baseline": "middle", "color": null, "font": null, "width": 568, "wrap": false, "clip": { "x": 0, "y": 0, "width": 600, "height": 100 } } ],
+        "hitRegions": [ { "id": "l:row:1", "x": 0, "y": 0, "w": 600, "h": 30, "z": 2, "textKey": "k", "textParams": null }, { "id": "l:row:2", "x": 0, "y": 30, "w": 600, "h": 50, "z": 2, "textKey": "k", "textParams": null }, { "id": "l:row:3", "x": 0, "y": 80, "w": 600, "h": 20, "z": 2, "textKey": "k", "textParams": null } ] } } ] } }
+   ]
+  },
+  {
+   "id": "control: rows mode paints no viewport group and leaves texts and regions as they are",
+   "config": { "id": "l", "rowH": 50, "overscan": 0, "nearEndAhead": 0 },
+   "entity": {
+    "id": "l", "rect": { "x": 0, "y": 0, "w": 600, "h": 100 }, "viewH": 100,
+    "rows": [ { "id": "r0", "title": "r0", "pressTextKey": "k" }, { "id": "r1", "title": "r1", "pressTextKey": "k" } ]
+   },
+   "steps": [
+    { "from": "ready", "event": "LIST_PAINT", "payload": { "n": 1 },
+     "expect": { "state": "ready", "emits": [ { "event": "RASM_PAINT", "payload": { "id": "l",
+        "texts": [ { "id": "l:row:0:title", "key": null, "text": "r0", "params": null, "x": 16, "y": 25, "z": 3, "align": "left", "baseline": "middle", "color": null, "font": null, "width": 568, "wrap": false }, { "id": "l:row:1:title", "key": null, "text": "r1", "params": null, "x": 16, "y": 75, "z": 3, "align": "left", "baseline": "middle", "color": null, "font": null, "width": 568, "wrap": false } ],
+        "hitRegions": [ { "id": "l:row:0", "x": 0, "y": 0, "w": 600, "h": 50, "z": 2, "textKey": "k", "textParams": null }, { "id": "l:row:1", "x": 0, "y": 50, "w": 600, "h": 50, "z": 2, "textKey": "k", "textParams": null } ] } } ] } }
+   ]
+  }
+ ]
+}

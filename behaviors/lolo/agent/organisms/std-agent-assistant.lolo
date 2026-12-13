@@ -245,6 +245,43 @@ orbital AgentAssistantOrbital {
     config {
       links: @config.links
     }
+    listens {
+      AssistantConversationModel.AGENT_SESSION_SCENE -> AGENT_SESSION_SCENE
+    }
+  }
+
+  trait AssistantConversationModel = Session.traits.AgentConversationModel {
+    listens {
+      *.ASSISTANT_PAGE_CONTEXT -> PAGE_CONTEXT
+      *.ASSISTANT_FOCUS -> FOCUS
+      *.ASSISTANT_CONTEXT -> CONTEXT_ITEMS
+      *.ASSISTANT_ASK -> ASK
+      *.ASSISTANT_CHAT_OPENED -> CHAT_HEADER
+      *.ASSISTANT_PEOPLE_MESSAGES -> PEOPLE_MESSAGES
+      *.AgentMessagesLoaded -> THREAD_LOADED
+      *.ASSISTANT_THREAD_FAILED -> REPLY_FAILED
+      *.ASSISTANT_STEP -> STEP
+      *.ASSISTANT_CONFIRM_REQUESTED -> CONFIRM_ASKED
+      *.ASSISTANT_REPLIED -> REPLIED
+      *.ASSISTANT_REPLY_FAILED -> REPLY_FAILED
+      *.ASSISTANT_ANSWERED -> REPLIED
+      *.ASSISTANT_ANSWER_FAILED -> REPLY_FAILED
+      *.ASSISTANT_CHATS_LOADED -> CHATS_LISTED
+      *.ASSISTANT_MEMORIES_LOADED -> MEMORIES_LISTED
+      *.ASSISTANT_CHAT_START -> START_CHAT
+      *.ASSISTANT_FILE -> FILE
+      AssistantConversation.SESSION_NEW_CHAT_PRESSED -> NEW_CHAT_CLICKED
+      AssistantConversation.SESSION_OPEN_CHATS_PRESSED -> OPEN_CHATS_CLICKED
+      AssistantConversation.SESSION_OPEN_MEMORY_PRESSED -> OPEN_MEMORY_CLICKED
+      AssistantConversation.SESSION_CHAT_OPEN_PRESSED -> CHAT_PICKED
+      AssistantConversation.SESSION_MEMORY_PRESSED -> MEMORY_PICKED
+      AssistantConversation.SESSION_ASK_PRESSED -> ASK
+      AssistantConversation.SESSION_ACTION_PRESSED -> ACTION_PICKED
+      AssistantConversation.SESSION_ELEMENT_DISMISSED -> ELEMENT_SELECTED
+      AssistantConversation.SESSION_CONFIRM_YES_PRESSED -> CONFIRM_YES
+      AssistantConversation.SESSION_CONFIRM_NO_PRESSED -> CONFIRM_NO
+      AssistantConversation.SESSION_BACK_PRESSED -> BACK_TO_CHAT
+    }
   }
 
   ;; The full assistant page: the same conversation as the side panel, in the
@@ -505,7 +542,7 @@ orbital AgentAssistantOrbital {
     }
   }
 
-  page "/assistant" as AssistantPage -> AssistantLayout, AssistantNavigate, AssistantThread, AssistantChatKeeper, AssistantContext, AssistantContextView, AssistantMemory, AssistantMemoryStore, AssistantMemoryView, AssistantLlm, AsstEmbedWait, AsstEmbedRequest, AsstEmbedRequestDelay, AsstEmbedRequestDeadline, AsstEmbedHttp, AsstEmbedHttpFrame, AsstChatRequest, AsstChatRequestDelay, AsstChatRequestDeadline, AsstChatHttp, AsstChatHttpFrame, AssistantLoop, AssistantIdentity, AssistantTrace
+  page "/assistant" as AssistantPage -> AssistantLayout, AssistantConversationModel, AssistantNavigate, AssistantThread, AssistantChatKeeper, AssistantContext, AssistantContextView, AssistantMemory, AssistantMemoryStore, AssistantMemoryView, AssistantLlm, AsstEmbedWait, AsstEmbedRequest, AsstEmbedRequestDelay, AsstEmbedRequestDeadline, AsstEmbedHttp, AsstEmbedHttpFrame, AsstChatRequest, AsstChatRequestDelay, AsstChatRequestDeadline, AsstChatHttp, AsstChatHttpFrame, AssistantLoop, AssistantIdentity, AssistantTrace
     @label "Assistant"
   page boot as AssistantAgentSignInStart -> AgentSignIn, AgentBinding
 }

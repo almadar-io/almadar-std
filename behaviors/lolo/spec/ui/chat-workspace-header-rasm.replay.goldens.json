@@ -1,0 +1,40 @@
+{
+  "atom": "ui/core/atoms/std-chat-workspace.lolo",
+  "trait": "ConversationHeaderRasm",
+  "note": "The Rasm header titles the open conversation and shows its topic and private and archived marks from ConversationHeaderData's HEADER_FED.",
+  "cases": [
+    {
+      "id": "a channel is titled with #, and a private channel's header shows the private mark and its topic",
+      "defaults": ["ConversationHeaderData"],
+      "entity": { "id": "x" },
+      "steps": [
+        { "from": "ready", "event": "SHOWN", "payload": { "channel": "c1", "name": "general", "isDirect": false },
+          "expect": { "state": "ready", "exactEmits": [
+            { "event": "RASM_TEXT_SET", "payload": { "id": "conversationTitle", "text": "# general" } },
+            { "event": "RASM_TEXT_SET", "payload": { "id": "conversationTopic", "text": "" } },
+            { "event": "RASM_VISIBLE", "payload": { "owner": "conversationHeader", "shown": [], "hidden": ["conversationPrivate", "conversationArchived"] } }
+          ] } },
+        { "from": "ready", "event": "HEADER_FED", "payload": { "channel": "c1", "description": "Team news", "isPrivate": true, "archived": false },
+          "expect": { "state": "ready", "exactEmits": [
+            { "event": "RASM_TEXT_SET", "payload": { "id": "conversationTopic", "text": "Team news" } },
+            { "event": "RASM_TEXT_SET", "payload": { "id": "conversationPrivate", "key": "std-chat-workspace:private" } },
+            { "event": "RASM_TEXT_SET", "payload": { "id": "conversationArchived", "key": "std-chat-workspace:archived" } },
+            { "event": "RASM_VISIBLE", "payload": { "owner": "conversationHeader", "shown": ["conversationPrivate"], "hidden": ["conversationArchived"] } }
+          ] } }
+      ]
+    },
+    {
+      "id": "control: a direct message is titled by name, and another conversation's header is ignored",
+      "defaults": ["ConversationHeaderData"],
+      "entity": { "id": "x" },
+      "steps": [
+        { "from": "ready", "event": "SHOWN", "payload": { "channel": "d1", "name": "Sam", "isDirect": true },
+          "expect": { "state": "ready", "emits": [
+            { "event": "RASM_TEXT_SET", "payload": { "id": "conversationTitle", "text": "Sam" } }
+          ] } },
+        { "from": "ready", "event": "HEADER_FED", "payload": { "channel": "c1", "description": "x", "isPrivate": true, "archived": true },
+          "expect": { "neverEmits": ["RASM_VISIBLE", "RASM_TEXT_SET"] } }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,104 @@
+{
+  "atom": "../ui/rasm/atoms/std-rasm-pager.lolo",
+  "trait": "RasmPager",
+  "cases": [
+    {
+      "id": "set-stores-the-page-and-repaints",
+      "config": { "id": "pg" },
+      "entity": { "id": "x", "rect": { "x": 0, "y": 0, "w": 600, "h": 40 } },
+      "steps": [
+        { "from": "ready", "event": "RASM_PAGER_SET", "payload": { "id": "pg", "page": 2, "pages": 5 }, "expect": { "state": "ready", "entity": { "page": 2, "pages": 5, "live": true }, "emitCounts": { "PAGER_PAINT": 1, "RASM_PAINT": 1 } } }
+      ]
+    },
+    {
+      "id": "control-set-for-another-pager-changes-nothing",
+      "config": { "id": "pg" },
+      "entity": { "id": "x", "rect": { "x": 0, "y": 0, "w": 600, "h": 40 }, "page": 1, "pages": 1, "live": false },
+      "steps": [
+        { "from": "ready", "event": "RASM_PAGER_SET", "payload": { "id": "other", "page": 2, "pages": 5 }, "expect": { "state": "ready", "entity": { "page": 1, "pages": 1, "live": false }, "neverEmits": [ "PAGER_PAINT", "RASM_PAINT" ] } }
+      ]
+    },
+    {
+      "id": "next-released-over-itself-asks-for-the-next-page",
+      "config": { "id": "pg" },
+      "entity": { "id": "x", "page": 2, "pages": 5, "live": true },
+      "steps": [
+        { "from": "ready", "event": "RASM_POINTER", "payload": { "kind": "down", "id": "pg:next", "x": 1, "y": 1 }, "expect": { "state": "ready", "entity": { "pressId": "pg:next" }, "neverEmits": [ "RASM_PAGER_PAGE" ] } },
+        { "from": "ready", "event": "RASM_POINTER", "payload": { "kind": "up", "id": "pg:next", "x": 1, "y": 1 }, "expect": { "state": "ready", "entity": { "pressId": "", "page": 2 }, "emits": [ { "event": "RASM_PAGER_PAGE", "payload": { "id": "pg", "page": 3 } } ] } }
+      ]
+    },
+    {
+      "id": "control-next-on-the-last-page-asks-for-nothing",
+      "config": { "id": "pg" },
+      "entity": { "id": "x", "page": 5, "pages": 5, "live": true },
+      "steps": [
+        { "from": "ready", "event": "RASM_POINTER", "payload": { "kind": "down", "id": "pg:next", "x": 1, "y": 1 }, "expect": { "state": "ready" } },
+        { "from": "ready", "event": "RASM_POINTER", "payload": { "kind": "up", "id": "pg:next", "x": 1, "y": 1 }, "expect": { "state": "ready", "neverEmits": [ "RASM_PAGER_PAGE" ] } }
+      ]
+    },
+    {
+      "id": "a-number-in-the-window-asks-for-its-page",
+      "config": { "id": "pg" },
+      "entity": { "id": "x", "page": 10, "pages": 20, "live": true },
+      "steps": [
+        { "from": "ready", "event": "RASM_ACTIVATE", "payload": { "id": "pg:p:8" }, "expect": { "state": "ready", "emits": [ { "event": "RASM_PAGER_PAGE", "payload": { "id": "pg", "page": 8 } } ] } }
+      ]
+    },
+    {
+      "id": "control-a-number-outside-the-window-asks-for-nothing",
+      "config": { "id": "pg" },
+      "entity": { "id": "x", "page": 10, "pages": 20, "live": true },
+      "steps": [
+        { "from": "ready", "event": "RASM_ACTIVATE", "payload": { "id": "pg:p:7" }, "expect": { "state": "ready", "neverEmits": [ "RASM_PAGER_PAGE" ] } }
+      ]
+    },
+    {
+      "id": "control-the-current-number-asks-for-nothing",
+      "config": { "id": "pg" },
+      "entity": { "id": "x", "page": 10, "pages": 20, "live": true },
+      "steps": [
+        { "from": "ready", "event": "RASM_ACTIVATE", "payload": { "id": "pg:p:10" }, "expect": { "state": "ready", "neverEmits": [ "RASM_PAGER_PAGE" ] } }
+      ]
+    },
+    {
+      "id": "the-window-clamps-at-the-end",
+      "config": { "id": "pg" },
+      "entity": { "id": "x", "page": 20, "pages": 20, "live": true },
+      "steps": [
+        { "from": "ready", "event": "RASM_ACTIVATE", "payload": { "id": "pg:p:16" }, "expect": { "state": "ready", "emits": [ { "event": "RASM_PAGER_PAGE", "payload": { "id": "pg", "page": 16 } } ] } },
+        { "from": "ready", "event": "RASM_ACTIVATE", "payload": { "id": "pg:prev" }, "expect": { "state": "ready", "emits": [ { "event": "RASM_PAGER_PAGE", "payload": { "id": "pg", "page": 19 } } ] } }
+      ]
+    },
+    {
+      "id": "control-previous-on-the-first-page-asks-for-nothing",
+      "config": { "id": "pg", "currentPage": 1, "pageCount": 3 },
+      "entity": { "id": "x" },
+      "steps": [
+        { "from": "ready", "event": "RASM_ACTIVATE", "payload": { "id": "pg:prev" }, "expect": { "state": "ready", "neverEmits": [ "RASM_PAGER_PAGE" ] } },
+        { "from": "ready", "event": "RASM_ACTIVATE", "payload": { "id": "pg:next" }, "expect": { "state": "ready", "emits": [ { "event": "RASM_PAGER_PAGE", "payload": { "id": "pg", "page": 2 } } ] } }
+      ]
+    },
+    {
+      "id": "a-placed-pager-paints-previous-the-numbers-and-next",
+      "config": { "id": "pg", "window": 3, "btnW": 40, "edgeW": 80, "gap": 10 },
+      "entity": { "id": "x", "page": 2, "pages": 3, "live": true },
+      "steps": [
+        { "from": "ready", "event": "RASM_PLACE", "payload": { "placed": [ { "id": "pg", "rect": { "x": 0, "y": 0, "w": 600, "h": 40 } } ] }, "expect": { "state": "ready", "emits": [ { "event": "RASM_PAINT", "payload": { "id": "pg", "texts": [
+          { "id": "pg:prev:label", "key": "std-rasm-pager:pager.prev", "text": null, "x": 40, "y": 20, "z": 3, "align": "center", "baseline": "middle", "color": null, "font": null, "maxWidth": 72 },
+          { "id": "pg:p:1:label", "key": null, "text": "1", "x": 110, "y": 20, "z": 3, "align": "center", "baseline": "middle", "color": null, "font": null, "maxWidth": 32 },
+          { "id": "pg:p:2:label", "key": null, "text": "2", "x": 160, "y": 20, "z": 3, "align": "center", "baseline": "middle", "color": null, "font": null, "maxWidth": 32 },
+          { "id": "pg:p:3:label", "key": null, "text": "3", "x": 210, "y": 20, "z": 3, "align": "center", "baseline": "middle", "color": null, "font": null, "maxWidth": 32 },
+          { "id": "pg:next:label", "key": "std-rasm-pager:pager.next", "text": null, "x": 280, "y": 20, "z": 3, "align": "center", "baseline": "middle", "color": null, "font": null, "maxWidth": 72 }
+        ] } } ] } }
+      ]
+    },
+    {
+      "id": "control-an-unplaced-pager-paints-nothing",
+      "config": { "id": "pg" },
+      "entity": { "id": "x" },
+      "steps": [
+        { "from": "ready", "event": "RASM_PAGER_SET", "payload": { "id": "pg", "page": 1, "pages": 4 }, "expect": { "state": "ready", "neverEmits": [ "RASM_PAINT" ] } }
+      ]
+    }
+  ]
+}

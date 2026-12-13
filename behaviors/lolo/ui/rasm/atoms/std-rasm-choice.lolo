@@ -1,6 +1,6 @@
 app std-rasm-choice [
   version: "1.0.0",
-  description: "std-rasm-choice — a Rasm single-choice list painted on the orbital canvas: a combobox that is closed (idle, hovered, focused) or open. A press, RASM_ACTIVATE for its id or Enter opens a popup of the configured options, placed below the control through std-rasm-anchor (RASM_ANCHOR in, RASM_PLACE back) and painted above the other controls; arrows, Home and End move the active option, a printable key jumps to the next option starting with that letter, Enter, Space or a press on an option selects it and closes, Escape or a press elsewhere closes. A closed focused control steps its selection with RASM_STEP. Selecting a different option emits the configured changed event with { value }; RASM_CHOICE_SET for its id selects the option with that value from the program's data without emitting. Nodes carry combobox and option semantics. Looks are keyed choice/default/<idle|hovered|focused|open|label>, choice/popup/idle and choice/option/<idle|active>."
+  description: "std-rasm-choice — a Rasm single-choice list painted on the orbital canvas: a combobox that is closed (idle, hovered, focused) or open. A press, RASM_ACTIVATE for its id or Enter opens a popup of the configured options, placed below the control through std-rasm-anchor (RASM_ANCHOR in, RASM_PLACE back) and painted above the other controls; arrows, Home and End move the active option, a printable key jumps to the next option starting with that letter, Enter, Space or a press on an option selects it and closes, Escape or a press elsewhere closes. A closed focused control steps its selection with RASM_STEP. Selecting a different option emits the configured changed event with { value }; RASM_CHOICE_SET for its id selects the option with that value from the program's data without emitting. RASM_CHOICE_OPTIONS, or options on RASM_CHOICE_SET, replace the configured options with rows the program supplies ({ value, label } with the label as plain text), so a relation field can offer its target rows. Nodes carry combobox and option semantics. Looks are keyed choice/default/<idle|hovered|focused|open|label>, choice/popup/idle and choice/option/<idle|active>."
 ]
 
 type RasmRect = { x : number!, y : number!, w : number!, h : number! }
@@ -11,8 +11,9 @@ type RasmCorners = { radius : [number]!, kind : "round" | "bevel" | "notch" | "s
 type RasmSpring = { stiffness : number!, damping : number! }
 type RasmKeyframe = { at : number!, opacity : number, offsetY : number }
 type RasmAnimation = { durationMs : number!, startMs : number, loop : boolean!, keyframes : [RasmKeyframe]! }
-type RasmOption = { value : string!, label : MessageKey! }
-type RasmText = { id : string!, key : MessageKey!, x : number!, y : number!, z : number!, align : string!, baseline : string!, color : string?, font : string?, spring : RasmSpring?, width : number?, wrap : boolean?, measure : boolean?, role : string?, animation : RasmAnimation? }
+type RasmOption = { value : string!, label : MessageKey?, text : string? }
+type RasmChoiceRow = { value : string!, label : string! }
+type RasmText = { id : string!, key : MessageKey?, text : string?, x : number!, y : number!, z : number!, align : string!, baseline : string!, color : string?, font : string?, spring : RasmSpring?, width : number?, wrap : boolean?, measure : boolean?, role : string?, animation : RasmAnimation? }
 type RasmShadow = { color : string!, blur : number!, offsetX : number, offsetY : number }
 type RasmBackdrop = { blur : number!, tint : string, saturate : number }
 type RasmLook = { fill : string, stroke : string, strokeWidth : number, corners : RasmCorners, shadow : RasmShadow, material : RasmMaterial, textColor : string, font : string, spring : RasmSpring, decor : string, backdrop : RasmBackdrop }
@@ -36,6 +37,7 @@ orbital RasmChoiceOrbital {
     enteredMs : number @description "The epoch-ms instant the entry animation started, 0 before it." = 0
     stagger : number = 70
     paints : number = 0
+    options : [RasmOption] @description "The options on offer: config.options from INIT (catalog-key labels), replaced by the plain-text rows of RASM_CHOICE_OPTIONS or RASM_CHOICE_SET." = []
     selected : number @description "Index of the chosen option, -1 for none." = -1
     dir : "ltr" | "rtl" @description "The direction the surface announced; rtl aligns the texts right and puts the chevron at the left edge." = "ltr"
     active : number @description "Index of the highlighted option while open." = 0
@@ -46,8 +48,15 @@ orbital RasmChoiceOrbital {
 
     state idle {
       RASM_CHOICE_SET -> idle when (= ?id @config.id)
-        (set @entity.selected (array/indexOf (array/map @config.options (fn o @o.value)) ?value))
-        (set @entity.active (math/max 0 (array/indexOf (array/map @config.options (fn o @o.value)) ?value)))
+        (when (!= ?options null) (set @entity.options (array/map (default ?options []) (fn o { value: @o.value, text: @o.label }))))
+        (set @entity.selected (array/indexOf (array/map @entity.options (fn o @o.value)) ?value))
+        (set @entity.active (math/max 0 (array/indexOf (array/map @entity.options (fn o @o.value)) ?value)))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit REPAINT { n: @entity.paints })
+      RASM_CHOICE_OPTIONS -> idle when (= ?id @config.id)
+        (set @entity.selected (if (< @entity.selected 0) -1 (array/indexOf (array/map ?options (fn o @o.value)) (default (array/nth (array/map @entity.options (fn o @o.value)) @entity.selected) ""))))
+        (set @entity.options (array/map ?options (fn o { value: @o.value, text: @o.label })))
+        (set @entity.active (math/max 0 @entity.selected))
         (set @entity.paints (+ @entity.paints 1))
         (emit REPAINT { n: @entity.paints })
       RASM_DIRECTION -> idle
@@ -55,11 +64,12 @@ orbital RasmChoiceOrbital {
         (set @entity.paints (+ @entity.paints 1))
         (emit REPAINT { n: @entity.paints })
       INIT -> idle
-        (set @entity.selected (array/indexOf (array/map @config.options (fn o @o.value)) @config.value))
-        (set @entity.active (math/max 0 (array/indexOf (array/map @config.options (fn o @o.value)) @config.value)))
+        (set @entity.options @config.options)
+        (set @entity.selected (array/indexOf (array/map @entity.options (fn o @o.value)) @config.value))
+        (set @entity.active (math/max 0 (array/indexOf (array/map @entity.options (fn o @o.value)) @config.value)))
       RASM_BOOT -> idle
-        (set @entity.selected (array/indexOf (array/map @config.options (fn o @o.value)) @config.value))
-        (set @entity.active (math/max 0 (array/indexOf (array/map @config.options (fn o @o.value)) @config.value)))
+        (set @entity.selected (array/indexOf (array/map @entity.options (fn o @o.value)) @config.value))
+        (set @entity.active (math/max 0 (array/indexOf (array/map @entity.options (fn o @o.value)) @config.value)))
       RASM_THEME -> idle
         (set @entity.looks ?looks)
         (set @entity.hasLooks true)
@@ -97,19 +107,19 @@ orbital RasmChoiceOrbital {
         (set @entity.entering -1)
         (set @entity.active (math/max 0 @entity.selected))
         (set @entity.hasPopup false)
-        (emit RASM_ANCHOR { id: (str/concat @config.id ":popup"), anchor: @config.id, side: "below", width: @entity.rect.w, height: (+ (* (array/len @config.options) @config.optionHeight) 8) })
+        (emit RASM_ANCHOR { id: (str/concat @config.id ":popup"), anchor: @config.id, side: "below", width: @entity.rect.w, height: (+ (* (array/len @entity.options) @config.optionHeight) 8) })
         (set @entity.paints (+ @entity.paints 1))
         (emit REPAINT { n: @entity.paints })
       RASM_ACTIVATE -> open when (= ?id @config.id)
         (set @entity.entering -1)
         (set @entity.active (math/max 0 @entity.selected))
         (set @entity.hasPopup false)
-        (emit RASM_ANCHOR { id: (str/concat @config.id ":popup"), anchor: @config.id, side: "below", width: @entity.rect.w, height: (+ (* (array/len @config.options) @config.optionHeight) 8) })
+        (emit RASM_ANCHOR { id: (str/concat @config.id ":popup"), anchor: @config.id, side: "below", width: @entity.rect.w, height: (+ (* (array/len @entity.options) @config.optionHeight) 8) })
         (set @entity.paints (+ @entity.paints 1))
         (emit REPAINT { n: @entity.paints })
-      RASM_STEP -> idle when (and (= ?id @config.id) (> (array/len @config.options) 0))
-        (let ((i (math/max 0 (math/min (- (array/len @config.options) 1) (+ (math/max 0 @entity.selected) (if (= @entity.selected -1) 0 ?delta))))))
-          (do (when (!= @entity.selected @i) (emit @config.changed { value: (default (array/nth (array/map @config.options (fn o @o.value)) @i) "") }))
+      RASM_STEP -> idle when (and (= ?id @config.id) (> (array/len @entity.options) 0))
+        (let ((i (math/max 0 (math/min (- (array/len @entity.options) 1) (+ (math/max 0 @entity.selected) (if (= @entity.selected -1) 0 ?delta))))))
+          (do (when (!= @entity.selected @i) (emit @config.changed { id: @config.id, value:(default (array/nth (array/map @entity.options (fn o @o.value)) @i) "") }))
           (set @entity.selected @i)))
         (set @entity.paints (+ @entity.paints 1))
         (emit REPAINT { n: @entity.paints })
@@ -122,17 +132,24 @@ orbital RasmChoiceOrbital {
             (pop (default (object/get @entity.looks "choice/popup/idle") {}))
             (oi (default (object/get @entity.looks "choice/option/idle") {}))
             (oa (default (object/get @entity.looks "choice/option/active") {}))
-            (sel (if (>= @entity.selected 0) (default (array/nth (array/map @config.options (fn o @o.value)) @entity.selected) "") ""))
-            (opts : [RasmOption] @config.options)
+            (sel (if (>= @entity.selected 0) (default (array/nth (array/map @entity.options (fn o @o.value)) @entity.selected) "") ""))
+            (opts : [RasmOption] @entity.options)
           )
           (let ((by (+ @r.y (if @config.showLabel 22 0))) (bh (- @r.h (if @config.showLabel 22 0))))
-            (emit RASM_PAINT { n: ?n, id: @config.id, z: @config.z, texts: (array/concat [{ id: (str/concat @config.id ":label"), key: @config.label, x: (if (= @entity.dir "rtl") (- (+ @r.x @r.w) 2) (+ @r.x 2)), y: (+ @r.y 10), z: @config.z, align: (if (= @entity.dir "rtl") "right" "left"), baseline: "middle", color: (if @config.showLabel @lab.textColor "transparent"), font: (if @config.showLabel @lab.font "400 1px body") }] (array/map (array/filter @opts (fn o (= @o.value @sel))) (fn o { id: (str/concat @config.id ":value"), key: @o.label, x: (if (= @entity.dir "rtl") (- (+ @r.x @r.w) 14) (+ @r.x 14)), y: (+ @by (/ @bh 2)), z: @config.z, align: (if (= @entity.dir "rtl") "right" "left"), baseline: "middle", color: @look.textColor, font: @look.font, animation: @anim }))), nodes: [{ type: draw-shape, id: @config.id, shape: rect, anchor: "top-left", position: { x: @r.x, y: @by, z: @config.z }, width: @r.w, height: @bh, fill: @look.fill, backdrop: @look.backdrop, stroke: @look.stroke, strokeWidth: @look.strokeWidth, corners: @look.corners, spring: @look.spring, animation: @anim, hit: true, semantic: (if (= @sel "") { role: "combobox", labelledBy: (str/concat @config.id ":label"), value: "", focused: false, order: (if (= @config.order 0) null @config.order), expanded: false } { role: "combobox", labelledBy: (str/concat @config.id ":label"), valueFrom: (str/concat @config.id ":value"), focused: false, order: (if (= @config.order 0) null @config.order), expanded: false }) }, { type: draw-text, id: (str/concat @config.id ":chevron"), text: "▾", anchor: "top-left", position: { x: (if (= @entity.dir "rtl") (+ @r.x 18) (- (+ @r.x @r.w) 18)), y: (+ @by (/ @bh 2)), z: @config.z }, align: center, baseline: middle, color: @look.textColor, font: @look.font, animation: @anim }] })))
+            (emit RASM_PAINT { n: ?n, id: @config.id, z: @config.z, texts: (array/concat [{ id: (str/concat @config.id ":label"), key: @config.label, x: (if (= @entity.dir "rtl") (- (+ @r.x @r.w) 2) (+ @r.x 2)), y: (+ @r.y 10), z: @config.z, align: (if (= @entity.dir "rtl") "right" "left"), baseline: "middle", color: (if @config.showLabel @lab.textColor "transparent"), font: (if @config.showLabel @lab.font "400 1px body") }] (array/map (array/filter @opts (fn o (= @o.value @sel))) (fn o { id: (str/concat @config.id ":value"), key: @o.label, text: @o.text, x: (if (= @entity.dir "rtl") (- (+ @r.x @r.w) 14) (+ @r.x 14)), y: (+ @by (/ @bh 2)), z: @config.z, align: (if (= @entity.dir "rtl") "right" "left"), baseline: "middle", color: @look.textColor, font: @look.font, animation: @anim }))), nodes: [{ type: draw-shape, id: @config.id, shape: rect, anchor: "top-left", position: { x: @r.x, y: @by, z: @config.z }, width: @r.w, height: @bh, fill: @look.fill, backdrop: @look.backdrop, stroke: @look.stroke, strokeWidth: @look.strokeWidth, corners: @look.corners, spring: @look.spring, animation: @anim, hit: true, semantic: (if (= @sel "") { role: "combobox", labelledBy: (str/concat @config.id ":label"), value: "", focused: false, order: (if (= @config.order 0) null @config.order), expanded: false } { role: "combobox", labelledBy: (str/concat @config.id ":label"), valueFrom: (str/concat @config.id ":value"), focused: false, order: (if (= @config.order 0) null @config.order), expanded: false }) }, { type: draw-text, id: (str/concat @config.id ":chevron"), text: "▾", anchor: "top-left", position: { x: (if (= @entity.dir "rtl") (+ @r.x 18) (- (+ @r.x @r.w) 18)), y: (+ @by (/ @bh 2)), z: @config.z }, align: center, baseline: middle, color: @look.textColor, font: @look.font, animation: @anim }] })))
     }
 
     state hovered {
       RASM_CHOICE_SET -> hovered when (= ?id @config.id)
-        (set @entity.selected (array/indexOf (array/map @config.options (fn o @o.value)) ?value))
-        (set @entity.active (math/max 0 (array/indexOf (array/map @config.options (fn o @o.value)) ?value)))
+        (when (!= ?options null) (set @entity.options (array/map (default ?options []) (fn o { value: @o.value, text: @o.label }))))
+        (set @entity.selected (array/indexOf (array/map @entity.options (fn o @o.value)) ?value))
+        (set @entity.active (math/max 0 (array/indexOf (array/map @entity.options (fn o @o.value)) ?value)))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit REPAINT { n: @entity.paints })
+      RASM_CHOICE_OPTIONS -> hovered when (= ?id @config.id)
+        (set @entity.selected (if (< @entity.selected 0) -1 (array/indexOf (array/map ?options (fn o @o.value)) (default (array/nth (array/map @entity.options (fn o @o.value)) @entity.selected) ""))))
+        (set @entity.options (array/map ?options (fn o { value: @o.value, text: @o.label })))
+        (set @entity.active (math/max 0 @entity.selected))
         (set @entity.paints (+ @entity.paints 1))
         (emit REPAINT { n: @entity.paints })
       RASM_DIRECTION -> hovered
@@ -140,11 +157,12 @@ orbital RasmChoiceOrbital {
         (set @entity.paints (+ @entity.paints 1))
         (emit REPAINT { n: @entity.paints })
       INIT -> idle
-        (set @entity.selected (array/indexOf (array/map @config.options (fn o @o.value)) @config.value))
-        (set @entity.active (math/max 0 (array/indexOf (array/map @config.options (fn o @o.value)) @config.value)))
+        (set @entity.options @config.options)
+        (set @entity.selected (array/indexOf (array/map @entity.options (fn o @o.value)) @config.value))
+        (set @entity.active (math/max 0 (array/indexOf (array/map @entity.options (fn o @o.value)) @config.value)))
       RASM_BOOT -> idle
-        (set @entity.selected (array/indexOf (array/map @config.options (fn o @o.value)) @config.value))
-        (set @entity.active (math/max 0 (array/indexOf (array/map @config.options (fn o @o.value)) @config.value)))
+        (set @entity.selected (array/indexOf (array/map @entity.options (fn o @o.value)) @config.value))
+        (set @entity.active (math/max 0 (array/indexOf (array/map @entity.options (fn o @o.value)) @config.value)))
       RASM_THEME -> hovered
         (set @entity.looks ?looks)
         (set @entity.hasLooks true)
@@ -182,19 +200,19 @@ orbital RasmChoiceOrbital {
         (set @entity.entering -1)
         (set @entity.active (math/max 0 @entity.selected))
         (set @entity.hasPopup false)
-        (emit RASM_ANCHOR { id: (str/concat @config.id ":popup"), anchor: @config.id, side: "below", width: @entity.rect.w, height: (+ (* (array/len @config.options) @config.optionHeight) 8) })
+        (emit RASM_ANCHOR { id: (str/concat @config.id ":popup"), anchor: @config.id, side: "below", width: @entity.rect.w, height: (+ (* (array/len @entity.options) @config.optionHeight) 8) })
         (set @entity.paints (+ @entity.paints 1))
         (emit REPAINT { n: @entity.paints })
       RASM_ACTIVATE -> open when (= ?id @config.id)
         (set @entity.entering -1)
         (set @entity.active (math/max 0 @entity.selected))
         (set @entity.hasPopup false)
-        (emit RASM_ANCHOR { id: (str/concat @config.id ":popup"), anchor: @config.id, side: "below", width: @entity.rect.w, height: (+ (* (array/len @config.options) @config.optionHeight) 8) })
+        (emit RASM_ANCHOR { id: (str/concat @config.id ":popup"), anchor: @config.id, side: "below", width: @entity.rect.w, height: (+ (* (array/len @entity.options) @config.optionHeight) 8) })
         (set @entity.paints (+ @entity.paints 1))
         (emit REPAINT { n: @entity.paints })
-      RASM_STEP -> hovered when (and (= ?id @config.id) (> (array/len @config.options) 0))
-        (let ((i (math/max 0 (math/min (- (array/len @config.options) 1) (+ (math/max 0 @entity.selected) (if (= @entity.selected -1) 0 ?delta))))))
-          (do (when (!= @entity.selected @i) (emit @config.changed { value: (default (array/nth (array/map @config.options (fn o @o.value)) @i) "") }))
+      RASM_STEP -> hovered when (and (= ?id @config.id) (> (array/len @entity.options) 0))
+        (let ((i (math/max 0 (math/min (- (array/len @entity.options) 1) (+ (math/max 0 @entity.selected) (if (= @entity.selected -1) 0 ?delta))))))
+          (do (when (!= @entity.selected @i) (emit @config.changed { id: @config.id, value:(default (array/nth (array/map @entity.options (fn o @o.value)) @i) "") }))
           (set @entity.selected @i)))
         (set @entity.paints (+ @entity.paints 1))
         (emit REPAINT { n: @entity.paints })
@@ -207,17 +225,24 @@ orbital RasmChoiceOrbital {
             (pop (default (object/get @entity.looks "choice/popup/idle") {}))
             (oi (default (object/get @entity.looks "choice/option/idle") {}))
             (oa (default (object/get @entity.looks "choice/option/active") {}))
-            (sel (if (>= @entity.selected 0) (default (array/nth (array/map @config.options (fn o @o.value)) @entity.selected) "") ""))
-            (opts : [RasmOption] @config.options)
+            (sel (if (>= @entity.selected 0) (default (array/nth (array/map @entity.options (fn o @o.value)) @entity.selected) "") ""))
+            (opts : [RasmOption] @entity.options)
           )
           (let ((by (+ @r.y (if @config.showLabel 22 0))) (bh (- @r.h (if @config.showLabel 22 0))))
-            (emit RASM_PAINT { n: ?n, id: @config.id, z: @config.z, texts: (array/concat [{ id: (str/concat @config.id ":label"), key: @config.label, x: (if (= @entity.dir "rtl") (- (+ @r.x @r.w) 2) (+ @r.x 2)), y: (+ @r.y 10), z: @config.z, align: (if (= @entity.dir "rtl") "right" "left"), baseline: "middle", color: (if @config.showLabel @lab.textColor "transparent"), font: (if @config.showLabel @lab.font "400 1px body") }] (array/map (array/filter @opts (fn o (= @o.value @sel))) (fn o { id: (str/concat @config.id ":value"), key: @o.label, x: (if (= @entity.dir "rtl") (- (+ @r.x @r.w) 14) (+ @r.x 14)), y: (+ @by (/ @bh 2)), z: @config.z, align: (if (= @entity.dir "rtl") "right" "left"), baseline: "middle", color: @look.textColor, font: @look.font, animation: @anim }))), nodes: [{ type: draw-shape, id: @config.id, shape: rect, anchor: "top-left", position: { x: @r.x, y: @by, z: @config.z }, width: @r.w, height: @bh, fill: @look.fill, backdrop: @look.backdrop, stroke: @look.stroke, strokeWidth: @look.strokeWidth, corners: @look.corners, spring: @look.spring, animation: @anim, hit: true, semantic: (if (= @sel "") { role: "combobox", labelledBy: (str/concat @config.id ":label"), value: "", focused: false, order: (if (= @config.order 0) null @config.order), expanded: false } { role: "combobox", labelledBy: (str/concat @config.id ":label"), valueFrom: (str/concat @config.id ":value"), focused: false, order: (if (= @config.order 0) null @config.order), expanded: false }) }, { type: draw-text, id: (str/concat @config.id ":chevron"), text: "▾", anchor: "top-left", position: { x: (if (= @entity.dir "rtl") (+ @r.x 18) (- (+ @r.x @r.w) 18)), y: (+ @by (/ @bh 2)), z: @config.z }, align: center, baseline: middle, color: @look.textColor, font: @look.font, animation: @anim }] })))
+            (emit RASM_PAINT { n: ?n, id: @config.id, z: @config.z, texts: (array/concat [{ id: (str/concat @config.id ":label"), key: @config.label, x: (if (= @entity.dir "rtl") (- (+ @r.x @r.w) 2) (+ @r.x 2)), y: (+ @r.y 10), z: @config.z, align: (if (= @entity.dir "rtl") "right" "left"), baseline: "middle", color: (if @config.showLabel @lab.textColor "transparent"), font: (if @config.showLabel @lab.font "400 1px body") }] (array/map (array/filter @opts (fn o (= @o.value @sel))) (fn o { id: (str/concat @config.id ":value"), key: @o.label, text: @o.text, x: (if (= @entity.dir "rtl") (- (+ @r.x @r.w) 14) (+ @r.x 14)), y: (+ @by (/ @bh 2)), z: @config.z, align: (if (= @entity.dir "rtl") "right" "left"), baseline: "middle", color: @look.textColor, font: @look.font, animation: @anim }))), nodes: [{ type: draw-shape, id: @config.id, shape: rect, anchor: "top-left", position: { x: @r.x, y: @by, z: @config.z }, width: @r.w, height: @bh, fill: @look.fill, backdrop: @look.backdrop, stroke: @look.stroke, strokeWidth: @look.strokeWidth, corners: @look.corners, spring: @look.spring, animation: @anim, hit: true, semantic: (if (= @sel "") { role: "combobox", labelledBy: (str/concat @config.id ":label"), value: "", focused: false, order: (if (= @config.order 0) null @config.order), expanded: false } { role: "combobox", labelledBy: (str/concat @config.id ":label"), valueFrom: (str/concat @config.id ":value"), focused: false, order: (if (= @config.order 0) null @config.order), expanded: false }) }, { type: draw-text, id: (str/concat @config.id ":chevron"), text: "▾", anchor: "top-left", position: { x: (if (= @entity.dir "rtl") (+ @r.x 18) (- (+ @r.x @r.w) 18)), y: (+ @by (/ @bh 2)), z: @config.z }, align: center, baseline: middle, color: @look.textColor, font: @look.font, animation: @anim }] })))
     }
 
     state focused {
       RASM_CHOICE_SET -> focused when (= ?id @config.id)
-        (set @entity.selected (array/indexOf (array/map @config.options (fn o @o.value)) ?value))
-        (set @entity.active (math/max 0 (array/indexOf (array/map @config.options (fn o @o.value)) ?value)))
+        (when (!= ?options null) (set @entity.options (array/map (default ?options []) (fn o { value: @o.value, text: @o.label }))))
+        (set @entity.selected (array/indexOf (array/map @entity.options (fn o @o.value)) ?value))
+        (set @entity.active (math/max 0 (array/indexOf (array/map @entity.options (fn o @o.value)) ?value)))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit REPAINT { n: @entity.paints })
+      RASM_CHOICE_OPTIONS -> focused when (= ?id @config.id)
+        (set @entity.selected (if (< @entity.selected 0) -1 (array/indexOf (array/map ?options (fn o @o.value)) (default (array/nth (array/map @entity.options (fn o @o.value)) @entity.selected) ""))))
+        (set @entity.options (array/map ?options (fn o { value: @o.value, text: @o.label })))
+        (set @entity.active (math/max 0 @entity.selected))
         (set @entity.paints (+ @entity.paints 1))
         (emit REPAINT { n: @entity.paints })
       RASM_DIRECTION -> focused
@@ -225,11 +250,12 @@ orbital RasmChoiceOrbital {
         (set @entity.paints (+ @entity.paints 1))
         (emit REPAINT { n: @entity.paints })
       INIT -> idle
-        (set @entity.selected (array/indexOf (array/map @config.options (fn o @o.value)) @config.value))
-        (set @entity.active (math/max 0 (array/indexOf (array/map @config.options (fn o @o.value)) @config.value)))
+        (set @entity.options @config.options)
+        (set @entity.selected (array/indexOf (array/map @entity.options (fn o @o.value)) @config.value))
+        (set @entity.active (math/max 0 (array/indexOf (array/map @entity.options (fn o @o.value)) @config.value)))
       RASM_BOOT -> idle
-        (set @entity.selected (array/indexOf (array/map @config.options (fn o @o.value)) @config.value))
-        (set @entity.active (math/max 0 (array/indexOf (array/map @config.options (fn o @o.value)) @config.value)))
+        (set @entity.selected (array/indexOf (array/map @entity.options (fn o @o.value)) @config.value))
+        (set @entity.active (math/max 0 (array/indexOf (array/map @entity.options (fn o @o.value)) @config.value)))
       RASM_THEME -> focused
         (set @entity.looks ?looks)
         (set @entity.hasLooks true)
@@ -263,26 +289,26 @@ orbital RasmChoiceOrbital {
         (set @entity.entering -1)
         (set @entity.active (math/max 0 @entity.selected))
         (set @entity.hasPopup false)
-        (emit RASM_ANCHOR { id: (str/concat @config.id ":popup"), anchor: @config.id, side: "below", width: @entity.rect.w, height: (+ (* (array/len @config.options) @config.optionHeight) 8) })
+        (emit RASM_ANCHOR { id: (str/concat @config.id ":popup"), anchor: @config.id, side: "below", width: @entity.rect.w, height: (+ (* (array/len @entity.options) @config.optionHeight) 8) })
         (set @entity.paints (+ @entity.paints 1))
         (emit REPAINT { n: @entity.paints })
       RASM_ACTIVATE -> open when (= ?id @config.id)
         (set @entity.entering -1)
         (set @entity.active (math/max 0 @entity.selected))
         (set @entity.hasPopup false)
-        (emit RASM_ANCHOR { id: (str/concat @config.id ":popup"), anchor: @config.id, side: "below", width: @entity.rect.w, height: (+ (* (array/len @config.options) @config.optionHeight) 8) })
+        (emit RASM_ANCHOR { id: (str/concat @config.id ":popup"), anchor: @config.id, side: "below", width: @entity.rect.w, height: (+ (* (array/len @entity.options) @config.optionHeight) 8) })
         (set @entity.paints (+ @entity.paints 1))
         (emit REPAINT { n: @entity.paints })
       RASM_KEYPRESS -> open when (and (= ?target @config.id) (or (= ?key "Enter") (= ?key " ") (= ?key "ArrowDown") (= ?key "ArrowUp")))
         (set @entity.entering -1)
         (set @entity.active (math/max 0 @entity.selected))
         (set @entity.hasPopup false)
-        (emit RASM_ANCHOR { id: (str/concat @config.id ":popup"), anchor: @config.id, side: "below", width: @entity.rect.w, height: (+ (* (array/len @config.options) @config.optionHeight) 8) })
+        (emit RASM_ANCHOR { id: (str/concat @config.id ":popup"), anchor: @config.id, side: "below", width: @entity.rect.w, height: (+ (* (array/len @entity.options) @config.optionHeight) 8) })
         (set @entity.paints (+ @entity.paints 1))
         (emit REPAINT { n: @entity.paints })
-      RASM_STEP -> focused when (and (= ?id @config.id) (> (array/len @config.options) 0))
-        (let ((i (math/max 0 (math/min (- (array/len @config.options) 1) (+ (math/max 0 @entity.selected) (if (= @entity.selected -1) 0 ?delta))))))
-          (do (when (!= @entity.selected @i) (emit @config.changed { value: (default (array/nth (array/map @config.options (fn o @o.value)) @i) "") }))
+      RASM_STEP -> focused when (and (= ?id @config.id) (> (array/len @entity.options) 0))
+        (let ((i (math/max 0 (math/min (- (array/len @entity.options) 1) (+ (math/max 0 @entity.selected) (if (= @entity.selected -1) 0 ?delta))))))
+          (do (when (!= @entity.selected @i) (emit @config.changed { id: @config.id, value:(default (array/nth (array/map @entity.options (fn o @o.value)) @i) "") }))
           (set @entity.selected @i)))
         (set @entity.paints (+ @entity.paints 1))
         (emit REPAINT { n: @entity.paints })
@@ -295,17 +321,26 @@ orbital RasmChoiceOrbital {
             (pop (default (object/get @entity.looks "choice/popup/idle") {}))
             (oi (default (object/get @entity.looks "choice/option/idle") {}))
             (oa (default (object/get @entity.looks "choice/option/active") {}))
-            (sel (if (>= @entity.selected 0) (default (array/nth (array/map @config.options (fn o @o.value)) @entity.selected) "") ""))
-            (opts : [RasmOption] @config.options)
+            (sel (if (>= @entity.selected 0) (default (array/nth (array/map @entity.options (fn o @o.value)) @entity.selected) "") ""))
+            (opts : [RasmOption] @entity.options)
           )
           (let ((by (+ @r.y (if @config.showLabel 22 0))) (bh (- @r.h (if @config.showLabel 22 0))))
-            (emit RASM_PAINT { n: ?n, id: @config.id, z: @config.z, texts: (array/concat [{ id: (str/concat @config.id ":label"), key: @config.label, x: (if (= @entity.dir "rtl") (- (+ @r.x @r.w) 2) (+ @r.x 2)), y: (+ @r.y 10), z: @config.z, align: (if (= @entity.dir "rtl") "right" "left"), baseline: "middle", color: (if @config.showLabel @lab.textColor "transparent"), font: (if @config.showLabel @lab.font "400 1px body") }] (array/map (array/filter @opts (fn o (= @o.value @sel))) (fn o { id: (str/concat @config.id ":value"), key: @o.label, x: (if (= @entity.dir "rtl") (- (+ @r.x @r.w) 14) (+ @r.x 14)), y: (+ @by (/ @bh 2)), z: @config.z, align: (if (= @entity.dir "rtl") "right" "left"), baseline: "middle", color: @look.textColor, font: @look.font, animation: @anim }))), nodes: [{ type: draw-shape, id: @config.id, shape: rect, anchor: "top-left", position: { x: @r.x, y: @by, z: @config.z }, width: @r.w, height: @bh, fill: @look.fill, backdrop: @look.backdrop, stroke: @look.stroke, strokeWidth: @look.strokeWidth, corners: @look.corners, spring: @look.spring, animation: @anim, hit: true, semantic: (if (= @sel "") { role: "combobox", labelledBy: (str/concat @config.id ":label"), value: "", focused: true, order: (if (= @config.order 0) null @config.order), expanded: false } { role: "combobox", labelledBy: (str/concat @config.id ":label"), valueFrom: (str/concat @config.id ":value"), focused: true, order: (if (= @config.order 0) null @config.order), expanded: false }) }, { type: draw-text, id: (str/concat @config.id ":chevron"), text: "▾", anchor: "top-left", position: { x: (if (= @entity.dir "rtl") (+ @r.x 18) (- (+ @r.x @r.w) 18)), y: (+ @by (/ @bh 2)), z: @config.z }, align: center, baseline: middle, color: @look.textColor, font: @look.font, animation: @anim }] })))
+            (emit RASM_PAINT { n: ?n, id: @config.id, z: @config.z, texts: (array/concat [{ id: (str/concat @config.id ":label"), key: @config.label, x: (if (= @entity.dir "rtl") (- (+ @r.x @r.w) 2) (+ @r.x 2)), y: (+ @r.y 10), z: @config.z, align: (if (= @entity.dir "rtl") "right" "left"), baseline: "middle", color: (if @config.showLabel @lab.textColor "transparent"), font: (if @config.showLabel @lab.font "400 1px body") }] (array/map (array/filter @opts (fn o (= @o.value @sel))) (fn o { id: (str/concat @config.id ":value"), key: @o.label, text: @o.text, x: (if (= @entity.dir "rtl") (- (+ @r.x @r.w) 14) (+ @r.x 14)), y: (+ @by (/ @bh 2)), z: @config.z, align: (if (= @entity.dir "rtl") "right" "left"), baseline: "middle", color: @look.textColor, font: @look.font, animation: @anim }))), nodes: [{ type: draw-shape, id: @config.id, shape: rect, anchor: "top-left", position: { x: @r.x, y: @by, z: @config.z }, width: @r.w, height: @bh, fill: @look.fill, backdrop: @look.backdrop, stroke: @look.stroke, strokeWidth: @look.strokeWidth, corners: @look.corners, spring: @look.spring, animation: @anim, hit: true, semantic: (if (= @sel "") { role: "combobox", labelledBy: (str/concat @config.id ":label"), value: "", focused: true, order: (if (= @config.order 0) null @config.order), expanded: false } { role: "combobox", labelledBy: (str/concat @config.id ":label"), valueFrom: (str/concat @config.id ":value"), focused: true, order: (if (= @config.order 0) null @config.order), expanded: false }) }, { type: draw-text, id: (str/concat @config.id ":chevron"), text: "▾", anchor: "top-left", position: { x: (if (= @entity.dir "rtl") (+ @r.x 18) (- (+ @r.x @r.w) 18)), y: (+ @by (/ @bh 2)), z: @config.z }, align: center, baseline: middle, color: @look.textColor, font: @look.font, animation: @anim }] })))
     }
 
     state open {
       RASM_CHOICE_SET -> open when (= ?id @config.id)
-        (set @entity.selected (array/indexOf (array/map @config.options (fn o @o.value)) ?value))
-        (set @entity.active (math/max 0 (array/indexOf (array/map @config.options (fn o @o.value)) ?value)))
+        (when (!= ?options null) (do (set @entity.options (array/map (default ?options []) (fn o { value: @o.value, text: @o.label }))) (set @entity.hasPopup false) (emit RASM_ANCHOR { id: (str/concat @config.id ":popup"), anchor: @config.id, side: "below", width: @entity.rect.w, height: (+ (* (array/len (default ?options [])) @config.optionHeight) 8) })))
+        (set @entity.selected (array/indexOf (array/map @entity.options (fn o @o.value)) ?value))
+        (set @entity.active (math/max 0 (array/indexOf (array/map @entity.options (fn o @o.value)) ?value)))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit REPAINT { n: @entity.paints })
+      RASM_CHOICE_OPTIONS -> open when (= ?id @config.id)
+        (set @entity.selected (if (< @entity.selected 0) -1 (array/indexOf (array/map ?options (fn o @o.value)) (default (array/nth (array/map @entity.options (fn o @o.value)) @entity.selected) ""))))
+        (set @entity.options (array/map ?options (fn o { value: @o.value, text: @o.label })))
+        (set @entity.active (math/max 0 @entity.selected))
+        (set @entity.hasPopup false)
+        (emit RASM_ANCHOR { id: (str/concat @config.id ":popup"), anchor: @config.id, side: "below", width: @entity.rect.w, height: (+ (* (array/len @entity.options) @config.optionHeight) 8) })
         (set @entity.paints (+ @entity.paints 1))
         (emit REPAINT { n: @entity.paints })
       RASM_DIRECTION -> open
@@ -313,11 +348,12 @@ orbital RasmChoiceOrbital {
         (set @entity.paints (+ @entity.paints 1))
         (emit REPAINT { n: @entity.paints })
       INIT -> idle
-        (set @entity.selected (array/indexOf (array/map @config.options (fn o @o.value)) @config.value))
-        (set @entity.active (math/max 0 (array/indexOf (array/map @config.options (fn o @o.value)) @config.value)))
+        (set @entity.options @config.options)
+        (set @entity.selected (array/indexOf (array/map @entity.options (fn o @o.value)) @config.value))
+        (set @entity.active (math/max 0 (array/indexOf (array/map @entity.options (fn o @o.value)) @config.value)))
       RASM_BOOT -> idle
-        (set @entity.selected (array/indexOf (array/map @config.options (fn o @o.value)) @config.value))
-        (set @entity.active (math/max 0 (array/indexOf (array/map @config.options (fn o @o.value)) @config.value)))
+        (set @entity.selected (array/indexOf (array/map @entity.options (fn o @o.value)) @config.value))
+        (set @entity.active (math/max 0 (array/indexOf (array/map @entity.options (fn o @o.value)) @config.value)))
       RASM_THEME -> open
         (set @entity.looks ?looks)
         (set @entity.hasLooks true)
@@ -351,22 +387,22 @@ orbital RasmChoiceOrbital {
         (set @entity.hasPopup false)
         (set @entity.paints (+ @entity.paints 1))
         (emit REPAINT { n: @entity.paints })
-      RASM_POINTER -> idle when (and (= ?kind "down") (not (or (= ?id @config.id) (= ?id (str/concat @config.id ":popup")) (!= (array/find (array/range (array/len @config.options)) (fn k (= ?id (str/concat @config.id ":option:" @k)))) null))))
+      RASM_POINTER -> idle when (and (= ?kind "down") (not (or (= ?id @config.id) (= ?id (str/concat @config.id ":popup")) (!= (array/find (array/range (array/len @entity.options)) (fn k (= ?id (str/concat @config.id ":option:" @k)))) null))))
         (set @entity.hasPopup false)
         (set @entity.paints (+ @entity.paints 1))
         (emit REPAINT { n: @entity.paints })
-      RASM_POINTER -> open when (and (= ?kind "enter") (!= (array/find (array/range (array/len @config.options)) (fn k (= ?id (str/concat @config.id ":option:" @k)))) null))
-        (set @entity.active (array/find (array/range (array/len @config.options)) (fn k (= ?id (str/concat @config.id ":option:" @k)))))
+      RASM_POINTER -> open when (and (= ?kind "enter") (!= (array/find (array/range (array/len @entity.options)) (fn k (= ?id (str/concat @config.id ":option:" @k)))) null))
+        (set @entity.active (array/find (array/range (array/len @entity.options)) (fn k (= ?id (str/concat @config.id ":option:" @k)))))
         (set @entity.paints (+ @entity.paints 1))
         (emit REPAINT { n: @entity.paints })
-      RASM_POINTER -> focused when (and (= ?kind "down") (!= (array/find (array/range (array/len @config.options)) (fn k (= ?id (str/concat @config.id ":option:" @k)))) null))
-        (when (!= @entity.selected (array/find (array/range (array/len @config.options)) (fn k (= ?id (str/concat @config.id ":option:" @k))))) (emit @config.changed { value: (default (array/nth (array/map @config.options (fn o @o.value)) (array/find (array/range (array/len @config.options)) (fn k (= ?id (str/concat @config.id ":option:" @k))))) "") }))
-        (set @entity.selected (array/find (array/range (array/len @config.options)) (fn k (= ?id (str/concat @config.id ":option:" @k)))))
+      RASM_POINTER -> focused when (and (= ?kind "down") (!= (array/find (array/range (array/len @entity.options)) (fn k (= ?id (str/concat @config.id ":option:" @k)))) null))
+        (when (!= @entity.selected (array/find (array/range (array/len @entity.options)) (fn k (= ?id (str/concat @config.id ":option:" @k))))) (emit @config.changed { id: @config.id, value:(default (array/nth (array/map @entity.options (fn o @o.value)) (array/find (array/range (array/len @entity.options)) (fn k (= ?id (str/concat @config.id ":option:" @k))))) "") }))
+        (set @entity.selected (array/find (array/range (array/len @entity.options)) (fn k (= ?id (str/concat @config.id ":option:" @k)))))
         (set @entity.hasPopup false)
         (set @entity.paints (+ @entity.paints 1))
         (emit REPAINT { n: @entity.paints })
       RASM_KEYPRESS -> open when (and (= ?target @config.id) (= ?key "ArrowDown"))
-        (set @entity.active (math/min (- (array/len @config.options) 1) (+ @entity.active 1)))
+        (set @entity.active (math/min (- (array/len @entity.options) 1) (+ @entity.active 1)))
         (set @entity.paints (+ @entity.paints 1))
         (emit REPAINT { n: @entity.paints })
       RASM_KEYPRESS -> open when (and (= ?target @config.id) (= ?key "ArrowUp"))
@@ -378,11 +414,11 @@ orbital RasmChoiceOrbital {
         (set @entity.paints (+ @entity.paints 1))
         (emit REPAINT { n: @entity.paints })
       RASM_KEYPRESS -> open when (and (= ?target @config.id) (= ?key "End"))
-        (set @entity.active (math/max 0 (- (array/len @config.options) 1)))
+        (set @entity.active (math/max 0 (- (array/len @entity.options) 1)))
         (set @entity.paints (+ @entity.paints 1))
         (emit REPAINT { n: @entity.paints })
       RASM_KEYPRESS -> focused when (and (= ?target @config.id) (or (= ?key "Enter") (= ?key " ")))
-        (when (!= @entity.selected @entity.active) (emit @config.changed { value: (default (array/nth (array/map @config.options (fn o @o.value)) @entity.active) "") }))
+        (when (!= @entity.selected @entity.active) (emit @config.changed { id: @config.id, value:(default (array/nth (array/map @entity.options (fn o @o.value)) @entity.active) "") }))
         (set @entity.selected @entity.active)
         (set @entity.hasPopup false)
         (set @entity.paints (+ @entity.paints 1))
@@ -392,7 +428,7 @@ orbital RasmChoiceOrbital {
         (set @entity.paints (+ @entity.paints 1))
         (emit REPAINT { n: @entity.paints })
       RASM_KEYPRESS -> open when (and (= ?target @config.id) (and (= (str/len ?key) 1) (!= ?key " ") (not ?ctrl) (not ?meta)))
-        (set @entity.active (default (array/find (let ((idx (array/range (array/len @config.options)))) (array/concat (array/slice @idx (+ @entity.active 1) (array/len @config.options)) (array/slice @idx 0 (+ @entity.active 1)))) (fn k (= (str/lower (str/slice (default (array/nth (array/map @config.options (fn o @o.value)) @k) "") 0 1)) (str/lower ?key)))) @entity.active))
+        (set @entity.active (default (array/find (let ((idx (array/range (array/len @entity.options)))) (array/concat (array/slice @idx (+ @entity.active 1) (array/len @entity.options)) (array/slice @idx 0 (+ @entity.active 1)))) (fn k (= (str/lower (str/slice (default (array/nth (array/map @entity.options (fn o (default @o.text @o.value))) @k) "") 0 1)) (str/lower ?key)))) @entity.active))
         (set @entity.paints (+ @entity.paints 1))
         (emit REPAINT { n: @entity.paints })
       REPAINT -> open when (and @entity.hasLooks @entity.hasRect)
@@ -404,11 +440,11 @@ orbital RasmChoiceOrbital {
             (pop (default (object/get @entity.looks "choice/popup/idle") {}))
             (oi (default (object/get @entity.looks "choice/option/idle") {}))
             (oa (default (object/get @entity.looks "choice/option/active") {}))
-            (sel (if (>= @entity.selected 0) (default (array/nth (array/map @config.options (fn o @o.value)) @entity.selected) "") ""))
-            (opts : [RasmOption] @config.options)
+            (sel (if (>= @entity.selected 0) (default (array/nth (array/map @entity.options (fn o @o.value)) @entity.selected) "") ""))
+            (opts : [RasmOption] @entity.options)
           )
           (let ((by (+ @r.y (if @config.showLabel 22 0))) (bh (- @r.h (if @config.showLabel 22 0))))
-            (emit RASM_PAINT { n: ?n, id: @config.id, z: (+ @config.z 10), texts: (array/concat [{ id: (str/concat @config.id ":label"), key: @config.label, x: (if (= @entity.dir "rtl") (- (+ @r.x @r.w) 2) (+ @r.x 2)), y: (+ @r.y 10), z: @config.z, align: (if (= @entity.dir "rtl") "right" "left"), baseline: "middle", color: (if @config.showLabel @lab.textColor "transparent"), font: (if @config.showLabel @lab.font "400 1px body") }] (array/map (array/filter @opts (fn o (= @o.value @sel))) (fn o { id: (str/concat @config.id ":value"), key: @o.label, x: (if (= @entity.dir "rtl") (- (+ @r.x @r.w) 14) (+ @r.x 14)), y: (+ @by (/ @bh 2)), z: @config.z, align: (if (= @entity.dir "rtl") "right" "left"), baseline: "middle", color: @look.textColor, font: @look.font, animation: @anim })) (if @entity.hasPopup (array/map @opts (fn o (let ((i (array/indexOf (array/map @config.options (fn o @o.value)) @o.value))) (let ((oy (+ (+ @entity.popupRect.y 4) (* @i @config.optionHeight))) (ol (if (= @i @entity.active) @oa @oi))) { id: (str/concat @config.id ":option:" @i ":label"), key: @o.label, x: (if (= @entity.dir "rtl") (- (+ @entity.popupRect.x @entity.popupRect.w) 16) (+ @entity.popupRect.x 16)), y: (+ @oy (/ @config.optionHeight 2)), z: (+ @config.z 12), align: (if (= @entity.dir "rtl") "right" "left"), baseline: "middle", color: @ol.textColor, font: @ol.font })))) [])), nodes: (array/concat [{ type: draw-shape, id: @config.id, shape: rect, anchor: "top-left", position: { x: @r.x, y: @by, z: @config.z }, width: @r.w, height: @bh, fill: @look.fill, backdrop: @look.backdrop, stroke: @look.stroke, strokeWidth: @look.strokeWidth, corners: @look.corners, spring: @look.spring, animation: @anim, hit: true, semantic: (if (= @sel "") { role: "combobox", labelledBy: (str/concat @config.id ":label"), value: "", focused: true, order: (if (= @config.order 0) null @config.order), expanded: true } { role: "combobox", labelledBy: (str/concat @config.id ":label"), valueFrom: (str/concat @config.id ":value"), focused: true, order: (if (= @config.order 0) null @config.order), expanded: true }) }, { type: draw-text, id: (str/concat @config.id ":chevron"), text: "▾", anchor: "top-left", position: { x: (if (= @entity.dir "rtl") (+ @r.x 18) (- (+ @r.x @r.w) 18)), y: (+ @by (/ @bh 2)), z: @config.z }, align: center, baseline: middle, color: @look.textColor, font: @look.font, animation: @anim }] (array/concat (array/map (if @entity.hasPopup [0] []) (fn i { type: draw-shape, id: (str/concat @config.id ":popup"), shape: rect, anchor: "top-left", position: { x: @entity.popupRect.x, y: @entity.popupRect.y, z: (+ @config.z 10) }, width: @entity.popupRect.w, height: @entity.popupRect.h, fill: @pop.fill, backdrop: @pop.backdrop, stroke: @pop.stroke, strokeWidth: @pop.strokeWidth, corners: @pop.corners, shadow: @pop.shadow, spring: @pop.spring, hit: true })) (if @entity.hasPopup (array/flatten (array/map (array/range (array/len @config.options)) (fn i (let ((oy (+ (+ @entity.popupRect.y 4) (* @i @config.optionHeight))) (ol (if (= @i @entity.active) @oa @oi))) [{ type: draw-shape, id: (str/concat @config.id ":option:" @i), shape: rect, anchor: "top-left", position: { x: (+ @entity.popupRect.x 4), y: @oy, z: (+ @config.z 11) }, width: (- @entity.popupRect.w 8), height: @config.optionHeight, fill: @ol.fill, corners: @ol.corners, spring: @ol.spring, hit: true, semantic: { role: "option", labelledBy: (str/concat @config.id ":option:" @i ":label"), checked: (= @i @entity.selected), focused: (= @i @entity.active), order: (if (= @config.order 0) null @config.order), owner: @config.id } }])))) []))) })))
+            (emit RASM_PAINT { n: ?n, id: @config.id, z: (+ @config.z 10), texts: (array/concat [{ id: (str/concat @config.id ":label"), key: @config.label, x: (if (= @entity.dir "rtl") (- (+ @r.x @r.w) 2) (+ @r.x 2)), y: (+ @r.y 10), z: @config.z, align: (if (= @entity.dir "rtl") "right" "left"), baseline: "middle", color: (if @config.showLabel @lab.textColor "transparent"), font: (if @config.showLabel @lab.font "400 1px body") }] (array/map (array/filter @opts (fn o (= @o.value @sel))) (fn o { id: (str/concat @config.id ":value"), key: @o.label, text: @o.text, x: (if (= @entity.dir "rtl") (- (+ @r.x @r.w) 14) (+ @r.x 14)), y: (+ @by (/ @bh 2)), z: @config.z, align: (if (= @entity.dir "rtl") "right" "left"), baseline: "middle", color: @look.textColor, font: @look.font, animation: @anim })) (if @entity.hasPopup (array/map @opts (fn o (let ((i (array/indexOf (array/map @entity.options (fn o @o.value)) @o.value))) (let ((oy (+ (+ @entity.popupRect.y 4) (* @i @config.optionHeight))) (ol (if (= @i @entity.active) @oa @oi))) { id: (str/concat @config.id ":option:" @i ":label"), key: @o.label, text: @o.text, x: (if (= @entity.dir "rtl") (- (+ @entity.popupRect.x @entity.popupRect.w) 16) (+ @entity.popupRect.x 16)), y: (+ @oy (/ @config.optionHeight 2)), z: (+ @config.z 12), align: (if (= @entity.dir "rtl") "right" "left"), baseline: "middle", color: @ol.textColor, font: @ol.font })))) [])), nodes: (array/concat [{ type: draw-shape, id: @config.id, shape: rect, anchor: "top-left", position: { x: @r.x, y: @by, z: @config.z }, width: @r.w, height: @bh, fill: @look.fill, backdrop: @look.backdrop, stroke: @look.stroke, strokeWidth: @look.strokeWidth, corners: @look.corners, spring: @look.spring, animation: @anim, hit: true, semantic: (if (= @sel "") { role: "combobox", labelledBy: (str/concat @config.id ":label"), value: "", focused: true, order: (if (= @config.order 0) null @config.order), expanded: true } { role: "combobox", labelledBy: (str/concat @config.id ":label"), valueFrom: (str/concat @config.id ":value"), focused: true, order: (if (= @config.order 0) null @config.order), expanded: true }) }, { type: draw-text, id: (str/concat @config.id ":chevron"), text: "▾", anchor: "top-left", position: { x: (if (= @entity.dir "rtl") (+ @r.x 18) (- (+ @r.x @r.w) 18)), y: (+ @by (/ @bh 2)), z: @config.z }, align: center, baseline: middle, color: @look.textColor, font: @look.font, animation: @anim }] (array/concat (array/map (if @entity.hasPopup [0] []) (fn i { type: draw-shape, id: (str/concat @config.id ":popup"), shape: rect, anchor: "top-left", position: { x: @entity.popupRect.x, y: @entity.popupRect.y, z: (+ @config.z 10) }, width: @entity.popupRect.w, height: @entity.popupRect.h, fill: @pop.fill, backdrop: @pop.backdrop, stroke: @pop.stroke, strokeWidth: @pop.strokeWidth, corners: @pop.corners, shadow: @pop.shadow, spring: @pop.spring, hit: true })) (if @entity.hasPopup (array/flatten (array/map (array/range (array/len @entity.options)) (fn i (let ((oy (+ (+ @entity.popupRect.y 4) (* @i @config.optionHeight))) (ol (if (= @i @entity.active) @oa @oi))) [{ type: draw-shape, id: (str/concat @config.id ":option:" @i), shape: rect, anchor: "top-left", position: { x: (+ @entity.popupRect.x 4), y: @oy, z: (+ @config.z 11) }, width: (- @entity.popupRect.w 8), height: @config.optionHeight, fill: @ol.fill, corners: @ol.corners, spring: @ol.spring, hit: true, semantic: { role: "option", labelledBy: (str/concat @config.id ":option:" @i ":label"), checked: (= @i @entity.selected), focused: (= @i @entity.active), order: (if (= @config.order 0) null @config.order), owner: @config.id } }])))) []))) })))
     }
 
     emits {
@@ -435,17 +471,20 @@ orbital RasmChoiceOrbital {
         @description "Ask the anchor to place the popup below this control."
         @tier "domain"
       @config.changed -> external {
+        id : string!
         value : string!
       }
-        @description "A different option was chosen."
+        @description "A different option was chosen; id is the control's."
         @tier "domain"
     }
 
     listens {
       RASM_DIRECTION { direction : "ltr" | "rtl"! }
         @description "The surface's reading direction: rtl mirrors the combobox and its options."
-      RASM_CHOICE_SET { id : string!  value : string! }
-        @description "Select the option whose value equals value, from the program's data; none (-1) when no option matches. Repaints and never emits the changed event."
+      RASM_CHOICE_SET { id : string!  value : string!  options : [RasmChoiceRow]? }
+        @description "Select the option whose value equals value, from the program's data; none (-1) when no option matches. With options, the control first replaces its options with those rows (each a value and a plain-text label, as RASM_CHOICE_OPTIONS) and an open popup is re-anchored; absent keeps them. Repaints and never emits the changed event."
+      RASM_CHOICE_OPTIONS { id : string!  options : [RasmChoiceRow]! }
+        @description "The program replaces this control's options at runtime, from fetched rows: each row's value is emitted when chosen and its label is painted as plain text (a record's own data, not a catalog key). The selection follows the current value into the new options and is none (-1) when the value is not among them; the changed event is not emitted. An open popup is re-anchored for the new count."
       RASM_BOOT { }
         @description "The surface mounted: take the configured value."
       RASM_THEME { name : string!  looks : Map string RasmLook! }
@@ -479,7 +518,7 @@ orbital RasmChoiceOrbital {
         @tier "domain"
       options : [RasmOption] = []
         @label "Options"
-        @description "Each option's emitted value and the catalog key of its painted label; type-ahead matches the value's first letter."
+        @description "Each option's emitted value and the catalog key of its painted label; type-ahead matches the value's first letter (a runtime row's, its label's)."
         @tier "domain"
       value : string = ""
         @label "Value"

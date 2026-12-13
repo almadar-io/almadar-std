@@ -1,6 +1,6 @@
 {
   "atom": "../ui/core/atoms/std-filter.lolo",
-  "trait": "FilterTargetFilter",
+  "trait": "FilterTargetModel",
   "note": "optionSources fills a facet's options and labels from fetched rows; with none declared the filters are drawn as written.",
   "cases": [
     {
@@ -26,21 +26,23 @@
           "payload": { "data": [ { "id": "p1", "name": "Alpha" }, { "id": "p2", "name": "Beta" } ], "totalCount": 2 },
           "expect": {
             "state": "idle",
-            "rendered": [
+            "emits": [
               {
-                "slot": "main",
-                "props": {
-                  "children.0.filters.0.options.0": "p1",
-                  "children.0.filters.0.options.1": "p2",
-                  "children.0.filters.0.optionLabels.p1": "Alpha",
-                  "children.0.filters.0.optionLabels.p2": "Beta",
-                  "children.0.filters.1.options.0": "low",
-                  "children.0.filters.1.options.1": "high"
+                "event": "FILTER_SCENE",
+                "payload": {
+                  "scene": {
+                    "filters": [
+                      { "field": "projectId", "label": "Project", "filterType": "select", "options": ["p1", "p2"], "optionLabels": { "p1": "Alpha", "p2": "Beta" } },
+                      { "field": "priority", "label": "Priority", "filterType": "select", "options": ["low", "high"] }
+                    ],
+                    "allCount": "",
+                    "selections": [],
+                    "entity": "FilterTarget"
+                  }
                 }
               }
             ]
-          },
-          "options": { "render": true, "renderProps": true }
+          }
         }
       ]
     },
@@ -57,11 +59,20 @@
           "payload": {},
           "expect": {
             "state": "idle",
-            "rendered": [
-              { "slot": "main", "props": { "children.0.filters.0.options.0": "low", "children.0.filters.0.options.1": "high" } }
+            "emits": [
+              {
+                "event": "FILTER_SCENE",
+                "payload": {
+                  "scene": {
+                    "filters": [ { "field": "priority", "label": "Priority", "filterType": "select", "options": ["low", "high"] } ],
+                    "allCount": "",
+                    "selections": [],
+                    "entity": "FilterTarget"
+                  }
+                }
+              }
             ]
-          },
-          "options": { "render": true, "renderProps": true }
+          }
         }
       ]
     },

@@ -152,7 +152,7 @@ orbital AnalyticsStatsOrbital {
       ANALYTICS_STATS_PENDING -> input { }
         @description "A read is about to be asked (its composer is still preparing, such as credentials): show the loading state now."
         @synonyms "stats loading, preparing the stats"
-      AnalyticsRange.DATE_RANGE_CHANGED -> AS_RANGE
+      AnalyticsRangeModel.DATE_RANGE_CHANGED -> AS_RANGE
       AS_RANGE {
         from : string!
         to : string!
@@ -314,10 +314,9 @@ orbital AnalyticsStatsOrbital {
     }
   }
 
-  trait AnalyticsKpis = Kpi.traits.StatsItemStats -> AnalyticsKpiView [server] {
+  trait AnalyticsKpisModel = Kpi.traits.StatsItemModel -> AnalyticsKpiView [server] {
     config {
       rowEntity: AnalyticsEvent
-      statsLook: kpi-tiles
       metrics: [{
         aggregation: count
         label: "Pageviews"
@@ -353,11 +352,18 @@ orbital AnalyticsStatsOrbital {
     }
   }
 
-  trait AnalyticsDaily = Graphs.traits.GraphItemGraph -> AnalyticsDailyView [server] {
+  trait AnalyticsKpis = Kpi.traits.StatsItemStats -> AnalyticsKpiView [server] {
+    config {
+      statsLook: kpi-tiles
+    }
+    listens {
+      AnalyticsKpisModel.STATS_SCENE -> STATS_SCENE
+    }
+  }
+
+  trait AnalyticsDailyModel= Graphs.traits.GraphItemModel -> AnalyticsDailyView [server] {
     config {
       rowEntity: AnalyticsEvent
-      title: "Pageviews per day"
-      subtitle: ""
       chartType: area
       timeAxis: true
       timeField: ts
@@ -373,11 +379,19 @@ orbital AnalyticsStatsOrbital {
     }
   }
 
-  trait AnalyticsTopPages = Graphs.traits.GraphItemGraph -> AnalyticsPagesView [server] {
+  trait AnalyticsDaily = Graphs.traits.GraphItemGraph {
+    config {
+      title: "Pageviews per day"
+      subtitle: ""
+    }
+    listens {
+      AnalyticsDailyModel.GRAPH_SCENE -> GRAPH_SCENE
+    }
+  }
+
+  trait AnalyticsTopPagesModel = Graphs.traits.GraphItemModel -> AnalyticsPagesView [server] {
     config {
       rowEntity: AnalyticsEvent
-      title: "Top pages"
-      subtitle: "Pageviews"
       chartType: bar
       look: bar-horizontal
       categoryField: path
@@ -395,11 +409,20 @@ orbital AnalyticsStatsOrbital {
     }
   }
 
-  trait AnalyticsReferrers = Graphs.traits.GraphItemGraph -> AnalyticsReferrersView [server] {
+  trait AnalyticsTopPages = Graphs.traits.GraphItemGraph {
+    config {
+      title: "Top pages"
+      subtitle: "Pageviews"
+    }
+
+    listens {
+      AnalyticsTopPagesModel.GRAPH_SCENE -> GRAPH_SCENE
+    }
+  }
+
+  trait AnalyticsReferrersModel = Graphs.traits.GraphItemModel -> AnalyticsReferrersView [server] {
     config {
       rowEntity: AnalyticsEvent
-      title: "Top referrers"
-      subtitle: "Pageviews from another site"
       chartType: bar
       look: bar-horizontal
       categoryField: referrer
@@ -417,11 +440,20 @@ orbital AnalyticsStatsOrbital {
     }
   }
 
-  trait AnalyticsCountries = Graphs.traits.GraphItemGraph -> AnalyticsCountriesView [server] {
+  trait AnalyticsReferrers = Graphs.traits.GraphItemGraph {
+    config {
+      title: "Top referrers"
+      subtitle: "Pageviews from another site"
+    }
+
+    listens {
+      AnalyticsReferrersModel.GRAPH_SCENE -> GRAPH_SCENE
+    }
+  }
+
+  trait AnalyticsCountriesModel = Graphs.traits.GraphItemModel -> AnalyticsCountriesView [server] {
     config {
       rowEntity: AnalyticsEvent
-      title: "Countries"
-      subtitle: "Pageviews by visitor country"
       chartType: donut
       categoryField: country
       filterField: name
@@ -437,13 +469,38 @@ orbital AnalyticsStatsOrbital {
     }
   }
 
-  trait AnalyticsRange = Range.traits.DateRangeFilter {
+  trait AnalyticsCountries = Graphs.traits.GraphItemGraph {
     config {
-      presets: [{ label: "7 days", days: 7 }, { label: "30 days", days: 30 }, { label: "90 days", days: 90 }]
-      initialDays: 30
-      buttonLabel: (i18n/t "customRange")
+      title: "Countries"
+      subtitle: "Pageviews by visitor country"
+    }
+
+    listens {
+      AnalyticsCountriesModel.GRAPH_SCENE -> GRAPH_SCENE
     }
   }
 
-  page "/analytics-stats" -> AnalyticsStats, AnalyticsStatsRead, AnalyticsKpis, AnalyticsDaily, AnalyticsTopPages, AnalyticsReferrers, AnalyticsCountries, AnalyticsRange
+  trait AnalyticsRangeModel = Range.traits.DateRangeModel {
+    config {
+      initialDays: 30
+    }
+
+    listens {
+      AnalyticsRange.DATE_RANGE_PRESET -> DATE_RANGE_PRESET
+      AnalyticsRange.DATE_RANGE_CHANGED -> RANGE_PICKED
+    }
+  }
+
+  trait AnalyticsRange = Range.traits.DateRangeFilter {
+    config {
+      presets: [{ label: "7 days", days: 7 }, { label: "30 days", days: 30 }, { label: "90 days", days: 90 }]
+      buttonLabel: (i18n/t "customRange")
+    }
+
+    listens {
+      AnalyticsRangeModel.DATE_RANGE_SCENE -> DATE_RANGE_SCENE
+    }
+  }
+
+  page "/analytics-stats" -> AnalyticsStats, AnalyticsStatsRead, AnalyticsKpisModel, AnalyticsKpis, AnalyticsDailyModel, AnalyticsDaily, AnalyticsTopPagesModel, AnalyticsTopPages, AnalyticsReferrersModel, AnalyticsReferrers, AnalyticsCountriesModel, AnalyticsCountries, AnalyticsRangeModel, AnalyticsRange
 }

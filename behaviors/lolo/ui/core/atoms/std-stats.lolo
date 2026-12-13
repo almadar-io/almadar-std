@@ -1,6 +1,6 @@
 app std-stats [
   version: "3.2.0",
-  description: "std-stats — embeddable analytics-card atom. ITEMS_LOADED aggregates @payload.data per @config.metrics (count|sum|avg|min|max|variance|distinct — distinct counts the distinct non-empty values of the metric's distinctField — with optional where, baselineWhere (typed MetricWhere AND lists: = != < <= > >= against value/bound or another column via otherField, `in` over values, relative windows within / older-than / older-than-ms over days), format, icon, max, target, trend, trendPolarity, sparkline) and renders one stat-display per entry. Variance metrics compute actual - baseline using the `where` and `baselineWhere` row conditions and report the signed delta as trend. When ITEMS_LOADED carries baseline (the comparison period's rows), every other metric runs the same where and aggregation over them and reports value - baseline as trend, or the percent change when its trendFormat is percent (no trend over a zero baseline). clickEvent emits UI:{clickEvent} { metricLabel } when a card is clicked. Drop into a dashboard alongside std-browse / std-search / std-filter. `config.statsLook` switches the whole body between the default per-metric card grid ('cards'), a Stripe-dashboard KPI tile row ('kpi-tiles'), a single hero metric card ('hero-metric'), and a chart-first sparkline tile grid ('sparkline-row')."
+  description: "std-stats — embeddable analytics-card atom, split into a model and two views: StatsItemModel aggregates and announces STATS_SCENE { cards }, StatsItemStats draws it as the web card grid and StatsItemRasm paints it as a Rasm card grid. ITEMS_LOADED aggregates @payload.data per @config.metrics (count|sum|avg|min|max|variance|distinct — distinct counts the distinct non-empty values of the metric's distinctField — with optional where, baselineWhere (typed MetricWhere AND lists: = != < <= > >= against value/bound or another column via otherField, `in` over values, relative windows within / older-than / older-than-ms over days), format, icon, max, target, trend, trendPolarity, sparkline) and renders one stat-display per entry. Variance metrics compute actual - baseline using the `where` and `baselineWhere` row conditions and report the signed delta as trend. When ITEMS_LOADED carries baseline (the comparison period's rows), every other metric runs the same where and aggregation over them and reports value - baseline as trend, or the percent change when its trendFormat is percent (no trend over a zero baseline). clickEvent emits UI:{clickEvent} { metricLabel } when a card is clicked. Drop into a dashboard alongside std-browse / std-search / std-filter. `config.statsLook` switches the whole body between the default per-metric card grid ('cards'), a Stripe-dashboard KPI tile row ('kpi-tiles'), a single hero metric card ('hero-metric'), and a chart-first sparkline tile grid ('sparkline-row')."
 ]
 orbital StatsItemOrbital {
     type StatsNumber = number
@@ -41,6 +41,16 @@ orbital StatsItemOrbital {
     id : string!
     cards : [StatCard] @intrinsic @description "A collection of statistical cards to display." @synonyms "statistics, items, displays" = []
   }
+  type RasmRect = { x : number!, y : number!, w : number!, h : number! }
+  type RasmPlaced = { id : string!, rect : RasmRect!, rotate : number }
+  type RasmCorners = { radius : [number]!, kind : "round" | "bevel" | "notch" | "scoop" }
+  type RasmSpring = { stiffness : number!, damping : number! }
+  type RasmTextParams = Map string string
+  type RasmText = { id : string!, key : MessageKey?, text : string?, params : RasmTextParams?, x : number!, y : number!, z : number!, align : string!, baseline : string!, color : string?, font : string?, spring : RasmSpring?, width : number?, wrap : boolean?, measure : boolean?, role : string?, level : number? }
+  type RasmShadow = { color : string!, blur : number!, offsetX : number, offsetY : number }
+  type RasmBackdrop = { blur : number!, tint : string, saturate : number }
+  type RasmLook = { fill : string, stroke : string, strokeWidth : number, corners : RasmCorners, shadow : RasmShadow, textColor : string, font : string, spring : RasmSpring, backdrop : RasmBackdrop }
+  type RasmMeasureItem = { id : string!, width : number!, height : number!, lines : number! }
 
   entity StatsRow [runtime] {
     id : string!
@@ -48,7 +58,18 @@ orbital StatsItemOrbital {
     value : number
   }
 
-  trait StatsItemStats -> @rebindable StatsItem   [client]{
+  entity StatsItemRasmView [runtime] {
+    id : string!
+    cards : [StatCard] @description "The stat cards StatsItemModel announced." = []
+    looks : Map string RasmLook @description "The announced look table." = {}
+    rect : RasmRect? @description "The rect RASM_PLACE gave the cards, null until placed." = null
+    dir : "ltr" | "rtl" @description "The direction the surface announced; rtl mirrors the layout to the right edge." = "ltr"
+    heights : Map string number @description "Measured text heights by text id." = {}
+    paints : number @description "Counts paints, so each paint in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
+  }
+
+  trait StatsItemModel -> @rebindable StatsItem [client] {
+    @description "The non-UI aggregation of std-stats: on INIT and on every ITEMS_LOADED it computes the stat cards from @config.metrics and announces them as STATS_SCENE."
     initial: idle
 
     state idle {
@@ -71,13 +92,7 @@ orbital StatsItemOrbital {
           value: (object/get @metric value 0)
           variant: (object/get @metric variant default)
         })))
-        (if (= @config.statsLook kpi-tiles)
-          (render-ui main @config.kpiTilesBodyContent)
-          (if (= @config.statsLook hero-metric)
-            (render-ui main @config.heroMetricBodyContent)
-            (if (= @config.statsLook sparkline-row)
-              (render-ui main @config.sparklineRowBodyContent)
-              (render-ui main @config.bodyContent))))
+        (emit STATS_SCENE { cards: @entity.cards })
       ;; Pre-seed cards from @config.metrics so the atom renders a
       ;; visible skeleton on initial mount even before any upstream
       ;; ITEMS_LOADED fires. If a metric defines a static `value`,
@@ -102,13 +117,7 @@ orbital StatsItemOrbital {
           value: (default (array/nth @vals 0) 0)
           variant: (object/get @metric variant default)
         }))))))
-        (if (= @config.statsLook kpi-tiles)
-          (render-ui main @config.kpiTilesBodyContent)
-          (if (= @config.statsLook hero-metric)
-            (render-ui main @config.heroMetricBodyContent)
-            (if (= @config.statsLook sparkline-row)
-              (render-ui main @config.sparklineRowBodyContent)
-              (render-ui main @config.bodyContent))))
+        (emit STATS_SCENE { cards: @entity.cards })
     }
 
     listens {
@@ -122,15 +131,19 @@ orbital StatsItemOrbital {
         @tier "domain"
     }
 
+    emits {
+      STATS_SCENE -> external {
+        cards : [StatCard]!
+      }
+        @description "The computed stat cards, in metric order, for a view to draw."
+        @tier "presentation"
+    }
+
     config {
       rowEntity : entity = StatsRow
         @label "Row entity"
         @description "The entity whose rows ITEMS_LOADED delivers; every metric's `field`, `where` and `baselineWhere` names a column of it."
         @tier "internal"
-      metricLabels : [string] = []
-        @label "Metric labels"
-        @description "In metric order: the label shown on each card, in place of its `metrics` label (render-only, so it may be translated)"
-        @tier "presentation"
       metrics : [MetricSpec] = [{
         aggregation: count
         format: number
@@ -157,6 +170,40 @@ orbital StatsItemOrbital {
         @label "Metrics"
         @description "One stat card per entry; declares aggregation, format, and styling"
         @synonyms "list of KPI cards / stat tiles / metric cards. each entry has label / value / format / icon / variant / aggregation. user phrases: 'replace metrics with X, Y, Z' -> rewrite array; 'add Revenue tile' -> append entry; 'change KPIs to X' -> rewrite array"
+        @tier "presentation"
+    }
+  }
+
+  trait StatsItemStats -> @rebindable StatsItem [client] {
+    @description "The web view of std-stats: draws the cards StatsItemModel announces."
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      STATS_SCENE -> idle
+        (set @entity.cards ?cards)
+        (if (= @config.statsLook kpi-tiles)
+          (render-ui main @config.kpiTilesBodyContent)
+          (if (= @config.statsLook hero-metric)
+            (render-ui main @config.heroMetricBodyContent)
+            (if (= @config.statsLook sparkline-row)
+              (render-ui main @config.sparklineRowBodyContent)
+              (render-ui main @config.bodyContent))))
+    }
+
+    listens {
+      StatsItemModel.STATS_SCENE -> STATS_SCENE
+      STATS_SCENE {
+        cards : [StatCard]!
+      }
+        @description "The computed stat cards to draw."
+        @tier "presentation"
+    }
+
+    config {
+      metricLabels : [string] = []
+        @label "Metric labels"
+        @description "In metric order: the label shown on each card, in place of its `metrics` label (render-only, so it may be translated)"
         @tier "presentation"
       title : string = ""
         @label "Section title"
@@ -462,9 +509,176 @@ orbital StatsItemOrbital {
     }
   }
 
+  trait StatsItemRasm -> StatsItemRasmView [client] {
+    @description "The Rasm view of std-stats: paints the cards StatsItemModel announces on the Rasm canvas as a wrapping grid (an optional title, then per card its label, value, trend and caption in the stats looks), mirrored for rtl."
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      RASM_THEME -> ready
+        (set @entity.looks ?looks)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit STATS_RASM_PAINT { n: @entity.paints })
+      RASM_DIRECTION -> ready
+        (set @entity.dir ?direction)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit STATS_RASM_PAINT { n: @entity.paints })
+      RASM_PLACE -> ready when (array/some ?placed (fn p (= @p.id @config.id)))
+        (set @entity.rect (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (if (= @mine null) null @mine.rect)))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit STATS_RASM_PAINT { n: @entity.paints })
+      RASM_PLACE -> ready when (not (array/some ?placed (fn p (= @p.id @config.id))))
+      RASM_MEASURED -> ready when (array/some ?items (fn it (and (str/startsWith @it.id (str/concat @config.id ":")) (!= (object/get @entity.heights @it.id -1) @it.height))))
+        (set @entity.heights (array/reduce ?items @entity.heights (fn acc it (if (str/startsWith @it.id (str/concat @config.id ":")) (object/set @acc @it.id @it.height) @acc))))
+        (set @entity.paints (+ @entity.paints 1))
+        (emit STATS_RASM_PAINT { n: @entity.paints })
+      RASM_MEASURED -> ready when (not (array/some ?items (fn it (and (str/startsWith @it.id (str/concat @config.id ":")) (!= (object/get @entity.heights @it.id -1) @it.height)))))
+      STATS_SCENE -> ready
+        (set @entity.cards ?cards)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit STATS_RASM_PAINT { n: @entity.paints })
+
+      STATS_RASM_PAINT -> ready
+        (let (
+            (r (default @entity.rect { x: 0, y: 0, w: 0, h: 0 }))
+            (cards @entity.cards)
+            (rtl (= @entity.dir "rtl"))
+          )
+          (if (or (<= @r.w 0) (= (array/len @cards) 0))
+            (emit RASM_PAINT { n: ?n, id: @config.id, z: @config.z, nodes: [], texts: [] })
+            (let (
+                (base (default (object/get @entity.looks "text/body/idle" null) {}))
+                (cardLook (default (object/get @entity.looks (str/concat @config.lookSet "/card/idle") null) (default (object/get @entity.looks "stack/card/idle" null) @base)))
+                (labelLook (default (object/get @entity.looks (str/concat @config.lookSet "/label/idle") null) (default (object/get @entity.looks "text/eyebrow/idle" null) @base)))
+                (valueLook (default (object/get @entity.looks (str/concat @config.lookSet "/value/idle") null) (default (object/get @entity.looks "text/title/idle" null) @base)))
+                (upLook (default (object/get @entity.looks (str/concat @config.lookSet "/up/idle") null) @base))
+                (downLook (default (object/get @entity.looks (str/concat @config.lookSet "/down/idle") null) @base))
+                (n (array/len @cards))
+                (cols (math/max 1 (math/floor (/ (+ @r.w @config.gap) (+ @config.minCardW @config.gap)))))
+                (cardW (/ (- @r.w (* @config.gap (- @cols 1))) @cols))
+                (rows (math/ceil (/ @n @cols)))
+                (top (if (= @config.title "") 0 (+ @config.lineH @config.gap)))
+                (innerW (- @cardW (* 2 @config.pad)))
+                (sa (if @rtl "right" "left"))
+              )
+              (let (
+                  (nodes : [node] (array/map @cards (fn c i (let ((col (math/mod @i @cols)) (row (math/floor (/ @i @cols)))) { type: draw-shape, id: (str/concat @config.id ":card:" (str/concat "" @i)), shape: rect, anchor: "top-left", position: { x: (if @rtl (- (+ @r.x @r.w) (+ @cardW (* @col (+ @cardW @config.gap)))) (+ @r.x (* @col (+ @cardW @config.gap)))), y: (+ @r.y (+ @top (* @row (+ @config.cardH @config.gap)))), z: @config.z }, width: @cardW, height: @config.cardH, fill: @cardLook.fill, stroke: @cardLook.stroke, strokeWidth: (default @cardLook.strokeWidth 0), corners: (default @cardLook.corners { radius: [10, 10, 10, 10], kind: "round" }), shadow: @cardLook.shadow, backdrop: @cardLook.backdrop, spring: @cardLook.spring, hit: false, semantic: { role: "group", labelledBy: (str/concat @config.id ":" (str/concat "" @i) ":label"), order: 0 } }))))
+                  (titleTexts : [RasmText] (if (= @config.title "") [] [{ id: (str/concat @config.id ":title"), text: @config.title, x: (if @rtl (+ @r.x @r.w) @r.x), y: @r.y, z: @config.z, align: @sa, baseline: "top", width: @r.w, wrap: false, measure: false, color: @base.textColor, font: @base.font, spring: @base.spring, role: "heading", level: 3 }]))
+                  (cardGroups : [[RasmText]] (array/map @cards (fn c i (let (
+                      (col (math/mod @i @cols))
+                      (row (math/floor (/ @i @cols)))
+                      (cx (if @rtl (- (+ @r.x @r.w) (+ @cardW (* @col (+ @cardW @config.gap)))) (+ @r.x (* @col (+ @cardW @config.gap)))))
+                      (cy (+ @r.y (+ @top (* @row (+ @config.cardH @config.gap)))))
+                      (tx (if @rtl (- (+ @cx @cardW) @config.pad) (+ @cx @config.pad)))
+                      (pre (str/concat @config.id ":" (str/concat "" @i)))
+                      (labelText (if (= (array/len @config.metricLabels) 0) @c.label (default (array/nth @config.metricLabels (default @c.position 0)) @c.label)))
+                      (pct (if (= @c.format percent) "%" ""))
+                      (valueText (str/concat (default @c.prefix "") (default (format/number (default @c.value 0)) "") @pct (default @c.suffix "")))
+                      (t (default @c.trend 0))
+                      (good (if (= (default @c.trendPolarity "higher-is-better") "lower-is-better") (< @t 0) (> @t 0)))
+                      (tLook (if @good @upLook @downLook))
+                      (tText (str/concat (if (> @t 0) "+" "") (default (format/number @t) "") (if (= (default @c.trendFormat "absolute") percent) "%" "")))
+                      (cap (default @c.caption ""))
+                    )
+                    (array/concat
+                      [{ id: (str/concat @pre ":label"), text: @labelText, x: @tx, y: (+ @cy @config.pad), z: @config.z, align: @sa, baseline: "top", width: @innerW, wrap: false, measure: false, color: @labelLook.textColor, font: @labelLook.font, spring: @labelLook.spring, role: "text" }, { id: (str/concat @pre ":value"), text: @valueText, x: @tx, y: (+ @cy (+ @config.pad @config.lineH)), z: @config.z, align: @sa, baseline: "top", width: @innerW, wrap: false, measure: false, color: @valueLook.textColor, font: @valueLook.font, spring: @valueLook.spring, role: "text" }]
+                      (if (= @c.trend null) [] [{ id: (str/concat @pre ":trend"), text: @tText, x: @tx, y: (+ @cy (+ @config.pad (+ @config.lineH @config.valueH))), z: @config.z, align: @sa, baseline: "top", width: @innerW, wrap: false, measure: false, color: @tLook.textColor, font: @tLook.font, spring: @tLook.spring, role: "text" }])
+                      (if (= @cap "") [] [{ id: (str/concat @pre ":caption"), text: @cap, x: @tx, y: (+ @cy (+ @config.pad (+ (* 2 @config.lineH) @config.valueH))), z: @config.z, align: @sa, baseline: "top", width: @innerW, wrap: false, measure: false, color: @base.textColor, font: @base.font, spring: @base.spring, role: "text" }]))))))
+                  (cardTexts : [RasmText] (array/flatten @cardGroups))
+                )
+                (do
+                  (emit RASM_PAINT { n: ?n, id: @config.id, z: @config.z, nodes: @nodes, texts: (array/concat @titleTexts @cardTexts) })
+                  (emit RASM_EXTENT { n: ?n, id: @config.id, w: @r.w, h: (+ @top (+ (* @rows @config.cardH) (* (- @rows 1) @config.gap))) }))))))
+    }
+
+    listens {
+      StatsItemModel.STATS_SCENE -> STATS_SCENE
+      STATS_SCENE {
+        cards : [StatCard]!
+      }
+        @description "The stat cards to paint; none paints nothing."
+        @tier "presentation"
+      RASM_THEME { name : string!  looks : Map string RasmLook! }
+        @description "Store the looks and repaint."
+      RASM_DIRECTION { direction : "ltr" | "rtl"! }
+        @description "The surface's reading direction: rtl mirrors the layout."
+      RASM_PLACE { placed : [RasmPlaced]!  n : number }
+        @description "Take this atom's rect when it is placed and repaint."
+      RASM_MEASURED { items : [RasmMeasureItem]! }
+        @description "Store the measured text heights and lay out again."
+    }
+
+    emits {
+      STATS_RASM_PAINT -> internal {
+        n : number!
+      }
+        @description "Repaint from the stored cards, rect and looks."
+        @tier "internal"
+      RASM_PAINT -> external {
+        n : number!
+        id : string!
+        z : number!
+        nodes : [node]!
+        texts : [RasmText]!
+      }
+        @description "The cards as backing rects and literal text entries; the surface paints them."
+        @tier "primary"
+      RASM_EXTENT -> external {
+        n : number!
+        id : string!
+        w : number!
+        h : number!
+      }
+        @description "The total height of the laid-out grid after each layout; a parent stack sizes this atom by it."
+        @tier "primary"
+    }
+
+    config {
+      id : string = "stats"
+        @label "Id"
+        @description "The grid's id: its RASM_PLACE key and text ids."
+        @tier "presentation"
+      lookSet : string = "stats"
+        @label "Look set"
+        @description "The look prefix: <lookSet>/card, label, value, up and down states, each falling back to stack/card/idle or text/body/idle."
+        @tier "presentation"
+      z : number = 0
+        @label "Z"
+        @tier "presentation"
+      title : string = ""
+        @label "Section title"
+        @description "Heading painted above the cards. Empty paints none."
+        @tier "presentation"
+      metricLabels : [string] = []
+        @label "Metric labels"
+        @description "In metric order: the label shown on each card, in place of the model's label. Empty uses the card labels."
+        @tier "presentation"
+      minCardW : number = 220
+        @label "Narrowest card (px)"
+        @description "Cards share a row until each would be narrower than this."
+        @tier "presentation"
+      cardH : number = 140
+        @label "Card height"
+        @tier "presentation"
+      pad : number = 16
+        @label "Card padding"
+        @tier "presentation"
+      gap : number = 12
+        @label "Gap"
+        @tier "presentation"
+      lineH : number = 24
+        @label "Line height"
+        @tier "presentation"
+      valueH : number = 44
+        @label "Value row height"
+        @description "The height of the value row, which paints in the value look (the system's title look by default), so the trend and caption start below it."
+        @tier "presentation"
+    }
+  }
+
   ;; Variance is computed as actual - baseline using `where` + `baselineWhere`.
   ;; For variance, `trend` carries the signed delta (StatDisplay renders it as ↑/↓ with
   ;; success/error coloring based on trendPolarity). For other aggregations, `trend`
   ;; falls back to the metric's authored value (defaults to 0).
-  page "/statsitems" as StatsItemStatsPage -> StatsItemStats
+  page "/statsitems" as StatsItemStatsPage -> StatsItemModel, StatsItemStats, StatsItemRasm
 }

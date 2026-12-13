@@ -1,15 +1,33 @@
 app std-modal [
   version: "1.0.0",
   locales: [en, ar, sl],
-  description: "std-modal as a Function"
+  description: "std-modal as a Function: a record form in a modal split into a model and two views. ModalRecordModel holds the open and close, the row to show, the save handshake and the notifications, and announces every change as MODAL_SCENE; ModalRecordModal draws the scene as the web form; ModalRecordRasm paints it on the Rasm canvas, editable through a std-rasm-form when formFields is set and read-only otherwise. The web view hands its presses back as SAVE_PRESSED and CLOSE_PRESSED; the Rasm view hands CLOSE_PRESSED and, for its form, SAVE_VALUES_PRESSED, which the consumer maps to its entity and sends as SUBMIT."
 ]
+type RasmRect = { x : number!, y : number!, w : number!, h : number! }
+type RasmPlaced = { id : string!, rect : RasmRect!, rotate : number }
+type RasmMaterial = { wgsl : string!, params : [number]!, live : boolean! }
+type RasmCorners = { radius : [number]!, kind : "round" | "bevel" | "notch" | "scoop" }
+type RasmSpring = { stiffness : number!, damping : number! }
+type RasmKeyframe = { at : number!, opacity : number, offsetY : number }
+type RasmAnimation = { durationMs : number!, startMs : number, loop : boolean!, keyframes : [RasmKeyframe]! }
+type RasmReveal = { startMs : number!, perGlyphMs : number!, durationMs : number! }
+type RasmHalo = { color : string!, width : number! }
+type RasmTextParams = Map string string
+type RasmText = { id : string!, key : MessageKey?, text : string?, runs : [RasmTextRun]?, params : RasmTextParams?, x : number!, y : number!, z : number!, align : string!, baseline : string!, color : string?, font : string?, spring : RasmSpring?, width : number?, wrap : boolean?, measure : boolean?, role : string?, level : number?, animation : RasmAnimation?, reveal : RasmReveal?, height : number?, fit : "none" | "shrink"?, minSize : number?, rotate : number?, vertical : boolean?, pivotX : number?, pivotY : number?, halo : RasmHalo? }
+type RasmShadow = { color : string!, blur : number!, offsetX : number, offsetY : number }
+type RasmBackdrop = { blur : number!, tint : string, saturate : number }
+type RasmLook = { fill : string, stroke : string, strokeWidth : number, corners : RasmCorners, shadow : RasmShadow, material : RasmMaterial, textColor : string, font : string, spring : RasmSpring, decor : string, backdrop : RasmBackdrop, on : string, backing : "none" | "halo" | "plate" }
+type RasmTextRun = { from : number!, to : number!, color : string?, weight : number?, italic : boolean?, family : string?, hit : string?, href : string? }
+type RasmMeasureItem = { id : string!, width : number!, height : number!, lines : number! }
+type RasmFormField = { name : string!, control : string!, kind : "text" | "number" | "choice" | "toggle" | "range" | "email" | "date" | "datetime"!, required : boolean, errorId : string, minLength : number }
+type RasmModalAction = { action : string!, label : MessageKey! }
+
 ;;
-;; Modal-only trait: renders ONLY to the `modal` slot. The parent molecule's
-;; layout/browse trait is responsible for the `main` slot (the list, the
-;; trigger buttons, etc.). Consumers configure icon/title/fields/mode at
-;; the trait-ref call site via `config: { ... }`. Side effects (persist,
-;; notify) belong in a sibling coordinator trait that
-;; `listens { ModalTrait SAVE -> DO_PERSIST }`.
+;; Record form in a modal. Consumers configure icon/title/fields/mode at
+;; the trait-ref call site via `config: { ... }`. The model announces
+;; MODAL_SCENE; the web view draws it into the `modal` slot. Side effects
+;; (persist, notify) belong in a sibling coordinator trait that
+;; `listens { ModalRecordModel SAVE -> DO_PERSIST }`.
 orbital ModalRecordOrbital {
     type ModalFieldOverride = {
       name : string!
@@ -51,6 +69,8 @@ orbital ModalRecordOrbital {
       collapsible : boolean
     }
 
+    type ModalFieldValue = { name : string!, value : string! }
+
     type ModalRecordLoaded = Event { data : [ModalRecord]! }
 
     type ModalRecordLoadFailed = Event { error : string, code : string }
@@ -61,6 +81,7 @@ orbital ModalRecordOrbital {
     description : string @description "A textual explanation of the modal's content or function." @synonyms "details, explanation, notes, summary"
     status : "active" | "inactive" | "pending" @description "Current operational state of the record." @synonyms "state, condition, flag" = active
     seedRow : ModalRecord? @intrinsic @description "The row an edit-mode OPEN pre-fills from when its payload carries no row. Stashed by SEED — hosts route the surface's loaded event here (e.g. a document look's RecordItemLoaded) so scalar-only action events ({ id }) can still open a fully seeded settings form."
+    formRow : ModalRecord @intrinsic @description "The row the open form shows."
     pendingRow : ModalRecord @intrinsic @description "What the form submitted while its save is being decided (awaitSave); a refused save reopens the form with it."
     saveError : string @intrinsic @description "The reason the last save was refused (awaitSave); empty when none." = ""
     relationsData : Map string [ModalRelationOption] @intrinsic @description "The options of each relation field, field name to options, filled by RELATION_OPTIONS (config.relationFields names which field each answer belongs to)." = {}
@@ -70,7 +91,28 @@ orbital ModalRecordOrbital {
     createdAt : string
   }
 
-  trait ModalRecordModal -> @rebindable ModalRecord {
+  entity ModalRecordRasmView [runtime] {
+    id : string!
+    open : boolean @description "Whether the form scene is open." = false
+    error : string @description "The reason the last save was refused; empty when none." = ""
+    mode : "create" | "edit" @description "Whether the scene is a create or an edit form." = create
+    title : string @description "The heading the scene was announced under." = ""
+    values : [ModalFieldValue] @description "One name and value per configured field, read from the scene's row; empty while closed." = []
+    rowText : Map string string @description "The open scene row's fields as text by name; empty while closed." = {}
+    rowId : string @description "The open scene row's id, empty in create mode; a form Save hands it with the values, so an edit keeps it." = ""
+    looks : Map string RasmLook @description "The announced look table." = {}
+    dir : "ltr" | "rtl" @description "The direction the surface announced; rtl mirrors the layout." = "ltr"
+    viewW : number @description "The surface width the backdrop covers and the card is centered in." = 720
+    viewH : number @description "The surface height the backdrop covers and the card is centered in." = 520
+    hover : string @description "The control id the pointer is over, empty when none." = ""
+    pressed : string @description "The control id a pointer down is held on, empty when none." = ""
+    focus : string @description "The control id with keyboard focus, empty when none." = ""
+    paints : number @description "Counts paints, so each paint in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
+    actions : [RasmModalAction] @description "The extra buttons painted above Cancel: config.actions from INIT." = []
+  }
+
+  trait ModalRecordModel -> @rebindable ModalRecord {
+    @description "The record-form mechanism with no drawing: it opens on OPEN (create mode always, edit mode only with a row), keeps the row the form shows, runs the save handshake (SUBMIT emits SAVE; with awaitSave it waits for SAVED or SAVE_REJECTED), notifies, and announces every change as MODAL_SCENE, which any view (web, Rasm) draws."
     initial: closed
 
     state closed {
@@ -100,6 +142,7 @@ orbital ModalRecordOrbital {
           }))
         (set @entity.askQueue (array/drop @entity.askQueue 1))
         (emit ModalAskNext { remaining: (array/len @entity.askQueue) })
+      SAVE -> closed
       ModalRecordLoadFailed -> closed
         (notify error (if (validate/required ?error) (str/concat (i18n/t "loadFailed") " " ?error) (i18n/t "loadFailedShort")))
       ;; stash only — a SEED never opens anything; OPEN reads it on demand
@@ -117,77 +160,23 @@ orbital ModalRecordOrbital {
           emit: { failure: ModalRecordLoadFailed, success: ModalRecordLoaded }
         })
         (when (validate/required ?id) (set @entity.id ?id))
-        (render-ui @config.detailSlot {
-          children: [{
-            children: [{ name: @config.icon, size: lg, type: icon }, {
-              content: @config.title
-              type: typography
-              variant: h3
-            }]
-            direction: horizontal
-            gap: sm
-            type: stack
-          }, { type: divider }, {
-            cancelEvent: CLOSE
-            ;; no stashed seed row pre-fills nothing
-            entity: (object/merge (default @entity.seedRow {}) (object/merge (default ?row {}) {}))
-            conditionalFields: @config.conditionalFields
-            relationScopes: @config.relationScopes
-            relationsData: @entity.relationsData
-            relationOptions: @config.relationOptions
-            fieldOverrides: @config.fieldOverrides
-            sections: @config.sections
-            fields: @config.fields
-            mode: @config.mode
-            submitEvent: SAVE
-            submitLabel: @config.submitLabel
-            type: form-section
-          }]
-          direction: vertical
-          gap: md
-          type: @config.detailPattern
-        })
+        ;; no stashed seed row pre-fills nothing
+        (set @entity.formRow (object/merge (default @entity.seedRow {}) (object/merge (default ?row {}) {})))
+        (when (!= @entity.formRow null) (emit MODAL_SCENE { open: true, row: @entity.formRow, rowText: (array/reduce (object/keys @entity.formRow) {} (fn m k (object/set @m @k (str/template (str/concat "{{" @k "}}") @entity.formRow)))), error: "", mode: @config.mode, relations: @entity.relationsData }))
     }
 
     state open {
+      SAVE -> open
       ModalRecordLoaded -> open
       ModalRecordLoadFailed -> open
         (notify error (if (validate/required ?error) (str/concat (i18n/t "loadFailed") " " ?error) (i18n/t "loadFailedShort")))
       INIT -> closed
-        (render-ui @config.detailSlot null)
+        (emit MODAL_SCENE { open: false, error: "", mode: @config.mode })
       ;; reopenOnOpen: a second OPEN repaints the showing form with its own row
       OPEN -> open when (and @config.reopenOnOpen (or (= @config.mode create) (validate/required ?row)))
         (when (validate/required ?id) (set @entity.id ?id))
-        (render-ui @config.detailSlot {
-          children: [{
-            children: [{ name: @config.icon, size: lg, type: icon }, {
-              content: @config.title
-              type: typography
-              variant: h3
-            }]
-            direction: horizontal
-            gap: sm
-            type: stack
-          }, { type: divider }, {
-            cancelEvent: CLOSE
-            ;; no stashed seed row pre-fills nothing
-            entity: (object/merge (default @entity.seedRow {}) (object/merge (default ?row {}) {}))
-            conditionalFields: @config.conditionalFields
-            relationScopes: @config.relationScopes
-            relationsData: @entity.relationsData
-            relationOptions: @config.relationOptions
-            fieldOverrides: @config.fieldOverrides
-            sections: @config.sections
-            fields: @config.fields
-            mode: @config.mode
-            submitEvent: SAVE
-            submitLabel: @config.submitLabel
-            type: form-section
-          }]
-          direction: vertical
-          gap: md
-          type: @config.detailPattern
-        })
+        (set @entity.formRow (object/merge (default @entity.seedRow {}) (object/merge (default ?row {}) {})))
+        (when (!= @entity.formRow null) (emit MODAL_SCENE { open: true, row: @entity.formRow, rowText: (array/reduce (object/keys @entity.formRow) {} (fn m k (object/set @m @k (str/template (str/concat "{{" @k "}}") @entity.formRow)))), error: "", mode: @config.mode, relations: @entity.relationsData }))
       ModalOptionsLoaded -> open
         (let ((rf : ModalRelationField (default (array/find @entity.relationPlan (fn r (= @r.field ?key))) { field: "", entity: "", labelField: "" }))
               (scopeField (object/get @config.relationScopes ?key "")))
@@ -203,52 +192,25 @@ orbital ModalRecordOrbital {
       SEED -> open
         (set @entity.seedRow ?row)
       CLOSE -> closed
-        (render-ui @config.detailSlot null)
+        (emit MODAL_SCENE { open: false, error: "", mode: @config.mode })
         (notify info Cancelled)
       ;; awaitSave: the form stays painted while the save is decided; a refusal comes back into it
-      SAVE -> open when @config.awaitSave
+      SUBMIT -> open when @config.awaitSave
         (set @entity.pendingRow ?data)
         (set @entity.saveError "")
         (set @entity.saveInFlight true)
-      SAVE -> closed
-        (render-ui @config.detailSlot null)
+        (emit SAVE { data: ?data })
+      SUBMIT -> closed
+        (emit MODAL_SCENE { open: false, error: "", mode: @config.mode })
+        (emit SAVE { data: ?data })
       SAVED -> closed when @entity.saveInFlight
         (set @entity.saveInFlight false)
-        (render-ui @config.detailSlot null)
+        (emit MODAL_SCENE { open: false, error: "", mode: @config.mode })
         (notify success (if (!= @config.savedMessage "") @config.savedMessage (if (= @config.mode create) (i18n/t "added") (i18n/t "saved"))))
       SAVE_REJECTED -> open when @entity.saveInFlight
         (set @entity.saveInFlight false)
         (set @entity.saveError (default ?error ""))
-        (render-ui @config.detailSlot {
-          children: [{
-            children: [{ name: @config.icon, size: lg, type: icon }, {
-              content: @config.title
-              type: typography
-              variant: h3
-            }]
-            direction: horizontal
-            gap: sm
-            type: stack
-          }, { type: divider }, {
-            cancelEvent: CLOSE
-            entity: (default @entity.pendingRow {})
-            error: { message: (default ?error "") }
-            conditionalFields: @config.conditionalFields
-            relationScopes: @config.relationScopes
-            relationsData: @entity.relationsData
-            relationOptions: @config.relationOptions
-            fieldOverrides: @config.fieldOverrides
-            sections: @config.sections
-            fields: @config.fields
-            mode: @config.mode
-            submitEvent: SAVE
-            submitLabel: @config.submitLabel
-            type: form-section
-          }]
-          direction: vertical
-          gap: md
-          type: @config.detailPattern
-        })
+        (if (!= @entity.pendingRow null) (emit MODAL_SCENE { open: true, row: @entity.pendingRow, rowText: (array/reduce (object/keys @entity.pendingRow) {} (fn m k (object/set @m @k (str/template (str/concat "{{" @k "}}") @entity.pendingRow)))), error: (default ?error ""), mode: @config.mode, relations: @entity.relationsData }) (emit MODAL_SCENE { open: true, rowText: {}, error: (default ?error ""), mode: @config.mode, relations: @entity.relationsData }))
     }
 
     emits {
@@ -258,6 +220,27 @@ orbital ModalRecordOrbital {
         @description "Indicates a successful data save operation."
         @synonyms "submit, persist, confirm"
         @tier "domain"
+      MODAL_SCENE -> external {
+        open : boolean!
+        row : ModalRecord?
+        rowText : Map string string
+        error : string!
+        mode : "create" | "edit"!
+        relations : Map string [ModalRelationOption]
+      }
+        @description "The form changed: whether it is open, the row it shows, the same row's fields as text by name (rowText, for a view that does not bind the entity), the reason a save was refused (empty when none) and the mode, for a view to draw; a closed scene is drawn as nothing."
+        @tier "presentation"
+      ModalRecordLoadFailed
+        @description "Indicates a failure to load the record data."
+        @synonyms "error, failure, problem, unsuccessful"
+        @tier "internal"
+      ModalRecordLoaded
+        @description "Signals that the modal's data has been successfully loaded."
+        @synonyms "loaded, data ready, populated"
+        @tier "internal"
+    }
+
+    listens {
       ModalOptionsLoaded {
         data : [ModalOptionRow]!
         key : string!
@@ -276,21 +259,9 @@ orbital ModalRecordOrbital {
       }
         @description "Internal: ask for the next relation field's options."
         @tier "internal"
-      CLOSE
-        @description "Indicates the modal window is being closed."
-        @synonyms "dismiss, hide, cancel"
-        @tier "domain"
-      ModalRecordLoadFailed
-        @description "Indicates a failure to load the record data."
-        @synonyms "error, failure, problem, unsuccessful"
-        @tier "internal"
-      ModalRecordLoaded
-        @description "Signals that the modal's data has been successfully loaded."
-        @synonyms "loaded, data ready, populated"
-        @tier "internal"
-    }
-
-    listens {
+      ModalRecordModal.SAVE_PRESSED -> SUBMIT
+      ModalRecordModal.CLOSE_PRESSED -> CLOSE
+      ModalRecordRasm.CLOSE_PRESSED -> CLOSE
       OPEN {
         id : string
         row : ModalRecord
@@ -316,10 +287,10 @@ orbital ModalRecordOrbital {
         @description "Stash the row an edit-mode OPEN will pre-fill from. Hosts route the owning surface's loaded event here (e.g. RecordItemLoaded from a document look) so an OPEN carrying only { id } still opens a fully seeded form."
         @synonyms "preload row, stash record, seed form, prefill"
         @tier "domain"
-      SAVE {
+      SUBMIT {
         data : @entity!
       }
-        @description "Indicates a successful data submission or confirmation."
+        @description "The form was submitted; the model emits SAVE with the data."
         @synonyms "submit, confirm, accept, persist"
         @tier "domain"
       SAVED
@@ -332,6 +303,10 @@ orbital ModalRecordOrbital {
         @description "The save the form is waiting on was refused (awaitSave); the form reopens with the reason and what was typed."
         @synonyms "save failed, validation failed, refused, invalid"
         @tier "domain"
+      CLOSE
+        @description "The form was dismissed."
+        @synonyms "dismiss, hide, cancel"
+        @tier "domain"
       ModalRecordLoadFailed {
         error : string
         code : string
@@ -339,6 +314,159 @@ orbital ModalRecordOrbital {
         @description "Indicates a failure to load the record data."
         @synonyms "error, failure, problem, unsuccessful"
         @tier "internal"
+    }
+
+    config {
+      reopenOnOpen : boolean = false
+        @label "Does a second Open repaint the open form?"
+        @description "false ignores an Open while the form shows. true repaints it with the new row, for one form that serves many records (a record drawer)."
+        @synonyms "reopen, repaint, refill, switch record"
+        @tier "domain"
+      awaitSave : boolean = false
+        @label "Keep the form open until the save is confirmed?"
+        @description "false closes the form on Save. true keeps it open until SAVED arrives, and SAVE_REJECTED puts the reason inside the form with what was typed."
+        @synonyms "inline errors, wait for save, validation in form, stay open on error"
+        @tier "domain"
+      mode : "create" | "edit" = create
+        @label "Is this for creating or editing?"
+        @description "create = blank form; edit = pre-filled from the selected row."
+        @synonyms "form mode, create or edit, new or update, add or modify"
+        @tier "internal"
+      savedMessage : string = ""
+        @label "What should the confirmation say?"
+        @description "The success message shown when an awaited save is confirmed (awaitSave). Empty says Added. in create mode and Saved. in edit mode."
+        @synonyms "success message, saved toast, confirmation text"
+        @tier "presentation"
+      relationFields : [ModalRelationField] = []
+        @label "Which relation fields does the form pick from?"
+        @description "Which relation fields the form picks from, one entry per field: `field`, `entity` (the entity it points at) and `labelField` (the field of that entity that names each option). Empty takes the entity's own relation fields that the form lists in `fields`, read with entity/relations and labelled by the relation's `@display` field (the record id when it declares none); give entries to replace that. On INIT the modal reads the rows of each entry's `entity` itself, one `fetch` with `entityName`, keyed by the field, and keeps them as that field's picker options ({ value: id, label: the labelField, scope: the relationScopes field }); policies and limits apply to the target entity as to any fetch."
+        @synonyms "relation pickers, foreign key dropdowns, lookup fields, options source"
+        @tier "domain"
+      relationsData : Map string [ModalRelationOption] = {}
+        @label "Which options are authored for a relation field?"
+        @description "Options written in the app, field name to [{ value, label }], the starting options of the form; the rows read for a field replace its options. Use it for a short fixed list that needs no ask."
+        @synonyms "fixed options, static options, authored options"
+        @tier "domain"
+      relationScopes : Map string string = {}
+        @label "Which field of a related row does each relation option carry?"
+        @description "A relation field to the field of its related row that each of its options carries as `scope` (a project's clientId), for relationOptions to read."
+        @synonyms "option scope, dependent options, cascading select"
+        @tier "presentation"
+      maxRows : number = 500
+        @label "Most rows per load"
+        @description "Most rows one load reads."
+        @tier "policy"
+    }
+  }
+
+  trait ModalRecordModal -> @rebindable ModalRecord {
+    @description "The web view of std-modal: draws the scene ModalRecordModel announces as a form in the detail slot, carries the error of a refused save inside the form, and hands the submit and the dismissal back to the model."
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      MODAL_SCENE -> idle when (and ?open (= ?error ""))
+        (render-ui @config.detailSlot {
+          children: [{
+            children: [{ name: @config.icon, size: lg, type: icon }, {
+              content: @config.title
+              type: typography
+              variant: h3
+            }]
+            direction: horizontal
+            gap: sm
+            type: stack
+          }, { type: divider }, {
+            cancelEvent: CLOSE
+            entity: (default ?row {})
+            conditionalFields: @config.conditionalFields
+            relationScopes: @config.relationScopes
+            relationsData: (default ?relations {})
+            relationOptions: @config.relationOptions
+            fieldOverrides: @config.fieldOverrides
+            sections: @config.sections
+            fields: @config.fields
+            mode: ?mode
+            submitEvent: FORM_SUBMIT
+            submitLabel: @config.submitLabel
+            type: form-section
+          }]
+          direction: vertical
+          gap: md
+          type: @config.detailPattern
+        })
+      MODAL_SCENE -> idle when (and ?open (!= ?error ""))
+        (render-ui @config.detailSlot {
+          children: [{
+            children: [{ name: @config.icon, size: lg, type: icon }, {
+              content: @config.title
+              type: typography
+              variant: h3
+            }]
+            direction: horizontal
+            gap: sm
+            type: stack
+          }, { type: divider }, {
+            cancelEvent: CLOSE
+            entity: (default ?row {})
+            error: { message: ?error }
+            conditionalFields: @config.conditionalFields
+            relationScopes: @config.relationScopes
+            relationsData: (default ?relations {})
+            relationOptions: @config.relationOptions
+            fieldOverrides: @config.fieldOverrides
+            sections: @config.sections
+            fields: @config.fields
+            mode: ?mode
+            submitEvent: FORM_SUBMIT
+            submitLabel: @config.submitLabel
+            type: form-section
+          }]
+          direction: vertical
+          gap: md
+          type: @config.detailPattern
+        })
+      MODAL_SCENE -> idle when (not ?open)
+        (render-ui @config.detailSlot null)
+      FORM_SUBMIT -> idle
+        (emit SAVE_PRESSED { data: ?data })
+      CLOSE -> idle
+        (render-ui @config.detailSlot null)
+        (emit CLOSE_PRESSED {})
+    }
+
+    listens {
+      ModalRecordModel.MODAL_SCENE -> MODAL_SCENE
+      MODAL_SCENE {
+        open : boolean!
+        row : ModalRecord?
+        error : string!
+        mode : "create" | "edit"!
+        relations : Map string [ModalRelationOption]
+      }
+        @description "The scene to draw."
+        @tier "presentation"
+      FORM_SUBMIT {
+        data : @entity!
+      }
+        @description "The form was submitted."
+        @tier "presentation"
+      CLOSE {
+      }
+        @description "The form or modal was dismissed."
+        @tier "presentation"
+    }
+
+    emits {
+      SAVE_PRESSED -> external {
+        data : @entity!
+      }
+        @description "The person submitted the form; ModalRecordModel emits SAVE."
+        @tier "presentation"
+      CLOSE_PRESSED -> external {
+      }
+        @description "The person dismissed the form; ModalRecordModel closes."
+        @tier "presentation"
     }
 
     config {
@@ -372,16 +500,6 @@ orbital ModalRecordOrbital {
         @description "A field name to the condition it shows under, read against the form's own values (`@entity.formValues.<field>`); a field with no entry always shows. A hidden field is not asked for, so give a hidden required field a declared default."
         @synonyms "conditional fields, show when, depends on"
         @tier "presentation"
-      relationFields : [ModalRelationField] = []
-        @label "Which relation fields does the form pick from?"
-        @description "Which relation fields the form picks from, one entry per field: `field`, `entity` (the entity it points at) and `labelField` (the field of that entity that names each option). Empty takes the entity's own relation fields that the form lists in `fields`, read with entity/relations and labelled by the relation's `@display` field (the record id when it declares none); give entries to replace that. On INIT the modal reads the rows of each entry's `entity` itself, one `fetch` with `entityName`, keyed by the field, and keeps them as that field's picker options ({ value: id, label: the labelField, scope: the relationScopes field }); policies and limits apply to the target entity as to any fetch."
-        @synonyms "relation pickers, foreign key dropdowns, lookup fields, options source"
-        @tier "domain"
-      relationsData : Map string [ModalRelationOption] = {}
-        @label "Which options are authored for a relation field?"
-        @description "Options written in the app, field name to [{ value, label }], the starting options of the form; the rows read for a field replace its options. Use it for a short fixed list that needs no ask."
-        @synonyms "fixed options, static options, authored options"
-        @tier "domain"
       relationScopes : Map string string = {}
         @label "Which field of a related row does each relation option carry?"
         @description "A relation field to the field of its related row that each of its options carries as `scope` (a project's clientId), for relationOptions to read."
@@ -392,31 +510,11 @@ orbital ModalRecordOrbital {
         @description "A relation field to the options it offers, read against the form's own values (`@entity.formValues.<field>`) and its options (`@entity.relationsData.<field>`, each with the `scope` relationScopes names); a field with no entry offers all of them."
         @synonyms "dependent dropdown, filter options, options by, depends on"
         @tier "presentation"
-      savedMessage : string = ""
-        @label "What should the confirmation say?"
-        @description "The success message shown when an awaited save is confirmed (awaitSave). Empty says Added. in create mode and Saved. in edit mode."
-        @synonyms "success message, saved toast, confirmation text"
-        @tier "presentation"
       submitLabel : string = ""
         @label "What should the submit button say?"
         @description "The form's submit button label. Empty keeps the form's own default."
         @synonyms "submit button, save button label, button text"
         @tier "presentation"
-      reopenOnOpen : boolean = false
-        @label "Does a second Open repaint the open form?"
-        @description "false ignores an Open while the form shows. true repaints it with the new row, for one form that serves many records (a record drawer)."
-        @synonyms "reopen, repaint, refill, switch record"
-        @tier "domain"
-      awaitSave : boolean = false
-        @label "Keep the form open until the save is confirmed?"
-        @description "false closes the form on Save. true keeps it open until SAVED arrives, and SAVE_REJECTED puts the reason inside the form with what was typed."
-        @synonyms "inline errors, wait for save, validation in form, stay open on error"
-        @tier "domain"
-      mode : "create" | "edit" = create
-        @label "Is this for creating or editing?"
-        @description "create = blank form; edit = pre-filled from the selected row."
-        @synonyms "form mode, create or edit, new or update, add or modify"
-        @tier "internal"
       detailSlot : slot = modal
         @label "Render slot"
         @description "UI slot the modal renders into"
@@ -425,10 +523,390 @@ orbital ModalRecordOrbital {
         @label "Layout pattern"
         @description "Pattern used to arrange the form body"
         @tier "internal"
-      maxRows : number = 500
-        @label "Most rows per load"
-        @description "Most rows one load reads."
-        @tier "policy"
+    }
+  }
+
+  trait ModalRecordRasm -> ModalRecordRasmView [client] {
+    @description "The Rasm view of std-modal: paints the scene ModalRecordModel announces on the Rasm canvas. It binds no domain entity: the scene's row arrives as rowText, its fields as text by name. Closed it paints nothing. Open it paints a dimmed backdrop and a centered card with the title (titleKey from the catalog with titleParams, else the config literal), the refusal reason in the error look when there is one, and a Cancel button (catalog key, hit rect with the button role). Without formFields it paints one read-only 'name: value' line per configured field and Cancel alone. With formFields it opens the std-rasm-form `formId` with the row's values, places each field's control (RASM_PLACE) in a full-width row of fieldH below the title, with the field's errorId text in a line of errorH under it, paints Save beside Cancel, and a Save press asks the form to submit; a valid submit is SAVE_VALUES_PRESSED with the row's id and the typed values, which the consumer maps to its entity's fields and sends to the model as SUBMIT, the input the web form feeds. With `actions` it paints one row of extra buttons above Cancel, each pressed as ACTION_PRESSED with the row's id and its action name (a board card's Delete); with `pickerControl` it places that std-rasm-choice below the fields (a board card's move-to-stage; the consumer sets its value from the scene). A press on the backdrop, the Cancel button or Escape is CLOSE_PRESSED; Tab stays inside the dialog (the form's controls, the picker, the actions, Save, Cancel) while it is open; rtl mirrors the layout. Looks (prefix `lookSet`, default modal): modal/scrim/idle, modal/card/idle, modal/title/idle, modal/body/idle, modal/error/idle, modal/cancel/<idle|hovered|pressed> and modal/save/<idle|hovered|pressed>, each falling back to overlay/scrim/idle, overlay/dialog/idle, text/body/idle, text/danger/idle, pressable/secondary/idle and pressable/primary/idle."
+    initial: ready
+
+    state ready {
+      INIT -> ready
+        (set @entity.actions @config.actions)
+      MODAL_SCENE -> ready when ?open
+        (set @entity.open true)
+        (set @entity.error ?error)
+        (set @entity.mode ?mode)
+        (set @entity.title @config.title)
+        (set @entity.values (array/map @config.fields (fn n (let ((nm @n)) { name: @nm, value: (default (object/get (default ?rowText {}) @nm) "") }))))
+        (set @entity.rowText (default ?rowText {}))
+        (set @entity.rowId (default (object/get (default ?rowText {}) "id") ""))
+        (set @entity.pressed "")
+        (set @entity.paints (+ @entity.paints 1))
+        (emit RASM_FOCUS_TRAP { owner: @config.id, order: (array/flatten [(array/map @config.formFields (fn f @f.control)), (if (= @config.pickerControl "") [] [@config.pickerControl]), (array/map @config.actions (fn a (str/concat @config.id ":action:" @a.action))), (if (> (array/len @config.formFields) 0) [(str/concat @config.id ":save")] []), [(str/concat @config.id ":cancel")]]) })
+        (when (> (array/len @config.formFields) 0)
+          (let ((r (default ?rowText {})))
+              (emit RASM_FORM_SET {
+                id: @config.formId,
+                fields: @config.formFields,
+                texts: (array/reduce @config.formFields {} (fn m f (if (or (= @f.kind "text") (= @f.kind "choice") (= @f.kind "email") (= @f.kind "date") (= @f.kind "datetime")) (object/set @m @f.name (default (object/get @r @f.name) "")) @m))),
+                numbers: (array/reduce @config.formFields {} (fn m f (let ((s (default (object/get @r @f.name) ""))) (if (and (or (= @f.kind "number") (= @f.kind "range")) (!= @s "")) (object/set @m @f.name (default (str/to-number @s) 0)) @m)))),
+                flags: (array/reduce @config.formFields {} (fn m f (if (= @f.kind "toggle") (object/set @m @f.name (= (default (object/get @r @f.name) "") "true")) @m))),
+                errors: {} })))
+        (emit MODAL_RASM_PAINT { n: @entity.paints })
+      MODAL_SCENE -> ready when (not ?open)
+        (set @entity.open false)
+        (set @entity.error "")
+        (set @entity.mode ?mode)
+        (set @entity.values [])
+        (set @entity.rowText {})
+        (set @entity.rowId "")
+        (set @entity.pressed "")
+        (set @entity.hover "")
+        (set @entity.paints (+ @entity.paints 1))
+        (emit RASM_FOCUS_RELEASE { owner: @config.id })
+        (when (> (array/len @config.formFields) 0) (emit RASM_FORM_SET { id: @config.formId, fields: [] }))
+        (emit MODAL_RASM_PAINT { n: @entity.paints })
+      RASM_THEME -> ready
+        (set @entity.looks ?looks)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit MODAL_RASM_PAINT { n: @entity.paints })
+      RASM_DIRECTION -> ready
+        (set @entity.dir ?direction)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit MODAL_RASM_PAINT { n: @entity.paints })
+      RASM_RESIZE -> ready
+        (set @entity.viewW ?width)
+        (set @entity.viewH ?height)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit MODAL_RASM_PAINT { n: @entity.paints })
+      RASM_FOCUS -> ready when (str/startsWith ?id (str/concat @config.id ":"))
+        (set @entity.focus ?id)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit MODAL_RASM_PAINT { n: @entity.paints })
+      RASM_FOCUS -> ready when (and (not (str/startsWith ?id (str/concat @config.id ":"))) (!= @entity.focus ""))
+        (set @entity.focus "")
+        (set @entity.paints (+ @entity.paints 1))
+        (emit MODAL_RASM_PAINT { n: @entity.paints })
+      RASM_POINTER -> ready when (and (= ?kind "enter") (str/startsWith ?id (str/concat @config.id ":")))
+        (set @entity.hover ?id)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit MODAL_RASM_PAINT { n: @entity.paints })
+      RASM_POINTER -> ready when (and (= ?kind "leave") (= @entity.hover ?id))
+        (set @entity.hover "")
+        (set @entity.paints (+ @entity.paints 1))
+        (emit MODAL_RASM_PAINT { n: @entity.paints })
+      RASM_POINTER -> ready when (and (= ?kind "down") (str/startsWith ?id (str/concat @config.id ":")))
+        (set @entity.pressed ?id)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit MODAL_RASM_PAINT { n: @entity.paints })
+      RASM_POINTER -> ready when (and (= ?kind "up") @entity.open (= @entity.pressed ?id) (or (= ?id (str/concat @config.id ":cancel")) (= ?id (str/concat @config.id ":scrim"))))
+        (set @entity.pressed "")
+        (set @entity.paints (+ @entity.paints 1))
+        (emit MODAL_RASM_PAINT { n: @entity.paints })
+        (emit CLOSE_PRESSED {})
+      RASM_POINTER -> ready when (and (= ?kind "up") @entity.open (= @entity.pressed ?id) (= ?id (str/concat @config.id ":save")) (> (array/len @config.formFields) 0))
+        (set @entity.pressed "")
+        (set @entity.paints (+ @entity.paints 1))
+        (emit MODAL_RASM_PAINT { n: @entity.paints })
+        (emit RASM_FORM_SUBMIT { id: @config.formId })
+      RASM_POINTER -> ready when (and (= ?kind "up") @entity.open (= @entity.pressed ?id) (array/includes (array/map @config.actions (fn a (str/concat @config.id ":action:" @a.action))) ?id))
+        (set @entity.pressed "")
+        (set @entity.paints (+ @entity.paints 1))
+        (emit MODAL_RASM_PAINT { n: @entity.paints })
+        (emit ACTION_PRESSED { id: @entity.rowId, action: (str/replace ?id (str/concat @config.id ":action:") "") })
+      RASM_POINTER -> ready when (and (= ?kind "up") (!= @entity.pressed "") (not (and @entity.open (= @entity.pressed ?id) (or (= ?id (str/concat @config.id ":cancel")) (= ?id (str/concat @config.id ":scrim")) (and (= ?id (str/concat @config.id ":save")) (> (array/len @config.formFields) 0)) (array/includes (array/map @config.actions (fn a (str/concat @config.id ":action:" @a.action))) ?id)))))
+        (set @entity.pressed "")
+        (set @entity.paints (+ @entity.paints 1))
+        (emit MODAL_RASM_PAINT { n: @entity.paints })
+      RASM_ACTIVATE -> ready when (and @entity.open (= ?id (str/concat @config.id ":cancel")))
+        (emit CLOSE_PRESSED {})
+      RASM_ACTIVATE -> ready when (and @entity.open (= ?id (str/concat @config.id ":save")) (> (array/len @config.formFields) 0))
+        (emit RASM_FORM_SUBMIT { id: @config.formId })
+      RASM_ACTIVATE -> ready when (and @entity.open (array/includes (array/map @config.actions (fn a (str/concat @config.id ":action:" @a.action))) ?id))
+        (emit ACTION_PRESSED { id: @entity.rowId, action: (str/replace ?id (str/concat @config.id ":action:") "") })
+      RASM_FORM_SUBMITTED -> ready when (and @entity.open (= ?id @config.formId) (> (array/len @config.formFields) 0))
+        (emit SAVE_VALUES_PRESSED { rowId: @entity.rowId, texts: ?texts, numbers: ?numbers, flags: ?flags })
+      RASM_KEYPRESS -> ready when (and @entity.open (= ?key "Escape"))
+        (emit CLOSE_PRESSED {})
+      MODAL_RASM_PAINT -> ready when (not @entity.open)
+        (emit RASM_PAINT { n: ?n, id: @config.id, z: @config.z, nodes: [], texts: [] })
+        (when (or (> (array/len @config.formFields) 0) (!= @config.pickerControl "")) (emit RASM_PLACE { n: ?n, placed: (array/concat (array/flatten (array/map @config.formFields (fn f (array/concat [{ id: @f.control, rect: { x: 0, y: 0, w: 0, h: 0 } }] (if (= (default @f.errorId "") "") [] [{ id: (default @f.errorId ""), rect: { x: 0, y: 0, w: 0, h: 0 } }]))))) (if (= @config.pickerControl "") [] [{ id: @config.pickerControl, rect: { x: 0, y: 0, w: 0, h: 0 } }])) }))
+      MODAL_RASM_PAINT -> ready when @entity.open
+        (let (
+            (pid @config.id)
+            (rtl (= @entity.dir "rtl"))
+            (lk @entity.looks)
+            (ls @config.lookSet)
+            (base (default (object/get @lk "text/body/idle" null) {}))
+            (scrimL (default (object/get @lk (str/concat @ls "/scrim/idle") null) (default (object/get @lk "overlay/scrim/idle" null) {})))
+            (cardL (default (object/get @lk (str/concat @ls "/card/idle") null) (default (object/get @lk "overlay/dialog/idle" null) @base)))
+            (titleL (default (object/get @lk (str/concat @ls "/title/idle") null) @base))
+            (bodyL (default (object/get @lk (str/concat @ls "/body/idle") null) @base))
+            (errL (default (object/get @lk (str/concat @ls "/error/idle") null) (default (object/get @lk "text/danger/idle" null) @base)))
+            (cid (str/concat @pid ":cancel"))
+            (cst (if (= @entity.pressed @cid) "pressed" (if (= @entity.hover @cid) "hovered" "idle")))
+            (cL (default (object/get @lk (str/concat @ls "/cancel/" @cst) null) (default (object/get @lk (str/concat @ls "/cancel/idle") null) (default (object/get @lk "pressable/secondary/idle" null) @cardL))))
+            (form (> (array/len @config.formFields) 0))
+            (sid (str/concat @pid ":save"))
+            (sst (if (= @entity.pressed @sid) "pressed" (if (= @entity.hover @sid) "hovered" "idle")))
+            (sL (default (object/get @lk (str/concat @ls "/save/" @sst) null) (default (object/get @lk (str/concat @ls "/save/idle") null) (default (object/get @lk "pressable/primary/idle" null) @cardL))))
+            (vw @entity.viewW)
+            (vh @entity.viewH)
+            (cw (math/min @config.width (math/max 0 (- @vw (* 2 @config.margin)))))
+            (ch (math/min @config.height (math/max 0 (- @vh (* 2 @config.margin)))))
+            (cx (/ (- @vw @cw) 2))
+            (cy (/ (- @vh @ch) 2))
+            (pad @config.pad)
+            (lh @config.lineH)
+            (bh @config.buttonH)
+            (gap @config.gap)
+            (bw (math/max 0 (- @cw (* 2 @pad))))
+            (by (- (+ @cy @ch) (+ @pad @bh)))
+            (hw (if @form (math/max 0 (/ (- @bw @gap) 2)) @bw))
+            (xa (+ @cx @pad))
+            (xb (+ @xa (+ @hw @gap)))
+            (cX (if (and @form @rtl) @xb @xa))
+            (sX (if @rtl @xa @xb))
+            (ex (if @rtl (- (+ @cx @cw) @pad) (+ @cx @pad)))
+            (al (if @rtl "right" "left"))
+            (tw (math/max 0 (- @cw (* 2 @pad))))
+            (titleY (+ @cy @pad))
+            (na (array/len @entity.actions))
+            (ay (- @by (+ @bh @gap)))
+            (aw (if (> @na 0) (math/max 0 (/ (- @bw (* @gap (- @na 1))) @na)) 0))
+            (pk (!= @config.pickerControl ""))
+            (py (if @form (+ (+ @titleY (+ @lh @gap)) (+ (* (array/len @config.formFields) (+ @config.fieldH @gap)) (* @config.errorH (array/len (array/filter @config.formFields (fn g (!= (default @g.errorId "") ""))))))) (+ @titleY (* (+ @lh @gap) (+ (array/len @entity.values) 1)))))
+            (acts (array/map (array/range 0 @na) (fn j (let ((a (default (array/nth @entity.actions @j) { action: "", label: @config.cancelLabel })) (aid (str/concat @pid ":action:" @a.action)) (ast (if (= @entity.pressed @aid) "pressed" (if (= @entity.hover @aid) "hovered" "idle")))) { id: @aid, ax: (if @rtl (- (+ @xa @bw) (+ (* (+ @j 1) @aw) (* @j @gap))) (+ @xa (* @j (+ @aw @gap)))), a: @a, look: (default (object/get @lk (str/concat @ls "/action/" @ast) null) (default (object/get @lk (str/concat @ls "/action/idle") null) (default (object/get @lk "pressable/secondary/idle" null) @cardL))), j: @j }))))
+            (actTx : [RasmText] (array/map (array/range 0 @na) (fn j (let ((a (default (array/nth @entity.actions @j) { action: "", label: @config.cancelLabel })) (aid (str/concat @pid ":action:" @a.action)) (ast (if (= @entity.pressed @aid) "pressed" (if (= @entity.hover @aid) "hovered" "idle"))) (look (default (object/get @lk (str/concat @ls "/action/" @ast) null) (default (object/get @lk (str/concat @ls "/action/idle") null) (default (object/get @lk "pressable/secondary/idle" null) @cardL)))) (ax (if @rtl (- (+ @xa @bw) (+ (* (+ @j 1) @aw) (* @j @gap))) (+ @xa (* @j (+ @aw @gap)))))) { id: (str/concat @aid ":label"), key: @a.label, text: null, x: (+ @ax (/ @aw 2)), y: (+ @ay (/ @bh 2)), z: (+ @config.z 1), align: "center", baseline: "middle", width: (math/max 0 (- @aw 16)), wrap: false, measure: false, color: (default @look.textColor @base.textColor), font: (default @look.font @base.font), spring: @look.spring, role: "text" }))))
+            (errY (- (if (> @na 0) @ay @by) (+ @gap @lh)))
+            (vals @entity.values)
+            (fieldTx : [RasmText] (if @form [] (array/map (array/range 0 (array/len @vals)) (fn i (let ((v (default (array/nth @vals @i) { name: "", value: "" }))) { id: (str/concat @pid ":field:" @v.name), key: null, text: (str/concat @v.name ": " @v.value), x: @ex, y: (+ @titleY (* (+ @lh @gap) (+ @i 1))), z: (+ @config.z 1), align: @al, baseline: "top", width: @tw, wrap: false, measure: false, color: @bodyL.textColor, font: @bodyL.font, spring: @bodyL.spring, role: "text" })))))
+            (errTx : [RasmText] (if (= @entity.error "") [] [{ id: (str/concat @pid ":error"), key: null, text: @entity.error, x: @ex, y: @errY, z: (+ @config.z 1), align: @al, baseline: "top", width: @tw, wrap: true, measure: false, color: @errL.textColor, font: @errL.font, spring: @errL.spring, role: "alert" }]))
+            (tx : [RasmText] (array/flatten [
+              [{ id: (str/concat @pid ":title"), key: @config.titleKey, text: (if (= @config.titleKey null) @config.title null), params: @config.titleParams, x: @ex, y: @titleY, z: (+ @config.z 1), align: @al, baseline: "top", width: @tw, wrap: true, measure: false, color: @titleL.textColor, font: @titleL.font, spring: @titleL.spring, role: "heading", level: 3 }],
+              @fieldTx,
+              @errTx,
+              [{ id: (str/concat @cid ":label"), key: @config.cancelLabel, text: null, x: (+ @cX (/ @hw 2)), y: (+ @by (/ @bh 2)), z: (+ @config.z 1), align: "center", baseline: "middle", width: (math/max 0 (- @hw 16)), wrap: false, measure: false, color: (default @cL.textColor @base.textColor), font: (default @cL.font @base.font), spring: @cL.spring, role: "text" }],
+              (if @form [{ id: (str/concat @sid ":label"), key: @config.saveLabel, text: null, x: (+ @sX (/ @hw 2)), y: (+ @by (/ @bh 2)), z: (+ @config.z 1), align: "center", baseline: "middle", width: (math/max 0 (- @hw 16)), wrap: false, measure: false, color: (default @sL.textColor @base.textColor), font: (default @sL.font @base.font), spring: @sL.spring, role: "text" }] []),
+              @actTx
+            ]))
+          )
+          (do
+          (when (or @form @pk) (emit RASM_PLACE { n: ?n, placed: (array/concat (array/flatten (array/map (array/range 0 (array/len @config.formFields)) (fn i (let ((f (default (array/nth @config.formFields @i) { name: "", control: "", kind: "text" })) (fy (+ (+ @titleY (+ @lh @gap)) (+ (* @i (+ @config.fieldH @gap)) (* @config.errorH (array/len (array/filter (array/take @config.formFields @i) (fn g (!= (default @g.errorId "") "")))))))) (er (default @f.errorId ""))) (array/concat [{ id: @f.control, rect: { x: @xa, y: @fy, w: @bw, h: @config.fieldH } }] (if (= @er "") [] [{ id: @er, rect: { x: @xa, y: (+ @fy @config.fieldH), w: @bw, h: @config.errorH } }])))))) (if @pk [{ id: @config.pickerControl, rect: { x: @xa, y: @py, w: @bw, h: @config.pickerH } }] [])) }))
+          (emit RASM_PAINT {
+            n: ?n
+            id: @config.id
+            z: @config.z
+            nodes: (array/concat [
+              { type: draw-shape, id: (str/concat @pid ":scrim"), shape: "rect", anchor: "top-left", position: { x: 0, y: 0, z: @config.z }, width: @vw, height: @vh, fill: @scrimL.fill, backdrop: @scrimL.backdrop, material: @scrimL.material, spring: @scrimL.spring, hit: true },
+              { type: draw-shape, id: (str/concat @pid ":card"), shape: "rect", anchor: "top-left", position: { x: @cx, y: @cy, z: @config.z }, width: @cw, height: @ch, fill: @cardL.fill, backdrop: @cardL.backdrop, stroke: @cardL.stroke, strokeWidth: @cardL.strokeWidth, corners: @cardL.corners, shadow: @cardL.shadow, material: @cardL.material, spring: @cardL.spring, hit: true, semantic: { role: "dialog", labelledBy: (str/concat @pid ":title"), order: @config.order, focused: false } },
+              { type: draw-shape, id: @cid, shape: "rect", anchor: "top-left", position: { x: @cX, y: @by, z: @config.z }, width: @hw, height: @bh, fill: @cL.fill, stroke: @cL.stroke, strokeWidth: @cL.strokeWidth, corners: @cL.corners, shadow: @cL.shadow, backdrop: @cL.backdrop, material: @cL.material, spring: @cL.spring, hit: true, semantic: { role: "button", labelledBy: (str/concat @cid ":label"), disabled: false, order: (+ @config.order (if @form 2 1)), focused: (= @entity.focus @cid) } }
+            ] (if @form [
+              { type: draw-shape, id: @sid, shape: "rect", anchor: "top-left", position: { x: @sX, y: @by, z: @config.z }, width: @hw, height: @bh, fill: @sL.fill, stroke: @sL.stroke, strokeWidth: @sL.strokeWidth, corners: @sL.corners, shadow: @sL.shadow, backdrop: @sL.backdrop, material: @sL.material, spring: @sL.spring, hit: true, semantic: { role: "button", labelledBy: (str/concat @sid ":label"), disabled: false, order: (+ @config.order 1), focused: (= @entity.focus @sid) } }
+            ] []) (array/map @acts (fn b { type: draw-shape, id: @b.id, shape: "rect", anchor: "top-left", position: { x: @b.ax, y: @ay, z: @config.z }, width: @aw, height: @bh, fill: @b.look.fill, stroke: @b.look.stroke, strokeWidth: @b.look.strokeWidth, corners: @b.look.corners, shadow: @b.look.shadow, backdrop: @b.look.backdrop, material: @b.look.material, spring: @b.look.spring, hit: true, semantic: { role: "button", labelledBy: (str/concat @b.id ":label"), disabled: false, order: (+ @config.order (+ (if @form 3 2) @b.j)), focused: (= @entity.focus @b.id) } })))
+            texts: @tx
+          })))
+    }
+
+    emits {
+      MODAL_RASM_PAINT -> internal {
+        n : number!
+      }
+        @description "Repaint from the stored scene, looks, surface size and pointer state."
+        @tier "internal"
+      RASM_PAINT -> external {
+        n : number!
+        id : string!
+        z : number!
+        nodes : [node]!
+        texts : [RasmText]!
+      }
+        @description "The backdrop, card, Cancel and (with formFields) Save hit rects and the title, field, error and button texts; empty while closed."
+        @tier "primary"
+      RASM_FOCUS_TRAP -> external {
+        owner : string!
+        order : [string]!
+      }
+        @description "Open: Tab stays inside the dialog (Cancel, or with formFields the form's controls, Save and Cancel) until released."
+        @tier "domain"
+      RASM_PLACE -> external {
+        n : number!
+        placed : [RasmPlaced]!
+      }
+        @description "With formFields: each field's control gets a full-width row of fieldH below the title, in formFields order, and a field with an errorId has that std-rasm-text placed in a line of errorH right under its control; with pickerControl, the choice gets a row of pickerH below them; while closed each gets an empty rect."
+        @tier "presentation"
+      RASM_FOCUS_RELEASE -> external {
+        owner : string!
+      }
+        @description "Closed: the focus order before the trap returns."
+        @tier "domain"
+      CLOSE_PRESSED -> external {
+      }
+        @description "The person pressed Cancel, pressed the backdrop or pressed Escape; ModalRecordModel closes."
+        @tier "presentation"
+      RASM_FORM_SET -> external {
+        id : string!
+        fields : [RasmFormField]
+        texts : Map string string
+        numbers : Map string number
+        flags : Map string boolean
+        errors : Map string string
+      }
+        @description "With formFields: open the std-rasm-form `formId` with the scene row's values (a number or range field from the row's number, a toggle from its boolean), or clear its fields when the scene closes."
+        @tier "presentation"
+      RASM_FORM_SUBMIT -> external {
+        id : string!
+      }
+        @description "With formFields: the Save button was pressed; the std-rasm-form `formId` checks its fields and submits."
+        @tier "presentation"
+      SAVE_VALUES_PRESSED -> external {
+        rowId : string!
+        texts : Map string string!
+        numbers : Map string number!
+        flags : Map string boolean!
+      }
+        @description "The form was submitted valid: the open row's id (empty in create mode) and the typed values by field name. The consumer that binds this view maps them to its entity's fields and sends the model SUBMIT { data }, the input the web form's FORM_SUBMIT feeds; the language has no typed conversion from these maps to an entity record."
+        @tier "presentation"
+      ACTION_PRESSED -> external {
+        id : string!
+        action : string!
+      }
+        @description "One of the declared actions was pressed: the open row's id and the action's name. The consumer routes it by action to the model input the web panel's button feeds, e.g. `XRasm.ACTION_PRESSED -> DELETE_CARD with { id: ?id } when (= ?action \"delete\")`."
+        @tier "presentation"
+    }
+
+    listens {
+      ModalRecordModel.MODAL_SCENE -> MODAL_SCENE
+      RASM_FORM_SUBMITTED {
+        id : string!
+        texts : Map string string!
+        numbers : Map string number!
+        flags : Map string boolean!
+      }
+        @description "The std-rasm-form `formId` was submitted valid."
+        @tier "presentation"
+      MODAL_SCENE {
+        open : boolean!
+        rowText : Map string string
+        error : string!
+        mode : "create" | "edit"!
+      }
+        @description "The scene to paint, its row read as text by field name so the view binds no domain entity; a closed scene paints nothing."
+        @tier "presentation"
+      RASM_THEME { name : string!  looks : Map string RasmLook! }
+        @description "Store the looks and repaint."
+      RASM_DIRECTION { direction : "ltr" | "rtl"! }
+        @description "The surface's reading direction: rtl mirrors the card's text."
+      RASM_RESIZE { width : number!  height : number! }
+        @description "The surface size the backdrop covers and the card is centered in."
+      RASM_FOCUS { id : string! }
+        @description "Keyboard focus moved to this control id."
+      RASM_POINTER { kind : "down" | "up" | "enter" | "leave" | "move"!  id : string!  x : number!  y : number! }
+        @description "Enter and leave set the hovered control, down arms a control, and an up on the armed control presses it; the backdrop cancels."
+      RASM_ACTIVATE { id : string! }
+        @description "A keyboard or assistive-technology activate on Cancel presses it."
+      RASM_KEYPRESS { target : string!  key : string!  shift : boolean!  alt : boolean!  ctrl : boolean!  meta : boolean! }
+        @description "Escape dismisses the open form."
+    }
+
+    config {
+      id : string = "modal"
+        @label "Id"
+        @description "The modal's paint id and the prefix of its backdrop, card and button ids."
+        @tier "presentation"
+      lookSet : string = "modal"
+        @label "Look set"
+        @description "The look prefix: <lookSet>/scrim, card, title, body, error and cancel/<state>, each falling back to the overlay, text and pressable looks."
+        @tier "presentation"
+      title : string = ""
+        @label "Title"
+        @description "The literal heading painted at the top of the card when titleKey is not set."
+        @tier "presentation"
+      titleKey : MessageKey? = null
+        @label "Title key"
+        @description "The catalog key of the heading, painted in the surface's locale in place of title; null paints title as written."
+        @tier "presentation"
+      titleParams : RasmTextParams = {}
+        @label "Title params"
+        @description "The named placeholder values of titleKey."
+        @tier "presentation"
+      fields : [string] = []
+        @label "Fields"
+        @description "The entity fields painted as read-only 'name: value' lines when formFields is empty."
+        @tier "presentation"
+      formFields : [RasmFormField] = []
+        @label "Form fields"
+        @description "The editable fields of the std-rasm-form `formId`, each with its control id, kind (text, number, choice, toggle, range), required, error text id and minLength; the kind matches the entity field's type. Empty keeps the read-only lines and the single Cancel button."
+        @tier "presentation"
+      formId : string = "modal-form"
+        @label "Form id"
+        @description "The std-rasm-form that holds formFields."
+        @tier "presentation"
+      cancelLabel : MessageKey = "cancel"
+        @label "Cancel label"
+        @description "The catalog key of the cancel button label."
+        @tier "presentation"
+      saveLabel : MessageKey = "save"
+        @label "Save label"
+        @description "The catalog key of the Save button label, painted with formFields."
+        @tier "presentation"
+      z : number = 100
+        @label "Z"
+        @description "Paint order on the surface."
+        @tier "presentation"
+      order : number = 0
+        @label "Focus order"
+        @description "Reading order of the dialog node; Cancel follows it."
+        @tier "presentation"
+      width : number = 480
+        @label "Width"
+        @description "Card width in px, capped to the surface less the margins."
+        @tier "presentation"
+      height : number = 360
+        @label "Height"
+        @description "Card height in px, capped to the surface less the margins."
+        @tier "presentation"
+      margin : number = 16
+        @label "Margin"
+        @description "Space kept between the card and the surface edge in px."
+        @tier "presentation"
+      pad : number = 20
+        @label "Padding"
+        @description "Space between the card edge and its content in px."
+        @tier "presentation"
+      gap : number = 12
+        @label "Gap"
+        @description "The px between the texts and above the button."
+        @tier "presentation"
+      lineH : number = 24
+        @label "Line height"
+        @description "The px one line of title or field takes."
+        @tier "presentation"
+      buttonH : number = 44
+        @label "Button height"
+        @description "The height in px of the Cancel button."
+        @tier "presentation"
+      fieldH : number = 44
+        @label "Field height"
+        @description "The height in px of the row each formFields control is placed in."
+        @tier "presentation"
+      errorH : number = 20
+        @label "Error line height"
+        @description "The height in px of the line under a formFields row where its errorId text is placed; a field with an errorId takes fieldH plus errorH."
+        @tier "presentation"
+      actions : [RasmModalAction] = []
+        @label "Actions"
+        @description "Extra buttons painted in one row above Cancel (each its action name and label key); a press is ACTION_PRESSED with the open row's id and the action. Empty paints none."
+        @tier "presentation"
+      pickerControl : string = ""
+        @label "Picker control"
+        @description "The id of a std-rasm-choice placed full width below the fields (e.g. a move-to-stage choice). The consumer sets its value from the scene (a RASM_CHOICE_SET route with the row's field) and sends its RASM_CHOICE_CHANGED to the model. Empty places none."
+        @tier "presentation"
+      pickerH : number = 44
+        @label "Picker height"
+        @description "The height in px of the row pickerControl is placed in."
+        @tier "presentation"
     }
   }
 
@@ -436,5 +914,5 @@ orbital ModalRecordOrbital {
   ;; For edit mode, OPEN's payload.id seeds @entity.id so form-section
   ;; pre-fills the target row AND carries that id into the SAVE payload
   ;; (so (persist update X @payload.data) can find the right row).
-  page "/modalrecords/modal" as ModalRecordModalPage -> ModalRecordModal
+  page "/modalrecords/modal" as ModalRecordModalPage -> ModalRecordModel, ModalRecordModal, ModalRecordRasm
 }

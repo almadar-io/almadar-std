@@ -1,0 +1,73 @@
+{
+ "atom": "flow/atoms/std-circuit-breaker.lolo",
+ "trait": "ServiceNodeModel",
+ "note": "@now is ISO text (G-STD-212): the cooldown tick is a host answer played as TIMEOUT",
+ "cases": [
+  {
+   "id": "a success in closed announces the closed scene",
+   "now": 1760531400000,
+   "entity": { "id": "n", "failureCount": 2, "successCount": 0, "threshold": 5 },
+   "steps": [
+    { "from": "closed", "event": "SUCCESS", "payload": {}, "expect": { "fired": true, "state": "closed", "emits": [
+      { "event": "CIRCUIT_SCENE", "payload": { "scene": { "phase": "closed", "failureCount": 0, "successCount": 1, "threshold": 5 } } }
+    ] } }
+   ]
+  },
+  {
+   "id": "control: a failure below the threshold stays closed, not open",
+   "now": 1760531400000,
+   "entity": { "id": "n", "failureCount": 0, "successCount": 0, "threshold": 5 },
+   "steps": [
+    { "from": "closed", "event": "FAILURE", "payload": {}, "expect": { "fired": true, "state": "closed", "emits": [
+      { "event": "CIRCUIT_SCENE", "payload": { "scene": { "phase": "closed", "failureCount": 1, "successCount": 0, "threshold": 5 } } }
+    ] } }
+   ]
+  },
+  {
+   "id": "the failure that reaches the threshold announces the open scene",
+   "now": 1760531400000,
+   "entity": { "id": "n", "failureCount": 4, "successCount": 0, "threshold": 5 },
+   "steps": [
+    { "from": "closed", "event": "FAILURE", "payload": {}, "expect": { "fired": true, "state": "open", "emits": [
+      { "event": "CIRCUIT_SCENE", "payload": { "scene": { "phase": "open", "failureCount": 5, "successCount": 0, "threshold": 5 } } }
+    ] } }
+   ]
+  },
+  {
+   "id": "the cooldown elapsing announces the halfOpen scene",
+   "now": 1760531400000,
+   "entity": { "id": "n", "failureCount": 5, "successCount": 0, "threshold": 5 },
+   "steps": [
+    { "from": "open", "event": "TIMEOUT", "payload": {}, "expect": { "fired": true, "state": "halfOpen", "emits": [
+      { "event": "CIRCUIT_SCENE", "payload": { "scene": { "phase": "halfOpen", "failureCount": 5, "successCount": 0, "threshold": 5 } } }
+    ] } }
+   ]
+  },
+  {
+   "id": "control: a timeout while closed announces no scene",
+   "now": 1760531400000,
+   "entity": { "id": "n", "failureCount": 0, "successCount": 0, "threshold": 5 },
+   "steps": [
+    { "from": "closed", "event": "TIMEOUT", "payload": {}, "expect": { "state": "closed", "neverEmits": ["CIRCUIT_SCENE"] } }
+   ]
+  },
+  {
+   "id": "a reset from open announces the closed scene with cleared counts",
+   "now": 1760531400000,
+   "entity": { "id": "n", "failureCount": 5, "successCount": 3, "threshold": 5 },
+   "steps": [
+    { "from": "open", "event": "RESET", "payload": {}, "expect": { "fired": true, "state": "closed", "emits": [
+      { "event": "CIRCUIT_SCENE", "payload": { "scene": { "phase": "closed", "failureCount": 0, "successCount": 0, "threshold": 5 } } }
+    ] } }
+   ]
+  },
+  {
+   "id": "control: a reset while closed does not fire",
+   "now": 1760531400000,
+   "entity": { "id": "n", "failureCount": 1, "successCount": 0, "threshold": 5 },
+   "steps": [
+    { "from": "closed", "event": "RESET", "payload": {}, "expect": { "fired": false, "state": "closed", "neverEmits": ["CIRCUIT_SCENE"] } }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,84 @@
+{
+  "atom": "store/atoms/std-file-upload.lolo",
+  "trait": "FileUploadModel",
+  "cases": [
+    {
+      "id": "a-chosen-file-announces-the-uploading-phase",
+      "entity": {
+        "id": "x"
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "UPLOAD",
+          "payload": {
+            "files": [
+              {
+                "name": "a.png",
+                "size": 1,
+                "type": "image/png",
+                "content": ""
+              }
+            ]
+          },
+          "expect": {
+            "state": "uploading",
+            "emits": [
+              {
+                "event": "FILE_UPLOAD_SCENE",
+                "payload": {
+                  "scene": {
+                    "phase": "uploading"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control-an-empty-choice-announces-no-scene",
+      "entity": {
+        "id": "x"
+      },
+      "steps": [
+        {
+          "from": "ready",
+          "event": "UPLOAD",
+          "payload": {
+            "files": []
+          },
+          "expect": {
+            "state": "ready",
+            "neverEmits": [
+              "FILE_UPLOAD_SCENE"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "a-failed-store-returns-without-a-scene",
+      "entity": {
+        "id": "x"
+      },
+      "steps": [
+        {
+          "from": "uploading",
+          "event": "FILE_STORE_FAILED",
+          "payload": {
+            "message": "no"
+          },
+          "expect": {
+            "state": "ready",
+            "neverEmits": [
+              "FILE_UPLOAD_SCENE",
+              "FILE_UPLOADED"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

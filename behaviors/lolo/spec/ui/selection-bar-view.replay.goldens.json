@@ -1,0 +1,53 @@
+{
+ "atom": "ui/core/atoms/std-selection-bar.lolo",
+ "trait": "SelectionBar",
+ "cases": [
+  {
+   "id": "an action press is handed to the model as ACTION_PICKED",
+   "entity": { "id": "v" },
+   "steps": [
+    { "from": "ready", "event": "SELECTION_BAR_ACTION", "payload": { "action": "MERGE" }, "expect": { "fired": true, "exactEmits": [{ "event": "ACTION_PICKED", "payload": { "action": "MERGE" } }] } }
+   ]
+  },
+  {
+   "id": "a More item press is handed over by its item id",
+   "entity": { "id": "v" },
+   "steps": [
+    { "from": "ready", "event": "SELECTION_BAR_ACTION", "payload": { "itemId": "ARCHIVE" }, "expect": { "fired": true, "exactEmits": [{ "event": "ACTION_PICKED", "payload": { "action": "ARCHIVE" } }] } }
+   ]
+  },
+  {
+   "id": "control: clear is handed over as CLEAR_PICKED, not an action",
+   "entity": { "id": "v" },
+   "steps": [
+    { "from": "ready", "event": "SELECTION_BAR_CLEAR", "payload": {}, "expect": { "fired": true, "exactEmits": [{ "event": "CLEAR_PICKED", "payload": {} }] } }
+   ]
+  },
+  {
+   "id": "an open scene draws the shown actions and a More menu",
+   "entity": { "id": "v" },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "SELECTION_BAR_SCENE",
+     "payload": { "scene": { "open": true, "count": 2, "shown": [{ "event": "ASK", "label": "Ask", "icon": "sparkles", "variant": "primary" }, { "event": "MERGE", "label": "Merge", "icon": "merge", "variant": "secondary" }], "more": [{ "event": "CHECK", "label": "Check", "icon": "shield-check", "variant": "secondary" }], "tip": [], "tipKey": null } },
+     "options": { "render": true, "renderProps": true },
+     "expect": { "fired": true, "rendered": [{ "slot": "floating", "props": { "children.0.children.1.label": "Ask", "children.0.children.2.label": "Merge", "children.0.children.3.type": "menu", "children.0.children.3.items.0.label": "Check" } }] }
+    }
+   ]
+  },
+  {
+   "id": "control: a closed scene draws nothing",
+   "entity": { "id": "v" },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "SELECTION_BAR_SCENE",
+     "payload": { "scene": { "open": false, "count": 0, "shown": [], "more": [], "tip": [], "tipKey": null } },
+     "options": { "render": true, "renderProps": true },
+     "expect": { "fired": true, "state": "ready" }
+    }
+   ]
+  }
+ ]
+}

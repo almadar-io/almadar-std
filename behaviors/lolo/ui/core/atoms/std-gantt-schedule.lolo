@@ -1,7 +1,7 @@
 app std-gantt-schedule [
-  version: "1.0.0",
+  version: "1.1.0",
   locales: [en, ar, sl],
-  description: "std-gantt-schedule — GENERIC view-only Gantt/timeline atom: fetches a task collection on INIT and renders it as bars on a day-scale axis via the gantt pattern, with group headers, dependency arrows, and a today marker. Fully rebindable: a host overrides the linked entity and points the field-mapping configs (labelField/startField/endField/durationField/statusField/groupField) at its own columns; clicking a bar emits the config-named onBarClick event with the row id. No drag-edit, no zoom — schedule viewing only."
+  description: "std-gantt-schedule — GENERIC Gantt/timeline atom split into a model and a web view. TaskGanttScheduleModel fetches a task collection on INIT (scoped by the page's :id when parentField is set), applies the std-filter selection, keeps the rows and the zoom, and announces every change as GANTT_SCENE { scene }. TaskGanttSchedule draws the scene as bars on a day-scale axis via the gantt pattern, with group headers, dependency arrows, a today marker and optional week/month/quarter zoom buttons; it hands the zoom and Retry presses back as ZOOM_PRESSED and RETRY_PRESSED. Fully rebindable: a host overrides the model's linked entity and points the field-mapping configs (labelField/startField/endField/durationField/statusField/groupField) at its own columns; clicking a bar emits the config-named onBarClick event with the row id. No drag-edit. No Rasm view yet: the kit has no timeline atom."
 ]
 type GanttZoom = "week" | "month" | "quarter"
 type GanttLinkSpec = { from : string!, to : string! }
@@ -32,7 +32,16 @@ orbital GanttScheduleOrbital {
     zoom : GanttZoom @intrinsic @description "The time scale shown when zooming is on: week (wide days), month or quarter (narrow days)." = month
   }
 
-  trait TaskGanttSchedule -> @rebindable GanttItem {
+  type GanttSceneView = {
+    phase : "chart" | "failed"!
+    rows : [GanttItem]!
+    zoom : GanttZoom!
+    zoomable : boolean!
+    error : string!
+  }
+
+  trait TaskGanttScheduleModel -> @rebindable GanttItem {
+    @description "The Gantt schedule mechanism with no drawing: it fetches the task rows on INIT (scoped to the page's :id when parentField is set), reloads them on RETRY and on the composed std-filter's selection, keeps the rows and the zoom, and announces every change as GANTT_SCENE, which a view draws."
     initial: loading
 
     state loading {
@@ -43,12 +52,6 @@ orbital GanttScheduleOrbital {
           emit: { failure: TaskLoadFailed, success: TaskLoadedFetched }
           filter: (or (not (validate/required @config.parentField)) (= (object/get @entity @config.parentField) (default ?id "")))
         })
-        (render-ui main {
-          type: stack
-          direction: vertical
-          gap: lg
-          children: [{ type: skeleton, variant: header }, { type: skeleton, variant: card }]
-        })
       TaskLoadedFetched -> loading when @config.relationsIncluded
         (emit IncludeRows { rows: ?data })
       TaskLoadedFetched -> loading
@@ -57,105 +60,9 @@ orbital GanttScheduleOrbital {
         (emit TaskLoaded { data: ?rows })
       TaskLoaded -> chart
         (set @entity.rows ?data)
-        (render-ui main {
-          children: [{
-            align: center
-            justify: between
-            children: [{
-              align: center
-              children: [{ name: gantt-chart, size: xl, type: icon }, {
-                content: @config.title
-                type: typography
-                variant: h2
-              }]
-              direction: horizontal
-              gap: sm
-              type: stack
-            }, {
-              children: (if @config.zoomable [{ type: button, action: SET_ZOOM, actionPayload: { zoom: "week" }, label: (i18n/t "week"), size: sm, variant: (if (= @entity.zoom "week") "primary" "ghost") }, { type: button, action: SET_ZOOM, actionPayload: { zoom: "month" }, label: (i18n/t "month"), size: sm, variant: (if (= @entity.zoom "month") "primary" "ghost") }, { type: button, action: SET_ZOOM, actionPayload: { zoom: "quarter" }, label: (i18n/t "quarter"), size: sm, variant: (if (= @entity.zoom "quarter") "primary" "ghost") }] [])
-              direction: horizontal
-              gap: xs
-              type: stack
-            }]
-            direction: horizontal
-            gap: sm
-            type: stack
-          }, {
-            children: (if (= @config.filterTrait null) [] [@config.filterTrait])
-            direction: vertical
-            gap: xs
-            type: stack
-          }, {
-            align: start
-            children: (array/concat [{
-              children: [{
-                barClickEvent: @config.onBarClick
-                dayWidth: (if @config.zoomable (if (= @entity.zoom "week") 48 (if (= @entity.zoom "quarter") 8 20)) @config.dayWidth)
-                durationField: (as @config.durationField string)
-                endField: @config.endField
-                groupField: (as @config.groupField string)
-                links: @config.links
-                rangeEnd: @config.rangeEnd
-                rangeStart: @config.rangeStart
-                showToday: @config.showToday
-                startField: @config.startField
-                statusField: @config.statusField
-                statusColorMap: @config.statusColorMap
-                emptyTitle: @config.emptyTitle
-                emptyDescription: @config.emptyDescription
-                emptyIcon: @config.emptyIcon
-                tasks: @entity.rows
-                titleField: @config.labelField
-                type: gantt
-              }]
-              className: "min-w-0"
-              flex: true
-              type: stack
-            }] (if @config.showLegend [{
-              align: start
-              children: (array/map (object/keys @config.statusColorMap) (fn k { type: badge, label: (object/get @config.statusLabels @k @k), variant: (object/get @config.statusColorMap @k) }))
-              direction: vertical
-              gap: xs
-              type: stack
-            }] []))
-            direction: horizontal
-            gap: lg
-            responsive: true
-            type: stack
-          }]
-          direction: vertical
-          gap: lg
-          type: stack
-        })
+        (emit GANTT_SCENE { scene: { phase: "chart", rows: ?data, zoom: @entity.zoom, zoomable: @config.zoomable, error: "" } })
       TaskLoadFailed -> error
-        (render-ui main {
-          align: center
-          children: [{
-            color: error
-            name: alert-triangle
-            size: lg
-            type: icon
-          }, {
-            content: (i18n/t "failedToLoad")
-            type: typography
-            variant: h3
-          }, {
-            color: muted
-            content: ?error
-            type: typography
-            variant: body
-          }, {
-            action: RETRY
-            icon: rotate-ccw
-            label: Retry
-            type: button
-            variant: primary
-          }]
-          className: py-12
-          direction: vertical
-          gap: md
-          type: stack
-        })
+        (emit GANTT_SCENE { scene: { phase: "failed", rows: [], zoom: @entity.zoom, zoomable: @config.zoomable, error: ?error } })
     }
 
     state chart {
@@ -166,12 +73,6 @@ orbital GanttScheduleOrbital {
           emit: { failure: TaskLoadFailed, success: TaskLoadedFetched }
           filter: (or (not (validate/required @config.parentField)) (= (object/get @entity @config.parentField) (default ?id "")))
         })
-        (render-ui main {
-          type: stack
-          direction: vertical
-          gap: lg
-          children: [{ type: skeleton, variant: header }, { type: skeleton, variant: card }]
-        })
       RETRY -> loading
         (fetch GanttItem {
           limit: @config.maxRows
@@ -180,76 +81,7 @@ orbital GanttScheduleOrbital {
         })
       SET_ZOOM -> chart when (and @config.zoomable (!= ?zoom null))
         (set @entity.zoom ?zoom)
-        (render-ui main {
-          children: [{
-            align: center
-            justify: between
-            children: [{
-              align: center
-              children: [{ name: gantt-chart, size: xl, type: icon }, {
-                content: @config.title
-                type: typography
-                variant: h2
-              }]
-              direction: horizontal
-              gap: sm
-              type: stack
-            }, {
-              children: (if @config.zoomable [{ type: button, action: SET_ZOOM, actionPayload: { zoom: "week" }, label: (i18n/t "week"), size: sm, variant: (if (= @entity.zoom "week") "primary" "ghost") }, { type: button, action: SET_ZOOM, actionPayload: { zoom: "month" }, label: (i18n/t "month"), size: sm, variant: (if (= @entity.zoom "month") "primary" "ghost") }, { type: button, action: SET_ZOOM, actionPayload: { zoom: "quarter" }, label: (i18n/t "quarter"), size: sm, variant: (if (= @entity.zoom "quarter") "primary" "ghost") }] [])
-              direction: horizontal
-              gap: xs
-              type: stack
-            }]
-            direction: horizontal
-            gap: sm
-            type: stack
-          }, {
-            children: (if (= @config.filterTrait null) [] [@config.filterTrait])
-            direction: vertical
-            gap: xs
-            type: stack
-          }, {
-            align: start
-            children: (array/concat [{
-              children: [{
-                barClickEvent: @config.onBarClick
-                dayWidth: (if @config.zoomable (if (= @entity.zoom "week") 48 (if (= @entity.zoom "quarter") 8 20)) @config.dayWidth)
-                durationField: (as @config.durationField string)
-                endField: @config.endField
-                groupField: (as @config.groupField string)
-                links: @config.links
-                rangeEnd: @config.rangeEnd
-                rangeStart: @config.rangeStart
-                showToday: @config.showToday
-                startField: @config.startField
-                statusField: @config.statusField
-                statusColorMap: @config.statusColorMap
-                emptyTitle: @config.emptyTitle
-                emptyDescription: @config.emptyDescription
-                emptyIcon: @config.emptyIcon
-                tasks: @entity.rows
-                titleField: @config.labelField
-                type: gantt
-              }]
-              className: "min-w-0"
-              flex: true
-              type: stack
-            }] (if @config.showLegend [{
-              align: start
-              children: (array/map (object/keys @config.statusColorMap) (fn k { type: badge, label: (object/get @config.statusLabels @k @k), variant: (object/get @config.statusColorMap @k) }))
-              direction: vertical
-              gap: xs
-              type: stack
-            }] []))
-            direction: horizontal
-            gap: lg
-            responsive: true
-            type: stack
-          }]
-          direction: vertical
-          gap: lg
-          type: stack
-        })
+        (emit GANTT_SCENE { scene: { phase: "chart", rows: @entity.rows, zoom: ?zoom, zoomable: @config.zoomable, error: "" } })
       APPLY_FILTERS -> chart
         (set @entity.filterSelections ?selections)
         (fetch GanttItem {
@@ -265,105 +97,9 @@ orbital GanttScheduleOrbital {
         (emit TaskLoaded { data: ?rows })
       TaskLoaded -> chart
         (set @entity.rows ?data)
-        (render-ui main {
-          children: [{
-            align: center
-            justify: between
-            children: [{
-              align: center
-              children: [{ name: gantt-chart, size: xl, type: icon }, {
-                content: @config.title
-                type: typography
-                variant: h2
-              }]
-              direction: horizontal
-              gap: sm
-              type: stack
-            }, {
-              children: (if @config.zoomable [{ type: button, action: SET_ZOOM, actionPayload: { zoom: "week" }, label: (i18n/t "week"), size: sm, variant: (if (= @entity.zoom "week") "primary" "ghost") }, { type: button, action: SET_ZOOM, actionPayload: { zoom: "month" }, label: (i18n/t "month"), size: sm, variant: (if (= @entity.zoom "month") "primary" "ghost") }, { type: button, action: SET_ZOOM, actionPayload: { zoom: "quarter" }, label: (i18n/t "quarter"), size: sm, variant: (if (= @entity.zoom "quarter") "primary" "ghost") }] [])
-              direction: horizontal
-              gap: xs
-              type: stack
-            }]
-            direction: horizontal
-            gap: sm
-            type: stack
-          }, {
-            children: (if (= @config.filterTrait null) [] [@config.filterTrait])
-            direction: vertical
-            gap: xs
-            type: stack
-          }, {
-            align: start
-            children: (array/concat [{
-              children: [{
-                barClickEvent: @config.onBarClick
-                dayWidth: (if @config.zoomable (if (= @entity.zoom "week") 48 (if (= @entity.zoom "quarter") 8 20)) @config.dayWidth)
-                durationField: (as @config.durationField string)
-                endField: @config.endField
-                groupField: (as @config.groupField string)
-                links: @config.links
-                rangeEnd: @config.rangeEnd
-                rangeStart: @config.rangeStart
-                showToday: @config.showToday
-                startField: @config.startField
-                statusField: @config.statusField
-                statusColorMap: @config.statusColorMap
-                emptyTitle: @config.emptyTitle
-                emptyDescription: @config.emptyDescription
-                emptyIcon: @config.emptyIcon
-                tasks: @entity.rows
-                titleField: @config.labelField
-                type: gantt
-              }]
-              className: "min-w-0"
-              flex: true
-              type: stack
-            }] (if @config.showLegend [{
-              align: start
-              children: (array/map (object/keys @config.statusColorMap) (fn k { type: badge, label: (object/get @config.statusLabels @k @k), variant: (object/get @config.statusColorMap @k) }))
-              direction: vertical
-              gap: xs
-              type: stack
-            }] []))
-            direction: horizontal
-            gap: lg
-            responsive: true
-            type: stack
-          }]
-          direction: vertical
-          gap: lg
-          type: stack
-        })
+        (emit GANTT_SCENE { scene: { phase: "chart", rows: ?data, zoom: @entity.zoom, zoomable: @config.zoomable, error: "" } })
       TaskLoadFailed -> error
-        (render-ui main {
-          align: center
-          children: [{
-            color: error
-            name: alert-triangle
-            size: lg
-            type: icon
-          }, {
-            content: (i18n/t "failedToLoad")
-            type: typography
-            variant: h3
-          }, {
-            color: muted
-            content: ?error
-            type: typography
-            variant: body
-          }, {
-            action: RETRY
-            icon: rotate-ccw
-            label: Retry
-            type: button
-            variant: primary
-          }]
-          className: py-12
-          direction: vertical
-          gap: md
-          type: stack
-        })
+        (emit GANTT_SCENE { scene: { phase: "failed", rows: [], zoom: @entity.zoom, zoomable: @config.zoomable, error: ?error } })
     }
 
     state error {
@@ -374,23 +110,11 @@ orbital GanttScheduleOrbital {
           emit: { failure: TaskLoadFailed, success: TaskLoadedFetched }
           filter: (or (not (validate/required @config.parentField)) (= (object/get @entity @config.parentField) (default ?id "")))
         })
-        (render-ui main {
-          type: stack
-          direction: vertical
-          gap: lg
-          children: [{ type: skeleton, variant: header }, { type: skeleton, variant: card }]
-        })
       RETRY -> loading
         (fetch GanttItem {
           limit: @config.maxRows
           emit: { failure: TaskLoadFailed, success: TaskLoadedFetched }
           filter: (or (not (validate/required @config.parentField)) (= (object/get @entity @config.parentField) @entity.ganttParentId))
-        })
-        (render-ui main {
-          type: stack
-          direction: vertical
-          gap: lg
-          children: [{ type: skeleton, variant: header }, { type: skeleton, variant: card }]
         })
     }
 
@@ -409,10 +133,10 @@ orbital GanttScheduleOrbital {
         @description "Indicates a failure to load schedule tasks."
         @synonyms "error, failed, problem, loading issue"
         @tier "internal"
-      @config.onBarClick -> external {
-        id : string
+      GANTT_SCENE -> external {
+        scene : GanttSceneView!
       }
-        @description "Emitted when a gantt bar is clicked; { id } carries the clicked task row's id."
+        @description "The schedule changed: the chart with its rows, zoom and whether zoom buttons are offered, or the failure with its message, for a view to draw."
         @tier "presentation"
     }
 
@@ -423,6 +147,8 @@ orbital GanttScheduleOrbital {
       TaskLoadedFetched {
         data : [GanttItem]!
       }
+      TaskGanttSchedule.ZOOM_PRESSED -> SET_ZOOM
+      TaskGanttSchedule.RETRY_PRESSED -> RETRY
       APPLY_FILTERS {
         selections : [GanttFilterSelection]!
       }
@@ -435,6 +161,9 @@ orbital GanttScheduleOrbital {
         @description "A zoom button was pressed: the chart redraws at that scale."
         @synonyms "zoom, week view, month view, quarter view"
         @tier "presentation"
+      RETRY
+        @description "Reload the rows after a failure or a change elsewhere; keeps the page's id scope."
+        @tier "internal"
       INIT {
         id : string
       }
@@ -448,6 +177,177 @@ orbital GanttScheduleOrbital {
         @description "For a related view on a detail page (a project's tasks, a client's events): name the field that holds the parent record's id. The view then loads and refetches only rows whose that field equals the page's :id. Left blank it is not scoped, which is the default. A scoped view refreshes through RETRY, which keeps the page's id; re-sending INIT would re-scope it to whatever id that payload carries."
         @synonyms "parent field, related list, child records, belongs to, scope to page record, detail tab view"
         @tier "policy"
+      relationsIncluded : boolean = false
+        @label "Do the loaded rows pass through relation includes?"
+        @description "false paints the rows as the store read them. true hands every load to IncludeRows { rows } and paints what RowsIncluded { rows } answers, so related rows reach the cards and columns. Wire it in the app: compose std-relation-include's RelationInclude trait once per relation (relatedEntity, foreignKeyField, attachAs, toMany) with listens { *.IncludeRows -> IncludeRows }, chain a second relation by listening to the first's RowsIncluded, and route the last RowsIncluded back to this trait. The kernel attaches no relation on its own."
+        @synonyms "relation hydration, populate relations, joined fields, hydrate relations"
+        @tier "internal"
+      maxRows : number = 500
+        @label "Most rows per load"
+        @description "Most rows one load reads."
+        @tier "policy"
+      zoomable : boolean = false
+        @label "Offer week, month and quarter zoom?"
+        @description "On: the header carries Week / Month / Quarter buttons that change the day width (48 / 20 / 8 px). Off: dayWidth is used."
+        @synonyms "zoom, time scale, week month quarter"
+        @tier "presentation"
+    }
+  }
+
+  trait TaskGanttSchedule -> @rebindable GanttItem {
+    @description "The web view of std-gantt-schedule: draws the scene TaskGanttScheduleModel announces as the gantt chart (or the failure with Retry) and hands zoom and Retry presses back to it."
+    initial: ready
+
+    state ready {
+      INIT -> ready
+        (render-ui main {
+          type: stack
+          direction: vertical
+          gap: lg
+          children: [{ type: skeleton, variant: header }, { type: skeleton, variant: card }]
+        })
+      GANTT_SCENE -> ready when (= ?scene.phase "chart")
+        (render-ui main {
+          children: [{
+            align: center
+            justify: between
+            children: [{
+              align: center
+              children: [{ name: gantt-chart, size: xl, type: icon }, {
+                content: @config.title
+                type: typography
+                variant: h2
+              }]
+              direction: horizontal
+              gap: sm
+              type: stack
+            }, {
+              children: (if ?scene.zoomable [{ type: button, action: ZOOM_CLICK, actionPayload: { zoom: "week" }, label: (i18n/t "week"), size: sm, variant: (if (= ?scene.zoom "week") "primary" "ghost") }, { type: button, action: ZOOM_CLICK, actionPayload: { zoom: "month" }, label: (i18n/t "month"), size: sm, variant: (if (= ?scene.zoom "month") "primary" "ghost") }, { type: button, action: ZOOM_CLICK, actionPayload: { zoom: "quarter" }, label: (i18n/t "quarter"), size: sm, variant: (if (= ?scene.zoom "quarter") "primary" "ghost") }] [])
+              direction: horizontal
+              gap: xs
+              type: stack
+            }]
+            direction: horizontal
+            gap: sm
+            type: stack
+          }, {
+            children: (if (= @config.filterTrait null) [] [@config.filterTrait])
+            direction: vertical
+            gap: xs
+            type: stack
+          }, {
+            align: start
+            children: (array/concat [{
+              children: [{
+                barClickEvent: @config.onBarClick
+                dayWidth: (if ?scene.zoomable (if (= ?scene.zoom "week") 48 (if (= ?scene.zoom "quarter") 8 20)) @config.dayWidth)
+                durationField: (as @config.durationField string)
+                endField: @config.endField
+                groupField: (as @config.groupField string)
+                links: @config.links
+                rangeEnd: @config.rangeEnd
+                rangeStart: @config.rangeStart
+                showToday: @config.showToday
+                startField: @config.startField
+                statusField: @config.statusField
+                statusColorMap: @config.statusColorMap
+                emptyTitle: @config.emptyTitle
+                emptyDescription: @config.emptyDescription
+                emptyIcon: @config.emptyIcon
+                tasks: ?scene.rows
+                titleField: @config.labelField
+                type: gantt
+              }]
+              className: "min-w-0"
+              flex: true
+              type: stack
+            }] (if @config.showLegend [{
+              align: start
+              children: (array/map (object/keys @config.statusColorMap) (fn k { type: badge, label: (object/get @config.statusLabels @k @k), variant: (object/get @config.statusColorMap @k) }))
+              direction: vertical
+              gap: xs
+              type: stack
+            }] []))
+            direction: horizontal
+            gap: lg
+            responsive: true
+            type: stack
+          }]
+          direction: vertical
+          gap: lg
+          type: stack
+        })
+      GANTT_SCENE -> ready when (= ?scene.phase "failed")
+        (render-ui main {
+          align: center
+          children: [{
+            color: error
+            name: alert-triangle
+            size: lg
+            type: icon
+          }, {
+            content: (i18n/t "failedToLoad")
+            type: typography
+            variant: h3
+          }, {
+            color: muted
+            content: ?scene.error
+            type: typography
+            variant: body
+          }, {
+            action: RETRY_CLICK
+            icon: rotate-ccw
+            label: Retry
+            type: button
+            variant: primary
+          }]
+          className: py-12
+          direction: vertical
+          gap: md
+          type: stack
+        })
+      ZOOM_CLICK -> ready
+        (emit ZOOM_PRESSED { zoom: ?zoom })
+      RETRY_CLICK -> ready
+        (emit RETRY_PRESSED {})
+    }
+
+    listens {
+      TaskGanttScheduleModel.GANTT_SCENE -> GANTT_SCENE
+      GANTT_SCENE {
+        scene : GanttSceneView!
+      }
+        @description "The scene to draw."
+        @tier "presentation"
+      ZOOM_CLICK {
+        zoom : "week" | "month" | "quarter"
+      }
+        @description "A zoom button was pressed."
+        @tier "presentation"
+      RETRY_CLICK {
+      }
+        @description "The Retry button was pressed."
+        @tier "presentation"
+    }
+
+    emits {
+      ZOOM_PRESSED -> external {
+        zoom : "week" | "month" | "quarter"
+      }
+        @description "The person pressed a zoom button; TaskGanttScheduleModel redraws at that scale."
+        @tier "presentation"
+      RETRY_PRESSED -> external {
+      }
+        @description "The person pressed Retry; TaskGanttScheduleModel reloads the rows."
+        @tier "presentation"
+      @config.onBarClick -> external {
+        id : string
+      }
+        @description "Emitted when a gantt bar is clicked; { id } carries the clicked task row's id."
+        @tier "presentation"
+    }
+
+    config {
       title : string = (i18n/t "schedule")
         @label "Title"
         @description "Header text shown above the gantt chart."
@@ -510,24 +410,10 @@ orbital GanttScheduleOrbital {
         @description "Dependency arrows between task ids ({ from, to }); the host derives them from its own relation field and passes them here."
         @synonyms "dependencies, dependency arrows, precedences"
         @tier "presentation"
-      relationsIncluded : boolean = false
-        @label "Do the loaded rows pass through relation includes?"
-        @description "false paints the rows as the store read them. true hands every load to IncludeRows { rows } and paints what RowsIncluded { rows } answers, so related rows reach the cards and columns. Wire it in the app: compose std-relation-include's RelationInclude trait once per relation (relatedEntity, foreignKeyField, attachAs, toMany) with listens { *.IncludeRows -> IncludeRows }, chain a second relation by listening to the first's RowsIncluded, and route the last RowsIncluded back to this trait. The kernel attaches no relation on its own."
-        @synonyms "relation hydration, populate relations, joined fields, hydrate relations"
-        @tier "internal"
       onBarClick : event = ""
         @label "On bar click"
         @description "Event emitted when a bar is clicked: UI:{onBarClick} with { id } carrying the clicked row's id. Empty means bars are not clickable."
         @synonyms "bar click, task click, select task, open task"
-        @tier "presentation"
-      maxRows : number = 500
-        @label "Most rows per load"
-        @description "Most rows one load reads."
-        @tier "policy"
-      zoomable : boolean = false
-        @label "Offer week, month and quarter zoom?"
-        @description "On: the header carries Week / Month / Quarter buttons that change the day width (48 / 20 / 8 px). Off: dayWidth is used."
-        @synonyms "zoom, time scale, week month quarter"
         @tier "presentation"
       showLegend : boolean = false
         @label "Show a legend for the bar colours?"
@@ -548,7 +434,7 @@ orbital GanttScheduleOrbital {
         @tier "presentation"
       filterTrait : trait?
         @label "Filter bar"
-        @description "Optional std-filter trait drawn between the header and the chart; route its FILTERS_APPLIED to APPLY_FILTERS. Unset draws no filter bar."
+        @description "Optional std-filter trait drawn between the header and the chart; route its FILTERS_APPLIED to the model's APPLY_FILTERS. Unset draws no filter bar."
         @synonyms "filters, filter bar, filter by person, filter by project, filter by status"
         @tier "presentation"
       statusLabels : Map string string = {}
@@ -558,5 +444,5 @@ orbital GanttScheduleOrbital {
     }
   }
 
-  page "/tasks/gantt" as TaskGanttSchedulePage -> TaskGanttSchedule
+  page "/tasks/gantt" as TaskGanttSchedulePage -> TaskGanttScheduleModel, TaskGanttSchedule
 }

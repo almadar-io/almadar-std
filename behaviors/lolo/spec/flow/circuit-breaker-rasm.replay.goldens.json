@@ -1,0 +1,58 @@
+{
+ "atom": "flow/atoms/std-circuit-breaker.lolo",
+ "trait": "ServiceNodeRasm",
+ "cases": [
+  {
+   "id": "a closed scene shows the closed title and message by key",
+   "entity": { "id": "r" },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "CIRCUIT_SCENE",
+     "payload": { "scene": { "phase": "closed", "failureCount": 1, "successCount": 4, "threshold": 5 } },
+     "expect": { "fired": true, "emits": [
+      { "event": "RASM_STATE_SET", "payload": { "id": "breaker-alert", "kind": "notice", "titleKey": "std-circuit-breaker:circuitClosed", "bodyKey": "std-circuit-breaker:serviceHealthy" } },
+      { "event": "RASM_TEXT_SET", "payload": { "id": "breaker-failures", "text": "1" } },
+      { "event": "RASM_PRESS_SET", "payload": { "id": "breaker-reset", "disabled": true } }
+     ] }
+    }
+   ]
+  },
+  {
+   "id": "an open scene shows the open title and message by key and enables reset",
+   "entity": { "id": "r" },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "CIRCUIT_SCENE",
+     "payload": { "scene": { "phase": "open", "failureCount": 5, "successCount": 0, "threshold": 5 } },
+     "expect": { "fired": true, "emits": [
+      { "event": "RASM_STATE_SET", "payload": { "id": "breaker-alert", "kind": "error", "titleKey": "std-circuit-breaker:circuitOpen", "bodyKey": "std-circuit-breaker:circuitOpenMessage" } },
+      { "event": "RASM_PRESS_SET", "payload": { "id": "breaker-reset", "disabled": false } }
+     ] }
+    }
+   ]
+  },
+  {
+   "id": "a half-open scene shows the half-open title and message by key",
+   "entity": { "id": "r" },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "CIRCUIT_SCENE",
+     "payload": { "scene": { "phase": "halfOpen", "failureCount": 0, "successCount": 1, "threshold": 5 } },
+     "expect": { "fired": true, "emits": [
+      { "event": "RASM_STATE_SET", "payload": { "id": "breaker-alert", "kind": "notice", "titleKey": "std-circuit-breaker:circuitHalfOpen", "bodyKey": "std-circuit-breaker:testingRecovery" } }
+     ] }
+    }
+   ]
+  },
+  {
+   "id": "control a reset tap while closed is not handed to the model",
+   "entity": { "id": "r", "scene": { "phase": "closed", "failureCount": 0, "successCount": 0, "threshold": 5 } },
+   "steps": [
+    { "from": "ready", "event": "RESET_TAPPED", "payload": {}, "expect": { "neverEmits": ["RESET_PRESSED"] } }
+   ]
+  }
+ ]
+}

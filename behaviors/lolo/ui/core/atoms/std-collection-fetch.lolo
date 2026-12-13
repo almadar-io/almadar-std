@@ -1,6 +1,6 @@
 app std-collection-fetch [
   version: "1.0.0",
-  description: "std-collection-fetch — headless collection fetcher. On INIT it fetches every row of the linked entity and emits CollectionItemLoaded for a sibling (stats, list) to consume; a failure emits CollectionItemLoadFailed and notifies with config.failureMessage followed by the error. Renders nothing."
+  description: "std-collection-fetch — headless row loading for views. CollectionItemFetcher fetches every row of the linked entity on INIT and emits CollectionItemLoaded; CollectionItemRowFetcher fetches the one row INIT names by id and emits CollectionItemRowLoaded. A sibling view (a ui-* factory, stats, a Rasm view) listens to them. A failure emits the matching LoadFailed event and, unless notifyFailure is false, notifies with config.failureMessage followed by the error. Renders nothing."
 ]
 uses Spec from "almadar-std/collection-fetch"
 
@@ -18,8 +18,9 @@ orbital CollectionItemOrbital {
           limit: @config.maxRows
           emit: { failure: CollectionItemLoadFailed, success: CollectionItemLoaded }
         })
-      CollectionItemLoadFailed -> idle
+      CollectionItemLoadFailed -> idle when @config.notifyFailure
         (notify error (if (validate/required ?error) (str/concat @config.failureMessage " — " ?error) @config.failureMessage))
+      CollectionItemLoadFailed -> idle when (not @config.notifyFailure)
     }
 
     emits {
@@ -29,7 +30,10 @@ orbital CollectionItemOrbital {
       }
         @description "Signals the fetched rows are ready."
         @tier "internal"
-      CollectionItemLoadFailed -> external
+      CollectionItemLoadFailed -> external {
+        error : string
+        code : string
+      }
         @description "Indicates the rows failed to load."
         @tier "internal"
     }
@@ -52,8 +56,69 @@ orbital CollectionItemOrbital {
         @label "Most rows per load"
         @description "A sibling computes counts and sums from these rows, so the load reads the whole collection up to this many rows; figures over a larger collection are computed from the first rows only until the store computes them."
         @tier "policy"
+      notifyFailure : boolean = true
+        @label "Toast a failed load?"
+        @description "true = this fetcher shows the error toast. false = the view that hears CollectionItemLoadFailed shows its own toast."
+        @tier "presentation"
+    }
+  }
+
+  trait CollectionItemRowFetcher -> @rebindable CollectionItem {
+    @description "One row by id for a view: on INIT with an id it fetches that row and announces it as CollectionItemRowLoaded; INIT with no id fetches nothing."
+    initial: idle
+
+    state idle {
+      INIT -> idle when (!= (default ?id "") "")
+        (fetch CollectionItem {
+          id: ?id
+          emit: { failure: CollectionItemRowLoadFailed, success: CollectionItemRowLoaded }
+        })
+      INIT -> idle when (= (default ?id "") "")
+      CollectionItemRowLoadFailed -> idle when @config.notifyFailure
+        (notify error (if (validate/required ?error) (str/concat @config.failureMessage " — " ?error) @config.failureMessage))
+      CollectionItemRowLoadFailed -> idle when (not @config.notifyFailure)
+    }
+
+    emits {
+      CollectionItemRowLoaded -> external {
+        data : @entity!
+      }
+        @description "Signals the fetched row is ready."
+        @tier "internal"
+      CollectionItemRowLoadFailed -> external {
+        error : string
+        code : string
+      }
+        @description "Indicates the row failed to load."
+        @tier "internal"
+    }
+
+    listens {
+      INIT {
+        id : string
+      }
+        @description "Mount payload; a :id page param names the row to load."
+        @tier "internal"
+      CollectionItemRowLoadFailed {
+        error : string
+        code : string
+      }
+        @description "Indicates the row failed to load."
+        @tier "internal"
+    }
+
+    config {
+      failureMessage : string = "Couldn't load the record"
+        @label "Failure message"
+        @description "Shown in the error toast when the fetch fails; the error text follows it."
+        @tier "presentation"
+      notifyFailure : boolean = true
+        @label "Toast a failed load?"
+        @description "true = this fetcher shows the error toast. false = the view that hears CollectionItemRowLoadFailed shows its own toast."
+        @tier "presentation"
     }
   }
 
   page "/collectionitems" as CollectionItemPage -> CollectionItemFetcher
+  page "/collectionitems/:id" as CollectionItemRowPage -> CollectionItemRowFetcher
 }

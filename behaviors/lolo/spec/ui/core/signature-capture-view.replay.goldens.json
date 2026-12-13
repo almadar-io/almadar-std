@@ -1,0 +1,79 @@
+{
+ "atom": "../ui/core/atoms/std-signature-capture.lolo",
+ "trait": "SignatureCapture",
+ "cases": [
+  {
+   "id": "a pad change is handed to the model as CHANGE_PRESSED with the drawn value",
+   "entity": { "id": "v" },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "PAD_CHANGED",
+     "payload": { "dataUrl": "data:x" },
+     "expect": {
+      "fired": true,
+      "exactEmits": [{ "event": "CHANGE_PRESSED", "payload": { "value": "data:x" } }]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: clear is handed over as CLEAR_PRESSED only",
+   "entity": { "id": "v" },
+   "defaults": ["SignatureCaptureModel"],
+   "steps": [
+    {
+     "from": "idle",
+     "event": "CLEAR_CLICK",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "emits": [{ "event": "CLEAR_PRESSED", "payload": {} }],
+      "neverEmits": ["SUBMIT_PRESSED", "CHANGE_PRESSED"]
+     }
+    }
+   ]
+  },
+  {
+   "id": "submit is handed over as SUBMIT_PRESSED",
+   "entity": { "id": "v", "targetId": "j-1", "targetType": "job", "signerName": "Ana", "signatureDataUrl": "data:x" },
+   "defaults": ["SignatureCaptureModel"],
+   "steps": [
+    {
+     "from": "idle",
+     "event": "SUBMIT_CLICK",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "emits": [{ "event": "SUBMIT_PRESSED", "payload": {} }],
+      "neverEmits": ["CLEAR_PRESSED", "CHANGE_PRESSED"]
+     }
+    }
+   ]
+  },
+  {
+   "id": "the submitted scene moves the view to submitted",
+   "entity": { "id": "v" },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "SIGNATURE_SCENE",
+     "payload": { "scene": { "phase": "submitted", "value": "data:x", "error": "" } },
+     "expect": { "fired": true, "state": "submitted" }
+    }
+   ]
+  },
+  {
+   "id": "control: the submitting scene keeps the view in idle",
+   "entity": { "id": "v" },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "SIGNATURE_SCENE",
+     "payload": { "scene": { "phase": "submitting", "value": "data:x", "error": "" } },
+     "expect": { "fired": true, "state": "idle", "neverEmits": ["CHANGE_PRESSED", "CLEAR_PRESSED", "SUBMIT_PRESSED"] }
+    }
+   ]
+  }
+ ]
+}

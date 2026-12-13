@@ -1,0 +1,102 @@
+{
+ "atom": "../ui/core/atoms/std-signature-capture.lolo",
+ "trait": "SignatureCaptureModel",
+ "cases": [
+  {
+   "id": "clear empties the value and announces the drawing scene",
+   "entity": { "id": "s", "targetId": "j-1", "targetType": "job", "signerName": "Ana", "signatureDataUrl": "data:x" },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "CLEAR",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "emits": [
+       { "event": "SIGNATURE_SCENE", "payload": { "scene": { "phase": "drawing", "value": "", "error": "" } } }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: a changed drawing is kept and announces no scene",
+   "entity": { "id": "s", "targetId": "j-1", "targetType": "job", "signerName": "Ana" },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "CHANGE",
+     "payload": { "value": "data:x" },
+     "expect": { "fired": true, "state": "idle", "neverEmits": ["SIGNATURE_SCENE"] }
+    }
+   ]
+  },
+  {
+   "id": "submit moves to submitting and announces the submitting scene with the drawn value",
+   "entity": { "id": "s", "targetId": "j-1", "targetType": "job", "signerName": "Ana", "signatureDataUrl": "data:x" },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "SUBMIT",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "state": "submitting",
+      "emits": [
+       { "event": "SIGNATURE_SCENE", "payload": { "scene": { "phase": "submitting", "value": "data:x", "error": "" } } }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: a second submit while submitting does nothing",
+   "entity": { "id": "s", "targetId": "j-1", "targetType": "job", "signerName": "Ana", "signatureDataUrl": "data:x" },
+   "steps": [
+    {
+     "from": "submitting",
+     "event": "SUBMIT",
+     "payload": {},
+     "expect": { "state": "submitting", "neverEmits": ["SIGNATURE_SCENE"] }
+    }
+   ]
+  },
+  {
+   "id": "a persisted signature moves to submitted and announces the submitted scene",
+   "entity": { "id": "s", "targetId": "j-1", "targetType": "job", "signerName": "Ana", "signatureDataUrl": "data:x" },
+   "steps": [
+    {
+     "from": "submitting",
+     "event": "SignatureSubmitted",
+     "payload": { "id": "s", "targetId": "j-1", "targetType": "job", "signerName": "Ana", "signatureDataUrl": "data:x" },
+     "expect": {
+      "fired": true,
+      "state": "submitted",
+      "emits": [
+       { "event": "SIGNATURE_SCENE", "payload": { "scene": { "phase": "submitted", "value": "data:x", "error": "" } } }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: a failed persist returns to idle with the failed scene and never the submitted one",
+   "entity": { "id": "s", "targetId": "j-1", "targetType": "job", "signerName": "Ana", "signatureDataUrl": "data:x" },
+   "steps": [
+    {
+     "from": "submitting",
+     "event": "SignatureSubmitFailed",
+     "payload": { "error": "boom" },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "emits": [
+       { "event": "SIGNATURE_SCENE", "payload": { "scene": { "phase": "failed", "value": "data:x", "error": "boom" } } }
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}

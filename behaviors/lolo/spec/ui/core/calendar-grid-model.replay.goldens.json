@@ -1,0 +1,56 @@
+{
+ "atom": "../ui/core/molecules/ui-calendar-grid.lolo",
+ "trait": "CalendarGridRenderModel",
+ "cases": [
+  {
+   "id": "loaded rows are announced as the scene",
+   "config": { "selfFetch": false },
+   "entity": { "id": "g" },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "CalendarGridLoaded",
+     "payload": { "data": [{ "id": "e-1", "title": "Haircut", "startTime": "2026-12-14T09:00:00Z", "endTime": "2026-12-14T10:00:00Z", "color": "bg-blue-500" }] },
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "emits": [
+       { "event": "CALENDAR_GRID_SCENE", "payload": { "scene": { "rows": [{ "id": "e-1", "title": "Haircut", "startTime": "2026-12-14T09:00:00Z", "endTime": "2026-12-14T10:00:00Z", "color": "bg-blue-500" }] } } }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: INIT without selfFetch does not fetch and announces nothing",
+   "config": { "selfFetch": false },
+   "entity": { "id": "g" },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "INIT",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "effects": [],
+      "neverEmits": ["CALENDAR_GRID_SCENE", "CalendarGridLoaded"]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: a failed load announces no scene",
+   "config": { "selfFetch": true },
+   "entity": { "id": "g" },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "CalendarGridLoadFailed",
+     "payload": { "error": "offline" },
+     "expect": { "fired": true, "state": "idle", "neverEmits": ["CALENDAR_GRID_SCENE"] }
+    }
+   ]
+  }
+ ]
+}

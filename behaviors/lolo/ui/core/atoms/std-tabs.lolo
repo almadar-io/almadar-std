@@ -1,10 +1,30 @@
 app std-tabs [
-  version: "2.1.0",
-  description: "std-tabs — embeddable tab-navigation atom. Renders a tabs strip from @config.tabs ([{id, label, icon?, badge?, content?}]); with linkTabs on, tabLinks ([{id, href}]) names the page each tab goes to and navigation reads only tabLinks. Clicking a tab updates @entity.activeTab so only the matching @trait.X content shows. Events remap at the call site for routing, persistence, analytics."
+  version: "3.0.0",
+  description: "std-tabs — embeddable tab-navigation atom split into a model and two views. TabsItemModel holds the selected tab: INIT selects defaultTab, a TAB_CHANGED switches it, or with linkTabs on navigates to the tab's tabLinks page (navigation reads only tabLinks), and announces the selection as TABS_SCENE { scene }. TabsItemTabs draws the scene as the web tabs strip from @config.tabs ([{id, label, icon?, badge?, content?}]) and the matching @trait.X content. TabsItemRasm paints the scene on the Rasm canvas as a strip of tab buttons inside the rect RASM_PLACE gives its id (literal labels, a badge at each tab's end, the selected tab in its selected look, rtl mirroring a horizontal strip); a press or activate on a tab raises TAB_CHANGED. Events remap at the call site for routing, persistence, analytics."
 ]
+
+type RasmRect = { x : number!, y : number!, w : number!, h : number! }
+type RasmPlaced = { id : string!, rect : RasmRect!, rotate : number }
+type RasmMaterial = { wgsl : string!, params : [number]!, live : boolean! }
+type RasmCorners = { radius : [number]!, kind : "round" | "bevel" | "notch" | "scoop" }
+type RasmSpring = { stiffness : number!, damping : number! }
+type RasmKeyframe = { at : number!, opacity : number, offsetY : number }
+type RasmAnimation = { durationMs : number!, startMs : number, loop : boolean!, keyframes : [RasmKeyframe]! }
+type RasmReveal = { startMs : number!, perGlyphMs : number!, durationMs : number! }
+type RasmHalo = { color : string!, width : number! }
+type RasmTextParams = Map string string
+type RasmText = { id : string!, key : MessageKey?, text : string?, runs : [RasmTextRun]?, params : RasmTextParams?, x : number!, y : number!, z : number!, align : string!, baseline : string!, color : string?, font : string?, spring : RasmSpring?, width : number?, wrap : boolean?, measure : boolean?, role : string?, level : number?, animation : RasmAnimation?, reveal : RasmReveal?, height : number?, fit : "none" | "shrink"?, minSize : number?, rotate : number?, vertical : boolean?, pivotX : number?, pivotY : number?, halo : RasmHalo? }
+type RasmShadow = { color : string!, blur : number!, offsetX : number, offsetY : number }
+type RasmBackdrop = { blur : number!, tint : string, saturate : number }
+type RasmLook = { fill : string, stroke : string, strokeWidth : number, corners : RasmCorners, shadow : RasmShadow, material : RasmMaterial, textColor : string, font : string, spring : RasmSpring, decor : string, backdrop : RasmBackdrop, on : string, backing : "none" | "halo" | "plate" }
+type RasmTextRun = { from : number!, to : number!, color : string?, weight : number?, italic : boolean?, family : string?, hit : string?, href : string? }
+type RasmMeasureItem = { id : string!, width : number!, height : number!, lines : number! }
+
 orbital TabsItemOrbital {
-    type TabSpec = { id : string!, label : string!, icon : string, badge : string, content : trait }
-    type TabLink = { id : string!, href : string! }
+  type TabSpec = { id : string!, label : string!, icon : string, badge : string, content : trait }
+  type TabLink = { id : string!, href : string! }
+  type TabsSceneView = { activeTab : string! }
+  type TabsRasmPart = { node : node!, texts : [RasmText]! }
 
   entity TabsItem [runtime] {
     id : string!
@@ -12,19 +32,79 @@ orbital TabsItemOrbital {
     items : [TabSpec] @description "Unused; the strip renders straight from @config.tabs so tab labels may be translated." @synonyms "tabs, tab list, tab definitions" = []
   }
 
-  trait TabsItemTabs -> @rebindable TabsItem {
+  entity TabsItemRasmView [runtime] {
+    id : string!
+    scene : TabsSceneView = { activeTab: "" }
+    looks : Map string RasmLook @description "The announced look table." = {}
+    dir : "ltr" | "rtl" @description "The direction the surface announced; rtl mirrors a horizontal strip." = "ltr"
+    rect : RasmRect @description "The rect RASM_PLACE gave this strip." = { x: 0, y: 0, w: 0, h: 0 }
+    hasRect : boolean @description "True once RASM_PLACE gave the strip a rect; nothing paints before." = false
+    hover : string @description "The control id the pointer is over, empty when none." = ""
+    pressed : string @description "The control id a pointer down is held on, empty when none." = ""
+    focus : string @description "The control id with keyboard focus, empty when none." = ""
+    paints : number @description "Counts paints, so each paint in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
+  }
+
+  trait TabsItemModel -> @rebindable TabsItem {
+    @description "The tabs mechanism with no drawing: INIT selects defaultTab, a TAB_CHANGED switches the selected tab, or with linkTabs on goes to that tab's tabLinks page, and every selection is announced as TABS_SCENE for a view (web, Rasm) to draw."
     initial: idle
 
     state idle {
       INIT -> idle
         (set @entity.activeTab @config.defaultTab)
-        (render-ui main @config.bodyContent)
+        (emit TABS_SCENE { scene: { activeTab: @config.defaultTab } })
       TAB_CHANGED -> idle when (not @config.linkTabs)
         (set @entity.activeTab ?tabId)
-        (render-ui main @config.bodyContent)
+        (emit TABS_SCENE { scene: { activeTab: ?tabId } })
       TAB_CHANGED -> idle when (and @config.linkTabs (!= ?tabId @entity.activeTab) (!= (object/get (default (array/first (array/filter @config.tabLinks (fn t (= @t.id ?tabId)))) { id: "" }) href "") ""))
         (navigate (object/get (default (array/first (array/filter @config.tabLinks (fn t (= @t.id ?tabId)))) { id: "" }) href ""))
       TAB_CHANGED -> idle when (and @config.linkTabs (or (= ?tabId @entity.activeTab) (= (object/get (default (array/first (array/filter @config.tabLinks (fn t (= @t.id ?tabId)))) { id: "" }) href "") "")))
+    }
+
+    emits {
+      TABS_SCENE -> external {
+        scene : TabsSceneView!
+      }
+        @description "The selected tab changed: the active tab id, for a view to draw."
+        @tier "presentation"
+    }
+
+    listens {
+      TabsItemTabs.TAB_CHANGED -> TAB_CHANGED
+      TabsItemRasm.TAB_CHANGED -> TAB_CHANGED
+      TAB_CHANGED {
+        tabId : string!
+      }
+        @description "A tab selection has occurred."
+        @synonyms "selected, activated, switched"
+        @tier "domain"
+    }
+
+    config {
+      tabLinks : [TabLink] = []
+        @label "Tab pages"
+        @description "With linkTabs on: the page (href) each tab id goes to. Navigation reads only this list, never tabs, so tab labels may be translated."
+        @tier "presentation"
+      defaultTab : string = overview
+        @label "Default tab"
+        @description "Tab id selected on first render"
+        @tier "presentation"
+      linkTabs : boolean = false
+        @label "Do the tabs go to pages?"
+        @description "On: each tab is a page of its own (tabLinks href); the page names its tab in defaultTab and choosing another tab goes to that tab's page."
+        @tier "presentation"
+    }
+  }
+
+  trait TabsItemTabs -> @rebindable TabsItem {
+    @description "The web view of std-tabs: draws the scene TabsItemModel announces as the tabs strip with the active tab's content, and hands each tab choice back as TAB_CHANGED."
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      TABS_SCENE -> idle
+        (set @entity.activeTab ?scene.activeTab)
+        (render-ui main @config.bodyContent)
     }
 
     emits {
@@ -37,12 +117,12 @@ orbital TabsItemOrbital {
     }
 
     listens {
-      TAB_CHANGED {
-        tabId : string!
+      TabsItemModel.TABS_SCENE -> TABS_SCENE
+      TABS_SCENE {
+        scene : TabsSceneView!
       }
-        @description "A tab selection has occurred."
-        @synonyms "selected, activated, switched"
-        @tier "domain"
+        @description "The scene to draw."
+        @tier "presentation"
     }
 
     config {
@@ -61,18 +141,6 @@ orbital TabsItemOrbital {
       }]
         @label "Tabs"
         @description "Tab entries with id, label, icon, badge, and optional content trait"
-        @tier "presentation"
-      tabLinks : [TabLink] = []
-        @label "Tab pages"
-        @description "With linkTabs on: the page (href) each tab id goes to. Navigation reads only this list, never tabs, so tab labels may be translated."
-        @tier "presentation"
-      defaultTab : string = overview
-        @label "Default tab"
-        @description "Tab id selected on first render"
-        @tier "presentation"
-      linkTabs : boolean = false
-        @label "Do the tabs go to pages?"
-        @description "On: each tab is a page of its own (tabLinks href); the page names its tab in defaultTab and choosing another tab goes to that tab's page."
         @tier "presentation"
       variant : "default" | "pills" | "underline" = default
         @label "Tab style"
@@ -96,5 +164,200 @@ orbital TabsItemOrbital {
     }
   }
 
-  page "/tabsitems" as TabsItemTabsPage -> TabsItemTabs
+  trait TabsItemRasm -> TabsItemRasmView [client] {
+    @description "The Rasm view of std-tabs: paints the scene TabsItemModel announces as a strip of tab buttons inside the rect RASM_PLACE gives config id (nothing paints before it). Each tab is a hit rect with the tab role and its checked state, its label literal text at the start edge and its badge, when it has one, as small literal text at the end edge; the strip is horizontal (equal widths, rtl mirrors the order) or vertical (rows of tabH). The active tab uses `<lookSet>/tab/selected`, the others `<lookSet>/tab/<idle|hovered|pressed>`, falling back to pressable/primary/idle for the active tab and pressable/secondary/idle for the others. A press and release on a tab, or a keyboard or assistive-technology activate, raises TAB_CHANGED { tabId }. Tab content traits are not painted: Rasm cannot host a web content trait, so the composer places the tab bodies."
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      TABS_SCENE -> ready
+        (set @entity.scene ?scene)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit TABS_RASM_PAINT { n: @entity.paints })
+      RASM_THEME -> ready
+        (set @entity.looks ?looks)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit TABS_RASM_PAINT { n: @entity.paints })
+      RASM_DIRECTION -> ready
+        (set @entity.dir ?direction)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit TABS_RASM_PAINT { n: @entity.paints })
+      RASM_PLACE -> ready when (and (array/some ?placed (fn p (= @p.id @config.id))) (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (and @entity.hasRect (!= @mine null) (= @mine.rect.x @entity.rect.x) (= @mine.rect.y @entity.rect.y) (= @mine.rect.w @entity.rect.w) (= @mine.rect.h @entity.rect.h))))
+      RASM_PLACE -> ready when (and (array/some ?placed (fn p (= @p.id @config.id))) (not (let ((mine (array/find ?placed (fn p (= @p.id @config.id))))) (and @entity.hasRect (!= @mine null) (= @mine.rect.x @entity.rect.x) (= @mine.rect.y @entity.rect.y) (= @mine.rect.w @entity.rect.w) (= @mine.rect.h @entity.rect.h)))))
+        (set @entity.rect (let ((mine (default (array/find ?placed (fn p (= @p.id @config.id))) { id: "", rect: { x: 0, y: 0, w: 0, h: 0 } }))) @mine.rect))
+        (set @entity.hasRect true)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit TABS_RASM_PAINT { n: @entity.paints })
+      RASM_FOCUS -> ready when (str/startsWith ?id (str/concat @config.id ":tab:"))
+        (set @entity.focus ?id)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit TABS_RASM_PAINT { n: @entity.paints })
+      RASM_FOCUS -> ready when (and (not (str/startsWith ?id (str/concat @config.id ":tab:"))) (!= @entity.focus ""))
+        (set @entity.focus "")
+        (set @entity.paints (+ @entity.paints 1))
+        (emit TABS_RASM_PAINT { n: @entity.paints })
+      RASM_POINTER -> ready when (and (= ?kind "enter") (str/startsWith ?id (str/concat @config.id ":tab:")))
+        (set @entity.hover ?id)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit TABS_RASM_PAINT { n: @entity.paints })
+      RASM_POINTER -> ready when (and (= ?kind "leave") (= @entity.hover ?id))
+        (set @entity.hover "")
+        (set @entity.paints (+ @entity.paints 1))
+        (emit TABS_RASM_PAINT { n: @entity.paints })
+      RASM_POINTER -> ready when (and (= ?kind "down") (str/startsWith ?id (str/concat @config.id ":tab:")))
+        (set @entity.pressed ?id)
+        (set @entity.paints (+ @entity.paints 1))
+        (emit TABS_RASM_PAINT { n: @entity.paints })
+      RASM_POINTER -> ready when (and (= ?kind "up") (= @entity.pressed ?id) (!= (array/find @config.tabs (fn t (= ?id (str/concat @config.id ":tab:" @t.id)))) null))
+        (set @entity.pressed "")
+        (set @entity.paints (+ @entity.paints 1))
+        (emit TABS_RASM_PAINT { n: @entity.paints })
+        (emit TAB_CHANGED { tabId: (let ((tb (array/find @config.tabs (fn t (= ?id (str/concat @config.id ":tab:" @t.id)))))) @tb.id) })
+      RASM_POINTER -> ready when (and (= ?kind "up") (!= @entity.pressed "") (not (and (= @entity.pressed ?id) (!= (array/find @config.tabs (fn t (= ?id (str/concat @config.id ":tab:" @t.id)))) null))))
+        (set @entity.pressed "")
+        (set @entity.paints (+ @entity.paints 1))
+        (emit TABS_RASM_PAINT { n: @entity.paints })
+      RASM_ACTIVATE -> ready when (!= (array/find @config.tabs (fn t (= ?id (str/concat @config.id ":tab:" @t.id)))) null)
+        (emit TAB_CHANGED { tabId: (let ((tb (array/find @config.tabs (fn t (= ?id (str/concat @config.id ":tab:" @t.id)))))) @tb.id) })
+      TABS_RASM_PAINT -> ready when (not @entity.hasRect)
+        (emit RASM_PAINT { n: ?n, id: @config.id, z: @config.z, nodes: [], texts: [] })
+      TABS_RASM_PAINT -> ready when @entity.hasRect
+        (let (
+            (pid @config.id)
+            (rtl (= @entity.dir "rtl"))
+            (vert (= @config.orientation "vertical"))
+            (sc @entity.scene)
+            (lk @entity.looks)
+            (ls @config.lookSet)
+            (rc @entity.rect)
+            (base (default (object/get @lk "text/body/idle" null) {}))
+            (cnt (array/len @config.tabs))
+            (pad @config.pad)
+            (parts : [TabsRasmPart] (array/map (array/range @cnt) (fn i
+              (let (
+                  (it (default (array/nth @config.tabs @i) { id: "", label: "" }))
+                  (tid (str/concat @pid ":tab:" @it.id))
+                  (active (= @it.id @sc.activeTab))
+                  (st (if (= @entity.pressed @tid) "pressed" (if (= @entity.hover @tid) "hovered" "idle")))
+                  (tw (if @vert @rc.w (/ @rc.w (math/max 1 @cnt))))
+                  (th (if @vert @config.tabH @rc.h))
+                  (tx (if @vert @rc.x (if @rtl (- (+ @rc.x @rc.w) (* (+ @i 1) @tw)) (+ @rc.x (* @i @tw)))))
+                  (ty (if @vert (+ @rc.y (* @i @th)) @rc.y))
+                  (tl (if @active
+                    (default (object/get @lk (str/concat @ls "/tab/selected") null) (default (object/get @lk "pressable/primary/idle" null) @base))
+                    (default (object/get @lk (str/concat @ls "/tab/" @st) null) (default (object/get @lk (str/concat @ls "/tab/idle") null) (default (object/get @lk "pressable/secondary/idle" null) @base)))))
+                  (startX (if @rtl (- (+ @tx @tw) @pad) (+ @tx @pad)))
+                  (endX (if @rtl (+ @tx @pad) (- (+ @tx @tw) @pad)))
+                  (startA (if @rtl "right" "left"))
+                  (endA (if @rtl "left" "right"))
+                  (lbl : [RasmText] [{ id: (str/concat @tid ":label"), key: null, text: @it.label, x: @startX, y: (+ @ty (/ @th 2)), z: (+ @config.z 1), align: @startA, baseline: "middle", width: (math/max 0 (- @tw (* 2 @pad))), wrap: false, measure: false, color: (default @tl.textColor @base.textColor), font: (default @tl.font @base.font), spring: @tl.spring, role: "text" }])
+                  (bdg : [RasmText] [{ id: (str/concat @tid ":badge"), key: null, text: (default @it.badge ""), x: @endX, y: (+ @ty (/ @th 2)), z: (+ @config.z 1), align: @endA, baseline: "middle", width: (math/max 0 (- @tw (* 2 @pad))), wrap: false, measure: false, color: (default @tl.textColor @base.textColor), font: (default @tl.font @base.font), spring: @tl.spring, role: "text" }])
+                )
+                {
+                  node: { type: draw-shape, id: @tid, shape: "rect", anchor: "top-left", position: { x: @tx, y: @ty, z: @config.z }, width: @tw, height: @th, fill: @tl.fill, stroke: @tl.stroke, strokeWidth: @tl.strokeWidth, corners: @tl.corners, shadow: @tl.shadow, backdrop: @tl.backdrop, material: @tl.material, spring: @tl.spring, hit: true, semantic: { role: "tab", labelledBy: (str/concat @tid ":label"), disabled: false, checked: @active, order: (+ @config.order (+ @i 1)), focused: (= @entity.focus @tid) } },
+                  texts: (if (= (default @it.badge "") "") @lbl (array/concat @lbl @bdg))
+                }))))
+          )
+          (emit RASM_PAINT {
+            n: ?n
+            id: @config.id
+            z: @config.z
+            nodes: (array/map @parts (fn q @q.node))
+            texts: (array/flatten (array/map @parts (fn q @q.texts)))
+          }))
+    }
+
+    emits {
+      TABS_RASM_PAINT -> internal {
+        n : number!
+      }
+        @description "Repaint from the stored scene, looks, rect and pointer state."
+        @tier "internal"
+      RASM_PAINT -> external {
+        n : number!
+        id : string!
+        z : number!
+        nodes : [node]!
+        texts : [RasmText]!
+      }
+        @description "The tab hit rects and their literal label and badge texts; empty before the strip is placed."
+        @tier "primary"
+      TAB_CHANGED -> external {
+        tabId : string!
+      }
+        @description "The person pressed or activated a tab; TabsItemModel selects it or goes to its page."
+        @synonyms "selected, activated, switched"
+        @tier "domain"
+    }
+
+    listens {
+      TabsItemModel.TABS_SCENE -> TABS_SCENE
+      TABS_SCENE {
+        scene : TabsSceneView!
+      }
+        @description "The scene to paint."
+        @tier "presentation"
+      RASM_THEME { name : string!  looks : Map string RasmLook! }
+        @description "Store the looks and repaint."
+      RASM_DIRECTION { direction : "ltr" | "rtl"! }
+        @description "The surface's reading direction: rtl mirrors a horizontal strip."
+      RASM_PLACE { placed : [RasmPlaced]!  n : number }
+        @description "Placed rects; the strip takes the entry whose id is config id."
+      RASM_FOCUS { id : string! }
+        @description "Keyboard focus moved to this control id."
+      RASM_POINTER { kind : "down" | "up" | "enter" | "leave" | "move"!  id : string!  x : number!  y : number! }
+        @description "Enter and leave set the hovered tab, down arms a tab, and an up on the armed tab selects it."
+      RASM_ACTIVATE { id : string! }
+        @description "A keyboard or assistive-technology activate on a tab selects it."
+    }
+
+    config {
+      id : string = "tabs"
+        @label "Id"
+        @description "The strip's paint id, the id RASM_PLACE places, and the prefix of each tab's hit id."
+        @tier "presentation"
+      lookSet : string = "tabs"
+        @label "Look set"
+        @description "The look prefix: <lookSet>/tab/selected and <lookSet>/tab/<idle|hovered|pressed>, falling back to the pressable looks."
+        @tier "presentation"
+      tabs : [TabSpec] = [{
+        icon: info
+        id: overview
+        label: Overview
+      }, {
+        icon: list
+        id: details
+        label: Details
+      }, {
+        icon: settings
+        id: settings
+        label: Settings
+      }]
+        @label "Tabs"
+        @description "Tab entries with id, label and badge painted as literal text; icon and content are not painted."
+        @tier "presentation"
+      orientation : "horizontal" | "vertical" = horizontal
+        @label "Orientation"
+        @description "Horizontal strip (equal widths) or vertical rail (rows of tabH)"
+        @tier "presentation"
+      z : number = 10
+        @label "Z"
+        @description "Paint order on the surface."
+        @tier "presentation"
+      order : number = 0
+        @label "Focus order"
+        @description "Reading order of the first tab; the next tabs follow it."
+        @tier "presentation"
+      tabH : number = 44
+        @label "Tab height"
+        @description "The height in px of one tab in a vertical rail."
+        @tier "presentation"
+      pad : number = 12
+        @label "Padding"
+        @description "Space between a tab's edge and its label or badge in px."
+        @tier "presentation"
+    }
+  }
+
+  page "/tabsitems" as TabsItemTabsPage -> TabsItemModel, TabsItemTabs, TabsItemRasm
 }

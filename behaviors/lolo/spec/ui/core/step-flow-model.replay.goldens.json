@@ -1,0 +1,66 @@
+{
+ "atom": "../ui/core/atoms/std-step-flow.lolo",
+ "trait": "StepFlowModel",
+ "cases": [
+  {
+   "id": "advance from running moves the step index and announces the running scene",
+   "config": { "checkRoles": false },
+   "entity": { "id": "s", "currentStepIndex": 0, "totalSteps": 3, "isFirstStep": true, "isLastStep": false },
+   "steps": [
+    {
+     "from": "running",
+     "event": "ADVANCE",
+     "payload": { "id": "s" },
+     "expect": {
+      "fired": true,
+      "state": "running",
+      "entity": { "currentStepIndex": 1, "currentStepLabel": "Director Approval", "isFirstStep": false, "isLastStep": false },
+      "emits": [
+       {
+        "event": "STEP_FLOW_SCENE",
+        "payload": {
+         "scene": {
+          "phase": "running",
+          "retrying": false,
+          "errorTitle": "",
+          "id": "s",
+          "wizardSteps": [
+           { "badgeVariant": "success", "description": "Initial review by direct manager", "icon": "user", "id": "manager", "indexLabel": "1", "isPending": false, "key": "manager", "label": "Manager Review", "labelColor": "muted", "title": "Manager Review" },
+           { "badgeVariant": "primary", "description": "Department director sign-off", "icon": "users", "id": "director", "indexLabel": "2", "isPending": false, "key": "director", "label": "Director Approval", "labelColor": "default", "title": "Director Approval" },
+           { "badgeVariant": "neutral", "description": "Final executive approval", "icon": "shield", "id": "executive", "indexLabel": "3", "isPending": true, "key": "executive", "label": "Executive Sign-off", "labelColor": "muted", "title": "Executive Sign-off" }
+          ],
+          "currentStepIndex": 1,
+          "totalSteps": 3,
+          "currentStepLabel": "Director Approval",
+          "currentStepDescription": "Department director sign-off",
+          "currentStepIcon": "users",
+          "isFirstStep": false,
+          "isLastStep": false,
+          "primaryActionLabel": "Approve & Continue",
+          "primaryActionVariant": "primary",
+          "primaryActionIcon": "chevron-right",
+          "rejectionReason": "",
+          "errorMessage": ""
+         }
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: advance after the chain is approved announces no scene",
+   "config": { "checkRoles": false },
+   "entity": { "id": "s", "currentStepIndex": 2, "totalSteps": 3 },
+   "steps": [
+    {
+     "from": "approved",
+     "event": "ADVANCE",
+     "payload": { "id": "s" },
+     "expect": { "state": "approved", "neverEmits": ["STEP_FLOW_SCENE"] }
+    }
+   ]
+  }
+ ]
+}

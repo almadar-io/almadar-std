@@ -1,6 +1,6 @@
 {
  "atom": "../ui/core/atoms/std-tabs.lolo",
- "trait": "TabsItemTabs",
+ "trait": "TabsItemModel",
  "cases": [
   {
    "id": "link-tabs-choosing-another-tab-navigates-to-its-page",
@@ -8,16 +8,6 @@
    "config": {
     "linkTabs": true,
     "defaultTab": "overview",
-    "tabs": [
-     {
-      "id": "overview",
-      "label": "Overview"
-     },
-     {
-      "id": "details",
-      "label": "Details"
-     }
-    ],
     "tabLinks": [
      {
       "id": "overview",
@@ -92,16 +82,6 @@
    "id": "control-link-tabs-choosing-the-active-tab-does-nothing",
    "config": {
     "linkTabs": true,
-    "tabs": [
-     {
-      "id": "overview",
-      "label": "Overview"
-     },
-     {
-      "id": "details",
-      "label": "Details"
-     }
-    ],
     "tabLinks": [
      {
       "id": "overview",
@@ -134,16 +114,6 @@
   {
    "id": "control-link-tabs-off-switches-in-place",
    "config": {
-    "tabs": [
-     {
-      "id": "overview",
-      "label": "Overview"
-     },
-     {
-      "id": "details",
-      "label": "Details"
-     }
-    ],
     "tabLinks": [
      {
       "id": "overview",
@@ -173,25 +143,9 @@
    ]
   },
   {
-   "id": "strip-renders-from-config-tabs-on-init",
-   "note": "the strip reads @config.tabs directly, not a copy in the entity",
-   "config": {
-    "tabs": [
-     {
-      "id": "overview",
-      "label": "Overview"
-     },
-     {
-      "id": "history",
-      "label": "History"
-     }
-    ],
-    "defaultTab": "overview"
-   },
-   "entity": {
-    "id": "e",
-    "activeTab": "overview"
-   },
+   "id": "init-announces-the-default-tab-as-a-scene",
+   "config": { "defaultTab": "overview" },
+   "entity": { "id": "e", "activeTab": "" },
    "steps": [
     {
      "from": "idle",
@@ -200,69 +154,41 @@
      "expect": {
       "fired": true,
       "state": "idle",
-      "rendered": [
-       {
-        "slot": "main",
-        "props": {
-         "items.1.id": "history",
-         "items.1.label": "History",
-         "activeTab": "overview"
-        }
-       }
-      ]
-     },
-     "options": {
-      "render": true,
-      "renderProps": true
+      "emits": [{ "event": "TABS_SCENE", "payload": { "scene": { "activeTab": "overview" } } }]
      }
     }
    ]
   },
   {
-   "id": "control-tab-change-renders-from-config-tabs-and-selects",
-   "note": "control: choosing a tab re-renders the same config strip with the new active tab",
-   "config": {
-    "tabs": [
-     {
-      "id": "overview",
-      "label": "Overview"
-     },
-     {
-      "id": "history",
-      "label": "History"
-     }
-    ],
-    "defaultTab": "overview"
-   },
-   "entity": {
-    "id": "e",
-    "activeTab": "overview"
-   },
+   "id": "control-tab-change-announces-the-chosen-tab-as-a-scene",
+   "config": { "defaultTab": "overview" },
+   "entity": { "id": "e", "activeTab": "overview" },
    "steps": [
     {
      "from": "idle",
      "event": "TAB_CHANGED",
-     "payload": {
-      "tabId": "history"
-     },
+     "payload": { "tabId": "history" },
      "expect": {
       "fired": true,
       "state": "idle",
-      "rendered": [
-       {
-        "slot": "main",
-        "props": {
-         "items.1.id": "history",
-         "items.1.label": "History",
-         "activeTab": "history"
-        }
-       }
-      ]
-     },
-     "options": {
-      "render": true,
-      "renderProps": true
+      "emits": [{ "event": "TABS_SCENE", "payload": { "scene": { "activeTab": "history" } } }]
      }
+    }
+   ]
+  },
+  {
+   "id": "control-link-tabs-on-announces-no-scene",
+   "config": {
+    "linkTabs": true,
+    "tabLinks": [{ "id": "details", "href": "/p/details" }]
+   },
+   "entity": { "id": "e", "activeTab": "overview" },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "TAB_CHANGED",
+     "payload": { "tabId": "details" },
+     "expect": { "fired": true, "neverEmits": ["TABS_SCENE"] }
     }
    ]
   }

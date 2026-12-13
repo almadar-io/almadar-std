@@ -12,9 +12,21 @@ orbital ArticleOrbital {
     subject : string!
     body : string
   }
-  trait ArticleList = Browse.traits.BrowseItemBrowse -> Article {
+  trait ArticleListModel = Browse.traits.BrowseItemModel -> Article {
     config {
       searchField: subject
+    }
+
+    listens {
+      ArticleList.REFETCH_QUERY_PRESSED -> REFETCH_QUERY
+      ArticleList.REFETCH_FILTER_PRESSED -> REFETCH_FILTER
+      ArticleList.REFETCH_PAGE_PRESSED -> REFETCH_PAGE
+      ArticleList.BROWSE_RESHOW_PRESSED -> BROWSE_RESHOW
+    }
+  }
+
+  trait ArticleList = Browse.traits.BrowseItemBrowse -> Article {
+    config {
       detailFields: []
       fields: [{
         name: subject
@@ -27,6 +39,10 @@ orbital ArticleOrbital {
         header: Title
       }]
     }
+
+    listens {
+      ArticleListModel.BROWSE_SCENE -> BROWSE_SCENE
+    }
   }
-  page "/articles" as ArticlePage -> ArticleList
+  page "/articles" as ArticlePage -> ArticleListModel, ArticleList
 }

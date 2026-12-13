@@ -59,6 +59,8 @@ type AgentToolInputData = {
   receivesDue : boolean
 }
 type AgentToolData = AgentToolScope | AgentToolInputData | AgentToolRead
+type AgentToolInputRoles = { input : string!, roles : [string]! }
+type AgentToolPolicy = { confirm : [string]!, roles : [AgentToolInputRoles]! }
 type AgentChatMessage = {
   role : "user" | "assistant"!
   content : string!
@@ -229,6 +231,7 @@ orbital AgentToolLoopOrbital {
     answered : [LlmToolOutcome] @description "What the current turn's earlier batches of calls answered." = []
     pendingTools : [AgentToolData] @description "The tools the current turn names, held while the assistant's own identity signs in (caller identity)." = []
     guest : string @description "The guest session attached to the assistant (program/open's id): every turn that starts while it is attached also operates it; empty when none is." = ""
+    policy : AgentToolPolicy @description "The confirm and per-input role policy the app announced with TOOL_POLICY_SET, applied over the declared tools." = { confirm: [], roles: [] }
     turnGuest : string @description "The guest the current turn operates, fixed when the turn's tools are bound." = ""
     guestAsks : [AgentGuestAsk] @description "The client host asks the guest made that are still to be refused as unavailable (this assistant has no viewer to relay them to), first one in flight." = []
   }
@@ -374,6 +377,8 @@ orbital AgentToolLoopOrbital {
     initial: idle
 
     state idle {
+      TOOL_POLICY_SET -> idle
+        (set @entity.policy { confirm: ?confirm, roles: ?roles })
       GuestAttached -> idle when @config.attachGuests
         (set @entity.guest ?guest)
       GuestDetached -> idle
@@ -508,8 +513,8 @@ orbital AgentToolLoopOrbital {
             (array/map (array/take (array/drop @entity.turnTools @i) 1) (fn t
               (let ((r : [AgentToolBinding] (if (object/has @t scope)
                 (array/concat
-                  (array/map (array/filter @payload.value.inputs (fn y (and (or (not (object/has @t orbitals)) (array/includes (object/get @t orbitals []) @y.orbital)) (or (not (object/has @t traits)) (array/includes (object/get @t traits []) @y.trait)) (or (not (object/has @t events)) (array/includes (object/get @t events []) @y.event)) (or (not (object/has @t tiers)) (array/includes (object/get @t tiers []) (default @y.tier "")))))) (fn x
-                    { name: (str/concat @x.event "_" (+ (array/findIndex @payload.value.inputs (fn z (= @z.address @x.address))) 1)), description: (str/concat (default @x.description @x.event) " (" @x.orbital " → " @x.trait ")"), parameters: (if (= (array/len (array/map (array/filter (default @x.payloadSchema []) (fn f (= @f.type "CallKey"))) (fn f @f.name))) 0) @x.parameters (object/merge @x.parameters { properties: (object/omit (default @x.parameters.properties {}) (array/map (array/filter (default @x.payloadSchema []) (fn f (= @f.type "CallKey"))) (fn f @f.name))), required: (array/filter (default @x.parameters.required []) (fn q (not (array/includes (array/map (array/filter (default @x.payloadSchema []) (fn f (= @f.type "CallKey"))) (fn f @f.name)) @q)))) })), keyFields: (array/map (array/filter (default @x.payloadSchema []) (fn f (= @f.type "CallKey"))) (fn f @f.name)), label: @x.address, kind: input, address: @x.address, readAny: false, contracted: false, fireAndForget: (object/get @t fireAndForget false), confirm: (array/includes (object/get @t confirmEvents []) @x.event) }))
+                  (array/map (array/filter @payload.value.inputs (fn y (and (or (not (object/has @t orbitals)) (array/includes (object/get @t orbitals []) @y.orbital)) (or (not (object/has @t traits)) (array/includes (object/get @t traits []) @y.trait)) (or (not (object/has @t events)) (array/includes (object/get @t events []) @y.event)) (or (not (object/has @t tiers)) (array/includes (object/get @t tiers []) (default @y.tier ""))) (array/every @entity.policy.roles (fn r (or (!= @r.input @y.event) (= @config.caller "process") (array/includes @r.roles (if (= @config.caller "identity") @entity.turnRole (default @user.role ""))))))))) (fn x
+                    { name: (str/concat @x.event "_" (+ (array/findIndex @payload.value.inputs (fn z (= @z.address @x.address))) 1)), description: (str/concat (default @x.description @x.event) " (" @x.orbital " → " @x.trait ")"), parameters: (if (= (array/len (array/map (array/filter (default @x.payloadSchema []) (fn f (= @f.type "CallKey"))) (fn f @f.name))) 0) @x.parameters (object/merge @x.parameters { properties: (object/omit (default @x.parameters.properties {}) (array/map (array/filter (default @x.payloadSchema []) (fn f (= @f.type "CallKey"))) (fn f @f.name))), required: (array/filter (default @x.parameters.required []) (fn q (not (array/includes (array/map (array/filter (default @x.payloadSchema []) (fn f (= @f.type "CallKey"))) (fn f @f.name)) @q)))) })), keyFields: (array/map (array/filter (default @x.payloadSchema []) (fn f (= @f.type "CallKey"))) (fn f @f.name)), label: @x.address, kind: input, address: @x.address, readAny: false, contracted: false, fireAndForget: (object/get @t fireAndForget false), confirm: (or (array/includes (object/get @t confirmEvents []) @x.event) (array/includes @entity.policy.confirm @x.event)) }))
                   (if (object/has @t entities)
                     (array/map (array/filter @payload.value.entities (fn e (array/includes (object/get @t entities []) @e))) (fn e { name: (str/concat "read__" @e), description: (str/concat "Read the " @e " rows you may see"), parameters: { type: "object", properties: {} }, label: @e, kind: read, entity: @e, readAny: false, contracted: false, fireAndForget: false, fields: [], projected: false }))
                     (if (> (array/len @payload.value.entities) 0)
@@ -1018,6 +1023,13 @@ orbital AgentToolLoopOrbital {
     }
 
     listens {
+      TOOL_POLICY_SET {
+        confirm : [string]!
+        roles : [AgentToolInputRoles]!
+      }
+        @description "The app's own policy over the declared inputs, replacing any earlier one: `confirm` names the inputs that wait for the person's yes (added to a scope tool's confirmEvents) and `roles` limits an input to the listed roles (on top of the tool's own roles). Taken while the loop is idle."
+        @synonyms "confirm list, input roles, tool policy"
+        @tier "policy"
       TOOL_CONFIRMED {
         callId : string!
       }

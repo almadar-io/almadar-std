@@ -1,0 +1,96 @@
+{
+  "atom": "ui/core/atoms/std-chat-workspace.lolo",
+  "trait": "ChannelRailRasm",
+  "note": "The Rasm rail lists ChannelRailData's RAIL_FED and announces the open conversation as CONVERSATION_PICKED: a pick, a join, and on entry the channel ChannelRail opens.",
+  "cases": [
+    {
+      "id": "on entry the most recently read channel opens, and the channels list by name with the open one selected and unread counts trailing",
+      "defaults": ["ChannelRailData", "ConversationHeaderData", "MessageFeedData", "ThreadPanelRasm", "MembersPanelRasm", "PeoplePickerRasm", "MessageFeedRasm", "MessageComposerRasm", "ConversationHeaderRasm"],
+      "entity": { "id": "x" },
+      "steps": [
+        { "from": "ready", "event": "RAIL_FED", "payload": { "rows": [
+            { "id": "c2:me", "channel": "c2", "channelName": "random", "isDirect": false, "unreadCount": 3, "lastReadAt": "2026-01-01T09:00:00Z" },
+            { "id": "c1:me", "channel": "c1", "channelName": "general", "isDirect": false, "unreadCount": 0, "lastReadAt": "2026-01-02T09:00:00Z" },
+            { "id": "d1:me", "channel": "d1", "channelName": "Sam", "isDirect": true, "unreadCount": 1 }
+          ] },
+          "expect": { "state": "ready", "emits": [
+            { "event": "CONVERSATION_PICKED", "payload": { "channel": "c1", "name": "general", "isDirect": false } },
+            { "event": "RASM_TEXT_SET", "payload": { "id": "railTitle", "key": "std-chat-workspace:channels" } },
+            { "event": "RASM_STATE_SET", "payload": { "id": "railState", "kind": "hidden" } },
+            { "event": "RASM_LIST_ROWS", "payload": { "id": "railList", "rows": [
+              { "id": "c1", "title": "# general", "subtitle": "", "mark": "", "trailing": "", "selected": true },
+              { "id": "c2", "title": "# random", "subtitle": "", "mark": "", "trailing": "3", "selected": false }
+            ] } }
+          ] } },
+        { "from": "ready", "event": "CONVERSATION_ROW_PICKED", "payload": { "index": 1, "id": "c2" },
+          "expect": { "state": "ready", "emits": [
+            { "event": "CONVERSATION_PICKED", "payload": { "channel": "c2", "name": "random", "isDirect": false } },
+            { "event": "RASM_LIST_ROWS", "payload": { "id": "railList", "rows": [
+              { "id": "c1", "title": "# general", "subtitle": "", "mark": "", "trailing": "", "selected": false },
+              { "id": "c2", "title": "# random", "subtitle": "", "mark": "", "trailing": "3", "selected": true }
+            ] } }
+          ] } },
+        { "from": "ready", "event": "RAIL_FED", "payload": { "rows": [
+            { "id": "c1:me", "channel": "c1", "channelName": "general", "isDirect": false, "unreadCount": 0, "lastReadAt": "2026-01-02T09:00:00Z" }
+          ] },
+          "expect": { "state": "ready", "neverEmits": ["CONVERSATION_PICKED"] } }
+      ]
+    },
+    {
+      "id": "control: with nothing read and no default channel, nothing opens on entry; a pick of an unknown row does nothing",
+      "defaults": ["ChannelRailData", "ConversationHeaderData", "MessageFeedData", "ThreadPanelRasm", "MembersPanelRasm", "PeoplePickerRasm", "MessageFeedRasm", "MessageComposerRasm", "ConversationHeaderRasm"],
+      "entity": { "id": "x" },
+      "steps": [
+        { "from": "ready", "event": "RAIL_FED", "payload": { "rows": [
+            { "id": "c1:me", "channel": "c1", "channelName": "general", "isDirect": false, "unreadCount": 0 }
+          ] },
+          "expect": { "state": "ready", "neverEmits": ["CONVERSATION_PICKED"] } },
+        { "from": "ready", "event": "CONVERSATION_ROW_PICKED", "payload": { "index": 0, "id": "nope" },
+          "expect": { "neverEmits": ["CONVERSATION_PICKED"] } }
+      ]
+    },
+    {
+      "id": "the default channel opens on entry when nothing was read, and showDirect lists direct messages by name",
+      "defaults": ["ChannelRailData", "ConversationHeaderData", "MessageFeedData", "ThreadPanelRasm", "MembersPanelRasm", "PeoplePickerRasm", "MessageFeedRasm", "MessageComposerRasm", "ConversationHeaderRasm"],
+      "config": { "defaultChannel": "general", "showDirect": true },
+      "entity": { "id": "x" },
+      "steps": [
+        { "from": "ready", "event": "RAIL_FED", "payload": { "rows": [
+            { "id": "c1:me", "channel": "c1", "channelName": "general", "isDirect": false, "unreadCount": 0 },
+            { "id": "d1:me", "channel": "d1", "channelName": "Sam", "isDirect": true, "unreadCount": 0 }
+          ] },
+          "expect": { "state": "ready", "emits": [
+            { "event": "CONVERSATION_PICKED", "payload": { "channel": "c1", "name": "general", "isDirect": false } },
+            { "event": "RASM_LIST_ROWS", "payload": { "id": "railList", "rows": [
+              { "id": "c1", "title": "# general", "subtitle": "", "mark": "", "trailing": "", "selected": true },
+              { "id": "d1", "title": "Sam", "subtitle": "", "mark": "", "trailing": "", "selected": false }
+            ] } }
+          ] } },
+        { "from": "ready", "event": "CONVERSATION_ROW_PICKED", "payload": { "index": 1, "id": "d1" },
+          "expect": { "state": "ready", "emits": [
+            { "event": "CONVERSATION_PICKED", "payload": { "channel": "d1", "name": "Sam", "isDirect": true } }
+          ] } }
+      ]
+    },
+    {
+      "id": "a joined channel opens; a failed read shows the error and retry reloads",
+      "defaults": ["ChannelRailData", "ConversationHeaderData", "MessageFeedData", "ThreadPanelRasm", "MembersPanelRasm", "PeoplePickerRasm", "MessageFeedRasm", "MessageComposerRasm", "ConversationHeaderRasm"],
+      "entity": { "id": "x" },
+      "steps": [
+        { "from": "ready", "event": "JOINED", "payload": { "channel": "c9", "channelName": "launch", "id": "me", "name": "Me" },
+          "expect": { "state": "ready", "emits": [
+            { "event": "CONVERSATION_PICKED", "payload": { "channel": "c9", "name": "launch", "isDirect": false } }
+          ] } },
+        { "from": "ready", "event": "RAIL_FAILED", "payload": { "error": "offline" },
+          "expect": { "state": "ready", "exactEmits": [
+            { "event": "RASM_STATE_SET", "payload": { "id": "railState", "kind": "error", "titleKey": "std-chat-workspace:couldntLoadChannels", "body": "offline", "actionLabelKey": "std-chat-workspace:tryAgain" } }
+          ] } },
+        { "from": "ready", "event": "RAIL_RETRY", "payload": {},
+          "expect": { "state": "ready", "emits": [
+            { "event": "RASM_STATE_SET", "payload": { "id": "railState", "kind": "loading" } },
+            { "event": "RELOAD", "payload": {} }
+          ] } }
+      ]
+    }
+  ]
+}

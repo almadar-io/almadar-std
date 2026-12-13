@@ -1,0 +1,76 @@
+{
+ "atom": "flow/atoms/std-mod-queue.lolo",
+ "trait": "ModQueueItemModel",
+ "cases": [
+  {
+   "id": "opening an enabled queue announces the loading scene",
+   "config": { "enabled": true },
+   "entity": { "id": "q", "page": 1 },
+   "steps": [
+    { "from": "idle", "event": "OPEN", "payload": {}, "expect": { "fired": true, "state": "loading", "emits": [
+      { "event": "MOD_QUEUE_SCENE", "payload": { "scene": { "phase": "loading", "rows": [], "totalCount": 0, "page": 1, "error": "" } } } ] } }
+   ]
+  },
+  {
+   "id": "control: opening a disabled queue announces nothing",
+   "config": { "enabled": false },
+   "entity": { "id": "q", "page": 1 },
+   "steps": [
+    { "from": "idle", "event": "OPEN", "payload": {}, "expect": { "state": "idle", "neverEmits": ["MOD_QUEUE_SCENE"] } }
+   ]
+  },
+  {
+   "id": "a loaded page announces the reviewing scene with its rows",
+   "entity": { "id": "q", "page": 1 },
+   "steps": [
+    { "from": "loading", "event": "ModQueueItemLoaded", "payload": { "data": [{ "id": "m1", "targetId": "t1", "targetType": "post", "reason": "spam", "flagCount": 2, "status": "pending" }], "totalCount": 1 }, "expect": { "fired": true, "state": "reviewing", "emits": [
+      { "event": "MOD_QUEUE_SCENE", "payload": { "scene": { "phase": "reviewing", "rows": [{ "id": "m1", "targetId": "t1", "targetType": "post", "reason": "spam", "flagCount": 2, "status": "pending" }], "totalCount": 1, "page": 1, "error": "" } } } ] } }
+   ]
+  },
+  {
+   "id": "control: a loaded page while idle announces no scene",
+   "entity": { "id": "q", "page": 1 },
+   "steps": [
+    { "from": "idle", "event": "ModQueueItemLoaded", "payload": { "data": [{ "id": "m1", "targetId": "t1", "targetType": "post", "reason": "spam", "flagCount": 2, "status": "pending" }], "totalCount": 1 }, "expect": { "state": "idle", "neverEmits": ["MOD_QUEUE_SCENE"] } }
+   ]
+  },
+  {
+   "id": "a load failure announces the failed scene with the error",
+   "entity": { "id": "q", "page": 1 },
+   "steps": [
+    { "from": "loading", "event": "ModQueueItemLoadFailed", "payload": { "error": "boom" }, "expect": { "fired": true, "state": "error", "emits": [
+      { "event": "MOD_QUEUE_SCENE", "payload": { "scene": { "phase": "failed", "rows": [], "totalCount": 0, "page": 1, "error": "boom" } } } ] } }
+   ]
+  },
+  {
+   "id": "control: a load failure while idle announces no scene",
+   "entity": { "id": "q", "page": 1 },
+   "steps": [
+    { "from": "idle", "event": "ModQueueItemLoadFailed", "payload": { "error": "boom" }, "expect": { "state": "idle", "neverEmits": ["MOD_QUEUE_SCENE"] } }
+   ]
+  },
+  {
+   "id": "opening from the error state announces the reopening scene",
+   "entity": { "id": "q", "page": 1 },
+   "steps": [
+    { "from": "error", "event": "OPEN", "payload": {}, "expect": { "fired": true, "state": "loading", "emits": [
+      { "event": "MOD_QUEUE_SCENE", "payload": { "scene": { "phase": "reopening", "rows": [], "totalCount": 0, "page": 1, "error": "" } } } ] } }
+   ]
+  },
+  {
+   "id": "closing while reviewing announces the closed scene",
+   "entity": { "id": "q", "page": 1 },
+   "steps": [
+    { "from": "reviewing", "event": "CLOSE", "payload": {}, "expect": { "fired": true, "state": "idle", "emits": [
+      { "event": "MOD_QUEUE_SCENE", "payload": { "scene": { "phase": "closed", "rows": [], "totalCount": 0, "page": 1, "error": "" } } } ] } }
+   ]
+  },
+  {
+   "id": "control: closing while idle announces nothing",
+   "entity": { "id": "q", "page": 1 },
+   "steps": [
+    { "from": "idle", "event": "CLOSE", "payload": {}, "expect": { "state": "idle", "neverEmits": ["MOD_QUEUE_SCENE"] } }
+   ]
+  }
+ ]
+}

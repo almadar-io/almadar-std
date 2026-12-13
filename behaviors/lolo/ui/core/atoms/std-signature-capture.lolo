@@ -1,5 +1,5 @@
 app std-signature-capture [
-  version: "2.0.0",
+  version: "2.1.0",
   description: "std-signature-capture — a drawn-signature pad. The signer draws, clears, or submits; on submit the signature persists and the atom emits SignatureSubmitted. One job: capture a signature and report when done."
 ]
 orbital SignatureCaptureOrbital {
@@ -19,52 +19,116 @@ orbital SignatureCaptureOrbital {
     ipAddress : string @description "The client's IP address during signature capture." @synonyms "client IP, source IP, originating IP"
   }
 
-  trait SignatureCapture -> Signature {
+  type SignatureCaptureSceneView = {
+    phase : "drawing" | "submitting" | "submitted" | "failed"!
+    value : string!
+    error : string!
+  }
+
+  entity SignatureCaptureView [runtime] {
+    id : string!
+    scene : SignatureCaptureSceneView = { phase: "drawing", value: "", error: "" }
+  }
+
+  entity SignatureCaptureRasmView [runtime] {
+    id : string!
+    scene : SignatureCaptureSceneView = { phase: "drawing", value: "", error: "" }
+  }
+
+  trait SignatureCaptureModel -> Signature {
+    @description "The signature mechanism with no drawing: it holds the drawn value, clears it, persists it on submit, emits SignatureSubmitted or SignatureSubmitFailed, and announces every change as SIGNATURE_SCENE, which any view (web, Rasm) draws."
     initial: idle
 
     state idle {
       INIT -> idle
-        (render-ui main {
-          children: [{
-            content: @config.title
-            type: typography
-            variant: h3
-          }, {
-            color: muted
-            content: @config.instructions
-            type: typography
-            variant: caption
-          }, {
-            onChange: CHANGE
-            type: signature-pad
-            value: @entity.signatureDataUrl
-          }, {
-            children: [{
-              action: CLEAR
-              icon: trash
-              label: Clear
-              type: button
-              variant: secondary
-            }, {
-              action: SUBMIT
-              actionPayload: { data: @entity }
-              icon: send
-              label: Submit
-              type: button
-              variant: primary
-            }]
-            direction: horizontal
-            gap: sm
-            type: stack
-          }]
-          direction: vertical
-          gap: md
-          type: stack
-        })
+        (emit SIGNATURE_SCENE { scene: { phase: "drawing", value: (default @entity.signatureDataUrl ""), error: "" } })
       CHANGE -> idle
-        (set @entity.signatureDataUrl ?dataUrl)
+        (set @entity.signatureDataUrl ?value)
       CLEAR -> idle
         (set @entity.signatureDataUrl "")
+        (emit SIGNATURE_SCENE { scene: { phase: "drawing", value: "", error: "" } })
+      SUBMIT -> submitting
+        (persist create Signature @entity {
+          emit: { failure: SignatureSubmitFailed, success: SignatureSubmitted }
+        })
+        (emit SIGNATURE_SCENE { scene: { phase: "submitting", value: (default @entity.signatureDataUrl ""), error: "" } })
+    }
+
+    state submitting {
+      INIT -> idle
+        (emit SIGNATURE_SCENE { scene: { phase: "drawing", value: (default @entity.signatureDataUrl ""), error: "" } })
+      SignatureSubmitted -> submitted
+        (emit SIGNATURE_SCENE { scene: { phase: "submitted", value: (default @entity.signatureDataUrl ""), error: "" } })
+      SignatureSubmitFailed -> idle
+        (emit SIGNATURE_SCENE { scene: { phase: "failed", value: (default @entity.signatureDataUrl ""), error: (default ?error "") } })
+    }
+
+    state submitted {
+      INIT -> idle
+        (set @entity.signatureDataUrl "")
+        (emit SIGNATURE_SCENE { scene: { phase: "drawing", value: "", error: "" } })
+    }
+
+    emits {
+      SignatureSubmitted
+        @description "Indicates a signature has been successfully captured and submitted."
+        @synonyms "signed, finalized, completed"
+        @tier "domain"
+      SignatureSubmitFailed {
+        error : string
+        code : string
+      }
+        @description "Indicates signature submission failed."
+        @synonyms "error, failure, rejected"
+        @tier "internal"
+      SIGNATURE_SCENE -> external {
+        scene : SignatureCaptureSceneView!
+      }
+        @description "The signature as the views draw it: the phase, the drawn value and the failure message."
+        @tier "presentation"
+    }
+
+    listens {
+      SignatureCapture.CHANGE_PRESSED -> CHANGE
+      SignatureCapture.CLEAR_PRESSED -> CLEAR
+      SignatureCapture.SUBMIT_PRESSED -> SUBMIT
+      SignatureCaptureRasm.CLEAR_PRESSED -> CLEAR
+      CHANGE {
+        value : string!
+      }
+        @description "The signer changed the drawing."
+        @synonyms "update, modify, redraw"
+        @tier "domain"
+      SUBMIT
+        @description "The signer submitted the signature."
+        @synonyms "done, finalized, confirmed, saved"
+        @tier "domain"
+      CLEAR
+        @description "The signer cleared the signature pad."
+        @synonyms "reset, erase, delete"
+        @tier "domain"
+      SignatureSubmitted
+        @description "Indicates a signature has been successfully submitted."
+        @synonyms "saved, finalized, confirmed"
+        @tier "domain"
+      SignatureSubmitFailed {
+        error : string
+        code : string
+      }
+        @description "Indicates signature submission failed; retry or review."
+        @synonyms "error, failure, rejected, invalid"
+        @tier "internal"
+    }
+  }
+
+  trait SignatureCapture -> SignatureCaptureView [client] {
+    @description "The web view of std-signature-capture: draws the scene SignatureCaptureModel announces (the pad with Clear and Submit, the submitting spinner, the thank-you, the failure alert) and hands the signer's presses back to it."
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      SIGNATURE_SCENE -> idle when (== ?scene.phase "drawing")
+        (set @entity.scene ?scene)
         (render-ui main {
           children: [{
             content: @config.title
@@ -76,19 +140,18 @@ orbital SignatureCaptureOrbital {
             type: typography
             variant: caption
           }, {
-            onChange: CHANGE
+            onChange: PAD_CHANGED
             type: signature-pad
-            value: @entity.signatureDataUrl
+            value: @entity.scene.value
           }, {
             children: [{
-              action: CLEAR
+              action: CLEAR_CLICK
               icon: trash
               label: Clear
               type: button
               variant: secondary
             }, {
-              action: SUBMIT
-              actionPayload: { data: @entity }
+              action: SUBMIT_CLICK
               icon: send
               label: Submit
               type: button
@@ -102,10 +165,8 @@ orbital SignatureCaptureOrbital {
           gap: md
           type: stack
         })
-      SUBMIT -> submitting
-        (persist create Signature ?data {
-          emit: { failure: SignatureSubmitFailed, success: SignatureSubmitted }
-        })
+      SIGNATURE_SCENE -> idle when (== ?scene.phase "submitting")
+        (set @entity.scene ?scene)
         (render-ui main {
           align: center
           children: [{ type: spinner }, {
@@ -119,48 +180,8 @@ orbital SignatureCaptureOrbital {
           gap: md
           type: stack
         })
-    }
-
-    state submitting {
-      INIT -> idle
-        (render-ui main {
-          children: [{
-            content: @config.title
-            type: typography
-            variant: h3
-          }, {
-            color: muted
-            content: @config.instructions
-            type: typography
-            variant: caption
-          }, {
-            onChange: CHANGE
-            type: signature-pad
-            value: @entity.signatureDataUrl
-          }, {
-            children: [{
-              action: CLEAR
-              icon: trash
-              label: Clear
-              type: button
-              variant: secondary
-            }, {
-              action: SUBMIT
-              actionPayload: { data: @entity }
-              icon: send
-              label: Submit
-              type: button
-              variant: primary
-            }]
-            direction: horizontal
-            gap: sm
-            type: stack
-          }]
-          direction: vertical
-          gap: md
-          type: stack
-        })
-      SignatureSubmitted -> submitted
+      SIGNATURE_SCENE -> submitted when (== ?scene.phase "submitted")
+        (set @entity.scene ?scene)
         (render-ui main {
           align: center
           children: [{
@@ -178,17 +199,25 @@ orbital SignatureCaptureOrbital {
           gap: md
           type: stack
         })
-      SignatureSubmitFailed -> idle
+      SIGNATURE_SCENE -> idle when (== ?scene.phase "failed")
+        (set @entity.scene ?scene)
         (render-ui main {
-          message: ?error
+          message: @entity.scene.error
           type: alert
           variant: error
         })
+      PAD_CHANGED -> idle
+        (emit CHANGE_PRESSED { value: ?dataUrl })
+      CLEAR_CLICK -> idle
+        (emit CLEAR_PRESSED {})
+      SUBMIT_CLICK -> idle
+        (emit SUBMIT_PRESSED {})
     }
 
     state submitted {
-      INIT -> idle
-        (set @entity.signatureDataUrl "")
+      INIT -> submitted
+      SIGNATURE_SCENE -> idle when (== ?scene.phase "drawing")
+        (set @entity.scene ?scene)
         (render-ui main {
           children: [{
             content: @config.title
@@ -200,19 +229,18 @@ orbital SignatureCaptureOrbital {
             type: typography
             variant: caption
           }, {
-            onChange: CHANGE
+            onChange: PAD_CHANGED
             type: signature-pad
-            value: @entity.signatureDataUrl
+            value: @entity.scene.value
           }, {
             children: [{
-              action: CLEAR
+              action: CLEAR_CLICK
               icon: trash
               label: Clear
               type: button
               variant: secondary
             }, {
-              action: SUBMIT
-              actionPayload: { data: @entity }
+              action: SUBMIT_CLICK
               icon: send
               label: Submit
               type: button
@@ -228,64 +256,43 @@ orbital SignatureCaptureOrbital {
         })
     }
 
-    emits {
-      CHANGE {
+    listens {
+      SignatureCaptureModel.SIGNATURE_SCENE -> SIGNATURE_SCENE
+      SIGNATURE_SCENE {
+        scene : SignatureCaptureSceneView!
+      }
+        @description "The signature to draw."
+        @tier "presentation"
+      PAD_CHANGED {
         dataUrl : string!
       }
-        @description "Indicates a change in the signature drawing."
-        @synonyms "update, modify, alter"
+        @description "The pad's drawing changed."
         @tier "presentation"
-      SUBMIT {
-        data : @entity!
-      }
-        @description "Signals the signature capture process is complete."
-        @synonyms "done, finalized, confirmed, saved"
-        @tier "domain"
-      CLEAR
-        @description "Signals the signature pad has been cleared."
-        @synonyms "reset, erase, remove"
-        @tier "domain"
-      SignatureSubmitted
-        @description "Indicates a signature has been successfully captured and submitted."
-        @synonyms "signed, finalized, completed"
-        @tier "domain"
-      SignatureSubmitFailed {
-        error : string
-        code : string
-      }
-        @description "Indicates signature submission failed."
-        @synonyms "error, failure, rejected"
-        @tier "internal"
+      CLEAR_CLICK
+        @description "The signer pressed Clear."
+        @tier "presentation"
+      SUBMIT_CLICK
+        @description "The signer pressed Submit."
+        @tier "presentation"
     }
 
-    listens {
-      CHANGE {
-        dataUrl : string!
+    emits {
+      CHANGE_PRESSED -> external {
+        value : string!
       }
-        @description "Indicates a change in the signature drawing area."
-        @synonyms "update, modify, redraw"
-        @tier "domain"
-      SUBMIT {
-        data : @entity!
+        @description "The signer changed the drawing; SignatureCaptureModel keeps it."
+        @synonyms "update, modify, alter"
+        @tier "presentation"
+      CLEAR_PRESSED -> external {
       }
-        @description "Indicates the signature capture process is complete."
+        @description "The signer pressed Clear; SignatureCaptureModel clears the value."
+        @synonyms "reset, erase, remove"
+        @tier "presentation"
+      SUBMIT_PRESSED -> external {
+      }
+        @description "The signer pressed Submit; SignatureCaptureModel persists the signature."
         @synonyms "done, finalized, confirmed, saved"
-        @tier "domain"
-      CLEAR
-        @description "Indicates the signature area has been cleared."
-        @synonyms "reset, erase, delete"
-        @tier "domain"
-      SignatureSubmitted
-        @description "Indicates a signature has been successfully submitted."
-        @synonyms "saved, finalized, confirmed"
-        @tier "domain"
-      SignatureSubmitFailed {
-        error : string
-        code : string
-      }
-        @description "Indicates signature submission failed; retry or review."
-        @synonyms "error, failure, rejected, invalid"
-        @tier "internal"
+        @tier "presentation"
     }
 
     config {
@@ -300,5 +307,62 @@ orbital SignatureCaptureOrbital {
     }
   }
 
-  page "/signatures/capture" as SignatureCapturePage -> SignatureCapture
+  trait SignatureCaptureRasm -> SignatureCaptureRasmView [client] {
+    @description "The Rasm view of std-signature-capture: from the scene SignatureCaptureModel announces it sets the state block (loading while submitting, a notice once recorded, an error on failure) and empties the sketch pad when the value is cleared, and turns the clear button's press into CLEAR_PRESSED. It does not wire Submit or CHANGE: the sketch pad reports strokes, the Signature row stores the web pad's encoded value, and no kit piece converts one to the other."
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      SIGNATURE_SCENE -> ready
+        (set @entity.scene ?scene)
+        (emit RASM_STATE_SET { id: @config.stateId, kind: (if (== ?scene.phase "submitting") "loading" (if (== ?scene.phase "submitted") "notice" (if (== ?scene.phase "failed") "error" "hidden"))), title: (if (== ?scene.phase "submitted") "Signature recorded. Thank you." ""), body: ?scene.error })
+        (when (and (== ?scene.phase "drawing") (== ?scene.value "")) (emit RASM_SKETCH_CLEAR { id: @config.padId }))
+      CLEAR_ACTION -> ready
+        (emit CLEAR_PRESSED {})
+    }
+
+    listens {
+      SignatureCaptureModel.SIGNATURE_SCENE -> SIGNATURE_SCENE
+      *.SIGNATURE_CLEAR_ACTION -> CLEAR_ACTION
+      SIGNATURE_SCENE {
+        scene : SignatureCaptureSceneView!
+      }
+        @description "The signature to draw."
+        @tier "presentation"
+      CLEAR_ACTION
+        @description "The clear button was pressed."
+        @tier "presentation"
+    }
+
+    emits {
+      RASM_STATE_SET -> external {
+        id : string!
+        kind : "loading" | "empty" | "error" | "notice" | "hidden"
+        title : string
+        body : string
+      }
+        @description "Set the state block for the phase."
+        @tier "presentation"
+      RASM_SKETCH_CLEAR -> external {
+        id : string!
+      }
+        @description "Empty the sketch pad."
+        @tier "presentation"
+      CLEAR_PRESSED -> external {
+      }
+        @description "The signer pressed Clear; SignatureCaptureModel clears the value."
+        @tier "presentation"
+    }
+
+    config {
+      padId : string = "signaturePad"
+        @description "The id of the std-rasm-sketch pad this view clears."
+        @tier "presentation"
+      stateId : string = "signatureState"
+        @description "The id of the std-rasm-state block this view sets; the clear button is a std-rasm-pressable whose action config is SIGNATURE_CLEAR_ACTION."
+        @tier "presentation"
+    }
+  }
+
+  page "/signatures/capture" as SignatureCapturePage -> SignatureCaptureModel, SignatureCapture, SignatureCaptureRasm
 }

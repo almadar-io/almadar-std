@@ -1,0 +1,131 @@
+{
+ "atom": "flow/atoms/std-approval-gate.lolo",
+ "trait": "ApprovalGateModel",
+ "cases": [
+  {
+   "id": "open while enabled announces the loading scene",
+   "config": { "enabled": true },
+   "entity": { "id": "a" },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "OPEN",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "state": "loading",
+      "emits": [
+       { "event": "APPROVAL_SCENE", "payload": { "scene": { "phase": "loading", "rows": [], "totalCount": 0, "page": 1, "pageSize": 25, "denyId": "", "subjectLabel": "", "error": "" } } }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: open while disabled does nothing",
+   "config": { "enabled": false },
+   "entity": { "id": "a" },
+   "steps": [
+    { "from": "idle", "event": "OPEN", "payload": {}, "expect": { "fired": false, "neverEmits": ["APPROVAL_SCENE"] } }
+   ]
+  },
+  {
+   "id": "a deny from a listed role opens the deny scene",
+   "config": { "approverRoles": ["editor"] },
+   "entity": { "id": "a" },
+   "steps": [
+    {
+     "from": "reviewing",
+     "identity": { "id": "u-1", "role": "editor" },
+     "event": "DENY",
+     "payload": { "id": "r-1", "row": { "id": "r-1", "subjectLabel": "Post" } },
+     "expect": {
+      "fired": true,
+      "state": "denying",
+      "emits": [
+       { "event": "APPROVAL_SCENE", "payload": { "scene": { "phase": "denying", "rows": [], "totalCount": 0, "page": 1, "pageSize": 25, "denyId": "r-1", "subjectLabel": "Post", "error": "" } } }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: an approve from a role not in approverRoles does not fire",
+   "config": { "approverRoles": ["editor"] },
+   "entity": { "id": "a" },
+   "steps": [
+    {
+     "from": "reviewing",
+     "identity": { "id": "u-1", "role": "intern" },
+     "event": "APPROVE",
+     "payload": { "id": "r-1", "row": { "id": "r-1", "requestedBy": "u-2", "payload": "{}" } },
+     "expect": { "fired": false, "state": "reviewing", "neverEmits": ["ApprovalGranted"] }
+    }
+   ]
+  },
+  {
+   "id": "control: a deny from a role not in approverRoles does not fire",
+   "config": { "approverRoles": ["editor"] },
+   "entity": { "id": "a" },
+   "steps": [
+    {
+     "from": "reviewing",
+     "identity": { "id": "u-1", "role": "intern" },
+     "event": "DENY",
+     "payload": { "id": "r-1", "row": { "id": "r-1" } },
+     "expect": { "fired": false, "state": "reviewing", "neverEmits": ["APPROVAL_SCENE"] }
+    }
+   ]
+  },
+  {
+   "id": "confirming a denial emits ApprovalDenied with the reason",
+   "entity": { "id": "a" },
+   "steps": [
+    {
+     "from": "denying",
+     "identity": { "id": "u-1", "role": "editor" },
+     "event": "CONFIRM_DENY",
+     "payload": { "data": { "id": "r-1", "notes": "no" } },
+     "expect": {
+      "fired": true,
+      "state": "reviewing",
+      "emits": [{ "event": "ApprovalDenied", "payload": { "requestId": "r-1", "reason": "no" } }]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a view's open-subject press is announced as OPEN_SUBJECT",
+   "entity": { "id": "a" },
+   "steps": [
+    {
+     "from": "reviewing",
+     "event": "OPEN_SUBJECT_PRESSED",
+     "payload": { "id": "r-1", "row": { "id": "r-1" }, "subjectId": "s-1", "subjectLabel": "Post" },
+     "expect": {
+      "fired": true,
+      "emits": [{ "event": "OPEN_SUBJECT", "payload": { "id": "r-1", "row": { "id": "r-1" }, "subjectId": "s-1", "subjectLabel": "Post" } }]
+     }
+    }
+   ]
+  },
+  {
+   "id": "close announces the closed scene",
+   "entity": { "id": "a" },
+   "steps": [
+    {
+     "from": "reviewing",
+     "event": "CLOSE",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "state": "idle",
+      "emits": [
+       { "event": "APPROVAL_SCENE", "payload": { "scene": { "phase": "closed", "rows": [], "totalCount": 0, "page": 1, "pageSize": 25, "denyId": "", "subjectLabel": "", "error": "" } } }
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}

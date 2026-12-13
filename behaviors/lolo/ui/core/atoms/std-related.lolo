@@ -1,6 +1,7 @@
 app std-related [
   version: "1.1.0",
-  description: "std-related as a Function"
+  locales: [en, ar, sl],
+  description: "std-related as a Function: a relation-rendering list split into a model and two views. RelatedItemListModel loads the RelatedItem collection (unfiltered by default, or scoped to one parent through relationField and SHOW_RELATED { key }), pages it, and announces every change as RELATED_SCENE { scene }, and answers a pressed row with SELECT_RELATED { id, name }. RelatedItemList draws the scene as the web list with its pager and retry button; RelatedItemListRasm drives a std-rasm-text title, a std-rasm-state block, a std-rasm-list of rows and a std-rasm-pressable pager by id. Both views hand their presses back as ROW_PRESSED, PAGE_PRESSED and RETRY_PRESSED."
 ]
 ;;
 ;; Relation-rendering atom. INIT loads the full RelatedItem collection
@@ -15,6 +16,9 @@ app std-related [
 ;; Paired with std-browse via @trait.X this gives a one-line master-detail
 ;; layout: hstack [ @trait.ParentList, @trait.ParentRelated ].
 type RelatedRow = { id : string!, name : string }
+type RelatedSceneRow = { id : string!, name : string! }
+type RelatedScene = { phase : "loading" | "loaded" | "error"!, rows : [RelatedSceneRow]!, page : number!, totalPages : number!, error : string! }
+type RasmListRow = { id : string!, title : string!, subtitle : string, mark : string, trailing : string, selected : boolean }
 
 orbital RelatedItemOrbital {
     type RelatedItemLoaded = Event { data : [RelatedItem]!, totalCount : number! } "Fired when RelatedItem finishes loading; payload.data holds the list"
@@ -31,7 +35,18 @@ orbital RelatedItemOrbital {
     page : number @intrinsic @description "The page the list shows." = 1
   }
 
-  trait RelatedItemList -> @rebindable RelatedItem {
+  entity RelatedItemListView [runtime] {
+    id : string!
+    scene : RelatedScene = { phase: "loading", rows: [], page: 1, totalPages: 1, error: "" }
+  }
+
+  entity RelatedItemListRasmView [runtime] {
+    id : string!
+    scene : RelatedScene = { phase: "loading", rows: [], page: 1, totalPages: 1, error: "" }
+  }
+
+  trait RelatedItemListModel -> @rebindable RelatedItem {
+    @description "The related-list mechanism with no drawing: it loads the RelatedItem collection (scoped by relationField and SHOW_RELATED when a parent is set), pages it, answers a pressed row with SELECT_RELATED, and announces every change as RELATED_SCENE, which any view (web, Rasm) draws."
     initial: loading
 
     state loading {
@@ -42,12 +57,7 @@ orbital RelatedItemOrbital {
           limit: @config.pageSize
           offset: 0
         })
-        (render-ui main {
-          type: stack
-          direction: vertical
-          gap: lg
-          children: [{ type: skeleton, variant: header }, { type: skeleton, variant: list, rows: 6 }]
-        })
+        (emit RELATED_SCENE { scene: { phase: "loading", rows: [], page: @entity.page, totalPages: 1, error: "" } })
       SHOW_RELATED -> loading
         (set @entity.page 1)
         (fetch RelatedItem {
@@ -56,89 +66,11 @@ orbital RelatedItemOrbital {
           limit: @config.pageSize
           offset: 0
         })
-        (render-ui main {
-          type: stack
-          direction: vertical
-          gap: lg
-          children: [{ type: skeleton, variant: header }, { type: skeleton, variant: list, rows: 6 }]
-        })
+        (emit RELATED_SCENE { scene: { phase: "loading", rows: [], page: @entity.page, totalPages: 1, error: "" } })
       RelatedItemLoaded -> loaded
-        (render-ui main {
-          children: [{
-            align: center
-            children: [{ name: link, size: lg, type: icon }, {
-              content: @config.title
-              type: typography
-              variant: h3
-            }]
-            direction: horizontal
-            gap: sm
-            type: stack
-          }, { type: divider }, {
-            entity: (array/map ?data (fn row { id: @row.id, name: (object/get @row @config.labelField) }))
-            fields: []
-            itemClickEvent: RELATED_ROW_OPENED
-            look: @config.tableLook
-            renderItem: (fn item {
-              align: center
-              children: [{
-                content: @item.name
-                type: typography
-                variant: body
-              }, {
-                action: SELECT_RELATED
-                actionPayload: { id: @item.id, name: @item.name }
-                icon: chevron-right
-                label: Open
-                size: sm
-                type: button
-                variant: ghost
-              }]
-              direction: horizontal
-              gap: xs
-              justify: between
-              type: stack
-            })
-            type: data-list
-          }, {
-            currentPage: @entity.page
-            pageChangeEvent: REFETCH_PAGE
-            showPageSize: false
-            totalPages: (math/max 1 (math/ceil (/ ?totalCount @config.pageSize)))
-            type: pagination
-          }]
-          direction: vertical
-          gap: md
-          type: stack
-        })
+        (emit RELATED_SCENE { scene: { phase: "loaded", rows: (array/map ?data (fn row { id: @row.id, name: (default (object/get @row @config.labelField) "") })), page: @entity.page, totalPages: (math/max 1 (math/ceil (/ ?totalCount @config.pageSize))), error: "" } })
       RelatedItemLoadFailed -> error
-        (render-ui main {
-          align: center
-          children: [{
-            color: error
-            name: alert-triangle
-            type: icon
-          }, {
-            content: "Failed to load related"
-            type: typography
-            variant: body
-          }, {
-            color: muted
-            content: ?error
-            type: typography
-            variant: caption
-          }, {
-            action: RETRY
-            icon: rotate-ccw
-            label: Retry
-            type: button
-            variant: ghost
-          }]
-          className: py-8
-          direction: vertical
-          gap: sm
-          type: stack
-        })
+        (emit RELATED_SCENE { scene: { phase: "error", rows: [], page: @entity.page, totalPages: 1, error: (default ?error "") } })
     }
 
     state loaded {
@@ -149,17 +81,10 @@ orbital RelatedItemOrbital {
           limit: @config.pageSize
           offset: 0
         })
-        (render-ui main {
-          type: stack
-          direction: vertical
-          gap: lg
-          children: [{ type: skeleton, variant: header }, { type: skeleton, variant: list, rows: 6 }]
-        })
-      SELECT_RELATED -> loaded
+        (emit RELATED_SCENE { scene: { phase: "loading", rows: [], page: @entity.page, totalPages: 1, error: "" } })
+      ROW_PRESSED -> loaded
         (set @entity.id ?id)
-      RELATED_ROW_OPENED -> loaded
-        (set @entity.id ?id)
-        (emit SELECT_RELATED { id: ?id, name: (default ?row.name "") })
+        (emit SELECT_RELATED { id: ?id, name: ?name })
       REFETCH_PAGE -> loading
         (set @entity.page ?page)
         (fetch RelatedItem {
@@ -176,12 +101,7 @@ orbital RelatedItemOrbital {
           limit: @config.pageSize
           offset: 0
         })
-        (render-ui main {
-          type: stack
-          direction: vertical
-          gap: lg
-          children: [{ type: skeleton, variant: header }, { type: skeleton, variant: list, rows: 6 }]
-        })
+        (emit RELATED_SCENE { scene: { phase: "loading", rows: [], page: @entity.page, totalPages: 1, error: "" } })
     }
 
     state error {
@@ -192,12 +112,7 @@ orbital RelatedItemOrbital {
           limit: @config.pageSize
           offset: 0
         })
-        (render-ui main {
-          type: stack
-          direction: vertical
-          gap: lg
-          children: [{ type: skeleton, variant: header }, { type: skeleton, variant: list, rows: 6 }]
-        })
+        (emit RELATED_SCENE { scene: { phase: "loading", rows: [], page: @entity.page, totalPages: 1, error: "" } })
       ;; the error screen's Retry button: INIT is lifecycle-only and the bus never
       ;; delivers it, so the affordance must target a first-class user event
       RETRY -> loading
@@ -207,12 +122,7 @@ orbital RelatedItemOrbital {
           limit: @config.pageSize
           offset: 0
         })
-        (render-ui main {
-          type: stack
-          direction: vertical
-          gap: lg
-          children: [{ type: skeleton, variant: header }, { type: skeleton, variant: list, rows: 6 }]
-        })
+        (emit RELATED_SCENE { scene: { phase: "loading", rows: [], page: @entity.page, totalPages: 1, error: "" } })
       SHOW_RELATED -> loading
         (set @entity.page 1)
         (fetch RelatedItem {
@@ -221,12 +131,7 @@ orbital RelatedItemOrbital {
           limit: @config.pageSize
           offset: 0
         })
-        (render-ui main {
-          type: stack
-          direction: vertical
-          gap: lg
-          children: [{ type: skeleton, variant: header }, { type: skeleton, variant: list, rows: 6 }]
-        })
+        (emit RELATED_SCENE { scene: { phase: "loading", rows: [], page: @entity.page, totalPages: 1, error: "" } })
     }
 
     emits {
@@ -248,23 +153,30 @@ orbital RelatedItemOrbital {
         @description "Signals a related item was selected to drive a detail view."
         @synonyms "select, choose, open, view"
         @tier "domain"
+      RELATED_SCENE -> external {
+        scene : RelatedScene!
+      }
+        @description "The list changed: its phase (loading, loaded, error), the rows with their labels, the page, the page count and the error text, for a view to draw."
+        @tier "presentation"
     }
 
     listens {
-      RELATED_ROW_OPENED {
+      RelatedItemList.ROW_PRESSED -> ROW_PRESSED
+      RelatedItemList.PAGE_PRESSED -> REFETCH_PAGE
+      RelatedItemList.RETRY_PRESSED -> RETRY
+      RelatedItemListRasm.ROW_PRESSED -> ROW_PRESSED
+      RelatedItemListRasm.PAGE_PRESSED -> REFETCH_PAGE
+      RelatedItemListRasm.RETRY_PRESSED -> RETRY
+      ROW_PRESSED {
         id : string!
-        row : RelatedRow!
+        name : string!
       }
-        @description "A related row was clicked; the atom records it as the active row and announces SELECT_RELATED with the row's name."
-        @synonyms "row click, open row"
-        @tier "internal"
-      SELECT_RELATED {
-        id : string!
-        name : string
+        @description "A related row was pressed in a view; the atom records it as the active row and announces SELECT_RELATED with the row's name."
+        @tier "presentation"
+      RETRY {
       }
-        @description "A related item was selected; the atom records it as the active row."
-        @synonyms "select, choose, open, view"
-        @tier "domain"
+        @description "The person asked to load the related list again after a failure."
+        @tier "presentation"
       RelatedItemLoadFailed {
         error : string
         code : string
@@ -293,18 +205,367 @@ orbital RelatedItemOrbital {
         @description "Related rows fetched from the server per page request; the list's own pager loads later pages through REFETCH_PAGE, passing key when relationField scopes the list."
         @synonyms "fetch limit, records per page, batch size, page limit"
         @tier "presentation"
-      title : string = Related
-        @label "Section title"
-        @description "Heading shown above the related list."
-        @tier "presentation"
       labelField : field @entity string = name
         @label "Which field labels each related row?"
-        @description "Name of the field on the (rebound) related row rendered as the row label and carried as SELECT_RELATED's name — set it to `title` (etc.) whenever the bound entity labels rows differently. The rows are mapped through this at render time, because a trait-level `fields {}` rename is declaration-only on the runtime path and every populated row used to render a blank label."
+        @description "Name of the field on the (rebound) related row carried as the row label in the scene and as SELECT_RELATED's name — set it to `title` (etc.) whenever the bound entity labels rows differently. The rows are mapped through this when the scene is announced, because a trait-level `fields {}` rename is declaration-only on the runtime path and every populated row used to render a blank label."
         @tier "presentation"
       relationField : (field @entity)?
         @label "Relation field"
         @description "RelatedItem field compared against SHOW_RELATED's key to scope the fetch to one parent document; unset renders the full unfiltered collection (default)."
         @tier "domain"
+    }
+  }
+
+  trait RelatedItemList -> RelatedItemListView [client] {
+    @description "The web view of std-related: draws the scene RelatedItemListModel announces as a titled list with a pager and a retry button, and hands the person's presses back to it."
+    initial: loading
+
+    state loading {
+      INIT -> loading
+        (render-ui main {
+          type: stack
+          direction: vertical
+          gap: lg
+          children: [{ type: skeleton, variant: header }, { type: skeleton, variant: list, rows: 6 }]
+        })
+      RELATED_SCENE -> loaded when (= ?scene.phase "loaded")
+        (set @entity.scene ?scene)
+        (render-ui main {
+          children: [{
+            align: center
+            children: [{ name: link, size: lg, type: icon }, {
+              content: @config.title
+              type: typography
+              variant: h3
+            }]
+            direction: horizontal
+            gap: sm
+            type: stack
+          }, { type: divider }, {
+            entity: @entity.scene.rows
+            fields: []
+            itemClickEvent: RELATED_ROW_OPENED
+            look: @config.tableLook
+            renderItem: (fn item {
+              align: center
+              children: [{
+                content: @item.name
+                type: typography
+                variant: body
+              }, {
+                action: RELATED_OPEN_PRESSED
+                actionPayload: { id: @item.id, name: @item.name }
+                icon: chevron-right
+                label: Open
+                size: sm
+                type: button
+                variant: ghost
+              }]
+              direction: horizontal
+              gap: xs
+              justify: between
+              type: stack
+            })
+            type: data-list
+          }, {
+            currentPage: @entity.scene.page
+            pageChangeEvent: REFETCH_PAGE
+            showPageSize: false
+            totalPages: @entity.scene.totalPages
+            type: pagination
+          }]
+          direction: vertical
+          gap: md
+          type: stack
+        })
+      RELATED_SCENE -> error when (= ?scene.phase "error")
+        (set @entity.scene ?scene)
+        (render-ui main {
+          align: center
+          children: [{
+            color: error
+            name: alert-triangle
+            type: icon
+          }, {
+            content: "Failed to load related"
+            type: typography
+            variant: body
+          }, {
+            color: muted
+            content: @entity.scene.error
+            type: typography
+            variant: caption
+          }, {
+            action: RETRY
+            icon: rotate-ccw
+            label: Retry
+            type: button
+            variant: ghost
+          }]
+          className: py-8
+          direction: vertical
+          gap: sm
+          type: stack
+        })
+    }
+
+    state loaded {
+      INIT -> loading
+        (render-ui main {
+          type: stack
+          direction: vertical
+          gap: lg
+          children: [{ type: skeleton, variant: header }, { type: skeleton, variant: list, rows: 6 }]
+        })
+      RELATED_SCENE -> loading when (= ?scene.phase "loading")
+        (set @entity.scene ?scene)
+        (render-ui main {
+          type: stack
+          direction: vertical
+          gap: lg
+          children: [{ type: skeleton, variant: header }, { type: skeleton, variant: list, rows: 6 }]
+        })
+      RELATED_SCENE -> loaded when (= ?scene.phase "loaded")
+        (set @entity.scene ?scene)
+        (render-ui main {
+          children: [{
+            align: center
+            children: [{ name: link, size: lg, type: icon }, {
+              content: @config.title
+              type: typography
+              variant: h3
+            }]
+            direction: horizontal
+            gap: sm
+            type: stack
+          }, { type: divider }, {
+            entity: @entity.scene.rows
+            fields: []
+            itemClickEvent: RELATED_ROW_OPENED
+            look: @config.tableLook
+            renderItem: (fn item {
+              align: center
+              children: [{
+                content: @item.name
+                type: typography
+                variant: body
+              }, {
+                action: RELATED_OPEN_PRESSED
+                actionPayload: { id: @item.id, name: @item.name }
+                icon: chevron-right
+                label: Open
+                size: sm
+                type: button
+                variant: ghost
+              }]
+              direction: horizontal
+              gap: xs
+              justify: between
+              type: stack
+            })
+            type: data-list
+          }, {
+            currentPage: @entity.scene.page
+            pageChangeEvent: REFETCH_PAGE
+            showPageSize: false
+            totalPages: @entity.scene.totalPages
+            type: pagination
+          }]
+          direction: vertical
+          gap: md
+          type: stack
+        })
+      RELATED_SCENE -> error when (= ?scene.phase "error")
+        (set @entity.scene ?scene)
+        (render-ui main {
+          align: center
+          children: [{
+            color: error
+            name: alert-triangle
+            type: icon
+          }, {
+            content: "Failed to load related"
+            type: typography
+            variant: body
+          }, {
+            color: muted
+            content: @entity.scene.error
+            type: typography
+            variant: caption
+          }, {
+            action: RETRY
+            icon: rotate-ccw
+            label: Retry
+            type: button
+            variant: ghost
+          }]
+          className: py-8
+          direction: vertical
+          gap: sm
+          type: stack
+        })
+      RELATED_ROW_OPENED -> loaded
+        (emit ROW_PRESSED { id: ?id, name: (default ?row.name "") })
+      RELATED_OPEN_PRESSED -> loaded
+        (emit ROW_PRESSED { id: ?id, name: (default ?name "") })
+      REFETCH_PAGE -> loaded
+        (emit PAGE_PRESSED { page: ?page })
+    }
+
+    state error {
+      INIT -> loading
+        (render-ui main {
+          type: stack
+          direction: vertical
+          gap: lg
+          children: [{ type: skeleton, variant: header }, { type: skeleton, variant: list, rows: 6 }]
+        })
+      RELATED_SCENE -> loading when (= ?scene.phase "loading")
+        (set @entity.scene ?scene)
+        (render-ui main {
+          type: stack
+          direction: vertical
+          gap: lg
+          children: [{ type: skeleton, variant: header }, { type: skeleton, variant: list, rows: 6 }]
+        })
+      RELATED_SCENE -> loaded when (= ?scene.phase "loaded")
+        (set @entity.scene ?scene)
+        (render-ui main {
+          children: [{
+            align: center
+            children: [{ name: link, size: lg, type: icon }, {
+              content: @config.title
+              type: typography
+              variant: h3
+            }]
+            direction: horizontal
+            gap: sm
+            type: stack
+          }, { type: divider }, {
+            entity: @entity.scene.rows
+            fields: []
+            itemClickEvent: RELATED_ROW_OPENED
+            look: @config.tableLook
+            renderItem: (fn item {
+              align: center
+              children: [{
+                content: @item.name
+                type: typography
+                variant: body
+              }, {
+                action: RELATED_OPEN_PRESSED
+                actionPayload: { id: @item.id, name: @item.name }
+                icon: chevron-right
+                label: Open
+                size: sm
+                type: button
+                variant: ghost
+              }]
+              direction: horizontal
+              gap: xs
+              justify: between
+              type: stack
+            })
+            type: data-list
+          }, {
+            currentPage: @entity.scene.page
+            pageChangeEvent: REFETCH_PAGE
+            showPageSize: false
+            totalPages: @entity.scene.totalPages
+            type: pagination
+          }]
+          direction: vertical
+          gap: md
+          type: stack
+        })
+      RELATED_SCENE -> error when (= ?scene.phase "error")
+        (set @entity.scene ?scene)
+        (render-ui main {
+          align: center
+          children: [{
+            color: error
+            name: alert-triangle
+            type: icon
+          }, {
+            content: "Failed to load related"
+            type: typography
+            variant: body
+          }, {
+            color: muted
+            content: @entity.scene.error
+            type: typography
+            variant: caption
+          }, {
+            action: RETRY
+            icon: rotate-ccw
+            label: Retry
+            type: button
+            variant: ghost
+          }]
+          className: py-8
+          direction: vertical
+          gap: sm
+          type: stack
+        })
+      RETRY -> error
+        (emit RETRY_PRESSED {})
+    }
+
+    listens {
+      RelatedItemListModel.RELATED_SCENE -> RELATED_SCENE
+      RELATED_SCENE {
+        scene : RelatedScene!
+      }
+        @description "The scene to draw."
+        @tier "presentation"
+      RELATED_ROW_OPENED {
+        id : string!
+        row : RelatedRow!
+      }
+        @description "A related row was clicked."
+        @synonyms "row click, open row"
+        @tier "presentation"
+      RELATED_OPEN_PRESSED {
+        id : string!
+        name : string
+      }
+        @description "A related row's Open button was pressed."
+        @synonyms "select, choose, open, view"
+        @tier "presentation"
+      REFETCH_PAGE {
+        page : number!
+      }
+        @description "The pager asked for another page."
+        @tier "presentation"
+      RETRY {
+      }
+        @description "The retry button was pressed."
+        @tier "presentation"
+    }
+
+    emits {
+      ROW_PRESSED -> external {
+        id : string!
+        name : string!
+      }
+        @description "The person pressed a related row; RelatedItemListModel records it and announces SELECT_RELATED."
+        @tier "presentation"
+      PAGE_PRESSED -> external {
+        page : number!
+      }
+        @description "The person asked for another page; RelatedItemListModel fetches it."
+        @tier "presentation"
+      RETRY_PRESSED -> external {
+      }
+        @description "The person pressed retry; RelatedItemListModel loads again."
+        @tier "presentation"
+    }
+
+    config {
+      title : string = Related
+        @label "Section title"
+        @description "Heading shown above the related list."
+        @tier "presentation"
       tableLook : "dense" | "spacious" | "striped" | "borderless" | "card-rows" = dense
         @label "Table look"
         @description "Layer 2 visual treatment for the data table rendered by this atom."
@@ -312,7 +573,129 @@ orbital RelatedItemOrbital {
     }
   }
 
+  trait RelatedItemListRasm -> RelatedItemListRasmView [client] {
+    @description "The Rasm view of std-related: it drives a std-rasm-text title, a std-rasm-state block, a std-rasm-list of rows and a std-rasm-pager by id from the scene RelatedItemListModel announces, and hands presses back as ROW_PRESSED, PAGE_PRESSED and RETRY_PRESSED. It paints nothing itself."
+    initial: shown
+
+    state shown {
+      INIT -> shown
+      RELATED_SCENE -> shown
+        (set @entity.scene ?scene)
+        (emit RASM_TEXT_SET { id: @config.titleId, key: @config.title })
+        (if (= ?scene.phase "error")
+          (emit RASM_STATE_SET { id: @config.stateId, kind: "error", title: "", body: ?scene.error, actionLabelKey: @config.retryLabel })
+          (emit RASM_STATE_SET { id: @config.stateId, kind: (if (= ?scene.phase "loading") "loading" (if (= (array/len ?scene.rows) 0) "empty" "hidden")), title: "", body: "", action: "" }))
+        (emit RASM_LIST_ROWS { id: @config.listId, rows: (if (= ?scene.phase "loaded") (array/map ?scene.rows (fn r { id: @r.id, title: @r.name, subtitle: "", mark: "", trailing: "", selected: false })) []) })
+        (emit RASM_PAGER_SET { id: @config.pagerId, page: ?scene.page, pages: ?scene.totalPages })
+      RELATED_ROW_PICKED -> shown
+        (emit ROW_PRESSED { id: ?id, name: (default (object/get (default (array/find @entity.scene.rows (fn r (= @r.id ?id))) { id: "", name: "" }) name) "") })
+      RELATED_PAGE_TAPPED -> shown
+        (emit PAGE_PRESSED { page: ?page })
+      RELATED_RETRY -> shown
+        (emit RETRY_PRESSED {})
+    }
+
+    listens {
+      RelatedItemListModel.RELATED_SCENE -> RELATED_SCENE
+      RELATED_SCENE {
+        scene : RelatedScene!
+      }
+        @description "The scene to drive the kit atoms from."
+        @tier "presentation"
+      RELATED_ROW_PICKED {
+        index : number!
+        id : string!
+      }
+        @description "A row of the list was picked; the composing Rasm page routes the std-rasm-list's row action to this event."
+        @tier "presentation"
+      RELATED_PAGE_TAPPED {
+        id : string!
+        page : number!
+      }
+        @description "The pager asked for this page."
+        @tier "presentation"
+      RELATED_RETRY {
+      }
+        @description "The state block's retry action was pressed; the composing Rasm page routes the std-rasm-state's action to this event."
+        @tier "presentation"
+    }
+
+    emits {
+      RASM_TEXT_SET -> external {
+        id : string!
+        key : MessageKey
+      }
+        @description "Paints the title paragraph from its catalog key."
+        @tier "presentation"
+      RASM_STATE_SET -> external {
+        id : string!
+        kind : "loading" | "empty" | "error" | "notice" | "hidden"
+        title : string
+        body : string
+        action : string
+        actionLabelKey : MessageKey
+      }
+        @description "Sets the state block to loading, empty, error (with the error as its body and the retry action labelled by its catalog key) or hidden."
+        @tier "presentation"
+      RASM_LIST_ROWS -> external {
+        id : string!
+        rows : [RasmListRow]!
+      }
+        @description "Sets the rows of the list; empty unless the scene is loaded."
+        @tier "presentation"
+      RASM_PAGER_SET -> external {
+        id : string!
+        page : number!
+        pages : number!
+      }
+        @description "Set the pager's page and page count."
+        @tier "presentation"
+      ROW_PRESSED -> external {
+        id : string!
+        name : string!
+      }
+        @description "The person picked a related row; RelatedItemListModel records it and announces SELECT_RELATED."
+        @tier "presentation"
+      PAGE_PRESSED -> external {
+        page : number!
+      }
+        @description "The person asked for another page; RelatedItemListModel fetches it."
+        @tier "presentation"
+      RETRY_PRESSED -> external {
+      }
+        @description "The person pressed retry; RelatedItemListModel loads again."
+        @tier "presentation"
+    }
+
+    config {
+      titleId : string = "relatedTitle"
+        @label "Title id"
+        @description "The id of the std-rasm-text that paints the list title."
+        @tier "presentation"
+      stateId : string = "relatedState"
+        @label "State id"
+        @description "The id of the std-rasm-state block for loading, empty and error."
+        @tier "presentation"
+      listId : string = "relatedList"
+        @label "List id"
+        @description "The id of the std-rasm-list that paints the rows."
+        @tier "presentation"
+      pagerId : string = "relatedPager"
+        @label "Pager id"
+        @description "The std-rasm-pager id of the page buttons."
+        @tier "presentation"
+      title : MessageKey = "related"
+        @label "Title"
+        @description "The catalog key of the title painted in the title paragraph."
+        @tier "presentation"
+      retryLabel : MessageKey = "retry"
+        @label "Retry label"
+        @description "The catalog key of the state block's retry action label on an error."
+        @tier "presentation"
+    }
+  }
+
   ;; consumer: parent molecule (e.g. std-related-master-detail) listens for SELECT_RELATED to drive a detail panel; a
   ;; per-document scope forwards its "opened" event to SHOW_RELATED { key } via a listens override on relationField
-  page "/related" as Related -> RelatedItemList
+  page "/related" as Related -> RelatedItemListModel, RelatedItemList, RelatedItemListRasm
 }

@@ -1,9 +1,10 @@
 app std-migration-job [
   version: "2.0.0",
   locales: [en, ar, sl],
-  description: "std-migration-job — one import run of external data into the app, modeled as a persistent MigrationJob row with a lifecycle state machine: idle → fetching → mapping → reviewing → committing → done | failed. The source is a stored MigrationSourceProfile row, looked up by the picked source id: its http endpoints are read from the sourceOrigin knob with bearer auth named by the connectionRef secret knob (the secret itself never enters the run), each record the endpoints return becomes a document through the profile's shaping, and the profile's adapter parses the documents into target-neutral units — an adapter atom (std-migration-adapter-asana, -clockify, -slack, -markdown, -paste) answers MIGRATION_EXTRACT with MIGRATION_EXTRACTED. The profile's unitTargets and fieldMappings then map every unit onto a target entity deterministically: a slot with no mapping is ledgered in skipped, never dropped, and the staged rows are checked against the profile's captured target entities. Reviewing renders an ImportPreviewTree of the staged rows; once the user approves (MIGRATION_APPROVED) the job emits MIGRATION_COMMIT_REQUESTED with the typed staged units, and the importing app persists them with one explicit arm per target entity and answers MIGRATION_COMMIT_DONE. A host that stages itself may send MIGRATION_STAGED. Terminal runs persist the job row for provenance. A database source is a named seam awaiting the postgres effect. Rebind the entity to a host-owned job entity via linkedEntity; target, supportedAdapters, sourceOrigin, connectionRef and reviewSlot are config knobs.",
+  description: "std-migration-job — one import run of external data into the app, modeled as a persistent MigrationJob row with a lifecycle state machine: idle → fetching → mapping → reviewing → committing → done | failed. The source is a stored MigrationSourceProfile row, looked up by the picked source id: its http endpoints are read from the sourceOrigin knob with bearer auth named by the connectionRef secret knob (the secret itself never enters the run), each record the endpoints return becomes a document through the profile's shaping, and the profile's adapter parses the documents into target-neutral units — an adapter atom (std-migration-adapter-asana, -clockify, -slack, -markdown, -paste) answers MIGRATION_EXTRACT with MIGRATION_EXTRACTED. The profile's unitTargets and fieldMappings then map every unit onto a target entity deterministically: a slot with no mapping is ledgered in skipped, never dropped, and the staged rows are checked against the profile's captured target entities. The atom is split into a model (MigrationJobModel, the lifecycle, which announces the staged review as MIGRATION_REVIEW_SCENE), a web view (MigrationJobLifecycle, which renders an ImportPreviewTree of the staged rows) and a Rasm view (MigrationJobRasm, a flat list of the staged units in an overlay). Reviewing shows the staged rows; once the user approves (MIGRATION_APPROVED) the job emits MIGRATION_COMMIT_REQUESTED with the typed staged units, and the importing app persists them with one explicit arm per target entity and answers MIGRATION_COMMIT_DONE. A host that stages itself may send MIGRATION_STAGED. Terminal runs persist the job row for provenance. A database source is a named seam awaiting the postgres effect. Rebind the entity to a host-owned job entity via linkedEntity; target, supportedAdapters, sourceOrigin, connectionRef and reviewSlot are config knobs.",
   net: { "api.example.com:443": [tcp], "*.example.com:443": [tcp] }
 ]
+type RasmListRow = { id : string!, title : string!, subtitle : string, mark : string, trailing : string, selected : boolean, depth : number }
 uses Http from "std/behaviors/std-http-client"
 uses Frame from "std/behaviors/std-http-frame"
 uses Timeout from "std/behaviors/std-timeout"
@@ -41,6 +42,7 @@ orbital MigrationJobOrbital {
   type ImportFieldValue = string | number | boolean
   type ImportUnit = { ref : string!, targetEntity : string!, title : string?, fields : Map string ImportFieldValue!, parentRef : string? }
   type ImportSkip = { ref : string!, reason : string! }
+  type MigrationReviewSceneView = { open : boolean!, units : [ImportUnit]!, skipped : [ImportSkip]! }
   type ImportFailure = { ref : string!, reason : string! }
   type ImportValidationError = { ref : string!, code : string!, field : string, message : string! }
   type MigrationStats = { committed : number, failed : [ImportFailure] }
@@ -57,6 +59,16 @@ orbital MigrationJobOrbital {
   type SourceRecords = [SourceRecord]
   type SourceEnvelope = Map string SourceRecords
 
+  entity MigrationJobView [runtime] {
+    id : string!
+    scene : MigrationReviewSceneView = { open: false, units: [], skipped: [] }
+  }
+
+  entity MigrationJobRasmView [runtime] {
+    id : string!
+    scene : MigrationReviewSceneView = { open: false, units: [], skipped: [] }
+  }
+
   entity MigrationSourceProfile [persistent: migration_source_profiles] {
     @create none "A substrate atom: the composing program decides who reaches the trait that writes these rows, so this atom states no creator of its own."
     @read (or (= @user.roster false) (!= @user.role "anonymous"))
@@ -71,7 +83,8 @@ orbital MigrationJobOrbital {
     targetRelations : [TargetRelation] @description "Snapshot of the declared relationships between target entities, for hierarchy edges." = []
   }
 
-  trait MigrationJobLifecycle -> @rebindable MigrationJob {
+  trait MigrationJobModel -> @rebindable MigrationJob {
+    @description "The import run with no drawing: the fetch, staging and commit lifecycle, which announces the staged review as MIGRATION_REVIEW_SCENE for any view (web, Rasm) to draw and takes approve, discard and close from the views."
     initial: idle
 
     state idle {
@@ -736,16 +749,7 @@ orbital MigrationJobOrbital {
                         []))))))))
         (set @entity.stats { committed: 0, failed: [] })
         (set @entity.status reviewing)
-        (render-ui @config.reviewSlot {
-          cancelLabel: (i18n/t "discard")
-          confirmLabel: (i18n/t "approveImport")
-          entityDisplay: {}
-          onCancel: MIGRATION_DISCARDED
-          onConfirm: MIGRATION_APPROVED
-          skipped: @entity.skipped
-          type: import-preview-tree
-          units: @entity.units
-        })
+        (emit MIGRATION_REVIEW_SCENE { scene: { open: true, units: @entity.units, skipped: @entity.skipped } })
         (set @entity.staging [])
         (emit MIGRATION_REVIEW_READY { stats: @entity.stats, units: @entity.units, skipped: @entity.skipped, validationErrors: @entity.validationErrors })
       MIGRATION_STAGED -> reviewing
@@ -754,16 +758,7 @@ orbital MigrationJobOrbital {
         (set @entity.skipped (default ?skipped []))
         (set @entity.validationErrors (default ?validationErrors []))
         (set @entity.status reviewing)
-        (render-ui @config.reviewSlot {
-          cancelLabel: (i18n/t "discard")
-          confirmLabel: (i18n/t "approveImport")
-          entityDisplay: {}
-          onCancel: MIGRATION_DISCARDED
-          onConfirm: MIGRATION_APPROVED
-          skipped: @entity.skipped
-          type: import-preview-tree
-          units: @entity.units
-        })
+        (emit MIGRATION_REVIEW_SCENE { scene: { open: true, units: @entity.units, skipped: @entity.skipped } })
         (emit MIGRATION_REVIEW_READY { stats: @entity.stats, units: @entity.units, skipped: @entity.skipped, validationErrors: @entity.validationErrors })
       MIGRATION_DISCARDED -> idle
         (set @entity.status idle)
@@ -817,7 +812,7 @@ orbital MigrationJobOrbital {
 
     state reviewing {
       INIT -> idle
-        (render-ui @config.reviewSlot null)
+        (emit MIGRATION_REVIEW_SCENE { scene: { open: false, units: [], skipped: [] } })
         (set @entity.status idle)
         (set @entity.error "")
         (set @entity.documents [])
@@ -830,14 +825,14 @@ orbital MigrationJobOrbital {
         (set @entity.endpointIndex 0)
       MIGRATION_APPROVED -> committing
         (set @entity.status committing)
-        (render-ui @config.reviewSlot null)
+        (emit MIGRATION_REVIEW_SCENE { scene: { open: false, units: [], skipped: [] } })
         (emit MIGRATION_COMMIT_REQUESTED { jobId: @entity.id, units: (default ?units @entity.units) })
         (set @entity.units [])
         (set @entity.documents [])
         (set @entity.document {})
       MIGRATION_REJECTED -> mapping
         (set @entity.status mapping)
-        (render-ui @config.reviewSlot null)
+        (emit MIGRATION_REVIEW_SCENE { scene: { open: false, units: [], skipped: [] } })
       MIGRATION_REVIEW_READY -> reviewing
       MIGRATION_DISCARDED -> idle
         (set @entity.status idle)
@@ -848,7 +843,7 @@ orbital MigrationJobOrbital {
         (set @entity.skipped [])
         (set @entity.validationErrors [])
         (set @entity.staging [])
-        (render-ui @config.reviewSlot null)
+        (emit MIGRATION_REVIEW_SCENE { scene: { open: false, units: [], skipped: [] } })
       CLOSE -> idle
         (set @entity.status idle)
         (set @entity.documents [])
@@ -858,7 +853,7 @@ orbital MigrationJobOrbital {
         (set @entity.skipped [])
         (set @entity.validationErrors [])
         (set @entity.staging [])
-        (render-ui @config.reviewSlot null)
+        (emit MIGRATION_REVIEW_SCENE { scene: { open: false, units: [], skipped: [] } })
     }
 
     state committing {
@@ -1040,6 +1035,11 @@ orbital MigrationJobOrbital {
         @description "Staging is complete; the preview is ready for the approval gate. units/skipped/validationErrors forward the full staged rows for a review-before-commit UI."
         @synonyms "preview ready, staging complete, review import"
         @tier "domain"
+      MIGRATION_REVIEW_SCENE -> external {
+        scene : MigrationReviewSceneView!
+      }
+        @description "The staged review changed: whether it is open, and the staged units and skipped elements it shows, for a view to draw; a closed scene is drawn as nothing."
+        @tier "presentation"
       MIGRATION_COMPLETED -> external {
         stats : MigrationStats!
       }
@@ -1055,6 +1055,15 @@ orbital MigrationJobOrbital {
     }
 
     listens {
+      MigrationJobLifecycle.APPROVE_PRESSED -> MIGRATION_APPROVED
+      MigrationJobLifecycle.DISCARD_PRESSED -> MIGRATION_DISCARDED
+      MigrationJobLifecycle.CLOSE_PRESSED -> CLOSE
+      MigrationJobRasm.APPROVE_PRESSED -> MIGRATION_APPROVED
+      MigrationJobRasm.DISCARD_PRESSED -> MIGRATION_DISCARDED
+      MigrationJobRasm.CLOSE_PRESSED -> CLOSE
+      CLOSE
+        @description "The review was dismissed."
+        @tier "domain"
       MIGRATION_SOURCE_REPLIED {
         status : number!
         headers : Map string string
@@ -1142,11 +1151,202 @@ orbital MigrationJobOrbital {
         @description "The origin (scheme://host[:port], no path) the profile endpoint paths are read from; the default is a placeholder, and the real origin must also be declared in the app net grants."
         @synonyms "source url, api origin, base url"
         @tier "infra"
+    }
+  }
+
+  trait MigrationJobLifecycle -> MigrationJobView [client] {
+    @description "The web view of std-migration-job: draws the staged review MigrationJobModel announces as an import preview tree in the review slot and hands approve, discard and close back to it."
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      MIGRATION_REVIEW_SCENE -> idle when ?scene.open
+        (set @entity.scene ?scene)
+        (render-ui @config.reviewSlot {
+          cancelLabel: (i18n/t "discard")
+          confirmLabel: (i18n/t "approveImport")
+          entityDisplay: {}
+          onCancel: REVIEW_DISCARD_CLICK
+          onConfirm: REVIEW_APPROVE_CLICK
+          skipped: @entity.scene.skipped
+          type: import-preview-tree
+          units: @entity.scene.units
+        })
+      MIGRATION_REVIEW_SCENE -> idle when (not ?scene.open)
+        (set @entity.scene ?scene)
+        (render-ui @config.reviewSlot null)
+      REVIEW_APPROVE_CLICK -> idle
+        (emit APPROVE_PRESSED { units: @entity.scene.units })
+      REVIEW_DISCARD_CLICK -> idle
+        (emit DISCARD_PRESSED {})
+      CLOSE -> idle
+        (emit CLOSE_PRESSED {})
+    }
+
+    listens {
+      MigrationJobModel.MIGRATION_REVIEW_SCENE -> MIGRATION_REVIEW_SCENE
+      MIGRATION_REVIEW_SCENE {
+        scene : MigrationReviewSceneView!
+      }
+        @description "The scene to draw."
+        @tier "presentation"
+      REVIEW_APPROVE_CLICK {
+      }
+        @description "The approve button was pressed."
+        @tier "presentation"
+      REVIEW_DISCARD_CLICK {
+      }
+        @description "The discard button was pressed."
+        @tier "presentation"
+      CLOSE {
+      }
+        @description "The review modal was dismissed."
+        @tier "presentation"
+    }
+
+    emits {
+      APPROVE_PRESSED -> external {
+        units : [ImportUnit]
+      }
+        @description "The person approved the preview; MigrationJobModel answers MIGRATION_APPROVED."
+        @tier "presentation"
+      DISCARD_PRESSED -> external {
+      }
+        @description "The person discarded the preview; MigrationJobModel answers MIGRATION_DISCARDED."
+        @tier "presentation"
+      CLOSE_PRESSED -> external {
+      }
+        @description "The person dismissed the review; MigrationJobModel closes."
+        @tier "presentation"
+    }
+
+    config {
       reviewSlot : slot = modal
         @label "Review slot"
-        @description "UI slot the staged-import review renders into. Defaults to the modal overlay so a host that never places this trait on a page stays effectively headless; the rendered tree's confirm/cancel wire to the atom's own MIGRATION_APPROVED/MIGRATION_DISCARDED events."
+        @description "UI slot the staged-import review renders into. Defaults to the modal overlay so a host that never places this trait on a page stays effectively headless; the rendered tree's confirm/cancel are the view's own approve and discard presses."
         @synonyms "preview slot, review outlet, staging modal, import review slot"
         @tier "internal"
+    }
+  }
+
+  trait MigrationJobRasm -> MigrationJobRasmView [client] {
+    @description "The Rasm view of std-migration-job: drives the Rasm kit atoms with the staged review MigrationJobModel announces: an overlay holding the staged units as list rows indented by their parentRef depth (title, then the unit's ledgered skip reason when it has one, else its target entity), the skipped count as text, and approve and discard buttons. Closed it closes the overlay and empties the list."
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      MIGRATION_REVIEW_SCENE -> ready when ?scene.open
+        (set @entity.scene ?scene)
+        (emit RASM_OVERLAY_OPEN { id: @config.overlayId })
+        (emit RASM_LIST_ROWS { id: @config.listId, rows: (array/map ?scene.units (fn u { id: (object/get @u "ref"), title: (default (object/get @u "title") (object/get @u "ref")), subtitle: (let ((sk (array/find ?scene.skipped (fn s (= (object/get @s "ref") (object/get @u "ref")))))) (if (= @sk null) (object/get @u "targetEntity") (object/get @sk "reason"))), depth: (let ((chain (array/reduce (array/range (array/len ?scene.units)) { ref: (default (object/get @u "parentRef") ""), d: 0 } (fn acc k (let ((p (array/find ?scene.units (fn q (and (!= @acc.ref "") (= (object/get @q "ref") @acc.ref)))))) (if (= @p null) @acc { ref: (default (object/get @p "parentRef") ""), d: (+ @acc.d 1) })))))) @chain.d), mark: "" })) })
+        (emit RASM_TEXT_SET { id: @config.skippedTextId, text: (str/concat "" (array/len ?scene.skipped)) })
+        (emit RASM_PRESS_SET { id: @config.approveId, labelKey: @config.approveLabel })
+        (emit RASM_PRESS_SET { id: @config.discardId, labelKey: @config.discardLabel })
+      MIGRATION_REVIEW_SCENE -> ready when (not ?scene.open)
+        (set @entity.scene ?scene)
+        (emit RASM_OVERLAY_CLOSE { id: @config.overlayId })
+        (emit RASM_LIST_ROWS { id: @config.listId, rows: [] })
+      APPROVE_TAPPED -> ready
+        (emit APPROVE_PRESSED { units: @entity.scene.units })
+      DISCARD_TAPPED -> ready
+        (emit DISCARD_PRESSED {})
+      RASM_OVERLAY_DISMISSED -> ready when (= ?id @config.overlayId)
+        (emit CLOSE_PRESSED {})
+    }
+
+    listens {
+      MigrationJobModel.MIGRATION_REVIEW_SCENE -> MIGRATION_REVIEW_SCENE
+      MIGRATION_REVIEW_SCENE {
+        scene : MigrationReviewSceneView!
+      }
+        @description "The scene to paint; a closed scene closes the overlay."
+        @tier "presentation"
+      APPROVE_TAPPED {
+      }
+        @description "The approve button was tapped."
+        @tier "presentation"
+      DISCARD_TAPPED {
+      }
+        @description "The discard button was tapped."
+        @tier "presentation"
+      RASM_OVERLAY_DISMISSED { id : string! }
+        @description "The overlay was dismissed by its scrim or Escape."
+        @tier "presentation"
+    }
+
+    emits {
+      RASM_OVERLAY_OPEN -> external {
+        id : string!
+      }
+        @description "Open the review overlay."
+        @tier "primary"
+      RASM_OVERLAY_CLOSE -> external {
+        id : string!
+      }
+        @description "Close the review overlay."
+        @tier "primary"
+      RASM_LIST_ROWS -> external {
+        id : string!
+        rows : [RasmListRow]!
+      }
+        @description "The staged units as list rows."
+        @tier "primary"
+      RASM_TEXT_SET -> external {
+        id : string!
+        text : string!
+      }
+        @description "The skipped count as literal text."
+        @tier "primary"
+      RASM_PRESS_SET -> external {
+        id : string!
+        labelKey : MessageKey
+      }
+        @description "The catalog label of the approve and discard buttons."
+        @tier "primary"
+      APPROVE_PRESSED -> external {
+        units : [ImportUnit]
+      }
+        @description "The person tapped approve; MigrationJobModel answers MIGRATION_APPROVED."
+        @tier "presentation"
+      DISCARD_PRESSED -> external {
+      }
+        @description "The person tapped discard; MigrationJobModel answers MIGRATION_DISCARDED."
+        @tier "presentation"
+      CLOSE_PRESSED -> external {
+      }
+        @description "The person dismissed the overlay; MigrationJobModel closes."
+        @tier "presentation"
+    }
+
+    config {
+      overlayId : string = "migration-review"
+        @label "Overlay id"
+        @description "The id of the std-rasm-overlay that holds the review."
+        @tier "presentation"
+      listId : string = "migration-units"
+        @label "List id"
+        @description "The id of the std-rasm-list that shows the staged units."
+        @tier "presentation"
+      skippedTextId : string = "migration-skipped"
+        @label "Skipped text id"
+        @description "The id of the std-rasm-text that shows the skipped count."
+        @tier "presentation"
+      approveId : string = "migration-approve"
+        @label "Approve id"
+        @description "The id of the std-rasm-pressable that approves the import."
+        @tier "presentation"
+      approveLabel : MessageKey = "approveImport"
+        @label "Approve label"
+        @description "The catalog key of the approve button label."
+        @tier "presentation"
+      discardLabel : MessageKey = "discard"
+        @label "Discard label"
+        @description "The catalog key of the discard button label."
+        @tier "presentation"
+      discardId : string = "migration-discard"
+        @label "Discard id"
+        @description "The id of the std-rasm-pressable that discards the import."
+        @tier "presentation"
     }
   }
 
@@ -1168,7 +1368,7 @@ orbital MigrationJobOrbital {
       credentialPrefix: "Bearer "
     }
     listens {
-      MigrationJobLifecycle.MIGRATION_HTTP_SEND -> HTTP_SEND
+      MigrationJobModel.MIGRATION_HTTP_SEND -> HTTP_SEND
       MigrationJobTimeout.TIMED_OUT -> HTTP_CANCEL with { key: ?key }
       MigrationJobHttpFrame.FRAME_EVENT -> HC_FRAME_EVENT
       MigrationJobHttpFrame.FRAME_DRAINED -> HC_DRAINED
@@ -1182,11 +1382,11 @@ orbital MigrationJobOrbital {
       cancelOnDeadline: false
     }
     listens {
-      MigrationJobLifecycle.MIGRATION_HTTP_SEND -> START with { key: (as ?key CallKey) }
+      MigrationJobModel.MIGRATION_HTTP_SEND -> START with { key: (as ?key CallKey) }
       MigrationJobHttp.HTTP_REPLIED -> SUCCEEDED with { key: (as ?key CallKey) }
       MigrationJobHttp.HTTP_FAILED -> FAILED with { key: (as ?key CallKey), error: ?error }
     }
   }
 
-  page "/migration-job" as MigrationJobPage -> MigrationJobLifecycle, MigrationJobHttp, MigrationJobHttpFrame, MigrationJobTimeout
+  page "/migration-job" as MigrationJobPage -> MigrationJobModel, MigrationJobLifecycle, MigrationJobRasm, MigrationJobHttp, MigrationJobHttpFrame, MigrationJobTimeout
 }
