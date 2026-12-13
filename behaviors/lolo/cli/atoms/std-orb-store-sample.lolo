@@ -3,14 +3,14 @@ app std-orb-store-sample [
   inbound: ["cli-store-sample"],
   kernel: { "guest": [spawn, declared] },
   fs: { cwd: "**/*.orb": [read], cwd: "**/*.lolo": [read], "/srv/orb/apps/**": [read], "/**/*.orb": [read] },
-  description: "std-orb-store-sample — the `orb store-sample --size <n> --app <name> -- <app.orb> <Entity.field>...` command (G-CROSS-850). It reads the app's program (program/read) and the app.env of its current release (the same NAME=value lines std-program-host opens an app with, so a driver-bound store opens), opens it as a guest (program/open) and, for each Entity.field named, asks the app's store for up to n raw rows with store/sample, a program-session step that reads no policy and checks no row shape. It prints { cells: [{ entity, field, value }] } as JSON, so a release can check the stored values against its new declaration before it replaces the old one (std-deploy-host)."
+  description: "std-orb-store-sample — the `orb store-sample --size <n> --app <name> -- <app.orb> <Entity[.field]>...` command (G-CROSS-850). It reads the app's program (program/read) and the app.env of its current release (the same NAME=value lines std-program-host opens an app with, so a driver-bound store opens), opens it as a guest (program/open) and, for each Entity.field named, asks the app's store for up to n raw rows with store/sample, a program-session step that reads no policy and checks no row shape. It prints { cells: [{ entity, field, value }] } as JSON, so a release can check the stored values against its new declaration before it replaces the old one (std-deploy-host)."
 ]
 uses Spec from "almadar-std/orb-store-sample"
 type OrbCommandArgs = { argv : [string]!, cwd : string! }
 type SampleTarget = { entity : string!, field : string! }
 type SampleValue = string | number | boolean
 type SampleCell = { entity : string!, field : string!, value : SampleValue }
-type SampleMisfit = { entity : string!, id : string!, reason : string! }
+type SampleMisfit = { entity : string!, id : string!, field : string!, reason : string! }
 type SampleCells = { cells : [SampleCell]!, misfits : [SampleMisfit]! }
 
 orbital OrbStoreSampleOrbital {
@@ -34,9 +34,9 @@ orbital OrbStoreSampleOrbital {
     state ready {
       INIT -> ready
       SAMPLE_CALLED -> ready when (= (json/parse @payload.rawBody OrbCommandArgs) null)
-        (emit SAMPLE_ANSWERED { status: 400, body: "usage: orb store-sample --size <n> --app <name> -- <app.orb> <Entity.field>..." })
+        (emit SAMPLE_ANSWERED { status: 400, body: "usage: orb store-sample --size <n> --app <name> -- <app.orb> <Entity[.field]>..." })
       SAMPLE_CALLED -> ready when (and (!= (json/parse @payload.rawBody OrbCommandArgs) null) (not (and (= (default (array/nth (object/get (json/parse @payload.rawBody OrbCommandArgs) "argv") 0) "") "--size") (!= (str/to-number (default (array/nth (object/get (json/parse @payload.rawBody OrbCommandArgs) "argv") 1) "")) null) (= (default (array/nth (object/get (json/parse @payload.rawBody OrbCommandArgs) "argv") 2) "") "--app") (validate/pattern (default (array/nth (object/get (json/parse @payload.rawBody OrbCommandArgs) "argv") 3) "") "^[A-Za-z0-9_-][A-Za-z0-9._-]*$") (= (default (array/nth (object/get (json/parse @payload.rawBody OrbCommandArgs) "argv") 4) "") "--") (>= (array/len (object/get (json/parse @payload.rawBody OrbCommandArgs) "argv")) 7) (str/endsWith (default (array/nth (object/get (json/parse @payload.rawBody OrbCommandArgs) "argv") 5) "") "app.orb"))))
-        (emit SAMPLE_ANSWERED { status: 400, body: "usage: orb store-sample --size <n> --app <name> -- <app.orb> <Entity.field>..." })
+        (emit SAMPLE_ANSWERED { status: 400, body: "usage: orb store-sample --size <n> --app <name> -- <app.orb> <Entity[.field]>..." })
       SAMPLE_CALLED -> envReading when (and (!= (json/parse @payload.rawBody OrbCommandArgs) null) (and (= (default (array/nth (object/get (json/parse @payload.rawBody OrbCommandArgs) "argv") 0) "") "--size") (!= (str/to-number (default (array/nth (object/get (json/parse @payload.rawBody OrbCommandArgs) "argv") 1) "")) null) (= (default (array/nth (object/get (json/parse @payload.rawBody OrbCommandArgs) "argv") 2) "") "--app") (validate/pattern (default (array/nth (object/get (json/parse @payload.rawBody OrbCommandArgs) "argv") 3) "") "^[A-Za-z0-9_-][A-Za-z0-9._-]*$") (= (default (array/nth (object/get (json/parse @payload.rawBody OrbCommandArgs) "argv") 4) "") "--") (>= (array/len (object/get (json/parse @payload.rawBody OrbCommandArgs) "argv")) 7) (str/endsWith (default (array/nth (object/get (json/parse @payload.rawBody OrbCommandArgs) "argv") 5) "") "app.orb")))
         (set @entity.argv (object/get (json/parse @payload.rawBody OrbCommandArgs) "argv"))
         (set @entity.size (default (str/to-number (default (array/nth (object/get (json/parse @payload.rawBody OrbCommandArgs) "argv") 1) "")) 0))
@@ -76,7 +76,7 @@ orbital OrbStoreSampleOrbital {
       INIT -> opening
       SAMPLE_OPENED -> sampling
         (set @entity.guest @payload.value.guest)
-        (store/sample { guest: @payload.value.guest, entity: (object/get (default (array/nth @entity.targets 0) { entity: "", field: "" }) "entity"), fields: [(object/get (default (array/nth @entity.targets 0) { entity: "", field: "" }) "field")], limit: @entity.size } { emit: { success: SAMPLE_READ, failure: SAMPLE_FAILED } })
+        (store/sample { guest: @payload.value.guest, entity: (object/get (default (array/nth @entity.targets 0) { entity: "", field: "" }) "entity"), fields: (array/filter [(object/get (default (array/nth @entity.targets 0) { entity: "", field: "" }) "field")] (fn f (!= @f ""))), limit: @entity.size } { emit: { success: SAMPLE_READ, failure: SAMPLE_FAILED } })
       SAMPLE_FAILED -> ready
         (emit SAMPLE_ANSWERED { status: 500, body: (str/concat "store-sample: " (default @payload.error "")) })
     }
@@ -87,7 +87,7 @@ orbital OrbStoreSampleOrbital {
         (set @entity.cells (array/concat @entity.cells (default (object/get @payload.value "cells") [])))
         (set @entity.misfits (array/concat @entity.misfits (default (object/get @payload.value "misfits") [])))
         (set @entity.cursor (+ @entity.cursor 1))
-        (store/sample { guest: @entity.guest, entity: (object/get (default (array/nth @entity.targets (+ @entity.cursor 1)) { entity: "", field: "" }) "entity"), fields: [(object/get (default (array/nth @entity.targets (+ @entity.cursor 1)) { entity: "", field: "" }) "field")], limit: @entity.size } { emit: { success: SAMPLE_READ, failure: SAMPLE_FAILED } })
+        (store/sample { guest: @entity.guest, entity: (object/get (default (array/nth @entity.targets (+ @entity.cursor 1)) { entity: "", field: "" }) "entity"), fields: (array/filter [(object/get (default (array/nth @entity.targets (+ @entity.cursor 1)) { entity: "", field: "" }) "field")] (fn f (!= @f ""))), limit: @entity.size } { emit: { success: SAMPLE_READ, failure: SAMPLE_FAILED } })
       SAMPLE_READ -> ready when (>= (+ @entity.cursor 1) (array/len @entity.targets))
         (emit SAMPLE_ANSWERED { status: 200, body: (json/stringify { cells: (array/concat @entity.cells (default (object/get @payload.value "cells") [])), misfits: (array/concat @entity.misfits (default (object/get @payload.value "misfits") [])) }) })
       SAMPLE_FAILED -> ready

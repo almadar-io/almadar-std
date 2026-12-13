@@ -408,13 +408,13 @@ export const PROGRAM_OPERATORS: Record<string, StdOperatorMeta> = {
   'store/sample': {
     module: 'program', category: 'std-program',
     minArity: 1, maxArity: 2,
-    description: 'Read up to `limit` raw rows of a persisted entity through the app\'s store and answer the named `fields` of each as cells `{ entity, field, value }` (a field a row lacks is a null value). The read is raw: no `@read` policy, no row-shape check, no order, so a stored row that no longer fits its declaration is read, not refused. Only a program-session step may ask; a client session\'s step fails. The entity must be one of the program\'s persisted entities, otherwise the effect fails with a typed `unknown-entity` error in `errors`. Success carries `{ result: { cells }, text }`.',
+    description: 'Read up to `limit` raw rows of a persisted entity through the app\'s store and answer the named `fields` of each as cells `{ entity, field, value }` (a field a row lacks is a null value), and `misfits` `{ entity, id, field, reason }`, one for each field of a read row its declaration does not fit. The read is raw: no `@read` policy, no row-shape check, no order, so a stored row that no longer fits its declaration is read, not refused. Only a program-session step may ask; a client session\'s step fails. The entity must be one of the program\'s persisted entities, otherwise the effect fails with a typed `unknown-entity` error in `errors`. Success carries `{ result: { cells }, text }`.',
     hasSideEffects: true,
     runsOn: 'server',
     host: 'program',
-    returnType: shape({ cells: list(shape({ entity: STRING, field: STRING, value: nullable(union(STRING, NUMBER, BOOLEAN)) })) }),
+    returnType: shape({ cells: list(shape({ entity: STRING, field: STRING, value: nullable(union(STRING, NUMBER, BOOLEAN)) })), misfits: list(shape({ entity: STRING, id: STRING, field: STRING, reason: STRING })) }),
     params: [
-      { name: 'request', type: shape({ entity: STRING, fields: list(STRING), limit: NUMBER }), description: 'The persisted entity to sample, the fields to read of each row, and the most rows to read' },
+      { name: 'request', type: shape({ entity: STRING, fields: list(STRING), limit: NUMBER, guest: STRING }, ['guest']), description: 'The persisted entity to sample, the fields to read of each row, the most rows to read, and (optional) the handle of a guest program opened by `program/open` whose store is read instead' },
       EMIT_OPTIONS,
     ],
     example: '["store/sample", { "entity": "Task", "fields": ["dueDate"], "limit": 50 }, { "emit": { "success": "SAMPLED", "failure": "SAMPLE_REFUSED" } }]',

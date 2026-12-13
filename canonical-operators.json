@@ -1,7 +1,7 @@
 {
   "version": "2.0.0",
   "description": "Canonical operator registry for Almadar. Generated from @almadar/std/modules. Consumed by orbital-compiler via include_str!.",
-  "generated": "2026-12-12T18:24:09.528Z",
+  "generated": "2026-12-13T02:20:25.349Z",
   "categories": {
     "arithmetic": {
       "description": "Numeric operations",
@@ -33732,10 +33732,22 @@
                 }
               }
             }
+          },
+          "misfits": {
+            "kind": "array",
+            "of": {
+              "kind": "object",
+              "fields": {
+                "entity": "string",
+                "id": "string",
+                "field": "string",
+                "reason": "string"
+              }
+            }
           }
         }
       },
-      "description": "Read up to `limit` raw rows of a persisted entity through the app's store and answer the named `fields` of each as cells `{ entity, field, value }` (a field a row lacks is a null value). The read is raw: no `@read` policy, no row-shape check, no order, so a stored row that no longer fits its declaration is read, not refused. Only a program-session step may ask; a client session's step fails. The entity must be one of the program's persisted entities, otherwise the effect fails with a typed `unknown-entity` error in `errors`. Success carries `{ result: { cells }, text }`.",
+      "description": "Read up to `limit` raw rows of a persisted entity through the app's store and answer the named `fields` of each as cells `{ entity, field, value }` (a field a row lacks is a null value), and `misfits` `{ entity, id, field, reason }`, one for each field of a read row its declaration does not fit. The read is raw: no `@read` policy, no row-shape check, no order, so a stored row that no longer fits its declaration is read, not refused. Only a program-session step may ask; a client session's step fails. The entity must be one of the program's persisted entities, otherwise the effect fails with a typed `unknown-entity` error in `errors`. Success carries `{ result: { cells }, text }`.",
       "module": "program",
       "visual": {
         "form": "actuator"
@@ -33754,10 +33766,14 @@
                 "kind": "array",
                 "of": "string"
               },
-              "limit": "number"
-            }
+              "limit": "number",
+              "guest": "string"
+            },
+            "optional": [
+              "guest"
+            ]
           },
-          "description": "The persisted entity to sample, the fields to read of each row, and the most rows to read"
+          "description": "The persisted entity to sample, the fields to read of each row, the most rows to read, and (optional) the handle of a guest program opened by `program/open` whose store is read instead"
         },
         {
           "name": "options",
