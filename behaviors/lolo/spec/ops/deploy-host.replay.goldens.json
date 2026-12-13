@@ -830,7 +830,7 @@
                 "event": "DH_REMOTE",
                 "payload": {
                   "stage": "#runtime|keep",
-                  "cmd": "cd '/srv/orb' && mkdir -p stack && rm -rf stack.prev && rsync -a --exclude .env stack/ stack.prev/"
+                  "cmd": "cd '/srv/orb' && mkdir -p stack && rm -rf stack.prev && rsync -a --exclude .env --exclude .env.prev --exclude .env.next stack/ stack.prev/"
                 }
               }
             ]
@@ -1080,7 +1080,7 @@
                 "event": "DH_REMOTE",
                 "payload": {
                   "stage": "#runtime|keep",
-                  "cmd": "cd '/srv/orb' && mkdir -p stack && rm -rf stack.prev && rsync -a --exclude .env stack/ stack.prev/"
+                  "cmd": "cd '/srv/orb' && mkdir -p stack && rm -rf stack.prev && rsync -a --exclude .env --exclude .env.prev --exclude .env.next stack/ stack.prev/"
                 }
               }
             ]
@@ -1234,7 +1234,7 @@
                 "event": "DH_REMOTE",
                 "payload": {
                   "stage": "#runtime|keep",
-                  "cmd": "cd '/srv/orb' && mkdir -p stack && rm -rf stack.prev && rsync -a --exclude .env stack/ stack.prev/"
+                  "cmd": "cd '/srv/orb' && mkdir -p stack && rm -rf stack.prev && rsync -a --exclude .env --exclude .env.prev --exclude .env.next stack/ stack.prev/"
                 }
               }
             ]
@@ -3052,7 +3052,7 @@
       ]
     },
     {
-      "id": "control: a runtime deploy with a value with a newline is refused before any step",
+      "id": "a runtime env value with newlines is written as one double-quoted .env line, each newline as \\n (a PEM key, which ecdsa/p256-sign needs), and a plain value stays raw",
       "config": {
         "host": "deploy@box",
         "healthUrl": "https://api.example/api/health"
@@ -3077,7 +3077,188 @@
             "stackDir": "/w/stack",
             "tag": "20261118",
             "env": {
-              "A": "x\ny"
+              "PEM": "-----BEGIN-----\nAAAA\n-----END-----",
+              "TZ_X": "UTC"
+            }
+          },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "DH_RSYNC_RUN",
+                "payload": {
+                  "stage": "#runtime|context"
+                }
+              }
+            ],
+            "entity": {
+              "runtimeEnv": {
+                "PEM": "-----BEGIN-----\nAAAA\n-----END-----",
+                "TZ_X": "UTC"
+              }
+            }
+          }
+        },
+        {
+          "trait": "DeployHost",
+          "from": "running",
+          "entity": {
+            "id": "h",
+            "op": "runtime",
+            "image": "almadar-central-orb:20261118",
+            "prevImage": "almadar-central-orb:20261117",
+            "runtimeEnv": {
+              "PEM": "-----BEGIN-----\nAAAA\n-----END-----",
+              "TZ_X": "UTC"
+            }
+          },
+          "event": "DH_REMOTE_DONE",
+          "payload": {
+            "exitCode": 0,
+            "signal": 0,
+            "stdout": "almadar-central-orb:20261117\n",
+            "stdoutBytes": "",
+            "stderr": "",
+            "stage": "#runtime|build"
+          },
+          "expect": {
+            "state": "running",
+            "emits": [
+              {
+                "event": "DH_REMOTE",
+                "payload": {
+                  "stage": "#runtime|start",
+                  "cmd": "cd '/srv/orb/stack' && cp -p .env .env.prev && { grep -v -E '^(ORB_IMAGE|PEM|TZ_X)=' .env > .env.next || true; } && printf '%s\\n' 'PEM=\"-----BEGIN-----\\nAAAA\\n-----END-----\"' 'TZ_X=UTC' >> .env.next && echo 'ORB_IMAGE=almadar-central-orb:20261118' >> .env.next && chmod 600 .env.next && mv .env.next .env && docker compose up -d"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: a runtime deploy with a newline value holding a double quote is refused before any step",
+      "config": {
+        "host": "deploy@box",
+        "healthUrl": "https://api.example/api/health"
+      },
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease"
+      ],
+      "steps": [
+        {
+          "trait": "DeployHost",
+          "from": "idle",
+          "event": "DEPLOY_RUNTIME",
+          "payload": {
+            "contextDir": "/w/ctx",
+            "stackDir": "/w/stack",
+            "tag": "20261118",
+            "env": {
+              "A": "x\n\"y"
+            }
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "DEPLOY_FAILED",
+                "payload": {
+                  "app": "",
+                  "step": "config"
+                }
+              }
+            ],
+            "neverEmits": [
+              "DH_RSYNC_RUN",
+              "DH_REMOTE"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: a runtime deploy with a newline value holding a dollar sign is refused before any step (compose would expand it inside double quotes)",
+      "config": {
+        "host": "deploy@box",
+        "healthUrl": "https://api.example/api/health"
+      },
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease"
+      ],
+      "steps": [
+        {
+          "trait": "DeployHost",
+          "from": "idle",
+          "event": "DEPLOY_RUNTIME",
+          "payload": {
+            "contextDir": "/w/ctx",
+            "stackDir": "/w/stack",
+            "tag": "20261118",
+            "env": {
+              "A": "x\n$y"
+            }
+          },
+          "expect": {
+            "state": "idle",
+            "emits": [
+              {
+                "event": "DEPLOY_FAILED",
+                "payload": {
+                  "app": "",
+                  "step": "config"
+                }
+              }
+            ],
+            "neverEmits": [
+              "DH_RSYNC_RUN",
+              "DH_REMOTE"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: a runtime deploy with a value with a carriage return is refused before any step",
+      "config": {
+        "host": "deploy@box",
+        "healthUrl": "https://api.example/api/health"
+      },
+      "defaults": [
+        "HostRemote",
+        "HostSsh",
+        "HostSh",
+        "HostRsync",
+        "HostCurl",
+        "HostRegistry",
+        "DeployHost",
+        "AppRelease"
+      ],
+      "steps": [
+        {
+          "trait": "DeployHost",
+          "from": "idle",
+          "event": "DEPLOY_RUNTIME",
+          "payload": {
+            "contextDir": "/w/ctx",
+            "stackDir": "/w/stack",
+            "tag": "20261118",
+            "env": {
+              "A": "x\ry"
             }
           },
           "expect": {
@@ -3242,7 +3423,7 @@
                 "event": "DH_REMOTE",
                 "payload": {
                   "stage": "#runtime|undo",
-                  "cmd": "cd '/srv/orb/stack' && { [ ! -d ../central.prev ] || { rm -rf ../central && mv ../central.prev ../central; }; } && { [ ! -d ../stack.prev ] || rsync -a --exclude .env ../stack.prev/ ./; } && { [ ! -f .env.prev ] || mv .env.prev .env; } && { grep -v '^ORB_IMAGE=' .env > .env.next || true; } && echo 'ORB_IMAGE=almadar-central-orb:20261117' >> .env.next && chmod 600 .env.next && mv .env.next .env && docker compose up -d"
+                  "cmd": "cd '/srv/orb/stack' && { [ ! -d ../central.prev ] || { rm -rf ../central && mv ../central.prev ../central; }; } && { [ ! -d ../stack.prev ] || rsync -a --exclude .env --exclude .env.prev --exclude .env.next ../stack.prev/ ./; } && { [ ! -f .env.prev ] || mv .env.prev .env; } && { grep -v '^ORB_IMAGE=' .env > .env.next || true; } && echo 'ORB_IMAGE=almadar-central-orb:20261117' >> .env.next && chmod 600 .env.next && mv .env.next .env && docker compose up -d"
                 }
               }
             ],
@@ -3323,7 +3504,7 @@
                 "event": "DH_REMOTE",
                 "payload": {
                   "stage": "#runtime|undo",
-                  "cmd": "cd '/srv/orb/stack' && { [ ! -d ../central.prev ] || { rm -rf ../central && mv ../central.prev ../central; }; } && { [ ! -d ../stack.prev ] || rsync -a --exclude .env ../stack.prev/ ./; } && { [ ! -f .env.prev ] || mv .env.prev .env; } && { grep -v '^ORB_IMAGE=' .env > .env.next || true; } && echo 'ORB_IMAGE=almadar-central-orb:20261117' >> .env.next && chmod 600 .env.next && mv .env.next .env && docker compose up -d"
+                  "cmd": "cd '/srv/orb/stack' && { [ ! -d ../central.prev ] || { rm -rf ../central && mv ../central.prev ../central; }; } && { [ ! -d ../stack.prev ] || rsync -a --exclude .env --exclude .env.prev --exclude .env.next ../stack.prev/ ./; } && { [ ! -f .env.prev ] || mv .env.prev .env; } && { grep -v '^ORB_IMAGE=' .env > .env.next || true; } && echo 'ORB_IMAGE=almadar-central-orb:20261117' >> .env.next && chmod 600 .env.next && mv .env.next .env && docker compose up -d"
                 }
               }
             ],
@@ -3364,7 +3545,7 @@
       ]
     },
     {
-      "id": "a failed start puts the saved .env back with the previous image",
+      "id": "a failed start puts this run's saved .env back with the previous image (the kept stack copy carries no .env.prev or .env.next, so an older run's saved .env never comes back)",
       "config": {
         "host": "deploy@box",
         "healthUrl": "https://api.example/api/health"
@@ -3409,7 +3590,7 @@
                 "event": "DH_REMOTE",
                 "payload": {
                   "stage": "#runtime|undo",
-                  "cmd": "cd '/srv/orb/stack' && { [ ! -d ../central.prev ] || { rm -rf ../central && mv ../central.prev ../central; }; } && { [ ! -d ../stack.prev ] || rsync -a --exclude .env ../stack.prev/ ./; } && { [ ! -f .env.prev ] || mv .env.prev .env; } && { grep -v '^ORB_IMAGE=' .env > .env.next || true; } && echo 'ORB_IMAGE=almadar-central-orb:20261117' >> .env.next && chmod 600 .env.next && mv .env.next .env && docker compose up -d"
+                  "cmd": "cd '/srv/orb/stack' && { [ ! -d ../central.prev ] || { rm -rf ../central && mv ../central.prev ../central; }; } && { [ ! -d ../stack.prev ] || rsync -a --exclude .env --exclude .env.prev --exclude .env.next ../stack.prev/ ./; } && { [ ! -f .env.prev ] || mv .env.prev .env; } && { grep -v '^ORB_IMAGE=' .env > .env.next || true; } && echo 'ORB_IMAGE=almadar-central-orb:20261117' >> .env.next && chmod 600 .env.next && mv .env.next .env && docker compose up -d"
                 }
               }
             ]
@@ -3460,7 +3641,7 @@
                 "event": "DH_REMOTE",
                 "payload": {
                   "stage": "#runtime|undo",
-                  "cmd": "cd '/srv/orb/stack' && { [ ! -d ../central.prev ] || { rm -rf ../central && mv ../central.prev ../central; }; } && { [ ! -d ../stack.prev ] || rsync -a --exclude .env ../stack.prev/ ./; } && { grep -v '^ORB_IMAGE=' .env > .env.next || true; } && echo 'ORB_IMAGE=almadar-central-orb:20261117' >> .env.next && chmod 600 .env.next && mv .env.next .env && docker compose up -d"
+                  "cmd": "cd '/srv/orb/stack' && { [ ! -d ../central.prev ] || { rm -rf ../central && mv ../central.prev ../central; }; } && { [ ! -d ../stack.prev ] || rsync -a --exclude .env --exclude .env.prev --exclude .env.next ../stack.prev/ ./; } && { grep -v '^ORB_IMAGE=' .env > .env.next || true; } && echo 'ORB_IMAGE=almadar-central-orb:20261117' >> .env.next && chmod 600 .env.next && mv .env.next .env && docker compose up -d"
                 }
               }
             ]
@@ -3604,7 +3785,7 @@
                 "event": "DH_REMOTE",
                 "payload": {
                   "stage": "#runtime|keep",
-                  "cmd": "cd '/srv/orb' && mkdir -p stack && rm -rf stack.prev && rsync -a --exclude .env stack/ stack.prev/"
+                  "cmd": "cd '/srv/orb' && mkdir -p stack && rm -rf stack.prev && rsync -a --exclude .env --exclude .env.prev --exclude .env.next stack/ stack.prev/"
                 }
               }
             ]
@@ -3809,7 +3990,7 @@
                 "event": "DH_REMOTE",
                 "payload": {
                   "stage": "#runtime|keep",
-                  "cmd": "cd '/srv/orb' && mkdir -p stack && rm -rf stack.prev && rsync -a --exclude .env stack/ stack.prev/"
+                  "cmd": "cd '/srv/orb' && mkdir -p stack && rm -rf stack.prev && rsync -a --exclude .env --exclude .env.prev --exclude .env.next stack/ stack.prev/"
                 }
               }
             ]
