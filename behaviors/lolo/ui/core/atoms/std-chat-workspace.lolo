@@ -11,6 +11,11 @@ type ChatTagOption = { value : string!, label : string!, kind : string!, id : st
 type ChatTag = { kind : string!, id : string!, label : string!, href : string }
 type FeedAction = { label : string!, event : event!, icon : string, variant : primary | secondary | ghost | danger }
 type DirectUnread = { channel : string!, unread : number! }
+type RasmTextParams = Map string string
+type RasmRowAction = { id : string!, label : string, labelKey : MessageKey?, labelParams : RasmTextParams?, intent : string, disabled : boolean, hidden : boolean }
+type RasmListRow = { id : string!, title : string!, subtitle : string, mark : string, trailing : string, selected : boolean, actions : [RasmRowAction]? }
+type RasmChatRecord = { id : string!, side : "user" | "agent"!, text : string!, sender : string, at : string, image : string, ticks : string, audio : string, levels : [number], durationMs : number, playing : boolean, playAt : number, rate : number, status : "sent" | "sending" | "failed", batch : string, reactionSummary : string, avatar : string, replyCount : number, repliers : [string], pinned : boolean, linkLabel : string, linkHref : string, attachmentName : string }
+type RasmFormField = { name : string!, control : string!, kind : "text" | "number" | "choice" | "toggle" | "range"!, required : boolean, errorId : string, minLength : number }
 
 orbital ChatWorkspaceOrbital {
   uses AnswerCache from "std/behaviors/std-answer-cache"
@@ -84,6 +89,18 @@ orbital ChatWorkspaceOrbital {
     feedRootsKnown : boolean @intrinsic @description "Whether the open conversation's messages loaded, so the feed can be sent." = false
     feedRepliesSettled : boolean @intrinsic @description "Whether the thread replies loaded or failed, so the feed can be sent." = false
     feedModerator : boolean @intrinsic @description "Whether the viewer moderates, as the host sent it with the feed, so the feed offers the moderator actions." = false
+    rasmFeedChannel : string @intrinsic @description "The conversation the Rasm feed shows." = ""
+    rasmComposeChannel : string @intrinsic @description "The conversation the Rasm composer sends to." = ""
+    rasmDraft : string @intrinsic @description "The message being typed in the Rasm composer." = ""
+    rasmTagPool : [ChatTagOption] @intrinsic @description "Everything an @ in the Rasm composer can name, from the tag sources." = []
+    rasmTags : [ChatTag] @intrinsic @description "The records the Rasm composer's draft named with @." = []
+    rasmSuggestions : [ChatTagOption] @intrinsic @description "What the @ being typed in the Rasm composer can name." = []
+    rasmPanel : "closed" | "thread" | "pinned" @intrinsic @description "What the Rasm thread panel shows." = "closed"
+    rasmChannel : string @intrinsic @description "The conversation open in the workspace, as the Rasm thread panel last heard it." = ""
+    rasmThreadRoot : string @intrinsic @description "The message whose thread the Rasm thread panel shows." = ""
+    rasmThreadRows : [WorkspaceMessage] @intrinsic @description "The thread or pinned messages the Rasm thread panel last drew, which a message press is read from." = []
+    rasmSearchOpen : boolean @intrinsic @description "Whether the Rasm search panel is open." = false
+    rasmSearchRows : [WorkspaceMessage] @intrinsic @description "The search results the Rasm search panel last drew, which a result press is read from." = []
   }
 
   entity WorkspaceAnswerRun [runtime] {
@@ -113,6 +130,14 @@ orbital ChatWorkspaceOrbital {
     panelPrivate : boolean @intrinsic @description "Whether the conversation whose members the panel shows is private." = false
     lastReadAt : datetime @description "When the member last read the conversation; the rail opens the one read last." @synonyms "read at, last seen"
     countChannel : string @intrinsic @description "The conversation whose members are being counted." = ""
+    rasmRailRows : [WorkspaceMembership] @intrinsic @description "The memberships the Rasm rail lists, one per conversation, which a pick is read from." = []
+    rasmRailOpen : string @intrinsic @description "The conversation the Rasm rail marks open." = ""
+    rasmEntryOpened : boolean @intrinsic @description "Whether the Rasm rail already opened a conversation on entry." = false
+    rasmMembersOpen : boolean @intrinsic @description "Whether the Rasm members panel is open." = false
+    rasmMembersChannel : string @intrinsic @description "The conversation whose members the Rasm panel shows." = ""
+    rasmMembersName : string @intrinsic @description "The name of that conversation." = ""
+    rasmMembersPrivate : boolean @intrinsic @description "Whether that conversation is private." = false
+    rasmMemberRows : [WorkspaceMembership] @intrinsic @description "The members the Rasm panel last drew, one row per member, which a row press is read from." = []
     entryOpened : boolean @intrinsic @description "Whether the rail already opened a conversation on entry, so later reloads keep the open one." = false
   }
 
@@ -129,6 +154,12 @@ orbital ChatWorkspaceOrbital {
     pickName : string @intrinsic @description "The name of the conversation people are being added to." = ""
     pickPrivate : boolean @intrinsic @description "Whether the conversation people are being added to is private, so their memberships are marked private." = false
     pickMemberIds : [string] @intrinsic @description "The ids of the people who already belong to the conversation, so the picker leaves them out." = []
+    rasmPickOpen : boolean @intrinsic @description "Whether the Rasm people picker is open." = false
+    rasmPickChannel : string @intrinsic @description "The conversation the Rasm picker adds people to." = ""
+    rasmPickName : string @intrinsic @description "The name of that conversation." = ""
+    rasmPickPrivate : boolean @intrinsic @description "Whether that conversation is private." = false
+    rasmPickMemberIds : [string] @intrinsic @description "The people already in that conversation, whom the Rasm picker leaves out." = []
+    rasmPickRows : [WorkspacePerson] @intrinsic @description "The people the Rasm picker last listed, which a pick is read from." = []
     viewer : string @intrinsic @description "The viewer's id, as the host sent it with the roster, so the list can name each direct message." = ""
   }
 
@@ -142,6 +173,10 @@ orbital ChatWorkspaceOrbital {
     shownChannel : string @intrinsic @description "The conversation the header shows." = ""
     publicRows : [WorkspaceChannel] @intrinsic @description "Public, unarchived channels, kept for the browse list." = []
     joinedIds : [string] @intrinsic @description "The channels the viewer already belongs to." = []
+    rasmHeaderChannel : string @intrinsic @description "The conversation the Rasm header shows." = ""
+    rasmBrowseOpen : boolean @intrinsic @description "Whether the Rasm browse list of public channels is open." = false
+    rasmPublicRows : [WorkspaceChannel] @intrinsic @description "The public channels the Rasm browse list last heard." = []
+    rasmJoinedIds : [string] @intrinsic @description "The channels the viewer belongs to, as the Rasm browse list last heard them." = []
     shownName : string @intrinsic @description "The open conversation's name." = ""
     shownTitle : string @intrinsic @description "The header's title: # and the name for a channel, the person's name for a direct message." = ""
     shownCount : number @intrinsic @description "How many members the open conversation has, counted from its membership rows." = 0
@@ -476,6 +511,7 @@ orbital ChatWorkspaceOrbital {
     }
 
     listens {
+      ChannelRailRasm.RELOAD -> RELOAD
       RELOAD {
       }
         @description "Reload the viewer's channels after a membership changed."
@@ -663,6 +699,8 @@ orbital ChatWorkspaceOrbital {
         @tier "presentation"
       ChannelBrowser.BROWSE_REQUESTED -> BROWSE_REQUESTED
       ChannelBrowser.JOIN_PRESSED -> JOIN_PRESSED
+      ChannelBrowserRasm.BROWSE_REQUESTED -> BROWSE_REQUESTED
+      ChannelBrowserRasm.JOIN_PRESSED -> JOIN_PRESSED
     }
 
     config {
@@ -1080,6 +1118,7 @@ orbital ChatWorkspaceOrbital {
       }
         @tier "presentation"
       WorkspaceShell.CONVERSATION_OPENED -> CONVERSATION_SHOWN
+      ChannelRailRasm.CONVERSATION_PICKED -> CONVERSATION_SHOWN
     }
   }
 
@@ -1326,6 +1365,8 @@ orbital ChatWorkspaceOrbital {
         @synonyms "reload, message saved"
         @tier "domain"
       WorkspaceShell.CONVERSATION_OPENED -> SHOW
+      ChannelRailRasm.CONVERSATION_PICKED -> SHOW
+      MessageFeedRasm.REFRESH -> REFRESH
     }
 
     config {
@@ -1923,6 +1964,9 @@ orbital ChatWorkspaceOrbital {
       ThreadPanel.THREAD_REQUESTED -> THREAD_REQUESTED
       ThreadPanel.PINNED_REQUESTED -> PINNED_REQUESTED
       ThreadPanel.REPLY_PRESSED -> REPLY_PRESSED
+      ThreadPanelRasm.THREAD_REQUESTED -> THREAD_REQUESTED
+      ThreadPanelRasm.PINNED_REQUESTED -> PINNED_REQUESTED
+      ThreadPanelRasm.REPLY_PRESSED -> REPLY_PRESSED
     }
 
     config {
@@ -2150,6 +2194,8 @@ orbital ChatWorkspaceOrbital {
         @tier "presentation"
       MembersPanel.MEMBERS_REQUESTED -> MEMBERS_REQUESTED
       MembersPanel.MEMBER_REMOVE_PRESSED -> MEMBER_REMOVE_PRESSED
+      MembersPanelRasm.MEMBERS_REQUESTED -> MEMBERS_REQUESTED
+      MembersPanelRasm.MEMBER_REMOVE_PRESSED -> MEMBER_REMOVE_PRESSED
     }
 
     config {
@@ -2426,6 +2472,7 @@ orbital ChatWorkspaceOrbital {
       }
         @tier "presentation"
       SearchPanel.SEARCH_REQUESTED -> SEARCH_REQUESTED
+      SearchPanelRasm.SEARCH_REQUESTED -> SEARCH_REQUESTED
     }
 
     config {
@@ -2646,6 +2693,8 @@ orbital ChatWorkspaceOrbital {
         @tier "presentation"
       PeoplePicker.PICK_REQUESTED -> PICK_REQUESTED
       PeoplePicker.PERSON_PRESSED -> PERSON_PRESSED
+      PeoplePickerRasm.PICK_REQUESTED -> PICK_REQUESTED
+      PeoplePickerRasm.PERSON_PRESSED -> PERSON_PRESSED
     }
 
     config {
@@ -2654,5 +2703,1643 @@ orbital ChatWorkspaceOrbital {
     }
   }
 
-  page "/chat-workspace" as ChatWorkspacePage -> WorkspaceShell, ChannelRail, ChannelBrowser, PeopleRail, ConversationHeader, MessageFeed, MessageComposer, ThreadPanel, MembersPanel, PeoplePicker, TagSource, MemberCounter, SearchPanel, ChannelBrowserData, ThreadPanelData, MembersPanelData, SearchPanelData, PeoplePickerData, ChannelRailData, ChannelRailCache, PeopleRailData, PeopleRailCache, ConversationHeaderData, ConversationHeaderCache, MessageFeedData, MessageFeedCache
+  trait ChannelBrowserRasm -> @rebindable WorkspaceChannel {
+    @description "The Rasm view of ChannelBrowser: a toggle opens the list of public channels (asking ChannelBrowserData with BROWSE_REQUESTED) and closes it; the channels the viewer has not joined are drawn, by name, as std-rasm-list rows (# name, topic), with a std-rasm-state block for loading, empty and the load error with retry. A picked row is handed back as JOIN_PRESSED. It paints nothing itself."
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      BROWSE_TOGGLED -> ready when (not @entity.rasmBrowseOpen)
+        (set @entity.rasmBrowseOpen true)
+        (emit RASM_VISIBLE { owner: @config.owner, shown: [@config.listId, @config.stateId], hidden: [] })
+        (emit RASM_STATE_SET { id: @config.stateId, kind: "loading", title: "", body: "", action: "" })
+        (emit BROWSE_REQUESTED {})
+      BROWSE_TOGGLED -> ready when @entity.rasmBrowseOpen
+        (set @entity.rasmBrowseOpen false)
+        (emit RASM_VISIBLE { owner: @config.owner, shown: [], hidden: [@config.listId, @config.stateId] })
+      BROWSE_RETRY -> ready
+        (emit RASM_STATE_SET { id: @config.stateId, kind: "loading", title: "", body: "", action: "" })
+        (emit BROWSE_REQUESTED {})
+      BROWSE_FED -> ready
+        (set @entity.rasmPublicRows ?rows)
+        (emit BROWSE_PAINT {})
+      JOINED -> ready
+        (set @entity.rasmJoinedIds ?channels)
+        (emit BROWSE_PAINT {})
+      BROWSE_PAINT -> ready
+        (let ((open (array/sort (array/filter @entity.rasmPublicRows (fn c (not (array/includes @entity.rasmJoinedIds @c.id)))) "name" "asc")))
+          (do
+            (emit RASM_STATE_SET { id: @config.stateId, kind: (if (= (array/len @open) 0) "empty" "hidden"), title: "", body: "", action: "" })
+            (emit RASM_LIST_ROWS { id: @config.listId, rows: (array/map @open (fn c { id: @c.id, title: (str/concat "# " @c.name), subtitle: (default @c.description ""), mark: "", trailing: "", selected: false })) })))
+      BROWSE_FAILED -> ready
+        (emit RASM_STATE_SET { id: @config.stateId, kind: "error", titleKey: @config.failedKey, body: (default ?error ""), actionLabelKey: @config.retryKey })
+      CHANNEL_ROW_PICKED -> ready
+        (emit JOIN_PRESSED { channel: ?id, channelName: (default (array/first (array/map (array/filter @entity.rasmPublicRows (fn c (= @c.id ?id))) (fn c @c.name))) "") })
+    }
+
+    listens {
+      ChannelBrowserData.BROWSE_FED -> BROWSE_FED
+      ChannelBrowserData.BROWSE_FAILED -> BROWSE_FAILED
+      ChannelRailData.MY_CHANNELS -> JOINED
+      BROWSE_FED {
+        rows : [WorkspaceChannel]!
+      }
+        @description "The public channels ChannelBrowserData read."
+        @tier "presentation"
+      BROWSE_FAILED {
+        error : string
+      }
+        @description "The public channels could not be read."
+        @tier "presentation"
+      JOINED {
+        channels : [string]!
+      }
+        @description "The channels the viewer belongs to, which the list leaves out."
+        @tier "presentation"
+      BROWSE_TOGGLED {
+      }
+        @description "The browse pressable was pressed; the composing Rasm page routes it here."
+        @tier "presentation"
+      BROWSE_RETRY {
+      }
+        @description "The state block's retry action was pressed after a failed read."
+        @tier "presentation"
+      CHANNEL_ROW_PICKED {
+        index : number!
+        id : string!
+      }
+        @description "A channel row was picked; the composing Rasm page routes the std-rasm-list's row action here."
+        @tier "presentation"
+    }
+
+    emits {
+      BROWSE_PAINT -> internal {
+      }
+        @description "Send the channel rows from the stored channels and memberships."
+        @tier "internal"
+      RASM_VISIBLE -> external {
+        owner : string!
+        shown : [string]!
+        hidden : [string]!
+      }
+        @description "Shows or hides the list and its state block."
+        @tier "presentation"
+      RASM_STATE_SET -> external {
+        id : string!
+        kind : "loading" | "empty" | "error" | "notice" | "hidden"
+        title : string
+        body : string
+        action : string
+        titleKey : MessageKey
+        actionLabelKey : MessageKey
+      }
+        @description "Sets the state block: loading, empty, the read error with retry, or hidden."
+        @tier "presentation"
+      RASM_LIST_ROWS -> external {
+        id : string!
+        rows : [RasmListRow]!
+      }
+        @description "Sets the rows of the channels the viewer can join."
+        @tier "presentation"
+      BROWSE_REQUESTED -> external {
+      }
+        @description "The list was opened: ChannelBrowserData reads the public channels."
+        @tier "presentation"
+      JOIN_PRESSED -> external {
+        channel : string!
+        channelName : string
+      }
+        @description "A channel was picked; ChannelBrowserData announces CHANNEL_JOIN."
+        @tier "presentation"
+    }
+
+    config {
+      owner : string = "channelBrowser"
+        @label "Owner"
+        @description "The owner id RASM_VISIBLE carries."
+        @tier "presentation"
+      listId : string = "browseList"
+        @label "List id"
+        @description "The id of the std-rasm-list of public channels."
+        @tier "presentation"
+      stateId : string = "browseState"
+        @label "State id"
+        @description "The id of the std-rasm-state block."
+        @tier "presentation"
+      failedKey : MessageKey = "couldntLoadChannelsToJoin"
+        @label "Failed title"
+        @description "The catalog key of the state block's title when the channels could not be read."
+        @tier "presentation"
+      retryKey : MessageKey = "tryAgain"
+        @label "Retry label"
+        @description "The catalog key of the retry action."
+        @tier "presentation"
+    }
+  }
+
+  trait ThreadPanelRasm -> @rebindable WorkspaceMessage {
+    @description "The Rasm view of ThreadPanel: a thread (MessageFeed.THREAD_OPEN) or the pinned messages (ConversationHeader.PINNED_OPEN) open the side panel and ask ThreadPanelData for their messages; the messages are drawn in a std-rasm-chat (the viewer's on the reading end, oldest first, with sender, time and reactions), titled by a std-rasm-text key, with a std-rasm-state block for loading, nothing pinned and the read error with retry. A thread has a reply composer: a std-rasm-form with one required text field, sent by the send pressable; a valid reply is handed back as REPLY_PRESSED and the form is cleared. Pressing a thread message quotes it into the reply; pressing a pinned message opens its thread. Close, the members or search panel opening, and another conversation opening close it. On a Rasm-only page a composer routes its conversation pick to SWITCHED, a message press to THREAD_SHOW and a pinned pressable to PINNED_OPEN_PRESSED (which opens the kept conversation's pins); every open announces RASM_PANEL_OPENED, and another Rasm side panel's announcement closes this one. It paints nothing itself."
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      SWITCHED -> ready
+        (set @entity.rasmChannel ?channel)
+        (set @entity.rasmPanel "closed")
+        (set @entity.rasmThreadRoot "")
+        (emit RASM_VISIBLE { owner: @config.owner, shown: [], hidden: [@config.panelId] })
+      THREAD_SHOW -> ready
+        (set @entity.rasmPanel "thread")
+        (set @entity.rasmThreadRoot ?id)
+        (emit RASM_VISIBLE { owner: @config.owner, shown: [@config.panelId, @config.composerId], hidden: [] })
+        (emit RASM_TEXT_SET { id: @config.titleId, key: @config.threadTitleKey })
+        (emit RASM_STATE_SET { id: @config.stateId, kind: "loading", title: "", body: "", action: "" })
+        (emit RASM_CHAT_LOADING { id: @config.chatId })
+        (emit RASM_FORM_SET { id: @config.formId, fields: [{ name: "content", control: @config.replyControlId, kind: "text", required: true }], texts: { content: "" } })
+        (emit THREAD_REQUESTED { id: ?id })
+        (emit RASM_PANEL_OPENED { panel: "thread" })
+      PINNED_OPEN_PRESSED -> ready when (validate/required @entity.rasmChannel)
+        (set @entity.rasmPanel "pinned")
+        (set @entity.rasmThreadRoot "")
+        (emit RASM_VISIBLE { owner: @config.owner, shown: [@config.panelId], hidden: [@config.composerId] })
+        (emit RASM_TEXT_SET { id: @config.titleId, key: @config.pinnedTitleKey })
+        (emit RASM_STATE_SET { id: @config.stateId, kind: "loading", title: "", body: "", action: "" })
+        (emit RASM_CHAT_LOADING { id: @config.chatId })
+        (emit PINNED_REQUESTED { channel: @entity.rasmChannel })
+        (emit RASM_PANEL_OPENED { panel: "thread" })
+      OTHER_PANEL_OPENED -> ready when (and (!= ?panel "thread") (!= @entity.rasmPanel "closed"))
+        (set @entity.rasmPanel "closed")
+        (set @entity.rasmThreadRoot "")
+        (emit RASM_VISIBLE { owner: @config.owner, shown: [], hidden: [@config.panelId] })
+      PINNED_SHOW -> ready
+        (set @entity.rasmPanel "pinned")
+        (set @entity.rasmThreadRoot "")
+        (emit RASM_VISIBLE { owner: @config.owner, shown: [@config.panelId], hidden: [@config.composerId] })
+        (emit RASM_TEXT_SET { id: @config.titleId, key: @config.pinnedTitleKey })
+        (emit RASM_STATE_SET { id: @config.stateId, kind: "loading", title: "", body: "", action: "" })
+        (emit RASM_CHAT_LOADING { id: @config.chatId })
+        (emit PINNED_REQUESTED { channel: ?channel })
+        (emit RASM_PANEL_OPENED { panel: "thread" })
+      PANEL_CLOSE -> ready
+        (set @entity.rasmPanel "closed")
+        (set @entity.rasmThreadRoot "")
+        (emit RASM_VISIBLE { owner: @config.owner, shown: [], hidden: [@config.panelId] })
+      THREAD_FED -> ready when (= @entity.rasmPanel "thread")
+        (set @entity.rasmThreadRows (array/sort ?rows "timestamp" "asc"))
+        (emit RASM_STATE_SET { id: @config.stateId, kind: "hidden", title: "", body: "", action: "" })
+        (emit RASM_CHAT_MESSAGES { id: @config.chatId, messages: (array/map @entity.rasmThreadRows (fn m { id: @m.id, side: (if (= (default @m.sender "") @user.id) "user" "agent"), text: @m.content, sender: (default @m.senderName ""), at: (default (if (validate/required @m.timestamp) (default (time/format @m.timestamp "YYYY-MM-DD HH:mm") "") "") ""), reactionSummary: (default @m.reactionSummary "") })) })
+      PINNED_FED -> ready when (= @entity.rasmPanel "pinned")
+        (set @entity.rasmThreadRows (array/sort ?rows "timestamp" "asc"))
+        (emit RASM_STATE_SET { id: @config.stateId, kind: (if (= (array/len ?rows) 0) "empty" "hidden"), titleKey: @config.nothingPinnedKey })
+        (emit RASM_CHAT_MESSAGES { id: @config.chatId, messages: (array/map @entity.rasmThreadRows (fn m { id: @m.id, side: (if (= (default @m.sender "") @user.id) "user" "agent"), text: @m.content, sender: (default @m.senderName ""), at: (default (if (validate/required @m.timestamp) (default (time/format @m.timestamp "YYYY-MM-DD HH:mm") "") "") ""), reactionSummary: (default @m.reactionSummary "") })) })
+      PANEL_FAILED -> ready when (!= @entity.rasmPanel "closed")
+        (emit RASM_STATE_SET { id: @config.stateId, kind: "error", title: "", body: (default ?error ""), actionLabelKey: @config.retryKey })
+      PANEL_RETRY -> ready when (= @entity.rasmPanel "thread")
+        (emit RASM_STATE_SET { id: @config.stateId, kind: "loading", title: "", body: "", action: "" })
+        (emit THREAD_REQUESTED { id: @entity.rasmThreadRoot })
+      PANEL_RETRY -> ready when (= @entity.rasmPanel "pinned")
+        (emit RASM_STATE_SET { id: @config.stateId, kind: "loading", title: "", body: "", action: "" })
+        (emit PINNED_REQUESTED { channel: @entity.rasmChannel })
+      REFRESH -> ready when (and (= @entity.rasmPanel "thread") (validate/required (default ?threadRootId "")) (= ?threadRootId @entity.rasmThreadRoot))
+        (emit THREAD_REQUESTED { id: @entity.rasmThreadRoot })
+      MESSAGE_PRESSED -> ready when (= @entity.rasmPanel "thread")
+        (emit RASM_FORM_SET { id: @config.formId, texts: { content: (str/concat "> " (default (array/first (array/map (array/filter @entity.rasmThreadRows (fn m (= @m.id ?id))) (fn m @m.content))) "") " ") } })
+        (emit THREAD_REQUESTED { id: @entity.rasmThreadRoot })
+      MESSAGE_PRESSED -> ready when (= @entity.rasmPanel "pinned")
+        (set @entity.rasmPanel "thread")
+        (set @entity.rasmThreadRoot ?id)
+        (emit RASM_VISIBLE { owner: @config.owner, shown: [@config.panelId, @config.composerId], hidden: [] })
+        (emit RASM_TEXT_SET { id: @config.titleId, key: @config.threadTitleKey })
+        (emit RASM_STATE_SET { id: @config.stateId, kind: "loading", title: "", body: "", action: "" })
+        (emit RASM_CHAT_LOADING { id: @config.chatId })
+        (emit RASM_FORM_SET { id: @config.formId, fields: [{ name: "content", control: @config.replyControlId, kind: "text", required: true }], texts: { content: "" } })
+        (emit THREAD_REQUESTED { id: ?id })
+      REPLY_SEND_TAPPED -> ready when (= @entity.rasmPanel "thread")
+        (emit RASM_FORM_SUBMIT { id: @config.formId })
+      REPLY_SUBMITTED -> ready when (and (= @entity.rasmPanel "thread") (validate/required @entity.rasmThreadRoot) (!= (str/trim (default (object/get ?texts "content") "")) ""))
+        (emit REPLY_PRESSED { content: (default (object/get ?texts "content") ""), channel: @entity.rasmChannel, threadRootId: @entity.rasmThreadRoot })
+        (emit RASM_FORM_SET { id: @config.formId, texts: { content: "" } })
+    }
+
+    listens {
+      ThreadPanelData.THREAD_FED -> THREAD_FED
+      ThreadPanelData.PINNED_FED -> PINNED_FED
+      ThreadPanelData.PANEL_FAILED -> PANEL_FAILED
+      MessageFeed.THREAD_OPEN -> THREAD_SHOW
+      MessageFeedRasm.THREAD_OPEN -> THREAD_SHOW
+      ConversationHeader.PINNED_OPEN -> PINNED_SHOW
+      ConversationHeader.MEMBERS_OPEN -> PANEL_CLOSE
+      ConversationHeader.SEARCH_OPEN -> PANEL_CLOSE
+      WorkspaceShell.CONVERSATION_OPENED -> SWITCHED
+      ChannelRailRasm.CONVERSATION_PICKED -> SWITCHED
+      MembersPanelRasm.RASM_PANEL_OPENED -> OTHER_PANEL_OPENED
+      SearchPanelRasm.RASM_PANEL_OPENED -> OTHER_PANEL_OPENED
+      PeoplePickerRasm.RASM_PANEL_OPENED -> OTHER_PANEL_OPENED
+      PINNED_OPEN_PRESSED {
+      }
+        @description "Open the open conversation's pinned messages from a Rasm press (a composing Rasm page routes its pressable here); the conversation comes from SWITCHED."
+        @tier "presentation"
+      OTHER_PANEL_OPENED {
+        panel : string!
+      }
+        @description "Another Rasm side panel opened; this one closes."
+        @tier "presentation"
+      THREAD_FED {
+        rows : [WorkspaceMessage]!
+      }
+        @description "The open thread's root and replies."
+        @tier "presentation"
+      PINNED_FED {
+        rows : [WorkspaceMessage]!
+      }
+        @description "The conversation's pinned messages."
+        @tier "presentation"
+      PANEL_FAILED {
+        error : string
+      }
+        @description "The messages could not be read."
+        @tier "presentation"
+      THREAD_SHOW {
+        id : string!
+        row : WorkspaceMessage
+      }
+        @description "Open this message's thread."
+        @tier "presentation"
+      PINNED_SHOW {
+        channel : string!
+      }
+        @description "Open this conversation's pinned messages."
+        @tier "presentation"
+      PANEL_CLOSE {
+      }
+        @description "Close the panel: its close pressable, or another side panel opening."
+        @tier "presentation"
+      SWITCHED {
+        channel : string!
+        name : string
+        isDirect : boolean
+      }
+        @description "Another conversation opened; the panel closes."
+        @tier "presentation"
+      REFRESH {
+        channel : string
+        threadRootId : string
+      }
+        @description "A message changed; the open thread reads again when it is the one changed."
+        @tier "presentation"
+      PANEL_RETRY {
+      }
+        @description "The state block's retry action was pressed."
+        @tier "presentation"
+      MESSAGE_PRESSED {
+        id : string!
+      }
+        @description "A message was pressed; the composing Rasm page routes std-rasm-chat's CHAT_MESSAGE_PRESSED here."
+        @tier "presentation"
+      REPLY_SEND_TAPPED {
+      }
+        @description "The send pressable was pressed."
+        @tier "presentation"
+      REPLY_SUBMITTED {
+        id : string!
+        texts : Map string string!
+        numbers : Map string number!
+        flags : Map string boolean!
+      }
+        @description "The reply form submitted valid; the composing Rasm page routes std-rasm-form's submitted event here."
+        @tier "presentation"
+    }
+
+    emits {
+      RASM_VISIBLE -> external {
+        owner : string!
+        shown : [string]!
+        hidden : [string]!
+      }
+        @description "Shows or hides the panel, and its composer for a thread only."
+        @tier "presentation"
+      RASM_TEXT_SET -> external {
+        id : string!
+        key : MessageKey
+      }
+        @description "Titles the panel: thread or pinned messages."
+        @tier "presentation"
+      RASM_STATE_SET -> external {
+        id : string!
+        kind : "loading" | "empty" | "error" | "notice" | "hidden"
+        title : string
+        body : string
+        action : string
+        titleKey : MessageKey
+        actionLabelKey : MessageKey
+      }
+        @description "Sets the state block: loading, nothing pinned, the read error with retry, or hidden."
+        @tier "presentation"
+      RASM_CHAT_LOADING -> external {
+        id : string!
+      }
+        @description "Shows the chat's placeholder bubbles while the messages are read."
+        @tier "presentation"
+      RASM_CHAT_MESSAGES -> external {
+        id : string!
+        messages : [RasmChatRecord]!
+      }
+        @description "The thread's or the pinned messages, oldest first."
+        @tier "presentation"
+      RASM_FORM_SET -> external {
+        id : string!
+        fields : [RasmFormField]
+        texts : Map string string
+      }
+        @description "Opens the reply form empty, fills it with a quoted message, or clears it after a reply."
+        @tier "presentation"
+      RASM_FORM_SUBMIT -> external {
+        id : string!
+      }
+        @description "Asks the reply form to submit."
+        @tier "presentation"
+      THREAD_REQUESTED -> external {
+        id : string!
+      }
+        @description "ThreadPanelData reads this thread."
+        @tier "presentation"
+      PINNED_REQUESTED -> external {
+        channel : string!
+      }
+        @description "ThreadPanelData reads this conversation's pinned messages."
+        @tier "presentation"
+      REPLY_PRESSED -> external {
+        content : string!
+        channel : string!
+        threadRootId : string
+      }
+        @description "A reply was sent; ThreadPanelData announces SEND_MESSAGE."
+        @tier "presentation"
+      RASM_PANEL_OPENED -> external {
+        panel : string!
+      }
+        @description "The panel opened (a thread or the pinned messages); the other Rasm side panels close."
+        @tier "presentation"
+    }
+
+    config {
+      owner : string = "threadPanel"
+        @label "Owner"
+        @description "The owner id RASM_VISIBLE carries."
+        @tier "presentation"
+      panelId : string = "threadPanel"
+        @label "Panel id"
+        @description "The id of the group that holds the panel, shown while it is open."
+        @tier "presentation"
+      composerId : string = "threadComposer"
+        @label "Composer id"
+        @description "The id of the group that holds the reply field and the send pressable, shown for a thread only."
+        @tier "presentation"
+      titleId : string = "threadTitle"
+        @label "Title id"
+        @description "The id of the std-rasm-text that titles the panel."
+        @tier "presentation"
+      stateId : string = "threadState"
+        @label "State id"
+        @description "The id of the std-rasm-state block."
+        @tier "presentation"
+      chatId : string = "threadChat"
+        @label "Chat id"
+        @description "The id of the std-rasm-chat that paints the messages."
+        @tier "presentation"
+      formId : string = "threadReplyForm"
+        @label "Form id"
+        @description "The id of the std-rasm-form of the reply."
+        @tier "presentation"
+      replyControlId : string = "threadReply"
+        @label "Reply field id"
+        @description "The id of the std-rasm-textfield the reply is typed in."
+        @tier "presentation"
+      threadTitleKey : MessageKey = "thread"
+        @label "Thread title"
+        @description "The catalog key of the title of a thread."
+        @tier "presentation"
+      pinnedTitleKey : MessageKey = "pinnedMessages"
+        @label "Pinned title"
+        @description "The catalog key of the title of the pinned messages."
+        @tier "presentation"
+      nothingPinnedKey : MessageKey = "nothingPinned"
+        @label "Nothing pinned"
+        @description "The catalog key of the state block's title when nothing is pinned."
+        @tier "presentation"
+      retryKey : MessageKey = "tryAgain"
+        @label "Retry label"
+        @description "The catalog key of the retry action."
+        @tier "presentation"
+    }
+  }
+
+  trait MembersPanelRasm -> @rebindable WorkspaceMembership {
+    @description "The Rasm view of MembersPanel: ConversationHeader.MEMBERS_OPEN opens the panel and asks MembersPanelData for the conversation's members; each member is drawn once as a std-rasm-list row by name, with a Remove action (when canRemove, on others) and a Leave action (on the viewer's own row), and a std-rasm-state block for loading and the read error with retry. A row press is handed on as MEMBER_OPENED, Remove and Leave as MEMBER_REMOVE_PRESSED, and Add people closes the panel and hands on ADD_PEOPLE for PeoplePickerRasm. Close, another side panel and another conversation close it. It keeps the open conversation (SWITCHED, with privacy from ConversationHeaderData's HEADER_FED), so on a Rasm-only page a composer routes its conversation pick to SWITCHED and a members pressable to MEMBERS_OPEN_PRESSED; every open announces RASM_PANEL_OPENED, and another Rasm side panel's announcement closes this one. It paints nothing itself."
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      MEMBERS_SHOW -> ready
+        (set @entity.rasmMembersOpen true)
+        (set @entity.rasmMembersChannel ?channel)
+        (set @entity.rasmMembersName (default ?name ""))
+        (set @entity.rasmMembersPrivate (default ?isPrivate false))
+        (emit RASM_VISIBLE { owner: @config.owner, shown: [@config.panelId], hidden: [] })
+        (emit RASM_TEXT_SET { id: @config.titleId, key: @config.titleKey })
+        (emit RASM_STATE_SET { id: @config.stateId, kind: "loading", title: "", body: "", action: "" })
+        (emit MEMBERS_REQUESTED { channel: ?channel })
+        (emit RASM_PANEL_OPENED { panel: "members" })
+      MEMBERS_OPEN_PRESSED -> ready when (validate/required @entity.rasmMembersChannel)
+        (set @entity.rasmMembersOpen true)
+        (emit RASM_VISIBLE { owner: @config.owner, shown: [@config.panelId], hidden: [] })
+        (emit RASM_TEXT_SET { id: @config.titleId, key: @config.titleKey })
+        (emit RASM_STATE_SET { id: @config.stateId, kind: "loading", title: "", body: "", action: "" })
+        (emit MEMBERS_REQUESTED { channel: @entity.rasmMembersChannel })
+        (emit RASM_PANEL_OPENED { panel: "members" })
+      SWITCHED -> ready
+        (set @entity.rasmMembersOpen false)
+        (set @entity.rasmMembersChannel ?channel)
+        (set @entity.rasmMembersName (default ?name ""))
+        (set @entity.rasmMembersPrivate false)
+        (emit RASM_VISIBLE { owner: @config.owner, shown: [], hidden: [@config.panelId] })
+      HEADER_FED -> ready when (= ?channel @entity.rasmMembersChannel)
+        (set @entity.rasmMembersPrivate (default ?isPrivate false))
+      OTHER_PANEL_OPENED -> ready when (and (!= ?panel "members") @entity.rasmMembersOpen)
+        (set @entity.rasmMembersOpen false)
+        (emit RASM_VISIBLE { owner: @config.owner, shown: [], hidden: [@config.panelId] })
+      HIDE -> ready
+        (set @entity.rasmMembersOpen false)
+        (emit RASM_VISIBLE { owner: @config.owner, shown: [], hidden: [@config.panelId] })
+      MEMBERS_FED -> ready when @entity.rasmMembersOpen
+        (set @entity.rasmMemberRows (array/reduce ?rows [] (fn acc row (if (array/some @acc (fn x (= @x.member @row.member))) @acc (array/append @acc @row)))))
+        (emit RASM_STATE_SET { id: @config.stateId, kind: (if (= (array/len @entity.rasmMemberRows) 0) "empty" "hidden"), title: "", body: "", action: "" })
+        (emit RASM_LIST_ROWS { id: @config.listId, rows: (array/map @entity.rasmMemberRows (fn m { id: @m.id, title: (default @m.memberName ""), subtitle: "", mark: "", trailing: "", selected: false, actions: [{ id: "remove", label: "", labelKey: @config.removeKey, intent: "danger", disabled: false, hidden: (not (and @config.canRemove (!= (default @m.member "") @user.id))) }, { id: "leave", label: "", labelKey: @config.leaveKey, intent: "", disabled: false, hidden: (!= (default @m.member "") @user.id) }] })) })
+      MEMBERS_FAILED -> ready when @entity.rasmMembersOpen
+        (emit RASM_STATE_SET { id: @config.stateId, kind: "error", title: "", body: (default ?error ""), actionLabelKey: @config.retryKey })
+      MEMBERS_RETRY -> ready when @entity.rasmMembersOpen
+        (emit RASM_STATE_SET { id: @config.stateId, kind: "loading", title: "", body: "", action: "" })
+        (emit MEMBERS_REQUESTED { channel: @entity.rasmMembersChannel })
+      REFRESH -> ready when (and @entity.rasmMembersOpen (or (= (default ?channel "") "") (= (default ?channel "") @entity.rasmMembersChannel)))
+        (emit MEMBERS_REQUESTED { channel: @entity.rasmMembersChannel })
+      MEMBER_ROW_PICKED -> ready
+        (emit MEMBER_OPENED { id: (default (array/first (array/map (array/filter @entity.rasmMemberRows (fn m (= @m.id ?id))) (fn m (default @m.member "")))) ""), name: (default (array/first (array/map (array/filter @entity.rasmMemberRows (fn m (= @m.id ?id))) (fn m (default @m.memberName "")))) "") })
+      MEMBER_ROW_ACTION -> ready when (or (= ?action "remove") (= ?action "leave"))
+        (emit MEMBER_REMOVE_PRESSED { id: ?id, channel: @entity.rasmMembersChannel, member: (default (array/first (array/map (array/filter @entity.rasmMemberRows (fn m (= @m.id ?id))) (fn m (default @m.member "")))) "") })
+      ADD_PEOPLE_TAPPED -> ready when @entity.rasmMembersOpen
+        (set @entity.rasmMembersOpen false)
+        (emit RASM_VISIBLE { owner: @config.owner, shown: [], hidden: [@config.panelId] })
+        (emit ADD_PEOPLE { channel: @entity.rasmMembersChannel, name: @entity.rasmMembersName, isPrivate: @entity.rasmMembersPrivate })
+    }
+
+    listens {
+      MembersPanelData.MEMBERS_FED -> MEMBERS_FED
+      MembersPanelData.MEMBERS_FAILED -> MEMBERS_FAILED
+      ConversationHeader.MEMBERS_OPEN -> MEMBERS_SHOW
+      ConversationHeader.PINNED_OPEN -> HIDE
+      ConversationHeader.SEARCH_OPEN -> HIDE
+      MessageFeed.THREAD_OPEN -> HIDE
+      WorkspaceShell.CONVERSATION_OPENED -> SWITCHED
+      ChannelRailRasm.CONVERSATION_PICKED -> SWITCHED
+      ConversationHeaderData.HEADER_FED -> HEADER_FED
+      ThreadPanelRasm.RASM_PANEL_OPENED -> OTHER_PANEL_OPENED
+      SearchPanelRasm.RASM_PANEL_OPENED -> OTHER_PANEL_OPENED
+      PeoplePickerRasm.RASM_PANEL_OPENED -> OTHER_PANEL_OPENED
+      SWITCHED {
+        channel : string!
+        name : string
+        isDirect : boolean
+      }
+        @description "A conversation opened: the panel closes and keeps it, so MEMBERS_OPEN_PRESSED opens its members. A composing Rasm page routes its own conversation pick here."
+        @tier "presentation"
+      HEADER_FED {
+        channel : string!
+        description : string
+        isPrivate : boolean
+        archived : boolean
+      }
+        @description "The open conversation's header, read for whether it is private."
+        @tier "presentation"
+      MEMBERS_OPEN_PRESSED {
+      }
+        @description "Open the kept conversation's members from a Rasm press (a composing Rasm page routes its pressable here)."
+        @tier "presentation"
+      OTHER_PANEL_OPENED {
+        panel : string!
+      }
+        @description "Another Rasm side panel opened; this one closes."
+        @tier "presentation"
+      MEMBERS_FED {
+        rows : [WorkspaceMembership]!
+      }
+        @description "The conversation's members."
+        @tier "presentation"
+      MEMBERS_FAILED {
+        error : string
+      }
+        @description "The members could not be read."
+        @tier "presentation"
+      MEMBERS_SHOW {
+        channel : string!
+        name : string
+        isPrivate : boolean
+      }
+        @description "Open this conversation's members."
+        @tier "presentation"
+      HIDE {
+      }
+        @description "Close the panel: its close pressable, another side panel, or another conversation."
+        @tier "presentation"
+      REFRESH {
+        channel : string
+      }
+        @description "The members changed; the open panel reads again when it shows that conversation."
+        @tier "presentation"
+      MEMBERS_RETRY {
+      }
+        @description "The state block's retry action was pressed."
+        @tier "presentation"
+      MEMBER_ROW_PICKED {
+        index : number!
+        id : string!
+      }
+        @description "A member row was picked; the composing Rasm page routes the std-rasm-list's row action here."
+        @tier "presentation"
+      MEMBER_ROW_ACTION {
+        index : number!
+        id : string!
+        action : string!
+      }
+        @description "Remove or Leave was pressed on a row; the composing Rasm page routes the std-rasm-list's rowAction here."
+        @tier "presentation"
+      ADD_PEOPLE_TAPPED {
+      }
+        @description "The Add people pressable was pressed."
+        @tier "presentation"
+    }
+
+    emits {
+      RASM_VISIBLE -> external {
+        owner : string!
+        shown : [string]!
+        hidden : [string]!
+      }
+        @description "Shows or hides the panel."
+        @tier "presentation"
+      RASM_TEXT_SET -> external {
+        id : string!
+        key : MessageKey
+      }
+        @description "Titles the panel."
+        @tier "presentation"
+      RASM_STATE_SET -> external {
+        id : string!
+        kind : "loading" | "empty" | "error" | "notice" | "hidden"
+        title : string
+        body : string
+        action : string
+        actionLabelKey : MessageKey
+      }
+        @description "Sets the state block: loading, empty, the read error with retry, or hidden."
+        @tier "presentation"
+      RASM_LIST_ROWS -> external {
+        id : string!
+        rows : [RasmListRow]!
+      }
+        @description "Sets one row per member, with Remove and Leave where they apply."
+        @tier "presentation"
+      MEMBERS_REQUESTED -> external {
+        channel : string!
+      }
+        @description "MembersPanelData reads this conversation's members."
+        @tier "presentation"
+      MEMBER_REMOVE_PRESSED -> external {
+        id : string!
+        channel : string
+        member : string
+      }
+        @description "Remove or Leave was pressed; MembersPanelData announces MEMBER_REMOVE_REQUESTED."
+        @tier "presentation"
+      MEMBER_OPENED -> external {
+        id : string!
+        name : string
+      }
+        @description "A member was picked, as MembersPanel hands it on (a composer opens a direct message)."
+        @tier "presentation"
+      ADD_PEOPLE -> external {
+        channel : string!
+        name : string
+        isPrivate : boolean
+      }
+        @description "Add people was pressed; PeoplePickerRasm opens on the conversation."
+        @tier "presentation"
+      RASM_PANEL_OPENED -> external {
+        panel : string!
+      }
+        @description "The panel opened; the other Rasm side panels close."
+        @tier "presentation"
+    }
+
+    config {
+      owner : string = "membersPanel"
+        @label "Owner"
+        @description "The owner id RASM_VISIBLE carries."
+        @tier "presentation"
+      panelId : string = "membersPanel"
+        @label "Panel id"
+        @description "The id of the group that holds the panel."
+        @tier "presentation"
+      titleId : string = "membersTitle"
+        @label "Title id"
+        @description "The id of the std-rasm-text that titles the panel."
+        @tier "presentation"
+      stateId : string = "membersState"
+        @label "State id"
+        @description "The id of the std-rasm-state block."
+        @tier "presentation"
+      listId : string = "membersList"
+        @label "List id"
+        @description "The id of the std-rasm-list of members."
+        @tier "presentation"
+      canRemove : boolean = false
+        @label "Can the viewer remove members?"
+        @description "Offer Remove on the other members' rows, as MembersPanel's canRemove does; set it to the same value."
+        @tier "policy"
+      titleKey : MessageKey = "members"
+        @label "Title"
+        @description "The catalog key of the panel's title."
+        @tier "presentation"
+      removeKey : MessageKey = "removeMember"
+        @label "Remove label"
+        @description "The catalog key of the Remove action."
+        @tier "presentation"
+      leaveKey : MessageKey = "leaveChannel"
+        @label "Leave label"
+        @description "The catalog key of the Leave action."
+        @tier "presentation"
+      retryKey : MessageKey = "tryAgain"
+        @label "Retry label"
+        @description "The catalog key of the retry action."
+        @tier "presentation"
+    }
+  }
+
+  trait SearchPanelRasm -> @rebindable WorkspaceMessage {
+    @description "The Rasm view of SearchPanel: ConversationHeader.SEARCH_OPEN opens the panel with an empty query (a std-rasm-form with one text field) and the find-a-message hint in its std-rasm-state block; the search pressable submits the form and a non-blank query asks SearchPanelData with SEARCH_REQUESTED. The matching messages are drawn as std-rasm-list rows (the text, then its time), with the state block for loading, no match and the read error. A picked result is handed on as SEARCH_RESULT_PICKED. Close and another side panel close it. On a Rasm-only page a composer routes a search pressable to SEARCH_SHOW; opening announces RASM_PANEL_OPENED, and another Rasm side panel's announcement closes it. It paints nothing itself."
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      SEARCH_SHOW -> ready
+        (set @entity.rasmSearchOpen true)
+        (emit RASM_VISIBLE { owner: @config.owner, shown: [@config.panelId], hidden: [] })
+        (emit RASM_TEXT_SET { id: @config.titleId, key: @config.titleKey })
+        (emit RASM_FORM_SET { id: @config.formId, fields: [{ name: "query", control: @config.queryControlId, kind: "text", required: true }], texts: { query: "" } })
+        (emit RASM_STATE_SET { id: @config.stateId, kind: "notice", titleKey: @config.startTitleKey, bodyKey: @config.startBodyKey })
+        (emit RASM_LIST_ROWS { id: @config.listId, rows: [] })
+        (emit RASM_PANEL_OPENED { panel: "search" })
+      OTHER_PANEL_OPENED -> ready when (and (!= ?panel "search") @entity.rasmSearchOpen)
+        (set @entity.rasmSearchOpen false)
+        (emit RASM_VISIBLE { owner: @config.owner, shown: [], hidden: [@config.panelId] })
+      HIDE -> ready
+        (set @entity.rasmSearchOpen false)
+        (emit RASM_VISIBLE { owner: @config.owner, shown: [], hidden: [@config.panelId] })
+      SEARCH_RUN_TAPPED -> ready when @entity.rasmSearchOpen
+        (emit RASM_FORM_SUBMIT { id: @config.formId })
+      SEARCH_SUBMITTED -> ready when (and @entity.rasmSearchOpen (!= (str/trim (default (object/get ?texts "query") "")) ""))
+        (emit RASM_STATE_SET { id: @config.stateId, kind: "loading", title: "", body: "", action: "" })
+        (emit SEARCH_REQUESTED { value: (default (object/get ?texts "query") "") })
+      SEARCH_FED -> ready when @entity.rasmSearchOpen
+        (set @entity.rasmSearchRows ?rows)
+        (emit RASM_STATE_SET { id: @config.stateId, kind: (if (= (array/len ?rows) 0) "empty" "hidden"), titleKey: @config.noResultsKey })
+        (emit RASM_LIST_ROWS { id: @config.listId, rows: (array/map ?rows (fn m { id: @m.id, title: @m.content, subtitle: (default (if (validate/required @m.timestamp) (default (time/format @m.timestamp "YYYY-MM-DD HH:mm") "") "") ""), mark: "", trailing: "", selected: false })) })
+      SEARCH_FAILED -> ready when @entity.rasmSearchOpen
+        (emit RASM_STATE_SET { id: @config.stateId, kind: "error", title: "", body: (default ?error ""), action: "" })
+      RESULT_PICKED -> ready
+        (emit SEARCH_RESULT_PICKED { id: ?id, channel: (default (array/first (array/map (array/filter @entity.rasmSearchRows (fn m (= @m.id ?id))) (fn m (default @m.channel "")))) "") })
+    }
+
+    listens {
+      SearchPanelData.SEARCH_FED -> SEARCH_FED
+      SearchPanelData.SEARCH_FAILED -> SEARCH_FAILED
+      ConversationHeader.SEARCH_OPEN -> SEARCH_SHOW
+      ConversationHeader.MEMBERS_OPEN -> HIDE
+      ConversationHeader.PINNED_OPEN -> HIDE
+      MessageFeed.THREAD_OPEN -> HIDE
+      ThreadPanelRasm.RASM_PANEL_OPENED -> OTHER_PANEL_OPENED
+      MembersPanelRasm.RASM_PANEL_OPENED -> OTHER_PANEL_OPENED
+      PeoplePickerRasm.RASM_PANEL_OPENED -> OTHER_PANEL_OPENED
+      OTHER_PANEL_OPENED {
+        panel : string!
+      }
+        @description "Another Rasm side panel opened; this one closes."
+        @tier "presentation"
+      SEARCH_FED {
+        rows : [WorkspaceMessage]!
+      }
+        @description "The messages that match the query."
+        @tier "presentation"
+      SEARCH_FAILED {
+        error : string
+      }
+        @description "The search could not be read."
+        @tier "presentation"
+      SEARCH_SHOW {
+      }
+        @description "Open the search panel."
+        @tier "presentation"
+      HIDE {
+      }
+        @description "Close the panel: its close pressable or another side panel."
+        @tier "presentation"
+      SEARCH_RUN_TAPPED {
+      }
+        @description "The search pressable was pressed."
+        @tier "presentation"
+      SEARCH_SUBMITTED {
+        id : string!
+        texts : Map string string!
+        numbers : Map string number!
+        flags : Map string boolean!
+      }
+        @description "The query form submitted valid; the composing Rasm page routes std-rasm-form's submitted event here."
+        @tier "presentation"
+      RESULT_PICKED {
+        index : number!
+        id : string!
+      }
+        @description "A result row was picked; the composing Rasm page routes the std-rasm-list's row action here."
+        @tier "presentation"
+    }
+
+    emits {
+      RASM_VISIBLE -> external {
+        owner : string!
+        shown : [string]!
+        hidden : [string]!
+      }
+        @description "Shows or hides the panel."
+        @tier "presentation"
+      RASM_TEXT_SET -> external {
+        id : string!
+        key : MessageKey
+      }
+        @description "Titles the panel."
+        @tier "presentation"
+      RASM_FORM_SET -> external {
+        id : string!
+        fields : [RasmFormField]
+        texts : Map string string
+      }
+        @description "Opens the query form empty."
+        @tier "presentation"
+      RASM_FORM_SUBMIT -> external {
+        id : string!
+      }
+        @description "Asks the query form to submit."
+        @tier "presentation"
+      RASM_STATE_SET -> external {
+        id : string!
+        kind : "loading" | "empty" | "error" | "notice" | "hidden"
+        title : string
+        body : string
+        action : string
+        titleKey : MessageKey
+        bodyKey : MessageKey
+      }
+        @description "Sets the state block: the start hint, loading, no match, the read error, or hidden."
+        @tier "presentation"
+      RASM_LIST_ROWS -> external {
+        id : string!
+        rows : [RasmListRow]!
+      }
+        @description "Sets the matching messages."
+        @tier "presentation"
+      SEARCH_REQUESTED -> external {
+        value : string
+      }
+        @description "SearchPanelData reads the messages that match the query."
+        @tier "presentation"
+      SEARCH_RESULT_PICKED -> external {
+        id : string!
+        channel : string
+      }
+        @description "A result was picked, as SearchPanel hands it on (a composer opens its conversation)."
+        @tier "presentation"
+      RASM_PANEL_OPENED -> external {
+        panel : string!
+      }
+        @description "The panel opened; the other Rasm side panels close."
+        @tier "presentation"
+    }
+
+    config {
+      owner : string = "searchPanel"
+        @label "Owner"
+        @description "The owner id RASM_VISIBLE carries."
+        @tier "presentation"
+      panelId : string = "searchPanel"
+        @label "Panel id"
+        @description "The id of the group that holds the panel."
+        @tier "presentation"
+      titleId : string = "searchTitle"
+        @label "Title id"
+        @description "The id of the std-rasm-text that titles the panel."
+        @tier "presentation"
+      stateId : string = "searchState"
+        @label "State id"
+        @description "The id of the std-rasm-state block."
+        @tier "presentation"
+      listId : string = "searchList"
+        @label "List id"
+        @description "The id of the std-rasm-list of results."
+        @tier "presentation"
+      formId : string = "searchForm"
+        @label "Form id"
+        @description "The id of the std-rasm-form of the query."
+        @tier "presentation"
+      queryControlId : string = "searchQuery"
+        @label "Query field id"
+        @description "The id of the std-rasm-textfield the query is typed in."
+        @tier "presentation"
+      titleKey : MessageKey = "searchMessages"
+        @label "Title"
+        @description "The catalog key of the panel's title."
+        @tier "presentation"
+      startTitleKey : MessageKey = "findMessage"
+        @label "Start title"
+        @description "The catalog key of the hint's title before a search."
+        @tier "presentation"
+      startBodyKey : MessageKey = "findMessageHint"
+        @label "Start body"
+        @description "The catalog key of the hint's body before a search."
+        @tier "presentation"
+      noResultsKey : MessageKey = "noMessagesMatch"
+        @label "No results"
+        @description "The catalog key of the state block's title when nothing matches."
+        @tier "presentation"
+    }
+  }
+
+  trait PeoplePickerRasm -> @rebindable WorkspacePerson {
+    @description "The Rasm view of PeoplePicker: MembersPanelRasm's ADD_PEOPLE opens it on a conversation and asks PeoplePickerData with PICK_REQUESTED; the people who are not the viewer and not already members are drawn as std-rasm-list rows by name, with a std-rasm-state block for loading, empty and the read error with retry. A picked person is handed back as PERSON_PRESSED. Close, another side panel and another conversation close it. Opening announces RASM_PANEL_OPENED, and another Rasm side panel's announcement closes it. It paints nothing itself."
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      PICK -> ready
+        (set @entity.rasmPickOpen true)
+        (set @entity.rasmPickChannel ?channel)
+        (set @entity.rasmPickName (default ?name ""))
+        (set @entity.rasmPickPrivate (default ?isPrivate false))
+        (emit RASM_VISIBLE { owner: @config.owner, shown: [@config.panelId], hidden: [] })
+        (emit RASM_TEXT_SET { id: @config.titleId, key: @config.titleKey })
+        (emit RASM_STATE_SET { id: @config.stateId, kind: "loading", title: "", body: "", action: "" })
+        (emit PICK_REQUESTED { channel: ?channel })
+        (emit RASM_PANEL_OPENED { panel: "picker" })
+      OTHER_PANEL_OPENED -> ready when (and (!= ?panel "picker") @entity.rasmPickOpen)
+        (set @entity.rasmPickOpen false)
+        (emit RASM_VISIBLE { owner: @config.owner, shown: [], hidden: [@config.panelId] })
+      HIDE -> ready
+        (set @entity.rasmPickOpen false)
+        (emit RASM_VISIBLE { owner: @config.owner, shown: [], hidden: [@config.panelId] })
+      PICK_MEMBERS_FED -> ready
+        (set @entity.rasmPickMemberIds ?ids)
+        (emit PICK_PAINT {})
+      PICK_PEOPLE_FED -> ready
+        (set @entity.rasmPickRows (array/filter ?rows (fn p (and (!= @p.id @user.id) (not (array/includes @entity.rasmPickMemberIds @p.id))))))
+        (emit PICK_PAINT {})
+      PICK_PAINT -> ready when @entity.rasmPickOpen
+        (emit RASM_STATE_SET { id: @config.stateId, kind: (if (= (array/len @entity.rasmPickRows) 0) "empty" "hidden"), title: "", body: "", action: "" })
+        (emit RASM_LIST_ROWS { id: @config.listId, rows: (array/map (array/filter @entity.rasmPickRows (fn p (not (array/includes @entity.rasmPickMemberIds @p.id)))) (fn p { id: @p.id, title: @p.name, subtitle: "", mark: "", trailing: "", selected: false })) })
+      PICK_FAILED -> ready when @entity.rasmPickOpen
+        (emit RASM_STATE_SET { id: @config.stateId, kind: "error", title: "", body: (default ?error ""), actionLabelKey: @config.retryKey })
+      PICK_RETRY -> ready when @entity.rasmPickOpen
+        (emit RASM_STATE_SET { id: @config.stateId, kind: "loading", title: "", body: "", action: "" })
+        (emit PICK_REQUESTED { channel: @entity.rasmPickChannel })
+      REFRESH -> ready when (and @entity.rasmPickOpen (= (default ?channel "") @entity.rasmPickChannel))
+        (emit PICK_REQUESTED { channel: @entity.rasmPickChannel })
+      PICK_ROW_PICKED -> ready when @entity.rasmPickOpen
+        (emit PERSON_PRESSED { channel: @entity.rasmPickChannel, channelName: @entity.rasmPickName, id: ?id, name: (default (array/first (array/map (array/filter @entity.rasmPickRows (fn p (= @p.id ?id))) (fn p @p.name))) ""), isPrivate: @entity.rasmPickPrivate })
+    }
+
+    listens {
+      PeoplePickerData.PICK_MEMBERS_FED -> PICK_MEMBERS_FED
+      PeoplePickerData.PICK_PEOPLE_FED -> PICK_PEOPLE_FED
+      PeoplePickerData.PICK_FAILED -> PICK_FAILED
+      MembersPanelRasm.ADD_PEOPLE -> PICK
+      ConversationHeader.MEMBERS_OPEN -> HIDE
+      ConversationHeader.PINNED_OPEN -> HIDE
+      ConversationHeader.SEARCH_OPEN -> HIDE
+      MessageFeed.THREAD_OPEN -> HIDE
+      WorkspaceShell.CONVERSATION_OPENED -> HIDE
+      ChannelRailRasm.CONVERSATION_PICKED -> HIDE
+      ThreadPanelRasm.RASM_PANEL_OPENED -> OTHER_PANEL_OPENED
+      MembersPanelRasm.RASM_PANEL_OPENED -> OTHER_PANEL_OPENED
+      SearchPanelRasm.RASM_PANEL_OPENED -> OTHER_PANEL_OPENED
+      OTHER_PANEL_OPENED {
+        panel : string!
+      }
+        @description "Another Rasm side panel opened; this one closes."
+        @tier "presentation"
+      PICK_MEMBERS_FED {
+        ids : [string]!
+      }
+        @description "The people who already belong to the conversation."
+        @tier "presentation"
+      PICK_PEOPLE_FED {
+        rows : [WorkspacePerson]!
+      }
+        @description "The roster to add from."
+        @tier "presentation"
+      PICK_FAILED {
+        error : string
+      }
+        @description "The people could not be read."
+        @tier "presentation"
+      PICK {
+        channel : string!
+        name : string
+        isPrivate : boolean
+      }
+        @description "Open the picker on this conversation."
+        @tier "presentation"
+      HIDE {
+      }
+        @description "Close the picker: its close pressable, another side panel, or another conversation."
+        @tier "presentation"
+      REFRESH {
+        channel : string
+      }
+        @description "The members changed; the open picker reads again when it adds to that conversation."
+        @tier "presentation"
+      PICK_RETRY {
+      }
+        @description "The state block's retry action was pressed."
+        @tier "presentation"
+      PICK_ROW_PICKED {
+        index : number!
+        id : string!
+      }
+        @description "A person row was picked; the composing Rasm page routes the std-rasm-list's row action here."
+        @tier "presentation"
+    }
+
+    emits {
+      PICK_PAINT -> internal {
+      }
+        @description "Send the rows of the people who can be added."
+        @tier "internal"
+      RASM_VISIBLE -> external {
+        owner : string!
+        shown : [string]!
+        hidden : [string]!
+      }
+        @description "Shows or hides the picker."
+        @tier "presentation"
+      RASM_TEXT_SET -> external {
+        id : string!
+        key : MessageKey
+      }
+        @description "Titles the picker."
+        @tier "presentation"
+      RASM_STATE_SET -> external {
+        id : string!
+        kind : "loading" | "empty" | "error" | "notice" | "hidden"
+        title : string
+        body : string
+        action : string
+        actionLabelKey : MessageKey
+      }
+        @description "Sets the state block: loading, empty, the read error with retry, or hidden."
+        @tier "presentation"
+      RASM_LIST_ROWS -> external {
+        id : string!
+        rows : [RasmListRow]!
+      }
+        @description "Sets the people who can be added."
+        @tier "presentation"
+      PICK_REQUESTED -> external {
+        channel : string!
+      }
+        @description "PeoplePickerData reads the conversation's members and the roster."
+        @tier "presentation"
+      PERSON_PRESSED -> external {
+        channel : string!
+        channelName : string
+        id : string!
+        name : string
+        isPrivate : boolean
+      }
+        @description "A person was picked; PeoplePickerData announces MEMBER_PICKED."
+        @tier "presentation"
+      RASM_PANEL_OPENED -> external {
+        panel : string!
+      }
+        @description "The picker opened; the other Rasm side panels close."
+        @tier "presentation"
+    }
+
+    config {
+      owner : string = "peoplePicker"
+        @label "Owner"
+        @description "The owner id RASM_VISIBLE carries."
+        @tier "presentation"
+      panelId : string = "peoplePicker"
+        @label "Panel id"
+        @description "The id of the group that holds the picker."
+        @tier "presentation"
+      titleId : string = "pickTitle"
+        @label "Title id"
+        @description "The id of the std-rasm-text that titles the picker."
+        @tier "presentation"
+      stateId : string = "pickState"
+        @label "State id"
+        @description "The id of the std-rasm-state block."
+        @tier "presentation"
+      listId : string = "pickList"
+        @label "List id"
+        @description "The id of the std-rasm-list of people."
+        @tier "presentation"
+      titleKey : MessageKey = "addPeople"
+        @label "Title"
+        @description "The catalog key of the picker's title."
+        @tier "presentation"
+      retryKey : MessageKey = "tryAgain"
+        @label "Retry label"
+        @description "The catalog key of the retry action."
+        @tier "presentation"
+    }
+  }
+
+  trait ChannelRailRasm -> @rebindable WorkspaceMembership {
+    @description "The Rasm view of ChannelRail with the opening WorkspaceShell does: it lists the viewer's conversations from ChannelRailData's RAIL_FED as std-rasm-list rows (# name for a channel, the name for a direct message when showDirect is on, the unread count trailing, the open one selected), titled by a std-rasm-text key, with a std-rasm-state block for empty and the read error with retry (RELOAD). A picked row, a joined channel (ChannelBrowserData.CHANNEL_JOIN) and, on entry, the same channel ChannelRail opens (the most recently read, else defaultChannel) are announced as CONVERSATION_PICKED { channel, name, isDirect }, which the Rasm feed, composer, header and side panels and the feed and header data traits follow. It paints nothing itself."
+    initial: ready
+
+    state ready {
+      INIT -> ready
+        (emit RASM_STATE_SET { id: @config.stateId, kind: "loading", title: "", body: "", action: "" })
+      RAIL_FED -> ready
+        (set @entity.rasmRailRows (array/reduce (array/filter ?rows (fn row (or @config.showDirect (not (default @row.isDirect false))))) [] (fn acc row (if (array/some @acc (fn x (= @x.channel @row.channel))) @acc (array/append @acc @row)))))
+        (when (and (not @entity.rasmEntryOpened) (= @entity.rasmRailOpen ""))
+          (let ((chans (array/filter ?rows (fn row (not (default @row.isDirect false))))))
+            (let ((read (array/filter @chans (fn row (!= @row.lastReadAt null)))))
+              (let ((pick (if (> (array/len @read) 0) (array/first (array/sort @read "lastReadAt" "desc")) (array/find @chans (fn row (and (!= @config.defaultChannel "") (= (default @row.channelName "") @config.defaultChannel)))))))
+                (do
+                  (set @entity.rasmEntryOpened true)
+                  (when (!= @pick null)
+                    (do
+                      (set @entity.rasmRailOpen (default @pick.channel ""))
+                      (emit CONVERSATION_PICKED { channel: (default @pick.channel ""), name: (default @pick.channelName ""), isDirect: false }))))))))
+        (emit RAIL_PAINT {})
+      RAIL_PAINT -> ready
+        (emit RASM_TEXT_SET { id: @config.titleId, key: @config.titleKey })
+        (emit RASM_STATE_SET { id: @config.stateId, kind: (if (= (array/len @entity.rasmRailRows) 0) "empty" "hidden"), titleKey: @config.emptyKey })
+        (emit RASM_LIST_ROWS { id: @config.listId, rows: (array/map (array/sort (array/map @entity.rasmRailRows (fn r { k: (str/lower (default @r.channelName "")), r: @r })) "k" "asc") (fn s (let ((r @s.r)) { id: (default @r.channel ""), title: (if (default @r.isDirect false) (default @r.channelName "") (str/concat "# " (default @r.channelName ""))), subtitle: "", mark: "", trailing: (if (> (default @r.unreadCount 0) 0) (str/concat "" (default @r.unreadCount 0)) ""), selected: (= (default @r.channel "") @entity.rasmRailOpen) }))) })
+      RAIL_FAILED -> ready
+        (emit RASM_STATE_SET { id: @config.stateId, kind: "error", titleKey: @config.failedKey, body: (default ?error ""), actionLabelKey: @config.retryKey })
+      RAIL_RETRY -> ready
+        (emit RASM_STATE_SET { id: @config.stateId, kind: "loading", title: "", body: "", action: "" })
+        (emit RELOAD {})
+      CONVERSATION_ROW_PICKED -> ready when (array/some @entity.rasmRailRows (fn r (= (default @r.channel "") ?id)))
+        (set @entity.rasmRailOpen ?id)
+        (emit CONVERSATION_PICKED { channel: ?id, name: (default (array/first (array/map (array/filter @entity.rasmRailRows (fn r (= (default @r.channel "") ?id))) (fn r (default @r.channelName "")))) ""), isDirect: (default (array/first (array/map (array/filter @entity.rasmRailRows (fn r (= (default @r.channel "") ?id))) (fn r (default @r.isDirect false)))) false) })
+        (emit RAIL_PAINT {})
+      JOINED -> ready
+        (set @entity.rasmRailOpen ?channel)
+        (emit CONVERSATION_PICKED { channel: ?channel, name: (default ?channelName ""), isDirect: false })
+        (emit RAIL_PAINT {})
+    }
+
+    listens {
+      ChannelRailData.RAIL_FED -> RAIL_FED
+      ChannelRailData.RAIL_FAILED -> RAIL_FAILED
+      ChannelBrowserData.CHANNEL_JOIN -> JOINED
+      RAIL_FED {
+        rows : [WorkspaceMembership]!
+      }
+        @description "The viewer's memberships ChannelRailData read."
+        @tier "presentation"
+      RAIL_FAILED {
+        error : string
+      }
+        @description "The memberships could not be read."
+        @tier "presentation"
+      JOINED {
+        channel : string!
+        channelName : string
+        id : string!
+        name : string
+      }
+        @description "The viewer joined a public channel; it opens, as WorkspaceShell opens it on the web."
+        @tier "presentation"
+      RAIL_RETRY {
+      }
+        @description "The state block's retry action was pressed."
+        @tier "presentation"
+      CONVERSATION_ROW_PICKED {
+        index : number!
+        id : string!
+      }
+        @description "A conversation row was picked (its id is the conversation); the composing Rasm page routes the std-rasm-list's row action here."
+        @tier "presentation"
+    }
+
+    emits {
+      RAIL_PAINT -> internal {
+      }
+        @description "Send the title, state and rows from the kept memberships."
+        @tier "internal"
+      RASM_TEXT_SET -> external {
+        id : string!
+        key : MessageKey
+      }
+        @description "Titles the rail."
+        @tier "presentation"
+      RASM_STATE_SET -> external {
+        id : string!
+        kind : "loading" | "empty" | "error" | "notice" | "hidden"
+        title : string
+        body : string
+        action : string
+        titleKey : MessageKey
+        actionLabelKey : MessageKey
+      }
+        @description "Sets the state block: loading, no conversations, the read error with retry, or hidden."
+        @tier "presentation"
+      RASM_LIST_ROWS -> external {
+        id : string!
+        rows : [RasmListRow]!
+      }
+        @description "Sets one row per conversation, the open one selected."
+        @tier "presentation"
+      RELOAD -> external {
+      }
+        @description "Retry: ChannelRailData reads the memberships again."
+        @tier "presentation"
+      CONVERSATION_PICKED -> external {
+        channel : string!
+        name : string
+        isDirect : boolean
+      }
+        @description "A conversation is now open on the Rasm page, as WorkspaceShell's CONVERSATION_OPENED announces it on the web."
+        @tier "domain"
+    }
+
+    config {
+      titleId : string = "railTitle"
+        @label "Title id"
+        @description "The id of the std-rasm-text that titles the rail."
+        @tier "presentation"
+      listId : string = "railList"
+        @label "List id"
+        @description "The id of the std-rasm-list of conversations."
+        @tier "presentation"
+      stateId : string = "railState"
+        @label "State id"
+        @description "The id of the std-rasm-state block."
+        @tier "presentation"
+      showDirect : boolean = false
+        @label "List direct messages too?"
+        @description "Off lists channels only, as ChannelRail does (direct messages live in PeopleRail on the web); on lists the viewer's direct messages beside them, by name."
+        @tier "presentation"
+      defaultChannel : string = ""
+        @label "Channel opened on entry"
+        @description "The channel name opened on entry when the viewer has read none yet; set it to ChannelRail's defaultChannel."
+        @tier "presentation"
+      titleKey : MessageKey = "channels"
+        @label "Title"
+        @description "The catalog key of the rail's title."
+        @tier "presentation"
+      emptyKey : MessageKey = "noChannels"
+        @label "Empty title"
+        @description "The catalog key of the state block's title when the viewer belongs to no conversation."
+        @tier "presentation"
+      failedKey : MessageKey = "couldntLoadChannels"
+        @label "Failed title"
+        @description "The catalog key of the state block's title when the memberships could not be read."
+        @tier "presentation"
+      retryKey : MessageKey = "tryAgain"
+        @label "Retry label"
+        @description "The catalog key of the retry action."
+        @tier "presentation"
+    }
+  }
+
+  trait MessageFeedRasm -> @rebindable WorkspaceMessage {
+    @description "The Rasm view of MessageFeed: when a conversation opens (ChannelRailRasm's CONVERSATION_PICKED or WorkspaceShell's CONVERSATION_OPENED) it shows the std-rasm-chat loading and draws MessageFeedData's FEED_FED for that conversation as bubbles, oldest first (the viewer's on the reading end, others with their name, the time and reactions), with a std-rasm-state block for an empty conversation and the read error with retry (REFRESH). A pressed message opens its thread: THREAD_OPEN { id } for ThreadPanelRasm. It paints nothing itself."
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      SHOW -> ready
+        (set @entity.rasmFeedChannel ?channel)
+        (emit RASM_STATE_SET { id: @config.stateId, kind: "hidden", title: "", body: "", action: "" })
+        (emit RASM_CHAT_LOADING { id: @config.chatId })
+      FEED_FED -> ready when (= ?channel @entity.rasmFeedChannel)
+        (emit RASM_STATE_SET { id: @config.stateId, kind: (if (= (array/len ?rows) 0) "empty" "hidden"), titleKey: @config.emptyKey })
+        (emit RASM_CHAT_MESSAGES { id: @config.chatId, messages: (array/map (array/sort ?rows "timestamp" "asc") (fn m { id: @m.id, side: (if (= (default @m.sender "") @user.id) "user" "agent"), text: @m.content, sender: (default @m.senderName ""), at: (default (if (validate/required @m.timestamp) (default (time/format @m.timestamp "YYYY-MM-DD HH:mm") "") "") ""), reactionSummary: (default @m.reactionSummary ""), avatar: (default @m.senderAvatar ""), replyCount: (default @m.replyCount 0), repliers: (default @m.repliers []), pinned: (default @m.pinned false), linkLabel: (default @m.linkLabel ""), linkHref: (default @m.linkHref ""), attachmentName: (default @m.attachmentName "") })) })
+      FEED_FAILED -> ready when (= ?channel @entity.rasmFeedChannel)
+        (emit RASM_STATE_SET { id: @config.stateId, kind: "error", titleKey: @config.failedKey, body: (default ?error ""), actionLabelKey: @config.retryKey })
+      PIN_PRESSED -> ready
+        (emit PIN_SET { id: ?id, pinned: (not ?pinned) })
+      LINK_PRESSED -> ready when (validate/required ?href)
+        (navigate ?href)
+      FEED_RETRY -> ready when (validate/required @entity.rasmFeedChannel)
+        (emit RASM_STATE_SET { id: @config.stateId, kind: "hidden", title: "", body: "", action: "" })
+        (emit RASM_CHAT_LOADING { id: @config.chatId })
+        (emit REFRESH { channel: @entity.rasmFeedChannel, threadRootId: "" })
+      MESSAGE_PRESSED -> ready
+        (emit THREAD_OPEN { id: ?id })
+    }
+
+    listens {
+      ChannelRailRasm.CONVERSATION_PICKED -> SHOW
+      WorkspaceShell.CONVERSATION_OPENED -> SHOW
+      MessageFeedData.FEED_FED -> FEED_FED
+      MessageFeedData.FEED_FAILED -> FEED_FAILED
+      SHOW {
+        channel : string!
+        name : string
+        isDirect : boolean
+      }
+        @description "A conversation opened; its messages are read."
+        @tier "presentation"
+      FEED_FED {
+        channel : string!
+        rows : [WorkspaceMessage]!
+        moderator : boolean
+      }
+        @description "The open conversation's messages."
+        @tier "presentation"
+      FEED_FAILED {
+        channel : string!
+        error : string
+      }
+        @description "The messages could not be read."
+        @tier "presentation"
+      FEED_RETRY {
+      }
+        @description "The state block's retry action was pressed."
+        @tier "presentation"
+      MESSAGE_PRESSED {
+        id : string!
+      }
+        @description "A message was pressed; the composing Rasm page routes std-rasm-chat's CHAT_MESSAGE_PRESSED here."
+        @tier "presentation"
+      PIN_PRESSED {
+        id : string!
+        pinned : boolean!
+      }
+        @description "A message's pin was pressed, with whether it is pinned now; the composing Rasm page routes std-rasm-chat's CHAT_PIN_PRESSED here (its chat sets pinnable)."
+        @tier "presentation"
+      LINK_PRESSED {
+        id : string!
+        href : string!
+      }
+        @description "A message's link was pressed; the composing Rasm page routes std-rasm-chat's CHAT_LINK_PRESSED here, and the linked record's route opens."
+        @tier "presentation"
+    }
+
+    emits {
+      RASM_STATE_SET -> external {
+        id : string!
+        kind : "loading" | "empty" | "error" | "notice" | "hidden"
+        title : string
+        body : string
+        action : string
+        titleKey : MessageKey
+        actionLabelKey : MessageKey
+      }
+        @description "Sets the state block: an empty conversation, the read error with retry, or hidden."
+        @tier "presentation"
+      RASM_CHAT_LOADING -> external {
+        id : string!
+      }
+        @description "Shows the chat's placeholder bubbles while the messages are read."
+        @tier "presentation"
+      RASM_CHAT_MESSAGES -> external {
+        id : string!
+        messages : [RasmChatRecord]!
+      }
+        @description "The open conversation's messages, oldest first."
+        @tier "presentation"
+      REFRESH -> external {
+        channel : string
+        threadRootId : string
+      }
+        @description "Retry: MessageFeedData reads the open conversation again."
+        @tier "presentation"
+      THREAD_OPEN -> external {
+        id : string!
+      }
+        @description "A message was pressed: ThreadPanelRasm opens its thread."
+        @tier "presentation"
+      PIN_SET -> external {
+        id : string!
+        pinned : boolean!
+      }
+        @description "Pin or unpin this message: pinned is the state to save, the opposite of what was pressed."
+        @synonyms "pin, unpin"
+        @tier "presentation"
+    }
+
+    config {
+      chatId : string = "feedChat"
+        @label "Chat id"
+        @description "The id of the std-rasm-chat that paints the conversation."
+        @tier "presentation"
+      stateId : string = "feedState"
+        @label "State id"
+        @description "The id of the std-rasm-state block."
+        @tier "presentation"
+      emptyKey : MessageKey = "sendFirstMessage"
+        @label "Empty title"
+        @description "The catalog key of the state block's title when the conversation has no messages yet."
+        @tier "presentation"
+      failedKey : MessageKey = "couldntLoadMessages"
+        @label "Failed title"
+        @description "The catalog key of the state block's title when the messages could not be read."
+        @tier "presentation"
+      retryKey : MessageKey = "tryAgain"
+        @label "Retry label"
+        @description "The catalog key of the retry action."
+        @tier "presentation"
+    }
+  }
+
+  trait MessageComposerRasm -> @rebindable WorkspaceMessage {
+    @description "The Rasm view of MessageComposer: when a conversation opens it shows the composer group and opens a std-rasm-form with one required text field; the send pressable submits it, and a non-blank message is announced as SEND_MESSAGE in the shape MessageComposer sends, with the @-tags still in the text (no attachment), then the form is cleared. An @ being typed lists what it can name (TagSource's TAGS_LOADED) in a std-rasm-list; a picked row completes the @ in the draft, as MessageComposer does. A std-rasm-emoji-picker's pick for the composer (empty target) is added to the draft. It paints nothing itself."
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      OPENED -> ready
+        (set @entity.rasmComposeChannel ?channel)
+        (set @entity.rasmDraft "")
+        (set @entity.rasmTags [])
+        (set @entity.rasmSuggestions [])
+        (emit RASM_VISIBLE { owner: @config.owner, shown: [@config.composerId], hidden: [] })
+        (emit RASM_FORM_SET { id: @config.formId, fields: [{ name: "content", control: @config.messageControlId, kind: "text", required: true }], texts: { content: "" } })
+        (emit SUGGESTIONS_PAINT { })
+      DRAFT_TYPED -> ready when (= ?id @config.messageControlId)
+        (set @entity.rasmDraft ?value)
+        (let ((d ?value))
+          (let ((hits (default (str/find-pattern @d "[@][^\\s@]*$") [])))
+            (let ((hit (default (array/last @hits) { start: 0, end: 0, text: "" })))
+              (if (or (= (array/len @hits) 0) (and (> (object/get @hit "start") 0) (!= (str/slice @d (- (object/get @hit "start") 1) (object/get @hit "start")) " ")))
+                (set @entity.rasmSuggestions [])
+                (let ((q (str/lower (str/slice (object/get @hit "text") 1))))
+                  (set @entity.rasmSuggestions (array/take (array/filter @entity.rasmTagPool (fn t (str/includes (str/lower @t.label) @q))) @config.maxSuggestions)))))))
+        (emit SUGGESTIONS_PAINT { })
+      DRAFT_TYPED -> ready when (!= ?id @config.messageControlId)
+      TAGS_LOADED -> ready
+        (set @entity.rasmTagPool (array/concat (array/filter @entity.rasmTagPool (fn t (!= @t.kind ?kind))) ?rows))
+      SUGGESTION_PICKED -> ready when (!= (array/find @entity.rasmSuggestions (fn t (= @t.value ?id))) null)
+        (let ((opt (array/find @entity.rasmSuggestions (fn t (= @t.value ?id)))) (d (default @entity.rasmDraft "")))
+          (let ((hits (default (str/find-pattern @d "[@][^\\s@]*$") [])))
+            (let ((next (str/concat (if (> (array/len @hits) 0) (str/slice @d 0 (object/get (default (array/last @hits) { start: 0, end: 0, text: "" }) "start")) @d) (quote "@") @opt.label " ")))
+              (do
+                (set @entity.rasmDraft @next)
+                (set @entity.rasmSuggestions [])
+                (set @entity.rasmTags (array/concat (array/filter @entity.rasmTags (fn t (!= @t.id @opt.id))) [{ kind: @opt.kind, id: @opt.id, label: @opt.label, href: (default @opt.href "") }]))
+                (emit RASM_FORM_SET { id: @config.formId, texts: { content: @next } })
+                (emit TAG_PICKED { kind: @opt.kind, id: @opt.id, label: @opt.label })
+                (emit SUGGESTIONS_PAINT { })))))
+      SUGGESTION_PICKED -> ready when (= (array/find @entity.rasmSuggestions (fn t (= @t.value ?id))) null)
+      EMOJI_PICKED -> ready when (and (= ?id @config.emojiPickerId) (= ?target ""))
+        (set @entity.rasmDraft (str/concat (default @entity.rasmDraft "") ?emoji))
+        (emit RASM_FORM_SET { id: @config.formId, texts: { content: @entity.rasmDraft } })
+      EMOJI_PICKED -> ready when (not (and (= ?id @config.emojiPickerId) (= ?target "")))
+      SUGGESTIONS_PAINT -> ready
+        (emit RASM_LIST_ROWS { id: @config.suggestionsId, rows: (array/map @entity.rasmSuggestions (fn t { id: @t.value, title: @t.label, subtitle: (default @t.badge ""), mark: "", trailing: "", selected: false })) })
+        (emit RASM_VISIBLE { owner: @config.owner, shown: (if (= (array/len @entity.rasmSuggestions) 0) [] [@config.suggestionsId]), hidden: (if (= (array/len @entity.rasmSuggestions) 0) [@config.suggestionsId] []) })
+      SEND_TAPPED -> ready when (validate/required @entity.rasmComposeChannel)
+        (emit RASM_FORM_SUBMIT { id: @config.formId })
+      MESSAGE_SUBMITTED -> ready when (and (validate/required @entity.rasmComposeChannel) (!= (str/trim (default (object/get ?texts "content") "")) ""))
+        (let ((content (default (object/get ?texts "content") "")))
+          (emit SEND_MESSAGE { data: { content: @content, channel: @entity.rasmComposeChannel, threadRootId: "", isReply: false, tags: (array/filter @entity.rasmTags (fn t (str/includes @content (str/concat (quote "@") @t.label)))), attachment: "", attachmentName: "" } }))
+        (set @entity.rasmDraft "")
+        (set @entity.rasmTags [])
+        (set @entity.rasmSuggestions [])
+        (emit RASM_FORM_SET { id: @config.formId, texts: { content: "" } })
+        (emit SUGGESTIONS_PAINT { })
+    }
+
+    listens {
+      ChannelRailRasm.CONVERSATION_PICKED -> OPENED
+      WorkspaceShell.CONVERSATION_OPENED -> OPENED
+      OPENED {
+        channel : string!
+        name : string
+        isDirect : boolean
+      }
+        @description "A conversation opened; the composer sends to it."
+        @tier "presentation"
+      SEND_TAPPED {
+      }
+        @description "The send pressable was pressed."
+        @tier "presentation"
+      MESSAGE_SUBMITTED {
+        id : string!
+        texts : Map string string!
+        numbers : Map string number!
+        flags : Map string boolean!
+      }
+        @description "The message form submitted valid; the composing Rasm page routes std-rasm-form's submitted event here."
+        @tier "presentation"
+      TagSource.TAGS_LOADED -> TAGS_LOADED
+      DRAFT_TYPED {
+        id : string!
+        value : string!
+      }
+        @description "A text field's text changed; the composing Rasm page routes the message field's RASM_TEXT_CHANGED here as well as to the form. Only `messageControlId` is read."
+        @tier "presentation"
+      TAGS_LOADED {
+        kind : string!
+        rows : [ChatTagOption]!
+      }
+        @description "A tag source's records an @ can name; they replace that kind's earlier ones."
+        @tier "presentation"
+      SUGGESTION_PICKED {
+        index : number!
+        id : string!
+      }
+        @description "A suggestion row was picked; the composing Rasm page routes the suggestions list's row action here (the row id is the tag option's value)."
+        @tier "presentation"
+      EMOJI_PICKED {
+        id : string!
+        emoji : string!
+        target : string!
+      }
+        @description "An emoji was picked; the composing Rasm page routes the std-rasm-emoji-picker's pick here. Only a pick from `emojiPickerId` with an empty target (the composer) is added."
+        @tier "presentation"
+    }
+
+    emits {
+      RASM_VISIBLE -> external {
+        owner : string!
+        shown : [string]!
+        hidden : [string]!
+      }
+        @description "Shows the composer once a conversation is open."
+        @tier "presentation"
+      RASM_FORM_SET -> external {
+        id : string!
+        fields : [RasmFormField]
+        texts : Map string string
+      }
+        @description "Opens the message form empty, and clears it after a send."
+        @tier "presentation"
+      RASM_FORM_SUBMIT -> external {
+        id : string!
+      }
+        @description "Asks the message form to submit."
+        @tier "presentation"
+      SEND_MESSAGE -> external {
+        data : { content : string!, channel : string!, threadRootId : string, isReply : boolean, tags : [ChatTag], attachment : string, attachmentName : string }!
+      }
+        @description "A message is ready to save in the open conversation, in MessageComposer's shape."
+        @tier "domain"
+      TAG_PICKED -> external {
+        kind : string!
+        id : string!
+        label : string!
+      }
+        @description "The viewer named a record with @ in the draft, as MessageComposer's TAG_PICKED."
+        @synonyms "mention, link"
+        @tier "domain"
+      SUGGESTIONS_PAINT -> internal {
+      }
+        @description "Repaint the @ suggestions list."
+        @tier "internal"
+      RASM_LIST_ROWS -> external {
+        id : string!
+        rows : [RasmListRow]!
+      }
+        @description "What the @ being typed can name, as list rows."
+        @tier "presentation"
+    }
+
+    config {
+      owner : string = "composer"
+        @label "Owner"
+        @description "The owner id RASM_VISIBLE carries."
+        @tier "presentation"
+      composerId : string = "composer"
+        @label "Composer id"
+        @description "The id of the group that holds the message field and the send pressable."
+        @tier "presentation"
+      formId : string = "composerForm"
+        @label "Form id"
+        @description "The id of the std-rasm-form of the message."
+        @tier "presentation"
+      messageControlId : string = "composerMessage"
+        @label "Message field id"
+        @description "The id of the std-rasm-textfield the message is typed in."
+        @tier "presentation"
+      suggestionsId : string = "composerSuggestions"
+        @label "Suggestions id"
+        @description "The id of the std-rasm-list that lists what the @ being typed can name; shown only while there are suggestions."
+        @tier "presentation"
+      emojiPickerId : string = "composerEmoji"
+        @label "Emoji picker id"
+        @description "The id of the std-rasm-emoji-picker whose picks for the composer are added to the draft."
+        @tier "presentation"
+      maxSuggestions : number = 8
+        @label "Max suggestions"
+        @description "How many records the @ suggestions list shows at most."
+        @tier "presentation"
+    }
+  }
+
+  trait ConversationHeaderRasm -> @rebindable WorkspaceChannel {
+    @description "The Rasm view of ConversationHeader: when a conversation opens it titles it (# name for a channel, the name for a direct message) in a std-rasm-text, and when ConversationHeaderData's HEADER_FED arrives for it, sets the topic as the subtitle and shows the private and archived marks (std-rasm-text keys) only when they apply. It paints nothing itself; the page's pinned, members and search pressables go to the side panels' open inputs."
+    initial: ready
+
+    state ready {
+      INIT -> ready
+      SHOWN -> ready
+        (set @entity.rasmHeaderChannel ?channel)
+        (emit RASM_TEXT_SET { id: @config.titleId, text: (if (default ?isDirect false) (default ?name "") (str/concat "# " (default ?name ""))) })
+        (emit RASM_TEXT_SET { id: @config.subtitleId, text: "" })
+        (emit RASM_VISIBLE { owner: @config.owner, shown: [], hidden: [@config.privateId, @config.archivedId] })
+      HEADER_FED -> ready when (= ?channel @entity.rasmHeaderChannel)
+        (emit RASM_TEXT_SET { id: @config.subtitleId, text: (default ?description "") })
+        (emit RASM_TEXT_SET { id: @config.privateId, key: @config.privateKey })
+        (emit RASM_TEXT_SET { id: @config.archivedId, key: @config.archivedKey })
+        (emit RASM_VISIBLE { owner: @config.owner, shown: (array/concat (if (default ?isPrivate false) [@config.privateId] []) (if (default ?archived false) [@config.archivedId] [])), hidden: (array/concat (if (default ?isPrivate false) [] [@config.privateId]) (if (default ?archived false) [] [@config.archivedId])) })
+    }
+
+    listens {
+      ChannelRailRasm.CONVERSATION_PICKED -> SHOWN
+      WorkspaceShell.CONVERSATION_OPENED -> SHOWN
+      ConversationHeaderData.HEADER_FED -> HEADER_FED
+      SHOWN {
+        channel : string!
+        name : string
+        isDirect : boolean
+      }
+        @description "A conversation opened."
+        @tier "presentation"
+      HEADER_FED {
+        channel : string!
+        description : string
+        isPrivate : boolean
+        archived : boolean
+      }
+        @description "The open conversation's topic, privacy and archived flag."
+        @tier "presentation"
+    }
+
+    emits {
+      RASM_TEXT_SET -> external {
+        id : string!
+        text : string
+        key : MessageKey
+      }
+        @description "Sets the title, the topic, and the private and archived marks."
+        @tier "presentation"
+      RASM_VISIBLE -> external {
+        owner : string!
+        shown : [string]!
+        hidden : [string]!
+      }
+        @description "Shows the private and archived marks only when they apply."
+        @tier "presentation"
+    }
+
+    config {
+      owner : string = "conversationHeader"
+        @label "Owner"
+        @description "The owner id RASM_VISIBLE carries."
+        @tier "presentation"
+      titleId : string = "conversationTitle"
+        @label "Title id"
+        @description "The id of the std-rasm-text that titles the conversation."
+        @tier "presentation"
+      subtitleId : string = "conversationTopic"
+        @label "Topic id"
+        @description "The id of the std-rasm-text that shows the topic."
+        @tier "presentation"
+      privateId : string = "conversationPrivate"
+        @label "Private mark id"
+        @description "The id of the std-rasm-text shown when the conversation is private."
+        @tier "presentation"
+      archivedId : string = "conversationArchived"
+        @label "Archived mark id"
+        @description "The id of the std-rasm-text shown when the conversation is archived."
+        @tier "presentation"
+      privateKey : MessageKey = "private"
+        @label "Private label"
+        @description "The catalog key of the private mark."
+        @tier "presentation"
+      archivedKey : MessageKey = "archived"
+        @label "Archived label"
+        @description "The catalog key of the archived mark."
+        @tier "presentation"
+    }
+  }
+
+  page "/chat-workspace" as ChatWorkspacePage -> WorkspaceShell, ChannelRail, ChannelBrowser, PeopleRail, ConversationHeader, MessageFeed, MessageComposer, ThreadPanel, MembersPanel, PeoplePicker, TagSource, MemberCounter, SearchPanel, ChannelBrowserData, ThreadPanelData, MembersPanelData, SearchPanelData, PeoplePickerData, ChannelRailData, ChannelRailCache, PeopleRailData, PeopleRailCache, ConversationHeaderData, ConversationHeaderCache, MessageFeedData, MessageFeedCache, ChannelBrowserRasm, ThreadPanelRasm, MembersPanelRasm, SearchPanelRasm, PeoplePickerRasm, ChannelRailRasm, MessageFeedRasm, MessageComposerRasm, ConversationHeaderRasm
 }

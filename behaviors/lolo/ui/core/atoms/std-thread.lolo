@@ -20,6 +20,7 @@ type RasmBackdrop = { blur : number!, tint : string, saturate : number }
 type RasmLook = { fill : string, stroke : string, strokeWidth : number, corners : RasmCorners, shadow : RasmShadow, material : RasmMaterial, textColor : string, font : string, spring : RasmSpring, decor : string, backdrop : RasmBackdrop, on : string, backing : "none" | "halo" | "plate" }
 type RasmTextRun = { from : number!, to : number!, color : string?, weight : number?, italic : boolean?, family : string?, hit : string?, href : string? }
 type RasmMeasureItem = { id : string!, width : number!, height : number!, lines : number! }
+type RasmFormField = { name : string!, control : string!, kind : "text" | "number" | "choice" | "toggle" | "range"!, required : boolean, errorId : string, minLength : number }
 orbital ThreadPostOrbital {
   uses RoleGate from "std/behaviors/std-role-gate"
 
@@ -454,6 +455,7 @@ orbital ThreadPostOrbital {
       ThreadPostBrowse.PAGE_PRESSED -> REFETCH_PAGE
       ThreadPostRasm.SELECT_PRESSED -> SELECT
       ThreadPostRasm.REPLY_PRESSED -> REPLY
+      ThreadPostRasm.EDIT_REPLY_PRESSED -> EDIT_REPLY
       ThreadPostRasm.SUBMIT_REPLY_PRESSED -> SUBMIT_REPLY
       ThreadPostRasm.CANCEL_REPLY_PRESSED -> CANCEL_REPLY
       ThreadPostRasm.PAGE_PRESSED -> REFETCH_PAGE
@@ -838,12 +840,15 @@ orbital ThreadPostOrbital {
   }
 
   trait ThreadPostRasm -> ThreadPostRasmView [client] {
-    @description "The Rasm view of std-thread: paints the scene ThreadPostModel announces in the rect RASM_PLACE gives it. A list paints each top-level post as a card (author, content, vote count, a Reply button) with its replies indented as smaller cards below it, then a previous and next pager when there is more than one page; pressing a card hands SELECT_PRESSED, Reply hands REPLY_PRESSED, the pager hands PAGE_PRESSED. Loading paints a caption, a failure paints its text, and the composer paints the heading, the draft read-only and Submit and Cancel (SUBMIT_REPLY_PRESSED, CANCEL_REPLY_PRESSED). RASM_EXTENT reports the laid-out height; rtl mirrors the cards, the indent and the buttons. Looks (prefix `lookSet`, default thread): thread/post/<idle|hovered>, thread/author/idle, thread/caption/idle and thread/button/<idle|hovered|pressed|disabled>, each falling back to stack/card/idle or text/body/idle."
+    @description "The Rasm view of std-thread: paints the scene ThreadPostModel announces in the rect RASM_PLACE gives it. A list paints each top-level post as a card (author, content, vote count, a Reply button) with its replies indented as smaller cards below it, then a previous and next pager when there is more than one page; pressing a card hands SELECT_PRESSED, Reply hands REPLY_PRESSED, the pager hands PAGE_PRESSED. Loading paints a caption, a failure paints its text, and the composer paints the heading and Submit and Cancel around the std-rasm-form `replyFormId`, whose reply field it opens with the draft: an edit hands EDIT_REPLY_PRESSED, Submit asks the form to check the reply is not empty and a valid submit hands EDIT_REPLY_PRESSED with the reply then SUBMIT_REPLY_PRESSED, Cancel hands CANCEL_REPLY_PRESSED. RASM_EXTENT reports the laid-out height; rtl mirrors the cards, the indent and the buttons. Looks (prefix `lookSet`, default thread): thread/post/<idle|hovered>, thread/author/idle, thread/caption/idle and thread/button/<idle|hovered|pressed|disabled>, each falling back to stack/card/idle or text/body/idle."
     initial: ready
 
     state ready {
       INIT -> ready
       THREAD_SCENE -> ready
+        (if (= ?phase "composer")
+          (emit RASM_FORM_SET { id: @config.replyFormId, fields: [{ name: "content", control: @config.replyFieldId, kind: "text", required: true, errorId: @config.replyErrorId }], texts: { content: ?draft } })
+          (when (= @entity.phase "composer") (emit RASM_FORM_SET { id: @config.replyFormId, fields: [] })))
         (set @entity.phase ?phase)
         (set @entity.data ?data)
         (set @entity.totalCount ?totalCount)
@@ -901,6 +906,11 @@ orbital ThreadPostOrbital {
       RASM_ACTIVATE -> ready when (str/startsWith ?id (str/concat @config.id ":"))
         (emit THREAD_ACT { id: ?id })
       RASM_ACTIVATE -> ready when (not (str/startsWith ?id (str/concat @config.id ":")))
+      RASM_TEXT_CHANGED -> ready when (and (= @entity.phase "composer") (= ?id @config.replyFieldId))
+        (emit EDIT_REPLY_PRESSED { value: ?value })
+      RASM_FORM_SUBMITTED -> ready when (and (= @entity.phase "composer") (= ?id @config.replyFormId))
+        (emit EDIT_REPLY_PRESSED { value: (default (object/get ?texts "content") "") })
+        (emit SUBMIT_REPLY_PRESSED {})
       THREAD_ACT -> ready
         (let (
             (hit ?id)
@@ -913,7 +923,7 @@ orbital ThreadPostOrbital {
             (if (and (= @entity.phase "list") (!= @sel null)) (emit SELECT_PRESSED { id: @sel.id, row: { id: @sel.id, parentId: @sel.parentId, threadRootId: (default @sel.threadRootId ""), authorId: (default @sel.authorId ""), authorName: (default @sel.authorName ""), content: (default @sel.content ""), createdAt: (default @sel.createdAt ""), voteCount: (default @sel.voteCount 0), replyCount: (default @sel.replyCount 0) } }) null)
             (if (and (= @entity.phase "list") (and (= @hit (str/concat @config.id ":prev")) (> @entity.page 1))) (emit PAGE_PRESSED { page: (- @entity.page 1) }) null)
             (if (and (= @entity.phase "list") (and (= @hit (str/concat @config.id ":next")) (< @entity.page @entity.totalPages))) (emit PAGE_PRESSED { page: (+ @entity.page 1) }) null)
-            (if (and (= @entity.phase "composer") (= @hit (str/concat @config.id ":submit"))) (emit SUBMIT_REPLY_PRESSED {}) null)
+            (if (and (= @entity.phase "composer") (= @hit (str/concat @config.id ":submit"))) (emit RASM_FORM_SUBMIT { id: @config.replyFormId }) null)
             (if (and (= @entity.phase "composer") (= @hit (str/concat @config.id ":cancel"))) (emit CANCEL_REPLY_PRESSED {}) null)))
       THREAD_PAINT -> ready
         (let (
@@ -947,9 +957,8 @@ orbital ThreadPostOrbital {
                     (emit RASM_EXTENT { n: ?n, id: @config.id, w: @r.w, h: @eh })))
                 (if (= @entity.phase "composer")
                   (let (
-                      (dh (default (object/get @entity.heights (str/concat @pid ":draft") null) @config.lineH))
                       (yDraft (+ @r.y (+ @config.lineH @config.gap)))
-                      (yBtn (+ @yDraft (+ @dh @config.gap)))
+                      (yBtn (+ @yDraft (+ @config.fieldH @config.gap)))
                       (sx (if @rtl (- (+ @r.x @r.w) @config.btnW) @r.x))
                       (cx (if @rtl (- (+ @r.x @r.w) (+ @config.btnW (+ @config.gap @config.btnW))) (+ @r.x (+ @config.btnW @config.gap))))
                       (sid (str/concat @pid ":submit"))
@@ -959,7 +968,6 @@ orbital ThreadPostOrbital {
                     )
                     (let ((tx : [RasmText] [
                           { id: (str/concat @pid ":heading"), key: @config.writeKey, text: null, x: @ex, y: @r.y, z: @config.z, align: @al, baseline: "top", width: @r.w, wrap: false, measure: false, color: @head.textColor, font: @head.font, spring: @head.spring, role: "heading", level: 4 },
-                          { id: (str/concat @pid ":draft"), key: (if (= @entity.draft "") @config.draftKey null), text: (if (= @entity.draft "") null @entity.draft), x: @ex, y: @yDraft, z: @config.z, align: @al, baseline: "top", width: @r.w, wrap: true, measure: true, color: @base.textColor, font: @base.font, spring: @base.spring, role: "text" },
                           { id: (str/concat @sid ":label"), key: @config.submitKey, text: null, x: (+ @sx (/ @config.btnW 2)), y: (+ @yBtn (/ @config.btnH 2)), z: @config.z, align: "center", baseline: "middle", wrap: false, measure: false, color: @sL.textColor, font: @sL.font, spring: @sL.spring, role: "text" },
                           { id: (str/concat @kid ":label"), key: @config.cancelKey, text: null, x: (+ @cx (/ @config.btnW 2)), y: (+ @yBtn (/ @config.btnH 2)), z: @config.z, align: "center", baseline: "middle", wrap: false, measure: false, color: @kL.textColor, font: @kL.font, spring: @kL.spring, role: "text" }
                     ])) (do
@@ -1060,9 +1068,30 @@ orbital ThreadPostOrbital {
         @description "Enter and leave set the hovered control, down arms a control, and an up on the armed control presses it."
       RASM_ACTIVATE { id : string! }
         @description "A keyboard or assistive-technology activate on a control presses it."
+      RASM_TEXT_CHANGED { id : string!  value : string! }
+        @description "The reply field `replyFieldId` changed in the composer; the edit goes to the model as EDIT_REPLY_PRESSED."
+      RASM_FORM_SUBMITTED { id : string!  texts : Map string string!  numbers : Map string number!  flags : Map string boolean! }
+        @description "The reply form `replyFormId` was submitted with a non-empty reply."
     }
 
     emits {
+      RASM_FORM_SET -> external {
+        id : string!
+        fields : [RasmFormField]
+        texts : Map string string
+      }
+        @description "The composer opened: the reply form `replyFormId` gets its required content field with the draft; leaving the composer clears its fields."
+        @tier "presentation"
+      RASM_FORM_SUBMIT -> external {
+        id : string!
+      }
+        @description "Submit was pressed on the composer; the reply form checks the reply is not empty and submits."
+        @tier "presentation"
+      EDIT_REPLY_PRESSED -> external {
+        value : string!
+      }
+        @description "The person edited the reply; ThreadPostModel answers EDIT_REPLY."
+        @tier "presentation"
       THREAD_PAINT -> internal {
         n : number!
       }
@@ -1139,9 +1168,21 @@ orbital ThreadPostOrbital {
         @label "Composer heading key"
         @description "The catalog key of the composer heading."
         @tier "presentation"
-      draftKey : MessageKey = "yourReply"
-        @label "Draft placeholder key"
-        @description "The catalog key painted while the draft is empty."
+      replyFormId : string = "thread-reply-form"
+        @label "Reply form id"
+        @description "The std-rasm-form that holds the composer's reply."
+        @tier "presentation"
+      replyFieldId : string = "thread-reply-field"
+        @label "Reply field id"
+        @description "The std-rasm-textfield (multiline) of the reply, placed between the composer heading and its buttons."
+        @tier "presentation"
+      replyErrorId : string = "thread-reply-error"
+        @label "Reply error id"
+        @description "The std-rasm-text that shows the reply field's error."
+        @tier "presentation"
+      fieldH : number = 72
+        @label "Reply field height"
+        @description "The px the composer keeps between its heading and its buttons for the reply field."
         @tier "presentation"
       submitKey : MessageKey = "submit"
         @label "Submit key"

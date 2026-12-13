@@ -22,15 +22,51 @@
    ]
   },
   {
-   "id": "control: a request with no row announces no scene",
+   "id": "a request with only an id opens the scene with no name yet",
+   "config": { "title": "Delete?", "alertMessage": "This cannot be undone." },
    "entity": { "id": "c" },
    "steps": [
     {
      "from": "idle",
      "event": "REQUEST",
      "payload": { "id": "c-1" },
-     "expect": { "state": "idle", "neverEmits": ["CONFIRM_SCENE"] }
+     "expect": {
+      "fired": true,
+      "state": "confirming",
+      "emits": [{ "event": "CONFIRM_SCENE", "payload": { "scene": { "open": true, "title": "Delete?", "message": "This cannot be undone.", "name": "", "pendingId": "c-1" } } }]
+     }
     }
+   ]
+  },
+  {
+   "id": "an id-only request takes the name of the read row with that id and repaints",
+   "config": { "title": "Delete?", "alertMessage": "This cannot be undone." },
+   "entity": { "id": "c", "pendingId": "c-1", "name": "" },
+   "steps": [
+    {
+     "from": "confirming",
+     "event": "ConfirmActionLoaded",
+     "payload": { "data": [{ "id": "c-0", "name": "Other" }, { "id": "c-1", "name": "Zeleni Vrt" }] },
+     "expect": {
+      "fired": true,
+      "state": "confirming",
+      "emits": [{ "event": "CONFIRM_SCENE", "payload": { "scene": { "open": true, "title": "Delete?", "message": "This cannot be undone.", "name": "Zeleni Vrt", "pendingId": "c-1" } } }]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: a read with no row of the pending id leaves the scene as it is",
+   "entity": { "id": "c", "pendingId": "c-1", "name": "" },
+   "steps": [
+    { "from": "confirming", "event": "ConfirmActionLoaded", "payload": { "data": [{ "id": "c-0", "name": "Other" }] }, "expect": { "state": "confirming", "neverEmits": ["CONFIRM_SCENE"] } }
+   ]
+  },
+  {
+   "id": "control: a request that carried its row keeps that name when the read arrives",
+   "entity": { "id": "c", "pendingId": "c-1", "name": "Zeleni Vrt" },
+   "steps": [
+    { "from": "confirming", "event": "ConfirmActionLoaded", "payload": { "data": [{ "id": "c-1", "name": "Renamed" }] }, "expect": { "state": "confirming", "neverEmits": ["CONFIRM_SCENE"] } }
    ]
   },
   {

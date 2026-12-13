@@ -1,913 +1,1599 @@
 {
-  "atom": "agent/atoms/std-agent-session.lolo",
-  "trait": "AgentSessionRasm",
-  "note": "The Rasm view paints the thread, its tool steps and the confirm card on std-rasm-chat, the conversation and memory lists on std-rasm-list, and hands the presses back.",
-  "cases": [
+ "atom": "agent/atoms/std-agent-session.lolo",
+ "trait": "AgentSessionRasm",
+ "note": "The Rasm view paints the thread, its tool steps and the confirm card on std-rasm-chat, the conversation and memory lists on std-rasm-list, and hands the presses back.",
+ "cases": [
+  {
+   "id": "messages, errors and tool steps become chat records, a step under its tool label",
+   "config": {
+    "toolLabels": [
+     {
+      "tool": "Shop.OPEN_PAGE",
+      "label": "Opening a page"
+     }
+    ]
+   },
+   "steps": [
     {
-      "id": "messages, errors and tool steps become chat records, a step under its tool label",
-      "config": {
-        "toolLabels": [
+     "trait": "AgentSessionRasm",
+     "event": "AGENT_SESSION_SCENE",
+     "from": "ready",
+     "entity": {
+      "id": "r"
+     },
+     "payload": {
+      "scene": {
+       "view": "chat",
+       "entries": [
+        {
+         "type": "message",
+         "role": "user",
+         "content": "hi",
+         "timestamp": "2026-12-12T10:00:00.000Z"
+        },
+        {
+         "type": "tool_call",
+         "tool": "Shop.OPEN_PAGE",
+         "argsText": "{\"p\":1}",
+         "timestamp": "2026-12-12T10:00:00.000Z"
+        },
+        {
+         "type": "tool_result",
+         "tool": "Shop.OPEN_PAGE",
+         "success": true,
+         "resultText": "done",
+         "timestamp": "2026-12-12T10:00:00.000Z"
+        },
+        {
+         "type": "message",
+         "role": "assistant",
+         "content": "hello",
+         "timestamp": "2026-12-12T10:00:00.000Z"
+        },
+        {
+         "type": "error",
+         "message": "boom",
+         "timestamp": "2026-12-12T10:00:00.000Z"
+        }
+       ],
+       "working": false,
+       "confirmAsk": null,
+       "draft": "",
+       "draftNo": 0,
+       "focus": null,
+       "chatTitle": "Maja",
+       "chatSubtitle": "",
+       "chatAvatar": "",
+       "chatRows": [],
+       "memoryRows": []
+      }
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "RASM_CHAT_MESSAGES",
+        "payload": {
+         "id": "agent",
+         "messages": [
           {
-            "tool": "Shop.OPEN_PAGE",
-            "label": "Opening a page"
-          }
-        ]
-      },
-      "steps": [
-        {
-          "trait": "AgentSessionRasm",
-          "event": "AGENT_SESSION_SCENE",
-          "from": "ready",
-          "entity": {
-            "id": "r"
+           "id": "m0",
+           "side": "user",
+           "text": "hi"
           },
-          "payload": {
-            "scene": {
-              "view": "chat",
-              "entries": [
-                {
-                  "type": "message",
-                  "role": "user",
-                  "content": "hi",
-                  "timestamp": "2026-12-12T10:00:00.000Z"
-                },
-                {
-                  "type": "tool_call",
-                  "tool": "Shop.OPEN_PAGE",
-                  "argsText": "{\"p\":1}",
-                  "timestamp": "2026-12-12T10:00:00.000Z"
-                },
-                {
-                  "type": "tool_result",
-                  "tool": "Shop.OPEN_PAGE",
-                  "success": true,
-                  "resultText": "done",
-                  "timestamp": "2026-12-12T10:00:00.000Z"
-                },
-                {
-                  "type": "message",
-                  "role": "assistant",
-                  "content": "hello",
-                  "timestamp": "2026-12-12T10:00:00.000Z"
-                },
-                {
-                  "type": "error",
-                  "message": "boom",
-                  "timestamp": "2026-12-12T10:00:00.000Z"
-                }
-              ],
-              "working": false,
-              "confirmAsk": null,
-              "draft": "",
-              "draftNo": 0,
-              "focus": null,
-              "chatTitle": "Maja",
-              "chatSubtitle": "",
-              "chatAvatar": "",
-              "chatRows": [],
-              "memoryRows": []
-            }
+          {
+           "id": "m1",
+           "side": "agent",
+           "text": "Opening a page: {\"p\":1}"
           },
-          "expect": {
-            "fired": true,
-            "emits": [
-              {
-                "event": "RASM_CHAT_MESSAGES",
-                "payload": {
-                  "id": "agent",
-                  "messages": [
-                    {
-                      "id": "m0",
-                      "side": "user",
-                      "text": "hi"
-                    },
-                    {
-                      "id": "m1",
-                      "side": "agent",
-                      "text": "Opening a page: {\"p\":1}"
-                    },
-                    {
-                      "id": "m2",
-                      "side": "agent",
-                      "text": "Opening a page - done"
-                    },
-                    {
-                      "id": "m3",
-                      "side": "agent",
-                      "text": "hello"
-                    },
-                    {
-                      "id": "m4",
-                      "side": "agent",
-                      "text": "boom"
-                    }
-                  ]
-                }
-              },
-              {
-                "event": "RASM_CHAT_TITLE",
-                "payload": {
-                  "id": "agent",
-                  "title": "Maja"
-                }
-              },
-              {
-                "event": "RASM_LIST_ROWS",
-                "payload": {
-                  "id": "chats",
-                  "rows": []
-                }
-              },
-              {
-                "event": "RASM_LIST_ROWS",
-                "payload": {
-                  "id": "memory",
-                  "rows": []
-                }
-              }
-            ],
-            "neverEmits": [
-              "RASM_TEXTFIELD_SET"
-            ]
+          {
+           "id": "m2",
+           "side": "agent",
+           "text": "Opening a page - done"
+          },
+          {
+           "id": "m3",
+           "side": "agent",
+           "text": "hello"
+          },
+          {
+           "id": "m4",
+           "side": "agent",
+           "text": "boom"
           }
+         ]
         }
-      ]
-    },
-    {
-      "id": "control: a tool without a declared label shows its address",
-      "config": {},
-      "steps": [
-        {
-          "trait": "AgentSessionRasm",
-          "event": "AGENT_SESSION_SCENE",
-          "from": "ready",
-          "entity": {
-            "id": "r"
-          },
-          "payload": {
-            "scene": {
-              "view": "chat",
-              "entries": [
-                {
-                  "type": "tool_call",
-                  "tool": "Shop.OPEN_PAGE",
-                  "argsText": "{\"p\":1}",
-                  "timestamp": "2026-12-12T10:00:00.000Z"
-                }
-              ],
-              "working": false,
-              "confirmAsk": null,
-              "draft": "",
-              "draftNo": 0,
-              "focus": null,
-              "chatTitle": "",
-              "chatSubtitle": "",
-              "chatAvatar": "",
-              "chatRows": [],
-              "memoryRows": []
-            }
-          },
-          "expect": {
-            "fired": true,
-            "emits": [
-              {
-                "event": "RASM_CHAT_MESSAGES",
-                "payload": {
-                  "id": "agent",
-                  "messages": [
-                    {
-                      "id": "m0",
-                      "side": "agent",
-                      "text": "Shop.OPEN_PAGE: {\"p\":1}"
-                    }
-                  ]
-                }
-              },
-              {
-                "event": "RASM_CHAT_TITLE",
-                "payload": {
-                  "id": "agent",
-                  "title": ""
-                }
-              },
-              {
-                "event": "RASM_LIST_ROWS",
-                "payload": {
-                  "id": "chats",
-                  "rows": []
-                }
-              },
-              {
-                "event": "RASM_LIST_ROWS",
-                "payload": {
-                  "id": "memory",
-                  "rows": []
-                }
-              }
-            ]
-          }
+       },
+       {
+        "event": "RASM_CHAT_TITLE",
+        "payload": {
+         "id": "agent",
+         "title": "Maja"
         }
-      ]
-    },
-    {
-      "id": "a pending confirmation is the last line of the thread",
-      "config": {},
-      "steps": [
-        {
-          "trait": "AgentSessionRasm",
-          "event": "AGENT_SESSION_SCENE",
-          "from": "ready",
-          "entity": {
-            "id": "r"
-          },
-          "payload": {
-            "scene": {
-              "view": "chat",
-              "entries": [
-                {
-                  "type": "message",
-                  "role": "user",
-                  "content": "hi",
-                  "timestamp": "2026-12-12T10:00:00.000Z"
-                }
-              ],
-              "working": false,
-              "confirmAsk": {
-                "callId": "c1",
-                "tool": "Shop.DELETE",
-                "says": "Delete the order?",
-                "arguments": "{\"id\":7}"
-              },
-              "draft": "",
-              "draftNo": 0,
-              "focus": null,
-              "chatTitle": "",
-              "chatSubtitle": "",
-              "chatAvatar": "",
-              "chatRows": [],
-              "memoryRows": []
-            }
-          },
-          "expect": {
-            "fired": true,
-            "emits": [
-              {
-                "event": "RASM_CHAT_MESSAGES",
-                "payload": {
-                  "id": "agent",
-                  "messages": [
-                    {
-                      "id": "m0",
-                      "side": "user",
-                      "text": "hi"
-                    },
-                    {
-                      "id": "confirm",
-                      "side": "agent",
-                      "text": "Delete the order?\n{\"id\":7}"
-                    }
-                  ]
-                }
-              },
-              {
-                "event": "RASM_CHAT_TITLE",
-                "payload": {
-                  "id": "agent",
-                  "title": ""
-                }
-              },
-              {
-                "event": "RASM_LIST_ROWS",
-                "payload": {
-                  "id": "chats",
-                  "rows": []
-                }
-              },
-              {
-                "event": "RASM_LIST_ROWS",
-                "payload": {
-                  "id": "memory",
-                  "rows": []
-                }
-              }
-            ]
-          }
+       },
+       {
+        "event": "RASM_LIST_ROWS",
+        "payload": {
+         "id": "chats",
+         "rows": []
         }
-      ]
-    },
-    {
-      "id": "control: with no confirmation the thread has no card line",
-      "config": {},
-      "steps": [
-        {
-          "trait": "AgentSessionRasm",
-          "event": "AGENT_SESSION_SCENE",
-          "from": "ready",
-          "entity": {
-            "id": "r"
-          },
-          "payload": {
-            "scene": {
-              "view": "chat",
-              "entries": [
-                {
-                  "type": "message",
-                  "role": "user",
-                  "content": "hi",
-                  "timestamp": "2026-12-12T10:00:00.000Z"
-                }
-              ],
-              "working": false,
-              "confirmAsk": null,
-              "draft": "",
-              "draftNo": 0,
-              "focus": null,
-              "chatTitle": "",
-              "chatSubtitle": "",
-              "chatAvatar": "",
-              "chatRows": [],
-              "memoryRows": []
-            }
-          },
-          "expect": {
-            "fired": true,
-            "emits": [
-              {
-                "event": "RASM_CHAT_MESSAGES",
-                "payload": {
-                  "id": "agent",
-                  "messages": [
-                    {
-                      "id": "m0",
-                      "side": "user",
-                      "text": "hi"
-                    }
-                  ]
-                }
-              },
-              {
-                "event": "RASM_CHAT_TITLE",
-                "payload": {
-                  "id": "agent",
-                  "title": ""
-                }
-              },
-              {
-                "event": "RASM_LIST_ROWS",
-                "payload": {
-                  "id": "chats",
-                  "rows": []
-                }
-              },
-              {
-                "event": "RASM_LIST_ROWS",
-                "payload": {
-                  "id": "memory",
-                  "rows": []
-                }
-              }
-            ]
-          }
+       },
+       {
+        "event": "RASM_LIST_ROWS",
+        "payload": {
+         "id": "memory",
+         "rows": []
         }
+       }
+      ],
+      "neverEmits": [
+       "RASM_TEXTFIELD_SET"
       ]
-    },
-    {
-      "id": "the past conversations and the remembered notes go to their lists",
-      "config": {},
-      "steps": [
-        {
-          "trait": "AgentSessionRasm",
-          "event": "AGENT_SESSION_SCENE",
-          "from": "ready",
-          "entity": {
-            "id": "r"
-          },
-          "payload": {
-            "scene": {
-              "view": "chats",
-              "entries": [],
-              "working": false,
-              "confirmAsk": null,
-              "draft": "",
-              "draftNo": 0,
-              "focus": null,
-              "chatTitle": "",
-              "chatSubtitle": "",
-              "chatAvatar": "",
-              "chatRows": [
-                {
-                  "id": "c1",
-                  "title": "Plan"
-                },
-                {
-                  "id": "c2"
-                }
-              ],
-              "memoryRows": [
-                {
-                  "id": "m1",
-                  "content": "likes tea"
-                }
-              ]
-            }
-          },
-          "expect": {
-            "fired": true,
-            "emits": [
-              {
-                "event": "RASM_CHAT_MESSAGES",
-                "payload": {
-                  "id": "agent",
-                  "messages": []
-                }
-              },
-              {
-                "event": "RASM_CHAT_TITLE",
-                "payload": {
-                  "id": "agent",
-                  "title": ""
-                }
-              },
-              {
-                "event": "RASM_LIST_ROWS",
-                "payload": {
-                  "id": "chats",
-                  "rows": [
-                    {
-                      "id": "c1",
-                      "title": "Plan",
-                      "titleKey": "",
-                      "subtitle": ""
-                    },
-                    {
-                      "id": "c2",
-                      "title": "",
-                      "titleKey": "untitled",
-                      "subtitle": ""
-                    }
-                  ]
-                }
-              },
-              {
-                "event": "RASM_LIST_ROWS",
-                "payload": {
-                  "id": "memory",
-                  "rows": [
-                    {
-                      "id": "m1",
-                      "title": "likes tea",
-                      "subtitle": ""
-                    }
-                  ]
-                }
-              }
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "a conversation row is handed to the model with its row",
-      "config": {},
-      "steps": [
-        {
-          "trait": "AgentSessionRasm",
-          "event": "AGENT_SESSION_SCENE",
-          "from": "ready",
-          "entity": {
-            "id": "r"
-          },
-          "payload": {
-            "scene": {
-              "view": "chats",
-              "entries": [],
-              "working": false,
-              "confirmAsk": null,
-              "draft": "",
-              "draftNo": 0,
-              "focus": null,
-              "chatTitle": "",
-              "chatSubtitle": "",
-              "chatAvatar": "",
-              "chatRows": [
-                {
-                  "id": "c1",
-                  "title": "Plan"
-                },
-                {
-                  "id": "c2",
-                  "title": "Other"
-                }
-              ],
-              "memoryRows": []
-            }
-          },
-          "expect": {
-            "fired": true
-          }
-        },
-        {
-          "trait": "AgentSessionRasm",
-          "event": "CHAT_ROW_ACTION",
-          "from": "ready",
-          "payload": {
-            "index": 1,
-            "id": "c2"
-          },
-          "expect": {
-            "fired": true,
-            "emits": [
-              {
-                "event": "SESSION_CHAT_OPEN_PRESSED",
-                "payload": {
-                  "id": "c2",
-                  "row": {
-                    "id": "c2",
-                    "title": "Other"
-                  }
-                }
-              }
-            ],
-            "neverEmits": [
-              "SESSION_MEMORY_PRESSED"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "control: a memory row is handed over as the memory press, not a conversation",
-      "config": {},
-      "steps": [
-        {
-          "trait": "AgentSessionRasm",
-          "event": "AGENT_SESSION_SCENE",
-          "from": "ready",
-          "entity": {
-            "id": "r"
-          },
-          "payload": {
-            "scene": {
-              "view": "memory",
-              "entries": [],
-              "working": false,
-              "confirmAsk": null,
-              "draft": "",
-              "draftNo": 0,
-              "focus": null,
-              "chatTitle": "",
-              "chatSubtitle": "",
-              "chatAvatar": "",
-              "chatRows": [],
-              "memoryRows": [
-                {
-                  "id": "m1",
-                  "content": "likes tea"
-                }
-              ]
-            }
-          },
-          "expect": {
-            "fired": true
-          }
-        },
-        {
-          "trait": "AgentSessionRasm",
-          "event": "MEMORY_ROW_ACTION",
-          "from": "ready",
-          "payload": {
-            "index": 0,
-            "id": "m1"
-          },
-          "expect": {
-            "fired": true,
-            "emits": [
-              {
-                "event": "SESSION_MEMORY_PRESSED",
-                "payload": {
-                  "id": "m1",
-                  "row": {
-                    "id": "m1",
-                    "content": "likes tea"
-                  }
-                }
-              }
-            ],
-            "neverEmits": [
-              "SESSION_CHAT_OPEN_PRESSED"
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "a new draft fills the composer",
-      "config": {},
-      "steps": [
-        {
-          "trait": "AgentSessionRasm",
-          "event": "AGENT_SESSION_SCENE",
-          "from": "ready",
-          "entity": {
-            "id": "r"
-          },
-          "payload": {
-            "scene": {
-              "view": "chat",
-              "entries": [],
-              "working": false,
-              "confirmAsk": null,
-              "draft": "Preveri",
-              "draftNo": 1,
-              "focus": null,
-              "chatTitle": "",
-              "chatSubtitle": "",
-              "chatAvatar": "",
-              "chatRows": [],
-              "memoryRows": []
-            }
-          },
-          "expect": {
-            "fired": true,
-            "emits": [
-              {
-                "event": "RASM_CHAT_MESSAGES",
-                "payload": {
-                  "id": "agent",
-                  "messages": []
-                }
-              },
-              {
-                "event": "RASM_CHAT_TITLE",
-                "payload": {
-                  "id": "agent",
-                  "title": ""
-                }
-              },
-              {
-                "event": "RASM_LIST_ROWS",
-                "payload": {
-                  "id": "chats",
-                  "rows": []
-                }
-              },
-              {
-                "event": "RASM_LIST_ROWS",
-                "payload": {
-                  "id": "memory",
-                  "rows": []
-                }
-              },
-              {
-                "event": "RASM_TEXTFIELD_SET",
-                "payload": {
-                  "id": "composer",
-                  "text": "Preveri"
-                }
-              }
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "control: the same draft count repaints without refilling the composer",
-      "config": {},
-      "steps": [
-        {
-          "trait": "AgentSessionRasm",
-          "event": "AGENT_SESSION_SCENE",
-          "from": "ready",
-          "entity": {
-            "id": "r",
-            "draftSeen": 1
-          },
-          "payload": {
-            "scene": {
-              "view": "chat",
-              "entries": [],
-              "working": false,
-              "confirmAsk": null,
-              "draft": "Preveri",
-              "draftNo": 1,
-              "focus": null,
-              "chatTitle": "",
-              "chatSubtitle": "",
-              "chatAvatar": "",
-              "chatRows": [],
-              "memoryRows": []
-            }
-          },
-          "expect": {
-            "fired": true,
-            "neverEmits": [
-              "RASM_TEXTFIELD_SET"
-            ],
-            "emits": [
-              {
-                "event": "RASM_CHAT_MESSAGES",
-                "payload": {
-                  "id": "agent",
-                  "messages": []
-                }
-              },
-              {
-                "event": "RASM_CHAT_TITLE",
-                "payload": {
-                  "id": "agent",
-                  "title": ""
-                }
-              },
-              {
-                "event": "RASM_LIST_ROWS",
-                "payload": {
-                  "id": "chats",
-                  "rows": []
-                }
-              },
-              {
-                "event": "RASM_LIST_ROWS",
-                "payload": {
-                  "id": "memory",
-                  "rows": []
-                }
-              }
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "the composer submit is handed over as SESSION_ASK_PRESSED and clears the composer",
-      "config": {},
-      "steps": [
-        {
-          "trait": "AgentSessionRasm",
-          "event": "COMPOSER_SUBMITTED",
-          "from": "ready",
-          "entity": {
-            "id": "r"
-          },
-          "payload": {
-            "value": "hello"
-          },
-          "expect": {
-            "fired": true,
-            "emits": [
-              {
-                "event": "SESSION_ASK_PRESSED",
-                "payload": {
-                  "message": "hello"
-                }
-              },
-              {
-                "event": "RASM_TEXTFIELD_SET",
-                "payload": {
-                  "id": "composer",
-                  "text": ""
-                }
-              }
-            ]
-          }
-        }
-      ]
-    },
-    {
-      "id": "control: an empty composer submit sends nothing",
-      "config": {},
-      "steps": [
-        {
-          "trait": "AgentSessionRasm",
-          "event": "COMPOSER_SUBMITTED",
-          "from": "ready",
-          "entity": {
-            "id": "r"
-          },
-          "payload": {
-            "value": ""
-          },
-          "expect": {
-            "fired": false
-          }
-        }
-      ]
-    },
-    {
-      "id": "new conversation, past conversations, memory, back, confirm and cancel are handed over, each as its own press",
-      "config": {},
-      "steps": [
-        {
-          "trait": "AgentSessionRasm",
-          "event": "NEW_CHAT_TAPPED",
-          "from": "ready",
-          "entity": {
-            "id": "r"
-          },
-          "payload": {},
-          "expect": {
-            "fired": true,
-            "emits": [
-              {
-                "event": "SESSION_NEW_CHAT_PRESSED",
-                "payload": {}
-              }
-            ],
-            "neverEmits": [
-              "SESSION_ASK_PRESSED"
-            ]
-          }
-        },
-        {
-          "trait": "AgentSessionRasm",
-          "event": "OPEN_CHATS_TAPPED",
-          "from": "ready",
-          "payload": {},
-          "expect": {
-            "fired": true,
-            "emits": [
-              {
-                "event": "SESSION_OPEN_CHATS_PRESSED",
-                "payload": {}
-              }
-            ],
-            "neverEmits": [
-              "SESSION_ASK_PRESSED"
-            ]
-          }
-        },
-        {
-          "trait": "AgentSessionRasm",
-          "event": "OPEN_MEMORY_TAPPED",
-          "from": "ready",
-          "payload": {},
-          "expect": {
-            "fired": true,
-            "emits": [
-              {
-                "event": "SESSION_OPEN_MEMORY_PRESSED",
-                "payload": {}
-              }
-            ],
-            "neverEmits": [
-              "SESSION_ASK_PRESSED"
-            ]
-          }
-        },
-        {
-          "trait": "AgentSessionRasm",
-          "event": "BACK_TAPPED",
-          "from": "ready",
-          "payload": {},
-          "expect": {
-            "fired": true,
-            "emits": [
-              {
-                "event": "SESSION_BACK_PRESSED",
-                "payload": {}
-              }
-            ],
-            "neverEmits": [
-              "SESSION_ASK_PRESSED"
-            ]
-          }
-        },
-        {
-          "trait": "AgentSessionRasm",
-          "event": "CONFIRM_YES_TAPPED",
-          "from": "ready",
-          "payload": {},
-          "expect": {
-            "fired": true,
-            "emits": [
-              {
-                "event": "SESSION_CONFIRM_YES_PRESSED",
-                "payload": {}
-              }
-            ],
-            "neverEmits": [
-              "SESSION_ASK_PRESSED"
-            ]
-          }
-        },
-        {
-          "trait": "AgentSessionRasm",
-          "event": "CONFIRM_NO_TAPPED",
-          "from": "ready",
-          "payload": {},
-          "expect": {
-            "fired": true,
-            "emits": [
-              {
-                "event": "SESSION_CONFIRM_NO_PRESSED",
-                "payload": {}
-              }
-            ],
-            "neverEmits": [
-              "SESSION_ASK_PRESSED"
-            ]
-          }
-        }
-      ]
+     }
     }
-  ]
+   ]
+  },
+  {
+   "id": "control: a tool without a declared label shows its address",
+   "config": {},
+   "steps": [
+    {
+     "trait": "AgentSessionRasm",
+     "event": "AGENT_SESSION_SCENE",
+     "from": "ready",
+     "entity": {
+      "id": "r"
+     },
+     "payload": {
+      "scene": {
+       "view": "chat",
+       "entries": [
+        {
+         "type": "tool_call",
+         "tool": "Shop.OPEN_PAGE",
+         "argsText": "{\"p\":1}",
+         "timestamp": "2026-12-12T10:00:00.000Z"
+        }
+       ],
+       "working": false,
+       "confirmAsk": null,
+       "draft": "",
+       "draftNo": 0,
+       "focus": null,
+       "chatTitle": "",
+       "chatSubtitle": "",
+       "chatAvatar": "",
+       "chatRows": [],
+       "memoryRows": []
+      }
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "RASM_CHAT_MESSAGES",
+        "payload": {
+         "id": "agent",
+         "messages": [
+          {
+           "id": "m0",
+           "side": "agent",
+           "text": "Shop.OPEN_PAGE: {\"p\":1}"
+          }
+         ]
+        }
+       },
+       {
+        "event": "RASM_CHAT_TITLE",
+        "payload": {
+         "id": "agent",
+         "title": ""
+        }
+       },
+       {
+        "event": "RASM_LIST_ROWS",
+        "payload": {
+         "id": "chats",
+         "rows": []
+        }
+       },
+       {
+        "event": "RASM_LIST_ROWS",
+        "payload": {
+         "id": "memory",
+         "rows": []
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a pending confirmation is the last line of the thread",
+   "config": {},
+   "steps": [
+    {
+     "trait": "AgentSessionRasm",
+     "event": "AGENT_SESSION_SCENE",
+     "from": "ready",
+     "entity": {
+      "id": "r"
+     },
+     "payload": {
+      "scene": {
+       "view": "chat",
+       "entries": [
+        {
+         "type": "message",
+         "role": "user",
+         "content": "hi",
+         "timestamp": "2026-12-12T10:00:00.000Z"
+        }
+       ],
+       "working": false,
+       "confirmAsk": {
+        "callId": "c1",
+        "tool": "Shop.DELETE",
+        "says": "Delete the order?",
+        "arguments": "{\"id\":7}"
+       },
+       "draft": "",
+       "draftNo": 0,
+       "focus": null,
+       "chatTitle": "",
+       "chatSubtitle": "",
+       "chatAvatar": "",
+       "chatRows": [],
+       "memoryRows": []
+      }
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "RASM_CHAT_MESSAGES",
+        "payload": {
+         "id": "agent",
+         "messages": [
+          {
+           "id": "m0",
+           "side": "user",
+           "text": "hi"
+          },
+          {
+           "id": "confirm",
+           "side": "agent",
+           "text": "Delete the order?\n{\"id\":7}"
+          }
+         ]
+        }
+       },
+       {
+        "event": "RASM_CHAT_TITLE",
+        "payload": {
+         "id": "agent",
+         "title": ""
+        }
+       },
+       {
+        "event": "RASM_LIST_ROWS",
+        "payload": {
+         "id": "chats",
+         "rows": []
+        }
+       },
+       {
+        "event": "RASM_LIST_ROWS",
+        "payload": {
+         "id": "memory",
+         "rows": []
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: with no confirmation the thread has no card line",
+   "config": {},
+   "steps": [
+    {
+     "trait": "AgentSessionRasm",
+     "event": "AGENT_SESSION_SCENE",
+     "from": "ready",
+     "entity": {
+      "id": "r"
+     },
+     "payload": {
+      "scene": {
+       "view": "chat",
+       "entries": [
+        {
+         "type": "message",
+         "role": "user",
+         "content": "hi",
+         "timestamp": "2026-12-12T10:00:00.000Z"
+        }
+       ],
+       "working": false,
+       "confirmAsk": null,
+       "draft": "",
+       "draftNo": 0,
+       "focus": null,
+       "chatTitle": "",
+       "chatSubtitle": "",
+       "chatAvatar": "",
+       "chatRows": [],
+       "memoryRows": []
+      }
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "RASM_CHAT_MESSAGES",
+        "payload": {
+         "id": "agent",
+         "messages": [
+          {
+           "id": "m0",
+           "side": "user",
+           "text": "hi"
+          }
+         ]
+        }
+       },
+       {
+        "event": "RASM_CHAT_TITLE",
+        "payload": {
+         "id": "agent",
+         "title": ""
+        }
+       },
+       {
+        "event": "RASM_LIST_ROWS",
+        "payload": {
+         "id": "chats",
+         "rows": []
+        }
+       },
+       {
+        "event": "RASM_LIST_ROWS",
+        "payload": {
+         "id": "memory",
+         "rows": []
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "the past conversations and the remembered notes go to their lists",
+   "config": {},
+   "steps": [
+    {
+     "trait": "AgentSessionRasm",
+     "event": "AGENT_SESSION_SCENE",
+     "from": "ready",
+     "entity": {
+      "id": "r"
+     },
+     "payload": {
+      "scene": {
+       "view": "chats",
+       "entries": [],
+       "working": false,
+       "confirmAsk": null,
+       "draft": "",
+       "draftNo": 0,
+       "focus": null,
+       "chatTitle": "",
+       "chatSubtitle": "",
+       "chatAvatar": "",
+       "chatRows": [
+        {
+         "id": "c1",
+         "title": "Plan"
+        },
+        {
+         "id": "c2"
+        }
+       ],
+       "memoryRows": [
+        {
+         "id": "m1",
+         "content": "likes tea"
+        }
+       ]
+      }
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "RASM_CHAT_MESSAGES",
+        "payload": {
+         "id": "agent",
+         "messages": []
+        }
+       },
+       {
+        "event": "RASM_CHAT_TITLE",
+        "payload": {
+         "id": "agent",
+         "title": ""
+        }
+       },
+       {
+        "event": "RASM_LIST_ROWS",
+        "payload": {
+         "id": "chats",
+         "rows": [
+          {
+           "id": "c1",
+           "title": "Plan",
+           "titleKey": "",
+           "subtitle": ""
+          },
+          {
+           "id": "c2",
+           "title": "",
+           "titleKey": "untitled",
+           "subtitle": ""
+          }
+         ]
+        }
+       },
+       {
+        "event": "RASM_LIST_ROWS",
+        "payload": {
+         "id": "memory",
+         "rows": [
+          {
+           "id": "m1",
+           "title": "likes tea",
+           "subtitle": ""
+          }
+         ]
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a conversation row is handed to the model with its row",
+   "config": {},
+   "steps": [
+    {
+     "trait": "AgentSessionRasm",
+     "event": "AGENT_SESSION_SCENE",
+     "from": "ready",
+     "entity": {
+      "id": "r"
+     },
+     "payload": {
+      "scene": {
+       "view": "chats",
+       "entries": [],
+       "working": false,
+       "confirmAsk": null,
+       "draft": "",
+       "draftNo": 0,
+       "focus": null,
+       "chatTitle": "",
+       "chatSubtitle": "",
+       "chatAvatar": "",
+       "chatRows": [
+        {
+         "id": "c1",
+         "title": "Plan"
+        },
+        {
+         "id": "c2",
+         "title": "Other"
+        }
+       ],
+       "memoryRows": []
+      }
+     },
+     "expect": {
+      "fired": true
+     }
+    },
+    {
+     "trait": "AgentSessionRasm",
+     "event": "CHAT_ROW_ACTION",
+     "from": "ready",
+     "payload": {
+      "index": 1,
+      "id": "c2"
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "SESSION_CHAT_OPEN_PRESSED",
+        "payload": {
+         "id": "c2",
+         "row": {
+          "id": "c2",
+          "title": "Other"
+         }
+        }
+       }
+      ],
+      "neverEmits": [
+       "SESSION_MEMORY_PRESSED"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: a memory row is handed over as the memory press, not a conversation",
+   "config": {},
+   "steps": [
+    {
+     "trait": "AgentSessionRasm",
+     "event": "AGENT_SESSION_SCENE",
+     "from": "ready",
+     "entity": {
+      "id": "r"
+     },
+     "payload": {
+      "scene": {
+       "view": "memory",
+       "entries": [],
+       "working": false,
+       "confirmAsk": null,
+       "draft": "",
+       "draftNo": 0,
+       "focus": null,
+       "chatTitle": "",
+       "chatSubtitle": "",
+       "chatAvatar": "",
+       "chatRows": [],
+       "memoryRows": [
+        {
+         "id": "m1",
+         "content": "likes tea"
+        }
+       ]
+      }
+     },
+     "expect": {
+      "fired": true
+     }
+    },
+    {
+     "trait": "AgentSessionRasm",
+     "event": "MEMORY_ROW_ACTION",
+     "from": "ready",
+     "payload": {
+      "index": 0,
+      "id": "m1"
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "SESSION_MEMORY_PRESSED",
+        "payload": {
+         "id": "m1",
+         "row": {
+          "id": "m1",
+          "content": "likes tea"
+         }
+        }
+       }
+      ],
+      "neverEmits": [
+       "SESSION_CHAT_OPEN_PRESSED"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a new draft fills the composer",
+   "config": {},
+   "steps": [
+    {
+     "trait": "AgentSessionRasm",
+     "event": "AGENT_SESSION_SCENE",
+     "from": "ready",
+     "entity": {
+      "id": "r"
+     },
+     "payload": {
+      "scene": {
+       "view": "chat",
+       "entries": [],
+       "working": false,
+       "confirmAsk": null,
+       "draft": "Preveri",
+       "draftNo": 1,
+       "focus": null,
+       "chatTitle": "",
+       "chatSubtitle": "",
+       "chatAvatar": "",
+       "chatRows": [],
+       "memoryRows": []
+      }
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "RASM_CHAT_MESSAGES",
+        "payload": {
+         "id": "agent",
+         "messages": []
+        }
+       },
+       {
+        "event": "RASM_CHAT_TITLE",
+        "payload": {
+         "id": "agent",
+         "title": ""
+        }
+       },
+       {
+        "event": "RASM_LIST_ROWS",
+        "payload": {
+         "id": "chats",
+         "rows": []
+        }
+       },
+       {
+        "event": "RASM_LIST_ROWS",
+        "payload": {
+         "id": "memory",
+         "rows": []
+        }
+       },
+       {
+        "event": "RASM_TEXTFIELD_SET",
+        "payload": {
+         "id": "composer",
+         "text": "Preveri"
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: the same draft count repaints without refilling the composer",
+   "config": {},
+   "steps": [
+    {
+     "trait": "AgentSessionRasm",
+     "event": "AGENT_SESSION_SCENE",
+     "from": "ready",
+     "entity": {
+      "id": "r",
+      "draftSeen": 1
+     },
+     "payload": {
+      "scene": {
+       "view": "chat",
+       "entries": [],
+       "working": false,
+       "confirmAsk": null,
+       "draft": "Preveri",
+       "draftNo": 1,
+       "focus": null,
+       "chatTitle": "",
+       "chatSubtitle": "",
+       "chatAvatar": "",
+       "chatRows": [],
+       "memoryRows": []
+      }
+     },
+     "expect": {
+      "fired": true,
+      "neverEmits": [
+       "RASM_TEXTFIELD_SET"
+      ],
+      "emits": [
+       {
+        "event": "RASM_CHAT_MESSAGES",
+        "payload": {
+         "id": "agent",
+         "messages": []
+        }
+       },
+       {
+        "event": "RASM_CHAT_TITLE",
+        "payload": {
+         "id": "agent",
+         "title": ""
+        }
+       },
+       {
+        "event": "RASM_LIST_ROWS",
+        "payload": {
+         "id": "chats",
+         "rows": []
+        }
+       },
+       {
+        "event": "RASM_LIST_ROWS",
+        "payload": {
+         "id": "memory",
+         "rows": []
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "the composer submit is handed over as SESSION_ASK_PRESSED and clears the composer",
+   "config": {},
+   "steps": [
+    {
+     "trait": "AgentSessionRasm",
+     "event": "COMPOSER_SUBMITTED",
+     "from": "ready",
+     "entity": {
+      "id": "r"
+     },
+     "payload": {
+      "value": "hello"
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "SESSION_ASK_PRESSED",
+        "payload": {
+         "message": "hello"
+        }
+       },
+       {
+        "event": "RASM_TEXTFIELD_SET",
+        "payload": {
+         "id": "composer",
+         "text": ""
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: an empty composer submit sends nothing",
+   "config": {},
+   "steps": [
+    {
+     "trait": "AgentSessionRasm",
+     "event": "COMPOSER_SUBMITTED",
+     "from": "ready",
+     "entity": {
+      "id": "r"
+     },
+     "payload": {
+      "value": ""
+     },
+     "expect": {
+      "fired": false
+     }
+    }
+   ]
+  },
+  {
+   "id": "new conversation, past conversations, memory, back, confirm and cancel are handed over, each as its own press",
+   "config": {},
+   "steps": [
+    {
+     "trait": "AgentSessionRasm",
+     "event": "NEW_CHAT_TAPPED",
+     "from": "ready",
+     "entity": {
+      "id": "r"
+     },
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "SESSION_NEW_CHAT_PRESSED",
+        "payload": {}
+       }
+      ],
+      "neverEmits": [
+       "SESSION_ASK_PRESSED"
+      ]
+     }
+    },
+    {
+     "trait": "AgentSessionRasm",
+     "event": "OPEN_CHATS_TAPPED",
+     "from": "ready",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "SESSION_OPEN_CHATS_PRESSED",
+        "payload": {}
+       }
+      ],
+      "neverEmits": [
+       "SESSION_ASK_PRESSED"
+      ]
+     }
+    },
+    {
+     "trait": "AgentSessionRasm",
+     "event": "OPEN_MEMORY_TAPPED",
+     "from": "ready",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "SESSION_OPEN_MEMORY_PRESSED",
+        "payload": {}
+       }
+      ],
+      "neverEmits": [
+       "SESSION_ASK_PRESSED"
+      ]
+     }
+    },
+    {
+     "trait": "AgentSessionRasm",
+     "event": "BACK_TAPPED",
+     "from": "ready",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "SESSION_BACK_PRESSED",
+        "payload": {}
+       }
+      ],
+      "neverEmits": [
+       "SESSION_ASK_PRESSED"
+      ]
+     }
+    },
+    {
+     "trait": "AgentSessionRasm",
+     "event": "CONFIRM_YES_TAPPED",
+     "from": "ready",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "SESSION_CONFIRM_YES_PRESSED",
+        "payload": {}
+       }
+      ],
+      "neverEmits": [
+       "SESSION_ASK_PRESSED"
+      ]
+     }
+    },
+    {
+     "trait": "AgentSessionRasm",
+     "event": "CONFIRM_NO_TAPPED",
+     "from": "ready",
+     "payload": {},
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "SESSION_CONFIRM_NO_PRESSED",
+        "payload": {}
+       }
+      ],
+      "neverEmits": [
+       "SESSION_ASK_PRESSED"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "the wheel over the past conversations moves the list one row",
+   "config": {},
+   "steps": [
+    {
+     "trait": "AgentSessionRasm",
+     "event": "AGENT_SESSION_SCENE",
+     "from": "ready",
+     "entity": {
+      "id": "r"
+     },
+     "payload": {
+      "scene": {
+       "view": "chats",
+       "entries": [],
+       "working": false,
+       "confirmAsk": null,
+       "draft": "",
+       "draftNo": 0,
+       "focus": null,
+       "chatTitle": "",
+       "chatSubtitle": "",
+       "chatAvatar": "",
+       "chatRows": [
+        {
+         "id": "c1",
+         "title": "A"
+        },
+        {
+         "id": "c2",
+         "title": "B"
+        },
+        {
+         "id": "c3",
+         "title": "C"
+        }
+       ],
+       "memoryRows": [
+        {
+         "id": "m1",
+         "content": "one"
+        },
+        {
+         "id": "m2",
+         "content": "two"
+        }
+       ]
+      }
+     },
+     "expect": {
+      "fired": true
+     }
+    },
+    {
+     "trait": "AgentSessionRasm",
+     "event": "RASM_WHEEL",
+     "from": "ready",
+     "payload": {
+      "target": "chats:row:0",
+      "x": 10,
+      "y": 10,
+      "dx": 0,
+      "dy": 120
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "RASM_LIST_ROWS",
+        "payload": {
+         "id": "chats",
+         "rows": [
+          {
+           "id": "c2",
+           "title": "B",
+           "titleKey": "",
+           "subtitle": ""
+          },
+          {
+           "id": "c3",
+           "title": "C",
+           "titleKey": "",
+           "subtitle": ""
+          }
+         ]
+        }
+       }
+      ],
+      "neverEmits": [
+       "RASM_LIST_ROWS_MEMORY"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: the wheel past the last row stops on it",
+   "config": {},
+   "steps": [
+    {
+     "trait": "AgentSessionRasm",
+     "event": "AGENT_SESSION_SCENE",
+     "from": "ready",
+     "entity": {
+      "id": "r"
+     },
+     "payload": {
+      "scene": {
+       "view": "chats",
+       "entries": [],
+       "working": false,
+       "confirmAsk": null,
+       "draft": "",
+       "draftNo": 0,
+       "focus": null,
+       "chatTitle": "",
+       "chatSubtitle": "",
+       "chatAvatar": "",
+       "chatRows": [
+        {
+         "id": "c1",
+         "title": "A"
+        },
+        {
+         "id": "c2",
+         "title": "B"
+        },
+        {
+         "id": "c3",
+         "title": "C"
+        }
+       ],
+       "memoryRows": [
+        {
+         "id": "m1",
+         "content": "one"
+        },
+        {
+         "id": "m2",
+         "content": "two"
+        }
+       ]
+      }
+     },
+     "expect": {
+      "fired": true
+     }
+    },
+    {
+     "trait": "AgentSessionRasm",
+     "event": "RASM_WHEEL",
+     "from": "ready",
+     "payload": {
+      "target": "chats:row:0",
+      "x": 10,
+      "y": 10,
+      "dx": 0,
+      "dy": 120
+     },
+     "expect": {
+      "fired": true
+     }
+    },
+    {
+     "trait": "AgentSessionRasm",
+     "event": "RASM_WHEEL",
+     "from": "ready",
+     "payload": {
+      "target": "chats:row:0",
+      "x": 10,
+      "y": 10,
+      "dx": 0,
+      "dy": 120
+     },
+     "expect": {
+      "fired": true
+     }
+    },
+    {
+     "trait": "AgentSessionRasm",
+     "event": "RASM_WHEEL",
+     "from": "ready",
+     "payload": {
+      "target": "chats:row:0",
+      "x": 10,
+      "y": 10,
+      "dx": 0,
+      "dy": 120
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "RASM_LIST_ROWS",
+        "payload": {
+         "id": "chats",
+         "rows": [
+          {
+           "id": "c3",
+           "title": "C",
+           "titleKey": "",
+           "subtitle": ""
+          }
+         ]
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: the wheel over something else moves neither list",
+   "config": {},
+   "steps": [
+    {
+     "trait": "AgentSessionRasm",
+     "event": "AGENT_SESSION_SCENE",
+     "from": "ready",
+     "entity": {
+      "id": "r"
+     },
+     "payload": {
+      "scene": {
+       "view": "chats",
+       "entries": [],
+       "working": false,
+       "confirmAsk": null,
+       "draft": "",
+       "draftNo": 0,
+       "focus": null,
+       "chatTitle": "",
+       "chatSubtitle": "",
+       "chatAvatar": "",
+       "chatRows": [
+        {
+         "id": "c1",
+         "title": "A"
+        },
+        {
+         "id": "c2",
+         "title": "B"
+        },
+        {
+         "id": "c3",
+         "title": "C"
+        }
+       ],
+       "memoryRows": [
+        {
+         "id": "m1",
+         "content": "one"
+        },
+        {
+         "id": "m2",
+         "content": "two"
+        }
+       ]
+      }
+     },
+     "expect": {
+      "fired": true
+     }
+    },
+    {
+     "trait": "AgentSessionRasm",
+     "event": "RASM_WHEEL",
+     "from": "ready",
+     "payload": {
+      "target": "companionChat:list",
+      "x": 10,
+      "y": 10,
+      "dx": 0,
+      "dy": 120
+     },
+     "expect": {
+      "fired": true,
+      "neverEmits": [
+       "RASM_LIST_ROWS"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: the wheel up at the first row stays on it",
+   "config": {},
+   "steps": [
+    {
+     "trait": "AgentSessionRasm",
+     "event": "AGENT_SESSION_SCENE",
+     "from": "ready",
+     "entity": {
+      "id": "r"
+     },
+     "payload": {
+      "scene": {
+       "view": "chats",
+       "entries": [],
+       "working": false,
+       "confirmAsk": null,
+       "draft": "",
+       "draftNo": 0,
+       "focus": null,
+       "chatTitle": "",
+       "chatSubtitle": "",
+       "chatAvatar": "",
+       "chatRows": [
+        {
+         "id": "c1",
+         "title": "A"
+        },
+        {
+         "id": "c2",
+         "title": "B"
+        },
+        {
+         "id": "c3",
+         "title": "C"
+        }
+       ],
+       "memoryRows": [
+        {
+         "id": "m1",
+         "content": "one"
+        },
+        {
+         "id": "m2",
+         "content": "two"
+        }
+       ]
+      }
+     },
+     "expect": {
+      "fired": true
+     }
+    },
+    {
+     "trait": "AgentSessionRasm",
+     "event": "RASM_WHEEL",
+     "from": "ready",
+     "payload": {
+      "target": "chats:row:0",
+      "x": 10,
+      "y": 10,
+      "dx": 0,
+      "dy": -120
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "RASM_LIST_ROWS",
+        "payload": {
+         "id": "chats",
+         "rows": [
+          {
+           "id": "c1",
+           "title": "A",
+           "titleKey": "",
+           "subtitle": ""
+          },
+          {
+           "id": "c2",
+           "title": "B",
+           "titleKey": "",
+           "subtitle": ""
+          },
+          {
+           "id": "c3",
+           "title": "C",
+           "titleKey": "",
+           "subtitle": ""
+          }
+         ]
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a row after the wheel opens the conversation it shows",
+   "config": {},
+   "steps": [
+    {
+     "trait": "AgentSessionRasm",
+     "event": "AGENT_SESSION_SCENE",
+     "from": "ready",
+     "entity": {
+      "id": "r"
+     },
+     "payload": {
+      "scene": {
+       "view": "chats",
+       "entries": [],
+       "working": false,
+       "confirmAsk": null,
+       "draft": "",
+       "draftNo": 0,
+       "focus": null,
+       "chatTitle": "",
+       "chatSubtitle": "",
+       "chatAvatar": "",
+       "chatRows": [
+        {
+         "id": "c1",
+         "title": "A"
+        },
+        {
+         "id": "c2",
+         "title": "B"
+        },
+        {
+         "id": "c3",
+         "title": "C"
+        }
+       ],
+       "memoryRows": [
+        {
+         "id": "m1",
+         "content": "one"
+        },
+        {
+         "id": "m2",
+         "content": "two"
+        }
+       ]
+      }
+     },
+     "expect": {
+      "fired": true
+     }
+    },
+    {
+     "trait": "AgentSessionRasm",
+     "event": "RASM_WHEEL",
+     "from": "ready",
+     "payload": {
+      "target": "chats:row:0",
+      "x": 10,
+      "y": 10,
+      "dx": 0,
+      "dy": 120
+     },
+     "expect": {
+      "fired": true
+     }
+    },
+    {
+     "trait": "AgentSessionRasm",
+     "event": "CHAT_ROW_ACTION",
+     "from": "ready",
+     "payload": {
+      "index": 0,
+      "id": "c2"
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "SESSION_CHAT_OPEN_PRESSED",
+        "payload": {
+         "id": "c2",
+         "row": {
+          "id": "c2",
+          "title": "B"
+         }
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a drag over the past conversations moves the list by the rows it crossed",
+   "config": {},
+   "steps": [
+    {
+     "trait": "AgentSessionRasm",
+     "event": "AGENT_SESSION_SCENE",
+     "from": "ready",
+     "entity": {
+      "id": "r"
+     },
+     "payload": {
+      "scene": {
+       "view": "chats",
+       "entries": [],
+       "working": false,
+       "confirmAsk": null,
+       "draft": "",
+       "draftNo": 0,
+       "focus": null,
+       "chatTitle": "",
+       "chatSubtitle": "",
+       "chatAvatar": "",
+       "chatRows": [
+        {
+         "id": "c1",
+         "title": "A"
+        },
+        {
+         "id": "c2",
+         "title": "B"
+        },
+        {
+         "id": "c3",
+         "title": "C"
+        }
+       ],
+       "memoryRows": [
+        {
+         "id": "m1",
+         "content": "one"
+        },
+        {
+         "id": "m2",
+         "content": "two"
+        }
+       ]
+      }
+     },
+     "expect": {
+      "fired": true
+     }
+    },
+    {
+     "trait": "AgentSessionRasm",
+     "event": "CHAT_LIST_SCROLL",
+     "from": "ready",
+     "payload": {
+      "listId": "chats",
+      "dy": 120,
+      "rows": 2
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "RASM_LIST_ROWS",
+        "payload": {
+         "id": "chats",
+         "rows": [
+          {
+           "id": "c3",
+           "title": "C",
+           "titleKey": "",
+           "subtitle": ""
+          }
+         ]
+        }
+       }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: a drag back past the first row stops on it",
+   "config": {},
+   "steps": [
+    {
+     "trait": "AgentSessionRasm",
+     "event": "AGENT_SESSION_SCENE",
+     "from": "ready",
+     "entity": {
+      "id": "r"
+     },
+     "payload": {
+      "scene": {
+       "view": "chats",
+       "entries": [],
+       "working": false,
+       "confirmAsk": null,
+       "draft": "",
+       "draftNo": 0,
+       "focus": null,
+       "chatTitle": "",
+       "chatSubtitle": "",
+       "chatAvatar": "",
+       "chatRows": [
+        {
+         "id": "c1",
+         "title": "A"
+        },
+        {
+         "id": "c2",
+         "title": "B"
+        },
+        {
+         "id": "c3",
+         "title": "C"
+        }
+       ],
+       "memoryRows": [
+        {
+         "id": "m1",
+         "content": "one"
+        },
+        {
+         "id": "m2",
+         "content": "two"
+        }
+       ]
+      }
+     },
+     "expect": {
+      "fired": true
+     }
+    },
+    {
+     "trait": "AgentSessionRasm",
+     "event": "CHAT_LIST_SCROLL",
+     "from": "ready",
+     "payload": {
+      "listId": "chats",
+      "dy": -120,
+      "rows": -2
+     },
+     "expect": {
+      "fired": true,
+      "emits": [
+       {
+        "event": "RASM_LIST_ROWS",
+        "payload": {
+         "id": "chats",
+         "rows": [
+          {
+           "id": "c1",
+           "title": "A",
+           "titleKey": "",
+           "subtitle": ""
+          },
+          {
+           "id": "c2",
+           "title": "B",
+           "titleKey": "",
+           "subtitle": ""
+          },
+          {
+           "id": "c3",
+           "title": "C",
+           "titleKey": "",
+           "subtitle": ""
+          }
+         ]
+        }
+       }
+      ]
+     }
+    }
+   ]
+  }
+  ,{
+   "id": "pixels: with a list lead the lists get a row above and below the window with first, total and anchor, and a row index counts from first",
+   "config": { "listLead": 1 },
+   "steps": [
+    { "trait": "AgentSessionRasm", "event": "AGENT_SESSION_SCENE", "from": "ready", "entity": { "id": "r" },
+     "payload": { "scene": { "view": "chats", "entries": [], "working": false, "confirmAsk": null, "draft": "", "draftNo": 0, "focus": null, "chatTitle": "", "chatSubtitle": "", "chatAvatar": "",
+       "chatRows": [ { "id": "c1", "title": "A" }, { "id": "c2", "title": "B" }, { "id": "c3", "title": "C" }, { "id": "c4", "title": "D" }, { "id": "c5", "title": "E" } ], "memoryRows": [] } },
+     "expect": { "fired": true, "emits": [ { "event": "RASM_LIST_ROWS", "payload": { "id": "chats", "first": 0, "total": 5, "anchor": 0 } } ] } },
+    { "trait": "AgentSessionRasm", "event": "CHAT_LIST_SCROLL", "from": "ready", "payload": { "listId": "chats", "dy": 120, "rows": 2 },
+     "expect": { "fired": true, "emits": [ { "event": "RASM_LIST_ROWS", "payload": { "id": "chats", "first": 1, "total": 5, "anchor": 2, "rows": [ { "id": "c2", "title": "B", "titleKey": "", "subtitle": "" }, { "id": "c3", "title": "C", "titleKey": "", "subtitle": "" }, { "id": "c4", "title": "D", "titleKey": "", "subtitle": "" }, { "id": "c5", "title": "E", "titleKey": "", "subtitle": "" } ] } } ] } },
+    { "trait": "AgentSessionRasm", "event": "CHAT_ROW_ACTION", "from": "ready", "payload": { "index": 1, "id": "c3" },
+     "expect": { "fired": true, "emits": [ { "event": "SESSION_CHAT_OPEN_PRESSED", "payload": { "id": "c3" } } ] } },
+    { "trait": "AgentSessionRasm", "event": "RASM_WHEEL", "from": "ready", "payload": { "target": "chats:row:1", "x": 1, "y": 1, "dx": 0, "dy": 40 },
+     "expect": { "fired": true, "neverEmits": [ "RASM_LIST_ROWS" ] } }
+   ]
+  }
+  ,{
+   "id": "control: without a list lead the wheel still moves the first row and a row index counts from the window start",
+   "config": {},
+   "steps": [
+    { "trait": "AgentSessionRasm", "event": "AGENT_SESSION_SCENE", "from": "ready", "entity": { "id": "r" },
+     "payload": { "scene": { "view": "chats", "entries": [], "working": false, "confirmAsk": null, "draft": "", "draftNo": 0, "focus": null, "chatTitle": "", "chatSubtitle": "", "chatAvatar": "",
+       "chatRows": [ { "id": "c1", "title": "A" }, { "id": "c2", "title": "B" }, { "id": "c3", "title": "C" } ], "memoryRows": [] } },
+     "expect": { "fired": true } },
+    { "trait": "AgentSessionRasm", "event": "RASM_WHEEL", "from": "ready", "payload": { "target": "chats:row:0", "x": 1, "y": 1, "dx": 0, "dy": 40 },
+     "expect": { "fired": true, "emits": [ { "event": "RASM_LIST_ROWS", "payload": { "id": "chats", "first": 1, "total": 3, "anchor": 1 } } ] } },
+    { "trait": "AgentSessionRasm", "event": "CHAT_ROW_ACTION", "from": "ready", "payload": { "index": 0, "id": "c2" },
+     "expect": { "fired": true, "emits": [ { "event": "SESSION_CHAT_OPEN_PRESSED", "payload": { "id": "c2" } } ] } }
+   ]
+  }
+ ]
 }

@@ -55,6 +55,7 @@ orbital MapInteractionOrbital {
     selection : [string] = []
     expanded : [string] = []
     viewport : MapViewport = { x: 0, y: 0, zoom: 1 }
+    touched : boolean @description "The reader panned or zoomed, so a new layout keeps their view instead of fitting it." = false
     width : number @description "The view's width in world units at zoom 1, from MAP_RESIZE." = 0
     height : number = 0
     hover : MapPeek = { id: "" }
@@ -141,6 +142,7 @@ orbital MapInteractionOrbital {
         (set @entity.extentH ?height)
         (set @entity.positions (array/reduce ?positions {} (fn acc p (object/set @acc @p.id { x: @p.x, y: @p.y }))))
         (set @entity.regions ?regions)
+        (when (and (not @entity.touched) (> @entity.width 0) (> @entity.height 0) (> (array/len @entity.shown) 0)) (emit MAP_FIT {}))
         (emit MAP_DIRTY {})
 
       MAP_MENU_ITEMS -> ready
@@ -151,6 +153,7 @@ orbital MapInteractionOrbital {
       MAP_RESIZE -> ready
         (set @entity.width ?w)
         (set @entity.height ?h)
+        (when (and (not @entity.touched) (> @entity.width 0) (> @entity.height 0) (> (array/len @entity.shown) 0)) (emit MAP_FIT {}))
         (emit MAP_DIRTY {})
 
       MAP_RELAYOUT -> ready
@@ -309,6 +312,7 @@ orbital MapInteractionOrbital {
       MAP_POINTER -> ready when (and (= ?phase "move") (= @entity.press.type "ground")
           (or @entity.press.moved (>= (math/sqrt (+ (* (- ?x @entity.press.x) (- ?x @entity.press.x)) (* (- ?y @entity.press.y) (- ?y @entity.press.y)))) @config.dragSlop)))
         (set @entity.press { type: "ground", id: "", x: @entity.press.x, y: @entity.press.y, shift: @entity.press.shift, touch: @entity.press.touch, moved: true })
+        (set @entity.touched true)
         (set @entity.viewport { x: (+ @entity.viewport.x (- @entity.press.x ?x)), y: (+ @entity.viewport.y (- @entity.press.y ?y)), zoom: @entity.viewport.zoom })
         (emit MAP_DIRTY {})
 
@@ -393,7 +397,7 @@ orbital MapInteractionOrbital {
             (set @entity.selection @ids)
             (set @entity.focus { id: @entity.press.id })
             (set @entity.menu { id: "", x: 0, y: 0, action: "" })
-            (set @entity.peek (if (and @entity.press.touch (= @entity.press.type "node")) { id: @entity.press.id } { id: "" }))
+            (set @entity.peek (if @entity.press.touch { id: @entity.press.id } { id: "" }))
             (emit MAP_SELECTION { ids: @ids })))
         (set @entity.press { type: "", id: "", x: 0, y: 0, shift: false, touch: false, moved: false })
         (emit MAP_DIRTY {})
@@ -496,6 +500,7 @@ orbital MapInteractionOrbital {
         (emit MAP_DIRTY {})
 
       MAP_ZOOM -> ready
+        (set @entity.touched true)
         (let (
             (z (math/clamp (* @entity.viewport.zoom ?factor) @config.zoomMin @config.zoomMax))
           )
@@ -503,6 +508,7 @@ orbital MapInteractionOrbital {
         (emit MAP_DIRTY {})
 
       MAP_PAN -> ready
+        (set @entity.touched true)
         (set @entity.viewport { x: (+ @entity.viewport.x ?dx), y: (+ @entity.viewport.y ?dy), zoom: @entity.viewport.zoom })
         (emit MAP_DIRTY {})
 
@@ -565,6 +571,7 @@ orbital MapInteractionOrbital {
         (emit MAP_DIRTY {})
 
       MAP_KEY -> ready when (or (= ?key "+") (= ?key "-"))
+        (set @entity.touched true)
         (let (
             (z (math/clamp (* @entity.viewport.zoom (if (= ?key "+") @config.zoomStep (/ 1 @config.zoomStep))) @config.zoomMin @config.zoomMax))
             (cx (+ @entity.viewport.x (default (/ (/ @entity.width 2) @entity.viewport.zoom) 0)))
@@ -573,7 +580,11 @@ orbital MapInteractionOrbital {
           (set @entity.viewport { x: (- @cx (* (- @cx @entity.viewport.x) (default (/ @entity.viewport.zoom @z) 1))), y: (- @cy (* (- @cy @entity.viewport.y) (default (/ @entity.viewport.zoom @z) 1))), zoom: @z }))
         (emit MAP_DIRTY {})
 
-      MAP_KEY -> ready when (and (= ?key "0") (> @entity.width 0) (> @entity.height 0) (> (array/len @entity.shown) 0))
+      MAP_KEY -> ready when (= ?key "0")
+        (set @entity.touched false)
+        (emit MAP_FIT {})
+
+      MAP_FIT -> ready when (and (> @entity.width 0) (> @entity.height 0) (> (array/len @entity.shown) 0))
         (let (
             (nb (array/reduce @entity.shown { x0: 1000000000, y0: 1000000000, x1: -1000000000, y1: -1000000000 }
               (fn a n
@@ -756,6 +767,8 @@ orbital MapInteractionOrbital {
       }
       MAP_TOGGLE -> internal {
         group : string!
+      }
+      MAP_FIT -> internal {
       }
     }
 

@@ -200,6 +200,8 @@ orbital AgentConversationOrbital {
     id : string!
     scene : AgentConversationSceneView = { view: "chat", entries: [], working: false, confirmAsk: null, draft: "", draftNo: 0, focus: null, chatTitle: "", chatSubtitle: "", chatAvatar: "", chatRows: [], memoryRows: [] }
     draftSeen : number @description "The draft count the composer was last filled for." = 0
+    chatsFrom : number @description "The first past-conversation row the list shows; the wheel moves it." = 0
+    memoryFrom : number @description "The first memory row the list shows; the wheel moves it." = 0
     records : [AgentRasmChatRecord] @description "The thread as chat records." = []
   }
 
@@ -411,11 +413,6 @@ orbital AgentConversationOrbital {
         @description "The user started a new conversation."
         @synonyms "new chat, new conversation, start over"
         @tier "domain"
-      NEW_CHAT_CLICKED {
-      }
-        @description "Start a new conversation."
-        @synonyms "new chat, start over, clear"
-        @tier "presentation"
       ASSISTANT_EPHEMERAL_SEND -> external {
         messages : [AgentChatMessage]!
         instructions : string
@@ -476,32 +473,6 @@ orbital AgentConversationOrbital {
         @description "The user opened what the assistant remembers; the assistant's memory sends it."
         @synonyms "memories, what I remember"
         @tier "domain"
-      OPEN_CHATS_CLICKED {
-      }
-        @description "Show past conversations."
-        @tier "presentation"
-      OPEN_MEMORY_CLICKED {
-      }
-        @description "Show what the assistant remembers."
-        @tier "presentation"
-      CHAT_PICKED {
-        id : string!
-        row : AgentChatRow
-      }
-        @description "Reopen the picked conversation."
-        @tier "presentation"
-      MEMORY_PICKED {
-        id : string!
-        row : AgentMemoryRow!
-      }
-        @description "A remembered note was clicked: its text goes into the chat bar to ask about."
-        @tier "presentation"
-      ASK {
-        message : string!
-      }
-        @description "Send the typed message. Any orbital asks on the person's behalf with ASSISTANT_ASK (after ASSISTANT_CONTEXT to act on a selection at once); it shows in the conversation as if typed."
-        @synonyms "send, ask, submit"
-        @tier "presentation"
       AGENT_SESSION_SCENE -> external {
         scene : AgentConversationSceneView!
       }
@@ -530,6 +501,31 @@ orbital AgentConversationOrbital {
       AgentSessionRasm.SESSION_CONFIRM_YES_PRESSED -> CONFIRM_YES
       AgentSessionRasm.SESSION_CONFIRM_NO_PRESSED -> CONFIRM_NO
       AgentSessionRasm.SESSION_BACK_PRESSED -> BACK_TO_CHAT
+      NEW_CHAT_CLICKED {
+      }
+        @description "Start a new conversation."
+        @synonyms "new chat, start over, clear"
+      OPEN_CHATS_CLICKED {
+      }
+        @description "Show past conversations."
+      OPEN_MEMORY_CLICKED {
+      }
+        @description "Show what the assistant remembers."
+      CHAT_PICKED {
+        id : string!
+        row : AgentChatRow
+      }
+        @description "Reopen the picked conversation."
+      MEMORY_PICKED {
+        id : string!
+        row : AgentMemoryRow!
+      }
+        @description "A remembered note was clicked: its text goes into the chat bar to ask about."
+      ASK {
+        message : string!
+      }
+        @description "Send the typed message. Any orbital asks on the person's behalf with ASSISTANT_ASK (after ASSISTANT_CONTEXT to act on a selection at once); it shows in the conversation as if typed."
+        @synonyms "send, ask, submit"
       PAGE_CONTEXT -> input { context : string!, label : string? }
         @description "Where the person is in the app now, in a sentence or two the page states (the page, and the ids and titles of what it shows); sent with each later question so the assistant acts on what is in front of them."
         @synonyms "page context, current page, where I am"
@@ -1070,28 +1066,45 @@ orbital AgentConversationOrbital {
       INIT -> ready
       AGENT_SESSION_SCENE -> ready when (and (!= ?scene.draftNo @entity.draftSeen) (!= ?scene.draft ""))
         (set @entity.scene ?scene)
+        (set @entity.chatsFrom (math/min @entity.chatsFrom (math/max 0 (- (array/len ?scene.chatRows) 1))))
+        (set @entity.memoryFrom (math/min @entity.memoryFrom (math/max 0 (- (array/len ?scene.memoryRows) 1))))
         (set @entity.draftSeen ?scene.draftNo)
         (set @entity.records (array/concat (let ((es ?scene.entries)) (array/map (array/range 0 (array/len @es)) (fn i (let ((e (array/nth @es @i))) { id: (str/concat "m" @i), side: (if (and (= (object/get @e type "") "message") (= (object/get @e role "assistant") "user")) "user" "agent"), text: (if (= (object/get @e type "") "message") (object/get @e content "") (if (= (object/get @e type "") "error") (object/get @e message "") (if (= (object/get @e type "") "tool_call") (str/concat (default (array/first (array/map (array/filter @config.toolLabels (fn l (= @l.tool (object/get @e tool "")))) (fn l @l.label))) (object/get @e tool "")) ": " (object/get @e argsText "")) (if (= (object/get @e type "") "tool_result") (str/concat (default (array/first (array/map (array/filter @config.toolLabels (fn l (= @l.tool (object/get @e tool "")))) (fn l @l.label))) (object/get @e tool "")) " - " (object/get @e resultText "")) (object/get @e content ""))))) })))) (if (= ?scene.confirmAsk null) [] [{ id: "confirm", side: "agent", text: (str/concat (default (object/get ?scene.confirmAsk says) "") "\n" (default (object/get ?scene.confirmAsk arguments) "")) }])))
         (emit RASM_CHAT_MESSAGES { id: @config.chatId, messages: @entity.records })
         (emit RASM_CHAT_TITLE { id: @config.chatId, title: ?scene.chatTitle })
-        (emit RASM_LIST_ROWS { id: @config.chatsListId, rows: (array/map ?scene.chatRows (fn r { id: @r.id, title: (default @r.title ""), titleKey: (if (= (default @r.title "") "") "untitled" ""), subtitle: (if (validate/required @r.lastActiveAt) (time/format @r.lastActiveAt "dd.MM.yyyy HH:mm" "local") "") })) })
-        (emit RASM_LIST_ROWS { id: @config.memoryListId, rows: (array/map ?scene.memoryRows (fn r { id: @r.id, title: @r.content, subtitle: (if (validate/required @r.createdAt) (time/format @r.createdAt "dd.MM.yyyy HH:mm" "local") "") })) })
+        (emit RASM_LIST_ROWS { id: @config.chatsListId, first: (math/max 0 (- @entity.chatsFrom @config.listLead)), total: (array/len ?scene.chatRows), anchor: @entity.chatsFrom, rows: (array/map (array/take (array/drop ?scene.chatRows (math/max 0 (- @entity.chatsFrom @config.listLead))) (+ @config.listWindow (* 2 @config.listLead))) (fn r { id: @r.id, title: (default @r.title ""), titleKey: (if (= (default @r.title "") "") "untitled" ""), subtitle: (if (validate/required @r.lastActiveAt) (time/format @r.lastActiveAt "dd.MM.yyyy HH:mm" "local") "") })) })
+        (emit RASM_LIST_ROWS { id: @config.memoryListId, first: (math/max 0 (- @entity.memoryFrom @config.listLead)), total: (array/len ?scene.memoryRows), anchor: @entity.memoryFrom, rows: (array/map (array/take (array/drop ?scene.memoryRows (math/max 0 (- @entity.memoryFrom @config.listLead))) (+ @config.listWindow (* 2 @config.listLead))) (fn r { id: @r.id, title: @r.content, subtitle: (if (validate/required @r.createdAt) (time/format @r.createdAt "dd.MM.yyyy HH:mm" "local") "") })) })
         (emit RASM_TEXTFIELD_SET { id: @config.composerId, text: ?scene.draft })
       AGENT_SESSION_SCENE -> ready when (not (and (!= ?scene.draftNo @entity.draftSeen) (!= ?scene.draft "")))
         (set @entity.scene ?scene)
+        (set @entity.chatsFrom (math/min @entity.chatsFrom (math/max 0 (- (array/len ?scene.chatRows) 1))))
+        (set @entity.memoryFrom (math/min @entity.memoryFrom (math/max 0 (- (array/len ?scene.memoryRows) 1))))
         (set @entity.draftSeen ?scene.draftNo)
         (set @entity.records (array/concat (let ((es ?scene.entries)) (array/map (array/range 0 (array/len @es)) (fn i (let ((e (array/nth @es @i))) { id: (str/concat "m" @i), side: (if (and (= (object/get @e type "") "message") (= (object/get @e role "assistant") "user")) "user" "agent"), text: (if (= (object/get @e type "") "message") (object/get @e content "") (if (= (object/get @e type "") "error") (object/get @e message "") (if (= (object/get @e type "") "tool_call") (str/concat (default (array/first (array/map (array/filter @config.toolLabels (fn l (= @l.tool (object/get @e tool "")))) (fn l @l.label))) (object/get @e tool "")) ": " (object/get @e argsText "")) (if (= (object/get @e type "") "tool_result") (str/concat (default (array/first (array/map (array/filter @config.toolLabels (fn l (= @l.tool (object/get @e tool "")))) (fn l @l.label))) (object/get @e tool "")) " - " (object/get @e resultText "")) (object/get @e content ""))))) })))) (if (= ?scene.confirmAsk null) [] [{ id: "confirm", side: "agent", text: (str/concat (default (object/get ?scene.confirmAsk says) "") "\n" (default (object/get ?scene.confirmAsk arguments) "")) }])))
         (emit RASM_CHAT_MESSAGES { id: @config.chatId, messages: @entity.records })
         (emit RASM_CHAT_TITLE { id: @config.chatId, title: ?scene.chatTitle })
-        (emit RASM_LIST_ROWS { id: @config.chatsListId, rows: (array/map ?scene.chatRows (fn r { id: @r.id, title: (default @r.title ""), titleKey: (if (= (default @r.title "") "") "untitled" ""), subtitle: (if (validate/required @r.lastActiveAt) (time/format @r.lastActiveAt "dd.MM.yyyy HH:mm" "local") "") })) })
-        (emit RASM_LIST_ROWS { id: @config.memoryListId, rows: (array/map ?scene.memoryRows (fn r { id: @r.id, title: @r.content, subtitle: (if (validate/required @r.createdAt) (time/format @r.createdAt "dd.MM.yyyy HH:mm" "local") "") })) })
+        (emit RASM_LIST_ROWS { id: @config.chatsListId, first: (math/max 0 (- @entity.chatsFrom @config.listLead)), total: (array/len ?scene.chatRows), anchor: @entity.chatsFrom, rows: (array/map (array/take (array/drop ?scene.chatRows (math/max 0 (- @entity.chatsFrom @config.listLead))) (+ @config.listWindow (* 2 @config.listLead))) (fn r { id: @r.id, title: (default @r.title ""), titleKey: (if (= (default @r.title "") "") "untitled" ""), subtitle: (if (validate/required @r.lastActiveAt) (time/format @r.lastActiveAt "dd.MM.yyyy HH:mm" "local") "") })) })
+        (emit RASM_LIST_ROWS { id: @config.memoryListId, first: (math/max 0 (- @entity.memoryFrom @config.listLead)), total: (array/len ?scene.memoryRows), anchor: @entity.memoryFrom, rows: (array/map (array/take (array/drop ?scene.memoryRows (math/max 0 (- @entity.memoryFrom @config.listLead))) (+ @config.listWindow (* 2 @config.listLead))) (fn r { id: @r.id, title: @r.content, subtitle: (if (validate/required @r.createdAt) (time/format @r.createdAt "dd.MM.yyyy HH:mm" "local") "") })) })
+      RASM_WHEEL -> ready when (and (= @config.listLead 0) (str/startsWith ?target (str/concat @config.chatsListId ":row:")))
+        (set @entity.chatsFrom (math/max 0 (math/min (- (array/len @entity.scene.chatRows) 1) (+ @entity.chatsFrom (if (> ?dy 0) 1 -1)))))
+        (emit RASM_LIST_ROWS { id: @config.chatsListId, first: (math/max 0 (- @entity.chatsFrom @config.listLead)), total: (array/len @entity.scene.chatRows), anchor: @entity.chatsFrom, rows: (array/map (array/take (array/drop @entity.scene.chatRows (math/max 0 (- @entity.chatsFrom @config.listLead))) (+ @config.listWindow (* 2 @config.listLead))) (fn r { id: @r.id, title: (default @r.title ""), titleKey: (if (= (default @r.title "") "") "untitled" ""), subtitle: (if (validate/required @r.lastActiveAt) (time/format @r.lastActiveAt "dd.MM.yyyy HH:mm" "local") "") })) })
+      RASM_WHEEL -> ready when (and (= @config.listLead 0) (str/startsWith ?target (str/concat @config.memoryListId ":row:")))
+        (set @entity.memoryFrom (math/max 0 (math/min (- (array/len @entity.scene.memoryRows) 1) (+ @entity.memoryFrom (if (> ?dy 0) 1 -1)))))
+        (emit RASM_LIST_ROWS { id: @config.memoryListId, first: (math/max 0 (- @entity.memoryFrom @config.listLead)), total: (array/len @entity.scene.memoryRows), anchor: @entity.memoryFrom, rows: (array/map (array/take (array/drop @entity.scene.memoryRows (math/max 0 (- @entity.memoryFrom @config.listLead))) (+ @config.listWindow (* 2 @config.listLead))) (fn r { id: @r.id, title: @r.content, subtitle: (if (validate/required @r.createdAt) (time/format @r.createdAt "dd.MM.yyyy HH:mm" "local") "") })) })
+      CHAT_LIST_SCROLL -> ready
+        (set @entity.chatsFrom (math/max 0 (math/min (- (array/len @entity.scene.chatRows) 1) (+ @entity.chatsFrom ?rows))))
+        (emit RASM_LIST_ROWS { id: @config.chatsListId, first: (math/max 0 (- @entity.chatsFrom @config.listLead)), total: (array/len @entity.scene.chatRows), anchor: @entity.chatsFrom, rows: (array/map (array/take (array/drop @entity.scene.chatRows (math/max 0 (- @entity.chatsFrom @config.listLead))) (+ @config.listWindow (* 2 @config.listLead))) (fn r { id: @r.id, title: (default @r.title ""), titleKey: (if (= (default @r.title "") "") "untitled" ""), subtitle: (if (validate/required @r.lastActiveAt) (time/format @r.lastActiveAt "dd.MM.yyyy HH:mm" "local") "") })) })
+      MEMORY_LIST_SCROLL -> ready
+        (set @entity.memoryFrom (math/max 0 (math/min (- (array/len @entity.scene.memoryRows) 1) (+ @entity.memoryFrom ?rows))))
+        (emit RASM_LIST_ROWS { id: @config.memoryListId, first: (math/max 0 (- @entity.memoryFrom @config.listLead)), total: (array/len @entity.scene.memoryRows), anchor: @entity.memoryFrom, rows: (array/map (array/take (array/drop @entity.scene.memoryRows (math/max 0 (- @entity.memoryFrom @config.listLead))) (+ @config.listWindow (* 2 @config.listLead))) (fn r { id: @r.id, title: @r.content, subtitle: (if (validate/required @r.createdAt) (time/format @r.createdAt "dd.MM.yyyy HH:mm" "local") "") })) })
+      RASM_WHEEL -> ready when (not (and (= @config.listLead 0) (or (str/startsWith ?target (str/concat @config.chatsListId ":row:")) (str/startsWith ?target (str/concat @config.memoryListId ":row:")))))
       COMPOSER_SUBMITTED -> ready when (!= (default ?value "") "")
         (emit SESSION_ASK_PRESSED { message: ?value })
         (emit RASM_TEXTFIELD_SET { id: @config.composerId, text: "" })
       CHAT_ROW_ACTION -> ready
-        (emit SESSION_CHAT_OPEN_PRESSED { id: ?id, row: (default (array/nth @entity.scene.chatRows ?index) { id: ?id }) })
+        (emit SESSION_CHAT_OPEN_PRESSED { id: ?id, row: (default (array/nth @entity.scene.chatRows (+ ?index (math/max 0 (- @entity.chatsFrom @config.listLead)))) { id: ?id }) })
       MEMORY_ROW_ACTION -> ready
-        (emit SESSION_MEMORY_PRESSED { id: ?id, row: (default (array/nth @entity.scene.memoryRows ?index) { id: ?id, content: "" }) })
+        (emit SESSION_MEMORY_PRESSED { id: ?id, row: (default (array/nth @entity.scene.memoryRows (+ ?index (math/max 0 (- @entity.memoryFrom @config.listLead)))) { id: ?id, content: "" }) })
       NEW_CHAT_TAPPED -> ready
         (emit SESSION_NEW_CHAT_PRESSED {})
       OPEN_CHATS_TAPPED -> ready
@@ -1130,8 +1143,25 @@ orbital AgentConversationOrbital {
       }
         @description "A remembered note's row was activated in the std-rasm-list named by memoryListId (wire its action event to this)."
         @tier "presentation"
+      CHAT_LIST_SCROLL {
+        listId : string!
+        dy : number!
+        rows : number!
+      }
+        @description "A vertical drag over the past-conversations std-rasm-list crossed this many rows (signed); the window moves by them (wire the list's scrollBy event to this)."
+        @tier "presentation"
+      MEMORY_LIST_SCROLL {
+        listId : string!
+        dy : number!
+        rows : number!
+      }
+        @description "A vertical drag over the memory std-rasm-list crossed this many rows (signed); the window moves by them (wire the list's scrollBy event to this)."
+        @tier "presentation"
       NEW_CHAT_TAPPED { }
         @description "The new-conversation pressable was tapped."
+        @tier "presentation"
+      RASM_WHEEL { target : string!  x : number!  y : number!  dx : number!  dy : number! }
+        @description "The wheel turned over the surface: over a row of the past-conversations or memory list it moves that list one row."
         @tier "presentation"
       OPEN_CHATS_TAPPED { }
         @description "The past-conversations pressable was tapped."
@@ -1166,8 +1196,11 @@ orbital AgentConversationOrbital {
       RASM_LIST_ROWS -> external {
         id : string!
         rows : [AgentRasmListRow]!
+        first : number
+        total : number
+        anchor : number
       }
-        @description "The rows of a std-rasm-list: the past conversations, or the remembered notes."
+        @description "The rows of a std-rasm-list: the past conversations, or the remembered notes. first is the position of rows[0] in the whole list, total the whole list's length and anchor the position the window starts at (the rows from anchor on are the visible ones; listLead rows above it and as many below are extra)."
         @tier "presentation"
       RASM_TEXTFIELD_SET -> external {
         id : string!
@@ -1228,6 +1261,14 @@ orbital AgentConversationOrbital {
       memoryListId : string = "memory"
         @label "Memory list id"
         @description "The id of the std-rasm-list that shows what the assistant remembers."
+        @tier "presentation"
+      listWindow : number = 30
+        @label "Rows sent to a list"
+        @description "How many rows of the past-conversations or memory list are sent to its std-rasm-list at once; the wheel over the list moves the first row."
+        @tier "presentation"
+      listLead : number = 0
+        @label "List lead rows"
+        @description "0 sends each list the rows the window shows and lets the wheel move the first row one at a time. With a number above 0 (1 for a std-rasm-list in scrollMode pixels) each list is also sent that many rows above the first one and that many below the window, with first, total and anchor, and the list moves the window itself from the pixel scroll, so the wheel is the list's."
         @tier "presentation"
       toolLabels : [AgentToolLabel] = []
         @label "Tool step labels"
@@ -1425,14 +1466,26 @@ orbital AgentSessionOrbital {
   }
 
 
+  trait AgentMessageListModel = Browse.traits.BrowseItemModel -> AgentMessage {
+    config {
+      scopeField: ownerId
+      searchField: content
+      orderBy: "createdAt:desc"
+    }
+
+    listens {
+      AgentMessageList.REFETCH_QUERY_PRESSED -> REFETCH_QUERY
+      AgentMessageList.REFETCH_FILTER_PRESSED -> REFETCH_FILTER
+      AgentMessageList.REFETCH_PAGE_PRESSED -> REFETCH_PAGE
+      AgentMessageList.BROWSE_RESHOW_PRESSED -> BROWSE_RESHOW
+    }
+  }
+
   trait AgentMessageList = Browse.traits.BrowseItemBrowse -> AgentMessage {
     config {
       browseLook: feed
-      scopeField: ownerId
-      searchField: content
       bodySearch: false
       itemClickEvent: ""
-      orderBy: "createdAt:desc"
       emptyTitle: (i18n/t "noStoredMessages")
       emptyDescription: (i18n/t "messagesKeptHere")
       emptyIcon: message-square
@@ -1456,9 +1509,13 @@ orbital AgentSessionOrbital {
         variant: small
       }]
     }
+
+    listens {
+      AgentMessageListModel.BROWSE_SCENE -> BROWSE_SCENE
+    }
   }
 
-  page "/agent-session/messages" as AgentMessagesPage -> AgentMessageList, AgentThread, AgentMessageRetention
+  page "/agent-session/messages" as AgentMessagesPage -> AgentMessageListModel, AgentMessageList, AgentThread, AgentMessageRetention
 }
 
 ;; Conversations: each person's kept chats, the current one (most recently

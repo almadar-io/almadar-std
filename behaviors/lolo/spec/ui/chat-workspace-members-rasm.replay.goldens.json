@@ -1,0 +1,137 @@
+{
+  "atom": "ui/core/atoms/std-chat-workspace.lolo",
+  "trait": "MembersPanelRasm",
+  "note": "The Rasm view of the members panel reads MembersPanelData's MEMBERS_FED into std-rasm-list rows, one per member, with Remove (canRemove, others) and Leave (the viewer's own row), and hands presses back as MEMBER_REMOVE_PRESSED, MEMBER_OPENED and ADD_PEOPLE.",
+  "cases": [
+    {
+      "id": "on a Rasm-only page the members press opens the kept conversation, private as its header says (G-STD-622)",
+      "defaults": ["MembersPanelData", "MembersPanel"],
+      "entity": { "id": "x" },
+      "steps": [
+        { "from": "ready", "event": "SWITCHED", "payload": { "channel": "c1", "name": "general", "isDirect": false },
+          "expect": { "state": "ready", "exactEmits": [
+            { "event": "RASM_VISIBLE", "payload": { "owner": "membersPanel", "shown": [], "hidden": ["membersPanel"] } }
+          ] } },
+        { "from": "ready", "event": "HEADER_FED", "payload": { "channel": "c1", "description": "", "isPrivate": true, "archived": false },
+          "expect": { "state": "ready", "neverEmits": ["RASM_VISIBLE"] } },
+        { "from": "ready", "event": "MEMBERS_OPEN_PRESSED", "payload": {},
+          "expect": { "state": "ready", "emits": [
+            { "event": "RASM_VISIBLE", "payload": { "owner": "membersPanel", "shown": ["membersPanel"], "hidden": [] } },
+            { "event": "MEMBERS_REQUESTED", "payload": { "channel": "c1" } },
+            { "event": "RASM_PANEL_OPENED", "payload": { "panel": "members" } }
+          ] } },
+        { "from": "ready", "event": "ADD_PEOPLE_TAPPED", "payload": {},
+          "expect": { "state": "ready", "emits": [
+            { "event": "ADD_PEOPLE", "payload": { "channel": "c1", "name": "general", "isPrivate": true } }
+          ] } }
+      ]
+    },
+    {
+      "id": "control: with no conversation kept, the members press reads nothing; another conversation's header does not change privacy",
+      "defaults": ["MembersPanelData", "MembersPanel"],
+      "entity": { "id": "x" },
+      "steps": [
+        { "from": "ready", "event": "MEMBERS_OPEN_PRESSED", "payload": {},
+          "expect": { "neverEmits": ["MEMBERS_REQUESTED", "RASM_PANEL_OPENED"] } },
+        { "from": "ready", "event": "SWITCHED", "payload": { "channel": "c1", "name": "general", "isDirect": false },
+          "expect": { "state": "ready" } },
+        { "from": "ready", "event": "HEADER_FED", "payload": { "channel": "c9", "description": "", "isPrivate": true, "archived": false },
+          "expect": { "state": "ready" } },
+        { "from": "ready", "event": "MEMBERS_OPEN_PRESSED", "payload": {},
+          "expect": { "state": "ready" } },
+        { "from": "ready", "event": "ADD_PEOPLE_TAPPED", "payload": {},
+          "expect": { "state": "ready", "emits": [
+            { "event": "ADD_PEOPLE", "payload": { "channel": "c1", "name": "general", "isPrivate": false } }
+          ] } }
+      ]
+    },
+    {
+      "id": "another Rasm side panel opening closes the members panel, and its own announcement does not",
+      "defaults": ["MembersPanelData", "MembersPanel"],
+      "entity": { "id": "x", "rasmMembersOpen": true, "rasmMembersChannel": "c1" },
+      "steps": [
+        { "from": "ready", "event": "OTHER_PANEL_OPENED", "payload": { "panel": "members" },
+          "expect": { "neverEmits": ["RASM_VISIBLE"] } },
+        { "from": "ready", "event": "OTHER_PANEL_OPENED", "payload": { "panel": "thread" },
+          "expect": { "state": "ready", "exactEmits": [
+            { "event": "RASM_VISIBLE", "payload": { "owner": "membersPanel", "shown": [], "hidden": ["membersPanel"] } }
+          ] } }
+      ]
+    },
+    {
+      "id": "opening the panel asks for the members; each member is one row with Leave on the viewer only",
+      "defaults": ["MembersPanelData", "MembersPanel"],
+      "entity": { "id": "x" },
+      "steps": [
+        { "from": "ready", "event": "MEMBERS_SHOW", "payload": { "channel": "c1", "name": "general", "isPrivate": true },
+          "expect": { "state": "ready", "emits": [
+            { "event": "RASM_VISIBLE", "payload": { "owner": "membersPanel", "shown": ["membersPanel"], "hidden": [] } },
+            { "event": "RASM_TEXT_SET", "payload": { "id": "membersTitle", "key": "std-chat-workspace:members" } },
+            { "event": "RASM_STATE_SET", "payload": { "id": "membersState", "kind": "loading" } },
+            { "event": "MEMBERS_REQUESTED", "payload": { "channel": "c1" } }
+          ] } },
+        { "from": "ready", "event": "MEMBERS_FED", "payload": { "rows": [
+            { "id": "c1:u2", "channel": "c1", "member": "u2", "memberName": "Sam" },
+            { "id": "c1:anonymous", "channel": "c1", "member": "anonymous", "memberName": "Me" },
+            { "id": "c1:u2b", "channel": "c1", "member": "u2", "memberName": "Sam" }
+          ] },
+          "expect": { "state": "ready", "emits": [
+            { "event": "RASM_STATE_SET", "payload": { "id": "membersState", "kind": "hidden" } },
+            { "event": "RASM_LIST_ROWS", "payload": { "id": "membersList", "rows": [
+              { "id": "c1:u2", "title": "Sam", "subtitle": "", "mark": "", "trailing": "", "selected": false, "actions": [
+                { "id": "remove", "label": "", "labelKey": "std-chat-workspace:removeMember", "intent": "danger", "disabled": false, "hidden": true },
+                { "id": "leave", "label": "", "labelKey": "std-chat-workspace:leaveChannel", "intent": "", "disabled": false, "hidden": true } ] },
+              { "id": "c1:anonymous", "title": "Me", "subtitle": "", "mark": "", "trailing": "", "selected": false, "actions": [
+                { "id": "remove", "label": "", "labelKey": "std-chat-workspace:removeMember", "intent": "danger", "disabled": false, "hidden": true },
+                { "id": "leave", "label": "", "labelKey": "std-chat-workspace:leaveChannel", "intent": "", "disabled": false, "hidden": false } ] }
+            ] } }
+          ] } },
+        { "from": "ready", "event": "MEMBER_ROW_ACTION", "payload": { "index": 1, "id": "c1:anonymous", "action": "leave" },
+          "expect": { "state": "ready", "emits": [
+            { "event": "MEMBER_REMOVE_PRESSED", "payload": { "id": "c1:anonymous", "channel": "c1", "member": "anonymous" } },
+            { "event": "MEMBER_REMOVE_REQUESTED", "payload": { "id": "c1:anonymous", "channel": "c1", "member": "anonymous" } }
+          ] } },
+        { "from": "ready", "event": "MEMBER_ROW_PICKED", "payload": { "index": 0, "id": "c1:u2" },
+          "expect": { "state": "ready", "exactEmits": [
+            { "event": "MEMBER_OPENED", "payload": { "id": "u2", "name": "Sam" } }
+          ] } },
+        { "from": "ready", "event": "ADD_PEOPLE_TAPPED", "payload": {},
+          "expect": { "state": "ready", "emits": [
+            { "event": "RASM_VISIBLE", "payload": { "owner": "membersPanel", "shown": [], "hidden": ["membersPanel"] } },
+            { "event": "ADD_PEOPLE", "payload": { "channel": "c1", "name": "general", "isPrivate": true } }
+          ] } }
+      ]
+    },
+    {
+      "id": "control: with canRemove on, Remove shows on others and not on the viewer",
+      "defaults": ["MembersPanelData", "MembersPanel"],
+      "config": { "canRemove": true },
+      "entity": { "id": "x", "rasmMembersOpen": true, "rasmMembersChannel": "c1" },
+      "steps": [
+        { "from": "ready", "event": "MEMBERS_FED", "payload": { "rows": [
+            { "id": "c1:u2", "channel": "c1", "member": "u2", "memberName": "Sam" },
+            { "id": "c1:anonymous", "channel": "c1", "member": "anonymous", "memberName": "Me" }
+          ] },
+          "expect": { "state": "ready", "emits": [
+            { "event": "RASM_LIST_ROWS", "payload": { "id": "membersList", "rows": [
+              { "id": "c1:u2", "title": "Sam", "subtitle": "", "mark": "", "trailing": "", "selected": false, "actions": [
+                { "id": "remove", "label": "", "labelKey": "std-chat-workspace:removeMember", "intent": "danger", "disabled": false, "hidden": false },
+                { "id": "leave", "label": "", "labelKey": "std-chat-workspace:leaveChannel", "intent": "", "disabled": false, "hidden": true } ] },
+              { "id": "c1:anonymous", "title": "Me", "subtitle": "", "mark": "", "trailing": "", "selected": false, "actions": [
+                { "id": "remove", "label": "", "labelKey": "std-chat-workspace:removeMember", "intent": "danger", "disabled": false, "hidden": true },
+                { "id": "leave", "label": "", "labelKey": "std-chat-workspace:leaveChannel", "intent": "", "disabled": false, "hidden": false } ] }
+            ] } }
+          ] } }
+      ]
+    },
+    {
+      "id": "control: members that arrive while the panel is closed are not drawn",
+      "defaults": ["MembersPanelData", "MembersPanel"],
+      "entity": { "id": "x" },
+      "steps": [
+        { "from": "ready", "event": "MEMBERS_FED", "payload": { "rows": [] },
+          "expect": { "neverEmits": ["RASM_LIST_ROWS"] } }
+      ]
+    }
+  ]
+}

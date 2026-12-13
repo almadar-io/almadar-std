@@ -1,5 +1,6 @@
 app std-related [
   version: "1.1.0",
+  locales: [en, ar, sl],
   description: "std-related as a Function: a relation-rendering list split into a model and two views. RelatedItemListModel loads the RelatedItem collection (unfiltered by default, or scoped to one parent through relationField and SHOW_RELATED { key }), pages it, and announces every change as RELATED_SCENE { scene }, and answers a pressed row with SELECT_RELATED { id, name }. RelatedItemList draws the scene as the web list with its pager and retry button; RelatedItemListRasm drives a std-rasm-text title, a std-rasm-state block, a std-rasm-list of rows and a std-rasm-pressable pager by id. Both views hand their presses back as ROW_PRESSED, PAGE_PRESSED and RETRY_PRESSED."
 ]
 ;;
@@ -580,8 +581,10 @@ orbital RelatedItemOrbital {
       INIT -> shown
       RELATED_SCENE -> shown
         (set @entity.scene ?scene)
-        (emit RASM_TEXT_SET { id: @config.titleId, text: @config.title })
-        (emit RASM_STATE_SET { id: @config.stateId, kind: (if (= ?scene.phase "loading") "loading" (if (= ?scene.phase "error") "error" (if (= (array/len ?scene.rows) 0) "empty" "hidden"))), title: "", body: (if (= ?scene.phase "error") ?scene.error ""), action: (if (= ?scene.phase "error") @config.retryLabel "") })
+        (emit RASM_TEXT_SET { id: @config.titleId, key: @config.title })
+        (if (= ?scene.phase "error")
+          (emit RASM_STATE_SET { id: @config.stateId, kind: "error", title: "", body: ?scene.error, actionLabelKey: @config.retryLabel })
+          (emit RASM_STATE_SET { id: @config.stateId, kind: (if (= ?scene.phase "loading") "loading" (if (= (array/len ?scene.rows) 0) "empty" "hidden")), title: "", body: "", action: "" }))
         (emit RASM_LIST_ROWS { id: @config.listId, rows: (if (= ?scene.phase "loaded") (array/map ?scene.rows (fn r { id: @r.id, title: @r.name, subtitle: "", mark: "", trailing: "", selected: false })) []) })
         (emit RASM_PAGER_SET { id: @config.pagerId, page: ?scene.page, pages: ?scene.totalPages })
       RELATED_ROW_PICKED -> shown
@@ -620,9 +623,9 @@ orbital RelatedItemOrbital {
     emits {
       RASM_TEXT_SET -> external {
         id : string!
-        text : string!
+        key : MessageKey
       }
-        @description "Sets the literal text of the title and page-counter paragraphs."
+        @description "Paints the title paragraph from its catalog key."
         @tier "presentation"
       RASM_STATE_SET -> external {
         id : string!
@@ -630,8 +633,9 @@ orbital RelatedItemOrbital {
         title : string
         body : string
         action : string
+        actionLabelKey : MessageKey
       }
-        @description "Sets the state block to loading, empty, error (with the error as its body and the retry label) or hidden."
+        @description "Sets the state block to loading, empty, error (with the error as its body and the retry action labelled by its catalog key) or hidden."
         @tier "presentation"
       RASM_LIST_ROWS -> external {
         id : string!
@@ -680,13 +684,13 @@ orbital RelatedItemOrbital {
         @label "Pager id"
         @description "The std-rasm-pager id of the page buttons."
         @tier "presentation"
-      title : string = "Related"
+      title : MessageKey = "related"
         @label "Title"
-        @description "The literal title text painted in the title paragraph."
+        @description "The catalog key of the title painted in the title paragraph."
         @tier "presentation"
-      retryLabel : string = "Retry"
+      retryLabel : MessageKey = "retry"
         @label "Retry label"
-        @description "The literal label of the state block's retry action on an error."
+        @description "The catalog key of the state block's retry action label on an error."
         @tier "presentation"
     }
   }

@@ -1,0 +1,78 @@
+{
+ "atom": "../spec/ui/rasm/fixtures/modal-rebound.lolo",
+ "trait": "TicketEditRasm",
+ "cases": [
+  {
+   "id": "a model rebound to Ticket announces the row's fields as text by name",
+   "entity": { "id": "m" },
+   "steps": [
+    {
+     "trait": "TicketEditModel",
+     "from": "closed",
+     "event": "EDIT_TICKET",
+     "payload": { "id": "t1", "row": { "id": "t1", "subject": "Printer jam", "estimate": 2, "urgent": true } },
+     "expect": {
+      "fired": true,
+      "state": "open",
+      "emits": [{ "event": "MODAL_SCENE", "payload": { "open": true, "rowText": { "id": "t1", "subject": "Printer jam", "estimate": "2", "urgent": "true" }, "error": "", "mode": "edit" } }]
+     }
+    }
+   ]
+  },
+  {
+   "id": "the Rasm view opens its form from the rebound scene with typed values and no Ticket binding",
+   "entity": { "id": "r" },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "MODAL_SCENE",
+     "payload": { "open": true, "rowText": { "id": "t1", "subject": "Printer jam", "estimate": "2", "urgent": "true", "contact": "ana@example.com", "status": "closed", "dueAt": "2026-12-20T09:30:00.000Z", "price": "120.5" }, "error": "", "mode": "edit" },
+     "expect": {
+      "fired": true,
+      "emits": [{ "event": "RASM_FORM_SET", "payload": { "id": "ticket-edit-form", "fields": [{ "name": "subject", "control": "ticket-edit-subject", "kind": "text", "required": true, "errorId": "ticket-edit-subject-error" }, { "name": "estimate", "control": "ticket-edit-estimate", "kind": "number" }, { "name": "urgent", "control": "ticket-edit-urgent", "kind": "toggle" }, { "name": "contact", "control": "ticket-edit-contact", "kind": "email", "required": true, "errorId": "ticket-edit-contact-error" }, { "name": "status", "control": "ticket-edit-status", "kind": "choice", "required": true }, { "name": "dueAt", "control": "ticket-edit-due", "kind": "datetime", "required": true, "errorId": "ticket-edit-due-error" }, { "name": "price", "control": "ticket-edit-price", "kind": "number" }], "texts": { "subject": "Printer jam", "contact": "ana@example.com", "status": "closed", "dueAt": "2026-12-20T09:30:00.000Z" }, "numbers": { "estimate": 2, "price": 120.5 }, "flags": { "urgent": true }, "errors": {} } }]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: a create scene with no row opens the form empty",
+   "entity": { "id": "r" },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "MODAL_SCENE",
+     "payload": { "open": true, "error": "", "mode": "create" },
+     "expect": {
+      "fired": true,
+      "emits": [{ "event": "RASM_FORM_SET", "payload": { "id": "ticket-edit-form", "texts": { "subject": "", "contact": "", "status": "", "dueAt": "" }, "numbers": {}, "flags": { "urgent": false }, "errors": {} } }]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a valid Rasm submit hands the scene row's id with the values, and the page maps them to a Ticket",
+   "entity": { "id": "r", "open": true, "rowId": "t1", "rowText": { "id": "t1", "subject": "Printer jam" } },
+   "steps": [
+    { "from": "ready", "event": "RASM_FORM_SUBMITTED", "payload": { "id": "ticket-edit-form", "texts": { "subject": "Printer fixed", "contact": "ana@example.com", "status": "closed", "dueAt": "2026-12-21T10:00:00+01:00" }, "numbers": { "estimate": 3, "price": 99.95 }, "flags": { "urgent": false } }, "expect": { "fired": true, "exactEmits": [{ "event": "SAVE_VALUES_PRESSED", "payload": { "rowId": "t1", "texts": { "subject": "Printer fixed", "contact": "ana@example.com", "status": "closed", "dueAt": "2026-12-21T10:00:00+01:00" }, "numbers": { "estimate": 3, "price": 99.95 }, "flags": { "urgent": false } } }, { "event": "SAVE_MAPPED", "payload": { "data": { "id": "t1", "subject": "Printer fixed", "estimate": 3, "urgent": false, "contact": "ana@example.com", "status": "closed", "dueAt": "2026-12-21T09:00:00.000Z", "price": 99.95 } } }] } }
+   ]
+  },
+  {
+   "id": "end to end: an open edit model takes the Rasm form's typed values as SUBMIT and saves the Ticket",
+   "entity": { "id": "r" },
+   "steps": [
+    { "trait": "TicketEditModel", "from": "closed", "event": "EDIT_TICKET", "payload": { "id": "t1", "row": { "id": "t1", "subject": "Printer jam", "estimate": 2, "urgent": true, "contact": "ana@example.com", "status": "open", "dueAt": "2026-12-20T09:30:00.000Z", "price": 120.5 } }, "expect": { "fired": true, "state": "open" } },
+    { "entity": { "id": "r", "open": true, "rowId": "t1" }, "from": "ready", "event": "RASM_FORM_SUBMITTED", "payload": { "id": "ticket-edit-form", "texts": { "subject": "Printer fixed", "contact": "ana@example.com", "status": "closed", "dueAt": "2026-12-21T10:00:00+01:00" }, "numbers": { "estimate": 3, "price": 99.95 }, "flags": { "urgent": false } }, "expect": { "fired": true, "emits": [
+     { "event": "SAVE_MAPPED", "payload": { "data": { "id": "t1", "subject": "Printer fixed", "estimate": 3, "urgent": false, "contact": "ana@example.com", "status": "closed", "dueAt": "2026-12-21T09:00:00.000Z", "price": 99.95 } } },
+     { "event": "SAVE", "payload": { "data": { "id": "t1", "subject": "Printer fixed", "estimate": 3, "urgent": false, "contact": "ana@example.com", "status": "closed", "dueAt": "2026-12-21T09:00:00.000Z", "price": 99.95 } } }
+    ] } }
+   ]
+  },
+  {
+   "id": "the page maps the values to a Ticket for the model's SUBMIT",
+   "entity": { "id": "p" },
+   "steps": [
+    { "trait": "TicketPage", "from": "idle", "event": "SAVE_VALUES_PRESSED", "payload": { "rowId": "t1", "texts": { "subject": "Printer fixed", "contact": "ana@example.com", "status": "open", "dueAt": "2026-12-20T09:30:00Z" }, "numbers": { "estimate": 3, "price": 120.5 }, "flags": { "urgent": true } }, "expect": { "fired": true, "emits": [{ "event": "SAVE_MAPPED", "payload": { "data": { "id": "t1", "subject": "Printer fixed", "estimate": 3, "urgent": true, "contact": "ana@example.com", "status": "open", "dueAt": "2026-12-20T09:30:00.000Z", "price": 120.5 } } }] } }
+   ]
+  }
+ ]
+}

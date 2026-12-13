@@ -1,0 +1,148 @@
+{
+  "atom": "ui/core/atoms/std-chat-workspace.lolo",
+  "trait": "ThreadPanelRasm",
+  "note": "The Rasm view of the thread side panel reads ThreadPanelData's THREAD_FED and PINNED_FED into a std-rasm-chat and sends replies through a std-rasm-form, handing them back as REPLY_PRESSED.",
+  "cases": [
+    {
+      "id": "on a Rasm-only page the pinned press opens the kept conversation's pins and announces the panel (G-STD-622)",
+      "defaults": ["ThreadPanelData", "ThreadPanel"],
+      "entity": { "id": "x" },
+      "steps": [
+        { "from": "ready", "event": "SWITCHED", "payload": { "channel": "c1", "name": "general", "isDirect": false },
+          "expect": { "state": "ready" } },
+        { "from": "ready", "event": "PINNED_OPEN_PRESSED", "payload": {},
+          "expect": { "state": "ready", "emits": [
+            { "event": "RASM_VISIBLE", "payload": { "owner": "threadPanel", "shown": ["threadPanel"], "hidden": ["threadComposer"] } },
+            { "event": "RASM_TEXT_SET", "payload": { "id": "threadTitle", "key": "std-chat-workspace:pinnedMessages" } },
+            { "event": "PINNED_REQUESTED", "payload": { "channel": "c1" } },
+            { "event": "RASM_PANEL_OPENED", "payload": { "panel": "thread" } }
+          ] } },
+        { "from": "ready", "event": "OTHER_PANEL_OPENED", "payload": { "panel": "search" },
+          "expect": { "state": "ready", "exactEmits": [
+            { "event": "RASM_VISIBLE", "payload": { "owner": "threadPanel", "shown": [], "hidden": ["threadPanel"] } }
+          ] } }
+      ]
+    },
+    {
+      "id": "control: with no conversation kept the pinned press reads nothing, and a closed panel ignores another panel opening",
+      "defaults": ["ThreadPanelData", "ThreadPanel"],
+      "entity": { "id": "x" },
+      "steps": [
+        { "from": "ready", "event": "PINNED_OPEN_PRESSED", "payload": {},
+          "expect": { "neverEmits": ["PINNED_REQUESTED", "RASM_PANEL_OPENED"] } },
+        { "from": "ready", "event": "OTHER_PANEL_OPENED", "payload": { "panel": "members" },
+          "expect": { "neverEmits": ["RASM_VISIBLE"] } }
+      ]
+    },
+    {
+      "id": "a thread opened by a Rasm message press announces the panel",
+      "defaults": ["ThreadPanelData", "ThreadPanel"],
+      "entity": { "id": "x", "rasmChannel": "c1" },
+      "steps": [
+        { "from": "ready", "event": "THREAD_SHOW", "payload": { "id": "m1" },
+          "expect": { "state": "ready", "emits": [
+            { "event": "THREAD_REQUESTED", "payload": { "id": "m1" } },
+            { "event": "RASM_PANEL_OPENED", "payload": { "panel": "thread" } }
+          ] } }
+      ]
+    },
+    {
+      "id": "opening a thread shows the panel with its composer, empties the reply and asks for the thread",
+      "defaults": ["ThreadPanelData", "ThreadPanel"],
+      "entity": { "id": "x", "rasmChannel": "c1" },
+      "steps": [
+        { "from": "ready", "event": "THREAD_SHOW", "payload": { "id": "m1" },
+          "expect": { "state": "ready", "emits": [
+            { "event": "RASM_VISIBLE", "payload": { "owner": "threadPanel", "shown": ["threadPanel", "threadComposer"], "hidden": [] } },
+            { "event": "RASM_TEXT_SET", "payload": { "id": "threadTitle", "key": "std-chat-workspace:thread" } },
+            { "event": "RASM_STATE_SET", "payload": { "id": "threadState", "kind": "loading" } },
+            { "event": "RASM_CHAT_LOADING", "payload": { "id": "threadChat" } },
+            { "event": "RASM_FORM_SET", "payload": { "id": "threadReplyForm", "fields": [{ "name": "content", "control": "threadReply", "kind": "text", "required": true }], "texts": { "content": "" } } },
+            { "event": "THREAD_REQUESTED", "payload": { "id": "m1" } }
+          ] } },
+        { "from": "ready", "event": "THREAD_FED", "payload": { "rows": [
+            { "id": "m2", "channel": "c1", "sender": "anonymous", "senderName": "Me", "content": "Reply", "timestamp": "2026-01-02T10:00:00Z", "threadRootId": "m1", "reactionSummary": "" },
+            { "id": "m1", "channel": "c1", "sender": "u2", "senderName": "Sam", "content": "Root", "timestamp": "2026-01-01T09:00:00Z", "threadRootId": "", "reactionSummary": "👍 2" }
+          ] },
+          "expect": { "state": "ready", "emits": [
+            { "event": "RASM_STATE_SET", "payload": { "id": "threadState", "kind": "hidden" } },
+            { "event": "RASM_CHAT_MESSAGES", "payload": { "id": "threadChat", "messages": [
+              { "id": "m1", "side": "agent", "text": "Root", "sender": "Sam", "at": "2026-01-01 09:00", "reactionSummary": "👍 2" },
+              { "id": "m2", "side": "user", "text": "Reply", "sender": "Me", "at": "2026-01-02 10:00", "reactionSummary": "" }
+            ] } }
+          ] } },
+        { "from": "ready", "event": "MESSAGE_PRESSED", "payload": { "id": "m1" },
+          "expect": { "state": "ready", "emits": [
+            { "event": "RASM_FORM_SET", "payload": { "id": "threadReplyForm", "texts": { "content": "> Root " } } },
+            { "event": "THREAD_REQUESTED", "payload": { "id": "m1" } }
+          ] } },
+        { "from": "ready", "event": "REPLY_SUBMITTED", "payload": { "id": "threadReplyForm", "texts": { "content": "Thanks" }, "numbers": {}, "flags": {} },
+          "expect": { "state": "ready", "emits": [
+            { "event": "REPLY_PRESSED", "payload": { "content": "Thanks", "channel": "c1", "threadRootId": "m1" } },
+            { "event": "RASM_FORM_SET", "payload": { "id": "threadReplyForm", "texts": { "content": "" } } },
+            { "event": "SEND_MESSAGE", "payload": { "data": { "content": "Thanks", "channel": "c1", "threadRootId": "m1", "isReply": true } } }
+          ] } }
+      ]
+    },
+    {
+      "id": "control: a blank reply is not sent",
+      "defaults": ["ThreadPanelData", "ThreadPanel"],
+      "entity": { "id": "x", "rasmPanel": "thread", "rasmThreadRoot": "m1", "rasmChannel": "c1" },
+      "steps": [
+        { "from": "ready", "event": "REPLY_SUBMITTED", "payload": { "id": "threadReplyForm", "texts": { "content": "   " }, "numbers": {}, "flags": {} },
+          "expect": { "neverEmits": ["REPLY_PRESSED", "SEND_MESSAGE"] } }
+      ]
+    },
+    {
+      "id": "the pinned messages hide the composer, show nothing-pinned when empty, and a pressed pin opens its thread",
+      "defaults": ["ThreadPanelData", "ThreadPanel"],
+      "entity": { "id": "x", "rasmChannel": "c1" },
+      "steps": [
+        { "from": "ready", "event": "PINNED_SHOW", "payload": { "channel": "c1" },
+          "expect": { "state": "ready", "emits": [
+            { "event": "RASM_VISIBLE", "payload": { "owner": "threadPanel", "shown": ["threadPanel"], "hidden": ["threadComposer"] } },
+            { "event": "RASM_TEXT_SET", "payload": { "id": "threadTitle", "key": "std-chat-workspace:pinnedMessages" } },
+            { "event": "PINNED_REQUESTED", "payload": { "channel": "c1" } }
+          ] } },
+        { "from": "ready", "event": "PINNED_FED", "payload": { "rows": [] },
+          "expect": { "state": "ready", "emits": [
+            { "event": "RASM_STATE_SET", "payload": { "id": "threadState", "kind": "empty", "titleKey": "std-chat-workspace:nothingPinned" } },
+            { "event": "RASM_CHAT_MESSAGES", "payload": { "id": "threadChat", "messages": [] } }
+          ] } },
+        { "from": "ready", "event": "MESSAGE_PRESSED", "payload": { "id": "m7" },
+          "expect": { "state": "ready", "emits": [
+            { "event": "RASM_VISIBLE", "payload": { "owner": "threadPanel", "shown": ["threadPanel", "threadComposer"], "hidden": [] } },
+            { "event": "THREAD_REQUESTED", "payload": { "id": "m7" } }
+          ] } }
+      ]
+    },
+    {
+      "id": "control: a thread that arrives after the panel closed is not drawn, and another conversation closes it",
+      "defaults": ["ThreadPanelData", "ThreadPanel"],
+      "entity": { "id": "x" },
+      "steps": [
+        { "from": "ready", "event": "THREAD_FED", "payload": { "rows": [] },
+          "expect": { "neverEmits": ["RASM_CHAT_MESSAGES"] } },
+        { "from": "ready", "event": "SWITCHED", "payload": { "channel": "c9", "name": "x", "isDirect": false },
+          "expect": { "state": "ready", "emits": [
+            { "event": "RASM_VISIBLE", "payload": { "owner": "threadPanel", "shown": [], "hidden": ["threadPanel"] } }
+          ] } }
+      ]
+    },
+    {
+      "id": "a failed read shows the error, and retry reads the thread again",
+      "defaults": ["ThreadPanelData", "ThreadPanel"],
+      "entity": { "id": "x", "rasmPanel": "thread", "rasmThreadRoot": "m1" },
+      "steps": [
+        { "from": "ready", "event": "PANEL_FAILED", "payload": { "error": "offline" },
+          "expect": { "state": "ready", "emits": [
+            { "event": "RASM_STATE_SET", "payload": { "id": "threadState", "kind": "error", "body": "offline", "actionLabelKey": "std-chat-workspace:tryAgain" } }
+          ] } },
+        { "from": "ready", "event": "PANEL_RETRY", "payload": {},
+          "expect": { "state": "ready", "emits": [
+            { "event": "THREAD_REQUESTED", "payload": { "id": "m1" } }
+          ] } }
+      ]
+    }
+  ]
+}

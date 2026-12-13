@@ -55,6 +55,78 @@
    "steps": [
     { "from": "ready", "event": "EVENT_LOG_HIT", "payload": { "id": "event-log:prev" }, "expect": { "neverEmits": ["REFETCH_PAGE_PRESSED"] } }
    ]
+  },
+  {
+   "id": "Log event hands OPEN_BACKFILL_PRESSED",
+   "entity": { "id": "r", "live": ["event-log:log"] },
+   "steps": [
+    { "from": "ready", "event": "EVENT_LOG_HIT", "payload": { "id": "event-log:log" }, "expect": { "fired": true, "exactEmits": [{ "event": "OPEN_BACKFILL_PRESSED", "payload": {} }] } }
+   ]
+  },
+  {
+   "id": "control: Log event that is not live hands nothing",
+   "entity": { "id": "r", "live": [] },
+   "steps": [
+    { "from": "ready", "event": "EVENT_LOG_HIT", "payload": { "id": "event-log:log" }, "expect": { "neverEmits": ["OPEN_BACKFILL_PRESSED"] } }
+   ]
+  },
+  {
+   "id": "a backfilling scene opens the log-an-event form empty",
+   "entity": { "id": "r" },
+   "steps": [
+    { "from": "ready", "event": "EVENT_LOG_SCENE", "payload": { "scene": { "phase": "backfilling", "rows": [], "chips": [], "filterKind": "", "totalCount": 0, "page": 1, "pageSize": 20, "errorTitle": "", "errorMessage": "" } }, "expect": { "fired": true, "emits": [{ "event": "RASM_FORM_SET", "payload": { "id": "event-log-form", "fields": [{ "name": "backfillTitle", "control": "event-log-title", "kind": "text" }, { "name": "backfillDescription", "control": "event-log-description", "kind": "text" }, { "name": "backfillKind", "control": "event-log-kind", "kind": "text" }], "texts": {} } }] } }
+   ]
+  },
+  {
+   "id": "leaving the form clears it",
+   "entity": { "id": "r", "scene": { "phase": "backfilling", "rows": [], "chips": [], "filterKind": "", "totalCount": 0, "page": 1, "pageSize": 20, "errorTitle": "", "errorMessage": "" } },
+   "steps": [
+    { "from": "ready", "event": "EVENT_LOG_SCENE", "payload": { "scene": { "phase": "viewing", "rows": [], "chips": [], "filterKind": "", "totalCount": 0, "page": 1, "pageSize": 20, "errorTitle": "", "errorMessage": "" } }, "expect": { "fired": true, "emits": [{ "event": "RASM_FORM_SET", "payload": { "id": "event-log-form", "fields": [] } }] } }
+   ]
+  },
+  {
+   "id": "Save asks the form to submit",
+   "entity": { "id": "r", "live": ["event-log:back", "event-log:save"] },
+   "steps": [
+    { "from": "ready", "event": "EVENT_LOG_HIT", "payload": { "id": "event-log:save" }, "expect": { "fired": true, "exactEmits": [{ "event": "RASM_FORM_SUBMIT", "payload": { "id": "event-log-form" } }] } }
+   ]
+  },
+  {
+   "id": "a valid form submit hands SAVE_BACKFILL_PRESSED with the values",
+   "entity": { "id": "r", "scene": { "phase": "backfilling", "rows": [], "chips": [], "filterKind": "", "totalCount": 0, "page": 1, "pageSize": 20, "errorTitle": "", "errorMessage": "" } },
+   "steps": [
+    { "from": "ready", "event": "RASM_FORM_SUBMITTED", "payload": { "id": "event-log-form", "texts": { "backfillTitle": "Call", "backfillDescription": "Talked", "backfillKind": "updated" }, "numbers": {}, "flags": {} }, "expect": { "fired": true, "exactEmits": [{ "event": "SAVE_BACKFILL_PRESSED", "payload": { "data": { "backfillTitle": "Call", "backfillDescription": "Talked", "backfillKind": "updated" } } }] } }
+   ]
+  },
+  {
+   "id": "control: a form submit while the feed shows hands nothing",
+   "entity": { "id": "r", "scene": { "phase": "viewing", "rows": [], "chips": [], "filterKind": "", "totalCount": 0, "page": 1, "pageSize": 20, "errorTitle": "", "errorMessage": "" } },
+   "steps": [
+    { "from": "ready", "event": "RASM_FORM_SUBMITTED", "payload": { "id": "event-log-form", "texts": { "backfillTitle": "Call" }, "numbers": {}, "flags": {} }, "expect": { "neverEmits": ["SAVE_BACKFILL_PRESSED"] } }
+   ]
+  },
+  {
+   "id": "with bodySearch a search edit hands REFETCH_QUERY_PRESSED",
+   "config": { "bodySearch": true },
+   "entity": { "id": "r", "scene": { "phase": "viewing", "rows": [], "chips": [], "filterKind": "", "totalCount": 0, "page": 1, "pageSize": 20, "errorTitle": "", "errorMessage": "" } },
+   "steps": [
+    { "from": "ready", "event": "RASM_TEXT_CHANGED", "payload": { "id": "event-log-search", "value": "call" }, "expect": { "fired": true, "exactEmits": [{ "event": "REFETCH_QUERY_PRESSED", "payload": { "searchTerm": "call" } }] } }
+   ]
+  },
+  {
+   "id": "control: without bodySearch a search edit hands nothing",
+   "entity": { "id": "r", "scene": { "phase": "viewing", "rows": [], "chips": [], "filterKind": "", "totalCount": 0, "page": 1, "pageSize": 20, "errorTitle": "", "errorMessage": "" } },
+   "steps": [
+    { "from": "ready", "event": "RASM_TEXT_CHANGED", "payload": { "id": "event-log-search", "value": "call" }, "expect": { "neverEmits": ["REFETCH_QUERY_PRESSED"] } }
+   ]
+  },
+  {
+   "id": "with bodySearch the feed shows the search box",
+   "config": { "bodySearch": true },
+   "entity": { "id": "r" },
+   "steps": [
+    { "from": "ready", "event": "EVENT_LOG_SCENE", "payload": { "scene": { "phase": "viewing", "rows": [], "chips": [], "filterKind": "", "totalCount": 0, "page": 1, "pageSize": 20, "errorTitle": "", "errorMessage": "" } }, "expect": { "fired": true, "emits": [{ "event": "RASM_VISIBLE", "payload": { "owner": "event-log", "shown": ["event-log-search"], "hidden": [] } }] } }
+   ]
   }
  ]
 }

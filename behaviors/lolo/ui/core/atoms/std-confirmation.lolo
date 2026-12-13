@@ -80,12 +80,15 @@ orbital ConfirmActionOrbital {
           emit: { failure: ConfirmActionLoadFailed, success: ConfirmActionLoaded }
         })
         (set @entity.pendingId ?id)
-        (set @entity.name ?row.name)
-        (emit CONFIRM_SCENE { scene: { open: true, title: @config.title, message: @config.alertMessage, name: ?row.name, pendingId: ?id } })
+        (set @entity.name (if (= ?row null) "" (default ?row.name "")))
+        (emit CONFIRM_SCENE { scene: { open: true, title: @config.title, message: @config.alertMessage, name: @entity.name, pendingId: ?id } })
     }
 
     state confirming {
-      ConfirmActionLoaded -> confirming
+      ConfirmActionLoaded -> confirming when (and (= @entity.name "") (array/some ?data (fn r (= @r.id @entity.pendingId))))
+        (set @entity.name (default (let ((hit (array/find ?data (fn r (= @r.id @entity.pendingId))))) (if (= @hit null) "" @hit.name)) ""))
+        (emit CONFIRM_SCENE { scene: { open: true, title: @config.title, message: @config.alertMessage, name: @entity.name, pendingId: @entity.pendingId } })
+      ConfirmActionLoaded -> confirming when (not (and (= @entity.name "") (array/some ?data (fn r (= @r.id @entity.pendingId)))))
       ConfirmActionLoadFailed -> confirming
         (notify error (if (validate/required ?error) (str/concat (i18n/t "couldntLoadItem") " — " ?error) (i18n/t "couldntLoadItem")))
       INIT -> idle
@@ -129,9 +132,9 @@ orbital ConfirmActionOrbital {
       ConfirmActionRasm.CANCEL_PRESSED -> CANCEL
       REQUEST {
         id : string!
-        row : ConfirmAction!
+        row : ConfirmAction
       }
-        @description "A request for confirmation before proceeding."
+        @description "A request for confirmation before proceeding: the id to confirm, with its row when the sender holds it. Without a row the scene opens with no name, and the name of the row whose id matches is filled in from the model's read."
         @synonyms "prompt, ask, verify"
         @tier "domain"
       CLOSE

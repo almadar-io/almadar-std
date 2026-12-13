@@ -1,12 +1,14 @@
 app std-filter [
   version: "1.1.0",
   locales: [en, ar, sl],
-  description: "std-filter as a Function: a filter bar split into a model and a web view. FilterTargetModel holds every facet's selection, fetches the data-driven options and the option counts, emits FILTER and FILTERS_APPLIED for every change (a press from the bar arrives as FilterTargetFilter.FILTER or CLEAR_FILTERS, a host may route into APPLY_FILTER and CLEAR_FILTERS), and announces the finished bar as FILTER_SCENE { scene } with the resolved facets, the all-label and the selections. FilterTargetFilter draws the scene as the filter-group bar and hands every press back as FILTER or CLEAR_FILTERS. Every FILTER a host hears comes from the model."
+  description: "std-filter as a Function: a filter bar split into a model and a web view. FilterTargetModel holds every facet's selection, fetches the data-driven options and the option counts, emits FILTER and FILTERS_APPLIED for every change (a press from the bar arrives as FilterTargetFilter.FILTER or CLEAR_FILTERS, a host may route into APPLY_FILTER and CLEAR_FILTERS), and announces the finished bar as FILTER_SCENE { scene } with the resolved facets, the all-label and the selections. FilterTargetFilter draws the scene as the filter-group bar and hands every press back as FILTER or CLEAR_FILTERS; FilterTargetRasm drives a std-rasm-facets chip group from the same scene and hands its presses back as FILTER_PRESSED and CLEAR_PRESSED. Every FILTER a host hears comes from the model."
 ]
 type FilterBarSpec = { field : string!, label : string!, filterType : "text" | "select" | "toggle" | "checkbox" | "date" | "daterange" | "date-range" | "numberrange" | "number-range", options : [string], min : number, max : number, step : number, optionLabels : Map string string, primary : boolean }
 type FilterOptionSource = { field : string!, valueField : string!, labelField : string! }
 type FilterOptionRow = { id : string! }
 type FilterSelection = { field : string!, value : string! }
+type FilterChipKey = { id : string!, field : string!, value : string! }
+type RasmFacetChip = { id : string!, label : string!, labelKey : MessageKey?, count : number?, selected : boolean!, group : string!, groupKey : MessageKey?, disabled : boolean! }
 type FilterOptionsLoaded = Event { data : [FilterOptionRow]!, totalCount : number! } "The rows one data-driven facet reads its options from loaded"
 orbital FilterTargetOrbital {
   type FilterSceneView = { filters : [FilterBarSpec]!, allCount : string!, selections : [FilterSelection]!, entity : string! }
@@ -24,6 +26,12 @@ orbital FilterTargetOrbital {
   entity FilterTargetView [runtime] {
     id : string!
     scene : FilterSceneView = { filters: [], allCount: "", selections: [], entity: "" }
+  }
+
+  entity FilterTargetRasmView [runtime] {
+    id : string!
+    scene : FilterSceneView = { filters: [], allCount: "", selections: [], entity: "" }
+    chipKeys : [FilterChipKey] @description "Which facet and option each drawn chip id stands for, as last drawn." = []
   }
 
   trait FilterTargetModel -> @rebindable FilterTarget [optimistic] {
@@ -143,6 +151,8 @@ orbital FilterTargetOrbital {
     listens {
       FilterTargetFilter.FILTER -> APPLY_FILTER
       FilterTargetFilter.CLEAR_FILTERS -> CLEAR_FILTERS
+      FilterTargetRasm.FILTER_PRESSED -> APPLY_FILTER
+      FilterTargetRasm.CLEAR_PRESSED -> CLEAR_FILTERS
       FilterOptionsLoaded1 {
         data : [FilterOptionRow]!
         totalCount : number!
@@ -321,5 +331,71 @@ orbital FilterTargetOrbital {
     }
   }
 
-  page "/filtertargets" as FilterTargetFilterPage -> FilterTargetModel, FilterTargetFilter
+  trait FilterTargetRasm -> FilterTargetRasmView [client] {
+    @description "The Rasm view of std-filter: it drives a std-rasm-facets chip group by id from the scene FilterTargetModel announces, one chip per option of every select or checkbox facet (its label as resolved, counts included, the facet's label as its group, selected when the selections hold it), and hands a chip toggle back as FILTER_PRESSED (the option, or an empty value when unselected) and the clear chip as CLEAR_PRESSED. Text, toggle, date and range facets are drawn by the web view only. It paints nothing itself."
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      FILTER_SCENE -> idle
+        (set @entity.scene ?scene)
+        (set @entity.chipKeys (array/flatten (array/map (array/filter ?scene.filters (fn d (or (= @d.filterType "select") (= @d.filterType "checkbox")))) (fn d (array/map (default @d.options []) (fn o { id: (str/concat @d.field "=" @o), field: @d.field, value: @o }))))))
+        (emit RASM_FACETS_SET { id: @config.facetsId, chips: (array/flatten (array/map (array/filter ?scene.filters (fn d (or (= @d.filterType "select") (= @d.filterType "checkbox")))) (fn d (array/map (default @d.options []) (fn o { id: (str/concat @d.field "=" @o), label: (default (object/get (default @d.optionLabels {}) @o) @o), selected: (array/some ?scene.selections (fn s (and (= @s.field @d.field) (= @s.value @o)))), group: @d.label, disabled: false }))))) })
+      FILTER_CHIP_TOGGLED -> idle
+        (let ((k (default (array/find @entity.chipKeys (fn c (= @c.id ?id))) { id: "", field: "", value: "" })))
+          (when (!= @k.id "") (emit FILTER_PRESSED { entity: @entity.scene.entity, field: @k.field, value: (if ?selected @k.value "") })))
+      FILTER_CLEAR_TAPPED -> idle
+        (emit CLEAR_PRESSED {})
+    }
+
+    listens {
+      FilterTargetModel.FILTER_SCENE -> FILTER_SCENE
+      FILTER_SCENE {
+        scene : FilterSceneView!
+      }
+        @description "The scene to drive the chips from."
+        @tier "presentation"
+      FILTER_CHIP_TOGGLED {
+        id : string!
+        group : string!
+        selected : boolean!
+      }
+        @description "A chip was toggled; the composing Rasm page routes the std-rasm-facets toggle event to this event."
+        @tier "presentation"
+      FILTER_CLEAR_TAPPED {
+      }
+        @description "The clear chip was pressed; the composing Rasm page routes the std-rasm-facets clear event to this event."
+        @tier "presentation"
+    }
+
+    emits {
+      RASM_FACETS_SET -> external {
+        id : string!
+        chips : [RasmFacetChip]!
+      }
+        @description "Sets the chips of the facet group."
+        @tier "presentation"
+      FILTER_PRESSED -> external {
+        entity : string!
+        field : string!
+        value : string!
+        query : string
+      }
+        @description "The person chose an option (or unselected it, an empty value); FilterTargetModel applies it."
+        @tier "presentation"
+      CLEAR_PRESSED -> external {
+      }
+        @description "The person cleared every facet; FilterTargetModel clears the selections."
+        @tier "presentation"
+    }
+
+    config {
+      facetsId : string = "filterFacets"
+        @label "Facets id"
+        @description "The id of the std-rasm-facets group that paints the chips."
+        @tier "presentation"
+    }
+  }
+
+  page "/filtertargets" as FilterTargetFilterPage -> FilterTargetModel, FilterTargetFilter, FilterTargetRasm
 }

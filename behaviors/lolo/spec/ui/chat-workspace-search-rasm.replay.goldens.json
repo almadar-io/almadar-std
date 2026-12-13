@@ -1,0 +1,77 @@
+{
+  "atom": "ui/core/atoms/std-chat-workspace.lolo",
+  "trait": "SearchPanelRasm",
+  "note": "The Rasm view of the search panel takes the query from a std-rasm-form, asks SearchPanelData, draws SEARCH_FED as std-rasm-list rows and hands a picked result on as SEARCH_RESULT_PICKED.",
+  "cases": [
+    {
+      "id": "opening announces the panel; another Rasm side panel opening closes it, its own announcement does not (G-STD-622)",
+      "defaults": ["SearchPanelData", "SearchPanel"],
+      "entity": { "id": "x" },
+      "steps": [
+        { "from": "ready", "event": "SEARCH_SHOW", "payload": {},
+          "expect": { "state": "ready", "emits": [
+            { "event": "RASM_LIST_ROWS", "payload": { "id": "searchList", "rows": [] } },
+            { "event": "RASM_PANEL_OPENED", "payload": { "panel": "search" } }
+          ] } },
+        { "from": "ready", "event": "OTHER_PANEL_OPENED", "payload": { "panel": "search" },
+          "expect": { "neverEmits": ["RASM_VISIBLE"] } },
+        { "from": "ready", "event": "OTHER_PANEL_OPENED", "payload": { "panel": "members" },
+          "expect": { "state": "ready", "exactEmits": [
+            { "event": "RASM_VISIBLE", "payload": { "owner": "searchPanel", "shown": [], "hidden": ["searchPanel"] } }
+          ] } },
+        { "from": "ready", "event": "OTHER_PANEL_OPENED", "payload": { "panel": "thread" },
+          "expect": { "neverEmits": ["RASM_VISIBLE"] } }
+      ]
+    },
+    {
+      "id": "opening shows the hint; a query reads the matches; a picked result names its conversation",
+      "defaults": ["SearchPanelData", "SearchPanel"],
+      "entity": { "id": "x" },
+      "steps": [
+        { "from": "ready", "event": "SEARCH_SHOW", "payload": {},
+          "expect": { "state": "ready", "emits": [
+            { "event": "RASM_VISIBLE", "payload": { "owner": "searchPanel", "shown": ["searchPanel"], "hidden": [] } },
+            { "event": "RASM_TEXT_SET", "payload": { "id": "searchTitle", "key": "std-chat-workspace:searchMessages" } },
+            { "event": "RASM_FORM_SET", "payload": { "id": "searchForm", "fields": [{ "name": "query", "control": "searchQuery", "kind": "text", "required": true }], "texts": { "query": "" } } },
+            { "event": "RASM_STATE_SET", "payload": { "id": "searchState", "kind": "notice", "titleKey": "std-chat-workspace:findMessage", "bodyKey": "std-chat-workspace:findMessageHint" } },
+            { "event": "RASM_LIST_ROWS", "payload": { "id": "searchList", "rows": [] } }
+          ] } },
+        { "from": "ready", "event": "SEARCH_RUN_TAPPED", "payload": {},
+          "expect": { "state": "ready", "exactEmits": [
+            { "event": "RASM_FORM_SUBMIT", "payload": { "id": "searchForm" } }
+          ] } },
+        { "from": "ready", "event": "SEARCH_SUBMITTED", "payload": { "id": "searchForm", "texts": { "query": "launch" }, "numbers": {}, "flags": {} },
+          "expect": { "state": "ready", "emits": [
+            { "event": "RASM_STATE_SET", "payload": { "id": "searchState", "kind": "loading" } },
+            { "event": "SEARCH_REQUESTED", "payload": { "value": "launch" } }
+          ] } },
+        { "from": "ready", "event": "SEARCH_FED", "payload": { "rows": [
+            { "id": "m1", "channel": "c4", "content": "Launch is Friday", "timestamp": "2026-01-01T09:00:00Z" }
+          ] },
+          "expect": { "state": "ready", "emits": [
+            { "event": "RASM_STATE_SET", "payload": { "id": "searchState", "kind": "hidden" } },
+            { "event": "RASM_LIST_ROWS", "payload": { "id": "searchList", "rows": [
+              { "id": "m1", "title": "Launch is Friday", "subtitle": "2026-01-01 09:00", "mark": "", "trailing": "", "selected": false }
+            ] } }
+          ] } },
+        { "from": "ready", "event": "RESULT_PICKED", "payload": { "index": 0, "id": "m1" },
+          "expect": { "state": "ready", "exactEmits": [
+            { "event": "SEARCH_RESULT_PICKED", "payload": { "id": "m1", "channel": "c4" } }
+          ] } }
+      ]
+    },
+    {
+      "id": "control: a blank query reads nothing, and no match shows the empty state",
+      "defaults": ["SearchPanelData", "SearchPanel"],
+      "entity": { "id": "x", "rasmSearchOpen": true },
+      "steps": [
+        { "from": "ready", "event": "SEARCH_SUBMITTED", "payload": { "id": "searchForm", "texts": { "query": "  " }, "numbers": {}, "flags": {} },
+          "expect": { "neverEmits": ["SEARCH_REQUESTED"] } },
+        { "from": "ready", "event": "SEARCH_FED", "payload": { "rows": [] },
+          "expect": { "state": "ready", "emits": [
+            { "event": "RASM_STATE_SET", "payload": { "id": "searchState", "kind": "empty", "titleKey": "std-chat-workspace:noMessagesMatch" } }
+          ] } }
+      ]
+    }
+  ]
+}

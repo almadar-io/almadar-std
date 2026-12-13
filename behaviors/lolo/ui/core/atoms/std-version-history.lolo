@@ -1,9 +1,13 @@
 app std-version-history [
   version: "1.1.0",
   locales: [en, ar, sl],
-  description: "std-version-history — wiki/CMS revision history with diff + rollback, split into a model and a web view. RevisionModel holds the revisions: it browses them, opens detail, compares the opened revision with the newest, rolls back by emitting RevisionRolledBack { row } for the consumer to restore onto its source document, and announces every change as REVISION_SCENE { scene } with a phase (loading, browsing, single, comparing, failed, rollingBack) and the values that phase draws. RevisionManage is the web view: a rebindable single-entity trait that draws the scene as the skeleton, the revision grid with its pager, the single-revision page, the side-by-side diff, the error alert or the rolling-back spinner, and hands its presses (OPEN_REVISION, COMPARE, CLOSE_VIEW, ROLLBACK, REFETCH_PAGE) back to the model. A consumer rebinds both to its own entity via `linkedEntity`. `config.scopeField` (on the model) names the Revision field holding the parent document id; a page-mounted `{id}` route param scopes INIT's own fetch, and a consumer forwards SHOW_HISTORY { key } (via a `listens` override) to rescope the feed to one document — unset scopeField (default) or no id keeps today's unfiltered global feed. Rollback and retry refetches stay scoped."
+  description: "std-version-history — wiki/CMS revision history with diff + rollback, split into a model and a web view. RevisionModel holds the revisions: it browses them, opens detail, compares the opened revision with the newest, rolls back by emitting RevisionRolledBack { row } for the consumer to restore onto its source document, and announces every change as REVISION_SCENE { scene } with a phase (loading, browsing, single, comparing, failed, rollingBack) and the values that phase draws. RevisionManage is the web view: a rebindable single-entity trait that draws the scene as the skeleton, the revision grid with its pager, the single-revision page, the side-by-side diff, the error alert or the rolling-back spinner, and hands its presses (OPEN_REVISION, COMPARE, CLOSE_VIEW, ROLLBACK, REFETCH_PAGE) back to the model. RevisionRasm drives the Rasm kit's list, pager, state block, fields and Back, Compare and Restore buttons from the same scene and hands its presses back as OPEN_PRESSED, CLOSE_PRESSED, COMPARE_PRESSED, ROLLBACK_PRESSED and PAGE_PRESSED. A consumer rebinds both to its own entity via `linkedEntity`. `config.scopeField` (on the model) names the Revision field holding the parent document id; a page-mounted `{id}` route param scopes INIT's own fetch, and a consumer forwards SHOW_HISTORY { key } (via a `listens` override) to rescope the feed to one document — unset scopeField (default) or no id keeps today's unfiltered global feed. Rollback and retry refetches stay scoped."
 ]
 type ItemAction = { label : string!, event : event, navigatesTo : string | SExpr, variant : primary | secondary | ghost | danger, icon : string, roles : [string], when : SExpr }
+type RasmTextParams = Map string string
+type RasmRowAction = { id : string!, label : string, labelKey : MessageKey?, labelParams : RasmTextParams?, intent : string, disabled : boolean, hidden : boolean }
+type RasmListRow = { id : string!, title : string!, subtitle : string, mark : string, trailing : string, selected : boolean, actions : [RasmRowAction]? }
+type RasmField = { id : string!, label : string!, labelKey : MessageKey?, value : string!, valueKey : MessageKey?, tone : string, section : string, sectionKey : MessageKey?, link : boolean }
 orbital RevisionOrbital {
     type RevisionLoaded = Event { data : [Revision]!, totalCount : number! } "Fired when the revision collection finishes loading"
 
@@ -45,6 +49,7 @@ orbital RevisionOrbital {
     page : number @intrinsic @description "The page the list shows." = 1
     scopeKey : string @intrinsic @description "The parent document id the feed is currently scoped to, set by SHOW_HISTORY. Empty when browsing the unfiltered global feed." @synonyms "scope, filter key, document scope" = ""
     revisions : [Revision] @intrinsic @description "The loaded revisions, newest first — what Compare diffs against." @synonyms "versions, history" = []
+    rasmOpenedId : string @intrinsic @description "The id of the revision the Rasm view last showed opened or compared." = ""
   }
 
   trait RevisionModel -> @rebindable Revision {
@@ -321,6 +326,11 @@ orbital RevisionOrbital {
       RevisionManage.COMPARE -> COMPARE
       RevisionManage.ROLLBACK -> ROLLBACK
       RevisionManage.REFETCH_PAGE -> REFETCH_PAGE
+      RevisionRasm.OPEN_PRESSED -> OPEN_REVISION
+      RevisionRasm.CLOSE_PRESSED -> CLOSE_VIEW
+      RevisionRasm.COMPARE_PRESSED -> COMPARE
+      RevisionRasm.ROLLBACK_PRESSED -> ROLLBACK
+      RevisionRasm.PAGE_PRESSED -> REFETCH_PAGE
       INIT {
         id : string
       }
@@ -939,5 +949,255 @@ orbital RevisionOrbital {
     }
   }
 
-  page "/revisions/manage" as RevisionManagePage -> RevisionModel, RevisionManage
+  trait RevisionRasm -> @rebindable Revision {
+    @description "The Rasm view of std-version-history: from the scene RevisionModel announces it drives, by id, a std-rasm-list of the revisions (version, summary, author, with Open and Rollback row actions) and its std-rasm-pager, a std-rasm-state block (loading, rolling back, empty, the load error with retry), a std-rasm-fields list of the opened revision (or the two compared revisions, one section each) and the Back, Compare and Restore pressables, showing the list or the opened revision through RASM_VISIBLE. It hands its presses back as OPEN_PRESSED, CLOSE_PRESSED, COMPARE_PRESSED, ROLLBACK_PRESSED and PAGE_PRESSED. It paints nothing itself."
+    initial: shown
+
+    state shown {
+      INIT -> shown
+      REVISION_SCENE -> shown when (= ?scene.phase "browsing")
+        (emit RASM_VISIBLE { owner: @config.owner, shown: [@config.listId, @config.pagerId], hidden: [@config.fieldsId, @config.backId, @config.compareId, @config.restoreId] })
+        (emit RASM_STATE_SET { id: @config.stateId, kind: (if (= (array/len (default ?scene.rows [])) 0) "empty" "hidden"), title: "", body: "", action: "" })
+        (emit RASM_LIST_ROWS { id: @config.listId, rows: (array/map (default ?scene.rows []) (fn r { id: @r.id, title: (str/concat "v" @r.versionNumber), subtitle: (default @r.summary ""), mark: "", trailing: (default @r.authorName ""), selected: false, actions: [{ id: "open", label: "", labelKey: @config.openKey, intent: "", disabled: false, hidden: false }, { id: "rollback", label: "", labelKey: @config.rollbackKey, intent: "danger", disabled: false, hidden: (not @config.rollbackShown) }] })) })
+        (emit RASM_PAGER_SET { id: @config.pagerId, page: (default ?scene.page 1), pages: (default ?scene.totalPages 1) })
+      REVISION_SCENE -> shown when (= ?scene.phase "loading")
+        (emit RASM_VISIBLE { owner: @config.owner, shown: [@config.listId, @config.pagerId], hidden: [@config.fieldsId, @config.backId, @config.compareId, @config.restoreId] })
+        (emit RASM_STATE_SET { id: @config.stateId, kind: "loading", title: "", body: "", action: "" })
+        (emit RASM_LIST_ROWS { id: @config.listId, rows: [] })
+      REVISION_SCENE -> shown when (= ?scene.phase "rollingBack")
+        (emit RASM_VISIBLE { owner: @config.owner, shown: [@config.listId, @config.pagerId], hidden: [@config.fieldsId, @config.backId, @config.compareId, @config.restoreId] })
+        (emit RASM_STATE_SET { id: @config.stateId, kind: "loading", titleKey: @config.rollingBackKey })
+        (emit RASM_LIST_ROWS { id: @config.listId, rows: [] })
+      REVISION_SCENE -> shown when (= ?scene.phase "failed")
+        (emit RASM_VISIBLE { owner: @config.owner, shown: [@config.listId, @config.pagerId], hidden: [@config.fieldsId, @config.backId, @config.compareId, @config.restoreId] })
+        (emit RASM_STATE_SET { id: @config.stateId, kind: "error", title: "", body: (default ?scene.error ""), actionLabelKey: @config.retryKey })
+        (emit RASM_LIST_ROWS { id: @config.listId, rows: [] })
+      REVISION_SCENE -> shown when (= ?scene.phase "single")
+        (set @entity.rasmOpenedId (default ?scene.opened.id ""))
+        (emit RASM_VISIBLE { owner: @config.owner, shown: [@config.fieldsId, @config.backId, @config.compareId, @config.restoreId], hidden: [@config.listId, @config.pagerId] })
+        (emit RASM_STATE_SET { id: @config.stateId, kind: "hidden", title: "", body: "", action: "" })
+        (emit RASM_FIELDS_SET { id: @config.fieldsId, fields: [
+          { id: "version", label: "", labelKey: @config.versionKey, value: (str/concat "v" (default ?scene.opened.versionNumber 0)), tone: "", section: "", link: false },
+          { id: "author", label: "", labelKey: @config.authorKey, value: (default ?scene.opened.authorName ""), tone: "", section: "", link: false },
+          { id: "type", label: "", labelKey: @config.typeKey, value: (default ?scene.opened.documentType ""), tone: "", section: "", link: false },
+          { id: "saved", label: "", labelKey: @config.savedKey, value: (default ?scene.opened.createdAt ""), tone: "", section: "", link: false },
+          { id: "summary", label: "", labelKey: @config.summaryKey, value: (default ?scene.opened.summary ""), tone: "", section: "", link: false },
+          { id: "content", label: "", labelKey: @config.contentKey, value: (default ?scene.opened.content ""), tone: "", section: "", link: false }
+        ] })
+      REVISION_SCENE -> shown when (= ?scene.phase "comparing")
+        (set @entity.rasmOpenedId (default ?scene.opened.id ""))
+        (emit RASM_VISIBLE { owner: @config.owner, shown: [@config.fieldsId, @config.backId, @config.restoreId], hidden: [@config.listId, @config.pagerId, @config.compareId] })
+        (emit RASM_STATE_SET { id: @config.stateId, kind: "hidden", title: "", body: "", action: "" })
+        (emit RASM_FIELDS_SET { id: @config.fieldsId, fields: (array/flatten (array/map (array/concat (array/filter (default ?scene.diff []) (fn e (= @e.id (default ?scene.beforeId "")))) (array/filter (default ?scene.diff []) (fn e (= @e.id (default ?scene.afterId ""))))) (fn e [
+          { id: (str/concat @e.id ":author"), label: "", labelKey: @config.authorKey, value: @e.author, tone: "", section: @e.label, link: false },
+          { id: (str/concat @e.id ":saved"), label: "", labelKey: @config.savedKey, value: @e.timestamp, tone: "", section: @e.label, link: false },
+          { id: (str/concat @e.id ":content"), label: "", labelKey: @config.contentKey, value: @e.content, tone: "", section: @e.label, link: false }
+        ]))) })
+      REVISION_ROW_PICKED -> shown
+        (emit OPEN_PRESSED { id: ?id })
+      REVISION_ROW_ACTION -> shown when (= ?action "open")
+        (emit OPEN_PRESSED { id: ?id })
+      REVISION_ROW_ACTION -> shown when (and (= ?action "rollback") @config.rollbackShown (array/some @entity.revisions (fn r (= @r.id ?id))))
+        (emit ROLLBACK_PRESSED { row: (default (array/find @entity.revisions (fn r (= @r.id ?id))) @entity) })
+      REVISION_PAGE_TAPPED -> shown
+        (emit PAGE_PRESSED { page: ?page })
+      REVISION_RETRY -> shown
+        (emit PAGE_PRESSED { page: 1 })
+      REVISION_BACK_TAPPED -> shown
+        (emit CLOSE_PRESSED {})
+      REVISION_COMPARE_TAPPED -> shown when (!= @entity.rasmOpenedId "")
+        (emit COMPARE_PRESSED { id: @entity.rasmOpenedId })
+      REVISION_RESTORE_TAPPED -> shown when (and @config.rollbackShown (array/some @entity.revisions (fn r (= @r.id @entity.rasmOpenedId))))
+        (emit ROLLBACK_PRESSED { row: (default (array/find @entity.revisions (fn r (= @r.id @entity.rasmOpenedId))) @entity) })
+    }
+
+    listens {
+      RevisionModel.REVISION_SCENE -> REVISION_SCENE
+      REVISION_SCENE {
+        scene : RevisionSceneView!
+      }
+        @description "The scene to drive the kit atoms from."
+        @tier "presentation"
+      REVISION_ROW_PICKED {
+        index : number!
+        id : string!
+      }
+        @description "A revision row was picked; the composing Rasm page routes the std-rasm-list's row action to this event."
+        @tier "presentation"
+      REVISION_ROW_ACTION {
+        index : number!
+        id : string!
+        action : string!
+      }
+        @description "A row action (open or rollback) was pressed; the composing Rasm page routes the std-rasm-list's rowAction to this event."
+        @tier "presentation"
+      REVISION_PAGE_TAPPED {
+        id : string!
+        page : number!
+      }
+        @description "The pager asked for this page."
+        @tier "presentation"
+      REVISION_RETRY {
+      }
+        @description "The state block's retry action was pressed after a failed load."
+        @tier "presentation"
+      REVISION_BACK_TAPPED {
+      }
+        @description "The Back pressable was pressed."
+        @tier "presentation"
+      REVISION_COMPARE_TAPPED {
+      }
+        @description "The Compare pressable was pressed."
+        @tier "presentation"
+      REVISION_RESTORE_TAPPED {
+      }
+        @description "The Restore pressable was pressed on the opened revision."
+        @tier "presentation"
+    }
+
+    emits {
+      RASM_VISIBLE -> external {
+        owner : string!
+        shown : [string]!
+        hidden : [string]!
+      }
+        @description "Shows the list and pager, or the opened revision's fields and buttons."
+        @tier "presentation"
+      RASM_STATE_SET -> external {
+        id : string!
+        kind : "loading" | "empty" | "error" | "notice" | "hidden"
+        title : string
+        body : string
+        action : string
+        titleKey : MessageKey
+        actionLabelKey : MessageKey
+      }
+        @description "Sets the state block: loading (or rolling back), empty, the load error with retry, or hidden."
+        @tier "presentation"
+      RASM_LIST_ROWS -> external {
+        id : string!
+        rows : [RasmListRow]!
+      }
+        @description "Sets the revision rows; empty unless the list is browsing."
+        @tier "presentation"
+      RASM_PAGER_SET -> external {
+        id : string!
+        page : number!
+        pages : number!
+      }
+        @description "Sets the pager's page and page count."
+        @tier "presentation"
+      RASM_FIELDS_SET -> external {
+        id : string!
+        fields : [RasmField]!
+      }
+        @description "Sets the opened revision's fields, or the two compared revisions' fields in one section each."
+        @tier "presentation"
+      OPEN_PRESSED -> external {
+        id : string!
+      }
+        @description "The person opened a revision; RevisionModel shows it."
+        @tier "presentation"
+      CLOSE_PRESSED -> external {
+      }
+        @description "The person went back to the list; RevisionModel reloads it."
+        @tier "presentation"
+      COMPARE_PRESSED -> external {
+        id : string!
+      }
+        @description "The person compared the opened revision with the newest; RevisionModel diffs them."
+        @tier "presentation"
+      ROLLBACK_PRESSED -> external {
+        row : Revision!
+      }
+        @description "The person restored this revision; RevisionModel announces RevisionRolledBack."
+        @tier "presentation"
+      PAGE_PRESSED -> external {
+        page : number!
+      }
+        @description "The person asked for another page, or for the first page again after a failure."
+        @tier "presentation"
+    }
+
+    config {
+      owner : string = "revisions"
+        @label "Owner"
+        @description "The owner id RASM_VISIBLE carries."
+        @tier "presentation"
+      listId : string = "revisionList"
+        @label "List id"
+        @description "The id of the std-rasm-list of revisions."
+        @tier "presentation"
+      pagerId : string = "revisionPager"
+        @label "Pager id"
+        @description "The id of the std-rasm-pager under the list."
+        @tier "presentation"
+      stateId : string = "revisionState"
+        @label "State id"
+        @description "The id of the std-rasm-state block."
+        @tier "presentation"
+      fieldsId : string = "revisionFields"
+        @label "Fields id"
+        @description "The id of the std-rasm-fields list of the opened or compared revisions."
+        @tier "presentation"
+      backId : string = "revisionBack"
+        @label "Back id"
+        @description "The id of the Back pressable."
+        @tier "presentation"
+      compareId : string = "revisionCompare"
+        @label "Compare id"
+        @description "The id of the Compare pressable."
+        @tier "presentation"
+      restoreId : string = "revisionRestore"
+        @label "Restore id"
+        @description "The id of the Restore pressable."
+        @tier "presentation"
+      rollbackShown : boolean = true
+        @label "Offer rollback?"
+        @description "Whether the rows' Rollback action and the Restore button are offered; off hides them and ignores their presses."
+        @tier "policy"
+      openKey : MessageKey = "open"
+        @label "Open label"
+        @description "The catalog key of the rows' Open action."
+        @tier "presentation"
+      rollbackKey : MessageKey = "rollback"
+        @label "Rollback label"
+        @description "The catalog key of the rows' Rollback action."
+        @tier "presentation"
+      rollingBackKey : MessageKey = "rollingBack"
+        @label "Rolling back title"
+        @description "The catalog key of the state block's title while a rollback reloads the list."
+        @tier "presentation"
+      retryKey : MessageKey = "retry"
+        @label "Retry label"
+        @description "The catalog key of the state block's retry action after a failed load."
+        @tier "presentation"
+      versionKey : MessageKey = "version"
+        @label "Version label"
+        @description "The catalog key labelling the version field."
+        @tier "presentation"
+      authorKey : MessageKey = "author"
+        @label "Author label"
+        @description "The catalog key labelling the author field."
+        @tier "presentation"
+      typeKey : MessageKey = "type"
+        @label "Type label"
+        @description "The catalog key labelling the document type field."
+        @tier "presentation"
+      savedKey : MessageKey = "saved"
+        @label "Saved label"
+        @description "The catalog key labelling the saved-at field."
+        @tier "presentation"
+      summaryKey : MessageKey = "summary"
+        @label "Summary label"
+        @description "The catalog key labelling the summary field."
+        @tier "presentation"
+      contentKey : MessageKey = "content"
+        @label "Content label"
+        @description "The catalog key labelling the content field."
+        @tier "presentation"
+    }
+  }
+
+  page "/revisions/manage" as RevisionManagePage -> RevisionModel, RevisionManage, RevisionRasm
 }

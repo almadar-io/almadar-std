@@ -8,9 +8,9 @@ app std-record-detail [
 orbital RecordItemOrbital {
   type RecordAction = { label : string!, event : event!, icon : string, variant : primary | secondary | ghost | danger, roles : [string], when : SExpr }
   type BadgeColor = "default" | "primary" | "secondary" | "success" | "warning" | "danger" | "error" | "info" | "neutral" | "destructive"
-  type RecordFieldSpec = { key : string!, header : string, format : date | currency | number | boolean | percent, variant : h3 | h4 | body | caption | badge | small | progress, colorMap : Map string BadgeColor, labels : Map string string }
+  type RecordFieldSpec = { key : string!, header : string, headerKey : MessageKey?, format : date | currency | number | boolean | percent, variant : h3 | h4 | body | caption | badge | small | progress, colorMap : Map string BadgeColor, labels : Map string string }
   type MetaFieldSpec = { key : string!, label : string, kind : text | boolean | select | readonly, options : [string], icon : string, format : date | currency | number | boolean | percent }
-  type RecordSection = { title : string!, fields : [string] }
+  type RecordSection = { title : string!, titleKey : MessageKey?, fields : [string] }
   type RecordStage = { value : string!, label : string! }
   type LinkField = { field : string!, kind : string!, labelField : string, label : string, labelKey : MessageKey? }
   type CrumbLink = { label : string!, href : string! }
@@ -54,6 +54,13 @@ orbital RecordItemOrbital {
     openTab : string @intrinsic @description "The id of the tab the surface was opened at (INIT tab); empty = the first tab." = ""
     openDraft : string @intrinsic @description "Set from the navigate payload when the surface was opened on a record that was JUST minted blank; read once the row loads to decide whether the document body opens authoring (draft) or read-only. Absent on a refresh or a normal open, so the draft entry never repeats." @synonyms "new document, just created, draft open" = ""
     createdAt : string
+  }
+
+  type RasmField = { id : string!, label : string!, labelKey : MessageKey?, value : string!, valueKey : MessageKey?, tone : string, section : string, sectionKey : MessageKey?, link : boolean }
+
+  entity RecordItemDetailRasmView [runtime] {
+    id : string!
+    recordId : string @description "The id of the record the Rasm view last drew, which its Edit and Delete presses carry." = ""
   }
 
   trait RecordItemDetailModel -> @rebindable RecordItem {
@@ -435,6 +442,8 @@ orbital RecordItemOrbital {
       RecordItemDetail.EDIT_CONTENT -> EDIT_CONTENT
       RecordItemDetail.DONE_EDITING -> DONE_EDITING
       RecordItemDetail.TITLE_COMMITTED -> TITLE_COMMITTED
+      RecordItemDetailRasm.CLOSE_PRESSED -> CLOSE_VIEW
+      RecordItemDetailRasm.RETRY_PRESSED -> RETRY
       INIT {
         id : string
         slug : string
@@ -1213,5 +1222,236 @@ orbital RecordItemOrbital {
     }
   }
 
-  page "/recorditems" as RecordItemDetailPage -> RecordItemDetailModel, RecordItemWithLinks, RecordItemDetails
+  trait RecordItemDetailRasm -> RecordItemDetailRasmView [client] {
+    @description "The Rasm view of std-record-detail: from the scene RecordItemDetailModel announces it drives, by id, a std-rasm-text title and subtitle, a std-rasm-state block (loading, not readable, not found, the load error with retry) and a std-rasm-fields list of the record's configured fields (each labelled by its header, formatted by its format: number, currency and percent as numbers, date as YYYY-MM-DD, boolean as the yes or no key, other values through the field's labels map; a badge field's colorMap colour as its tone; a field's section from the sections that list it), and hides or shows the Edit, Delete and Close pressables. It hands their presses back as EDIT_PRESSED and DELETE_PRESSED { id } for the composer, CLOSE_PRESSED and RETRY_PRESSED for the model. The document, workspace and other record looks and the configured action list are drawn by the web view only. It paints nothing itself."
+    initial: idle
+
+    state idle {
+      INIT -> idle
+      DETAIL_SCENE -> idle when (or (= ?scene.phase "viewing") (= ?scene.phase "editing"))
+        (set @entity.recordId ?scene.id)
+        (emit RASM_VISIBLE { owner: @config.owner, shown: (array/concat [@config.fieldsId] (array/concat (if @config.closeShown [@config.closeId] []) (array/concat (if @config.editShown [@config.editId] []) (if @config.deleteShown [@config.deleteId] [])))), hidden: (array/concat (if @config.closeShown [] [@config.closeId]) (array/concat (if @config.editShown [] [@config.editId]) (if @config.deleteShown [] [@config.deleteId]))) })
+        (emit RASM_TEXT_SET { id: @config.titleId, text: ?scene.name })
+        (emit RASM_TEXT_SET { id: @config.subtitleId, text: ?scene.description })
+        (emit RASM_STATE_SET { id: @config.stateId, kind: "hidden", title: "", body: "", action: "" })
+        (emit RASM_FIELDS_SET { id: @config.fieldsId, fields: (array/map @config.fields (fn f (let ((v (object/get ?scene.row @f.key)))
+          (let ((s : string (if (validate/string @v) (default (as @v string) "") (if (validate/number @v) (default (format/number (default (as @v number) 0)) "") ""))))
+            (let ((secRow : RecordSection (default (array/find @config.sections (fn c (array/includes (default @c.fields []) @f.key))) { title: "", fields: [] })))
+            (let ((sec (default @secRow.title "")) (secKey @secRow.titleKey))
+              (if (= @f.format "boolean")
+                (if (= (as @v boolean) true)
+                  (let ((yes : RasmField { id: @f.key, label: (default @f.header @f.key), labelKey: @f.headerKey, value: "", valueKey: @config.yesKey, tone: "", section: @sec, sectionKey: @secKey, link: false })) @yes)
+                  (let ((no : RasmField { id: @f.key, label: (default @f.header @f.key), labelKey: @f.headerKey, value: "", valueKey: @config.noKey, tone: "", section: @sec, sectionKey: @secKey, link: false })) @no))
+                (let ((val : string (if (or (= @f.format "number") (= @f.format "currency")) (if (validate/number @v) (default (format/number (default (as @v number) 0)) @s) @s) (if (= @f.format "percent") (if (validate/number @v) (default (format/percent (default (as @v number) 0) 0) @s) @s) (if (= @f.format "date") (let ((d (time/parse @s))) (if (= @d null) @s (default (time/format (time/toDate (default @d (time/now))) "YYYY-MM-DD") ""))) (default (object/get (default @f.labels {}) @s) @s)))))
+                      (tn : string (if (= @f.variant "badge") (default (object/get (default @f.colorMap {}) @s) "") "")))
+                  (let ((plain : RasmField { id: @f.key, label: (default @f.header @f.key), labelKey: @f.headerKey, value: @val, tone: @tn, section: @sec, sectionKey: @secKey, link: false })) @plain))))))))) })
+      DETAIL_SCENE -> idle when (= ?scene.phase "blank")
+        (set @entity.recordId "")
+        (emit RASM_VISIBLE { owner: @config.owner, shown: [], hidden: [@config.fieldsId, @config.closeId, @config.editId, @config.deleteId] })
+        (emit RASM_STATE_SET { id: @config.stateId, kind: "hidden", title: "", body: "", action: "" })
+        (emit RASM_FIELDS_SET { id: @config.fieldsId, fields: [] })
+      DETAIL_SCENE -> idle when (= ?scene.phase "loading")
+        (emit RASM_VISIBLE { owner: @config.owner, shown: (if @config.closeShown [@config.closeId] []), hidden: (array/concat [@config.fieldsId, @config.editId, @config.deleteId] (if @config.closeShown [] [@config.closeId])) })
+        (emit RASM_STATE_SET { id: @config.stateId, kind: "loading", title: "", body: "", action: "" })
+        (emit RASM_FIELDS_SET { id: @config.fieldsId, fields: [] })
+      DETAIL_SCENE -> idle when (= ?scene.phase "unreadable")
+        (emit RASM_VISIBLE { owner: @config.owner, shown: (if @config.closeShown [@config.closeId] []), hidden: (array/concat [@config.fieldsId, @config.editId, @config.deleteId] (if @config.closeShown [] [@config.closeId])) })
+        (emit RASM_STATE_SET { id: @config.stateId, kind: "error", titleKey: @config.loadFailedKey, bodyKey: @config.notReadableKey })
+        (emit RASM_FIELDS_SET { id: @config.fieldsId, fields: [] })
+      DETAIL_SCENE -> idle when (= ?scene.phase "notFound")
+        (emit RASM_VISIBLE { owner: @config.owner, shown: (if @config.closeShown [@config.closeId] []), hidden: (array/concat [@config.fieldsId, @config.editId, @config.deleteId] (if @config.closeShown [] [@config.closeId])) })
+        (emit RASM_STATE_SET { id: @config.stateId, kind: "empty", titleKey: @config.notFoundTitleKey, bodyKey: @config.notFoundBodyKey })
+        (emit RASM_FIELDS_SET { id: @config.fieldsId, fields: [] })
+      DETAIL_SCENE -> idle when (= ?scene.phase "failed")
+        (emit RASM_VISIBLE { owner: @config.owner, shown: (if @config.closeShown [@config.closeId] []), hidden: (array/concat [@config.fieldsId, @config.editId, @config.deleteId] (if @config.closeShown [] [@config.closeId])) })
+        (emit RASM_STATE_SET { id: @config.stateId, kind: "error", titleKey: @config.loadFailedKey, body: ?scene.error, actionLabelKey: @config.retryKey })
+        (emit RASM_FIELDS_SET { id: @config.fieldsId, fields: [] })
+      DETAIL_EDIT_TAPPED -> idle when (and @config.editShown (!= @entity.recordId ""))
+        (emit EDIT_PRESSED { id: @entity.recordId })
+      DETAIL_DELETE_TAPPED -> idle when (and @config.deleteShown (!= @entity.recordId ""))
+        (emit DELETE_PRESSED { id: @entity.recordId })
+      DETAIL_CLOSE_TAPPED -> idle when @config.closeShown
+        (emit CLOSE_PRESSED {})
+      DETAIL_RETRY -> idle
+        (emit RETRY_PRESSED {})
+    }
+
+    listens {
+      RecordItemDetailModel.DETAIL_SCENE -> DETAIL_SCENE
+      DETAIL_SCENE {
+        scene : RecordDetailSceneView!
+      }
+        @description "The scene to drive the kit atoms from."
+        @tier "presentation"
+      DETAIL_EDIT_TAPPED {
+      }
+        @description "The Edit pressable was pressed."
+        @tier "presentation"
+      DETAIL_DELETE_TAPPED {
+      }
+        @description "The Delete pressable was pressed."
+        @tier "presentation"
+      DETAIL_CLOSE_TAPPED {
+      }
+        @description "The Close pressable was pressed."
+        @tier "presentation"
+      DETAIL_RETRY {
+      }
+        @description "The state block's retry action was pressed after a failed load."
+        @tier "presentation"
+    }
+
+    emits {
+      RASM_VISIBLE -> external {
+        owner : string!
+        shown : [string]!
+        hidden : [string]!
+      }
+        @description "Shows the fields and the offered buttons while a record is shown, and only Close while it loads or failed."
+        @tier "presentation"
+      RASM_TEXT_SET -> external {
+        id : string!
+        text : string
+      }
+        @description "Sets the literal title and subtitle of the record."
+        @tier "presentation"
+      RASM_STATE_SET -> external {
+        id : string!
+        kind : "loading" | "empty" | "error" | "notice" | "hidden"
+        title : string
+        body : string
+        action : string
+        titleKey : MessageKey
+        bodyKey : MessageKey
+        actionLabelKey : MessageKey
+      }
+        @description "Sets the state block: loading, not readable, not found, the load error with retry, or hidden."
+        @tier "presentation"
+      RASM_FIELDS_SET -> external {
+        id : string!
+        fields : [RasmField]!
+      }
+        @description "Sets the record's labelled fields; empty unless a record is shown."
+        @tier "presentation"
+      EDIT_PRESSED -> external {
+        id : string!
+      }
+        @description "The person asked to edit the shown record; the composer opens its editor."
+        @tier "presentation"
+      DELETE_PRESSED -> external {
+        id : string!
+      }
+        @description "The person asked to delete the shown record; the composer confirms and deletes it."
+        @tier "presentation"
+      CLOSE_PRESSED -> external {
+      }
+        @description "The person closed the record; RecordItemDetailModel returns to blank."
+        @tier "presentation"
+      RETRY_PRESSED -> external {
+      }
+        @description "The person pressed retry; RecordItemDetailModel loads the record again."
+        @tier "presentation"
+    }
+
+    config {
+      owner : string = "recordDetail"
+        @label "Owner"
+        @description "The owner id RASM_VISIBLE carries."
+        @tier "presentation"
+      titleId : string = "recordTitle"
+        @label "Title id"
+        @description "The id of the std-rasm-text that paints the record's title."
+        @tier "presentation"
+      subtitleId : string = "recordSubtitle"
+        @label "Subtitle id"
+        @description "The id of the std-rasm-text that paints the record's subtitle."
+        @tier "presentation"
+      stateId : string = "recordState"
+        @label "State id"
+        @description "The id of the std-rasm-state block."
+        @tier "presentation"
+      fieldsId : string = "recordFields"
+        @label "Fields id"
+        @description "The id of the std-rasm-fields list."
+        @tier "presentation"
+      editId : string = "recordEdit"
+        @label "Edit id"
+        @description "The id of the Edit pressable."
+        @tier "presentation"
+      deleteId : string = "recordDelete"
+        @label "Delete id"
+        @description "The id of the Delete pressable."
+        @tier "presentation"
+      closeId : string = "recordClose"
+        @label "Close id"
+        @description "The id of the Close pressable."
+        @tier "presentation"
+      editShown : boolean = true
+        @label "Offer Edit?"
+        @description "Whether the Edit pressable is shown and its press handed on."
+        @tier "policy"
+      deleteShown : boolean = true
+        @label "Offer Delete?"
+        @description "Whether the Delete pressable is shown and its press handed on."
+        @tier "policy"
+      closeShown : boolean = true
+        @label "Offer Close?"
+        @description "Whether the Close pressable is shown and its press handed on; off inside std-record-drawer's overlay, whose own close button closes the drawer."
+        @tier "presentation"
+      fields : [RecordFieldSpec] = [{
+        header: Name
+        key: name
+        variant: h4
+      }, {
+        header: Description
+        key: description
+        variant: body
+      }, {
+        header: Status
+        key: status
+        variant: badge
+      }, {
+        format: date
+        header: Created
+        key: createdAt
+      }]
+        @label "Which fields appear?"
+        @description "Each entry maps one field of the record to a labelled row, as the web view's fields do; set it to the same list. An entry's headerKey is the catalog key of its label, shown translated over the literal header."
+        @tier "presentation"
+      sections : [RecordSection] = []
+        @label "Field sections"
+        @description "Titled groups over `fields`; a field listed in a section shows under that section's title, translated from its titleKey when one is set."
+        @tier "presentation"
+      yesKey : MessageKey = "yes"
+        @label "Yes label"
+        @description "The catalog key a true boolean field shows."
+        @tier "presentation"
+      noKey : MessageKey = "no"
+        @label "No label"
+        @description "The catalog key a false boolean field shows."
+        @tier "presentation"
+      loadFailedKey : MessageKey = "loadRecordFailed"
+        @label "Load failed title"
+        @description "The catalog key of the state block's title when the record failed to load or is not readable."
+        @tier "presentation"
+      notReadableKey : MessageKey = "recordNotReadable"
+        @label "Not readable body"
+        @description "The catalog key of the state block's body when the fetched record is not a readable row."
+        @tier "presentation"
+      notFoundTitleKey : MessageKey = "notFoundTitle"
+        @label "Not found title"
+        @description "The catalog key of the state block's title when no record matches."
+        @tier "presentation"
+      notFoundBodyKey : MessageKey = "notFoundDescription"
+        @label "Not found body"
+        @description "The catalog key of the state block's body when no record matches."
+        @tier "presentation"
+      retryKey : MessageKey = "retry"
+        @label "Retry label"
+        @description "The catalog key of the state block's retry action after a failed load."
+        @tier "presentation"
+    }
+  }
+
+  page "/recorditems" as RecordItemDetailPage -> RecordItemDetailModel, RecordItemWithLinks, RecordItemDetails, RecordItemDetailRasm
 }

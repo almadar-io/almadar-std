@@ -1,0 +1,47 @@
+app calendar-rasm-persistent [
+  version: "1.0.0",
+  description: "std-calendar's Rasm view bound to a persistent event entity"
+]
+uses Calendar from "std/behaviors/std-calendar"
+
+orbital AppointmentOrbital {
+  entity Appointment [persistent: appointments] {
+    @create none "a test fixture with no sign-in"
+    @read none "a test fixture with no sign-in"
+    id : string!
+    name : string!
+    date : datetime
+  }
+  trait AppointmentCalendarModel = Calendar.traits.CalendarEventCalendarModel -> Appointment {
+    config {
+      relatedEntity: Appointment
+    }
+
+    listens {
+      AppointmentCalendarRasm.CALENDAR_PREV_WEEK_PRESSED -> CALENDAR_PREV_WEEK
+      AppointmentCalendarRasm.CALENDAR_NEXT_WEEK_PRESSED -> CALENDAR_NEXT_WEEK
+    }
+  }
+
+  trait AppointmentCalendarRasm = Calendar.traits.CalendarEventCalendarRasm -> Appointment {
+    config {
+      calendarId: "appointments"
+      mode: "week"
+    }
+
+    listens {
+      AppointmentCalendarModel.CALENDAR_SCENE -> CALENDAR_SCENE
+    }
+  }
+
+  trait AppointmentHeading -> Appointment {
+    initial: shown
+
+    state shown {
+      INIT -> shown
+        (render-ui main { type: typography, variant: h2, content: "Appointments" })
+    }
+  }
+
+  page "/appointments" as AppointmentsPage -> AppointmentCalendarModel, AppointmentCalendarRasm, AppointmentHeading
+}

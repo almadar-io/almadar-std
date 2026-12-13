@@ -64,11 +64,11 @@
    ]
   },
   {
-   "id": "the composer's Submit and Cancel hand their presses",
+   "id": "the composer's Submit asks the reply form to submit and Cancel hands its press",
    "config": { "id": "thread" },
    "entity": { "id": "r", "phase": "composer" },
    "steps": [
-    { "from": "ready", "event": "THREAD_ACT", "payload": { "id": "thread:submit" }, "expect": { "fired": true, "exactEmits": [{ "event": "SUBMIT_REPLY_PRESSED", "payload": {} }] } },
+    { "from": "ready", "event": "THREAD_ACT", "payload": { "id": "thread:submit" }, "expect": { "fired": true, "exactEmits": [{ "event": "RASM_FORM_SUBMIT", "payload": { "id": "thread-reply-form" } }] } },
     { "from": "ready", "event": "THREAD_ACT", "payload": { "id": "thread:cancel" }, "expect": { "fired": true, "exactEmits": [{ "event": "CANCEL_REPLY_PRESSED", "payload": {} }] } }
    ]
   },
@@ -77,7 +77,63 @@
    "config": { "id": "thread" },
    "entity": { "id": "r", "phase": "list" },
    "steps": [
-    { "from": "ready", "event": "THREAD_ACT", "payload": { "id": "thread:submit" }, "expect": { "neverEmits": ["SUBMIT_REPLY_PRESSED", "CANCEL_REPLY_PRESSED"] } }
+    { "from": "ready", "event": "THREAD_ACT", "payload": { "id": "thread:submit" }, "expect": { "neverEmits": ["SUBMIT_REPLY_PRESSED", "CANCEL_REPLY_PRESSED", "RASM_FORM_SUBMIT"] } }
+   ]
+  },
+  {
+   "id": "a composer scene opens the reply form with the draft",
+   "config": { "id": "thread" },
+   "entity": { "id": "r", "phase": "list" },
+   "steps": [
+    { "from": "ready", "event": "THREAD_SCENE", "payload": { "phase": "composer", "data": [], "totalCount": 0, "totalPages": 0, "page": 1, "draft": "Half", "parentId": "c1", "error": "" }, "expect": { "fired": true, "emits": [{ "event": "RASM_FORM_SET", "payload": { "id": "thread-reply-form", "fields": [{ "name": "content", "control": "thread-reply-field", "kind": "text", "required": true, "errorId": "thread-reply-error" }], "texts": { "content": "Half" } } }] } }
+   ]
+  },
+  {
+   "id": "leaving the composer clears the reply form",
+   "config": { "id": "thread" },
+   "entity": { "id": "r", "phase": "composer" },
+   "steps": [
+    { "from": "ready", "event": "THREAD_SCENE", "payload": { "phase": "loading", "data": [], "totalCount": 0, "totalPages": 0, "page": 1, "draft": "", "parentId": "", "error": "" }, "expect": { "fired": true, "emits": [{ "event": "RASM_FORM_SET", "payload": { "id": "thread-reply-form", "fields": [] } }] } }
+   ]
+  },
+  {
+   "id": "control: a list scene after a list touches no form",
+   "config": { "id": "thread" },
+   "entity": { "id": "r", "phase": "list" },
+   "steps": [
+    { "from": "ready", "event": "THREAD_SCENE", "payload": { "phase": "list", "data": [], "totalCount": 0, "totalPages": 0, "page": 1, "draft": "", "parentId": "", "error": "" }, "expect": { "fired": true, "neverEmits": ["RASM_FORM_SET"] } }
+   ]
+  },
+  {
+   "id": "an edit of the reply field hands EDIT_REPLY_PRESSED",
+   "config": { "id": "thread" },
+   "entity": { "id": "r", "phase": "composer" },
+   "steps": [
+    { "from": "ready", "event": "RASM_TEXT_CHANGED", "payload": { "id": "thread-reply-field", "value": "Hello" }, "expect": { "fired": true, "exactEmits": [{ "event": "EDIT_REPLY_PRESSED", "payload": { "value": "Hello" } }] } }
+   ]
+  },
+  {
+   "id": "control: an edit of another field hands nothing",
+   "config": { "id": "thread" },
+   "entity": { "id": "r", "phase": "composer" },
+   "steps": [
+    { "from": "ready", "event": "RASM_TEXT_CHANGED", "payload": { "id": "other-field", "value": "Hello" }, "expect": { "neverEmits": ["EDIT_REPLY_PRESSED"] } }
+   ]
+  },
+  {
+   "id": "a valid reply form submit hands the reply then SUBMIT_REPLY_PRESSED",
+   "config": { "id": "thread" },
+   "entity": { "id": "r", "phase": "composer" },
+   "steps": [
+    { "from": "ready", "event": "RASM_FORM_SUBMITTED", "payload": { "id": "thread-reply-form", "texts": { "content": "Hello" }, "numbers": {}, "flags": {} }, "expect": { "fired": true, "exactEmits": [{ "event": "EDIT_REPLY_PRESSED", "payload": { "value": "Hello" } }, { "event": "SUBMIT_REPLY_PRESSED", "payload": {} }] } }
+   ]
+  },
+  {
+   "id": "control: a form submit outside the composer hands nothing",
+   "config": { "id": "thread" },
+   "entity": { "id": "r", "phase": "list" },
+   "steps": [
+    { "from": "ready", "event": "RASM_FORM_SUBMITTED", "payload": { "id": "thread-reply-form", "texts": { "content": "Hello" }, "numbers": {}, "flags": {} }, "expect": { "neverEmits": ["EDIT_REPLY_PRESSED", "SUBMIT_REPLY_PRESSED"] } }
    ]
   },
   {

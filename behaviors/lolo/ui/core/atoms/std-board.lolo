@@ -313,6 +313,7 @@ orbital BoardOrbital {
         })
       CANCEL_ADD -> viewing_board
         (emit BOARD_SCENE { phase: "cancelling", boards: @entity.boards, currentId: @entity.currentId, currentRow: (default @entity.currentRow {}), errorKind: "none", errorMessage: @entity.errorMessage })
+        (emit BOARD_SCENE { phase: "board", boards: @entity.boards, currentId: @entity.currentId, currentRow: (default @entity.currentRow {}), errorKind: "none", errorMessage: @entity.errorMessage })
     }
 
     state error {
@@ -1723,7 +1724,7 @@ orbital BoardOrbital {
   }
 
   trait BoardItemBoardRasm -> BoardItemBoardRasmView [client] {
-    @description "The Rasm view of std-board: draws the scene BoardItemBoardModel announces as one grouped list (a caption row per column carrying its label and count, then its cards), a state block for loading, error and an empty board, and an Add button that is disabled while the board is not showing; a pressed card row opens the card and the Add button adds a card. The Rasm kit has no side-by-side lanes, no drag, no form and no card panel, so those stay on the web view."
+    @description "The Rasm view of std-board: draws the scene BoardItemBoardModel announces as one grouped list (a caption row per column carrying its label and count, then its cards), a state block for loading, error and an empty board, and an Add button that is disabled while the board is not showing; a pressed card row opens the card and the Add button adds a card. The open card and the add form are drawn by std-modal ModalRecordRasm instances the page composes: BOARD_CARD_SCENE feeds a read-only one with the card's fields as text, BOARD_ADD_SCENE one with formFields. The Rasm kit has no side-by-side lanes and no drag, so those, the card's move-to-stage picker and its action buttons stay on the web view."
     initial: shown
 
     state shown {
@@ -1733,7 +1734,9 @@ orbital BoardOrbital {
         (set @entity.boards ?boards)
         (emit RASM_STATE_SET { id: @config.stateId, kind: (if (= ?phase "error") "error" (if (= ?phase "board") (if (= (array/len (array/flatten (array/map ?boards (fn c (object/get @c items []))))) 0) "empty" "hidden") "loading")), title: "", body: (if (= ?phase "error") ?errorMessage ""), action: "" })
         (emit RASM_LIST_ROWS { id: @config.listId, rows: (if (= ?phase "board") (array/flatten (array/map ?boards (fn c (array/concat [{ id: (str/concat "col|" @c.key), title: (str/concat @c.label " (" (default @c.count 0) ")"), subtitle: "", mark: "", trailing: "", selected: false }] (array/map (object/get @c items []) (fn i { id: (str/concat "card|" @i.id), title: (default @i.title ""), subtitle: (default @i.description ""), mark: (default @c.variant ""), trailing: "", selected: false })))))) []) })
-        (emit RASM_PRESS_SET { id: @config.addId, disabled: (!= ?phase "board") })
+        (if (= @config.addShown true) (emit RASM_PRESS_SET { id: @config.addId, disabled: (!= ?phase "board") }) null)
+        (emit BOARD_CARD_SCENE { open: (= ?phase "card"), rowText: (if (= ?phase "card") (let ((it (array/find (array/flatten (array/map ?boards (fn c (object/get @c items [])))) (fn i (= @i.id ?currentId))))) (if (= @it null) { id: ?currentId } (array/reduce (object/keys @it) {} (fn m k (object/set @m @k (str/template (str/concat "{{" @k "}}") @it)))))) {}), error: "", mode: "edit" })
+        (emit BOARD_ADD_SCENE { open: (= ?phase "adding"), rowText: {}, error: "", mode: "create" })
       BOARD_ROW_PRESSED -> shown when (str/startsWith ?id "card|")
         (emit CARD_OPENED { id: (str/replace ?id "card|" "") })
       BOARD_ADD_PRESSED -> shown when (= @entity.phase "board")
@@ -1746,7 +1749,6 @@ orbital BoardOrbital {
         phase : "loading" | "board" | "card" | "adding" | "moving" | "cancelling" | "error"!
         boards : [BoardColumn]!
         currentId : string!
-        currentRow : BoardView
         errorKind : "none" | "load" | "save"!
         errorMessage : string!
       }
@@ -1786,6 +1788,22 @@ orbital BoardOrbital {
       }
         @description "Disable the Add button while the board is not showing."
         @tier "presentation"
+      BOARD_CARD_SCENE -> external {
+        open : boolean!
+        rowText : Map string string
+        error : string!
+        mode : "create" | "edit"!
+      }
+        @description "The open card for a read-only std-modal ModalRecordRasm (its MODAL_SCENE): open while the scene is a card, the card's fields as text by name; its CLOSE_PRESSED goes to the model's CLOSE_CARD."
+        @tier "presentation"
+      BOARD_ADD_SCENE -> external {
+        open : boolean!
+        rowText : Map string string
+        error : string!
+        mode : "create" | "edit"!
+      }
+        @description "The add form for a std-modal ModalRecordRasm with formFields (its MODAL_SCENE): open while the scene is adding; its CLOSE_PRESSED goes to the model's CANCEL_ADD and its SAVE_VALUES_PRESSED, mapped to the entity, to SAVE_CARD."
+        @tier "presentation"
       CARD_OPENED -> external {
         id : string!
       }
@@ -1809,6 +1827,10 @@ orbital BoardOrbital {
       addId : string = "boardAdd"
         @label "Add button id"
         @description "The id of the Rasm pressable the Add button is."
+        @tier "presentation"
+      addShown : boolean = true
+        @label "Add button shown"
+        @description "Whether the page places an Add pressable for this board; false sends it nothing, for a page that cannot create on Rasm."
         @tier "presentation"
     }
   }

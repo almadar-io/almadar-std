@@ -425,17 +425,16 @@ orbital BrowseItemOrbital {
 
     state shown {
       INIT -> shown
-      BROWSE_SCENE -> shown when (and (= ?phase "opening") ?kept)
-        (render-ui main <Kept.traits.BrowseKeptView linkedEntity={BrowseItem} keptKey={?keptKey} browseLook={@config.browseLook} columns={@config.columns} fields={@config.fields} cols={@config.cols} gap={@config.gap} imageField={@config.imageField} imageLook={@config.imageLook} surface={@config.surface} displayPageSize={@config.displayPageSize} itemActions={@config.itemActions} itemClickEvent={@config.itemClickEvent} maxInlineActions={@config.maxInlineActions} viewerRole={@config.viewerRole} emptyTitle={@config.emptyTitle} emptyDescription={@config.emptyDescription} emptyIcon={@config.emptyIcon} mobileCard={@config.mobileCard} />)
-      BROWSE_SCENE -> shown when (and (= ?phase "opening") (not ?kept))
-        (if (= @config.browseLook gallery)
-          (render-ui main { type: skeleton, variant: grid, rows: 6 })
-          (if (or (= @config.browseLook feed) (= @config.browseLook master-detail) (= @config.browseLook triage) (= @config.browseLook list))
-            (render-ui main { type: skeleton, variant: list, rows: 6 })
-            (render-ui main { type: skeleton, variant: table, rows: 6 })))
-      BROWSE_SCENE -> shown when (and (= ?phase "reopening") ?kept)
-        (render-ui main <Kept.traits.BrowseKeptView linkedEntity={BrowseItem} keptKey={?keptKey} browseLook={@config.browseLook} columns={@config.columns} fields={@config.fields} cols={@config.cols} gap={@config.gap} imageField={@config.imageField} imageLook={@config.imageLook} surface={@config.surface} displayPageSize={@config.displayPageSize} itemActions={@config.itemActions} itemClickEvent={@config.itemClickEvent} maxInlineActions={@config.maxInlineActions} viewerRole={@config.viewerRole} emptyTitle={@config.emptyTitle} emptyDescription={@config.emptyDescription} emptyIcon={@config.emptyIcon} mobileCard={@config.mobileCard} />)
-      BROWSE_SCENE -> shown when (and (= ?phase "reopening") (not ?kept))
+      BROWSE_SCENE -> shown when (= ?phase "opening")
+        (if ?kept
+          (render-ui main <Kept.traits.BrowseKeptView linkedEntity={BrowseItem} keptKey={?keptKey} browseLook={@config.browseLook} columns={@config.columns} fields={@config.fields} cols={@config.cols} gap={@config.gap} imageField={@config.imageField} imageLook={@config.imageLook} surface={@config.surface} displayPageSize={@config.displayPageSize} itemActions={@config.itemActions} itemClickEvent={@config.itemClickEvent} maxInlineActions={@config.maxInlineActions} viewerRole={@config.viewerRole} emptyTitle={@config.emptyTitle} emptyDescription={@config.emptyDescription} emptyIcon={@config.emptyIcon} mobileCard={@config.mobileCard} />)
+          (if (= @config.browseLook gallery)
+            (render-ui main { type: skeleton, variant: grid, rows: 6 })
+            (if (or (= @config.browseLook feed) (= @config.browseLook master-detail) (= @config.browseLook triage) (= @config.browseLook list))
+              (render-ui main { type: skeleton, variant: list, rows: 6 })
+              (render-ui main { type: skeleton, variant: table, rows: 6 }))))
+      BROWSE_SCENE -> shown when (= ?phase "reopening")
+        (when ?kept (render-ui main <Kept.traits.BrowseKeptView linkedEntity={BrowseItem} keptKey={?keptKey} browseLook={@config.browseLook} columns={@config.columns} fields={@config.fields} cols={@config.cols} gap={@config.gap} imageField={@config.imageField} imageLook={@config.imageLook} surface={@config.surface} displayPageSize={@config.displayPageSize} itemActions={@config.itemActions} itemClickEvent={@config.itemClickEvent} maxInlineActions={@config.maxInlineActions} viewerRole={@config.viewerRole} emptyTitle={@config.emptyTitle} emptyDescription={@config.emptyDescription} emptyIcon={@config.emptyIcon} mobileCard={@config.mobileCard} />))
       BROWSE_SCENE -> shown when (= ?phase "loaded")
         (render-ui main {
           children: [(if (= @config.browseLook dense)
@@ -1240,7 +1239,7 @@ orbital BrowseItemOrbital {
     }
   }
 
-  trait BrowseItemRasm -> @rebindable BrowseItem [client] {
+  trait BrowseItemRasm -> @rebindable BrowseItem {
     @description "The Rasm view of std-browse: it drives, by id, a std-rasm-list of the loaded rows (title, subtitle, mark and trailing text from the configured fields), a std-rasm-state block (loading while the list opens, empty, the load error), a std-rasm-pressable pager (previous and next, disabled at the ends) and a std-rasm-text page counter from the scene BrowseItemModel announces; while the list opens with a kept copy it shows the kept rows read under the scene's key. It hands the list's row and trailing presses back as ROW_PRESSED and ROW_ACTION_PRESSED { id }, the pager as REFETCH_PAGE_PRESSED and a std-rasm-textfield search as REFETCH_QUERY_PRESSED. The composing Rasm page routes the kit atoms' events to BROWSE_ROW_PICKED, BROWSE_ROW_TRAIL, BROWSE_PREV, BROWSE_NEXT and BROWSE_SEARCH_CHANGED. It paints nothing itself."
     initial: waiting
 
@@ -1269,7 +1268,7 @@ orbital BrowseItemOrbital {
         (emit RASM_STATE_SET { id: @config.stateId, kind: "error", titleKey: @config.failedKey, body: (default ?error "") })
       BROWSE_SCENE -> waiting when (= ?phase "reshown")
       BROWSE_KEPT -> waiting when (and (!= @entity.browseKeptKey "") (= ?key @entity.browseKeptKey))
-        (emit RASM_LIST_ROWS { id: @config.listId, rows: (array/map (as ?rows BrowseKeptItems) (fn r { id: @r.id, title: (default (as (object/get @r @config.titleField "") string) ""), subtitle: (if (= @config.subtitleField null) "" (default (as (object/get @r @config.subtitleField "") string) "")), mark: (if (= @config.markField null) "" (default (as (object/get @r @config.markField "") string) "")), trailing: (if (= @config.trailField null) "" (default (as (object/get @r @config.trailField "") string) "")), selected: false })) })
+        (emit RASM_LIST_ROWS { id: @config.listId, rows: (array/map ?rows (fn r { id: @r.id, title: (default (as (object/get @r @config.titleField "") string) ""), subtitle: (if (= @config.subtitleField null) "" (default (as (object/get @r @config.subtitleField "") string) "")), mark: (if (= @config.markField null) "" (default (as (object/get @r @config.markField "") string) "")), trailing: (if (= @config.trailField null) "" (default (as (object/get @r @config.trailField "") string) "")), selected: false })) })
         (emit RASM_STATE_SET { id: @config.stateId, kind: "hidden" })
       BROWSE_KEPT -> waiting when (not (and (!= @entity.browseKeptKey "") (= ?key @entity.browseKeptKey)))
       BROWSE_ROW_PICKED -> waiting
@@ -1384,7 +1383,7 @@ orbital BrowseItemOrbital {
         @tier "presentation"
       BROWSE_KEPT {
         key : string
-        rows : [BrowseKeptRow]!
+        rows : [BrowseItem]!
       }
         @description "Rows kept from a visit; shown while the list opens, and only when the key is this list's own."
         @tier "internal"

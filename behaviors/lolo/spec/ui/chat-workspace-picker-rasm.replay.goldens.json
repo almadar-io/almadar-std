@@ -1,0 +1,71 @@
+{
+  "atom": "ui/core/atoms/std-chat-workspace.lolo",
+  "trait": "PeoplePickerRasm",
+  "note": "The Rasm view of the people picker reads PeoplePickerData's PICK_MEMBERS_FED and PICK_PEOPLE_FED, lists the people who are not the viewer and not already members, and hands a pick back as PERSON_PRESSED.",
+  "cases": [
+    {
+      "id": "opening announces the picker; another Rasm side panel opening closes it (G-STD-622)",
+      "defaults": ["PeoplePickerData", "PeoplePicker"],
+      "entity": { "id": "x" },
+      "steps": [
+        { "from": "ready", "event": "PICK", "payload": { "channel": "c1", "name": "general", "isPrivate": false },
+          "expect": { "state": "ready", "emits": [
+            { "event": "PICK_REQUESTED", "payload": { "channel": "c1" } },
+            { "event": "RASM_PANEL_OPENED", "payload": { "panel": "picker" } }
+          ] } },
+        { "from": "ready", "event": "OTHER_PANEL_OPENED", "payload": { "panel": "picker" },
+          "expect": { "neverEmits": ["RASM_VISIBLE"] } },
+        { "from": "ready", "event": "OTHER_PANEL_OPENED", "payload": { "panel": "thread" },
+          "expect": { "state": "ready", "exactEmits": [
+            { "event": "RASM_VISIBLE", "payload": { "owner": "peoplePicker", "shown": [], "hidden": ["peoplePicker"] } }
+          ] } }
+      ]
+    },
+    {
+      "id": "opening asks for the members and roster; the list leaves out the viewer and the members; a pick is handed back",
+      "defaults": ["PeoplePickerData", "PeoplePicker"],
+      "entity": { "id": "x" },
+      "steps": [
+        { "from": "ready", "event": "PICK", "payload": { "channel": "c1", "name": "general", "isPrivate": true },
+          "expect": { "state": "ready", "emits": [
+            { "event": "RASM_VISIBLE", "payload": { "owner": "peoplePicker", "shown": ["peoplePicker"], "hidden": [] } },
+            { "event": "RASM_TEXT_SET", "payload": { "id": "pickTitle", "key": "std-chat-workspace:addPeople" } },
+            { "event": "PICK_REQUESTED", "payload": { "channel": "c1" } }
+          ] } },
+        { "from": "ready", "event": "PICK_MEMBERS_FED", "payload": { "ids": ["u2"] },
+          "expect": { "state": "ready" } },
+        { "from": "ready", "event": "PICK_PEOPLE_FED", "payload": { "rows": [
+            { "id": "anonymous", "name": "Me" },
+            { "id": "u2", "name": "Sam" },
+            { "id": "u3", "name": "Ada" }
+          ] },
+          "expect": { "state": "ready", "emits": [
+            { "event": "RASM_STATE_SET", "payload": { "id": "pickState", "kind": "hidden" } },
+            { "event": "RASM_LIST_ROWS", "payload": { "id": "pickList", "rows": [
+              { "id": "u3", "title": "Ada", "subtitle": "", "mark": "", "trailing": "", "selected": false }
+            ] } }
+          ] } },
+        { "from": "ready", "event": "PICK_ROW_PICKED", "payload": { "index": 0, "id": "u3" },
+          "expect": { "state": "ready", "emits": [
+            { "event": "PERSON_PRESSED", "payload": { "channel": "c1", "channelName": "general", "id": "u3", "name": "Ada", "isPrivate": true } },
+            { "event": "MEMBER_PICKED", "payload": { "channel": "c1", "channelName": "general", "id": "u3", "name": "Ada", "isPrivate": true } }
+          ] } }
+      ]
+    },
+    {
+      "id": "control: a closed picker hands back no pick, and a failed read shows the error with retry",
+      "defaults": ["PeoplePickerData", "PeoplePicker"],
+      "entity": { "id": "x" },
+      "steps": [
+        { "from": "ready", "event": "PICK_ROW_PICKED", "payload": { "index": 0, "id": "u3" },
+          "expect": { "neverEmits": ["PERSON_PRESSED", "MEMBER_PICKED"] } },
+        { "from": "ready", "event": "PICK", "payload": { "channel": "c1", "name": "", "isPrivate": false },
+          "expect": { "state": "ready" } },
+        { "from": "ready", "event": "PICK_FAILED", "payload": { "error": "offline" },
+          "expect": { "state": "ready", "emits": [
+            { "event": "RASM_STATE_SET", "payload": { "id": "pickState", "kind": "error", "body": "offline", "actionLabelKey": "std-chat-workspace:tryAgain" } }
+          ] } }
+      ]
+    }
+  ]
+}

@@ -55,8 +55,10 @@ orbital RasmPressableOrbital {
 
     state idle {
       INIT -> disabled when @config.disabled
+        (set @entity.hidden @config.hidden)
       RASM_BOOT -> disabled when @config.disabled
       INIT -> idle when (not @config.disabled)
+        (set @entity.hidden @config.hidden)
       RASM_BOOT -> idle when (not @config.disabled)
       RASM_PRESS_KEY -> idle when (= ?id @config.id)
         (set @entity.key ?key)
@@ -165,8 +167,10 @@ orbital RasmPressableOrbital {
 
     state hovered {
       INIT -> disabled when @config.disabled
+        (set @entity.hidden @config.hidden)
       RASM_BOOT -> disabled when @config.disabled
       INIT -> idle when (not @config.disabled)
+        (set @entity.hidden @config.hidden)
       RASM_BOOT -> idle when (not @config.disabled)
       RASM_PRESS_KEY -> hovered when (= ?id @config.id)
         (set @entity.key ?key)
@@ -275,8 +279,10 @@ orbital RasmPressableOrbital {
 
     state pressed {
       INIT -> disabled when @config.disabled
+        (set @entity.hidden @config.hidden)
       RASM_BOOT -> disabled when @config.disabled
       INIT -> idle when (not @config.disabled)
+        (set @entity.hidden @config.hidden)
       RASM_BOOT -> idle when (not @config.disabled)
       RASM_PRESS_KEY -> pressed when (= ?id @config.id)
         (set @entity.key ?key)
@@ -380,8 +386,10 @@ orbital RasmPressableOrbital {
 
     state focused {
       INIT -> disabled when @config.disabled
+        (set @entity.hidden @config.hidden)
       RASM_BOOT -> disabled when @config.disabled
       INIT -> idle when (not @config.disabled)
+        (set @entity.hidden @config.hidden)
       RASM_BOOT -> idle when (not @config.disabled)
       RASM_PRESS_KEY -> focused when (= ?id @config.id)
         (set @entity.key ?key)
@@ -486,8 +494,10 @@ orbital RasmPressableOrbital {
 
     state disabled {
       INIT -> disabled when @config.disabled
+        (set @entity.hidden @config.hidden)
       RASM_BOOT -> disabled when @config.disabled
       INIT -> idle when (not @config.disabled)
+        (set @entity.hidden @config.hidden)
       RASM_BOOT -> idle when (not @config.disabled)
       RASM_PRESS_SET -> idle when (and (= ?id @config.id) (= ?disabled false))
         (set @entity.badgeW (if (and (!= ?badge null) (!= ?badge @entity.badge)) 0 @entity.badgeW))
@@ -637,6 +647,10 @@ orbital RasmPressableOrbital {
       disabled : boolean = false
         @label "Disabled"
         @description "A disabled button paints its disabled look and takes no pointer or keyboard action."
+        @tier "presentation"
+      hidden : boolean = false
+        @label "Hidden"
+        @description "Whether the button starts hidden: it paints nothing, with no hit region and no semantic node, until RASM_PRESS_SET gives `hidden` false."
         @tier "presentation"
       disableBy : "config" | "data" = "config"
         @label "Disabled from"

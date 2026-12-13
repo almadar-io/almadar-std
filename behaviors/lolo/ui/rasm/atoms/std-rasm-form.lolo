@@ -1,11 +1,12 @@
 app std-rasm-form [
   version: "0.1.0",
   locales: [en, ar, sl],
-  description: "std-rasm-form — a record form on the Rasm canvas, composed of the kit's own controls: it paints nothing. It keeps the form's field list (each field names the std-rasm-textfield, std-rasm-choice, std-rasm-toggle or std-rasm-range that edits it, its kind, whether it is required, and the std-rasm-text that shows its error), the values typed into those controls (each control's changed event carries its id), and the form's validity. RASM_FORM_SET for its id replaces the field list (absent keeps it), the values and the errors from the program's data: it sets each control's value (RASM_TEXTFIELD_SET, RASM_CHOICE_SET, RASM_TOGGLE_SET, RASM_RANGE_SET), shows the active fields' controls and hides the rest (RASM_VISIBLE, owner the form's id), and shows each error the program gave. RASM_FORM_SUBMIT for its id, or Enter in one of its single-line text fields, checks the form: a required text, choice or number left empty, a text shorter than its field's minLength, a number that does not read as one, or a required toggle left off marks that field's error (the requiredKey or numberKey catalog message) and emits the invalid event with the names; a valid form emits the submitted event with the active fields' values typed by kind: texts (text, choice), numbers (number, range) and flags (toggle). An edit hides that field's error."
+  description: "std-rasm-form — a record form on the Rasm canvas, composed of the kit's own controls: it paints nothing. It keeps the form's field list (each field names the std-rasm-textfield, std-rasm-choice, std-rasm-toggle or std-rasm-range that edits it, its kind, whether it is required, and the std-rasm-text that shows its error), the values typed into those controls (each control's changed event carries its id), and the form's validity. RASM_FORM_SET for its id replaces the field list (absent keeps it), the values and the errors from the program's data: it sets each control's value (RASM_TEXTFIELD_SET, RASM_CHOICE_SET, RASM_TOGGLE_SET, RASM_RANGE_SET), shows the active fields' controls and hides the rest (RASM_VISIBLE, owner the form's id), and shows each error the program gave. RASM_FORM_SUBMIT for its id, or Enter in one of its single-line text fields, checks the form: a required text, choice, email, date, datetime or number left empty, a text shorter than its field's minLength, a number that does not read as one, an email that is not an address, a date that is not a YYYY-MM-DD calendar date, a datetime that is not an ISO 8601 date-time with a zone, or a required toggle left off marks that field's error (the requiredKey, numberKey, emailKey, dateKey or datetimeKey catalog message) and emits the invalid event with the names; a valid form emits the submitted event with the active fields' values typed by kind: texts (text, choice, email, and date and datetime as their ISO text, which time/parse reads), numbers (number, range) and flags (toggle). An enum field is a choice whose std-rasm-choice lists the entity's declared values; a relation field is a choice whose rows the program gives with RASM_FORM_OPTIONS ({ value, label } with a plain-text label), sent to its std-rasm-choice with the field's value; a money field is a number. An edit hides that field's error."
 ]
 ;; @capabilities "record form, create form, edit form, assign form, typed form values, required fields, form validation, submit a form"
 
-type RasmFormField = { name : string!, control : string!, kind : "text" | "number" | "choice" | "toggle" | "range"!, required : boolean, errorId : string, minLength : number }
+type RasmChoiceRow = { value : string!, label : string! }
+type RasmFormField = { name : string!, control : string!, kind : "text" | "number" | "choice" | "toggle" | "range" | "email" | "date" | "datetime"!, required : boolean, errorId : string, minLength : number }
 orbital RasmFormOrbital {
   entity RasmFormRun [runtime] {
     id : string!
@@ -15,6 +16,7 @@ orbital RasmFormOrbital {
     numbers : Map string number @description "Each range field's value by field name." = {}
     flags : Map string boolean @description "Each toggle field's value by field name." = {}
     errors : Map string string @description "The program's error for each field by field name." = {}
+    choices : Map string [RasmChoiceRow] @description "The rows a choice field offers, by field name, from RASM_FORM_OPTIONS; a choice field without rows keeps its control's configured options." = {}
     pushes : number @description "Counts walks, so each walk in one dispatch is a distinct delivery (EXEC-QUEUE-4)." = 0
   }
 
@@ -40,20 +42,26 @@ orbital RasmFormOrbital {
             (set @entity.pushes (+ @entity.pushes 1))
             (emit FORM_PUSH { i: 0, n: @entity.pushes })))
       RASM_FORM_SET -> ready when (!= ?id @config.id)
+      RASM_FORM_OPTIONS -> ready when (and (= ?id @config.id) (array/some (array/concat @entity.fields @config.fields) (fn f (and (= @f.name ?name) (= @f.kind "choice")))))
+        (let ((f (default (array/find (array/concat @entity.fields @config.fields) (fn g (and (= @g.name ?name) (= @g.kind "choice")))) { name: "", control: "", kind: "choice", required: false, errorId: "" })))
+          (do
+            (set @entity.choices (object/set @entity.choices ?name ?options))
+            (emit RASM_CHOICE_SET { id: @f.control, value: (default (object/get @entity.texts ?name) ""), options: ?options })))
+      RASM_FORM_OPTIONS -> ready when (not (and (= ?id @config.id) (array/some (array/concat @entity.fields @config.fields) (fn f (and (= @f.name ?name) (= @f.kind "choice"))))))
       FORM_PUSH -> ready when (< ?i (array/len @entity.fields))
         (let ((none : RasmFormField { name: "", control: "", kind: "text", required: false, errorId: "" }))
           (let ((f (default (array/nth @entity.fields ?i) @none)))
             (do
-              (when (= @f.kind "text") (emit RASM_TEXTFIELD_SET { id: @f.control, text: (default (object/get @entity.texts @f.name) "") }))
+              (when (or (= @f.kind "text") (= @f.kind "email") (= @f.kind "date") (= @f.kind "datetime")) (emit RASM_TEXTFIELD_SET { id: @f.control, text: (default (object/get @entity.texts @f.name) "") }))
               (when (= @f.kind "number") (emit RASM_TEXTFIELD_SET { id: @f.control, text: (if (object/has @entity.numbers @f.name) (str/concat (default (object/get @entity.numbers @f.name) 0)) "") }))
               (when (= @f.kind "number") (set @entity.raw (object/set @entity.raw @f.name (if (object/has @entity.numbers @f.name) (str/concat (default (object/get @entity.numbers @f.name) 0)) ""))))
-              (when (= @f.kind "choice") (emit RASM_CHOICE_SET { id: @f.control, value: (default (object/get @entity.texts @f.name) "") }))
+              (when (= @f.kind "choice") (emit RASM_CHOICE_SET { id: @f.control, value: (default (object/get @entity.texts @f.name) ""), options: (object/get @entity.choices @f.name null) }))
               (when (= @f.kind "toggle") (emit RASM_TOGGLE_SET { id: @f.control, checked: (default (object/get @entity.flags @f.name) false) }))
               (when (= @f.kind "range") (emit RASM_RANGE_SET { id: @f.control, value: (default (object/get @entity.numbers @f.name) 0) }))
               (when (and (!= (default @f.errorId "") "") (!= (default (object/get @entity.errors @f.name) "") "")) (emit RASM_TEXT_SET { id: (default @f.errorId ""), text: (default (object/get @entity.errors @f.name) "") }))
               (emit FORM_PUSH { i: (+ ?i 1), n: ?n }))))
       FORM_PUSH -> ready when (>= ?i (array/len @entity.fields))
-      RASM_TEXT_CHANGED -> ready when (array/some @entity.fields (fn f (and (= @f.control ?id) (= @f.kind "text"))))
+      RASM_TEXT_CHANGED -> ready when (array/some @entity.fields (fn f (and (= @f.control ?id) (or (= @f.kind "text") (= @f.kind "email") (= @f.kind "date") (= @f.kind "datetime")))))
         (let ((f (default (array/find @entity.fields (fn g (= @g.control ?id))) { name: "", control: "", kind: "text", required: false, errorId: "" })))
           (do
             (set @entity.texts (object/set @entity.texts @f.name ?value))
@@ -63,7 +71,7 @@ orbital RasmFormOrbital {
           (do
             (set @entity.raw (object/set @entity.raw @f.name ?value))
             (when (!= (default @f.errorId "") "") (emit RASM_VISIBLE { owner: @config.id, shown: [], hidden: [(default @f.errorId "")] }))))
-      RASM_TEXT_CHANGED -> ready when (not (array/some @entity.fields (fn f (and (= @f.control ?id) (or (= @f.kind "text") (= @f.kind "number"))))))
+      RASM_TEXT_CHANGED -> ready when (not (array/some @entity.fields (fn f (and (= @f.control ?id) (or (= @f.kind "text") (= @f.kind "number") (= @f.kind "email") (= @f.kind "date") (= @f.kind "datetime"))))))
       RASM_CHOICE_CHANGED -> ready when (array/some @entity.fields (fn f (and (= @f.control ?id) (= @f.kind "choice"))))
         (let ((f (default (array/find @entity.fields (fn g (= @g.control ?id))) { name: "", control: "", kind: "text", required: false, errorId: "" })))
           (do
@@ -83,20 +91,20 @@ orbital RasmFormOrbital {
       RASM_FORM_SUBMIT -> ready when (= ?id @config.id)
         (emit FORM_CHECK {})
       RASM_FORM_SUBMIT -> ready when (!= ?id @config.id)
-      RASM_TEXT_SUBMITTED -> ready when (array/some @entity.fields (fn f (and (= @f.control ?id) (or (= @f.kind "text") (= @f.kind "number")))))
+      RASM_TEXT_SUBMITTED -> ready when (array/some @entity.fields (fn f (and (= @f.control ?id) (or (= @f.kind "text") (= @f.kind "number") (= @f.kind "email") (= @f.kind "date") (= @f.kind "datetime")))))
         (emit FORM_CHECK {})
-      RASM_TEXT_SUBMITTED -> ready when (not (array/some @entity.fields (fn f (and (= @f.control ?id) (or (= @f.kind "text") (= @f.kind "number"))))))
-      FORM_CHECK -> ready when (array/some @entity.fields (fn f (or (and (default @f.required false) (or (= @f.kind "text") (= @f.kind "choice")) (= (str/trim (default (object/get @entity.texts @f.name) "")) "")) (and (= @f.kind "text") (!= (str/trim (default (object/get @entity.texts @f.name) "")) "") (< (str/len (str/trim (default (object/get @entity.texts @f.name) ""))) (default @f.minLength 0))) (and (= @f.kind "number") (default @f.required false) (= (str/trim (default (object/get @entity.raw @f.name) "")) "")) (and (= @f.kind "number") (!= (str/trim (default (object/get @entity.raw @f.name) "")) "") (not (validate/pattern (str/trim (default (object/get @entity.raw @f.name) "")) "^-?[0-9]+(\\.[0-9]+)?$"))) (and (= @f.kind "toggle") (default @f.required false) (not (default (object/get @entity.flags @f.name) false))))))
-        (let ((bad (array/filter @entity.fields (fn f (or (and (default @f.required false) (or (= @f.kind "text") (= @f.kind "choice")) (= (str/trim (default (object/get @entity.texts @f.name) "")) "")) (and (= @f.kind "text") (!= (str/trim (default (object/get @entity.texts @f.name) "")) "") (< (str/len (str/trim (default (object/get @entity.texts @f.name) ""))) (default @f.minLength 0))) (and (= @f.kind "number") (default @f.required false) (= (str/trim (default (object/get @entity.raw @f.name) "")) "")) (and (= @f.kind "number") (!= (str/trim (default (object/get @entity.raw @f.name) "")) "") (not (validate/pattern (str/trim (default (object/get @entity.raw @f.name) "")) "^-?[0-9]+(\\.[0-9]+)?$"))) (and (= @f.kind "toggle") (default @f.required false) (not (default (object/get @entity.flags @f.name) false))))))))
+      RASM_TEXT_SUBMITTED -> ready when (not (array/some @entity.fields (fn f (and (= @f.control ?id) (or (= @f.kind "text") (= @f.kind "number") (= @f.kind "email") (= @f.kind "date") (= @f.kind "datetime"))))))
+      FORM_CHECK -> ready when (array/some @entity.fields (fn f (or (and (default @f.required false) (or (= @f.kind "text") (= @f.kind "choice") (= @f.kind "email") (= @f.kind "date") (= @f.kind "datetime")) (= (str/trim (default (object/get @entity.texts @f.name) "")) "")) (and (= @f.kind "text") (!= (str/trim (default (object/get @entity.texts @f.name) "")) "") (< (str/len (str/trim (default (object/get @entity.texts @f.name) ""))) (default @f.minLength 0))) (and (= @f.kind "number") (default @f.required false) (= (str/trim (default (object/get @entity.raw @f.name) "")) "")) (and (= @f.kind "number") (!= (str/trim (default (object/get @entity.raw @f.name) "")) "") (not (validate/pattern (str/trim (default (object/get @entity.raw @f.name) "")) "^-?[0-9]+(\\.[0-9]+)?$"))) (and (= @f.kind "email") (!= (str/trim (default (object/get @entity.texts @f.name) "")) "") (not (validate/email (str/trim (default (object/get @entity.texts @f.name) ""))))) (and (= @f.kind "date") (!= (str/trim (default (object/get @entity.texts @f.name) "")) "") (not (and (validate/pattern (str/trim (default (object/get @entity.texts @f.name) "")) "^[0-9]{4}-[0-9]{2}-[0-9]{2}$") (time/valid (str/trim (default (object/get @entity.texts @f.name) "")))))) (and (= @f.kind "datetime") (!= (str/trim (default (object/get @entity.texts @f.name) "")) "") (not (and (validate/pattern (str/trim (default (object/get @entity.texts @f.name) "")) "^[0-9]{4}-[0-9]{2}-[0-9]{2}T") (time/valid (str/trim (default (object/get @entity.texts @f.name) "")))))) (and (= @f.kind "toggle") (default @f.required false) (not (default (object/get @entity.flags @f.name) false))))))
+        (let ((bad (array/filter @entity.fields (fn f (or (and (default @f.required false) (or (= @f.kind "text") (= @f.kind "choice") (= @f.kind "email") (= @f.kind "date") (= @f.kind "datetime")) (= (str/trim (default (object/get @entity.texts @f.name) "")) "")) (and (= @f.kind "text") (!= (str/trim (default (object/get @entity.texts @f.name) "")) "") (< (str/len (str/trim (default (object/get @entity.texts @f.name) ""))) (default @f.minLength 0))) (and (= @f.kind "number") (default @f.required false) (= (str/trim (default (object/get @entity.raw @f.name) "")) "")) (and (= @f.kind "number") (!= (str/trim (default (object/get @entity.raw @f.name) "")) "") (not (validate/pattern (str/trim (default (object/get @entity.raw @f.name) "")) "^-?[0-9]+(\\.[0-9]+)?$"))) (and (= @f.kind "email") (!= (str/trim (default (object/get @entity.texts @f.name) "")) "") (not (validate/email (str/trim (default (object/get @entity.texts @f.name) ""))))) (and (= @f.kind "date") (!= (str/trim (default (object/get @entity.texts @f.name) "")) "") (not (and (validate/pattern (str/trim (default (object/get @entity.texts @f.name) "")) "^[0-9]{4}-[0-9]{2}-[0-9]{2}$") (time/valid (str/trim (default (object/get @entity.texts @f.name) "")))))) (and (= @f.kind "datetime") (!= (str/trim (default (object/get @entity.texts @f.name) "")) "") (not (and (validate/pattern (str/trim (default (object/get @entity.texts @f.name) "")) "^[0-9]{4}-[0-9]{2}-[0-9]{2}T") (time/valid (str/trim (default (object/get @entity.texts @f.name) "")))))) (and (= @f.kind "toggle") (default @f.required false) (not (default (object/get @entity.flags @f.name) false))))))))
           (do
             (set @entity.pushes (+ @entity.pushes 1))
             (emit FORM_MARK { i: 0, n: @entity.pushes })
             (emit RASM_VISIBLE { owner: @config.id, shown: (array/map (array/filter @bad (fn f (!= (default @f.errorId "") ""))) (fn f (default @f.errorId ""))), hidden: [] })
             (emit @config.invalid { id: @config.id, names: (array/map @bad (fn f @f.name)) })))
-      FORM_CHECK -> ready when (not (array/some @entity.fields (fn f (or (and (default @f.required false) (or (= @f.kind "text") (= @f.kind "choice")) (= (str/trim (default (object/get @entity.texts @f.name) "")) "")) (and (= @f.kind "text") (!= (str/trim (default (object/get @entity.texts @f.name) "")) "") (< (str/len (str/trim (default (object/get @entity.texts @f.name) ""))) (default @f.minLength 0))) (and (= @f.kind "number") (default @f.required false) (= (str/trim (default (object/get @entity.raw @f.name) "")) "")) (and (= @f.kind "number") (!= (str/trim (default (object/get @entity.raw @f.name) "")) "") (not (validate/pattern (str/trim (default (object/get @entity.raw @f.name) "")) "^-?[0-9]+(\\.[0-9]+)?$"))) (and (= @f.kind "toggle") (default @f.required false) (not (default (object/get @entity.flags @f.name) false)))))))
+      FORM_CHECK -> ready when (not (array/some @entity.fields (fn f (or (and (default @f.required false) (or (= @f.kind "text") (= @f.kind "choice") (= @f.kind "email") (= @f.kind "date") (= @f.kind "datetime")) (= (str/trim (default (object/get @entity.texts @f.name) "")) "")) (and (= @f.kind "text") (!= (str/trim (default (object/get @entity.texts @f.name) "")) "") (< (str/len (str/trim (default (object/get @entity.texts @f.name) ""))) (default @f.minLength 0))) (and (= @f.kind "number") (default @f.required false) (= (str/trim (default (object/get @entity.raw @f.name) "")) "")) (and (= @f.kind "number") (!= (str/trim (default (object/get @entity.raw @f.name) "")) "") (not (validate/pattern (str/trim (default (object/get @entity.raw @f.name) "")) "^-?[0-9]+(\\.[0-9]+)?$"))) (and (= @f.kind "email") (!= (str/trim (default (object/get @entity.texts @f.name) "")) "") (not (validate/email (str/trim (default (object/get @entity.texts @f.name) ""))))) (and (= @f.kind "date") (!= (str/trim (default (object/get @entity.texts @f.name) "")) "") (not (and (validate/pattern (str/trim (default (object/get @entity.texts @f.name) "")) "^[0-9]{4}-[0-9]{2}-[0-9]{2}$") (time/valid (str/trim (default (object/get @entity.texts @f.name) "")))))) (and (= @f.kind "datetime") (!= (str/trim (default (object/get @entity.texts @f.name) "")) "") (not (and (validate/pattern (str/trim (default (object/get @entity.texts @f.name) "")) "^[0-9]{4}-[0-9]{2}-[0-9]{2}T") (time/valid (str/trim (default (object/get @entity.texts @f.name) "")))))) (and (= @f.kind "toggle") (default @f.required false) (not (default (object/get @entity.flags @f.name) false)))))))
         (let ((texts : Map string string {}) (numbers : Map string number {}) (flags : Map string boolean {}))
           (emit @config.submitted { id: @config.id,
-            texts: (array/reduce @entity.fields @texts (fn m f (if (or (= @f.kind "text") (= @f.kind "choice")) (object/set @m @f.name (default (object/get @entity.texts @f.name) "")) @m))),
+            texts: (array/reduce @entity.fields @texts (fn m f (if (or (= @f.kind "text") (= @f.kind "choice") (= @f.kind "email") (= @f.kind "date") (= @f.kind "datetime")) (object/set @m @f.name (default (object/get @entity.texts @f.name) "")) @m))),
             numbers: (array/reduce @entity.fields @numbers (fn m f (if (= @f.kind "range") (object/set @m @f.name (default (object/get @entity.numbers @f.name) 0)) (if (and (= @f.kind "number") (!= (str/trim (default (object/get @entity.raw @f.name) "")) "")) (object/set @m @f.name (default (str/to-number (str/trim (default (object/get @entity.raw @f.name) ""))) 0)) @m)))),
             flags: (array/reduce @entity.fields @flags (fn m f (if (= @f.kind "toggle") (object/set @m @f.name (default (object/get @entity.flags @f.name) false)) @m))) }))
       FORM_MARK -> ready when (< ?i (array/len @entity.fields))
@@ -104,7 +112,10 @@ orbital RasmFormOrbital {
           (let ((f (default (array/nth @entity.fields ?i) @none)))
             (let ((text (str/trim (default (object/get @entity.texts @f.name) ""))) (typed (str/trim (default (object/get @entity.raw @f.name) ""))))
               (do
-                (when (and (!= (default @f.errorId "") "") (default @f.required false) (or (= @f.kind "text") (= @f.kind "choice")) (= @text "")) (emit RASM_TEXT_SET { id: (default @f.errorId ""), key: @config.requiredKey }))
+                (when (and (!= (default @f.errorId "") "") (default @f.required false) (or (= @f.kind "text") (= @f.kind "choice") (= @f.kind "email") (= @f.kind "date") (= @f.kind "datetime")) (= @text "")) (emit RASM_TEXT_SET { id: (default @f.errorId ""), key: @config.requiredKey }))
+                (when (and (!= (default @f.errorId "") "") (= @f.kind "email") (!= @text "") (not (validate/email @text))) (emit RASM_TEXT_SET { id: (default @f.errorId ""), key: @config.emailKey }))
+                (when (and (!= (default @f.errorId "") "") (= @f.kind "date") (!= @text "") (not (and (validate/pattern @text "^[0-9]{4}-[0-9]{2}-[0-9]{2}$") (time/valid @text)))) (emit RASM_TEXT_SET { id: (default @f.errorId ""), key: @config.dateKey }))
+                (when (and (!= (default @f.errorId "") "") (= @f.kind "datetime") (!= @text "") (not (and (validate/pattern @text "^[0-9]{4}-[0-9]{2}-[0-9]{2}T") (time/valid @text)))) (emit RASM_TEXT_SET { id: (default @f.errorId ""), key: @config.datetimeKey }))
                 (when (and (!= (default @f.errorId "") "") (= @f.kind "text") (!= @text "") (< (str/len @text) (default @f.minLength 0))) (emit RASM_TEXT_SET { id: (default @f.errorId ""), key: @config.minLengthKey, params: { min: (str/concat (default @f.minLength 0)) } }))
                 (when (and (!= (default @f.errorId "") "") (= @f.kind "number") (default @f.required false) (= @typed "")) (emit RASM_TEXT_SET { id: (default @f.errorId ""), key: @config.requiredKey }))
                 (when (and (!= (default @f.errorId "") "") (= @f.kind "number") (!= @typed "") (not (validate/pattern @typed "^-?[0-9]+(\\.[0-9]+)?$"))) (emit RASM_TEXT_SET { id: (default @f.errorId ""), key: @config.numberKey }))
@@ -138,8 +149,9 @@ orbital RasmFormOrbital {
       RASM_CHOICE_SET -> external {
         id : string!
         value : string!
+        options : [RasmChoiceRow]?
       }
-        @description "A choice field's value from the program's data."
+        @description "A choice field's value from the program's data, with the field's rows when RASM_FORM_OPTIONS gave it some (absent keeps the control's options)."
         @tier "domain"
       RASM_TOGGLE_SET -> external {
         id : string!
@@ -189,6 +201,8 @@ orbital RasmFormOrbital {
         @description "The surface mounted: set every active field's control to the form's value."
       RASM_FORM_SET { id : string!  fields : [RasmFormField]  texts : Map string string  numbers : Map string number  flags : Map string boolean  errors : Map string string }
         @description "The program sets this form (by id): the active fields (absent keeps the current ones), their values by field name (a number field takes its value from numbers) and the program's error text for each field; absent values are empty."
+      RASM_FORM_OPTIONS { id : string!  name : string!  options : [RasmChoiceRow]! }
+        @description "The program gives this form's choice field `name` the rows it offers (a relation's target rows: value the row id, label the row's plain-text label). The form keeps them, sends them with the field's current value to its std-rasm-choice now and with every later value. Another form's id or a name that is not a choice field changes nothing."
       RASM_FORM_SUBMIT { id : string! }
         @description "Submit this form (by id): the composing view relays its submit control's press here."
       RASM_TEXT_CHANGED { id : string!  value : string! }
@@ -210,7 +224,7 @@ orbital RasmFormOrbital {
         @tier "domain"
       fields : [RasmFormField] = []
         @label "Fields"
-        @description "The fields the form starts with, in order: each the field name in the values, the id of the kit control that edits it, its kind (text and number edit in a std-rasm-textfield, choice in a std-rasm-choice, toggle in a std-rasm-toggle, range in a std-rasm-range), whether it is required, the shortest text a text field takes (minLength, 0 or absent for none), and the id of the std-rasm-text that shows its error (empty for none). Every control a RASM_FORM_SET may name should be listed here, so the form can hide it when inactive."
+        @description "The fields the form starts with, in order: each the field name in the values, the id of the kit control that edits it, its kind (text, number, email, date and datetime edit in a std-rasm-textfield, choice in a std-rasm-choice (an enum: its options are the entity's declared values; a relation: its rows come from RASM_FORM_OPTIONS), toggle in a std-rasm-toggle, range in a std-rasm-range), whether it is required, the shortest text a text field takes (minLength, 0 or absent for none), and the id of the std-rasm-text that shows its error (empty for none). Every control a RASM_FORM_SET may name should be listed here, so the form can hide it when inactive."
         @tier "domain"
       requiredKey : MessageKey = "form.required"
         @label "Required message"
@@ -223,6 +237,18 @@ orbital RasmFormOrbital {
       numberKey : MessageKey = "form.number"
         @label "Number message"
         @description "The catalog message a number field that does not read as a number shows."
+        @tier "presentation"
+      emailKey : MessageKey = "form.email"
+        @label "Email message"
+        @description "The catalog message an email field that is not an email address shows."
+        @tier "presentation"
+      dateKey : MessageKey = "form.date"
+        @label "Date message"
+        @description "The catalog message a date field that is not a YYYY-MM-DD calendar date shows."
+        @tier "presentation"
+      datetimeKey : MessageKey = "form.datetime"
+        @label "Date-time message"
+        @description "The catalog message a datetime field that is not an ISO 8601 date-time with a zone shows."
         @tier "presentation"
       submitted : event = RASM_FORM_SUBMITTED
         @label "Submitted"

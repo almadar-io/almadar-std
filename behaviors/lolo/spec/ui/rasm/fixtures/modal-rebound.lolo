@@ -1,0 +1,108 @@
+app modal-rebound [
+  version: "1.0.0",
+  description: "std-modal's model rebound to an app entity (ModalRecordModel -> Ticket, as every app uses it) with the Rasm view on the same page, editing through formFields: the Rasm view binds no Ticket, and a page trait maps the form's SAVE_VALUES_PRESSED to the model's SUBMIT { data }."
+]
+
+uses Modal from "std/behaviors/std-modal"
+
+orbital Helpdesk {
+  type TicketStatus = "open" | "closed"
+
+  entity Ticket [runtime] {
+    id : string!
+    subject : string!
+    estimate : number
+    urgent : boolean
+    contact : email
+    status : "open" | "closed" = open
+    dueAt : datetime
+    price : money
+  }
+
+  trait TicketPage -> Ticket {
+    initial: idle
+
+    state idle {
+      INIT -> idle
+        (render-ui main { type: button, label: "Edit ticket", action: EDIT_TICKET, actionPayload: { id: "t1", row: { id: "t1", subject: "Printer jam", estimate: 2, urgent: true } } })
+      SAVE_VALUES_PRESSED -> idle
+        (emit SAVE_MAPPED { data: { id: ?rowId, subject: (default (object/get ?texts "subject") ""), estimate: (default (object/get ?numbers "estimate") 0), urgent: (default (object/get ?flags "urgent") false), contact: (default (object/get ?texts "contact") ""), status: (as (default (object/get ?texts "status") "open") TicketStatus), dueAt: (as (default (time/parse (default (object/get ?texts "dueAt") "")) (time/now)) datetime), price: (default (object/get ?numbers "price") 0) } })
+      SAVED -> idle
+        (notify success "Ticket saved")
+    }
+
+    emits {
+      EDIT_TICKET {
+        id : string!
+        row : Ticket!
+      }
+        @description "The viewer asked to edit a ticket."
+      SAVE_MAPPED {
+        data : Ticket!
+      }
+        @description "The Rasm form's values as a Ticket, for the model's SUBMIT."
+    }
+
+    listens {
+      TicketEditRasm.SAVE_VALUES_PRESSED -> SAVE_VALUES_PRESSED
+      TicketEditModel.SAVE -> SAVED
+      SAVE_VALUES_PRESSED {
+        rowId : string!
+        texts : Map string string!
+        numbers : Map string number!
+        flags : Map string boolean!
+      }
+        @description "The Rasm form was submitted valid."
+      SAVED {
+        data : Ticket!
+      }
+        @description "The edit was saved."
+    }
+  }
+
+  trait TicketEditModel = Modal.traits.ModalRecordModel -> Ticket {
+    events {
+      OPEN: EDIT_TICKET
+    }
+
+    config {
+      mode: edit
+    }
+
+    listens {
+      TicketPage.EDIT_TICKET -> EDIT_TICKET
+      TicketPage.SAVE_MAPPED -> SUBMIT
+      TicketEditRasm.CLOSE_PRESSED -> CLOSE
+      EDIT_TICKET {
+        id : string
+        row : Ticket
+      }
+        @description "Open the edit form on a ticket row."
+      SUBMIT {
+        data : @entity!
+      }
+        @description "The Rasm form's values mapped to a Ticket."
+      ModalRecordLoadFailed {
+        error : string
+        code : string
+      }
+        @description "The record could not be loaded."
+        @tier "internal"
+    }
+  }
+
+  trait TicketEditRasm = Modal.traits.ModalRecordRasm {
+    config {
+      id: "ticket-edit"
+      title: "Edit ticket"
+      formId: "ticket-edit-form"
+      formFields: [{ name: "subject", control: "ticket-edit-subject", kind: "text", required: true, errorId: "ticket-edit-subject-error" }, { name: "estimate", control: "ticket-edit-estimate", kind: "number" }, { name: "urgent", control: "ticket-edit-urgent", kind: "toggle" }, { name: "contact", control: "ticket-edit-contact", kind: "email", required: true, errorId: "ticket-edit-contact-error" }, { name: "status", control: "ticket-edit-status", kind: "choice", required: true }, { name: "dueAt", control: "ticket-edit-due", kind: "datetime", required: true, errorId: "ticket-edit-due-error" }, { name: "price", control: "ticket-edit-price", kind: "number" }]
+    }
+
+    listens {
+      TicketEditModel.MODAL_SCENE -> MODAL_SCENE
+    }
+  }
+
+  page "/" -> TicketPage, TicketEditModel, TicketEditRasm
+}

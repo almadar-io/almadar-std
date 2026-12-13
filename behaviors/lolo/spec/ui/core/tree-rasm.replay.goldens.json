@@ -1,0 +1,106 @@
+{
+ "atom": "../ui/core/atoms/std-tree.lolo",
+ "trait": "TreeBrowseRasm",
+ "cases": [
+  {
+   "id": "a ready scene nests the flat nodes depth-first, unfolds the open node's ancestors and hides folded children",
+   "entity": { "id": "v" },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "TREE_SCENE",
+     "payload": { "scene": { "phase": "ready", "items": [
+      { "id": "c", "label": "Child", "parentId": "a", "icon": "" },
+      { "id": "b", "label": "Beta", "parentId": "", "icon": "" },
+      { "id": "a", "label": "Alpha", "parentId": "", "icon": "" },
+      { "id": "g", "label": "Grand", "parentId": "c", "icon": "" },
+      { "id": "d", "label": "Delta", "parentId": "b", "icon": "" }
+     ], "count": 5, "selectedId": "c", "error": "" } },
+     "expect": {
+      "fired": true,
+      "emits": [
+       { "event": "RASM_TEXT_SET", "payload": { "id": "treeTitle", "key": "std-tree:tree" } },
+       { "event": "RASM_STATE_SET", "payload": { "id": "treeState", "kind": "hidden", "title": "", "body": "", "action": "" } },
+       { "event": "RASM_LIST_ROWS", "payload": { "id": "treeList", "rows": [
+        { "id": "b", "title": "Beta", "subtitle": "", "mark": "", "trailing": "", "selected": false, "actions": [], "depth": 0, "expandable": true, "expanded": false },
+        { "id": "a", "title": "Alpha", "subtitle": "", "mark": "", "trailing": "", "selected": false, "actions": [], "depth": 0, "expandable": true, "expanded": true },
+        { "id": "c", "title": "Child", "subtitle": "", "mark": "", "trailing": "", "selected": true, "actions": [], "depth": 1, "expandable": true, "expanded": false }
+       ] } }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a caret toggle expands a node here and shows its children",
+   "entity": { "id": "v", "selectedId": "", "expanded": [], "nodes": [
+    { "id": "b", "label": "Beta", "key": "000001", "depth": 0, "anc": [], "hasChildren": true },
+    { "id": "d", "label": "Delta", "key": "000001/000004", "depth": 1, "anc": ["b"], "hasChildren": false }
+   ] },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "TREE_ROW_TOGGLED",
+     "payload": { "index": 0, "id": "b", "expanded": true },
+     "expect": {
+      "fired": true,
+      "emits": [
+       { "event": "RASM_LIST_ROWS", "payload": { "id": "treeList", "rows": [
+        { "id": "b", "title": "Beta", "subtitle": "", "mark": "", "trailing": "", "selected": false, "actions": [], "depth": 0, "expandable": true, "expanded": true },
+        { "id": "d", "title": "Delta", "subtitle": "", "mark": "", "trailing": "", "selected": false, "actions": [], "depth": 1, "expandable": false, "expanded": false }
+       ] } }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: folding a node hides its children again",
+   "entity": { "id": "v", "selectedId": "", "expanded": ["b"], "nodes": [
+    { "id": "b", "label": "Beta", "key": "000001", "depth": 0, "anc": [], "hasChildren": true },
+    { "id": "d", "label": "Delta", "key": "000001/000004", "depth": 1, "anc": ["b"], "hasChildren": false }
+   ] },
+   "steps": [
+    {
+     "from": "ready",
+     "event": "TREE_ROW_TOGGLED",
+     "payload": { "index": 0, "id": "b", "expanded": false },
+     "expect": {
+      "fired": true,
+      "emits": [
+       { "event": "RASM_LIST_ROWS", "payload": { "id": "treeList", "rows": [
+        { "id": "b", "title": "Beta", "subtitle": "", "mark": "", "trailing": "", "selected": false, "actions": [], "depth": 0, "expandable": true, "expanded": false }
+       ] } }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "presses are handed back; the add action only with childAction on",
+   "config": { "childAction": true },
+   "entity": { "id": "v" },
+   "steps": [
+    { "from": "ready", "event": "TREE_ROW_PICKED", "payload": { "index": 0, "id": "a" }, "expect": { "fired": true, "exactEmits": [{ "event": "NODE_PRESSED", "payload": { "id": "a" } }] } },
+    { "from": "ready", "event": "TREE_ROW_ACTION", "payload": { "index": 0, "id": "a", "action": "add" }, "expect": { "fired": true, "exactEmits": [{ "event": "CHILD_PRESSED", "payload": { "id": "a" } }] } },
+    { "from": "ready", "event": "TREE_RETRY", "payload": {}, "expect": { "fired": true, "exactEmits": [{ "event": "RETRY_PRESSED", "payload": {} }] } }
+   ]
+  },
+  {
+   "id": "control: without childAction a row add press asks nothing, and a failed scene shows the error with retry",
+   "entity": { "id": "v" },
+   "steps": [
+    { "from": "ready", "event": "TREE_ROW_ACTION", "payload": { "index": 0, "id": "a", "action": "add" }, "expect": { "neverEmits": ["CHILD_PRESSED"] } },
+    {
+     "from": "ready",
+     "event": "TREE_SCENE",
+     "payload": { "scene": { "phase": "failed", "items": [], "count": 0, "selectedId": "", "error": "boom" } },
+     "expect": { "fired": true, "emits": [
+      { "event": "RASM_STATE_SET", "payload": { "id": "treeState", "kind": "error", "title": "", "body": "boom", "actionLabelKey": "std-tree:retry" } },
+      { "event": "RASM_LIST_ROWS", "payload": { "id": "treeList", "rows": [] } }
+     ] }
+    }
+   ]
+  }
+ ]
+}

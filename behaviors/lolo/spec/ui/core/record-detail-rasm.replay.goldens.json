@@ -1,0 +1,150 @@
+{
+ "atom": "../ui/core/atoms/std-record-detail.lolo",
+ "trait": "RecordItemDetailRasm",
+ "cases": [
+  {
+   "id": "a field's headerKey and a section's titleKey reach the fields as catalog keys over the literal labels",
+   "config": {
+    "fields": [
+     { "key": "name", "header": "Name", "headerKey": "fieldName" },
+     { "key": "total", "header": "Total", "headerKey": "fieldTotal", "format": "number" },
+     { "key": "done", "header": "Done", "headerKey": "fieldDone", "format": "boolean" }
+    ],
+    "sections": [{ "title": "Money", "titleKey": "sectionMoney", "fields": ["total"] }]
+   },
+   "entity": { "id": "v" },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "DETAIL_SCENE",
+     "payload": { "scene": { "phase": "viewing", "id": "r1", "name": "Aria", "description": "", "content": "", "coverUrl": "", "iconName": "", "row": { "name": "Aria", "total": 7, "done": false }, "openTab": "", "error": "" } },
+     "expect": {
+      "fired": true,
+      "emits": [
+       { "event": "RASM_FIELDS_SET", "payload": { "id": "recordFields", "fields": [
+        { "id": "name", "label": "Name", "labelKey": "fieldName", "value": "Aria", "tone": "", "section": "", "sectionKey": null, "link": false },
+        { "id": "total", "label": "Total", "labelKey": "fieldTotal", "value": "7", "tone": "", "section": "Money", "sectionKey": "sectionMoney", "link": false },
+        { "id": "done", "label": "Done", "labelKey": "fieldDone", "value": "", "valueKey": "std-record-detail:no", "tone": "", "section": "", "sectionKey": null, "link": false }
+       ] } }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a viewing scene titles the record and sets its fields formatted, toned and sectioned as configured",
+   "config": {
+    "fields": [
+     { "key": "name", "header": "Name" },
+     { "key": "total", "header": "Total", "format": "number" },
+     { "key": "done", "header": "Done", "format": "boolean" },
+     { "key": "createdAt", "header": "Created", "format": "date" },
+     { "key": "status", "header": "Status", "variant": "badge", "colorMap": { "active": "success" }, "labels": { "active": "Active" } }
+    ],
+    "sections": [{ "title": "Money", "fields": ["total"] }]
+   },
+   "entity": { "id": "v" },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "DETAIL_SCENE",
+     "payload": { "scene": { "phase": "viewing", "id": "r1", "name": "Aria", "description": "Website", "content": "", "coverUrl": "", "iconName": "", "row": { "name": "Aria", "total": 1234.5, "done": true, "createdAt": "2026-12-01T10:00:00Z", "status": "active" }, "openTab": "", "error": "" } },
+     "expect": {
+      "fired": true,
+      "exactEmits": [
+       { "event": "RASM_VISIBLE", "payload": { "owner": "recordDetail", "shown": ["recordFields", "recordClose", "recordEdit", "recordDelete"], "hidden": [] } },
+       { "event": "RASM_TEXT_SET", "payload": { "id": "recordTitle", "text": "Aria" } },
+       { "event": "RASM_TEXT_SET", "payload": { "id": "recordSubtitle", "text": "Website" } },
+       { "event": "RASM_STATE_SET", "payload": { "id": "recordState", "kind": "hidden", "title": "", "body": "", "action": "" } },
+       { "event": "RASM_FIELDS_SET", "payload": { "id": "recordFields", "fields": [
+        { "id": "name", "label": "Name", "value": "Aria", "tone": "", "section": "", "link": false },
+        { "id": "total", "label": "Total", "value": "1,234.5", "tone": "", "section": "Money", "link": false },
+        { "id": "done", "label": "Done", "value": "", "valueKey": "std-record-detail:yes", "tone": "", "section": "", "link": false },
+        { "id": "createdAt", "label": "Created", "value": "2026-12-01", "tone": "", "section": "", "link": false },
+        { "id": "status", "label": "Status", "value": "Active", "tone": "success", "section": "", "link": false }
+       ] } }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "control: a false boolean shows the no key, and Delete off is hidden",
+   "config": { "fields": [{ "key": "done", "header": "Done", "format": "boolean" }], "deleteShown": false },
+   "entity": { "id": "v" },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "DETAIL_SCENE",
+     "payload": { "scene": { "phase": "viewing", "id": "r1", "name": "Aria", "description": "", "content": "", "coverUrl": "", "iconName": "", "row": { "done": false }, "openTab": "", "error": "" } },
+     "expect": {
+      "fired": true,
+      "emits": [
+       { "event": "RASM_VISIBLE", "payload": { "owner": "recordDetail", "shown": ["recordFields", "recordClose", "recordEdit"], "hidden": ["recordDelete"] } },
+       { "event": "RASM_FIELDS_SET", "payload": { "id": "recordFields", "fields": [
+        { "id": "done", "label": "Done", "value": "", "valueKey": "std-record-detail:no", "tone": "", "section": "", "link": false }
+       ] } }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a failed scene shows the error with retry and clears the fields; a not-found scene shows the empty state",
+   "entity": { "id": "v" },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "DETAIL_SCENE",
+     "payload": { "scene": { "phase": "failed", "id": "r1", "name": "", "description": "", "content": "", "coverUrl": "", "iconName": "", "row": {}, "openTab": "", "error": "boom" } },
+     "expect": { "fired": true, "emits": [
+      { "event": "RASM_STATE_SET", "payload": { "id": "recordState", "kind": "error", "titleKey": "std-record-detail:loadRecordFailed", "body": "boom", "actionLabelKey": "std-record-detail:retry" } },
+      { "event": "RASM_FIELDS_SET", "payload": { "id": "recordFields", "fields": [] } }
+     ] }
+    },
+    {
+     "from": "idle",
+     "event": "DETAIL_SCENE",
+     "payload": { "scene": { "phase": "notFound", "id": "r1", "name": "", "description": "", "content": "", "coverUrl": "", "iconName": "", "row": {}, "openTab": "", "error": "" } },
+     "expect": { "fired": true, "emits": [
+      { "event": "RASM_STATE_SET", "payload": { "id": "recordState", "kind": "empty", "titleKey": "std-record-detail:notFoundTitle", "bodyKey": "std-record-detail:notFoundDescription" } }
+     ] }
+    }
+   ]
+  },
+  {
+   "id": "presses are handed back with the shown record's id",
+   "entity": { "id": "v", "recordId": "r1" },
+   "steps": [
+    { "from": "idle", "event": "DETAIL_EDIT_TAPPED", "payload": {}, "expect": { "fired": true, "exactEmits": [{ "event": "EDIT_PRESSED", "payload": { "id": "r1" } }] } },
+    { "from": "idle", "event": "DETAIL_DELETE_TAPPED", "payload": {}, "expect": { "fired": true, "exactEmits": [{ "event": "DELETE_PRESSED", "payload": { "id": "r1" } }] } },
+    { "from": "idle", "event": "DETAIL_CLOSE_TAPPED", "payload": {}, "expect": { "fired": true, "emits": [{ "event": "CLOSE_PRESSED", "payload": {} }] } },
+    { "from": "idle", "event": "DETAIL_RETRY", "payload": {}, "expect": { "fired": true, "emits": [{ "event": "RETRY_PRESSED", "payload": {} }] } }
+   ]
+  },
+  {
+   "id": "control: in a drawer (closeShown off) the Close pressable stays hidden and its press asks nothing",
+   "config": { "closeShown": false },
+   "entity": { "id": "v" },
+   "steps": [
+    {
+     "from": "idle",
+     "event": "DETAIL_SCENE",
+     "payload": { "scene": { "phase": "loading", "id": "r1", "name": "", "description": "", "content": "", "coverUrl": "", "iconName": "", "row": {}, "openTab": "", "error": "" } },
+     "expect": { "fired": true, "emits": [
+      { "event": "RASM_VISIBLE", "payload": { "owner": "recordDetail", "shown": [], "hidden": ["recordFields", "recordEdit", "recordDelete", "recordClose"] } }
+     ] }
+    },
+    { "from": "idle", "event": "DETAIL_CLOSE_TAPPED", "payload": {}, "expect": { "neverEmits": ["CLOSE_PRESSED"] } }
+   ]
+  },
+  {
+   "id": "control: with no record shown, Edit and Delete ask nothing",
+   "entity": { "id": "v", "recordId": "" },
+   "steps": [
+    { "from": "idle", "event": "DETAIL_EDIT_TAPPED", "payload": {}, "expect": { "neverEmits": ["EDIT_PRESSED"] } },
+    { "from": "idle", "event": "DETAIL_DELETE_TAPPED", "payload": {}, "expect": { "neverEmits": ["DELETE_PRESSED"] } }
+   ]
+  }
+ ]
+}

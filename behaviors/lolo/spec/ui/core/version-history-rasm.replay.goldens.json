@@ -1,0 +1,104 @@
+{
+ "atom": "../ui/core/atoms/std-version-history.lolo",
+ "trait": "RevisionRasm",
+ "cases": [
+  {
+   "id": "a browsing scene lists the revisions with open and rollback actions and sets the pager",
+   "entity": { "id": "v", "documentId": "d", "documentType": "page", "versionNumber": 0, "authorId": "", "createdAt": "" },
+   "steps": [
+    {
+     "from": "shown",
+     "event": "REVISION_SCENE",
+     "payload": { "scene": { "phase": "browsing", "rows": [{ "id": "r2", "documentId": "d", "documentType": "page", "versionNumber": 2, "authorId": "u", "authorName": "Maja", "summary": "Tightened", "createdAt": "2026-12-01" }], "totalCount": 1, "totalPages": 1, "page": 1 } },
+     "expect": {
+      "fired": true,
+      "exactEmits": [
+       { "event": "RASM_VISIBLE", "payload": { "owner": "revisions", "shown": ["revisionList", "revisionPager"], "hidden": ["revisionFields", "revisionBack", "revisionCompare", "revisionRestore"] } },
+       { "event": "RASM_STATE_SET", "payload": { "id": "revisionState", "kind": "hidden", "title": "", "body": "", "action": "" } },
+       { "event": "RASM_LIST_ROWS", "payload": { "id": "revisionList", "rows": [{ "id": "r2", "title": "v2", "subtitle": "Tightened", "mark": "", "trailing": "Maja", "selected": false, "actions": [
+        { "id": "open", "label": "", "labelKey": "std-version-history:open", "intent": "", "disabled": false, "hidden": false },
+        { "id": "rollback", "label": "", "labelKey": "std-version-history:rollback", "intent": "danger", "disabled": false, "hidden": false }
+       ] }] } },
+       { "event": "RASM_PAGER_SET", "payload": { "id": "revisionPager", "page": 1, "pages": 1 } }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a single scene shows the opened revision as labelled fields",
+   "entity": { "id": "v", "documentId": "d", "documentType": "page", "versionNumber": 0, "authorId": "", "createdAt": "" },
+   "steps": [
+    {
+     "from": "shown",
+     "event": "REVISION_SCENE",
+     "payload": { "scene": { "phase": "single", "opened": { "id": "r2", "documentType": "page", "versionNumber": 2, "authorName": "Maja", "content": "Body", "summary": "Tightened", "createdAt": "2026-12-01" } } },
+     "expect": {
+      "fired": true,
+      "exactEmits": [
+       { "event": "RASM_VISIBLE", "payload": { "owner": "revisions", "shown": ["revisionFields", "revisionBack", "revisionCompare", "revisionRestore"], "hidden": ["revisionList", "revisionPager"] } },
+       { "event": "RASM_STATE_SET", "payload": { "id": "revisionState", "kind": "hidden", "title": "", "body": "", "action": "" } },
+       { "event": "RASM_FIELDS_SET", "payload": { "id": "revisionFields", "fields": [
+        { "id": "version", "label": "", "labelKey": "std-version-history:version", "value": "v2", "tone": "", "section": "", "link": false },
+        { "id": "author", "label": "", "labelKey": "std-version-history:author", "value": "Maja", "tone": "", "section": "", "link": false },
+        { "id": "type", "label": "", "labelKey": "std-version-history:type", "value": "page", "tone": "", "section": "", "link": false },
+        { "id": "saved", "label": "", "labelKey": "std-version-history:saved", "value": "2026-12-01", "tone": "", "section": "", "link": false },
+        { "id": "summary", "label": "", "labelKey": "std-version-history:summary", "value": "Tightened", "tone": "", "section": "", "link": false },
+        { "id": "content", "label": "", "labelKey": "std-version-history:content", "value": "Body", "tone": "", "section": "", "link": false }
+       ] } }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "a comparing scene shows the before and the after revision, one section each",
+   "entity": { "id": "v", "documentId": "d", "documentType": "page", "versionNumber": 0, "authorId": "", "createdAt": "" },
+   "steps": [
+    {
+     "from": "shown",
+     "event": "REVISION_SCENE",
+     "payload": { "scene": { "phase": "comparing", "opened": { "id": "r1", "versionNumber": 1 }, "beforeId": "r1", "afterId": "r2", "diff": [
+      { "id": "r2", "label": "v2", "author": "Maja", "timestamp": "t2", "content": "New" },
+      { "id": "r1", "label": "v1", "author": "Luka", "timestamp": "t1", "content": "Old" }
+     ] } },
+     "expect": {
+      "fired": true,
+      "emits": [
+       { "event": "RASM_VISIBLE", "payload": { "owner": "revisions", "shown": ["revisionFields", "revisionBack", "revisionRestore"], "hidden": ["revisionList", "revisionPager", "revisionCompare"] } },
+       { "event": "RASM_FIELDS_SET", "payload": { "id": "revisionFields", "fields": [
+        { "id": "r1:author", "label": "", "labelKey": "std-version-history:author", "value": "Luka", "tone": "", "section": "v1", "link": false },
+        { "id": "r1:saved", "label": "", "labelKey": "std-version-history:saved", "value": "t1", "tone": "", "section": "v1", "link": false },
+        { "id": "r1:content", "label": "", "labelKey": "std-version-history:content", "value": "Old", "tone": "", "section": "v1", "link": false },
+        { "id": "r2:author", "label": "", "labelKey": "std-version-history:author", "value": "Maja", "tone": "", "section": "v2", "link": false },
+        { "id": "r2:saved", "label": "", "labelKey": "std-version-history:saved", "value": "t2", "tone": "", "section": "v2", "link": false },
+        { "id": "r2:content", "label": "", "labelKey": "std-version-history:content", "value": "New", "tone": "", "section": "v2", "link": false }
+       ] } }
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "presses are handed back: open, compare, back, page and restore of the listed revision",
+   "entity": { "id": "v", "documentId": "d", "documentType": "page", "versionNumber": 0, "authorId": "", "createdAt": "", "rasmOpenedId": "r2", "revisions": [{ "id": "r2", "documentId": "d", "documentType": "page", "versionNumber": 2, "authorId": "u", "createdAt": "t2" }] },
+   "steps": [
+    { "from": "shown", "event": "REVISION_ROW_PICKED", "payload": { "index": 0, "id": "r2" }, "expect": { "fired": true, "exactEmits": [{ "event": "OPEN_PRESSED", "payload": { "id": "r2" } }] } },
+    { "from": "shown", "event": "REVISION_ROW_ACTION", "payload": { "index": 0, "id": "r2", "action": "open" }, "expect": { "fired": true, "exactEmits": [{ "event": "OPEN_PRESSED", "payload": { "id": "r2" } }] } },
+    { "from": "shown", "event": "REVISION_COMPARE_TAPPED", "payload": {}, "expect": { "fired": true, "exactEmits": [{ "event": "COMPARE_PRESSED", "payload": { "id": "r2" } }] } },
+    { "from": "shown", "event": "REVISION_BACK_TAPPED", "payload": {}, "expect": { "fired": true, "exactEmits": [{ "event": "CLOSE_PRESSED", "payload": {} }] } },
+    { "from": "shown", "event": "REVISION_PAGE_TAPPED", "payload": { "id": "revisionPager", "page": 2 }, "expect": { "fired": true, "exactEmits": [{ "event": "PAGE_PRESSED", "payload": { "page": 2 } }] } },
+    { "from": "shown", "event": "REVISION_RESTORE_TAPPED", "payload": {}, "expect": { "fired": true, "emitCounts": { "ROLLBACK_PRESSED": 1 } } },
+    { "from": "shown", "event": "REVISION_ROW_ACTION", "payload": { "index": 0, "id": "r2", "action": "rollback" }, "expect": { "fired": true, "emitCounts": { "ROLLBACK_PRESSED": 1 } } }
+   ]
+  },
+  {
+   "id": "control: a rollback of a revision not listed asks nothing",
+   "entity": { "id": "v", "documentId": "d", "documentType": "page", "versionNumber": 0, "authorId": "", "createdAt": "", "rasmOpenedId": "gone", "revisions": [] },
+   "steps": [
+    { "from": "shown", "event": "REVISION_ROW_ACTION", "payload": { "index": 0, "id": "gone", "action": "rollback" }, "expect": { "neverEmits": ["ROLLBACK_PRESSED"] } },
+    { "from": "shown", "event": "REVISION_RESTORE_TAPPED", "payload": {}, "expect": { "neverEmits": ["ROLLBACK_PRESSED"] } }
+   ]
+  }
+ ]
+}

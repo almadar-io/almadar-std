@@ -1,0 +1,32 @@
+app browse-rasm-persistent-client [
+  version: "1.0.0",
+  description: "control: a client-local trait on a persistent, non-shared entity is still refused"
+]
+
+orbital TicketOrbital {
+  entity Ticket [persistent: tickets] {
+    @create none "a test fixture with no sign-in"
+    @read none "a test fixture with no sign-in"
+    id : string!
+    subject : string!
+    draft : string @intrinsic = ""
+  }
+  trait TicketDraft -> Ticket [client] {
+    initial: idle
+
+    state idle {
+      DRAFT_SET -> idle
+        (set @entity.draft ?value)
+    }
+
+    listens {
+      DRAFT_SET {
+        value : string!
+      }
+        @description "Keep a draft on this screen only."
+        @tier "presentation"
+    }
+  }
+
+  page "/tickets" as TicketsPage -> TicketDraft
+}

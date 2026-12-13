@@ -6,6 +6,7 @@ app std-event-log [
 type ObjectSpec = { id : string, label : string, value : string }
 type FilterSpec = { field : string!, label : string, options : [string], primary : boolean }
 type EventLogRelatedRow = { id : string! }
+type RasmFormField = { name : string!, control : string!, kind : "text" | "number" | "choice" | "toggle" | "range"!, required : boolean, errorId : string, minLength : number }
 orbital EventLogOrbital {
   uses Skeleton from "std/behaviors/ui-skeleton"
     type EventLogEntry = { id : string!, title : string!, description : string, date : string, status : "complete" | "active" | "pending" | "error", kind : "created" | "updated" | "approved" | "rejected" }
@@ -376,6 +377,9 @@ orbital EventLogOrbital {
       EventLogRasm.APPLY_FILTER_PRESSED -> APPLY_FILTER
       EventLogRasm.REFETCH_PAGE_PRESSED -> REFETCH_PAGE
       EventLogRasm.CANCEL_BACKFILL_PRESSED -> CANCEL_BACKFILL
+      EventLogRasm.OPEN_BACKFILL_PRESSED -> OPEN_BACKFILL
+      EventLogRasm.SAVE_BACKFILL_PRESSED -> SAVE_BACKFILL
+      EventLogRasm.REFETCH_QUERY_PRESSED -> REFETCH_QUERY
       APPLY_FILTER {
         tabId : string
       }
@@ -823,7 +827,7 @@ orbital EventLogOrbital {
   }
 
   trait EventLogRasm -> EventLogRasmRun [client] {
-    @description "The Rasm view of std-event-log: paints the scene EventLogModel announces on the Rasm canvas as a heading, kind chips, an entry count, a vertical timeline of cards (time caption, title, description, a status dot on a rail) and Previous and Next page buttons; loading, back-from-the-form and failure scenes paint a caption, a Back button or the error text. It hands chip and page presses back to the model as the same APPLY_FILTER_PRESSED and REFETCH_PAGE_PRESSED the web view sends."
+    @description "The Rasm view of std-event-log: paints the scene EventLogModel announces on the Rasm canvas as a heading, kind chips, an entry count, a vertical timeline of cards (time caption, title, description, a status dot on a rail) and Previous and Next page buttons; a Log event button in the header opens the log-an-event form, whose title, description and kind fields (the web form's default fields) are the std-rasm-form `formId` between the heading and Back and Save; with bodySearch the std-rasm-textfield searchFieldId shows above the chips and its edits search the feed. Loading and failure scenes paint a caption or the error text. It hands chip, page, Log event, Back, a valid Save and search edits back to the model as the same APPLY_FILTER_PRESSED, REFETCH_PAGE_PRESSED, OPEN_BACKFILL_PRESSED, CANCEL_BACKFILL_PRESSED, SAVE_BACKFILL_PRESSED and REFETCH_QUERY_PRESSED the web view sends. The form's date field waits on a date kind in the Rasm form kit, and a consumer's formFields override is not mirrored because the language has no typed conversion from the form's values to the entity."
     initial: ready
 
     state ready {
@@ -847,9 +851,13 @@ orbital EventLogOrbital {
         (emit EVENT_LOG_PAINT { n: @entity.paints })
       RASM_MEASURED -> ready when (not (array/some ?items (fn it (and (str/startsWith @it.id (str/concat @config.id ":")) (!= (object/get @entity.heights @it.id -1) @it.height)))))
       EVENT_LOG_SCENE -> ready
+        (if (= ?scene.phase "backfilling")
+          (emit RASM_FORM_SET { id: @config.formId, fields: [{ name: "backfillTitle", control: @config.titleFieldId, kind: "text" }, { name: "backfillDescription", control: @config.descriptionFieldId, kind: "text" }, { name: "backfillKind", control: @config.kindFieldId, kind: "text" }], texts: {} })
+          (when (= @entity.scene.phase "backfilling") (emit RASM_FORM_SET { id: @config.formId, fields: [] })))
+        (when @config.bodySearch (emit RASM_VISIBLE { owner: @config.id, shown: (if (= ?scene.phase "viewing") [@config.searchFieldId] []), hidden: (if (= ?scene.phase "viewing") [] [@config.searchFieldId]) }))
         (set @entity.scene ?scene)
         (set @entity.pressed "")
-        (set @entity.live (array/concat (if (= ?scene.phase "viewing") (array/concat (array/map ?scene.chips (fn c (str/concat @config.id ":chip:" @c.id))) (array/concat (if (> ?scene.page 1) [(str/concat @config.id ":prev")] []) (if (< ?scene.page (math/max 1 (math/ceil (default (/ ?scene.totalCount ?scene.pageSize) 1)))) [(str/concat @config.id ":next")] []))) []) (if (= ?scene.phase "backfilling") [(str/concat @config.id ":back")] [])))
+        (set @entity.live (array/concat (if (= ?scene.phase "viewing") (array/concat [(str/concat @config.id ":log")] (array/concat (array/map ?scene.chips (fn c (str/concat @config.id ":chip:" @c.id))) (array/concat (if (> ?scene.page 1) [(str/concat @config.id ":prev")] []) (if (< ?scene.page (math/max 1 (math/ceil (default (/ ?scene.totalCount ?scene.pageSize) 1)))) [(str/concat @config.id ":next")] [])))) []) (if (= ?scene.phase "backfilling") [(str/concat @config.id ":back"), (str/concat @config.id ":save")] [])))
         (set @entity.paints (+ @entity.paints 1))
         (emit EVENT_LOG_PAINT { n: @entity.paints })
       RASM_FOCUS -> ready
@@ -892,6 +900,14 @@ orbital EventLogOrbital {
         (emit REFETCH_PAGE_PRESSED { page: (+ @entity.scene.page 1) })
       EVENT_LOG_HIT -> ready when (and (= ?id (str/concat @config.id ":back")) (array/includes @entity.live ?id))
         (emit CANCEL_BACKFILL_PRESSED {})
+      EVENT_LOG_HIT -> ready when (and (= ?id (str/concat @config.id ":log")) (array/includes @entity.live ?id))
+        (emit OPEN_BACKFILL_PRESSED {})
+      EVENT_LOG_HIT -> ready when (and (= ?id (str/concat @config.id ":save")) (array/includes @entity.live ?id))
+        (emit RASM_FORM_SUBMIT { id: @config.formId })
+      RASM_FORM_SUBMITTED -> ready when (and (= @entity.scene.phase "backfilling") (= ?id @config.formId))
+        (emit SAVE_BACKFILL_PRESSED { data: { backfillTitle: (default (object/get ?texts "backfillTitle") ""), backfillDescription: (default (object/get ?texts "backfillDescription") ""), backfillKind: (default (object/get ?texts "backfillKind") "") } })
+      RASM_TEXT_CHANGED -> ready when (and @config.bodySearch (= @entity.scene.phase "viewing") (= ?id @config.searchFieldId))
+        (emit REFETCH_QUERY_PRESSED { searchTerm: ?value })
 
       EVENT_LOG_PAINT -> ready
         (let (
@@ -919,7 +935,7 @@ orbital EventLogOrbital {
                 (cols (math/max 1 (math/floor (/ (+ @r.w @config.gap) (+ @config.chipW @config.gap)))))
                 (chipRows (math/ceil (default (/ @nChips @cols) 0)))
                 (chipsH (if (= @nChips 0) 0 (- (* @chipRows (+ @config.chipH @config.gap)) @config.gap)))
-                (yChips (+ @r.y (+ @config.titleH @config.gap)))
+                (yChips (+ @r.y (+ @config.titleH (+ @config.gap (if @config.bodySearch (+ @config.searchH @config.gap) 0)))))
                 (yCount (+ @yChips (+ @chipsH (if (= @nChips 0) 0 @config.gap))))
                 (yRows0 (+ @yCount (+ @config.capH @config.gap)))
                 (cardX (if @rtl @r.x (+ @r.x @config.gutter)))
@@ -955,8 +971,7 @@ orbital EventLogOrbital {
                 (x1 (if @rtl (- (+ @r.x @r.w) (+ @config.btnW (+ @config.btnW @config.gap))) (+ @r.x (+ @config.btnW @config.gap))))
                 (x2 (if @rtl (- (+ @r.x @r.w) (+ @config.btnW (* 2 (+ @config.btnW @config.gap)))) (+ @r.x (* 2 (+ @config.btnW @config.gap)))))
                 (yB1 (+ @r.y (+ @config.titleH @config.gap)))
-                (nh (default (object/get @entity.heights (str/concat @config.id ":note") null) @config.lineH))
-                (yBtn (+ @yB1 (+ @nh @config.gap)))
+                (yBtn (+ @yB1 (+ @config.formH @config.gap)))
                 (eh (default (object/get @entity.heights (str/concat @config.id ":error") null) @config.lineH))
               )
               (let (
@@ -980,14 +995,29 @@ orbital EventLogOrbital {
                         )
                         { id: (str/concat @cid ":label"), text: (if (= @index 0) @config.allLabel (if (= (array/len @config.kindLabels) 0) @chip.label (let ((nxi (- @index 1))) (if (>= @nxi 0) (array/nth @config.kindLabels @nxi) @chip.label)))), x: (+ (if @rtl (- (+ @r.x @r.w) (+ @config.chipW (* @colIdx (+ @config.chipW @config.gap)))) (+ @r.x (* @colIdx (+ @config.chipW @config.gap)))) (/ @config.chipW 2)), y: (+ (+ @yChips (* @rowIdx (+ @config.chipH @config.gap))) (/ @config.chipH 2)), z: @config.z, align: "center", baseline: "middle", wrap: false, measure: false, color: @lk.textColor, font: @lk.font, spring: @lk.spring, role: "text" }))) (array/concat @acc.texts (if (> @totalPages 1) [{ id: (str/concat @prevId ":label"), text: @config.prevLabel, x: (+ @x0 (/ @config.btnW 2)), y: (+ @yP (/ @config.btnH 2)), z: @config.z, align: "center", baseline: "middle", wrap: false, measure: false, color: @lkprev.textColor, font: @lkprev.font, spring: @lkprev.spring, role: "text" }, { id: (str/concat @nextId ":label"), text: @config.nextLabel, x: (+ @x1 (/ @config.btnW 2)), y: (+ @yP (/ @config.btnH 2)), z: @config.z, align: "center", baseline: "middle", wrap: false, measure: false, color: @lknext.textColor, font: @lknext.font, spring: @lknext.spring, role: "text" }, { id: (str/concat @config.id ":page"), text: (str/concat @config.pageLabel " " (str/concat "" @sc.page) " / " (str/concat "" @totalPages)), x: (if @rtl (- @x2 0) @x2), y: (+ @yP (/ @config.btnH 2)), z: @config.z, align: @sa, baseline: "middle", wrap: false, measure: false, color: @cap.textColor, font: @cap.font, spring: @cap.spring, role: "text" }] []))))
                     (if (= @sc.phase "backfilling")
-                      [{ id: (str/concat @config.id ":title"), text: @config.backfillTitle, x: @ex, y: @r.y, z: @config.z, align: @sa, baseline: "top", width: @r.w, wrap: false, measure: false, color: @base.textColor, font: @base.font, spring: @base.spring, role: "heading", level: 2 }, { id: (str/concat @config.id ":note"), text: @config.backfillNote, x: @ex, y: @yB1, z: @config.z, align: @sa, baseline: "top", width: @r.w, wrap: true, measure: true, color: @cap.textColor, font: @cap.font, spring: @cap.spring, role: "text" }, { id: (str/concat @backId ":label"), text: @config.backLabel, x: (+ @x0 (/ @config.btnW 2)), y: (+ @yBtn (/ @config.btnH 2)), z: @config.z, align: "center", baseline: "middle", wrap: false, measure: false, color: @lkback.textColor, font: @lkback.font, spring: @lkback.spring, role: "text" }]
+                      [{ id: (str/concat @config.id ":title"), text: @config.backfillTitle, x: @ex, y: @r.y, z: @config.z, align: @sa, baseline: "top", width: @r.w, wrap: false, measure: false, color: @base.textColor, font: @base.font, spring: @base.spring, role: "heading", level: 2 }, { id: (str/concat @backId ":label"), text: @config.backLabel, x: (+ @x0 (/ @config.btnW 2)), y: (+ @yBtn (/ @config.btnH 2)), z: @config.z, align: "center", baseline: "middle", wrap: false, measure: false, color: @lkback.textColor, font: @lkback.font, spring: @lkback.spring, role: "text" }]
                       (if (= @sc.phase "failed")
                         [{ id: (str/concat @config.id ":title"), text: @sc.errorTitle, x: @ex, y: @r.y, z: @config.z, align: @sa, baseline: "top", width: @r.w, wrap: false, measure: false, color: @base.textColor, font: @base.font, spring: @base.spring, role: "heading", level: 2 }, { id: (str/concat @config.id ":error"), text: @sc.errorMessage, x: @ex, y: @yB1, z: @config.z, align: @sa, baseline: "top", width: @r.w, wrap: true, measure: true, color: @cap.textColor, font: @cap.font, spring: @cap.spring, role: "text" }]
                         [{ id: (str/concat @config.id ":loading"), text: @config.loadingLabel, x: @ex, y: @r.y, z: @config.z, align: @sa, baseline: "top", width: @r.w, wrap: false, measure: false, color: @cap.textColor, font: @cap.font, spring: @cap.spring, role: "text" }]))))
+                  (logId (str/concat @config.id ":log"))
+                  (saveId (str/concat @config.id ":save"))
+                  (lklog (if (= @entity.pressed @logId) @bPress (if (or (= @entity.hover @logId) (= @entity.focus @logId)) @bHov @bIdle)))
+                  (lksave (if (= @entity.pressed @saveId) @bPress (if (or (= @entity.hover @saveId) (= @entity.focus @saveId)) @bHov @bIdle)))
+                  (xLog (if @rtl @r.x (- (+ @r.x @r.w) @config.btnW)))
+                  (extraNodes : [node] (if (= @sc.phase "viewing")
+                    [{ type: draw-shape, id: @logId, shape: rect, anchor: "top-left", position: { x: @xLog, y: @r.y, z: @config.z }, width: @config.btnW, height: @config.btnH, fill: (default @lklog.fill null), stroke: (default @lklog.stroke null), strokeWidth: (default @lklog.strokeWidth 0), corners: (default @lklog.corners { radius: [8, 8, 8, 8], kind: "round" }), shadow: @lklog.shadow, spring: @lklog.spring, backdrop: @lklog.backdrop, hit: true, semantic: { role: "button", labelledBy: (str/concat @logId ":label"), disabled: false, order: 2, focused: (= @entity.focus @logId) } }]
+                    (if (array/includes @entity.live @saveId)
+                      [{ type: draw-shape, id: @saveId, shape: rect, anchor: "top-left", position: { x: @x1, y: @yBtn, z: @config.z }, width: @config.btnW, height: @config.btnH, fill: (default @lksave.fill null), stroke: (default @lksave.stroke null), strokeWidth: (default @lksave.strokeWidth 0), corners: (default @lksave.corners { radius: [8, 8, 8, 8], kind: "round" }), shadow: @lksave.shadow, spring: @lksave.spring, backdrop: @lksave.backdrop, hit: true, semantic: { role: "button", labelledBy: (str/concat @saveId ":label"), disabled: false, order: 1, focused: (= @entity.focus @saveId) } }]
+                      [])))
+                  (extraTexts : [RasmText] (if (= @sc.phase "viewing")
+                    [{ id: (str/concat @logId ":label"), text: @config.logLabel, x: (+ @xLog (/ @config.btnW 2)), y: (+ @r.y (/ @config.btnH 2)), z: @config.z, align: "center", baseline: "middle", wrap: false, measure: false, color: @lklog.textColor, font: @lklog.font, spring: @lklog.spring, role: "text" }]
+                    (if (array/includes @entity.live @saveId)
+                      [{ id: (str/concat @saveId ":label"), text: @config.saveLabel, x: (+ @x1 (/ @config.btnW 2)), y: (+ @yBtn (/ @config.btnH 2)), z: @config.z, align: "center", baseline: "middle", wrap: false, measure: false, color: @lksave.textColor, font: @lksave.font, spring: @lksave.spring, role: "text" }]
+                      [])))
                   (h (if (= @sc.phase "viewing") (- (if (> @totalPages 1) (+ @yP @config.btnH) (- @yP @config.gap)) @r.y) (if (= @sc.phase "backfilling") (- (+ @yBtn @config.btnH) @r.y) (if (= @sc.phase "failed") (+ @config.titleH (+ @config.gap @eh)) @config.capH))))
                 )
                 (do
-                  (emit RASM_PAINT { n: ?n, id: @config.id, z: @config.z, nodes: @nodes, texts: @texts })
+                  (emit RASM_PAINT { n: ?n, id: @config.id, z: @config.z, nodes: (array/concat @nodes @extraNodes), texts: (array/concat @texts @extraTexts) })
                   (emit RASM_EXTENT { n: ?n, id: @config.id, w: @r.w, h: @h }))))))
     }
 
@@ -1017,6 +1047,10 @@ orbital EventLogOrbital {
         @description "Mark the focused control and repaint."
       RASM_ACTIVATE { id : string! }
         @description "Assistive-technology or keyboard activation of a live control forwards its event."
+      RASM_FORM_SUBMITTED { id : string!  texts : Map string string!  numbers : Map string number!  flags : Map string boolean! }
+        @description "The log-an-event form `formId` was submitted valid."
+      RASM_TEXT_CHANGED { id : string!  value : string! }
+        @description "The search box `searchFieldId` changed while the feed shows."
     }
 
     emits {
@@ -1060,6 +1094,39 @@ orbital EventLogOrbital {
       CANCEL_BACKFILL_PRESSED -> external {
       }
         @description "The person pressed Back while the log-an-event form was open; EventLogModel returns to the feed."
+        @tier "presentation"
+      OPEN_BACKFILL_PRESSED -> external {
+      }
+        @description "The person pressed Log event; EventLogModel opens the log-an-event form."
+        @tier "presentation"
+      SAVE_BACKFILL_PRESSED -> external {
+        data : EventLogView!
+      }
+        @description "The log-an-event form was submitted valid, its values by field name; EventLogModel saves it, the same input the web form's submit feeds."
+        @tier "presentation"
+      REFETCH_QUERY_PRESSED -> external {
+        searchTerm : string!
+      }
+        @description "The person edited the search box; EventLogModel refetches the feed."
+        @tier "presentation"
+      RASM_FORM_SET -> external {
+        id : string!
+        fields : [RasmFormField]
+        texts : Map string string
+      }
+        @description "The log-an-event form opened (empty fields, as the model resets them) or closed (no fields)."
+        @tier "presentation"
+      RASM_FORM_SUBMIT -> external {
+        id : string!
+      }
+        @description "Save was pressed; the form checks its fields and submits."
+        @tier "presentation"
+      RASM_VISIBLE -> external {
+        owner : string!
+        shown : [string]!
+        hidden : [string]!
+      }
+        @description "With bodySearch: the search box shows while the feed shows and hides otherwise."
         @tier "presentation"
     }
 
@@ -1107,9 +1174,45 @@ orbital EventLogOrbital {
         @label "Log event title"
         @description "Heading painted while the log-an-event form is open in the web view"
         @tier "presentation"
-      backfillNote : string = "The log-an-event form is open in the web view."
-        @label "Log event note"
-        @description "Text painted while the log-an-event form is open; the form has no Rasm field kit yet"
+      logLabel : string = "Log event"
+        @label "Log event label"
+        @description "Label of the header button that opens the log-an-event form"
+        @tier "presentation"
+      saveLabel : string = "Save"
+        @label "Save label"
+        @description "Label of the button that submits the log-an-event form"
+        @tier "presentation"
+      formId : string = "event-log-form"
+        @label "Log event form id"
+        @description "The std-rasm-form that holds the log-an-event fields"
+        @tier "presentation"
+      titleFieldId : string = "event-log-title"
+        @label "Title field id"
+        @description "The std-rasm-textfield of the logged event's title"
+        @tier "presentation"
+      descriptionFieldId : string = "event-log-description"
+        @label "Description field id"
+        @description "The std-rasm-textfield of the logged event's description"
+        @tier "presentation"
+      kindFieldId : string = "event-log-kind"
+        @label "Kind field id"
+        @description "The std-rasm-textfield of the logged event's kind"
+        @tier "presentation"
+      formH : number = 160
+        @label "Log event form height"
+        @description "The px kept between the heading and the Back and Save buttons for the form's fields"
+        @tier "presentation"
+      bodySearch : boolean = false
+        @label "Show a search box?"
+        @description "true shows the std-rasm-textfield searchFieldId above the kind chips while the feed shows; its edits search the feed"
+        @tier "presentation"
+      searchFieldId : string = "event-log-search"
+        @label "Search field id"
+        @description "The std-rasm-textfield of the search box"
+        @tier "presentation"
+      searchH : number = 44
+        @label "Search box height"
+        @description "The px kept above the kind chips for the search box"
         @tier "presentation"
       loadingLabel : string = "Loading…"
         @label "Loading label"
