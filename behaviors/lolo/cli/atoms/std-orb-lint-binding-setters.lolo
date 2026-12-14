@@ -26,7 +26,7 @@ type SsProgram = { orbitals : [SsOrbital] }
 type SsDef = { shared : boolean, persistent : boolean, exempt : [string] }
 type SsAsk = { oi : number!, ti : number!, w : string!, j : number!, x : SsExpr? }
 type SsExprItem = { e : SsExpr?, eff : boolean! }
-type SsNode = { k : string!, ks : [number]!, hd : string!, nms : [string]!, rt : string!, nm : string!, pa : [string]!, bd : number!, wh : string!, tx : string!, pv : boolean!, hs : boolean!, sl : [number]!, lb : [number]!, lv : [string]? }
+type SsNode = { k : string!, ks : [number]?, hd : string?, nms : [string]?, rt : string?, nm : string?, pa : [string]?, bd : number?, wh : string?, tx : string?, pv : boolean?, hs : boolean?, sl : [number]?, lb : [number]?, lv : [string]? }
 type SsXT = { k : string!, t : [string]! }
 type SsRow = { ev : string, g : [string], e : [string] }
 type SsPay = { schema : [SsField]? }
@@ -110,14 +110,14 @@ orbital OrbLintBindingSettersOrbital {
         (set @entity.asks @payload.asks)
         (emit LINT_EXPR_ASK { requestId: (str/concat "binding-setters:" @entity.scope), items: (array/map @payload.asks (fn a { e: (object/get @a "x"), eff: (or (= (object/get @a "w") "e") (= (object/get @a "w") "t")) })) })
       LINT_EXPR_NODES -> ready when (= @payload.requestId (str/concat "binding-setters:" @entity.scope))
-        (set @entity.toks (let ((nn : SsNode { k: "nil", ks: [], hd: "", nms: [], rt: "", nm: "", pa: [], bd: -1, wh: "", tx: "", pv: false, hs: false, sl: [], lb: [], lv: null }) (nostr : [string] []) (nofl : [SsNode] []) (nask : SsAsk { oi: 0, ti: 0, w: "", j: 0, x: null }))
+        (set @entity.toks (let ((nn : SsNode { k: "nil" }) (nostr : [string] []) (nofl : [SsNode] []) (nask : SsAsk { oi: 0, ti: 0, w: "", j: 0, x: null }))
           (let ((keys : [string] (array/map @entity.asks (fn ka (str/concat (if (or (= (object/get @ka "w") "e") (= (object/get @ka "w") "t")) "e" "x") (value/key (object/get @ka "x")))))))
             (let ((firstIdx : Map string number (default (object/fromEntries (array/map (array/range 0 (array/len @entity.asks)) (fn xk [(default (array/nth @keys @xk) ""), @xk]))) {})))
               (let ((ids : [number] (object/values @firstIdx)))
                 (let ((ukeys : [string] (array/map @ids (fn xk (default (array/nth @keys @xk) "")))) (tl : [[string]] (array/map @ids (fn xi (let ((a : SsAsk (default (array/nth @entity.asks @xi) @nask)) (fl : [SsNode] (default (array/nth @payload.nodes @xi) @nofl))) (let ((toks : [string] (array/flatten (array/map (array/range 0 (array/len @fl)) (fn i
                 (let ((nd : SsNode (default (array/nth @fl @i) @nn)))
-                  (let ((kind : string (object/get @nd "k")) (nm : string (object/get @nd "nm")) (pa : [string] (object/get @nd "pa")))
-                    (if (and (= @kind "bind") (= (object/get @nd "wh") "w"))
+                  (let ((kind : string (object/get @nd "k")) (nm : string (object/get @nd "nm" "")) (pa : [string] (object/get @nd "pa" [])))
+                    (if (and (= @kind "bind") (= (object/get @nd "wh" "") "w"))
                       (let ((p0 : string (default (array/first @pa) "")))
                         (if (= @nm "entity")
                           (if (= (array/len @pa) 0)
@@ -128,24 +128,24 @@ orbital OrbLintBindingSettersOrbital {
                               [(str/concat "e:" @p0)]))
                           (if (and (= @nm "trait") (= (array/len @pa) 1) (!= @p0 ""))
                             [(str/concat "t:" @p0)]
-                            (if (and (= @nm "callsitePayload") (= (object/get @nd "bd") -1) (> (array/len @pa) 0) (!= (str/join @pa ".") ""))
+                            (if (and (= @nm "callsitePayload") (= (object/get @nd "bd" -1) -1) (> (array/len @pa) 0) (!= (str/join @pa ".") ""))
                               [(str/concat "c:" (str/join @pa "."))]
                               @nostr))))
                       (if (array/includes ["call", "arr", "proj", "rui"] @kind)
-                        (let ((ks : [number] (object/get @nd "ks")))
+                        (let ((ks : [number] (object/get @nd "ks" [])))
                           (let ((cn : number (array/len @ks)) (st : number (- @i (array/sum @ks))))
                             (let ((roots : [number] (array/map (array/range 0 @cn) (fn j (- (+ @st (array/sum (array/take @ks (+ @j 1)))) 1)))))
                               (let ((c0 : SsNode (default (array/nth @fl (default (array/nth @roots 0) 0)) @nn)) (c1 : SsNode (default (array/nth @fl (default (array/nth @roots 1) 0)) @nn)) (c2 : SsNode (default (array/nth @fl (default (array/nth @roots 2) 0)) @nn)) (c3 : SsNode (default (array/nth @fl (default (array/nth @roots 3) 0)) @nn)))
                                 (let ((h0 : string (if (= (object/get @c0 "k") "nil") (default (array/first (default (object/get @c0 "lv") @nostr)) "") "")) (h1 : string (if (= (object/get @c1 "k") "nil") (default (array/first (default (object/get @c1 "lv") @nostr)) "") "")))
-                                  (if (and (= @h0 "set") (>= @cn 2) (= (object/get @c1 "k") "bind") (= (object/get @c1 "nm") "entity") (= (object/get @c1 "wh") "w") (> (array/len (object/get @c1 "pa")) 0))
-                                    (let ((seg : string (default (array/first (object/get @c1 "pa")) "")))
+                                  (if (and (= @h0 "set") (>= @cn 2) (= (object/get @c1 "k") "bind") (= (object/get @c1 "nm" "") "entity") (= (object/get @c1 "wh" "") "w") (> (array/len (object/get @c1 "pa" [])) 0))
+                                    (let ((seg : string (default (array/first (object/get @c1 "pa" [])) "")))
                                       (array/concat
                                         (let ((sf : string (default (array/first (str/split @seg "[")) "")))
                                           (if (!= @sf "") [(str/concat "s:" @sf)] @nostr))
                                         (if (>= @cn 3)
-                                          [(str/concat "v:" @seg "|" (if (and (= (object/get @c2 "k") "bind") (= (object/get @c2 "nm") "payload") (= (object/get @c2 "wh") "w") (> (array/len (object/get @c2 "pa")) 0)) (str/concat "?" (str/join (object/get @c2 "pa") ".")) ""))]
+                                          [(str/concat "v:" @seg "|" (if (and (= (object/get @c2 "k") "bind") (= (object/get @c2 "nm" "") "payload") (= (object/get @c2 "wh" "") "w") (> (array/len (object/get @c2 "pa" [])) 0)) (str/concat "?" (str/join (object/get @c2 "pa" []) ".")) ""))]
                                           @nostr)))
-                                    (if (and (= @h0 "persist") (>= @cn 4) (or (= @h1 "update") (= @h1 "delete")) (= (object/get @c3 "k") "bind") (= (object/get @c3 "nm") "entity") (= (object/get @c3 "wh") "w") (= (array/len (object/get @c3 "pa")) 0))
+                                    (if (and (= @h0 "persist") (>= @cn 4) (or (= @h1 "update") (= @h1 "delete")) (= (object/get @c3 "k") "bind") (= (object/get @c3 "nm" "") "entity") (= (object/get @c3 "wh" "") "w") (= (array/len (object/get @c3 "pa" [])) 0))
                                       ["p:1"]
                                       @nostr)))))))
                         @nostr))))))))) @toks))))))

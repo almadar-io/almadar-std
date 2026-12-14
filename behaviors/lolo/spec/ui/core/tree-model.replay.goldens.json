@@ -1,114 +1,207 @@
 {
- "atom": "../ui/core/atoms/std-tree.lolo",
- "trait": "TreeBrowseModel",
- "cases": [
-  {
-   "id": "a loaded node set emits a ready scene with the mapped items",
-   "config": { "labelField": "name", "parentField": "parentId" },
-   "entity": { "id": "n-2" },
-   "steps": [
+  "atom": "../ui/core/atoms/std-tree.lolo",
+  "trait": "TreeBrowseModel",
+  "cases": [
     {
-     "from": "loading",
-     "event": "TreeNodeLoaded",
-     "payload": {
-      "data": [
-       { "id": "n-1", "name": "Root", "parentId": "" },
-       { "id": "n-2", "name": "Child", "parentId": "n-1" }
-      ],
-      "totalCount": 2
-     },
-     "expect": {
-      "fired": true,
-      "state": "browsing",
-      "emits": [
-       {
-        "event": "TREE_SCENE",
-        "payload": {
-         "scene": {
-          "phase": "ready",
-          "items": [
-           { "id": "n-1", "label": "Root", "parentId": "", "icon": "" },
-           { "id": "n-2", "label": "Child", "parentId": "n-1", "icon": "" }
-          ],
-          "count": 2,
-          "selectedId": "n-2",
-          "error": ""
-         }
+      "id": "a loaded node set emits a ready scene with the mapped items",
+      "config": {
+        "labelField": "name",
+        "parentField": "parentId"
+      },
+      "entity": {
+        "id": "n-2"
+      },
+      "steps": [
+        {
+          "from": "loading",
+          "event": "TreeNodeLoaded",
+          "payload": {
+            "data": [
+              {
+                "id": "n-1",
+                "name": "Root",
+                "parentId": ""
+              },
+              {
+                "id": "n-2",
+                "name": "Child",
+                "parentId": "n-1"
+              }
+            ],
+            "totalCount": 2
+          },
+          "expect": {
+            "fired": true,
+            "state": "browsing",
+            "emits": [
+              {
+                "event": "TREE_SCENE",
+                "payload": {
+                  "scene": {
+                    "phase": "ready",
+                    "items": [
+                      {
+                        "id": "n-1",
+                        "label": "Root",
+                        "parentId": "",
+                        "icon": ""
+                      },
+                      {
+                        "id": "n-2",
+                        "label": "Child",
+                        "parentId": "n-1",
+                        "icon": ""
+                      }
+                    ],
+                    "count": 2,
+                    "selectedId": "n-2",
+                    "error": ""
+                  }
+                }
+              }
+            ]
+          }
         }
-       }
       ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "control: an over-cap load emits the failure and no scene",
-   "config": { "maxRows": 1 },
-   "entity": { "id": "n" },
-   "steps": [
+    },
     {
-     "from": "loading",
-     "event": "TreeNodeLoaded",
-     "payload": { "data": [{ "id": "n-1", "name": "Root", "parentId": "" }], "totalCount": 5 },
-     "expect": {
-      "fired": true,
-      "state": "loading",
-      "neverEmits": ["TREE_SCENE"],
-      "emits": [{ "event": "TreeNodeLoadFailed", "payload": { "code": "TREE_OVER_CAP" } }]
-     }
-    }
-   ]
-  },
-  {
-   "id": "a failed load emits the failed scene",
-   "entity": { "id": "n" },
-   "steps": [
-    {
-     "from": "loading",
-     "event": "TreeNodeLoadFailed",
-     "payload": { "error": "boom" },
-     "expect": {
-      "fired": true,
-      "state": "error",
-      "emits": [
-       { "event": "TREE_SCENE", "payload": { "scene": { "phase": "failed", "items": [], "count": 0, "selectedId": "", "error": "boom" } } }
+      "id": "control: an over-cap load is a failure: the failed scene, never the rows",
+      "config": {
+        "maxRows": 1
+      },
+      "entity": {
+        "id": "n"
+      },
+      "steps": [
+        {
+          "from": "loading",
+          "event": "TreeNodeLoaded",
+          "payload": {
+            "data": [
+              {
+                "id": "n-1",
+                "name": "Root",
+                "parentId": ""
+              }
+            ],
+            "totalCount": 5
+          },
+          "expect": {
+            "fired": true,
+            "state": "loading",
+            "emits": [
+              {
+                "event": "TreeNodeLoadFailed",
+                "payload": {
+                  "code": "TREE_OVER_CAP"
+                }
+              },
+              {
+                "event": "TREE_SCENE",
+                "payload": {
+                  "scene": {
+                    "phase": "failed",
+                    "items": [],
+                    "count": 0,
+                    "selectedId": "",
+                    "error": "TreeNode has 5 rows, over the maxRows cap of 1"
+                  }
+                }
+              }
+            ]
+          }
+        }
       ]
-     }
-    }
-   ]
-  },
-  {
-   "id": "opening a node announces NODE_OPENED",
-   "entity": { "id": "n" },
-   "steps": [
+    },
     {
-     "from": "browsing",
-     "event": "OPEN_NODE",
-     "payload": { "id": "n-2" },
-     "expect": {
-      "fired": true,
-      "state": "browsing",
-      "emits": [{ "event": "NODE_OPENED", "payload": { "id": "n-2" } }]
-     }
-    }
-   ]
-  },
-  {
-   "id": "control: adding a child emits CHILD_REQUESTED, not NODE_OPENED",
-   "entity": { "id": "n" },
-   "steps": [
+      "id": "a failed load emits the failed scene",
+      "entity": {
+        "id": "n"
+      },
+      "steps": [
+        {
+          "from": "loading",
+          "event": "TreeNodeLoadFailed",
+          "payload": {
+            "error": "boom"
+          },
+          "expect": {
+            "fired": true,
+            "state": "error",
+            "emits": [
+              {
+                "event": "TREE_SCENE",
+                "payload": {
+                  "scene": {
+                    "phase": "failed",
+                    "items": [],
+                    "count": 0,
+                    "selectedId": "",
+                    "error": "boom"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
     {
-     "from": "browsing",
-     "event": "ADD_CHILD",
-     "payload": { "id": "n-1" },
-     "expect": {
-      "fired": true,
-      "state": "browsing",
-      "neverEmits": ["NODE_OPENED"],
-      "emits": [{ "event": "CHILD_REQUESTED", "payload": { "parentId": "n-1" } }]
-     }
+      "id": "opening a node announces NODE_OPENED",
+      "entity": {
+        "id": "n"
+      },
+      "steps": [
+        {
+          "from": "browsing",
+          "event": "OPEN_NODE",
+          "payload": {
+            "id": "n-2"
+          },
+          "expect": {
+            "fired": true,
+            "state": "browsing",
+            "emits": [
+              {
+                "event": "NODE_OPENED",
+                "payload": {
+                  "id": "n-2"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "control: adding a child emits CHILD_REQUESTED, not NODE_OPENED",
+      "entity": {
+        "id": "n"
+      },
+      "steps": [
+        {
+          "from": "browsing",
+          "event": "ADD_CHILD",
+          "payload": {
+            "id": "n-1"
+          },
+          "expect": {
+            "fired": true,
+            "state": "browsing",
+            "neverEmits": [
+              "NODE_OPENED"
+            ],
+            "emits": [
+              {
+                "event": "CHILD_REQUESTED",
+                "payload": {
+                  "parentId": "n-1"
+                }
+              }
+            ]
+          }
+        }
+      ]
     }
-   ]
-  }
- ]
+  ]
 }
