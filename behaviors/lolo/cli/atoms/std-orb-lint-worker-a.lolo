@@ -186,9 +186,9 @@ orbital OrbLintWorkerAOrbital {
         @description "The effect-sequencing rules' asks: flatten the effects of every inline trait whose head is asked."
       LINT_EXPR_NODES { requestId : string!  nodes : [[LeafNode]]! }
         @description "std-orb-lint-input's LINT_EXPR_NODES: the flat typed nodes of each asked effect."
-      OrbLintEmit.EFFECT_LEAVES_EXPAND -> EFFECT_LEAVES_EXPAND
-      OrbLintLlmWireUnrouted.EFFECT_LEAVES_EXPAND -> EFFECT_LEAVES_EXPAND
-      OrbLintExprNodes.LINT_EXPR_NODES -> LINT_EXPR_NODES
+      OrbLintEmit.EFFECT_LEAVES_EXPAND -> EFFECT_LEAVES_EXPAND per "OrbEffectLeaves"
+      OrbLintLlmWireUnrouted.EFFECT_LEAVES_EXPAND -> EFFECT_LEAVES_EXPAND per "OrbEffectLeaves"
+      OrbLintExprNodes.LINT_EXPR_NODES -> LINT_EXPR_NODES per "OrbEffectLeaves"
     }
   }
   trait OrbProducedProgram = Engine.traits.OrbProducedProgram {
@@ -217,13 +217,13 @@ orbital OrbLintWorkerAOrbital {
         @description "A rule offers the expressions whose nodes it needs."
       LINT_RUN_DONE {}
         @description "std-orb-lint-engine's LINT_COLLECTED: the run finished, so the kept nodes are let go."
-      OrbLintEngine.LINT_COLLECTED -> LINT_RUN_DONE
-      OrbLintInput.LINT_OPERATOR_NAMES -> LINT_OPERATOR_NAMES
-      OrbLintInput.LINT_OPERATOR_SEMANTICS -> LINT_OPERATOR_SEMANTICS
-      OrbLintInput.LINT_OPERATOR_WALK -> LINT_OPERATOR_WALK
-      OrbLintFetchDeliver.LINT_EXPR_ASK -> LINT_EXPR_ASK
-      OrbEffectLeaves.LINT_EXPR_ASK -> LINT_EXPR_ASK
-      OrbLintStringBinding.LINT_EXPR_ASK -> LINT_EXPR_ASK
+      OrbLintEngine.LINT_COLLECTED -> LINT_RUN_DONE per "OrbLintExprNodes"
+      OrbLintInput.LINT_OPERATOR_NAMES -> LINT_OPERATOR_NAMES per "OrbLintExprNodes"
+      OrbLintInput.LINT_OPERATOR_SEMANTICS -> LINT_OPERATOR_SEMANTICS per "OrbLintExprNodes"
+      OrbLintInput.LINT_OPERATOR_WALK -> LINT_OPERATOR_WALK per "OrbLintExprNodes"
+      OrbLintFetchDeliver.LINT_EXPR_ASK -> LINT_EXPR_ASK per "OrbLintExprNodes"
+      OrbEffectLeaves.LINT_EXPR_ASK -> LINT_EXPR_ASK per "OrbLintExprNodes"
+      OrbLintStringBinding.LINT_EXPR_ASK -> LINT_EXPR_ASK per "OrbLintExprNodes"
     }
   }
   trait OrbLintGroupbyEnumColumnGap = Engine.traits.OrbLintGroupbyEnumColumnGap {
@@ -245,23 +245,23 @@ orbital OrbLintWorkerAOrbital {
   trait HostCalls = Engine.traits.HostCalls {
     listens {
       HOST_CALLS_COLLECT { requestId : string!  orbitals : [HcOrbital]!  heads : [string]!  operators : [string]!  fields : [string]! }
-      OrbLintBrowserEffects.HOST_CALLS_COLLECT -> HOST_CALLS_COLLECT
+      OrbLintBrowserEffects.HOST_CALLS_COLLECT -> HOST_CALLS_COLLECT per "HostCalls"
       LINT_OPERATOR_SHAPES_HEARD { operators : Map string HcShape! }
       LINT_OPERATOR_SHAPES_UNREAD_HEARD { error : string! }
       LINT_HOST_FACTS_HEARD { operators : Map string HcExtras! }
       LINT_HOST_FACTS_UNREAD_HEARD { error : string! }
-      OrbLintInput.LINT_OPERATOR_SHAPES -> LINT_OPERATOR_SHAPES_HEARD
-      OrbLintInput.LINT_OPERATOR_SHAPES_UNREAD -> LINT_OPERATOR_SHAPES_UNREAD_HEARD
-      OrbLintInput.LINT_HOST_FACTS -> LINT_HOST_FACTS_HEARD
-      OrbLintInput.LINT_HOST_FACTS_UNREAD -> LINT_HOST_FACTS_UNREAD_HEARD
+      OrbLintInput.LINT_OPERATOR_SHAPES -> LINT_OPERATOR_SHAPES_HEARD per "HostCalls"
+      OrbLintInput.LINT_OPERATOR_SHAPES_UNREAD -> LINT_OPERATOR_SHAPES_UNREAD_HEARD per "HostCalls"
+      OrbLintInput.LINT_HOST_FACTS -> LINT_HOST_FACTS_HEARD per "HostCalls"
+      OrbLintInput.LINT_HOST_FACTS_UNREAD -> LINT_HOST_FACTS_UNREAD_HEARD per "HostCalls"
     }
   }
   trait ServiceRegistry = Engine.traits.ServiceRegistry {
     listens {
       LINT_SERVICES_HEARD { services : Map string SrService! }
       LINT_SERVICES_UNREAD_HEARD { error : string! }
-      OrbLintInput.LINT_SERVICES -> LINT_SERVICES_HEARD
-      OrbLintInput.LINT_SERVICES_UNREAD -> LINT_SERVICES_UNREAD_HEARD
+      OrbLintInput.LINT_SERVICES -> LINT_SERVICES_HEARD per "ServiceRegistry"
+      OrbLintInput.LINT_SERVICES_UNREAD -> LINT_SERVICES_UNREAD_HEARD per "ServiceRegistry"
     }
   }
   trait OrbValueLeaves = Engine.traits.OrbValueLeaves {
@@ -270,8 +270,8 @@ orbital OrbLintWorkerAOrbital {
       VALUE_LEAVES_ASK { requestId : string!  values : [CiNode?]! }
       VALUE_WALK_HEARD { slots : Map string WalkSlot! }
         @description "std-orb-lint-input's LINT_OPERATOR_WALK: each operator's value-source slots."
-      OrbLintInput.LINT_OPERATOR_SEMANTICS -> VALUE_SEMANTICS_HEARD
-      OrbLintInput.LINT_OPERATOR_WALK -> VALUE_WALK_HEARD
+      OrbLintInput.LINT_OPERATOR_SEMANTICS -> VALUE_SEMANTICS_HEARD per "OrbValueLeaves"
+      OrbLintInput.LINT_OPERATOR_WALK -> VALUE_WALK_HEARD per "OrbValueLeaves"
     }
   }
   trait CallSiteInput = Engine.traits.CallSiteInput {
@@ -288,10 +288,10 @@ orbital OrbLintWorkerAOrbital {
         @description "std-orb-lint-input's LINT_OPERATOR_SEMANTICS: the emit option slots the operator table declares."
       PRODUCED_INPUT_HEARD { file : string!  raw : string!  latin : boolean!  program : FiredProgram  scope : string! }
         @description "A program whose produced events are asked: trait-ref-config offers one upstream trait at a time."
-      OrbLintInput.LINT_EVENT_PROPS -> PRODUCED_PATTERNS_HEARD
-      OrbLintInput.LINT_OPERATOR_SEMANTICS -> PRODUCED_SEMANTICS_HEARD
-      OrbLintInput.LINT_OPERATOR_WALK -> PRODUCED_WALK_HEARD
-      OrbLintInput.LINT_OPERATOR_SEMANTICS -> PRODUCED_SLOTS_HEARD
+      OrbLintInput.LINT_EVENT_PROPS -> PRODUCED_PATTERNS_HEARD per "OrbProducedEvents"
+      OrbLintInput.LINT_OPERATOR_SEMANTICS -> PRODUCED_SEMANTICS_HEARD per "OrbProducedEvents"
+      OrbLintInput.LINT_OPERATOR_WALK -> PRODUCED_WALK_HEARD per "OrbProducedEvents"
+      OrbLintInput.LINT_OPERATOR_SEMANTICS -> PRODUCED_SLOTS_HEARD per "OrbProducedEvents"
     }
   }
 

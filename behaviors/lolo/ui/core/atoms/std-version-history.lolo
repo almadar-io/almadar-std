@@ -123,7 +123,7 @@ orbital RevisionOrbital {
             (set @entity.summary (default (object/get @rev summary) ""))
             (set @entity.createdAt (object/get @rev createdAt)))
             null))
-        (emit REVISION_SCENE { scene: { phase: "single", opened: { id: @entity.id, documentType: @entity.documentType, versionNumber: @entity.versionNumber, authorName: @entity.authorName, content: @entity.content, summary: @entity.summary, createdAt: @entity.createdAt }, openedRow: @entity } })
+        (emit REVISION_SCENE { scene: { phase: "single", opened: { id: @entity.id, documentType: @entity.documentType, versionNumber: @entity.versionNumber, authorName: @entity.authorName, content: @entity.content, summary: @entity.summary, createdAt: (time/format @entity.createdAt "YYYY-MM-DDTHH:mm:ss") }, openedRow: @entity } })
       ROLLBACK -> loading
         (emit RevisionRolledBack { row: ?row })
         (set @entity.scopeKey (if (validate/required @config.scopeField) (let ((sv (object/get ?row @config.scopeField ""))) (if (validate/string @sv) (str/concat "" @sv) "")) ""))
@@ -178,12 +178,12 @@ orbital RevisionOrbital {
         (set @entity.id ?id)
         (emit REVISION_SCENE { scene: {
           phase: "comparing"
-          opened: { id: @entity.id, documentType: @entity.documentType, versionNumber: @entity.versionNumber, authorName: @entity.authorName, content: @entity.content, summary: @entity.summary, createdAt: @entity.createdAt }
+          opened: { id: @entity.id, documentType: @entity.documentType, versionNumber: @entity.versionNumber, authorName: @entity.authorName, content: @entity.content, summary: @entity.summary, createdAt: (time/format @entity.createdAt "YYYY-MM-DDTHH:mm:ss") }
           openedRow: @entity
           ;; no revisions leaves no anchor id
           afterId: (let ((newest (array/first @entity.revisions))) (if (= @newest null) "" (object/get @newest "id" "")))
           beforeId: @entity.id
-          diff: (array/map @entity.revisions (fn r { id: @r.id, label: (str/concat "v" @r.versionNumber), author: (default @r.authorName ""), timestamp: @r.createdAt, content: (default @r.content "") }))
+          diff: (array/map @entity.revisions (fn r { id: @r.id, label: (str/concat "v" @r.versionNumber), author: (default @r.authorName ""), timestamp: (time/format @r.createdAt "YYYY-MM-DDTHH:mm:ss"), content: (default @r.content "") }))
         } })
       ROLLBACK -> loading
         (emit RevisionRolledBack { row: ?row })

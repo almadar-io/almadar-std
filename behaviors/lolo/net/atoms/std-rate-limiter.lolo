@@ -17,7 +17,7 @@ orbital RateBucketOrbital {
     uses Divider from "std/behaviors/ui-divider"
     uses SimpleGrid from "std/behaviors/ui-simple-grid"
 
-  type RateBucketScene = { status : "open" | "throttled"!, count : number!, window : number!, limit : number!, resetIn : number! }
+  type RateBucketScene = { status : "open" | "throttled" | "refused"!, count : number!, window : number!, limit : number!, resetIn : number! }
 
   entity RateBucket [runtime] {
     id : string
@@ -155,45 +155,9 @@ orbital RateBucketOrbital {
     state open {
       INIT -> refused when (<= @config.requestsPerMinute 0)
         (emit CONFIGURE_REFUSED { limit: @config.requestsPerMinute })
-        (render-ui main {
-          children: [{
-            align: center
-            children: [{
-              align: center
-              children: [@trait.ShieldIcon, @trait.RateBucketTitle]
-              direction: horizontal
-              gap: md
-              type: stack
-            }, @trait.ThrottledStatusDot]
-            direction: horizontal
-            gap: md
-            justify: between
-            type: stack
-          }, @trait.RateBucketDivider, @trait.RateLimitAlert]
-          direction: vertical
-          gap: lg
-          type: stack
-        })
+        (emit RATE_SCENE { scene: { status: "refused", count: 0, window: 0, limit: @config.requestsPerMinute, resetIn: 0 } })
       INIT -> refused when (and (> @config.requestsPerMinute 0) (< @config.windowSeconds 0))
-        (render-ui main {
-          children: [{
-            align: center
-            children: [{
-              align: center
-              children: [@trait.ShieldIcon, @trait.RateBucketTitle]
-              direction: horizontal
-              gap: md
-              type: stack
-            }, @trait.ThrottledStatusDot]
-            direction: horizontal
-            gap: md
-            justify: between
-            type: stack
-          }, @trait.RateBucketDivider, @trait.RateLimitAlert]
-          direction: vertical
-          gap: lg
-          type: stack
-        })
+        (emit RATE_SCENE { scene: { status: "refused", count: 0, window: 0, limit: @config.requestsPerMinute, resetIn: 0 } })
       INIT -> open when (and (> @config.requestsPerMinute 0) (>= @config.windowSeconds 0))
         (set @entity.count 0)
         (set @entity.window @config.windowSeconds)
@@ -256,25 +220,7 @@ orbital RateBucketOrbital {
 
     state refused {
       INIT -> refused
-        (render-ui main {
-          children: [{
-            align: center
-            children: [{
-              align: center
-              children: [@trait.ShieldIcon, @trait.RateBucketTitle]
-              direction: horizontal
-              gap: md
-              type: stack
-            }, @trait.ThrottledStatusDot]
-            direction: horizontal
-            gap: md
-            justify: between
-            type: stack
-          }, @trait.RateBucketDivider, @trait.RateLimitAlert]
-          direction: vertical
-          gap: lg
-          type: stack
-        })
+        (emit RATE_SCENE { scene: { status: "refused", count: 0, window: 0, limit: @config.requestsPerMinute, resetIn: 0 } })
       REQUEST -> refused when @config.enabled
         (emit THROTTLED { requestId: @payload.requestId, resetIn: 0, limit: @config.requestsPerMinute, window: @config.windowSeconds })
       REQUEST -> refused when (not @config.enabled)
@@ -417,6 +363,27 @@ orbital RateBucketOrbital {
           gap: lg
           type: stack
         })
+      RATE_SCENE -> idle when (= ?scene.status "refused")
+        (set @entity.scene ?scene)
+        (render-ui main {
+          children: [{
+            align: center
+            children: [{
+              align: center
+              children: [@trait.ShieldIcon, @trait.RateBucketTitle]
+              direction: horizontal
+              gap: md
+              type: stack
+            }, @trait.ThrottledStatusDot]
+            direction: horizontal
+            gap: md
+            justify: between
+            type: stack
+          }, @trait.RateBucketDivider, @trait.RateLimitAlert, @trait.StatsGrid, @trait.CountMeter]
+          direction: vertical
+          gap: lg
+          type: stack
+        })
       REQUEST -> idle
         (emit REQUEST_PRESSED {})
       RESET -> idle
@@ -465,12 +432,12 @@ orbital RateBucketOrbital {
       INIT -> shown
       RATE_SCENE -> shown
         (set @entity.scene ?scene)
-        (emit RASM_TEXT_SET { id: @config.statusId, text: (if (= ?scene.status "throttled") @config.throttledText @config.openText) })
+        (emit RASM_TEXT_SET { id: @config.statusId, text: (if (= ?scene.status "open") @config.openText @config.throttledText) })
         (emit RASM_TEXT_SET { id: @config.countId, text: (str/concat ?scene.count " / " ?scene.limit) })
         (emit RASM_TEXT_SET { id: @config.windowId, text: (str/concat ?scene.window "s") })
         (emit RASM_PROGRESS_SET { id: @config.meterId, value: ?scene.count, max: ?scene.limit })
-        (emit RASM_STATE_SET { id: @config.alertId, kind: (if (= ?scene.status "throttled") "error" "hidden"), title: "", body: (if (= ?scene.status "throttled") @config.alertText ""), action: "" })
-        (emit RASM_PRESS_SET { id: @config.requestId, disabled: (= ?scene.status "throttled") })
+        (emit RASM_STATE_SET { id: @config.alertId, kind: (if (= ?scene.status "open") "hidden" "error"), title: "", body: (if (= ?scene.status "open") "" @config.alertText), action: "" })
+        (emit RASM_PRESS_SET { id: @config.requestId, disabled: (!= ?scene.status "open") })
       RATE_REQUEST_PRESS -> shown when (= @entity.scene.status "open")
         (emit REQUEST_PRESSED {})
       RATE_RESET_PRESS -> shown

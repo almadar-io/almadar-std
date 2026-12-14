@@ -5,9 +5,14 @@ app std-graphs [
 ]
 orbital GraphItemOrbital {
     type GraphNumber = number
+    type GraphLook = "bar-vertical" | "bar-horizontal" | "line" | "area" | "pie" | "donut" | "scatter" | "histogram"
+    type GraphChartType = "bar" | "line" | "pie" | "area" | "donut" | "histogram" | "scatter"
+    type GraphStack = "none" | "stack" | "normalize"
+    type GraphPeriod = "day" | "week" | "month" | "quarter" | "year"
     type ChartPoint = { label : string!, value : number! }
 
     type SeriesSpec = { name : string!, data : [ChartPoint]!, color : string, dashed : boolean }
+    type GraphSeriesList = [SeriesSpec]
 
   entity GraphItem [runtime] {
     id : string!
@@ -42,13 +47,13 @@ orbital GraphItemOrbital {
       INIT -> idle
         (emit GRAPH_SCENE { scene: {
           loaded: false
-          chartType: @config.chartType
-          look: (default @config.look (if (= @config.chartType bar) "bar-vertical" (if (= @config.chartType line) "line" (if (= @config.chartType area) "area" (if (= @config.chartType pie) "pie" (if (= @config.chartType donut) "donut" (if (= @config.chartType scatter) "scatter" "histogram")))))))
+          chartType: (default (as @config.chartType GraphChartType) "bar")
+          look: (default (as @config.look GraphLook) (default (as (if (= @config.chartType bar) "bar-vertical" (if (= @config.chartType line) "line" (if (= @config.chartType area) "area" (if (= @config.chartType pie) "pie" (if (= @config.chartType donut) "donut" (if (= @config.chartType scatter) "scatter" "histogram")))))) GraphLook) "histogram"))
           points: @entity.chartData
-          series: @config.series
-          stack: @config.stack
+          series: (default (as @config.series GraphSeriesList) [])
+          stack: (default (as @config.stack GraphStack) "none")
           timeAxis: @config.timeAxis
-          period: @config.period
+          period: (default (as @config.period GraphPeriod) "month")
           height: @config.height
           showLegend: @config.showLegend
           showValues: @config.showValues
@@ -69,13 +74,13 @@ orbital GraphItemOrbital {
         (set @entity.chartData (if (> @config.limit 0) (array/take @entity.chartData @config.limit) @entity.chartData))
         (emit GRAPH_SCENE { scene: {
           loaded: true
-          chartType: @config.chartType
-          look: (default @config.look (if (= @config.chartType bar) "bar-vertical" (if (= @config.chartType line) "line" (if (= @config.chartType area) "area" (if (= @config.chartType pie) "pie" (if (= @config.chartType donut) "donut" (if (= @config.chartType scatter) "scatter" "histogram")))))))
+          chartType: (default (as @config.chartType GraphChartType) "bar")
+          look: (default (as @config.look GraphLook) (default (as (if (= @config.chartType bar) "bar-vertical" (if (= @config.chartType line) "line" (if (= @config.chartType area) "area" (if (= @config.chartType pie) "pie" (if (= @config.chartType donut) "donut" (if (= @config.chartType scatter) "scatter" "histogram")))))) GraphLook) "histogram"))
           points: @entity.chartData
-          series: @config.series
-          stack: @config.stack
+          series: (default (as @config.series GraphSeriesList) [])
+          stack: (default (as @config.stack GraphStack) "none")
           timeAxis: @config.timeAxis
-          period: @config.period
+          period: (default (as @config.period GraphPeriod) "month")
           height: @config.height
           showLegend: @config.showLegend
           showValues: @config.showValues

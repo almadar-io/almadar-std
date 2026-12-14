@@ -71,8 +71,8 @@ orbital TreeNodeOrbital {
         (emit TREE_SCENE { scene: {
           phase: "ready"
           items: (array/map ?data (fn row {
-            icon: (if (validate/required @config.iconField) (default (object/get @row @config.iconField) "") "")
-            id: @row.id
+            icon: (default (if (validate/required @config.iconField) (object/get @row @config.iconField) "") "")
+            id: (default @row.id "")
             label: (default (object/get @row @config.labelField) "")
             parentId: (default (object/get @row @config.parentField) "")
           }))
@@ -130,8 +130,8 @@ orbital TreeNodeOrbital {
         (emit TREE_SCENE { scene: {
           phase: "ready"
           items: (array/map ?data (fn row {
-            icon: (if (validate/required @config.iconField) (default (object/get @row @config.iconField) "") "")
-            id: @row.id
+            icon: (default (if (validate/required @config.iconField) (object/get @row @config.iconField) "") "")
+            id: (default @row.id "")
             label: (default (object/get @row @config.labelField) "")
             parentId: (default (object/get @row @config.parentField) "")
           }))
@@ -276,7 +276,7 @@ orbital TreeNodeOrbital {
         @description "Entity field rendered as each node's label. Config-driven on purpose: the trait-level `fields {}` remap is compiled-path-only (the JS runtime never applies it), so a rebind names its columns here and both execution paths agree."
         @synonyms "title field, name column, display field"
         @tier "domain"
-      parentField : field @entity = parentId
+      parentField : field @entity string = parentId
         @label "Parent column"
         @description "Entity field holding the parent reference the hierarchy nests by."
         @synonyms "parent id field, hierarchy column"
@@ -410,7 +410,7 @@ orbital TreeNodeOrbital {
       QUERY_CLICK -> ready
         (emit QUERY_CHANGED { searchTerm: ?searchTerm })
       FILTER_CLICK -> ready
-        (emit FILTER_CHANGED { entity: ?entity, field: ?field, value: ?value, query: ?query })
+        (emit FILTER_CHANGED { entity: ?entity, field: ?field, value: ?value, query: (default ?query "") })
       RETRY_CLICK -> retrying
         (render-ui main {
           type: stack

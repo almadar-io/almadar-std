@@ -57,7 +57,7 @@ orbital ThreadPostOrbital {
 
     type SetThreadRoot = Event { rootId : string! } "Fired to scope every ThreadPost fetch, and new-reply threadRootId stamping, to the descendants of one document root"
 
-    type ThreadPostRow = { id : string!, parentId : string?, threadRootId : string, authorId : string, authorName : string?, content : string, createdAt : instant, voteCount : number, replyCount : number, replies : [ThreadPostRow] }
+    type ThreadPostRow = { id : string!, parentId : string?, threadRootId : string, authorId : string, authorName : string?, content : string, createdAt : instant?, voteCount : number, replyCount : number, replies : [ThreadPostRow] }
 
   entity ThreadPost [persistent: threadposts] {
     fetchedTotal : number @intrinsic @description "Scratch: the unsliced total of the rows being passed through the relation includes." = 0
@@ -118,7 +118,7 @@ orbital ThreadPostOrbital {
           limit: @config.pageSize
           offset: 0
         })
-        (emit THREAD_SCENE { phase: "loading", data: [], totalCount: 0, totalPages: 0, page: @entity.threadPage, draft: @entity.replyDraft, parentId: @entity.replyParentId, error: "", focusedRow: @entity.focusedRow })
+        (emit THREAD_SCENE { phase: "loading", data: [], totalCount: 0, totalPages: 0, page: @entity.threadPage, draft: @entity.replyDraft, parentId: (default @entity.replyParentId ""), error: "", focusedRow: @entity.focusedRow })
       ThreadPostLoadedFetched -> loading when @config.relationsIncluded
         (set @entity.fetchedTotal (default ?totalCount 0))
         (emit IncludeRows { rows: ?data })
@@ -127,11 +127,11 @@ orbital ThreadPostOrbital {
       RowsIncluded -> loading when @config.relationsIncluded
         (emit ThreadPostLoaded { data: ?rows, totalCount: @entity.fetchedTotal })
       ThreadPostLoaded -> browsing when (> ?totalCount @config.pageSize)
-        (emit THREAD_SCENE { phase: "list", data: ?data, totalCount: ?totalCount, totalPages: (math/ceil (/ ?totalCount @config.pageSize)), page: @entity.threadPage, draft: @entity.replyDraft, parentId: @entity.replyParentId, error: "", focusedRow: @entity.focusedRow })
+        (emit THREAD_SCENE { phase: "list", data: ?data, totalCount: ?totalCount, totalPages: (math/ceil (/ ?totalCount @config.pageSize)), page: @entity.threadPage, draft: @entity.replyDraft, parentId: (default @entity.replyParentId ""), error: "", focusedRow: @entity.focusedRow })
       ThreadPostLoaded -> browsing when (<= ?totalCount @config.pageSize)
-        (emit THREAD_SCENE { phase: "list", data: ?data, totalCount: ?totalCount, totalPages: (math/ceil (/ ?totalCount @config.pageSize)), page: @entity.threadPage, draft: @entity.replyDraft, parentId: @entity.replyParentId, error: "", focusedRow: @entity.focusedRow })
+        (emit THREAD_SCENE { phase: "list", data: ?data, totalCount: ?totalCount, totalPages: (math/ceil (/ ?totalCount @config.pageSize)), page: @entity.threadPage, draft: @entity.replyDraft, parentId: (default @entity.replyParentId ""), error: "", focusedRow: @entity.focusedRow })
       ThreadPostLoadFailed -> error
-        (emit THREAD_SCENE { phase: "failed", data: [], totalCount: 0, totalPages: 0, page: @entity.threadPage, draft: @entity.replyDraft, parentId: @entity.replyParentId, error: (default ?error ""), focusedRow: @entity.focusedRow })
+        (emit THREAD_SCENE { phase: "failed", data: [], totalCount: 0, totalPages: 0, page: @entity.threadPage, draft: @entity.replyDraft, parentId: (default @entity.replyParentId ""), error: (default ?error ""), focusedRow: @entity.focusedRow })
       SET_THREAD_ROOT -> loading
         (set @entity.replyRootId ?rootId)
         (set @entity.threadPage 1)
@@ -141,7 +141,7 @@ orbital ThreadPostOrbital {
           limit: @config.pageSize
           offset: 0
         })
-        (emit THREAD_SCENE { phase: "loading", data: [], totalCount: 0, totalPages: 0, page: @entity.threadPage, draft: @entity.replyDraft, parentId: @entity.replyParentId, error: "", focusedRow: @entity.focusedRow })
+        (emit THREAD_SCENE { phase: "loading", data: [], totalCount: 0, totalPages: 0, page: @entity.threadPage, draft: @entity.replyDraft, parentId: (default @entity.replyParentId ""), error: "", focusedRow: @entity.focusedRow })
     }
 
     state browsing {
@@ -161,7 +161,7 @@ orbital ThreadPostOrbital {
           limit: @config.pageSize
           offset: 0
         })
-        (emit THREAD_SCENE { phase: "loading", data: [], totalCount: 0, totalPages: 0, page: @entity.threadPage, draft: @entity.replyDraft, parentId: @entity.replyParentId, error: "", focusedRow: @entity.focusedRow })
+        (emit THREAD_SCENE { phase: "loading", data: [], totalCount: 0, totalPages: 0, page: @entity.threadPage, draft: @entity.replyDraft, parentId: (default @entity.replyParentId ""), error: "", focusedRow: @entity.focusedRow })
       ThreadPostLoadedFetched -> browsing when @config.relationsIncluded
         (set @entity.fetchedTotal (default ?totalCount 0))
         (emit IncludeRows { rows: ?data })
@@ -170,9 +170,9 @@ orbital ThreadPostOrbital {
       RowsIncluded -> browsing when @config.relationsIncluded
         (emit ThreadPostLoaded { data: ?rows, totalCount: @entity.fetchedTotal })
       ThreadPostLoaded -> browsing when (> ?totalCount @config.pageSize)
-        (emit THREAD_SCENE { phase: "list", data: ?data, totalCount: ?totalCount, totalPages: (math/ceil (/ ?totalCount @config.pageSize)), page: @entity.threadPage, draft: @entity.replyDraft, parentId: @entity.replyParentId, error: "", focusedRow: @entity.focusedRow })
+        (emit THREAD_SCENE { phase: "list", data: ?data, totalCount: ?totalCount, totalPages: (math/ceil (/ ?totalCount @config.pageSize)), page: @entity.threadPage, draft: @entity.replyDraft, parentId: (default @entity.replyParentId ""), error: "", focusedRow: @entity.focusedRow })
       ThreadPostLoaded -> browsing when (<= ?totalCount @config.pageSize)
-        (emit THREAD_SCENE { phase: "list", data: ?data, totalCount: ?totalCount, totalPages: (math/ceil (/ ?totalCount @config.pageSize)), page: @entity.threadPage, draft: @entity.replyDraft, parentId: @entity.replyParentId, error: "", focusedRow: @entity.focusedRow })
+        (emit THREAD_SCENE { phase: "list", data: ?data, totalCount: ?totalCount, totalPages: (math/ceil (/ ?totalCount @config.pageSize)), page: @entity.threadPage, draft: @entity.replyDraft, parentId: (default @entity.replyParentId ""), error: "", focusedRow: @entity.focusedRow })
       ;; Inline reply: when the event already carries the composed text (e.g.
       ;; reply-tree's inline composer), persist directly and stay in `browsing`
       ;; so the box stays inline instead of swapping to a full composer view.
@@ -192,7 +192,7 @@ orbital ThreadPostOrbital {
       ;; Reply with no text yet (e.g. an email "Reply" button) opens the composer.
       REPLY -> replying when (= (default ?content "") "")
         (set @entity.replyParentId (default (default ?parentNodeId ?parentId) ""))
-        (emit THREAD_SCENE { phase: "composer", data: [], totalCount: 0, totalPages: 0, page: @entity.threadPage, draft: @entity.replyDraft, parentId: @entity.replyParentId, error: "", focusedRow: @entity.focusedRow })
+        (emit THREAD_SCENE { phase: "composer", data: [], totalCount: 0, totalPages: 0, page: @entity.threadPage, draft: @entity.replyDraft, parentId: (default @entity.replyParentId ""), error: "", focusedRow: @entity.focusedRow })
       ;; Scoped to the row just created, not @config.threadRootId — a runtime-
       ;; scoped consumer (SET_THREAD_ROOT-driven, e.g. std-wiki's WikiComments)
       ;; never sets config.threadRootId, so that filter was permanently blank/
@@ -220,7 +220,7 @@ orbital ThreadPostOrbital {
           limit: @config.pageSize
           offset: 0
         })
-        (emit THREAD_SCENE { phase: "loading", data: [], totalCount: 0, totalPages: 0, page: @entity.threadPage, draft: @entity.replyDraft, parentId: @entity.replyParentId, error: "", focusedRow: @entity.focusedRow })
+        (emit THREAD_SCENE { phase: "loading", data: [], totalCount: 0, totalPages: 0, page: @entity.threadPage, draft: @entity.replyDraft, parentId: (default @entity.replyParentId ""), error: "", focusedRow: @entity.focusedRow })
       ReplyParentLoaded -> browsing
         (persist update ThreadPost {
           id: ?data.id
@@ -286,15 +286,15 @@ orbital ThreadPostOrbital {
           limit: @config.pageSize
           offset: 0
         })
-        (emit THREAD_SCENE { phase: "loading", data: [], totalCount: 0, totalPages: 0, page: @entity.threadPage, draft: @entity.replyDraft, parentId: @entity.replyParentId, error: "", focusedRow: @entity.focusedRow })
+        (emit THREAD_SCENE { phase: "loading", data: [], totalCount: 0, totalPages: 0, page: @entity.threadPage, draft: @entity.replyDraft, parentId: (default @entity.replyParentId ""), error: "", focusedRow: @entity.focusedRow })
       ;; replying.SUBMIT_REPLY -> browsing lands here before the persist
       ;; resolves; a failure must be caught here too, not just replying's twin arm.
       ThreadPostCreateFailed -> browsing
-        (emit THREAD_SCENE { phase: "failed", data: [], totalCount: 0, totalPages: 0, page: @entity.threadPage, draft: @entity.replyDraft, parentId: @entity.replyParentId, error: (default ?error ""), focusedRow: @entity.focusedRow })
+        (emit THREAD_SCENE { phase: "failed", data: [], totalCount: 0, totalPages: 0, page: @entity.threadPage, draft: @entity.replyDraft, parentId: (default @entity.replyParentId ""), error: (default ?error ""), focusedRow: @entity.focusedRow })
       ;; replying.ThreadPostCreated -> browsing fires this same refetch; a
       ;; failure must be caught here too, not just loading's twin arm.
       ThreadPostLoadFailed -> error
-        (emit THREAD_SCENE { phase: "failed", data: [], totalCount: 0, totalPages: 0, page: @entity.threadPage, draft: @entity.replyDraft, parentId: @entity.replyParentId, error: (default ?error ""), focusedRow: @entity.focusedRow })
+        (emit THREAD_SCENE { phase: "failed", data: [], totalCount: 0, totalPages: 0, page: @entity.threadPage, draft: @entity.replyDraft, parentId: (default @entity.replyParentId ""), error: (default ?error ""), focusedRow: @entity.focusedRow })
       SET_THREAD_ROOT -> loading
         (set @entity.replyRootId ?rootId)
         (set @entity.threadPage 1)
@@ -304,7 +304,7 @@ orbital ThreadPostOrbital {
           limit: @config.pageSize
           offset: 0
         })
-        (emit THREAD_SCENE { phase: "loading", data: [], totalCount: 0, totalPages: 0, page: @entity.threadPage, draft: @entity.replyDraft, parentId: @entity.replyParentId, error: "", focusedRow: @entity.focusedRow })
+        (emit THREAD_SCENE { phase: "loading", data: [], totalCount: 0, totalPages: 0, page: @entity.threadPage, draft: @entity.replyDraft, parentId: (default @entity.replyParentId ""), error: "", focusedRow: @entity.focusedRow })
     }
 
     state replying {
@@ -316,7 +316,7 @@ orbital ThreadPostOrbital {
           limit: @config.pageSize
           offset: 0
         })
-        (emit THREAD_SCENE { phase: "loading", data: [], totalCount: 0, totalPages: 0, page: @entity.threadPage, draft: @entity.replyDraft, parentId: @entity.replyParentId, error: "", focusedRow: @entity.focusedRow })
+        (emit THREAD_SCENE { phase: "loading", data: [], totalCount: 0, totalPages: 0, page: @entity.threadPage, draft: @entity.replyDraft, parentId: (default @entity.replyParentId ""), error: "", focusedRow: @entity.focusedRow })
       EDIT_REPLY -> replying
         (set @entity.replyDraft ?value)
       SUBMIT_REPLY -> browsing when (not (= (default @entity.replyDraft "") ""))
@@ -342,7 +342,7 @@ orbital ThreadPostOrbital {
           limit: @config.pageSize
           offset: 0
         })
-        (emit THREAD_SCENE { phase: "loading", data: [], totalCount: 0, totalPages: 0, page: @entity.threadPage, draft: @entity.replyDraft, parentId: @entity.replyParentId, error: "", focusedRow: @entity.focusedRow })
+        (emit THREAD_SCENE { phase: "loading", data: [], totalCount: 0, totalPages: 0, page: @entity.threadPage, draft: @entity.replyDraft, parentId: (default @entity.replyParentId ""), error: "", focusedRow: @entity.focusedRow })
       ;; Scoped to the row just created (?threadRootId, flat) — see the twin
       ;; arm in `browsing` for why.
       ThreadPostCreated -> browsing when (not (= (default ?parentId "") ""))
@@ -364,9 +364,9 @@ orbital ThreadPostOrbital {
           limit: @config.pageSize
           offset: 0
         })
-        (emit THREAD_SCENE { phase: "loading", data: [], totalCount: 0, totalPages: 0, page: @entity.threadPage, draft: @entity.replyDraft, parentId: @entity.replyParentId, error: "", focusedRow: @entity.focusedRow })
+        (emit THREAD_SCENE { phase: "loading", data: [], totalCount: 0, totalPages: 0, page: @entity.threadPage, draft: @entity.replyDraft, parentId: (default @entity.replyParentId ""), error: "", focusedRow: @entity.focusedRow })
       ThreadPostCreateFailed -> replying
-        (emit THREAD_SCENE { phase: "failed", data: [], totalCount: 0, totalPages: 0, page: @entity.threadPage, draft: @entity.replyDraft, parentId: @entity.replyParentId, error: (default ?error ""), focusedRow: @entity.focusedRow })
+        (emit THREAD_SCENE { phase: "failed", data: [], totalCount: 0, totalPages: 0, page: @entity.threadPage, draft: @entity.replyDraft, parentId: (default @entity.replyParentId ""), error: (default ?error ""), focusedRow: @entity.focusedRow })
       SET_THREAD_ROOT -> loading
         (set @entity.replyRootId ?rootId)
         (set @entity.threadPage 1)
@@ -376,7 +376,7 @@ orbital ThreadPostOrbital {
           limit: @config.pageSize
           offset: 0
         })
-        (emit THREAD_SCENE { phase: "loading", data: [], totalCount: 0, totalPages: 0, page: @entity.threadPage, draft: @entity.replyDraft, parentId: @entity.replyParentId, error: "", focusedRow: @entity.focusedRow })
+        (emit THREAD_SCENE { phase: "loading", data: [], totalCount: 0, totalPages: 0, page: @entity.threadPage, draft: @entity.replyDraft, parentId: (default @entity.replyParentId ""), error: "", focusedRow: @entity.focusedRow })
     }
 
     state error {
@@ -388,7 +388,7 @@ orbital ThreadPostOrbital {
           limit: @config.pageSize
           offset: 0
         })
-        (emit THREAD_SCENE { phase: "loading", data: [], totalCount: 0, totalPages: 0, page: @entity.threadPage, draft: @entity.replyDraft, parentId: @entity.replyParentId, error: "", focusedRow: @entity.focusedRow })
+        (emit THREAD_SCENE { phase: "loading", data: [], totalCount: 0, totalPages: 0, page: @entity.threadPage, draft: @entity.replyDraft, parentId: (default @entity.replyParentId ""), error: "", focusedRow: @entity.focusedRow })
       SET_THREAD_ROOT -> loading
         (set @entity.replyRootId ?rootId)
         (set @entity.threadPage 1)
@@ -398,7 +398,7 @@ orbital ThreadPostOrbital {
           limit: @config.pageSize
           offset: 0
         })
-        (emit THREAD_SCENE { phase: "loading", data: [], totalCount: 0, totalPages: 0, page: @entity.threadPage, draft: @entity.replyDraft, parentId: @entity.replyParentId, error: "", focusedRow: @entity.focusedRow })
+        (emit THREAD_SCENE { phase: "loading", data: [], totalCount: 0, totalPages: 0, page: @entity.threadPage, draft: @entity.replyDraft, parentId: (default @entity.replyParentId ""), error: "", focusedRow: @entity.focusedRow })
     }
 
     emits {
@@ -659,9 +659,9 @@ orbital ThreadPostOrbital {
           variant: error
         })
       SELECT -> idle
-        (emit SELECT_PRESSED { id: ?id, row: ?row })
+        (emit SELECT_PRESSED { id: (default ?id ""), row: ?row })
       REPLY -> idle
-        (emit REPLY_PRESSED { parentId: ?parentId, parentNodeId: ?parentNodeId, content: ?content })
+        (emit REPLY_PRESSED { parentId: (default ?parentId ""), parentNodeId: (default ?parentNodeId ""), content: (default ?content "") })
       EDIT_REPLY -> idle
         (set @entity.replyDraft ?value)
         (emit EDIT_REPLY_PRESSED { value: ?value })
@@ -945,7 +945,7 @@ orbital ThreadPostOrbital {
           )
           (do
             (if (and (= @entity.phase "list") (!= @rep null)) (emit REPLY_PRESSED { parentId: @rep.id, parentNodeId: @rep.id, content: "" }) null)
-            (if (and (= @entity.phase "list") (!= @sel null)) (emit SELECT_PRESSED { id: @sel.id, row: { id: @sel.id, parentId: @sel.parentId, threadRootId: (default @sel.threadRootId ""), authorId: (default @sel.authorId ""), authorName: (default @sel.authorName ""), content: (default @sel.content ""), createdAt: (default @sel.createdAt ""), voteCount: (default @sel.voteCount 0), replyCount: (default @sel.replyCount 0) } }) null)
+            (if (and (= @entity.phase "list") (!= @sel null)) (emit SELECT_PRESSED { id: @sel.id, row: { id: @sel.id, parentId: @sel.parentId, threadRootId: (default @sel.threadRootId ""), authorId: (default @sel.authorId ""), authorName: (default @sel.authorName ""), content: (default @sel.content ""), createdAt: @sel.createdAt, voteCount: (default @sel.voteCount 0), replyCount: (default @sel.replyCount 0) } }) null)
             (if (and (= @entity.phase "list") (and (= @hit (str/concat @config.id ":prev")) (> @entity.page 1))) (emit PAGE_PRESSED { page: (- @entity.page 1) }) null)
             (if (and (= @entity.phase "list") (and (= @hit (str/concat @config.id ":next")) (< @entity.page @entity.totalPages))) (emit PAGE_PRESSED { page: (+ @entity.page 1) }) null)
             (if (and (= @entity.phase "composer") (= @hit (str/concat @config.id ":submit"))) (emit RASM_FORM_SUBMIT { id: @config.replyFormId }) null)

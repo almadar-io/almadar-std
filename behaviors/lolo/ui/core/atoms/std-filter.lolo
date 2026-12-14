@@ -79,7 +79,7 @@ orbital FilterTargetOrbital {
         (set @entity.value ?value)
         (set @entity.selections (array/concat (array/filter @entity.selections (fn s (!= @s.field ?field))) (if (= ?value "") [] [{ field: ?field, value: ?value }])))
         (emit FILTERS_APPLIED { entity: @config.filteredEntity, selections: @entity.selections })
-        (emit FILTER { entity: @config.filteredEntity, field: ?field, value: ?value, query: ?query })
+        (emit FILTER { entity: @config.filteredEntity, field: ?field, value: ?value, query: (default ?query "") })
         (emit FILTER_SCENE { scene: { filters: (array/map (array/map @config.filters (fn c (let ((r (array/find @entity.resolvedFilters (fn x (= (object/get @x field) (object/get @c field)))))) (if (= @r null) @c (object/set (object/set @c options (object/get @r options)) optionLabels (object/get @r optionLabels)))))) (fn d (if (and @entity.countsLoaded (array/includes @config.countFields (object/get @d field))) (object/set @d optionCounts (array/reduce (default (object/get @d options) []) {} (fn (acc o) (object/set @acc @o (array/len (array/filter @entity.countRows (fn r (= (object/get @r (object/get @d field)) @o)))))))) @d))), allCount: (if (and @entity.countsLoaded (> (array/len @config.countFields) 0)) (str/concat (array/len @entity.countRows)) ""), selections: @entity.selections, entity: @config.filteredEntity } })
       CLEAR_FILTERS -> idle
         (set @entity.field "")
