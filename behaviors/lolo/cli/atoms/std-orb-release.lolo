@@ -4,8 +4,8 @@ app std-orb-release [
   exec: ["git", "pnpm", "npm", "cargo", "node", "gh", "bash"],
   stdio: [in, out, err],
   env: ["PATH", "HOME", "SSH_AUTH_SOCK", "GITHUB_TOKEN", "NPM_TOKEN", "NPM_CONFIG_USERCONFIG"],
-  fs: { cwd: "**": [read, write], "./orbital-rust": [read] },
-  description: "std-orb-release — the `orb release [--publish] [--major|--minor|--patch]` command (spec/cli/orb-release.lolo): the release publisher for the packages listed in release.json at the working directory. release.json is { entries, gates }: entries is an ordered list of { repo, package, file, tag, registry, steps }: repo is a git directory under the working directory, package the npm name, file the version file inside repo (a package.json, or a Cargo.toml whose release version is the first key of [workspace.package] or, for a single crate, of [package]), tag the prefix of its release tag and registry npmjs or github. Without --publish nothing is written: each entry's version file is read, its next version is std-semver's bump of that version (patch unless --major or --minor is given), and the plan lists the entries in order with the @almadar dependency ranges that would be rewritten to ^<new>. A release never touches a package's language range (orb.language, orbLanguage.language, orbVocabulary.language, orbProgram.language): it is a compatibility declaration the package author owns. The run plans every entry first without writing anything, so an entry listed before another still reads that entry's planned version; with --publish every repo of the set must be clean and on main before anything is written. An entry needs a release when a file other than package.json, Cargo.toml, Cargo.lock or pnpm-lock.yaml changed under its directory since the tag <tag><version> (std-git diffNames; a tag that does not exist counts as changed) or when one of its @almadar dependency ranges differs from ^<version> of an entry earlier in the list; otherwise it is released, or pending when its version is not yet on the registry. With --publish the run has three passes after the plan. The build pass writes each entry's version and dependents' ranges and runs its build steps; then every gate runs; only then the ship pass takes each built entry in order: pnpm updates the lockfile of a package whose ranges changed (its upstream is on the registry by then), git adds the entry's own version file (with that lockfile, or the Cargo.lock beside a Cargo.toml), commits and tags <tag><new>, pushes main and the tag, runs the publish steps, and polls the registry (`npm view <package> versions` through std-cli under std-retry, waitAttempts every pollIntervalMs, with GITHUB_TOKEN passed through for GitHub Packages, which needs `//npm.pkg.github.com/:_authToken=${GITHUB_TOKEN}` in ~/.npmrc) until <package>@<new> is listed before the next entry ships. A released entry is skipped and a pending one is built, then only tagged, pushed and published, so a re-run resumes. The first failure stops the run with its repo and reason, and every file the run wrote and had not committed (version files, and the Cargo.lock it kept beside a written Cargo.toml) is put back first, so a stopped run leaves the trees as they were for the entries it did not ship. Every package.json the run writes also gets a top-level orbRelease block, written in the same write as the new version: `orbRelease: { severity: security|critical|normal, advisory, fixes }` where advisory (one line) and fixes (a semver range of that package's earlier versions the release fixes) are present for security and critical only. The run takes --severity (default normal), --advisory and --fixes; security or critical without both advisory and fixes, normal with either, or an unknown severity is a usage error answered before anything is read or written. The block is one line, an existing one-line block is replaced, and a package.json whose orbRelease block spans several lines stops the run. A package.json that declares a top-level orbLanguage block { version, sources } is the language data owner (@almadar/core); an orbLanguage block without a version (std's { language, operators }) only declares what the package reads and is no owner: sources is its declared list of repo-relative files and directories that produce the language data it ships, and a release of an entry whose orbLanguage has no sources stops the run naming orbLanguage.sources. When any path in sources changed since the entry's last tag (the same git diff, and a tag that does not exist counts as changed), the release raises orbLanguage.version in the same write that sets the new version: a minor bump (patch reset to 0) by default, or a major bump with --language-major, whose consequence is that the orb kernel must be changed to read the new major, so the plan prints a warning line saying the kernel's LANGUAGE_READS must be raised before the release (the release edits no Rust). When sources did not change the orbLanguage.version stays. --language-major is refused, answering status 400 after the plan and before any write, when no released entry's language data changed. The plan shows the bump on that entry's row as `language <old> -> <new>`. A Cargo.toml entry (the orb crate) gets no orbRelease: the orb binary's npm packages are produced elsewhere. The plan shows the orbRelease each released package.json would carry. Usage errors answer status 400; a stopped run answers status 500 with the plan so far. An entry may declare steps, an ordered list of { phase, tool, args, env }: phase is build or publish, tool is cargo (run in the cargoDir knob's directory), node, npm, pnpm, gh or bash, and the literal {version} and {root} in args and env values read as the entry's new version and the working directory. gates is a list of { name, covers, steps }: covers names packages of the set, and a gate's steps (phase is not read) run after every entry's build steps when at least one covered package is released or pending in this run; a gate that covers none is listed as skipped. So nothing is committed, tagged or published unless the whole set built and every covering gate passed, and nothing is published for a tag the remote does not have. With --check, nothing is written: the build steps of each entry that needs a release run, with {version} reading as the version the plan would release, then the gates. A step runs on this terminal and a non-zero exit stops the run. --check and --publish together are a usage error. An entry may declare releasesWith, the package name of an entry listed before it: whenever that entry is released in the run, this one is released too at the same version, without its own bump (the browser kernel is built from the orb crates, so it ships with @almadar/orb); when that entry is not released, the entry is decided by its own changes and ranges, and a releasesWith that names no earlier entry stops the run. An entry may declare pins, repo-relative package.json files that are not packages of the set (a template that ships inside the entry): after the entry's plan row, each pins file's @almadar ranges that differ from ^<version> of a planned entry are listed as `<file>: <dep> <old> -> <new>`, and in the build pass of a published release they are written, put back if the run stops, and committed with the entry. pinLock names the repo-relative directory whose pnpm-lock.yaml covers the pins: in the ship pass, before the add, pnpm refreshes it with install --lockfile-only (the pinned packages are on the registry by then) and it is committed with the entry. With --only <package>[,<package>...] the run takes only the named entries and every entry whose releasesWith names one of them; every other entry is held: it is read and listed as [held] at its current version, which is what a named entry's ranges are rewritten to, and it is never bumped, built, gated, committed or published, and its repo's tree state is not asked. --allow-dirty (an owner exception for one run) lets --publish go on over uncommitted changes in a released repo; the branch check still applies, and the release commit still adds only the entry's own files. A named entry that depends on a held entry whose version is not on the registry stops the run naming that dependency, and --only naming a package release.json does not list is a usage error (status 400) answered before any entry is read."
+  fs: { cwd: "**": [read, write], "./orbital-rust": [read], env HOME: ".almadar/release/journal/**": [read, write, create], env HOME: ".almadar/release/journal": [create], env HOME: ".almadar/release": [create], env HOME: ".almadar": [create] },
+  description: "std-orb-release — the `orb release [--publish] [--major|--minor|--patch]` command (spec/cli/orb-release.lolo): the release publisher for the packages listed in release.json at the working directory. release.json is { entries, gates }: entries is an ordered list of { repo, package, file, tag, registry, steps }: repo is a git directory under the working directory, package the npm name, file the version file inside repo (a package.json, or a Cargo.toml whose release version is the first key of [workspace.package] or, for a single crate, of [package]), tag the prefix of its release tag and registry npmjs or github. Without --publish nothing is written: each entry's version file is read, its next version is std-semver's bump of that version (patch unless --major or --minor is given), and the plan lists the entries in order with the @almadar dependency ranges that would be rewritten to ^<new>. A release never touches a package's language range (orb.language, orbLanguage.language, orbVocabulary.language, orbProgram.language): it is a compatibility declaration the package author owns. The run plans every entry first without writing anything, so an entry listed before another still reads that entry's planned version; with --publish every repo of the set must be clean and on main before anything is written. An entry needs a release when a file other than package.json, Cargo.toml, Cargo.lock or pnpm-lock.yaml changed under its directory since the tag <tag><version> (std-git diffNames; a tag that does not exist counts as changed) or when one of its @almadar dependency ranges differs from ^<version> of an entry earlier in the list; otherwise it is released, or pending when its version is not yet on the registry. With --publish the run has three passes after the plan. The build pass writes each entry's version and dependents' ranges and runs its build steps; then every gate runs; only then the ship pass takes each built entry in order: pnpm updates the lockfile of a package whose ranges changed (its upstream is on the registry by then), git adds the entry's own version file (with that lockfile, or the Cargo.lock beside a Cargo.toml), commits and tags <tag><new>, pushes main and the tag, runs the publish steps, and polls the registry (`npm view <package> versions` through std-cli under std-retry, waitAttempts every pollIntervalMs, with GITHUB_TOKEN passed through for GitHub Packages, which needs `//npm.pkg.github.com/:_authToken=${GITHUB_TOKEN}` in ~/.npmrc) until <package>@<new> is listed before the next entry ships. A released entry is skipped and a pending one is built, then only tagged, pushed and published, so a re-run resumes. The first failure stops the run with its repo and reason, and every file the run wrote and had not committed (version files, and the Cargo.lock it kept beside a written Cargo.toml) is put back first, so a stopped run leaves the trees as they were for the entries it did not ship. Every package.json the run writes also gets a top-level orbRelease block, written in the same write as the new version: `orbRelease: { severity: security|critical|normal, advisory, fixes }` where advisory (one line) and fixes (a semver range of that package's earlier versions the release fixes) are present for security and critical only. The run takes --severity (default normal), --advisory and --fixes; security or critical without both advisory and fixes, normal with either, or an unknown severity is a usage error answered before anything is read or written. The block is one line, an existing one-line block is replaced, and a package.json whose orbRelease block spans several lines stops the run. A package.json that declares a top-level orbLanguage block { version, sources } is the language data owner (@almadar/core); an orbLanguage block without a version (std's { language, operators }) only declares what the package reads and is no owner: sources is its declared list of repo-relative files and directories that produce the language data it ships, and a release of an entry whose orbLanguage has no sources stops the run naming orbLanguage.sources. When any path in sources changed since the entry's last tag (the same git diff, and a tag that does not exist counts as changed), the release raises orbLanguage.version in the same write that sets the new version: a minor bump (patch reset to 0) by default, or a major bump with --language-major, whose consequence is that the orb kernel must be changed to read the new major, so the plan prints a warning line saying the kernel's LANGUAGE_READS must be raised before the release (the release edits no Rust). When sources did not change the orbLanguage.version stays. --language-major is refused, answering status 400 after the plan and before any write, when no released entry's language data changed. The plan shows the bump on that entry's row as `language <old> -> <new>`. A Cargo.toml entry (the orb crate) gets no orbRelease: the orb binary's npm packages are produced elsewhere. The plan shows the orbRelease each released package.json would carry. Usage errors answer status 400; a stopped run answers status 500 with the plan so far. An entry may declare steps, an ordered list of { phase, tool, args, env }: phase is build or publish, tool is cargo (run in the cargoDir knob's directory), node, npm, pnpm, gh or bash, and the literal {version} and {root} in args and env values read as the entry's new version and the working directory. gates is a list of { name, covers, steps }: covers names packages of the set, and a gate's steps (phase is not read) run after every entry's build steps when at least one covered package is released or pending in this run; a gate that covers none is listed as skipped. So nothing is committed, tagged or published unless the whole set built and every covering gate passed, and nothing is published for a tag the remote does not have. With --check, the build pass writes each entry's version, ranges and pins exactly as a publish would, its build steps run with {version} reading as the version the plan would release, then the gates; when every gate passed, every file the check wrote is put back and nothing is committed. A check or a publish keeps a journal: after the plan and before any write, the run takes the content fingerprint of every entry's repo and every submodule under one, whole, and of the working directory's repo and every other submodule only the files under a path the top-level fingerprintPaths of release.json declares, read from the working directory (std-git staged, worktreeChanges and hashPaths: each repo's files as path and blob hash of their working-tree content, modified and untracked files hashed from the tree, removed files, submodule links and nested repos left out, sorted and hashed per repo), so the same content gives the same fingerprint whatever was committed in between. The run key is the SHA-256 of that fingerprint and the release flags (bump, --language-major, severity, advisory, fixes, --only). The journal is ~/.almadar/release/journal/<run key>.json, { steps }: each step that passed is recorded under its phase, its entry or gate name, its position and the hash of its substituted arguments and environment (so a step whose arguments read {mode} is another step for a check and a publish), with, for a build step, the text of every file the run wrote as the step left it. A step the journal holds is not run again: its recorded texts are written back and the run goes on, so a --publish of a tree a --check passed on runs no build step and no gate, and a re-run after a stop runs again only what had not passed. A journal that is not { steps } stops the run naming it. A stop in the ship pass, after the files it wrote and had not committed are put back, takes the fingerprint of the tree it leaves and writes ~/.almadar/release/journal/stop-<key of that tree>.json, { key: <the run key> }: a run that finds that mark for its own key takes the stopped run's journal and ships on without building again. A step runs on this terminal and a non-zero exit stops the run. --check and --publish together are a usage error. An entry may declare releasesWith, the package name of an entry listed before it: whenever that entry is released in the run, this one is released too at the same version, without its own bump (the browser kernel is built from the orb crates, so it ships with @almadar/orb); when that entry is not released, the entry is decided by its own changes and ranges, and a releasesWith that names no earlier entry stops the run. An entry may declare pins, repo-relative package.json files that are not packages of the set (a template that ships inside the entry): after the entry's plan row, each pins file's @almadar ranges that differ from ^<version> of a planned entry are listed as `<file>: <dep> <old> -> <new>`, and in the build pass of a published release they are written, put back if the run stops, and committed with the entry. pinLock names the repo-relative directory whose pnpm-lock.yaml covers the pins: in the ship pass, before the add, pnpm refreshes it with install --lockfile-only (the pinned packages are on the registry by then) and it is committed with the entry. With --only <package>[,<package>...] the run takes only the named entries and every entry whose releasesWith names one of them; every other entry is held: it is read and listed as [held] at its current version, which is what a named entry's ranges are rewritten to, and it is never bumped, built, gated, committed or published, and its repo's tree state is not asked. --allow-dirty (an owner exception for one run) lets --publish go on over uncommitted changes in a released repo; the branch check still applies, and the release commit still adds only the entry's own files. A named entry that depends on a held entry whose version is not on the registry stops the run naming that dependency, and --only naming a package release.json does not list is a usage error (status 400) answered before any entry is read."
 ]
 uses Spec from "almadar-std/orb-release"
 uses Args from "std/behaviors/std-args"
@@ -22,12 +22,15 @@ type ReleaseEntry = { repo : string!, package : string!, file : string!, tag : s
 type OrbLanguage = { version : string, sources : [string] }
 type PkgFile = { name : string, version : string, orbLanguage : OrbLanguage, dependencies : Map string string, devDependencies : Map string string, peerDependencies : Map string string, optionalDependencies : Map string string }
 type ReleaseGate = { name : string!, covers : [string]!, steps : [ReleaseStep]! }
-type ReleaseSet = { entries : [ReleaseEntry]!, gates : [ReleaseGate]! }
+type ReleaseSet = { entries : [ReleaseEntry]!, gates : [ReleaseGate]!, fingerprintPaths : [string] }
 type ReleaseShip = { entry : ReleaseEntry!, target : string!, mode : string!, lock : boolean!, cargoLock : boolean!, pins : [string] }
 type RelRestore = { path : string!, text : string! }
 type VersionList = [string]
 type RelDep = { dep : string!, range : string! }
 type RelRewrite = { dep : string!, old : string!, new : string! }
+type RelJournalStep = { texts : [RelRestore]! }
+type RelJournal = { steps : Map string RelJournalStep! }
+type RelStopMark = { key : string! }
 
 orbital OrbReleaseOrbital {
   config {
@@ -131,6 +134,21 @@ orbital OrbReleaseOrbital {
     heldOff : [string] = []
     shipLock : boolean = false
     shipCargoLock : boolean = false
+    runKey : string = ""
+    fpFor : string = ""
+    fpRepos : [string] = []
+    fpPaths : [string] = []
+    fpAt : number = 0
+    fpParts : [string] = []
+    fpStaged : string = ""
+    fpRehash : [string] = []
+    fpRemoved : [string] = []
+    journal : RelJournal = { steps: {} }
+    stepKey : string = ""
+    recordAt : number = 0
+    recordTexts : [RelRestore] = []
+    replayTexts : [RelRestore] = []
+    finishing : boolean = false
   }
 
   trait ArgsCli = Args.traits.ArgsParser {
@@ -308,6 +326,7 @@ orbital OrbReleaseOrbital {
       REL_LIST_READ -> running when (and (!= (json/parse (default (bytes/to-string @payload.data) "") ReleaseSet) null) (= (array/len (let ((pkgs (array/map (default (object/get (json/parse (default (bytes/to-string @payload.data) "") ReleaseSet) "entries") []) (fn e (object/get @e "package"))))) (array/filter @entity.only (fn o (not (array/includes @pkgs @o)))))) 0))
         (set @entity.entries (default (object/get (json/parse (default (bytes/to-string @payload.data) "") ReleaseSet) "entries") []))
         (set @entity.gates (default (object/get (json/parse (default (bytes/to-string @payload.data) "") ReleaseSet) "gates") []))
+        (set @entity.fpPaths (default (object/get (json/parse (default (bytes/to-string @payload.data) "") ReleaseSet) "fingerprintPaths") []))
         (emit REL_ENTRY { })
 
       REL_ENTRY -> ready when (and @entity.planning (>= @entity.cursor (array/len @entity.entries)) @entity.langMajor (not @entity.langBumped))
@@ -320,8 +339,79 @@ orbital OrbReleaseOrbital {
         (set @entity.news {})
         (set @entity.lines [])
         (emit REL_PLANNED { })
-      REL_PLANNED -> running
+      REL_PLANNED -> running when (and (not @entity.publish) (not @entity.check))
         (emit REL_ENTRY { })
+      REL_PLANNED -> running when (or @entity.publish @entity.check)
+        (set @entity.fpFor "start")
+        (emit REL_FP_START { })
+      REL_FP_START -> running
+        (set @entity.fpParts [])
+        (set @entity.fpAt 0)
+        (emit REL_GIT_STEP { requestId: "fp-subs", cwd: @entity.root, op: "submoduleStatus", args: ["recursive"] })
+      REL_GIT_DONE -> running when (= @payload.requestId "fp-subs")
+        (set @entity.fpRepos (array/filter (array/unique (array/concat (array/concat ["."] (array/filter (array/map (str/split @payload.stdout "\n") (fn l (default (array/nth (str/split (str/trim @l) " ") 1) ""))) (fn p (!= @p "")))) (array/map @entity.entries (fn e (object/get @e "repo"))))) (fn r (or (array/some @entity.entries (fn e (or (= @r (object/get @e "repo")) (str/startsWith @r (str/concat (object/get @e "repo") "/"))))) (and (= @r ".") (> (array/len @entity.fpPaths) 0)) (array/some @entity.fpPaths (fn d (str/startsWith @d (str/concat @r "/"))))))))
+        (emit REL_FP_REPO { })
+      REL_FP_REPO -> running when (< @entity.fpAt (array/len @entity.fpRepos))
+        (emit REL_GIT_STEP { requestId: "fp-staged", cwd: (if (= (default (array/nth @entity.fpRepos @entity.fpAt) ".") ".") @entity.root (os/path-join @entity.root (default (array/nth @entity.fpRepos @entity.fpAt) "."))), op: "staged", args: [] })
+      REL_GIT_DONE -> running when (= @payload.requestId "fp-staged")
+        (set @entity.fpStaged @payload.stdout)
+        (emit REL_GIT_STEP { requestId: "fp-changes", cwd: (if (= (default (array/nth @entity.fpRepos @entity.fpAt) ".") ".") @entity.root (os/path-join @entity.root (default (array/nth @entity.fpRepos @entity.fpAt) "."))), op: "worktreeChanges", args: [] })
+      REL_GIT_DONE -> running when (= @payload.requestId "fp-changes")
+        (let ((tagged (array/filter (str/split @payload.stdout "\n") (fn l (> (str/len @l) 2))))
+              (links (object/fromEntries (array/map (array/filter (str/split @entity.fpStaged "\n") (fn l (str/startsWith @l "160000 "))) (fn l [(default (array/nth (str/split @l "\t") 1) ""), true])))))
+          (let ((removed (array/unique (array/map (array/filter @tagged (fn l (str/startsWith @l "R "))) (fn l (str/slice @l 2 (str/len @l)))))))
+            (let ((rehash (array/unique (array/filter (array/map (array/filter @tagged (fn l (or (str/startsWith @l "C ") (str/startsWith @l "? ")))) (fn l (str/slice @l 2 (str/len @l)))) (fn p (and (not (array/includes @removed @p)) (not (object/has @links @p)) (not (str/endsWith @p "/"))))))))
+              (do
+                (set @entity.fpRemoved @removed)
+                (set @entity.fpRehash @rehash)
+                (when (> (array/len @rehash) 0) (emit REL_GIT_STEP { requestId: "fp-hash", cwd: (if (= (default (array/nth @entity.fpRepos @entity.fpAt) ".") ".") @entity.root (os/path-join @entity.root (default (array/nth @entity.fpRepos @entity.fpAt) "."))), op: "hashPaths", args: @rehash }))
+                (when (= (array/len @rehash) 0) (emit REL_FP_PART { hashes: [] }))))))
+      REL_GIT_DONE -> running when (= @payload.requestId "fp-hash")
+        (emit REL_FP_PART { hashes: (array/filter (str/split @payload.stdout "\n") (fn h (!= @h ""))) })
+      REL_FP_PART -> running when (!= (array/len @payload.hashes) (array/len @entity.fpRehash))
+        (emit REL_FAIL { why: (str/concat "git hashed " (array/len @payload.hashes) " files of " (array/len @entity.fpRehash) " for the fingerprint of " (default (array/nth @entity.fpRepos @entity.fpAt) ".")) })
+      REL_FP_PART -> running when (= (array/len @payload.hashes) (array/len @entity.fpRehash))
+        (let ((skip (object/fromEntries (array/map (array/concat @entity.fpRemoved @entity.fpRehash) (fn p [@p, true])))))
+          (let ((kept (array/map (array/filter (str/split @entity.fpStaged "\n") (fn l (and (!= @l "") (not (str/startsWith @l "160000 ")) (not (object/has @skip (default (array/nth (str/split @l "\t") 1) "")))))) (fn l (str/concat (default (array/nth (str/split @l "\t") 1) "") "\t" (default (array/nth (str/split (default (array/nth (str/split @l "\t") 0) "") " ") 1) "")))))
+                (fresh (array/map (array/zip @entity.fpRehash @payload.hashes) (fn ph (str/concat (default (array/nth @ph 0) "") "\t" (default (array/nth @ph 1) ""))))))
+            (do
+              (set @entity.fpParts (array/append @entity.fpParts (str/concat (default (array/nth @entity.fpRepos @entity.fpAt) ".") " " (default (hash/sha 256 (str/join (array/sort (array/filter (array/concat @kept @fresh) (fn pl (or (array/some @entity.entries (fn e (or (= (default (array/nth @entity.fpRepos @entity.fpAt) ".") (object/get @e "repo")) (str/startsWith (default (array/nth @entity.fpRepos @entity.fpAt) ".") (str/concat (object/get @e "repo") "/"))))) (array/some @entity.fpPaths (fn d (or (= (if (= (default (array/nth @entity.fpRepos @entity.fpAt) ".") ".") (default (array/nth (str/split @pl "\t") 0) "") (str/concat (default (array/nth @entity.fpRepos @entity.fpAt) ".") "/" (default (array/nth (str/split @pl "\t") 0) ""))) @d) (str/startsWith (if (= (default (array/nth @entity.fpRepos @entity.fpAt) ".") ".") (default (array/nth (str/split @pl "\t") 0) "") (str/concat (default (array/nth @entity.fpRepos @entity.fpAt) ".") "/" (default (array/nth (str/split @pl "\t") 0) ""))) (str/concat @d "/"))))))))) "\n") "hex") ""))))
+              (set @entity.fpAt (+ @entity.fpAt 1))
+              (emit REL_FP_REPO { }))))
+      REL_FP_REPO -> running when (and (>= @entity.fpAt (array/len @entity.fpRepos)) (= @entity.fpFor "start"))
+        (set @entity.runKey (default (hash/sha 256 (str/concat (str/join @entity.fpParts "\n") "\n" @entity.bump "|" (if @entity.langMajor "language-major" "") "|" @entity.severity "|" @entity.advisory "|" @entity.fixes "|" (str/join @entity.only ",")) "hex") ""))
+        (os/mkdir { anchor: { env: "HOME" } path: ".almadar/release/journal" } true { key: "journal-dir", emit: { success: REL_JOURNAL_DIR, failure: REL_FAILED } })
+      REL_JOURNAL_DIR -> running
+        (os/exists { anchor: { env: "HOME" } path: (str/concat ".almadar/release/journal/stop-" @entity.runKey ".json") } { key: "stop-mark", emit: { success: REL_STOP_EXISTS, failure: REL_FAILED } })
+      REL_STOP_EXISTS -> running when @payload.ok
+        (os/read-file { anchor: { env: "HOME" } path: (str/concat ".almadar/release/journal/stop-" @entity.runKey ".json") } { key: "stop-mark", emit: { success: REL_STOP_READ, failure: REL_FAILED } })
+      REL_STOP_EXISTS -> running when (not @payload.ok)
+        (emit REL_JOURNAL_LOOK { })
+      REL_STOP_READ -> running when (= (json/parse (default (bytes/to-string @payload.data) "") RelStopMark) null)
+        (emit REL_FAIL { why: (str/concat "~/.almadar/release/journal/stop-" @entity.runKey ".json is not { key }; delete it to build this tree again") })
+      REL_STOP_READ -> running when (!= (json/parse (default (bytes/to-string @payload.data) "") RelStopMark) null)
+        (set @entity.runKey (object/get (json/parse (default (bytes/to-string @payload.data) "") RelStopMark) "key"))
+        (emit REL_LOG { line: (str/concat "[orb release] this tree is the one a stopped ship pass left: resuming run " (object/get (json/parse (default (bytes/to-string @payload.data) "") RelStopMark) "key") "\n") })
+        (emit REL_JOURNAL_LOOK { })
+      REL_JOURNAL_LOOK -> running
+        (os/exists { anchor: { env: "HOME" } path: (str/concat ".almadar/release/journal/" @entity.runKey ".json") } { key: "journal", emit: { success: REL_JOURNAL_EXISTS, failure: REL_FAILED } })
+      REL_JOURNAL_EXISTS -> running when @payload.ok
+        (os/read-file { anchor: { env: "HOME" } path: (str/concat ".almadar/release/journal/" @entity.runKey ".json") } { key: "journal", emit: { success: REL_JOURNAL_READ, failure: REL_FAILED } })
+      REL_JOURNAL_EXISTS -> running when (not @payload.ok)
+        (set @entity.journal { steps: {} })
+        (emit REL_ENTRY { })
+      REL_JOURNAL_READ -> running when (= (json/parse (default (bytes/to-string @payload.data) "") RelJournal) null)
+        (emit REL_FAIL { why: (str/concat "~/.almadar/release/journal/" @entity.runKey ".json is not { steps }; delete it to run every step again") })
+      REL_JOURNAL_READ -> running when (!= (json/parse (default (bytes/to-string @payload.data) "") RelJournal) null)
+        (set @entity.journal (json/parse (default (bytes/to-string @payload.data) "") RelJournal))
+        (emit REL_LOG { line: (str/concat "[orb release] run " @entity.runKey ": " (array/len (object/keys (object/get (json/parse (default (bytes/to-string @payload.data) "") RelJournal) "steps"))) " steps passed before with this tree and are skipped\n") })
+        (emit REL_ENTRY { })
+      REL_FP_REPO -> running when (and (>= @entity.fpAt (array/len @entity.fpRepos)) (= @entity.fpFor "stop"))
+        (os/write-file { anchor: { env: "HOME" } path: (str/concat ".almadar/release/journal/stop-" (default (hash/sha 256 (str/concat (str/join @entity.fpParts "\n") "\n" @entity.bump "|" (if @entity.langMajor "language-major" "") "|" @entity.severity "|" @entity.advisory "|" @entity.fixes "|" (str/join @entity.only ",")) "hex") "") ".json") } (bytes/from-string (json/stringify { key: @entity.runKey })) { key: "stop-mark", emit: { success: REL_STOP_MARKED, failure: REL_STOP_UNMARKED } })
+      REL_STOP_MARKED -> ready
+        (emit RELEASE_ANSWERED { status: 500, body: (str/join @entity.lines "\n"), stderr: (str/concat "Error: orb release: " (if (= @entity.repo "") "" (str/concat "stopped at " @entity.repo " (" @entity.name "): ")) @entity.failWhy ". The files this run wrote and had not committed were put back, and the tree it left is recorded: a re-run on it skips every step that passed and ships on from here. Fix it and re-run to resume.") })
+      REL_STOP_UNMARKED -> ready
+        (emit RELEASE_ANSWERED { status: 500, body: (str/join @entity.lines "\n"), stderr: (str/concat "Error: orb release: " (if (= @entity.repo "") "" (str/concat "stopped at " @entity.repo " (" @entity.name "): ")) @entity.failWhy ". The tree it left could not be recorded for a resume (" (default @payload.error "failed") "), so a re-run builds again. Fix it and re-run to resume.") })
       REL_ENTRY -> ready when (and (not @entity.planning) (>= @entity.cursor (array/len @entity.entries)) (not @entity.publish) (not @entity.check))
         (emit RELEASE_ANSWERED { status: 200, body: (str/concat "orb release dry run (--" @entity.bump "): nothing was written" "\n" (str/join @entity.lines "\n") "\n") })
       REL_ENTRY -> running when (and (not @entity.planning) (>= @entity.cursor (array/len @entity.entries)) (or @entity.publish @entity.check))
@@ -339,8 +429,9 @@ orbital OrbReleaseOrbital {
       REL_GATE_SKIPPED -> running
         (set @entity.gateAt (+ @entity.gateAt 1))
         (emit REL_GATE_NEXT { })
-      REL_GATE_NEXT -> ready when (and (>= @entity.gateAt (array/len @entity.gates)) (not @entity.publish))
-        (emit RELEASE_ANSWERED { status: 200, body: (str/concat "orb release --check (--" @entity.bump "): every build and gate passed; nothing was written" "\n" (str/join @entity.lines "\n") "\n") })
+      REL_GATE_NEXT -> running when (and (>= @entity.gateAt (array/len @entity.gates)) (not @entity.publish))
+        (set @entity.finishing true)
+        (emit REL_RESTORE_NEXT { })
       REL_GATE_NEXT -> running when (and (>= @entity.gateAt (array/len @entity.gates)) @entity.publish)
         (set @entity.shipping true)
         (set @entity.shipAt 0)
@@ -509,12 +600,12 @@ orbital OrbReleaseOrbital {
         (set @entity.pinText (default (bytes/to-string @payload.data) ""))
         (set @entity.pinRewrites (let ((p (json/parse (default (bytes/to-string @payload.data) "") PkgFile))) (array/map (array/filter (array/map (array/concat (array/concat (object/entries (default (object/get @p "dependencies") {})) (object/entries (default (object/get @p "devDependencies") {}))) (array/concat (object/entries (default (object/get @p "peerDependencies") {})) (object/entries (default (object/get @p "optionalDependencies") {})))) (fn e { dep: (default (array/nth @e 0) ""), range: (default (array/nth @e 1) "") })) (fn d (and (str/startsWith (object/get @d "dep") (quote "@almadar")) (object/has @entity.news (object/get @d "dep")) (!= (object/get @d "range") (str/concat "^" (default (object/get @entity.news (object/get @d "dep")) "")))))) (fn d { dep: (object/get @d "dep"), old: (object/get @d "range"), new: (str/concat "^" (default (object/get @entity.news (object/get @d "dep")) "")) }))))
         (emit REL_PIN_DECIDE { })
-      REL_PIN_DECIDE -> running when (and (not @entity.planning) @entity.publish (= @entity.mode "release") (> (array/len @entity.pinRewrites) 0))
+      REL_PIN_DECIDE -> running when (and (not @entity.planning) (or @entity.publish @entity.check) (= @entity.mode "release") (> (array/len @entity.pinRewrites) 0))
         (set @entity.lines (array/concat @entity.lines (array/map @entity.pinRewrites (fn r (str/concat "     " (default (array/nth (default (object/get @entity.cur "pins") []) @entity.pinAt) "") ": " (object/get @r "dep") " " (object/get @r "old") " -> " (object/get @r "new"))))))
         (set @entity.restores (array/append @entity.restores { path: (os/path-join @entity.repo (default (array/nth (default (object/get @entity.cur "pins") []) @entity.pinAt) "")), text: @entity.pinText }))
         (set @entity.pinWrites (array/append @entity.pinWrites (default (array/nth (default (object/get @entity.cur "pins") []) @entity.pinAt) "")))
         (os/write-file { anchor: "cwd" path: (os/path-join @entity.repo (default (array/nth (default (object/get @entity.cur "pins") []) @entity.pinAt) "")) } (bytes/from-string (array/reduce @entity.pinRewrites @entity.pinText (fn (acc r) (str/replaceAll @acc (str/concat "\"" (object/get @r "dep") "\": \"" (object/get @r "old") "\"") (str/concat "\"" (object/get @r "dep") "\": \"" (object/get @r "new") "\""))))) { key: "pin-write", emit: { success: REL_PIN_WRITTEN, failure: REL_FAILED } })
-      REL_PIN_DECIDE -> running when (not (and (not @entity.planning) @entity.publish (= @entity.mode "release") (> (array/len @entity.pinRewrites) 0)))
+      REL_PIN_DECIDE -> running when (not (and (not @entity.planning) (or @entity.publish @entity.check) (= @entity.mode "release") (> (array/len @entity.pinRewrites) 0)))
         (set @entity.lines (array/concat @entity.lines (array/map @entity.pinRewrites (fn r (str/concat "     " (default (array/nth (default (object/get @entity.cur "pins") []) @entity.pinAt) "") ": " (object/get @r "dep") " " (object/get @r "old") " -> " (object/get @r "new"))))))
         (set @entity.pinAt (+ @entity.pinAt 1))
         (emit REL_PIN_NEXT { })
@@ -524,12 +615,9 @@ orbital OrbReleaseOrbital {
       REL_ROWN -> running when (or @entity.planning (and (not @entity.publish) (not @entity.check)) (= @entity.mode "released") (= @entity.mode "held"))
         (set @entity.cursor (+ @entity.cursor 1))
         (emit REL_ENTRY { })
-      REL_ROWN -> running when (and (not @entity.planning) (not @entity.publish) @entity.check (!= @entity.mode "released") (!= @entity.mode "held"))
-        (set @entity.ships (array/append @entity.ships { entry: @entity.cur, target: @entity.target, mode: @entity.mode, lock: false, cargoLock: false }))
-        (emit REL_STEPS_START { phase: "build" })
-      REL_ROWN -> running when (and (not @entity.planning) @entity.publish (= @entity.mode "release"))
+      REL_ROWN -> running when (and (not @entity.planning) (or @entity.publish @entity.check) (= @entity.mode "release"))
         (emit REL_WRITE { })
-      REL_ROWN -> running when (and (not @entity.planning) @entity.publish (= @entity.mode "pending"))
+      REL_ROWN -> running when (and (not @entity.planning) (or @entity.publish @entity.check) (= @entity.mode "pending"))
         (set @entity.ships (array/append @entity.ships { entry: @entity.cur, target: @entity.target, mode: @entity.mode, lock: false, cargoLock: false }))
         (emit REL_STEPS_START { phase: "build" })
 
@@ -638,21 +726,52 @@ orbital OrbReleaseOrbital {
               (env (object/fromEntries (array/map (object/entries (default (object/get @entity.step "env") {})) (fn kv [(default (array/nth @kv 0) ""), (str/replaceAll (str/replaceAll (str/replaceAll (default (array/nth @kv 1) "") "{version}" @entity.target) "{root}" @entity.root) "{mode}" (if @entity.publish "publish" "check"))]))))
               (stage (str/concat "step:" @entity.stepAt))
               (tool (object/get @entity.step "tool")))
-          (do
-            (set @entity.stepStart (time/now))
-            (emit REL_LOG { line: (str/concat "[orb release] " @entity.stepPhase " " (if (= @entity.stepPhase "gate") (object/get (default (if (>= @entity.gateAt 0) (array/nth @entity.gates @entity.gateAt) null) { name: "", covers: [], steps: [] }) "name") @entity.name) " step " (+ @entity.stepAt 1) "/" (array/len @entity.steps) ": " (default @tool "node") " " (str/join @argv " ") "\n") })
-            (when (= @tool "cargo") (emit REL_STEP_CARGO { stage: @stage, argv: @argv, env: @env }))
-            (when (= @tool "node") (emit REL_STEP_NODE { stage: @stage, argv: @argv, env: @env }))
-            (when (= @tool "npm") (emit REL_STEP_NPM { stage: @stage, argv: @argv, env: @env }))
-            (when (= @tool "pnpm") (emit REL_STEP_PNPM { stage: @stage, argv: @argv, env: @env }))
-            (when (= @tool "gh") (emit REL_STEP_GH { stage: @stage, argv: @argv, env: @env }))
-            (when (= @tool "bash") (emit REL_STEP_BASH { stage: @stage, argv: @argv, env: @env }))))
+          (let ((key (str/concat @entity.stepPhase "|" (if (= @entity.stepPhase "gate") (object/get (default (if (>= @entity.gateAt 0) (array/nth @entity.gates @entity.gateAt) null) { name: "", covers: [], steps: [] }) "name") @entity.name) "|" @entity.stepAt "|" (default (hash/sha 256 (str/concat (json/stringify @argv) (json/stringify @env)) "hex") ""))))
+            (do
+              (set @entity.stepKey @key)
+              (when (object/has (object/get @entity.journal "steps") @key) (emit REL_STEP_SKIP { }))
+              (when (not (object/has (object/get @entity.journal "steps") @key))
+                (do
+                (set @entity.stepStart (time/now))
+                (emit REL_LOG { line: (str/concat "[orb release] " @entity.stepPhase " " (if (= @entity.stepPhase "gate") (object/get (default (if (>= @entity.gateAt 0) (array/nth @entity.gates @entity.gateAt) null) { name: "", covers: [], steps: [] }) "name") @entity.name) " step " (+ @entity.stepAt 1) "/" (array/len @entity.steps) ": " (default @tool "node") " " (str/join @argv " ") "\n") })
+                (when (= @tool "cargo") (emit REL_STEP_CARGO { stage: @stage, argv: @argv, env: @env }))
+                (when (= @tool "node") (emit REL_STEP_NODE { stage: @stage, argv: @argv, env: @env }))
+                (when (= @tool "npm") (emit REL_STEP_NPM { stage: @stage, argv: @argv, env: @env }))
+                (when (= @tool "pnpm") (emit REL_STEP_PNPM { stage: @stage, argv: @argv, env: @env }))
+                (when (= @tool "gh") (emit REL_STEP_GH { stage: @stage, argv: @argv, env: @env }))
+                (when (= @tool "bash") (emit REL_STEP_BASH { stage: @stage, argv: @argv, env: @env }))
+                  )))))
       REL_LOG -> running
         (os/stderr-write (bytes/from-string @payload.line))
-      REL_STEP_DONE -> running when (= @payload.exitCode 0)
-        (emit REL_LOG { line: (str/concat "[orb release] " @entity.stepPhase " " (if (= @entity.stepPhase "gate") (object/get (default (if (>= @entity.gateAt 0) (array/nth @entity.gates @entity.gateAt) null) { name: "", covers: [], steps: [] }) "name") @entity.name) " step " (+ @entity.stepAt 1) "/" (array/len @entity.steps) " done in " (math/round (/ (time/diff (time/now) @entity.stepStart "ms") 1000)) "s\n") })
+      REL_STEP_SKIP -> running
+        (emit REL_LOG { line: (str/concat "[orb release] " @entity.stepPhase " " (if (= @entity.stepPhase "gate") (object/get (default (if (>= @entity.gateAt 0) (array/nth @entity.gates @entity.gateAt) null) { name: "", covers: [], steps: [] }) "name") @entity.name) " step " (+ @entity.stepAt 1) "/" (array/len @entity.steps) ": passed before with this tree, skipped\n") })
+        (set @entity.replayTexts (if (= @entity.stepPhase "build") (object/get (default (object/get (object/get @entity.journal "steps") @entity.stepKey) { texts: [] }) "texts") []))
+        (emit REL_REPLAY_NEXT { })
+      REL_REPLAY_NEXT -> running when (> (array/len @entity.replayTexts) 0)
+        (os/write-file { anchor: "cwd" path: (object/get (default (array/first @entity.replayTexts) { path: "", text: "" }) "path") } (bytes/from-string (object/get (default (array/first @entity.replayTexts) { path: "", text: "" }) "text")) { key: "replay", emit: { success: REL_REPLAYED, failure: REL_FAILED } })
+      REL_REPLAYED -> running
+        (set @entity.replayTexts (array/drop @entity.replayTexts 1))
+        (emit REL_REPLAY_NEXT { })
+      REL_REPLAY_NEXT -> running when (= (array/len @entity.replayTexts) 0)
         (set @entity.stepAt (+ @entity.stepAt 1))
         (emit REL_STEP_NEXT { })
+      REL_RECORD_NEXT -> running when (and (= @entity.stepPhase "build") (< @entity.recordAt (array/len @entity.restores)))
+        (os/read-file { anchor: "cwd" path: (object/get (default (array/nth @entity.restores @entity.recordAt) { path: "", text: "" }) "path") } { key: "record", emit: { success: REL_RECORD_READ, failure: REL_FAILED } })
+      REL_RECORD_READ -> running
+        (set @entity.recordTexts (array/append @entity.recordTexts { path: (object/get (default (array/nth @entity.restores @entity.recordAt) { path: "", text: "" }) "path"), text: (default (bytes/to-string @payload.data) "") }))
+        (set @entity.recordAt (+ @entity.recordAt 1))
+        (emit REL_RECORD_NEXT { })
+      REL_RECORD_NEXT -> running when (or (!= @entity.stepPhase "build") (>= @entity.recordAt (array/len @entity.restores)))
+        (set @entity.journal { steps: (object/merge (object/get @entity.journal "steps") (object/fromEntries [[@entity.stepKey, { texts: @entity.recordTexts }]])) })
+        (os/write-file { anchor: { env: "HOME" } path: (str/concat ".almadar/release/journal/" @entity.runKey ".json") } (bytes/from-string (json/stringify @entity.journal)) { key: "journal", emit: { success: REL_JOURNAL_WRITTEN, failure: REL_FAILED } })
+      REL_JOURNAL_WRITTEN -> running
+        (set @entity.stepAt (+ @entity.stepAt 1))
+        (emit REL_STEP_NEXT { })
+      REL_STEP_DONE -> running when (= @payload.exitCode 0)
+        (emit REL_LOG { line: (str/concat "[orb release] " @entity.stepPhase " " (if (= @entity.stepPhase "gate") (object/get (default (if (>= @entity.gateAt 0) (array/nth @entity.gates @entity.gateAt) null) { name: "", covers: [], steps: [] }) "name") @entity.name) " step " (+ @entity.stepAt 1) "/" (array/len @entity.steps) " done in " (math/round (/ (time/diff (time/now) @entity.stepStart "ms") 1000)) "s\n") })
+        (set @entity.recordAt 0)
+        (set @entity.recordTexts [])
+        (emit REL_RECORD_NEXT { })
       REL_STEP_DONE -> running when (!= @payload.exitCode 0)
         (emit REL_LOG { line: (str/concat "[orb release] " @entity.stepPhase " " (if (= @entity.stepPhase "gate") (object/get (default (if (>= @entity.gateAt 0) (array/nth @entity.gates @entity.gateAt) null) { name: "", covers: [], steps: [] }) "name") @entity.name) " step " (+ @entity.stepAt 1) "/" (array/len @entity.steps) " exited " @payload.exitCode " after " (math/round (/ (time/diff (time/now) @entity.stepStart "ms") 1000)) "s\n") })
         (emit REL_FAIL { why: (str/concat @entity.stepPhase " step " (+ @entity.stepAt 1) " (" (default (object/get @entity.step "tool") "node") ") exited " @payload.exitCode) })
@@ -676,9 +795,16 @@ orbital OrbReleaseOrbital {
       REL_GAVE_UP -> running
         (emit REL_FAIL { why: (str/concat @entity.name (quote "@") @entity.target " was not listed on " @entity.registry " after " @payload.attempts " polls") })
 
-      REL_FAIL -> ready when (= (array/len @entity.restores) 0)
+      REL_FAIL -> ready when (= @entity.fpFor "stop")
+        (emit RELEASE_ANSWERED { status: 500, body: (str/join @entity.lines "\n"), stderr: (str/concat "Error: orb release: " (if (= @entity.repo "") "" (str/concat "stopped at " @entity.repo " (" @entity.name "): ")) @entity.failWhy ". The tree it left could not be recorded for a resume (" @payload.why "), so a re-run builds again. Fix it and re-run to resume.") })
+      REL_FAIL -> running when (and (!= @entity.fpFor "stop") (= (array/len @entity.restores) 0) @entity.shipping)
+        (set @entity.failWhy @payload.why)
+        (set @entity.shipping false)
+        (set @entity.fpFor "stop")
+        (emit REL_FP_START { })
+      REL_FAIL -> ready when (and (!= @entity.fpFor "stop") (= (array/len @entity.restores) 0) (not @entity.shipping))
         (emit RELEASE_ANSWERED { status: 500, body: (str/join @entity.lines "\n"), stderr: (str/concat "Error: orb release: " (if (= @entity.repo "") "" (str/concat "stopped at " @entity.repo " (" @entity.name "): ")) @payload.why ". Fix it and re-run to resume.") })
-      REL_FAIL -> running when (> (array/len @entity.restores) 0)
+      REL_FAIL -> running when (and (!= @entity.fpFor "stop") (> (array/len @entity.restores) 0))
         (set @entity.failWhy @payload.why)
         (emit REL_RESTORE_NEXT { })
       REL_FAILED -> running
@@ -688,7 +814,13 @@ orbital OrbReleaseOrbital {
       REL_RESTORED -> running
         (set @entity.restores (array/drop @entity.restores 1))
         (emit REL_RESTORE_NEXT { })
-      REL_RESTORE_NEXT -> ready when (= (array/len @entity.restores) 0)
+      REL_RESTORE_NEXT -> ready when (and (= (array/len @entity.restores) 0) @entity.finishing)
+        (emit RELEASE_ANSWERED { status: 200, body: (str/concat "orb release --check (--" @entity.bump "): every build and gate passed; the files it wrote are put back, and a --publish of this same tree skips every step that passed here" "\n" (str/join @entity.lines "\n") "\n") })
+      REL_RESTORE_NEXT -> running when (and (= (array/len @entity.restores) 0) (not @entity.finishing) @entity.shipping)
+        (set @entity.shipping false)
+        (set @entity.fpFor "stop")
+        (emit REL_FP_START { })
+      REL_RESTORE_NEXT -> ready when (and (= (array/len @entity.restores) 0) (not @entity.finishing) (not @entity.shipping))
         (emit RELEASE_ANSWERED { status: 500, body: (str/join @entity.lines "\n"), stderr: (str/concat "Error: orb release: " (if (= @entity.repo "") "" (str/concat "stopped at " @entity.repo " (" @entity.name "): ")) @entity.failWhy ". The files this run wrote and had not committed were put back. Fix it and re-run to resume.") })
       REL_RESTORE_FAILED -> ready
         (emit RELEASE_ANSWERED { status: 500, body: (str/join @entity.lines "\n"), stderr: (str/concat "Error: orb release: " (if (= @entity.repo "") "" (str/concat "stopped at " @entity.repo " (" @entity.name "): ")) @entity.failWhy ". Putting back " (object/get (default (array/first @entity.restores) { path: "", text: "" }) "path") " failed (" (default @payload.error "failed") "), so it and " (- (array/len @entity.restores) 1) " other uncommitted writes of this run are still in the tree.") })
@@ -956,6 +1088,79 @@ orbital OrbReleaseOrbital {
         @tier "internal"
       REL_STEP_GO { }
         @description "Internal: hand the step to the runner of its tool."
+        @tier "internal"
+      REL_FP_START { }
+        @description "Internal: take the content fingerprint of the root and every submodule."
+        @tier "internal"
+      REL_FP_REPO { }
+        @description "Internal: fingerprint the next repo, or finish the fingerprint."
+        @tier "internal"
+      REL_FP_PART {
+        hashes : [string]!
+      }
+        @description "Internal: the working-tree hashes of the repo's changed files, in path order."
+        @tier "internal"
+      REL_JOURNAL_DIR {
+        key : string
+      }
+        @description "os/mkdir: the journal directory exists."
+        @tier "internal"
+      REL_STOP_EXISTS {
+        ok : boolean!
+      }
+        @description "os/exists: whether a stopped ship pass left this tree."
+        @tier "internal"
+      REL_STOP_READ {
+        data : bytes!
+      }
+        @description "os/read-file: the mark of a stopped ship pass."
+        @tier "internal"
+      REL_JOURNAL_LOOK { }
+        @description "Internal: look for the run's journal."
+        @tier "internal"
+      REL_JOURNAL_EXISTS {
+        ok : boolean!
+      }
+        @description "os/exists: whether the run has a journal."
+        @tier "internal"
+      REL_JOURNAL_READ {
+        data : bytes!
+      }
+        @description "os/read-file: the run's journal."
+        @tier "internal"
+      REL_JOURNAL_WRITTEN {
+        bytes : number
+      }
+        @description "os/write-file: the journal holds the step that passed."
+        @tier "internal"
+      REL_STOP_MARKED {
+        bytes : number
+      }
+        @description "os/write-file: the tree a stopped ship pass left is marked with its run."
+        @tier "internal"
+      REL_STOP_UNMARKED {
+        error : string
+      }
+        @description "os/write-file: the stopped tree could not be marked."
+        @tier "internal"
+      REL_STEP_SKIP { }
+        @description "Internal: the step passed before with this tree; write what it left and go on."
+        @tier "internal"
+      REL_REPLAY_NEXT { }
+        @description "Internal: write the next release file as the skipped step left it."
+        @tier "internal"
+      REL_REPLAYED {
+        bytes : number
+      }
+        @description "os/write-file: a release file is written as the skipped step left it."
+        @tier "internal"
+      REL_RECORD_NEXT { }
+        @description "Internal: read the next release file to record, or write the journal."
+        @tier "internal"
+      REL_RECORD_READ {
+        data : bytes!
+      }
+        @description "os/read-file: a release file as the passed step left it."
         @tier "internal"
     }
 
