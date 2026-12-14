@@ -4,7 +4,7 @@ app std-global-search [
   description: "std-global-search — cross-module federated search. Use when a user voices that one search box should query several modules at once (global search, search everything, unified search, cross-module search, federated search, search across records, omnisearch, one search box, aggregated results, grouped results). One SEARCH event fans out to every module key listed in the `modules` config (comma-separated, deterministic — no registry magic): the trait walks the parsed key list with an internal FAN_OUT_STEP sentinel and emits one scoped MODULE_SEARCH_REQUESTED { moduleKey, queryText, typeFilter, scopeClientId, scopePersonId, scopeFrom, scopeTo } -> external per key, so modules respond in parallel rather than in sequence. Modules answer with SEARCH_RESULTS { moduleKey, resultsJson }; each answer appends a SearchResultGroup to the entity, so the merged view stays grouped by module. A module that answers twice is counted once, a keyless answer is filed under the answering module's name, and every group records which behavior answered it. Client/person/date/type filters ride the typed `scopeClientId`, `scopePersonId`, `scopeFrom` and `scopeTo` fields (ISO dates, blank = no bound) — the atom never interprets them. Every query persists as a SearchQuery row (recent/saved searches) when `saveHistory` is on. The input is the mapped `search-input` type rendered inline with event renamed to SEARCH (the std-geosearch idiom); its native {searchTerm}/{value} payloads are bridged via default, so programmatic SEARCH { queryText, typeFilter, scopeClientId, scopePersonId, scopeFrom, scopeTo } emitters and the UI box drive the same arm. GlobalSearchRasm is the Rasm view: it drives the composer's std-rasm text field, state block and list (RASM_TEXTFIELD_SET, RASM_STATE_SET, RASM_VISIBLE, RASM_LIST_ROWS) from the scene and hands the submitted query and a pressed hit back."
 ]
 type SearchHitTone = "default" | "primary" | "secondary" | "success" | "warning" | "danger" | "info" | "neutral"
-type SearchHit = { id : string!, title : string!, href : string, kind : string, badge : string, badgeTone : SearchHitTone, detail : string }
+type SearchHit = { id : string!, title : string!, href : string, kind : string, badge : string, badgeTone : SearchHitTone, detail : string, detailHref : string }
 type SearchCrumb = { label : string!, href : string }
 type SearchResultGroup = { moduleKey : string!, resultsJson : string!, hits : [SearchHit]!, receivedAt : instant!, answeredBy : string! }
 orbital GlobalSearchOrbital {
@@ -307,6 +307,7 @@ orbital GlobalSearchOrbital {
             event: SEARCH
             placeholder: @config.placeholder
             type: search-input
+            value: @entity.scene.queryText
           } { type: stack, direction: horizontal, gap: none, children: [] }), <Typography.traits.TypographyRender color={muted} content={@config.helperText} linkedEntity={GlobalSearchView} variant={caption} />]
           direction: vertical
           gap: md
@@ -319,6 +320,7 @@ orbital GlobalSearchOrbital {
             event: SEARCH
             placeholder: @config.placeholder
             type: search-input
+            value: @entity.scene.queryText
           } { type: stack, direction: horizontal, gap: none, children: [] }), {
             align: center
             children: [<Spinner.traits.SpinnerRender linkedEntity={GlobalSearchView} />, <Typography.traits.TypographyRender color={muted} content={(i18n/t "searching")} linkedEntity={GlobalSearchView} variant={caption} />]
@@ -337,6 +339,7 @@ orbital GlobalSearchOrbital {
             event: SEARCH
             placeholder: @config.placeholder
             type: search-input
+            value: @entity.scene.queryText
           } { type: stack, direction: horizontal, gap: none, children: [] }), (if (> (array/len (array/filter @entity.scene.results (fn g (or (!= @g.resultsJson "") (> (array/len @g.hits) 0))))) 0)
             {
               type: stack
@@ -358,7 +361,7 @@ orbital GlobalSearchOrbital {
                       children: (array/map @g.hits (fn h { type: stack, direction: horizontal, gap: sm, align: center, wrap: true, children: [
                         { type: button, variant: ghost, size: sm, label: @h.title, action: HIT_OPENED, actionPayload: { moduleKey: @g.moduleKey, id: @h.id, href: (default @h.href ""), kind: (default @h.kind "") } },
                         (if (= (default @h.badge "") "") { type: stack, direction: horizontal, gap: none, children: [] } { type: badge, label: (object/get @config.badgeLabels @h.badge @h.badge), variant: (default @h.badgeTone "neutral") }),
-                        (if (= (default @h.detail "") "") { type: stack, direction: horizontal, gap: none, children: [] } { type: typography, variant: caption, color: muted, content: @h.detail })
+                        (if (= (default @h.detail "") "") { type: stack, direction: horizontal, gap: none, children: [] } (if (= (default @h.detailHref "") "") { type: typography, variant: caption, color: muted, content: @h.detail } { type: button, variant: ghost, size: sm, label: @h.detail, action: HIT_OPENED, actionPayload: { moduleKey: @g.moduleKey, id: @h.id, href: @h.detailHref, kind: "" } }))
                       ] }))
                     }
                     {

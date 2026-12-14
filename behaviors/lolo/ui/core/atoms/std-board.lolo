@@ -4,7 +4,7 @@ app std-board [
   description: "std-board — generic N-column board primitive. `config.columns` is an array of column definitions ({ key, label, icon, variant }); the trait `array/map`s them on `BoardItemsLoaded` into `@entity.boards` where each board carries its filtered items + a count. The render is a `data-grid` over `@entity.boards` (one card per column) whose `renderItem` lambda nests a `data-list` over `@col.items` (the cards in that stage). N is config-driven — pass any number of columns; the outer `data-grid`'s `cols` is bound to `@config.gridCols` so the grid wraps if you exceed it. Topology = loading / viewing_board / viewing_card / adding / error — distinct from the cookie-cutter `loading/browsing/viewing_single/error` CRUD shape. App-level atoms (e.g. std-pipeline) compose std-board via `uses` and add a sibling persistor + extended source entity. `config.boardLook` switches the board body between the default N-column grid ('columns') and a Trello-style wide-column kanban ('kanban-classic'). `viewing_board` listens for REFETCH_QUERY/REFETCH_FILTER/REFETCH_PAGE (the std-search/std-filter/std-pagination wiring targets, no render on refetch — @entity.boards is bound reactively) and can optionally render its own search box (config.bodySearch, default false) and a composed std-filter (config.filterTrait, routed to APPLY_FILTERS); no pagination control is rendered — a board's columns are not a paged list. The board is split into BoardItemBoardModel (the mechanism, no drawing, announces BOARD_SCENE), BoardItemBoard (the web view, draws the scene and forwards the person's events to the model under the same names) and BoardItemBoardRasm (the Rasm view, one grouped list, a state block and an Add button on its own runtime entity), all mounted on one page."
 ]
 type ObjectSpec = { id : string, label : string, value : string }
-type BoardColumnSpec = { key : string!, label : string!, icon : string, variant : string, statuses : [string] }
+type BoardColumnSpec = { key : string!, label : string!, icon : string, variant : string, statuses : [string], pinField : string, pinStatuses : [string] }
 type ItemAction = { label : string!, event : event, navigatesTo : string | SExpr, variant : primary | secondary | ghost | danger, icon : string, roles : [string], when : SExpr }
 type BoardItemsRelatedRow = { id : string! }
 type BoardFilterSelection = { field : string!, value : string! }
@@ -75,9 +75,9 @@ orbital BoardOrbital {
         (emit BoardItemsLoadFailed { error: (str/concat "BoardView has " ?totalCount " cards, over the maxRows cap of " @config.maxRows), code: "BOARD_OVER_CAP" })
       BoardItemsLoaded -> viewing_board
         (set @entity.boards (array/map @config.columns (fn col {
-          count: (array/len (array/filter ?data (fn item (or (= (object/get @item @config.groupByField) (object/get @col key)) (array/includes (object/get @col statuses []) (object/get @item @config.groupByField))))))
+          count: (array/len (array/filter ?data (fn item (let ((pin (array/find @config.columns (fn c (array/includes (object/get @c pinStatuses []) (object/get @item (object/get @c pinField "status"))))))) (if (!= @pin null) (= (object/get @pin key) (object/get @col key)) (or (= (object/get @item @config.groupByField) (object/get @col key)) (array/includes (object/get @col statuses []) (object/get @item @config.groupByField))))))))
           icon: (object/get @col icon circle)
-          items: (array/map (array/sort (array/filter ?data (fn item (or (= (object/get @item @config.groupByField) (object/get @col key)) (array/includes (object/get @col statuses []) (object/get @item @config.groupByField))))) position) (fn card (object/merge @card { childRows: (if (= @config.childRowsField null) [] (array/filter @entity.childRows (fn c (= (object/get @c @config.childRowsField) (object/get @card id))))), linkRows: (array/filter @entity.linkRows (fn l (= (object/get @l ownerId) (object/get @card id)))) })))
+          items: (array/map (array/sort (array/filter ?data (fn item (let ((pin (array/find @config.columns (fn c (array/includes (object/get @c pinStatuses []) (object/get @item (object/get @c pinField "status"))))))) (if (!= @pin null) (= (object/get @pin key) (object/get @col key)) (or (= (object/get @item @config.groupByField) (object/get @col key)) (array/includes (object/get @col statuses []) (object/get @item @config.groupByField))))))) position) (fn card (object/merge @card { childRows: (if (= @config.childRowsField null) [] (array/filter @entity.childRows (fn c (= (object/get @c @config.childRowsField) (object/get @card id))))), linkRows: (array/filter @entity.linkRows (fn l (= (object/get @l ownerId) (object/get @card id)))) })))
           key: (object/get @col key)
           label: (object/get @col label)
           variant: (object/get @col variant default)
@@ -223,9 +223,9 @@ orbital BoardOrbital {
         (emit BoardItemsLoadFailed { error: (str/concat "BoardView has " ?totalCount " cards, over the maxRows cap of " @config.maxRows), code: "BOARD_OVER_CAP" })
       BoardItemsLoaded -> viewing_board
         (set @entity.boards (array/map @config.columns (fn col {
-          count: (array/len (array/filter ?data (fn item (or (= (object/get @item @config.groupByField) (object/get @col key)) (array/includes (object/get @col statuses []) (object/get @item @config.groupByField))))))
+          count: (array/len (array/filter ?data (fn item (let ((pin (array/find @config.columns (fn c (array/includes (object/get @c pinStatuses []) (object/get @item (object/get @c pinField "status"))))))) (if (!= @pin null) (= (object/get @pin key) (object/get @col key)) (or (= (object/get @item @config.groupByField) (object/get @col key)) (array/includes (object/get @col statuses []) (object/get @item @config.groupByField))))))))
           icon: (object/get @col icon circle)
-          items: (array/map (array/sort (array/filter ?data (fn item (or (= (object/get @item @config.groupByField) (object/get @col key)) (array/includes (object/get @col statuses []) (object/get @item @config.groupByField))))) position) (fn card (object/merge @card { childRows: (if (= @config.childRowsField null) [] (array/filter @entity.childRows (fn c (= (object/get @c @config.childRowsField) (object/get @card id))))), linkRows: (array/filter @entity.linkRows (fn l (= (object/get @l ownerId) (object/get @card id)))) })))
+          items: (array/map (array/sort (array/filter ?data (fn item (let ((pin (array/find @config.columns (fn c (array/includes (object/get @c pinStatuses []) (object/get @item (object/get @c pinField "status"))))))) (if (!= @pin null) (= (object/get @pin key) (object/get @col key)) (or (= (object/get @item @config.groupByField) (object/get @col key)) (array/includes (object/get @col statuses []) (object/get @item @config.groupByField))))))) position) (fn card (object/merge @card { childRows: (if (= @config.childRowsField null) [] (array/filter @entity.childRows (fn c (= (object/get @c @config.childRowsField) (object/get @card id))))), linkRows: (array/filter @entity.linkRows (fn l (= (object/get @l ownerId) (object/get @card id)))) })))
           key: (object/get @col key)
           label: (object/get @col label)
           variant: (object/get @col variant default)
@@ -245,9 +245,9 @@ orbital BoardOrbital {
         (emit BOARD_SCENE { phase: "board", boards: @entity.boards, currentId: @entity.currentId, currentRow: (default @entity.currentRow {}), errorKind: "none", errorMessage: @entity.errorMessage })
       BoardItemsPageLoaded -> viewing_board
         (set @entity.boards (array/map @config.columns (fn col {
-          count: (array/len (array/filter ?data (fn item (or (= (object/get @item @config.groupByField) (object/get @col key)) (array/includes (object/get @col statuses []) (object/get @item @config.groupByField))))))
+          count: (array/len (array/filter ?data (fn item (let ((pin (array/find @config.columns (fn c (array/includes (object/get @c pinStatuses []) (object/get @item (object/get @c pinField "status"))))))) (if (!= @pin null) (= (object/get @pin key) (object/get @col key)) (or (= (object/get @item @config.groupByField) (object/get @col key)) (array/includes (object/get @col statuses []) (object/get @item @config.groupByField))))))))
           icon: (object/get @col icon circle)
-          items: (array/map (array/sort (array/filter ?data (fn item (or (= (object/get @item @config.groupByField) (object/get @col key)) (array/includes (object/get @col statuses []) (object/get @item @config.groupByField))))) position) (fn card (object/merge @card { childRows: (if (= @config.childRowsField null) [] (array/filter @entity.childRows (fn c (= (object/get @c @config.childRowsField) (object/get @card id))))), linkRows: (array/filter @entity.linkRows (fn l (= (object/get @l ownerId) (object/get @card id)))) })))
+          items: (array/map (array/sort (array/filter ?data (fn item (let ((pin (array/find @config.columns (fn c (array/includes (object/get @c pinStatuses []) (object/get @item (object/get @c pinField "status"))))))) (if (!= @pin null) (= (object/get @pin key) (object/get @col key)) (or (= (object/get @item @config.groupByField) (object/get @col key)) (array/includes (object/get @col statuses []) (object/get @item @config.groupByField))))))) position) (fn card (object/merge @card { childRows: (if (= @config.childRowsField null) [] (array/filter @entity.childRows (fn c (= (object/get @c @config.childRowsField) (object/get @card id))))), linkRows: (array/filter @entity.linkRows (fn l (= (object/get @l ownerId) (object/get @card id)))) })))
           key: (object/get @col key)
           label: (object/get @col label)
           variant: (object/get @col variant default)
@@ -619,7 +619,7 @@ orbital BoardOrbital {
         variant: success
       }]
         @label "Columns"
-        @description "Board columns; each row's stage maps to a column key"
+        @description "Board columns; each row's stage maps to a column key. A column with pinStatuses (and pinField, default status) also owns every row whose pinField value is in that list, whatever its groupByField value; those rows appear in no other column. Empty by default."
         @tier "domain"
       include : [string] = []
         @label "Which relation fields to hydrate?"

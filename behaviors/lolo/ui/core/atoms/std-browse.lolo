@@ -521,6 +521,11 @@ orbital BrowseItemOrbital {
         @description "A row's toggle action was chosen (tick or untick a step, switch a flag)."
         @synonyms "toggle, tick, check, untick, mark done"
         @tier "presentation"
+      @config.selectEvent -> external {
+        selectedIds : [string]!
+      }
+        @description "The ticked rows of the dense table changed; the ids now ticked."
+        @tier "domain"
       @config.reorderEvent -> external {
         id : string!
         oldIndex : number!
@@ -731,6 +736,11 @@ orbital BrowseItemOrbital {
         @description "Adds a checkbox column with select-all to the dense table. Enable only when the surface offers bulk actions — checkboxes with nothing to act on are a dead affordance."
         @synonyms "row checkboxes, multi-select, bulk select, selection column"
         @tier "presentation"
+      selectEvent : event = ""
+        @label "Event fired when the ticked rows change"
+        @description "Dense look with selectable on: each tick or untick fires this event with { selectedIds }, so a host can feed a selection bar (std-selection-bar) that offers bulk actions. Empty (default) = ticks stay local to the table."
+        @synonyms "selection event, bulk select event, ticked rows"
+        @tier "presentation"
       bodySearch : boolean = true
         @label "Show the list's own search box?"
         @description "The dense/feed/gallery looks embed their own search box above the rows. Set false when the page already provides a search affordance (a toolbar Search molecule), so the surface shows one search box instead of two."
@@ -912,6 +922,7 @@ orbital BrowseItemOrbital {
             surface: none
             pageSize: @config.displayPageSize
             selectable: @config.selectable
+            selectEvent: @config.selectEvent
             emptyDescription: @config.emptyDescription
             emptyIcon: @config.emptyIcon
             emptyTitle: @config.emptyTitle

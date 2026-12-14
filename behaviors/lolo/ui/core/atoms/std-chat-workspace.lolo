@@ -375,7 +375,7 @@ orbital ChatWorkspaceOrbital {
             align: center
             justify: between
             className: "px-3 pt-2 pb-1"
-            children: [{ type: typography, variant: caption, weight: semibold, color: muted, content: @config.channelsTitle }, { type: button, variant: ghost, size: sm, icon: plus, label: "", "aria-label": @config.newChannelLabel, action: NEW_CHANNEL }]
+            children: [{ type: typography, variant: caption, weight: semibold, color: muted, content: @config.channelsTitle }, (if @config.canCreate { type: button, variant: ghost, size: sm, icon: plus, label: "", "aria-label": @config.newChannelLabel, action: NEW_CHANNEL } { type: stack, direction: horizontal, gap: none, children: [] })]
           }, (if (> (array/len @entity.channelRows) 0) {
             type: data-list
             variant: compact
@@ -459,6 +459,10 @@ orbital ChatWorkspaceOrbital {
       channelsTitle : string = (i18n/t "channels")
         @label "Title over the channels"
         @tier "presentation"
+      canCreate : boolean = true
+        @label "Can create channels"
+        @description "Show the New channel button; bind it to the roles that may create channels."
+        @tier "policy"
       newChannelLabel : string = (i18n/t "newChannel")
         @label "Label of the new-channel button"
         @tier "presentation"
@@ -2029,7 +2033,7 @@ orbital ChatWorkspaceOrbital {
             direction: vertical
             gap: sm
             className: "flex-1 min-h-0 overflow-y-auto p-2"
-            children: [{ type: button, variant: secondary, size: sm, icon: user-plus, label: @config.addPeopleLabel, action: ADD_PEOPLE_PRESSED }, {
+            children: [(if @config.canAdd { type: button, variant: secondary, size: sm, icon: user-plus, label: @config.addPeopleLabel, action: ADD_PEOPLE_PRESSED } { type: stack, direction: horizontal, gap: none, children: [] }), {
               type: data-list
               variant: compact
               look: borderless
@@ -2155,6 +2159,10 @@ orbital ChatWorkspaceOrbital {
         @tier "presentation"
       canRemove : boolean = false
         @label "Can remove members"
+        @tier "policy"
+      canAdd : boolean = true
+        @label "Can add people"
+        @description "Show the Add people button; bind it to the roles that may add people."
         @tier "policy"
       addPeopleLabel : string = (i18n/t "addPeople")
         @tier "presentation"
@@ -3214,7 +3222,7 @@ orbital ChatWorkspaceOrbital {
         (emit MEMBER_OPENED { id: (default (array/first (array/map (array/filter @entity.rasmMemberRows (fn m (= @m.id ?id))) (fn m (default @m.member "")))) ""), name: (default (array/first (array/map (array/filter @entity.rasmMemberRows (fn m (= @m.id ?id))) (fn m (default @m.memberName "")))) "") })
       MEMBER_ROW_ACTION -> ready when (or (= ?action "remove") (= ?action "leave"))
         (emit MEMBER_REMOVE_PRESSED { id: ?id, channel: @entity.rasmMembersChannel, member: (default (array/first (array/map (array/filter @entity.rasmMemberRows (fn m (= @m.id ?id))) (fn m (default @m.member "")))) "") })
-      ADD_PEOPLE_TAPPED -> ready when @entity.rasmMembersOpen
+      ADD_PEOPLE_TAPPED -> ready when (and @entity.rasmMembersOpen @config.canAdd)
         (set @entity.rasmMembersOpen false)
         (emit RASM_VISIBLE { owner: @config.owner, shown: [], hidden: [@config.panelId] })
         (emit ADD_PEOPLE { channel: @entity.rasmMembersChannel, name: @entity.rasmMembersName, isPrivate: @entity.rasmMembersPrivate })
@@ -3392,6 +3400,10 @@ orbital ChatWorkspaceOrbital {
       canRemove : boolean = false
         @label "Can the viewer remove members?"
         @description "Offer Remove on the other members' rows, as MembersPanel's canRemove does; set it to the same value."
+        @tier "policy"
+      canAdd : boolean = true
+        @label "Can the viewer add people?"
+        @description "Accept the Add people press, as MembersPanel's canAdd does; set it to the same value."
         @tier "policy"
       titleKey : MessageKey = "members"
         @label "Title"

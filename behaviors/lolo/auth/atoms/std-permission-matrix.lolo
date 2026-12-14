@@ -703,19 +703,20 @@ orbital PermissionMatrixOrbital {
               (named : [string] (array/filter (array/map @grants (fn g (default (object/get @g module) ""))) (fn m (!= @m ""))))
               (modules : [string] (array/unique (array/concat @config.modules @named)))
               (writes : [HolderPermissions] (array/map @holders (fn h
-                (let ((rows : [GrantRow] (array/filter @grants (fn g (= (object/get @g role) (default (object/get @h role) ""))))))
+                (let ((roles : [string] (array/concat [(default (object/get @h role) "")] (default (object/get @config.inherits (default (object/get @h role) "")) [])))
+                      (rows : [GrantRow] (array/filter @grants (fn g (array/includes @roles (object/get @g role))))))
                   { id: (object/get @h id), permissions: (if (= (array/len @rows) 0) null
                     (array/concat (array/flatten (array/map @modules (fn m
-                      (let ((g : GrantRow? (default (array/find @rows (fn r (= (default (object/get @r module) "") @m))) (array/find @rows (fn r (= (default (object/get @r module) "") ""))))))
-                        (if (= @g null) []
-                          (array/filter [(if (object/get @g canView false) (str/concat @m ":view") "")
-                                         (if (object/get @g canCreate false) (str/concat @m ":create") "")
-                                         (if (object/get @g canEdit false) (str/concat @m ":edit") "")
-                                         (if (object/get @g canApprove false) (str/concat @m ":approve") "")
-                                         (if (object/get @g canReadFinance false) (str/concat @m ":finance") "")
-                                         (if (object/get @g canSeeOthersHours false) (str/concat @m ":others-hours") "")
-                                         (if (object/get @g canSeeMargins false) (str/concat @m ":margins") "")]
-                            (fn c (!= @c ""))))))))
+                      (let ((exact : [GrantRow] (array/filter @rows (fn r (= (default (object/get @r module) "") @m))))
+                            (gs : [GrantRow] (if (> (array/len @exact) 0) @exact (array/filter @rows (fn r (= (default (object/get @r module) "") ""))))))
+                        (array/filter [(if (array/some @gs (fn g (object/get @g canView false))) (str/concat @m ":view") "")
+                                       (if (array/some @gs (fn g (object/get @g canCreate false))) (str/concat @m ":create") "")
+                                       (if (array/some @gs (fn g (object/get @g canEdit false))) (str/concat @m ":edit") "")
+                                       (if (array/some @gs (fn g (object/get @g canApprove false))) (str/concat @m ":approve") "")
+                                       (if (array/some @gs (fn g (object/get @g canReadFinance false))) (str/concat @m ":finance") "")
+                                       (if (array/some @gs (fn g (object/get @g canSeeOthersHours false))) (str/concat @m ":others-hours") "")
+                                       (if (array/some @gs (fn g (object/get @g canSeeMargins false))) (str/concat @m ":margins") "")]
+                          (fn c (!= @c "")))))))
                     (array/filter (array/map @config.scopeFields (fn sf
                       (let ((v (default (object/get @h (object/get @sf field)) "")))
                         (if (= @v "") "" (str/concat (object/get @sf prefix) ":" @v)))))
@@ -807,6 +808,11 @@ orbital PermissionMatrixOrbital {
         @label "Scope fields"
         @description "Holder fields whose value is added to the holder's permissions as <prefix>:<value> (e.g. { field: clientId, prefix: client } adds client:<their client's id>), so an entity policy can admit the rows of that scope. Added only to a holder whose role has grant rows; an empty value adds nothing."
         @synonyms "scope, tenant field, account scope"
+        @tier "policy"
+      inherits : Map string [string] = {}
+        @label "Inherited roles"
+        @description "Per holder role, the roles whose grant rows it also holds; a holder's permissions are the union of its own role's rows and those of the roles listed here, so a higher level is cumulative over the lower ones."
+        @synonyms "role inheritance, cumulative levels, includes roles"
         @tier "policy"
       maxGrants : number = 500
         @label "Grant rows per sync"
